@@ -1,0 +1,4228 @@
+// ============================================================
+//  server.cjs — TrustNest Backend
+//  Node.js + Express 5 + Socket.IO 4 + PostgreSQL + Redis
+//  + Stripe Escrow + AWS S3 + QR Code + File Uploads
+// ============================================================
+'use strict';
+
+require('dotenv').config();
+
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const cors = require('cors');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const { Pool } = require('pg');
+const { v4: uuid } = require('uuid');
+const path = require('path');
+const fs = require('fs');
+
+// ── Optional integrations (graceful fallback if not configured) ──
+let stripe, AWS, redis;
+
+// Stripe
+if (process.env.STRIPE_SECRET_KEY) {
+    stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+    console.log('[Stripe] ✓ Connected');
+} else {
+    console.warn('[Stripe] ⚠ STRIPE_SECRET_KEY not set — payment routes use mock mode');
+}
+
+// AWS S3
+if (process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) {
+    AWS = require('aws-sdk');
+    AWS.config.update({
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+        region: process.env.AWS_REGION ?? 'ap-southeast-1',
+    });
+    console.log('[AWS S3] ✓ Configured');
+} else {
+    console.warn('[AWS S3] ⚠ AWS credentials not set — uploads use local storage');
+}
+
+// Redis
+if (process.env.REDIS_URL) {
+    const IORedis = require('ioredis');
+    redis = new IORedis(process.env.REDIS_URL, { lazyConnect: true });
+    redis.connect().catch(() => console.warn('[Redis] ⚠ Could not connect'));
+    console.log('[Redis] ✓ Connecting...');
+} else {
+    // In-memory fallback for development
+    const store = new Map();
+    redis = {
+        get: (k) => Promise.resolve(store.get(k) ?? null),
+        set: (k, v, ...args) => { store.set(k, v); return Promise.resolve('OK'); },
+        setex: (k, ttl, v) => { store.set(k, v); setTimeout(() => store.delete(k), ttl * 1000); return Promise.resolve('OK'); },
+        del: (k) => { store.delete(k); return Promise.resolve(1); },
+        exists: (k) => Promise.resolve(store.has(k) ? 1 : 0),
+    };
+    console.warn('[Redis] ⚠ REDIS_URL not set — using in-memory fallback');
+}
+
+// Multer for file uploads
+const multer = require('multer');
+const MAX_PRODUCT_IMAGES = 15;
+const PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB each
+
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 100 * 1024 * 1024 }, // 100 MB
+    fileFilter: (_, file, cb) => {
+        const allowed = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'image/gif'];
+        cb(null, allowed.includes(file.mimetype));
+    },
+});
+
+const productImageUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+        fileSize: PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES,
+        files: MAX_PRODUCT_IMAGES,
+    },
+    fileFilter: (_, file, cb) => {
+        const allowedImageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        cb(null, allowedImageTypes.includes(file.mimetype));
+    },
+});
+
+// ── Config ────────────────────────────────────────────────
+const PORT = process.env.PORT ?? 4000;
+const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-in-prod';
+const SALT_ROUNDS = 12;
+const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? 'http://localhost:5173';
+const PASSWORD_RESET_TTL_SECONDS = parseInt(process.env.PASSWORD_RESET_TTL_SECONDS ?? '900', 10);
+const PASSWORD_RESET_USED_TTL_SECONDS = parseInt(process.env.PASSWORD_RESET_USED_TTL_SECONDS ?? '86400', 10);
+const PASSWORD_RESET_EMAIL_PROVIDER = (process.env.PASSWORD_RESET_EMAIL_PROVIDER ?? 'console').toLowerCase();
+const PASSWORD_RESET_EMAIL_FROM = process.env.PASSWORD_RESET_EMAIL_FROM ?? 'no-reply@trustnest.local';
+const PASSWORD_RESET_EMAIL_FROM_NAME = process.env.PASSWORD_RESET_EMAIL_FROM_NAME ?? 'TrustNest';
+const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY ?? '';
+const TWILIO_SENDGRID_API_KEY = process.env.TWILIO_SENDGRID_API_KEY ?? '';
+const RESEND_API_KEY = process.env.RESEND_API_KEY ?? '';
+const SERVE_STATIC_BUILD = String(
+    process.env.SERVE_STATIC_BUILD ?? (process.env.NODE_ENV === 'production' ? 'true' : 'false')
+).toLowerCase() === 'true';
+const ACCOUNT_DELETION_GRACE_DAYS = parseInt(process.env.ACCOUNT_DELETION_GRACE_DAYS ?? '30', 10);
+const ACCOUNT_DELETION_CHECK_INTERVAL_MS = parseInt(process.env.ACCOUNT_DELETION_CHECK_INTERVAL_MS ?? '3600000', 10);
+const ADMIN_BOOTSTRAP_KEY = process.env.ADMIN_BOOTSTRAP_KEY ?? '';
+const ADMIN_COMPANY_EMAIL_DOMAIN = String(process.env.ADMIN_COMPANY_EMAIL_DOMAIN ?? '').trim().toLowerCase();
+const ADMIN_INVITE_TTL_HOURS = parseInt(process.env.ADMIN_INVITE_TTL_HOURS ?? '168', 10);
+
+const ADMIN_ROLE_VALUES = new Set([
+    'OWNER',
+    'OPERATIONS',
+    'COMPLIANCE',
+    'SUPPORT',
+    'FINANCE',
+    'VIEWER',
+]);
+
+if (process.env.DATABASE_URL?.includes(':password@')) {
+    console.warn('[DB] ⚠ DATABASE_URL appears to use a placeholder password. Update .env with your real PostgreSQL credentials.');
+}
+
+// ── Database ──────────────────────────────────────────────
+const dbSSL = process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false;
+const hasDatabaseUrl = Boolean(process.env.DATABASE_URL?.trim());
+
+const db = new Pool(
+    hasDatabaseUrl
+        ? {
+            connectionString: process.env.DATABASE_URL,
+            ssl: dbSSL,
+        }
+        : {
+            host: process.env.PGHOST ?? process.env.DB_HOST ?? 'localhost',
+            port: parseInt(process.env.PGPORT ?? process.env.DB_PORT ?? '5432', 10),
+            user: process.env.PGUSER ?? process.env.DB_USER ?? 'postgres',
+            password: process.env.PGPASSWORD ?? process.env.DB_PASSWORD ?? '',
+            database: process.env.PGDATABASE ?? process.env.DB_NAME ?? 'trust_nest',
+            ssl: dbSSL,
+        }
+);
+
+// ── App & Server ──────────────────────────────────────────
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+    cors: { origin: CLIENT_ORIGIN, credentials: true },
+});
+
+// ── Middleware ────────────────────────────────────────────
+app.use(cors({ origin: CLIENT_ORIGIN, credentials: true }));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// ── JWT Auth Middleware ────────────────────────────────────
+async function auth(req, res, next) {
+    const header = req.headers.authorization ?? '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    if (!token) return res.status(401).json({ message: 'Authentication required' });
+
+    let decoded;
+    try {
+        decoded = jwt.verify(token, JWT_SECRET);
+    } catch {
+        return res.status(401).json({ message: 'Invalid or expired token' });
+    }
+
+    try {
+        const userRes = await db.query(
+            `SELECT id, email, role, admin_role, admin_employee_id, admin_department, seller_type, seller_can_sell, deletion_scheduled_for, deleted_at
+               FROM users
+              WHERE id = $1`,
+            [decoded.id]
+        );
+        const account = userRes.rows[0];
+        if (!account) return res.status(401).json({ message: 'Account not found' });
+
+        if (account.deleted_at) {
+            return res.status(403).json({ message: 'This account has been permanently deleted.' });
+        }
+
+        if (isDateDue(account.deletion_scheduled_for)) {
+            await finalizeAccountDeletion(account.id);
+            return res.status(403).json({
+                message: 'This account has been permanently deleted after the 30-day recovery window.',
+            });
+        }
+
+        req.user = {
+            id: account.id,
+            email: account.email,
+            role: account.role,
+            admin_role: account.admin_role,
+            admin_employee_id: account.admin_employee_id,
+            admin_department: account.admin_department,
+            seller_type: account.seller_type,
+            seller_can_sell: Boolean(account.seller_can_sell),
+        };
+        return next();
+    } catch (err) {
+        console.error('[AuthMiddleware]', formatError(err));
+        return res.status(500).json({ message: 'Failed to validate session' });
+    }
+}
+
+function requireRoles(...allowedRoles) {
+    const normalized = allowedRoles.map((role) => String(role).toLowerCase());
+    return (req, res, next) => {
+        const userRole = String(req.user?.role ?? '').toLowerCase();
+        if (!normalized.includes(userRole)) {
+            return res.status(403).json({ message: 'You do not have access to this resource' });
+        }
+        return next();
+    };
+}
+
+function requireAdminRoles(...allowedAdminRoles) {
+    const normalized = allowedAdminRoles.map((role) => normalizeAdminRole(role));
+    return (req, res, next) => {
+        const role = ensureAdminRole(req.user);
+        if (!normalized.includes(role)) {
+            return res.status(403).json({ message: 'Your admin role does not allow this action' });
+        }
+        return next();
+    };
+}
+
+// ── Helpers ───────────────────────────────────────────────
+const signToken = (user) =>
+    jwt.sign(
+        {
+            id: user.id,
+            email: user.email,
+            role: user.role ?? 'buyer',
+            adminRole: user.admin_role ?? null,
+            sellerType: user.seller_type ?? null,
+            sellerCanSell: Boolean(user.seller_can_sell),
+        },
+        JWT_SECRET,
+        { expiresIn: '7d' }
+    );
+
+const dbOk = async () => {
+    try { await db.query('SELECT 1'); return true; }
+    catch { return false; }
+};
+
+const normalizeEmail = (email = '') => email.toLowerCase().trim();
+const hashResetToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
+
+const resetTokenKey = (tokenHash) => `pwdreset:token:${tokenHash}`;
+const resetUserKey = (userId) => `pwdreset:user:${userId}`;
+const resetUsedKey = (tokenHash) => `pwdreset:used:${tokenHash}`;
+
+function parseDateSafe(value) {
+    if (!value) return null;
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function isDateDue(value) {
+    const parsed = parseDateSafe(value);
+    if (!parsed) return false;
+    return parsed.getTime() <= Date.now();
+}
+
+function getDeletionScheduleDate() {
+    const days = Number.isFinite(ACCOUNT_DELETION_GRACE_DAYS) && ACCOUNT_DELETION_GRACE_DAYS > 0
+        ? ACCOUNT_DELETION_GRACE_DAYS
+        : 30;
+    return new Date(Date.now() + (days * 24 * 60 * 60 * 1000));
+}
+
+function buildDeletedEmail(userId) {
+    return `deleted+${String(userId).replace(/[^a-zA-Z0-9-]/g, '')}@deleted.trustnest.local`;
+}
+
+function accountDeletionInfo(userLike) {
+    const requestedAt = userLike?.deletion_requested_at ?? null;
+    const scheduledFor = userLike?.deletion_scheduled_for ?? null;
+    return {
+        pending: Boolean(scheduledFor),
+        requestedAt,
+        scheduledFor,
+        graceDays: ACCOUNT_DELETION_GRACE_DAYS,
+    };
+}
+
+async function finalizeAccountDeletion(userId) {
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+
+        const randomSecret = crypto.randomBytes(32).toString('hex');
+        const randomHash = await bcrypt.hash(randomSecret, SALT_ROUNDS);
+        const deletedEmail = buildDeletedEmail(userId);
+
+        await client.query(
+            `UPDATE products
+              SET is_active = FALSE,
+                  stock = 0,
+                  updated_at = NOW()
+            WHERE seller_id = $1`,
+            [userId]
+        );
+
+        await client.query(
+            `UPDATE users
+              SET name = 'Deleted Account',
+                  email = $2,
+                  password_hash = $3,
+                  phone = NULL,
+                  role = 'buyer',
+                  seller_type = NULL,
+                  seller_onboarding_step = 1,
+                  seller_onboarding_completed = FALSE,
+                  seller_can_sell = FALSE,
+                  business_type = NULL,
+                  store_name = NULL,
+                  business_address = NULL,
+                  business_city = NULL,
+                  business_country = NULL,
+                  government_id_number = NULL,
+                  business_registration_number = NULL,
+                  tax_identification_number = NULL,
+                  payout_method = NULL,
+                  payout_account = NULL,
+                  preferred_currency = NULL,
+                  reseller_type = NULL,
+                  reseller_address = NULL,
+                  reseller_city = NULL,
+                  reseller_country = NULL,
+                  birthdate = NULL,
+                  age = NULL,
+                  sex = NULL,
+                  marital_status = NULL,
+                  lives_in = NULL,
+                  is_verified = FALSE,
+                  deletion_requested_at = NULL,
+                  deletion_scheduled_for = NULL,
+                  deleted_at = NOW(),
+                  updated_at = NOW()
+            WHERE id = $1`,
+            [userId, deletedEmail, randomHash]
+        );
+
+        await client.query('COMMIT');
+        return true;
+    } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
+async function processDueAccountDeletions() {
+    try {
+        const dueRes = await db.query(
+            `SELECT id
+               FROM users
+              WHERE deleted_at IS NULL
+                AND deletion_scheduled_for IS NOT NULL
+                AND deletion_scheduled_for <= NOW()
+              LIMIT 200`
+        );
+
+        if (!dueRes.rows.length) return;
+
+        for (const row of dueRes.rows) {
+            try {
+                await finalizeAccountDeletion(row.id);
+            } catch (err) {
+                console.error('[AccountDeletionPurge]', `Failed for user ${row.id}:`, formatError(err));
+            }
+        }
+
+        console.log(`[AccountDeletionPurge] Processed ${dueRes.rows.length} account(s).`);
+    } catch (err) {
+        console.error('[AccountDeletionPurge]', formatError(err));
+    }
+}
+
+function mapDbError(err, fallbackMessage) {
+    if (err?.code === '28P01') {
+        return {
+            status: 503,
+            message: 'Database authentication failed. Check PostgreSQL credentials in .env.',
+        };
+    }
+    if (err?.code === '3D000') {
+        return {
+            status: 503,
+            message: 'Database not found. Verify your PostgreSQL database name.',
+        };
+    }
+    if (err?.code === 'ECONNREFUSED') {
+        return {
+            status: 503,
+            message: 'Database server is unreachable. Ensure PostgreSQL is running.',
+        };
+    }
+    return { status: 500, message: fallbackMessage };
+}
+
+function formatError(err) {
+    const parts = [];
+    if (err?.message) parts.push(err.message);
+    if (err?.cause?.code) parts.push(`cause:${err.cause.code}`);
+    if (err?.code) parts.push(`code:${err.code}`);
+    return parts.join(' | ') || 'Unknown error';
+}
+
+async function ensureUserProfileColumns() {
+    await db.query(`
+    ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS birthdate DATE,
+      ADD COLUMN IF NOT EXISTS age INTEGER CHECK (age IS NULL OR age BETWEEN 0 AND 130),
+      ADD COLUMN IF NOT EXISTS sex TEXT,
+      ADD COLUMN IF NOT EXISTS marital_status TEXT,
+      ADD COLUMN IF NOT EXISTS lives_in TEXT,
+      ADD COLUMN IF NOT EXISTS admin_role TEXT,
+      ADD COLUMN IF NOT EXISTS admin_employee_id TEXT,
+      ADD COLUMN IF NOT EXISTS admin_department TEXT,
+      ADD COLUMN IF NOT EXISTS seller_type TEXT,
+      ADD COLUMN IF NOT EXISTS seller_onboarding_step INTEGER NOT NULL DEFAULT 1 CHECK (seller_onboarding_step BETWEEN 1 AND 4),
+      ADD COLUMN IF NOT EXISTS seller_onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS seller_can_sell BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS business_type TEXT,
+      ADD COLUMN IF NOT EXISTS store_name TEXT,
+      ADD COLUMN IF NOT EXISTS business_address TEXT,
+      ADD COLUMN IF NOT EXISTS business_city TEXT,
+      ADD COLUMN IF NOT EXISTS business_country TEXT,
+      ADD COLUMN IF NOT EXISTS government_id_number TEXT,
+      ADD COLUMN IF NOT EXISTS business_registration_number TEXT,
+      ADD COLUMN IF NOT EXISTS tax_identification_number TEXT,
+      ADD COLUMN IF NOT EXISTS payout_method TEXT,
+      ADD COLUMN IF NOT EXISTS payout_account TEXT,
+      ADD COLUMN IF NOT EXISTS preferred_currency TEXT,
+      ADD COLUMN IF NOT EXISTS reseller_type TEXT,
+      ADD COLUMN IF NOT EXISTS reseller_address TEXT,
+      ADD COLUMN IF NOT EXISTS reseller_city TEXT,
+      ADD COLUMN IF NOT EXISTS reseller_country TEXT,
+      ADD COLUMN IF NOT EXISTS deletion_requested_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS deletion_scheduled_for TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ
+  `);
+    await db.query(`
+    ALTER TABLE users
+      DROP CONSTRAINT IF EXISTS users_admin_role_check
+  `);
+    await db.query(`
+    ALTER TABLE users
+      ADD CONSTRAINT users_admin_role_check CHECK (
+        admin_role IS NULL OR admin_role IN ('OWNER','OPERATIONS','COMPLIANCE','SUPPORT','FINANCE','VIEWER')
+      )
+  `);
+    await db.query(`
+    UPDATE users
+       SET seller_type = CASE
+         WHEN role='seller' AND seller_type IS NULL THEN 'business'
+         ELSE seller_type
+       END
+  `);
+    await db.query(`
+    UPDATE users
+       SET admin_role = 'OWNER'
+     WHERE role='admin'
+       AND admin_role IS NULL
+  `);
+}
+
+async function ensureAdminSystemTables() {
+    await db.query(`
+    CREATE TABLE IF NOT EXISTS admin_invites (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      email TEXT NOT NULL,
+      admin_role TEXT NOT NULL CHECK (admin_role IN ('OWNER','OPERATIONS','COMPLIANCE','SUPPORT','FINANCE','VIEWER')),
+      invite_code_hash TEXT NOT NULL,
+      created_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL,
+      used_at TIMESTAMPTZ,
+      used_by UUID REFERENCES users(id) ON DELETE SET NULL,
+      revoked_at TIMESTAMPTZ,
+      revoked_by UUID REFERENCES users(id) ON DELETE SET NULL
+    )
+  `);
+    await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_admin_invites_email ON admin_invites (email)
+  `);
+    await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_admin_invites_active
+      ON admin_invites (email, expires_at)
+      WHERE used_at IS NULL AND revoked_at IS NULL
+  `);
+    await db.query(`
+    UPDATE admin_invites
+       SET email = lower(trim(email))
+     WHERE email <> lower(trim(email))
+  `);
+}
+
+async function ensureProductColumns() {
+    await db.query(`
+    ALTER TABLE products
+      ADD COLUMN IF NOT EXISTS condition TEXT NOT NULL DEFAULT 'NEW'
+  `);
+    await db.query(`
+    ALTER TABLE products
+      DROP CONSTRAINT IF EXISTS products_condition_check
+  `);
+    await db.query(`
+    ALTER TABLE products
+      ADD CONSTRAINT products_condition_check CHECK (condition IN ('NEW', 'USED'))
+  `);
+}
+
+function parseArrayField(value, fallback = []) {
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'string') {
+        try {
+            const parsed = JSON.parse(value);
+            return Array.isArray(parsed) ? parsed : fallback;
+        } catch {
+            return fallback;
+        }
+    }
+    return fallback;
+}
+
+function toMoney(value, fallback = 0) {
+    const parsed = Number.parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function toInteger(value, fallback = 0) {
+    const parsed = Number.parseInt(value, 10);
+    return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function toBoolean(value, fallback = false) {
+    if (value === undefined || value === null || value === '') return fallback;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'number') return value === 1;
+    if (typeof value === 'string') {
+        const normalized = value.trim().toLowerCase();
+        if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
+        if (['false', '0', 'no', 'off'].includes(normalized)) return false;
+    }
+    return fallback;
+}
+
+function normalizeImageUrls(value) {
+    return Array.from(
+        new Set(
+            parseArrayField(value, [])
+                .map((item) => String(item).trim())
+                .filter(Boolean)
+        )
+    );
+}
+
+function mapMulterError(err) {
+    if (!err) return null;
+    if (err.code === 'LIMIT_FILE_SIZE') {
+        const maxMb = Math.floor(PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES / (1024 * 1024));
+        return `Each photo must be ${maxMb}MB or smaller.`;
+    }
+    if (err.code === 'LIMIT_FILE_COUNT') {
+        return `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.`;
+    }
+    return err.message || 'Photo upload failed.';
+}
+
+async function handleProductPhotoUpload(req, res, scope) {
+    productImageUpload.array('files', MAX_PRODUCT_IMAGES)(req, res, async (err) => {
+        if (err) {
+            return res.status(400).json({ message: mapMulterError(err) });
+        }
+
+        const files = Array.isArray(req.files) ? req.files : [];
+        if (!files.length) {
+            return res.status(400).json({ message: 'No photo files uploaded' });
+        }
+        if (files.length > MAX_PRODUCT_IMAGES) {
+            return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
+        }
+
+        try {
+            const uploadedUrls = [];
+            for (const file of files) {
+                const key = `products/${scope}/${req.user.id}/${Date.now()}-${uuid()}`;
+                const url = await uploadFile(file.buffer, file.mimetype, key);
+                uploadedUrls.push(url);
+            }
+            return res.json({
+                success: true,
+                urls: uploadedUrls,
+            });
+        } catch (uploadErr) {
+            console.error('[ProductPhotoUpload]', formatError(uploadErr));
+            return res.status(500).json({ message: 'Failed to upload product photos' });
+        }
+    });
+}
+
+const USER_PUBLIC_SELECT = `
+  id,
+  name,
+  email,
+  phone,
+  role,
+  admin_role,
+  admin_employee_id,
+  admin_department,
+  seller_type,
+  seller_onboarding_step,
+  seller_onboarding_completed,
+  seller_can_sell,
+  business_type,
+  store_name,
+  business_address,
+  business_city,
+  business_country,
+  government_id_number,
+  business_registration_number,
+  tax_identification_number,
+  payout_method,
+  payout_account,
+  preferred_currency,
+  reseller_type,
+  reseller_address,
+  reseller_city,
+  reseller_country,
+  birthdate::text AS birthdate,
+  age,
+  sex,
+  marital_status,
+  lives_in,
+  deletion_requested_at::text AS deletion_requested_at,
+  deletion_scheduled_for::text AS deletion_scheduled_for,
+  deleted_at::text AS deleted_at,
+  created_at
+`;
+
+function normalizeAccountType(value) {
+    const input = String(value ?? 'buyer').trim().toLowerCase();
+    if (['buyer', 'customer'].includes(input)) return 'buyer';
+    if (['seller', 'business', 'business_seller', 'business-seller'].includes(input)) return 'business_seller';
+    if (['reseller', 're-seller', 're_seller'].includes(input)) return 'reseller';
+    return 'buyer';
+}
+
+function sanitizeText(value, max = 300) {
+    if (value === undefined || value === null) return null;
+    const trimmed = String(value).trim();
+    if (!trimmed) return null;
+    return trimmed.slice(0, max);
+}
+
+function normalizeAdminRole(value, fallback = 'VIEWER') {
+    const role = String(value ?? '').trim().toUpperCase().replace(/\s+/g, '_');
+    if (ADMIN_ROLE_VALUES.has(role)) return role;
+    return fallback;
+}
+
+function ensureAdminRole(userLike) {
+    return normalizeAdminRole(userLike?.admin_role, 'OWNER');
+}
+
+function isAllowedAdminCompanyEmail(emailValue) {
+    if (!ADMIN_COMPANY_EMAIL_DOMAIN) return true;
+    const email = normalizeEmail(emailValue ?? '');
+    if (!email.includes('@')) return false;
+    const domain = email.split('@')[1] ?? '';
+    return domain === ADMIN_COMPANY_EMAIL_DOMAIN;
+}
+
+function hashInviteCode(code) {
+    return crypto.createHash('sha256').update(String(code)).digest('hex');
+}
+
+function evaluateSellerQualification(input) {
+    const role = String(input?.role ?? '').toLowerCase();
+    const sellerType = String(input?.seller_type ?? '').toLowerCase();
+
+    if (role !== 'seller' || !['business', 'reseller'].includes(sellerType)) {
+        return {
+            step: 1,
+            canSell: false,
+            completed: false,
+            missing: [],
+            sellerType: null,
+        };
+    }
+
+    const missingStep2 = [];
+    const missingStep3 = [];
+    const missingStep4 = [];
+
+    if (sellerType === 'business') {
+        if (!sanitizeText(input.business_type)) missingStep2.push('businessType');
+        if (!sanitizeText(input.store_name)) missingStep2.push('storeName');
+        if (!sanitizeText(input.business_city)) missingStep2.push('businessCity');
+        if (!sanitizeText(input.business_country)) missingStep2.push('businessCountry');
+        const hasVerification = Boolean(sanitizeText(input.government_id_number) || sanitizeText(input.business_registration_number));
+        if (!hasVerification) missingStep3.push('governmentIdOrBusinessRegistration');
+    } else {
+        if (!sanitizeText(input.reseller_type)) missingStep2.push('resellerType');
+        if (!sanitizeText(input.reseller_city)) missingStep2.push('resellerCity');
+        if (!sanitizeText(input.reseller_country)) missingStep2.push('resellerCountry');
+        if (!sanitizeText(input.government_id_number)) missingStep3.push('governmentId');
+    }
+
+    if (!sanitizeText(input.payout_method)) missingStep4.push('payoutMethod');
+    if (!sanitizeText(input.payout_account)) missingStep4.push('payoutAccount');
+    if (!sanitizeText(input.preferred_currency)) missingStep4.push('preferredCurrency');
+
+    const missing = [...missingStep2, ...missingStep3, ...missingStep4];
+    const canSell = missing.length === 0;
+    const step = missingStep2.length > 0 ? 2 : (missingStep3.length > 0 ? 3 : (missingStep4.length > 0 ? 4 : 4));
+
+    return {
+        step,
+        canSell,
+        completed: canSell,
+        missing,
+        sellerType,
+    };
+}
+
+async function getUserById(userId) {
+    const result = await db.query(
+        `SELECT ${USER_PUBLIC_SELECT}
+       FROM users
+       WHERE id = $1`,
+        [userId]
+    );
+    return result.rows[0] ?? null;
+}
+
+function isAdminRole(userLike) {
+    return String(userLike?.role ?? '').toLowerCase() === 'admin';
+}
+
+function requireSellerType(...allowedTypes) {
+    const allowed = allowedTypes.map((type) => String(type).toLowerCase());
+    return async (req, res, next) => {
+        try {
+            if (isAdminRole(req.user)) return next();
+
+            const user = await getUserById(req.user.id);
+            if (!user) return res.status(404).json({ message: 'User not found' });
+
+            if (String(user.role ?? '').toLowerCase() !== 'seller') {
+                return res.status(403).json({ message: 'Seller access required' });
+            }
+
+            const type = String(user.seller_type ?? '').toLowerCase();
+            if (!allowed.includes(type)) {
+                return res.status(403).json({ message: 'You do not have access to this seller portal' });
+            }
+
+            req.currentUser = user;
+            return next();
+        } catch (err) {
+            console.error('[RequireSellerType]', formatError(err));
+            return res.status(500).json({ message: 'Failed to validate seller access' });
+        }
+    };
+}
+
+function requireQualifiedSeller(req, res, next) {
+    if (isAdminRole(req.user)) return next();
+    const qualification = evaluateSellerQualification(req.currentUser);
+    if (qualification.canSell) return next();
+    return res.status(403).json({
+        message: 'Complete seller onboarding steps before listing products.',
+        onboarding: qualification,
+    });
+}
+
+function buildPasswordResetEmail({ resetUrl, expiresMinutes }) {
+    const subject = 'Reset your TrustNest password';
+    const text = [
+        'We received a request to reset your TrustNest password.',
+        '',
+        `Reset your password here: ${resetUrl}`,
+        '',
+        `This link will expire in ${expiresMinutes} minute(s).`,
+        'If you did not request this, you can ignore this email.',
+    ].join('\n');
+    const html = `
+      <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1f2937;max-width:560px;margin:0 auto;padding:16px">
+        <h2 style="margin:0 0 12px">Reset your TrustNest password</h2>
+        <p style="margin:0 0 12px">We received a request to reset your password.</p>
+        <p style="margin:0 0 16px">
+          <a href="${resetUrl}" style="display:inline-block;background:#d4952a;color:#060f1e;text-decoration:none;font-weight:600;padding:10px 14px;border-radius:8px">
+            Reset Password
+          </a>
+        </p>
+        <p style="margin:0 0 8px;font-size:14px;color:#4b5563">Or open this link:</p>
+        <p style="margin:0 0 16px;word-break:break-all;font-size:14px">
+          <a href="${resetUrl}">${resetUrl}</a>
+        </p>
+        <p style="margin:0 0 8px;font-size:13px;color:#6b7280">This link expires in ${expiresMinutes} minute(s).</p>
+        <p style="margin:0;font-size:13px;color:#6b7280">If you did not request this, you can ignore this email.</p>
+      </div>
+    `;
+
+    return { subject, text, html };
+}
+
+async function sendPasswordResetEmail({ email, resetUrl, expiresSeconds }) {
+    if (typeof fetch !== 'function') {
+        throw new Error('Global fetch is not available in this Node runtime');
+    }
+
+    const expiresMinutes = Math.max(1, Math.ceil(expiresSeconds / 60));
+    const { subject, text, html } = buildPasswordResetEmail({ resetUrl, expiresMinutes });
+
+    const isSendGridProvider = [
+        'sendgrid',
+        'twilio',
+        'twilio-sendgrid',
+        'twilio_sendgrid',
+    ].includes(PASSWORD_RESET_EMAIL_PROVIDER);
+
+    if (isSendGridProvider) {
+        const effectiveSendGridKey = SENDGRID_API_KEY || TWILIO_SENDGRID_API_KEY;
+        if (!effectiveSendGridKey) {
+            throw new Error('SENDGRID_API_KEY or TWILIO_SENDGRID_API_KEY is required for sendgrid/twilio provider');
+        }
+
+        const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${effectiveSendGridKey}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                personalizations: [{ to: [{ email }] }],
+                from: { email: PASSWORD_RESET_EMAIL_FROM, name: PASSWORD_RESET_EMAIL_FROM_NAME },
+                subject,
+                content: [
+                    { type: 'text/plain', value: text },
+                    { type: 'text/html', value: html },
+                ],
+            }),
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text().catch(() => '');
+            throw new Error(`SendGrid error (${response.status}): ${errorText || 'Unknown error'}`);
+        }
+        const messageId = response.headers.get('x-message-id') ?? null;
+        return { provider: 'sendgrid', messageId };
+    }
+
+    if (PASSWORD_RESET_EMAIL_PROVIDER === 'resend') {
+        if (!RESEND_API_KEY) throw new Error('RESEND_API_KEY is required for resend provider');
+
+        const from = `${PASSWORD_RESET_EMAIL_FROM_NAME} <${PASSWORD_RESET_EMAIL_FROM}>`;
+        const response = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${RESEND_API_KEY}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                from,
+                to: [email],
+                subject,
+                text,
+                html,
+            }),
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text().catch(() => '');
+            throw new Error(`Resend error (${response.status}): ${errorText || 'Unknown error'}`);
+        }
+        const data = await response.json().catch(() => null);
+        return { provider: 'resend', messageId: data?.id ?? null };
+    }
+
+    return { provider: 'console' };
+}
+
+// ============================================================
+//  ROUTES
+// ============================================================
+
+// ── Health ────────────────────────────────────────────────
+app.get('/api/health', async (req, res) => {
+    res.json({ status: 'ok', db: await dbOk(), timestamp: new Date().toISOString() });
+});
+
+// ── AUTH ──────────────────────────────────────────────────
+
+// Register
+app.post('/api/auth/register', async (req, res) => {
+    const {
+        name,
+        email,
+        password,
+        phone,
+        role,
+        accountType,
+        sellerType,
+        businessType,
+        storeName,
+        businessAddress,
+        businessCity,
+        businessCountry,
+        governmentIdNumber,
+        businessRegistrationNumber,
+        taxIdentificationNumber,
+        payoutMethod,
+        payoutAccount,
+        preferredCurrency,
+        resellerType,
+        resellerAddress,
+        resellerCity,
+        resellerCountry,
+    } = req.body;
+
+    const normalizedAccountType = normalizeAccountType(accountType ?? role ?? sellerType);
+    const accountRole = normalizedAccountType === 'buyer' ? 'buyer' : 'seller';
+    const normalizedSellerType = normalizedAccountType === 'buyer'
+        ? null
+        : (normalizedAccountType === 'reseller' ? 'reseller' : 'business');
+
+    if (!name || !email || !password)
+        return res.status(400).json({ message: 'Name, email, and password are required' });
+    if (password.length < 8)
+        return res.status(400).json({ message: 'Password must be at least 8 characters' });
+
+    try {
+        const exists = await db.query('SELECT id FROM users WHERE email = $1', [normalizeEmail(email)]);
+        if (exists.rows.length)
+            return res.status(409).json({ message: 'An account with this email already exists' });
+
+        const hash = await bcrypt.hash(password, SALT_ROUNDS);
+        const payload = {
+            role: accountRole,
+            seller_type: normalizedSellerType,
+            business_type: sanitizeText(businessType, 80),
+            store_name: sanitizeText(storeName, 120),
+            business_address: sanitizeText(businessAddress, 240),
+            business_city: sanitizeText(businessCity, 120),
+            business_country: sanitizeText(businessCountry, 120),
+            government_id_number: sanitizeText(governmentIdNumber, 120),
+            business_registration_number: sanitizeText(businessRegistrationNumber, 120),
+            tax_identification_number: sanitizeText(taxIdentificationNumber, 120),
+            payout_method: sanitizeText(payoutMethod, 80),
+            payout_account: sanitizeText(payoutAccount, 160),
+            preferred_currency: sanitizeText(preferredCurrency, 12)?.toUpperCase() ?? null,
+            reseller_type: sanitizeText(resellerType, 80),
+            reseller_address: sanitizeText(resellerAddress, 240),
+            reseller_city: sanitizeText(resellerCity, 120),
+            reseller_country: sanitizeText(resellerCountry, 120),
+        };
+
+        const qualification = evaluateSellerQualification(payload);
+        const sellerOnboardingStep = accountRole === 'seller' ? qualification.step : 1;
+        const sellerOnboardingCompleted = accountRole === 'seller' ? qualification.completed : false;
+        const sellerCanSell = accountRole === 'seller' ? qualification.canSell : false;
+
+        const result = await db.query(
+            `INSERT INTO users (
+          id,
+          name,
+          email,
+          password_hash,
+          phone,
+          role,
+          seller_type,
+          seller_onboarding_step,
+          seller_onboarding_completed,
+          seller_can_sell,
+          business_type,
+          store_name,
+          business_address,
+          business_city,
+          business_country,
+          government_id_number,
+          business_registration_number,
+          tax_identification_number,
+          payout_method,
+          payout_account,
+          preferred_currency,
+          reseller_type,
+          reseller_address,
+          reseller_city,
+          reseller_country
+       )
+       VALUES (
+          $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+          $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
+          $21,$22,$23,$24,$25
+       )
+       RETURNING ${USER_PUBLIC_SELECT}`,
+            [
+                uuid(),
+                String(name).trim(),
+                normalizeEmail(email),
+                hash,
+                sanitizeText(phone, 40),
+                accountRole,
+                normalizedSellerType,
+                sellerOnboardingStep,
+                sellerOnboardingCompleted,
+                sellerCanSell,
+                payload.business_type,
+                payload.store_name,
+                payload.business_address,
+                payload.business_city,
+                payload.business_country,
+                payload.government_id_number,
+                payload.business_registration_number,
+                payload.tax_identification_number,
+                payload.payout_method,
+                payload.payout_account,
+                payload.preferred_currency,
+                payload.reseller_type,
+                payload.reseller_address,
+                payload.reseller_city,
+                payload.reseller_country,
+            ]
+        );
+        const user = result.rows[0];
+        res.status(201).json({
+            token: signToken(user),
+            user,
+            onboarding: accountRole === 'seller' ? evaluateSellerQualification(user) : null,
+        });
+    } catch (err) {
+        console.error('[Register]', err.message);
+        const mapped = mapDbError(err, 'Registration failed. Please try again.');
+        res.status(mapped.status).json({ message: mapped.message });
+    }
+});
+
+// Login
+app.post('/api/auth/login', async (req, res) => {
+    const { email, password } = req.body;
+    if (!email || !password)
+        return res.status(400).json({ message: 'Email and password are required' });
+
+    try {
+        const result = await db.query(
+            `SELECT password_hash, ${USER_PUBLIC_SELECT}
+       FROM users
+       WHERE email = $1`,
+            [normalizeEmail(email)]
+        );
+        const user = result.rows[0];
+        if (!user) return res.status(401).json({ message: 'Invalid email or password' });
+
+        if (user.deleted_at) {
+            return res.status(403).json({ message: 'This account has been permanently deleted.' });
+        }
+        if (isDateDue(user.deletion_scheduled_for)) {
+            await finalizeAccountDeletion(user.id);
+            return res.status(403).json({
+                message: 'This account has been permanently deleted after the 30-day recovery window.',
+            });
+        }
+
+        const valid = await bcrypt.compare(password, user.password_hash);
+        if (!valid) return res.status(401).json({ message: 'Invalid email or password' });
+
+        const { password_hash: _, ...safe } = user;
+        res.json({
+            token: signToken(safe),
+            user: safe,
+            onboarding: String(safe.role).toLowerCase() === 'seller' ? evaluateSellerQualification(safe) : null,
+        });
+    } catch (err) {
+        console.error('[Login]', err.message);
+        const mapped = mapDbError(err, 'Login failed. Please try again.');
+        res.status(mapped.status).json({ message: mapped.message });
+    }
+});
+
+// Bootstrap first Admin account (desktop setup only)
+app.post('/api/admin/bootstrap-register', async (req, res) => {
+    const { name, email, password, employeeId, department, bootstrapKey } = req.body ?? {};
+
+    if (!ADMIN_BOOTSTRAP_KEY) {
+        return res.status(503).json({
+            message: 'Admin bootstrap is not configured. Set ADMIN_BOOTSTRAP_KEY in .env first.',
+        });
+    }
+    if (String(bootstrapKey ?? '') !== String(ADMIN_BOOTSTRAP_KEY)) {
+        return res.status(403).json({ message: 'Invalid bootstrap key' });
+    }
+    if (!name || !email || !password) {
+        return res.status(400).json({ message: 'Name, company email, and password are required' });
+    }
+    if (String(password).length < 10) {
+        return res.status(400).json({ message: 'Admin password must be at least 10 characters' });
+    }
+    if (!isAllowedAdminCompanyEmail(email)) {
+        return res.status(400).json({
+            message: ADMIN_COMPANY_EMAIL_DOMAIN
+                ? `Admin registration requires a @${ADMIN_COMPANY_EMAIL_DOMAIN} company email.`
+                : 'Admin registration requires an approved company email.',
+        });
+    }
+
+    const normalizedEmail = normalizeEmail(email);
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+
+        const existingAdminCountRes = await client.query(
+            `SELECT COUNT(*)::int AS count
+               FROM users
+              WHERE role='admin'
+                AND deleted_at IS NULL`
+        );
+        const existingAdminCount = parseInt(existingAdminCountRes.rows[0]?.count ?? 0, 10);
+        if (existingAdminCount > 0) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({
+                message: 'An admin account already exists. Use an Admin Invite Code to register additional admins.',
+            });
+        }
+
+        const existingUserRes = await client.query('SELECT id FROM users WHERE email = $1', [normalizedEmail]);
+        if (existingUserRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ message: 'An account with this email already exists' });
+        }
+
+        const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+        const result = await client.query(
+            `INSERT INTO users (
+              id, name, email, password_hash, role, admin_role, admin_employee_id, admin_department, is_verified
+           )
+           VALUES ($1,$2,$3,$4,'admin','OWNER',$5,$6,TRUE)
+           RETURNING ${USER_PUBLIC_SELECT}`,
+            [
+                uuid(),
+                String(name).trim(),
+                normalizedEmail,
+                passwordHash,
+                sanitizeText(employeeId, 80),
+                sanitizeText(department, 120),
+            ]
+        );
+
+        await client.query('COMMIT');
+        const user = result.rows[0];
+        return res.status(201).json({
+            token: signToken(user),
+            user,
+            message: 'Bootstrap admin created successfully.',
+        });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[AdminBootstrapRegister]', formatError(err));
+        const mapped = mapDbError(err, 'Failed to create bootstrap admin account.');
+        return res.status(mapped.status).json({ message: mapped.message });
+    } finally {
+        client.release();
+    }
+});
+
+// Register admin account using invite code (desktop app only)
+app.post('/api/admin/register', async (req, res) => {
+    const { name, email, password, inviteCode, employeeId, department } = req.body ?? {};
+    if (!name || !email || !password || !inviteCode) {
+        return res.status(400).json({
+            message: 'Name, company email, password, and invite code are required',
+        });
+    }
+    if (String(password).length < 10) {
+        return res.status(400).json({ message: 'Admin password must be at least 10 characters' });
+    }
+    if (!isAllowedAdminCompanyEmail(email)) {
+        return res.status(400).json({
+            message: ADMIN_COMPANY_EMAIL_DOMAIN
+                ? `Admin registration requires a @${ADMIN_COMPANY_EMAIL_DOMAIN} company email.`
+                : 'Admin registration requires an approved company email.',
+        });
+    }
+
+    const normalizedEmail = normalizeEmail(email);
+    const inviteHash = hashInviteCode(inviteCode);
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+
+        const existingUserRes = await client.query('SELECT id FROM users WHERE email = $1', [normalizedEmail]);
+        if (existingUserRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ message: 'An account with this email already exists' });
+        }
+
+        const inviteRes = await client.query(
+            `SELECT id, email, admin_role
+               FROM admin_invites
+              WHERE email = $1
+                AND invite_code_hash = $2
+                AND used_at IS NULL
+                AND revoked_at IS NULL
+                AND expires_at > NOW()
+              ORDER BY created_at DESC
+              LIMIT 1`,
+            [normalizedEmail, inviteHash]
+        );
+        const invite = inviteRes.rows[0];
+        if (!invite) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Invalid or expired invite code' });
+        }
+
+        const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+        const userId = uuid();
+        const userRes = await client.query(
+            `INSERT INTO users (
+              id, name, email, password_hash, role, admin_role, admin_employee_id, admin_department, is_verified
+           )
+           VALUES ($1,$2,$3,$4,'admin',$5,$6,$7,TRUE)
+           RETURNING ${USER_PUBLIC_SELECT}`,
+            [
+                userId,
+                String(name).trim(),
+                normalizedEmail,
+                passwordHash,
+                normalizeAdminRole(invite.admin_role, 'VIEWER'),
+                sanitizeText(employeeId, 80),
+                sanitizeText(department, 120),
+            ]
+        );
+
+        await client.query(
+            `UPDATE admin_invites
+                SET used_at = NOW(),
+                    used_by = $2
+              WHERE id = $1`,
+            [invite.id, userId]
+        );
+
+        await client.query('COMMIT');
+        const user = userRes.rows[0];
+        return res.status(201).json({
+            token: signToken(user),
+            user,
+            message: 'Admin account created from invite.',
+        });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[AdminRegister]', formatError(err));
+        const mapped = mapDbError(err, 'Failed to register admin account.');
+        return res.status(mapped.status).json({ message: mapped.message });
+    } finally {
+        client.release();
+    }
+});
+
+// Forgot Password (emails reset link when provider is configured)
+app.post('/api/auth/forgot-password', async (req, res) => {
+    const { email } = req.body;
+    if (!email?.trim()) {
+        return res.status(400).json({ message: 'Email is required' });
+    }
+
+    try {
+        const normalizedEmail = normalizeEmail(email);
+        const userRes = await db.query(
+            'SELECT id, email FROM users WHERE email = $1',
+            [normalizedEmail]
+        );
+        const user = userRes.rows[0];
+
+        const response = {
+            message: 'If an account exists, password reset instructions have been sent.',
+        };
+        const isDevelopment = (process.env.NODE_ENV ?? 'development') !== 'production';
+
+        if (user) {
+            const existingTokenHash = await redis.get(resetUserKey(user.id));
+            if (existingTokenHash) {
+                await Promise.all([
+                    redis.del(resetTokenKey(existingTokenHash)),
+                    redis.del(resetUserKey(user.id)),
+                ]);
+            }
+
+            const resetToken = crypto.randomBytes(32).toString('hex');
+            const tokenHash = hashResetToken(resetToken);
+            const tokenPayload = JSON.stringify({
+                userId: user.id,
+                email: user.email,
+                issuedAt: Date.now(),
+            });
+
+            await Promise.all([
+                redis.setex(resetTokenKey(tokenHash), PASSWORD_RESET_TTL_SECONDS, tokenPayload),
+                redis.setex(resetUserKey(user.id), PASSWORD_RESET_TTL_SECONDS, tokenHash),
+            ]);
+
+            const resetUrl = `${CLIENT_ORIGIN}/reset-password?token=${encodeURIComponent(resetToken)}`;
+            let sentByEmail = false;
+
+            try {
+                const result = await sendPasswordResetEmail({
+                    email: user.email,
+                    resetUrl,
+                    expiresSeconds: PASSWORD_RESET_TTL_SECONDS,
+                });
+                sentByEmail = result.provider !== 'console';
+                if (sentByEmail) {
+                    console.log(`[Auth] Password reset email sent to ${user.email} via ${result.provider}${result.messageId ? ` (messageId: ${result.messageId})` : ''}`);
+                }
+            } catch (emailErr) {
+                const details = formatError(emailErr);
+                console.error('[ForgotPasswordEmail]', details);
+            }
+
+            if (!sentByEmail) {
+                console.log(`[Auth] Password reset requested for ${user.email}: ${resetUrl}`);
+                if (isDevelopment) {
+                    response.resetToken = resetToken;
+                    response.resetUrl = resetUrl;
+                    response.expiresInSeconds = PASSWORD_RESET_TTL_SECONDS;
+                }
+            }
+        }
+
+        return res.json(response);
+    } catch (err) {
+        console.error('[ForgotPassword]', err.message);
+        return res.status(500).json({ message: 'Failed to process password reset request' });
+    }
+});
+
+// Reset Password using one-time token
+app.post('/api/auth/reset-password', async (req, res) => {
+    const { token, newPassword } = req.body;
+
+    if (!token || !newPassword) {
+        return res.status(400).json({ message: 'Token and new password are required' });
+    }
+    if (newPassword.length < 8) {
+        return res.status(400).json({ message: 'Password must be at least 8 characters' });
+    }
+
+    try {
+        const tokenHash = hashResetToken(token);
+        const key = resetTokenKey(tokenHash);
+        const alreadyUsed = await redis.exists(resetUsedKey(tokenHash));
+        if (alreadyUsed) {
+            return res.status(400).json({ message: 'This reset link has already been used. Please request a new one.' });
+        }
+
+        const payload = await redis.get(key);
+
+        if (!payload) {
+            return res.status(400).json({ message: 'Invalid or expired reset token. Please request a new reset link.' });
+        }
+
+        const data = JSON.parse(payload);
+        const userId = data?.userId;
+        if (!userId) {
+            await redis.del(key);
+            return res.status(400).json({ message: 'Invalid or expired reset token. Please request a new reset link.' });
+        }
+
+        const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+        const updateRes = await db.query(
+            'UPDATE users SET password_hash=$1 WHERE id=$2 RETURNING id',
+            [passwordHash, userId]
+        );
+
+        if (!updateRes.rows.length) {
+            await redis.del(key);
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        await Promise.all([
+            redis.del(key),
+            redis.del(resetUserKey(userId)),
+            redis.setex(resetUsedKey(tokenHash), PASSWORD_RESET_USED_TTL_SECONDS, '1'),
+        ]);
+
+        return res.json({ success: true, message: 'Password has been reset successfully' });
+    } catch (err) {
+        console.error('[ResetPassword]', err.message);
+        return res.status(500).json({ message: 'Failed to reset password' });
+    }
+});
+
+// Me
+app.get('/api/auth/me', auth, async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT ${USER_PUBLIC_SELECT}
+       FROM users
+       WHERE id = $1`,
+            [req.user.id]
+        );
+        if (!result.rows.length) return res.status(404).json({ message: 'User not found' });
+        const user = result.rows[0];
+        res.json({
+            user,
+            onboarding: String(user.role).toLowerCase() === 'seller' ? evaluateSellerQualification(user) : null,
+        });
+    } catch {
+        res.status(500).json({ message: 'Server error' });
+    }
+});
+
+// Logout (client-side but confirm on server)
+app.post('/api/auth/logout', auth, (req, res) => res.json({ success: true }));
+
+app.post('/api/auth/account-deletion/request', auth, async (req, res) => {
+    const { currentPassword } = req.body;
+    if (!currentPassword) {
+        return res.status(400).json({ message: 'Current password is required to request account deletion.' });
+    }
+
+    try {
+        const userRes = await db.query(
+            `SELECT password_hash, ${USER_PUBLIC_SELECT}
+               FROM users
+              WHERE id = $1`,
+            [req.user.id]
+        );
+        const user = userRes.rows[0];
+        if (!user) return res.status(404).json({ message: 'User not found' });
+        if (user.deleted_at) {
+            return res.status(400).json({ message: 'This account is already permanently deleted.' });
+        }
+
+        if (isDateDue(user.deletion_scheduled_for)) {
+            await finalizeAccountDeletion(req.user.id);
+            return res.status(403).json({
+                message: 'This account has been permanently deleted after the 30-day recovery window.',
+            });
+        }
+
+        const valid = await bcrypt.compare(currentPassword, user.password_hash);
+        if (!valid) {
+            return res.status(401).json({ message: 'Current password is incorrect.' });
+        }
+
+        if (user.deletion_scheduled_for) {
+            return res.json({
+                success: true,
+                message: 'Your account is already scheduled for deletion.',
+                user,
+                deletion: accountDeletionInfo(user),
+            });
+        }
+
+        const scheduledFor = getDeletionScheduleDate().toISOString();
+        const updateRes = await db.query(
+            `UPDATE users
+                SET deletion_requested_at = NOW(),
+                    deletion_scheduled_for = $2,
+                    updated_at = NOW()
+              WHERE id = $1
+              RETURNING ${USER_PUBLIC_SELECT}`,
+            [req.user.id, scheduledFor]
+        );
+        const updatedUser = updateRes.rows[0];
+
+        return res.json({
+            success: true,
+            message: `Account scheduled for permanent deletion. You can recover it within ${ACCOUNT_DELETION_GRACE_DAYS} days.`,
+            user: updatedUser,
+            deletion: accountDeletionInfo(updatedUser),
+        });
+    } catch (err) {
+        const mapped = mapDbError(err, 'Failed to schedule account deletion');
+        return res.status(mapped.status).json({ message: mapped.message });
+    }
+});
+
+app.post('/api/auth/account-deletion/cancel', auth, async (req, res) => {
+    try {
+        const user = await getUserById(req.user.id);
+        if (!user) return res.status(404).json({ message: 'User not found' });
+        if (user.deleted_at) {
+            return res.status(400).json({ message: 'This account is already permanently deleted.' });
+        }
+        if (!user.deletion_scheduled_for) {
+            return res.status(400).json({ message: 'This account is not scheduled for deletion.' });
+        }
+
+        if (isDateDue(user.deletion_scheduled_for)) {
+            await finalizeAccountDeletion(req.user.id);
+            return res.status(403).json({
+                message: 'This account has been permanently deleted after the 30-day recovery window.',
+            });
+        }
+
+        const updateRes = await db.query(
+            `UPDATE users
+                SET deletion_requested_at = NULL,
+                    deletion_scheduled_for = NULL,
+                    updated_at = NOW()
+              WHERE id = $1
+              RETURNING ${USER_PUBLIC_SELECT}`,
+            [req.user.id]
+        );
+        const updatedUser = updateRes.rows[0];
+
+        return res.json({
+            success: true,
+            message: 'Account deletion canceled. Your account has been recovered.',
+            user: updatedUser,
+            deletion: accountDeletionInfo(updatedUser),
+        });
+    } catch (err) {
+        const mapped = mapDbError(err, 'Failed to recover account');
+        return res.status(mapped.status).json({ message: mapped.message });
+    }
+});
+
+app.post('/api/auth/account-deletion/delete-now', auth, async (req, res) => {
+    const { currentPassword } = req.body;
+    if (!currentPassword) {
+        return res.status(400).json({ message: 'Current password is required to delete account permanently now.' });
+    }
+
+    try {
+        const userRes = await db.query(
+            `SELECT password_hash, ${USER_PUBLIC_SELECT}
+               FROM users
+              WHERE id = $1`,
+            [req.user.id]
+        );
+        const user = userRes.rows[0];
+        if (!user) return res.status(404).json({ message: 'User not found' });
+        if (user.deleted_at) {
+            return res.status(400).json({ message: 'This account is already permanently deleted.' });
+        }
+        if (!user.deletion_scheduled_for) {
+            return res.status(400).json({ message: 'Account deletion is not scheduled. Request deletion first.' });
+        }
+
+        const valid = await bcrypt.compare(currentPassword, user.password_hash);
+        if (!valid) {
+            return res.status(401).json({ message: 'Current password is incorrect.' });
+        }
+
+        await finalizeAccountDeletion(req.user.id);
+        return res.json({
+            success: true,
+            message: 'Account permanently deleted.',
+        });
+    } catch (err) {
+        const mapped = mapDbError(err, 'Failed to delete account permanently');
+        return res.status(mapped.status).json({ message: mapped.message });
+    }
+});
+
+// Update Profile
+app.put('/api/auth/profile', auth, async (req, res) => {
+    const {
+        name, phone, birthdate, age, sex,
+        maritalStatus, marital_status, livesIn, lives_in, preferredCurrency, preferred_currency,
+    } = req.body;
+
+    try {
+        const existingRes = await db.query(
+            'SELECT id, name, phone, birthdate::text AS birthdate, age, sex, marital_status, lives_in, preferred_currency FROM users WHERE id=$1',
+            [req.user.id]
+        );
+        if (!existingRes.rows.length) return res.status(404).json({ message: 'User not found' });
+        const existing = existingRes.rows[0];
+
+        const nextName = name !== undefined ? String(name).trim() : existing.name;
+        const nextPhone = phone !== undefined ? (String(phone).trim() || null) : existing.phone;
+        const nextBirthdate = birthdate !== undefined ? (String(birthdate).trim() || null) : existing.birthdate;
+        const nextSex = sex !== undefined ? (String(sex).trim() || null) : existing.sex;
+        const nextMaritalStatusRaw = maritalStatus ?? marital_status;
+        const nextMaritalStatus = nextMaritalStatusRaw !== undefined
+            ? (String(nextMaritalStatusRaw).trim() || null)
+            : existing.marital_status;
+        const nextLivesInRaw = livesIn ?? lives_in;
+        const nextLivesIn = nextLivesInRaw !== undefined
+            ? (String(nextLivesInRaw).trim() || null)
+            : existing.lives_in;
+        const nextPreferredCurrencyRaw = preferredCurrency ?? preferred_currency;
+        const nextPreferredCurrency = nextPreferredCurrencyRaw !== undefined
+            ? (sanitizeText(nextPreferredCurrencyRaw, 12)?.toUpperCase() ?? null)
+            : existing.preferred_currency;
+
+        let nextAge = existing.age;
+        if (age !== undefined) {
+            if (age === '' || age === null) {
+                nextAge = null;
+            } else {
+                const parsedAge = parseInt(age, 10);
+                if (Number.isNaN(parsedAge) || parsedAge < 0 || parsedAge > 130) {
+                    return res.status(400).json({ message: 'Age must be between 0 and 130' });
+                }
+                nextAge = parsedAge;
+            }
+        }
+
+        if (!nextName) {
+            return res.status(400).json({ message: 'Full name is required' });
+        }
+
+        if (nextBirthdate) {
+            const dateCheck = /^\d{4}-\d{2}-\d{2}$/.test(nextBirthdate);
+            if (!dateCheck) return res.status(400).json({ message: 'Birthdate must be in YYYY-MM-DD format' });
+        }
+
+       const result = await db.query(
+            `UPDATE users
+       SET name=$1, phone=$2, birthdate=$3, age=$4, sex=$5, marital_status=$6, lives_in=$7, preferred_currency=$8
+       WHERE id=$9
+       RETURNING ${USER_PUBLIC_SELECT}`,
+            [nextName, nextPhone, nextBirthdate, nextAge, nextSex, nextMaritalStatus, nextLivesIn, nextPreferredCurrency, req.user.id]
+        );
+        const user = result.rows[0];
+        res.json({
+            user,
+            onboarding: String(user.role).toLowerCase() === 'seller' ? evaluateSellerQualification(user) : null,
+        });
+    } catch (err) {
+        const mapped = mapDbError(err, 'Update failed');
+        res.status(mapped.status).json({ message: mapped.message });
+    }
+});
+
+app.get('/api/auth/seller-onboarding', auth, async (req, res) => {
+    try {
+        const user = await getUserById(req.user.id);
+        if (!user) return res.status(404).json({ message: 'User not found' });
+        const onboarding = evaluateSellerQualification(user);
+        return res.json({ user, onboarding });
+    } catch (err) {
+        const mapped = mapDbError(err, 'Failed to load seller onboarding');
+        return res.status(mapped.status).json({ message: mapped.message });
+    }
+});
+
+app.put('/api/auth/seller-onboarding', auth, async (req, res) => {
+    const {
+        accountType,
+        businessType,
+        storeName,
+        businessAddress,
+        businessCity,
+        businessCountry,
+        governmentIdNumber,
+        businessRegistrationNumber,
+        taxIdentificationNumber,
+        payoutMethod,
+        payoutAccount,
+        preferredCurrency,
+        resellerType,
+        resellerAddress,
+        resellerCity,
+        resellerCountry,
+    } = req.body;
+
+    try {
+        const existing = await getUserById(req.user.id);
+        if (!existing) return res.status(404).json({ message: 'User not found' });
+
+        const desiredAccountType = normalizeAccountType(
+            accountType
+                ?? (existing.role === 'seller'
+                    ? (existing.seller_type === 'reseller' ? 'reseller' : 'business_seller')
+                    : 'buyer')
+        );
+
+        let nextRole = existing.role;
+        let nextSellerType = existing.seller_type;
+
+        if (desiredAccountType === 'buyer') {
+            return res.status(400).json({ message: 'Seller onboarding requires seller or reseller account type' });
+        }
+
+        if (existing.role === 'buyer') {
+            nextRole = 'seller';
+            nextSellerType = desiredAccountType === 'reseller' ? 'reseller' : 'business';
+        } else if (existing.role === 'seller') {
+            nextSellerType = desiredAccountType === 'reseller' ? 'reseller' : 'business';
+        } else if (existing.role !== 'admin') {
+            return res.status(400).json({ message: 'Unsupported account role for onboarding' });
+        }
+
+        const payload = {
+            role: nextRole,
+            seller_type: nextSellerType,
+            business_type: businessType !== undefined ? sanitizeText(businessType, 80) : existing.business_type,
+            store_name: storeName !== undefined ? sanitizeText(storeName, 120) : existing.store_name,
+            business_address: businessAddress !== undefined ? sanitizeText(businessAddress, 240) : existing.business_address,
+            business_city: businessCity !== undefined ? sanitizeText(businessCity, 120) : existing.business_city,
+            business_country: businessCountry !== undefined ? sanitizeText(businessCountry, 120) : existing.business_country,
+            government_id_number: governmentIdNumber !== undefined ? sanitizeText(governmentIdNumber, 120) : existing.government_id_number,
+            business_registration_number: businessRegistrationNumber !== undefined ? sanitizeText(businessRegistrationNumber, 120) : existing.business_registration_number,
+            tax_identification_number: taxIdentificationNumber !== undefined ? sanitizeText(taxIdentificationNumber, 120) : existing.tax_identification_number,
+            payout_method: payoutMethod !== undefined ? sanitizeText(payoutMethod, 80) : existing.payout_method,
+            payout_account: payoutAccount !== undefined ? sanitizeText(payoutAccount, 160) : existing.payout_account,
+            preferred_currency: preferredCurrency !== undefined
+                ? (sanitizeText(preferredCurrency, 12)?.toUpperCase() ?? null)
+                : existing.preferred_currency,
+            reseller_type: resellerType !== undefined ? sanitizeText(resellerType, 80) : existing.reseller_type,
+            reseller_address: resellerAddress !== undefined ? sanitizeText(resellerAddress, 240) : existing.reseller_address,
+            reseller_city: resellerCity !== undefined ? sanitizeText(resellerCity, 120) : existing.reseller_city,
+            reseller_country: resellerCountry !== undefined ? sanitizeText(resellerCountry, 120) : existing.reseller_country,
+        };
+
+        const onboarding = evaluateSellerQualification(payload);
+        const result = await db.query(
+            `UPDATE users
+          SET role=$1,
+              seller_type=$2,
+              seller_onboarding_step=$3,
+              seller_onboarding_completed=$4,
+              seller_can_sell=$5,
+              business_type=$6,
+              store_name=$7,
+              business_address=$8,
+              business_city=$9,
+              business_country=$10,
+              government_id_number=$11,
+              business_registration_number=$12,
+              tax_identification_number=$13,
+              payout_method=$14,
+              payout_account=$15,
+              preferred_currency=$16,
+              reseller_type=$17,
+              reseller_address=$18,
+              reseller_city=$19,
+              reseller_country=$20
+        WHERE id=$21
+        RETURNING ${USER_PUBLIC_SELECT}`,
+            [
+                payload.role,
+                payload.seller_type,
+                onboarding.step,
+                onboarding.completed,
+                onboarding.canSell,
+                payload.business_type,
+                payload.store_name,
+                payload.business_address,
+                payload.business_city,
+                payload.business_country,
+                payload.government_id_number,
+                payload.business_registration_number,
+                payload.tax_identification_number,
+                payload.payout_method,
+                payload.payout_account,
+                payload.preferred_currency,
+                payload.reseller_type,
+                payload.reseller_address,
+                payload.reseller_city,
+                payload.reseller_country,
+                req.user.id,
+            ]
+        );
+
+        const user = result.rows[0];
+        return res.json({
+            token: signToken(user),
+            user,
+            onboarding: evaluateSellerQualification(user),
+        });
+    } catch (err) {
+        const mapped = mapDbError(err, 'Failed to update seller onboarding');
+        return res.status(mapped.status).json({ message: mapped.message });
+    }
+});
+
+// Change Password
+app.put('/api/auth/password', auth, async (req, res) => {
+    const { currentPassword, newPassword } = req.body;
+    try {
+        const result = await db.query('SELECT password_hash FROM users WHERE id=$1', [req.user.id]);
+        const user = result.rows[0];
+        if (!user) return res.status(404).json({ message: 'User not found' });
+        const valid = await bcrypt.compare(currentPassword, user.password_hash);
+        if (!valid) return res.status(401).json({ message: 'Current password is incorrect' });
+        const hash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+        await db.query('UPDATE users SET password_hash=$1 WHERE id=$2', [hash, req.user.id]);
+        res.json({ success: true });
+    } catch { res.status(500).json({ message: 'Password change failed' }); }
+});
+
+const ADMIN_ORDER_STATUSES = new Set([
+    'PENDING',
+    'PAYMENT_HELD',
+    'CONFIRMED',
+    'PROCESSING',
+    'SHIPPED',
+    'OUT_FOR_DELIVERY',
+    'DELIVERED',
+    'HANDOVER_VERIFIED',
+    'COMPLETED',
+    'DISPUTED',
+    'CANCELLED',
+    'REFUNDED',
+]);
+
+const ADMIN_DISPUTE_STATUSES = new Set(['OPEN', 'IN_REVIEW', 'RESOLVED', 'CLOSED']);
+
+app.get('/api/admin/overview', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        const [countsRes, recentOrdersRes, recentDisputesRes] = await Promise.all([
+            db.query(
+                `SELECT
+            (SELECT COUNT(*)::int FROM users WHERE role='buyer' AND deleted_at IS NULL) AS buyers,
+            (SELECT COUNT(*)::int FROM users WHERE role='seller' AND seller_type='business' AND deleted_at IS NULL) AS business_sellers,
+            (SELECT COUNT(*)::int FROM users WHERE role='seller' AND seller_type='reseller' AND deleted_at IS NULL) AS resellers,
+            (SELECT COUNT(*)::int FROM users WHERE role='admin' AND deleted_at IS NULL) AS admins,
+            (SELECT COUNT(*)::int FROM orders) AS total_orders,
+            (SELECT COUNT(*)::int FROM orders WHERE status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY','DISPUTED')) AS active_orders,
+            (SELECT COUNT(*)::int FROM disputes WHERE status IN ('OPEN','IN_REVIEW')) AS open_disputes,
+            (SELECT COUNT(*)::int FROM users WHERE deletion_scheduled_for IS NOT NULL AND deleted_at IS NULL) AS pending_account_deletions`
+            ),
+            db.query(
+                `SELECT
+            o.id,
+            o.status,
+            o.total,
+            o.created_at,
+            b.name AS buyer_name,
+            COUNT(oi.id)::int AS item_count,
+            COUNT(DISTINCT oi.seller_id)::int AS seller_count
+         FROM orders o
+         JOIN users b ON b.id = o.buyer_id
+         JOIN order_items oi ON oi.order_id = o.id
+         GROUP BY o.id, b.name
+         ORDER BY o.created_at DESC
+         LIMIT 10`
+            ),
+            db.query(
+                `SELECT
+            d.id,
+            d.order_id,
+            d.status,
+            d.created_at,
+            b.name AS buyer_name
+         FROM disputes d
+         JOIN users b ON b.id = d.buyer_id
+         ORDER BY d.created_at DESC
+         LIMIT 10`
+            ),
+        ]);
+
+        const counts = countsRes.rows[0] ?? {};
+        return res.json({
+            metrics: {
+                buyers: parseInt(counts.buyers ?? 0, 10),
+                businessSellers: parseInt(counts.business_sellers ?? 0, 10),
+                resellers: parseInt(counts.resellers ?? 0, 10),
+                admins: parseInt(counts.admins ?? 0, 10),
+                totalOrders: parseInt(counts.total_orders ?? 0, 10),
+                activeOrders: parseInt(counts.active_orders ?? 0, 10),
+                openDisputes: parseInt(counts.open_disputes ?? 0, 10),
+                pendingAccountDeletions: parseInt(counts.pending_account_deletions ?? 0, 10),
+            },
+            recentOrders: recentOrdersRes.rows.map((row) => ({
+                id: row.id,
+                status: row.status,
+                total: parseFloat(row.total ?? 0),
+                buyerName: row.buyer_name,
+                itemCount: parseInt(row.item_count ?? 0, 10),
+                sellerCount: parseInt(row.seller_count ?? 0, 10),
+                createdAt: row.created_at,
+            })),
+            recentDisputes: recentDisputesRes.rows.map((row) => ({
+                id: row.id,
+                orderId: row.order_id,
+                status: row.status,
+                buyerName: row.buyer_name,
+                createdAt: row.created_at,
+            })),
+        });
+    } catch (err) {
+        console.error('[AdminOverview]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load admin overview' });
+    }
+});
+
+// ── PRODUCTS ──────────────────────────────────────────────
+app.get('/api/admin/orders', auth, requireRoles('admin'), async (req, res) => {
+    const status = String(req.query?.status ?? '').trim().toUpperCase();
+    const q = String(req.query?.q ?? '').trim();
+    const requestedLimit = toInteger(req.query?.limit, 100);
+    const limit = Math.min(Math.max(requestedLimit, 1), 200);
+    const where = [];
+    const params = [];
+    let idx = 1;
+
+    if (status) {
+        where.push(`o.status = $${idx}`);
+        params.push(status);
+        idx += 1;
+    }
+    if (q) {
+        where.push(`(o.id::text ILIKE $${idx} OR b.name ILIKE $${idx} OR b.email ILIKE $${idx})`);
+        params.push(`%${q}%`);
+        idx += 1;
+    }
+
+    const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+    try {
+        const result = await db.query(
+            `SELECT
+          o.id,
+          o.status,
+          o.total,
+          o.created_at,
+          o.updated_at,
+          b.id AS buyer_id,
+          b.name AS buyer_name,
+          b.email AS buyer_email,
+          COUNT(oi.id)::int AS item_count,
+          COUNT(DISTINCT oi.seller_id)::int AS seller_count,
+          COALESCE(string_agg(DISTINCT s.name, ', '), '') AS seller_names
+       FROM orders o
+       JOIN users b ON b.id = o.buyer_id
+       JOIN order_items oi ON oi.order_id = o.id
+       LEFT JOIN users s ON s.id = oi.seller_id
+       ${whereClause}
+       GROUP BY o.id, b.id, b.name, b.email
+       ORDER BY o.created_at DESC
+       LIMIT $${idx}`,
+            [...params, limit]
+        );
+
+        return res.json({
+            orders: result.rows.map((row) => ({
+                id: row.id,
+                status: row.status,
+                total: parseFloat(row.total ?? 0),
+                createdAt: row.created_at,
+                updatedAt: row.updated_at,
+                buyerId: row.buyer_id,
+                buyerName: row.buyer_name,
+                buyerEmail: row.buyer_email,
+                itemCount: parseInt(row.item_count ?? 0, 10),
+                sellerCount: parseInt(row.seller_count ?? 0, 10),
+                sellerNames: row.seller_names,
+            })),
+        });
+    } catch (err) {
+        console.error('[AdminOrdersList]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load admin orders' });
+    }
+});
+
+app.patch(
+    '/api/admin/orders/:id/status',
+    auth,
+    requireRoles('admin'),
+    requireAdminRoles('OWNER', 'OPERATIONS', 'SUPPORT', 'COMPLIANCE'),
+    async (req, res) => {
+    const status = String(req.body?.status ?? '').trim().toUpperCase();
+    const note = String(req.body?.note ?? '').trim();
+
+    if (!ADMIN_ORDER_STATUSES.has(status)) {
+        return res.status(400).json({ message: 'Unsupported order status for admin update' });
+    }
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const orderRes = await client.query('SELECT id FROM orders WHERE id = $1', [req.params.id]);
+        if (!orderRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
+        }
+
+        await client.query('UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2', [status, req.params.id]);
+        await client.query(
+            `INSERT INTO order_tracking (id, order_id, status, note)
+         VALUES ($1, $2, $3, $4)`,
+            [
+                uuid(),
+                req.params.id,
+                status,
+                note || `Admin updated order status to ${status.replaceAll('_', ' ')}`,
+            ]
+        );
+
+        await client.query('COMMIT');
+        io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status });
+        return res.json({ success: true, status });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[AdminOrdersStatus]', formatError(err));
+        return res.status(500).json({ message: 'Failed to update order status' });
+    } finally {
+        client.release();
+    }
+    }
+);
+
+app.get('/api/admin/disputes', auth, requireRoles('admin'), async (req, res) => {
+    const status = String(req.query?.status ?? '').trim().toUpperCase();
+    const requestedLimit = toInteger(req.query?.limit, 100);
+    const limit = Math.min(Math.max(requestedLimit, 1), 200);
+    const where = [];
+    const params = [];
+    let idx = 1;
+
+    if (status) {
+        where.push(`d.status = $${idx}`);
+        params.push(status);
+        idx += 1;
+    }
+
+    const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+    try {
+        const result = await db.query(
+            `SELECT
+          d.id,
+          d.order_id,
+          d.status,
+          d.description,
+          d.resolution_note,
+          d.created_at,
+          d.updated_at,
+          b.id AS buyer_id,
+          b.name AS buyer_name,
+          b.email AS buyer_email,
+          COALESCE(string_agg(DISTINCT s.name, ', '), '') AS seller_names
+       FROM disputes d
+       JOIN users b ON b.id = d.buyer_id
+       LEFT JOIN order_items oi ON oi.order_id = d.order_id
+       LEFT JOIN users s ON s.id = oi.seller_id
+       ${whereClause}
+       GROUP BY d.id, b.id, b.name, b.email
+       ORDER BY d.created_at DESC
+       LIMIT $${idx}`,
+            [...params, limit]
+        );
+
+        return res.json({
+            disputes: result.rows.map((row) => ({
+                id: row.id,
+                orderId: row.order_id,
+                status: row.status,
+                description: row.description,
+                resolutionNote: row.resolution_note,
+                createdAt: row.created_at,
+                updatedAt: row.updated_at,
+                buyerId: row.buyer_id,
+                buyerName: row.buyer_name,
+                buyerEmail: row.buyer_email,
+                sellerNames: row.seller_names,
+            })),
+        });
+    } catch (err) {
+        console.error('[AdminDisputesList]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load admin disputes' });
+    }
+});
+
+app.patch(
+    '/api/admin/disputes/:id',
+    auth,
+    requireRoles('admin'),
+    requireAdminRoles('OWNER', 'OPERATIONS', 'SUPPORT', 'COMPLIANCE'),
+    async (req, res) => {
+    const status = String(req.body?.status ?? '').trim().toUpperCase();
+    const resolutionNote = String(req.body?.resolutionNote ?? '').trim();
+    const orderStatus = String(req.body?.orderStatus ?? '').trim().toUpperCase();
+
+    if (!ADMIN_DISPUTE_STATUSES.has(status)) {
+        return res.status(400).json({ message: 'Unsupported dispute status for admin update' });
+    }
+    if (orderStatus && !ADMIN_ORDER_STATUSES.has(orderStatus)) {
+        return res.status(400).json({ message: 'Unsupported order status for admin dispute resolution' });
+    }
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+
+        const disputeRes = await client.query(
+            'SELECT id, order_id FROM disputes WHERE id = $1',
+            [req.params.id]
+        );
+        const dispute = disputeRes.rows[0];
+        if (!dispute) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Dispute not found' });
+        }
+
+        const resolvedBy = ['RESOLVED', 'CLOSED'].includes(status) ? req.user.id : null;
+        await client.query(
+            `UPDATE disputes
+         SET status = $1,
+             resolution_note = $2,
+             resolved_by = $3,
+             updated_at = NOW()
+       WHERE id = $4`,
+            [status, resolutionNote || null, resolvedBy, req.params.id]
+        );
+
+        const orderRes = await client.query('SELECT status FROM orders WHERE id = $1', [dispute.order_id]);
+        const currentOrderStatus = orderRes.rows[0]?.status ?? 'DISPUTED';
+        const nextOrderStatus = orderStatus || currentOrderStatus;
+
+        if (orderStatus) {
+            await client.query(
+                'UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2',
+                [orderStatus, dispute.order_id]
+            );
+        }
+
+        await client.query(
+            `INSERT INTO order_tracking (id, order_id, status, note)
+         VALUES ($1, $2, $3, $4)`,
+            [
+                uuid(),
+                dispute.order_id,
+                nextOrderStatus,
+                resolutionNote || `Admin updated dispute ${req.params.id} to ${status.replaceAll('_', ' ')}`,
+            ]
+        );
+
+        await client.query('COMMIT');
+        io.to(`order:${dispute.order_id}`).emit('order:updated', { orderId: dispute.order_id, status: nextOrderStatus });
+        return res.json({ success: true, status, orderStatus: nextOrderStatus });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[AdminDisputesUpdate]', formatError(err));
+        return res.status(500).json({ message: 'Failed to update dispute' });
+    } finally {
+        client.release();
+    }
+    }
+);
+
+app.get('/api/admin/users', auth, requireRoles('admin'), async (req, res) => {
+    const role = String(req.query?.role ?? '').trim().toLowerCase();
+    const sellerType = String(req.query?.sellerType ?? '').trim().toLowerCase();
+    const q = String(req.query?.q ?? '').trim();
+    const includeDeleted = toBoolean(req.query?.includeDeleted, false);
+    const requestedLimit = toInteger(req.query?.limit, 100);
+    const limit = Math.min(Math.max(requestedLimit, 1), 300);
+    const where = [];
+    const params = [];
+    let idx = 1;
+
+    if (!includeDeleted) {
+        where.push('u.deleted_at IS NULL');
+    }
+    if (role) {
+        where.push(`u.role = $${idx}`);
+        params.push(role);
+        idx += 1;
+    }
+    if (sellerType) {
+        where.push(`u.seller_type = $${idx}`);
+        params.push(sellerType);
+        idx += 1;
+    }
+    if (q) {
+        where.push(`(u.name ILIKE $${idx} OR u.email ILIKE $${idx})`);
+        params.push(`%${q}%`);
+        idx += 1;
+    }
+
+    const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+    try {
+        const result = await db.query(
+            `SELECT
+          u.id,
+          u.name,
+          u.email,
+          u.role,
+          u.admin_role,
+          u.seller_type,
+          u.is_verified,
+          u.total_orders,
+          u.avg_rating,
+          u.created_at,
+          u.deletion_scheduled_for,
+          u.deleted_at
+       FROM users u
+       ${whereClause}
+       ORDER BY u.created_at DESC
+       LIMIT $${idx}`,
+            [...params, limit]
+        );
+
+        return res.json({
+            users: result.rows.map((row) => ({
+                id: row.id,
+                name: row.name,
+                email: row.email,
+                role: row.role,
+                adminRole: row.admin_role,
+                sellerType: row.seller_type,
+                isVerified: Boolean(row.is_verified),
+                totalOrders: parseInt(row.total_orders ?? 0, 10),
+                avgRating: parseFloat(row.avg_rating ?? 0),
+                createdAt: row.created_at,
+                deletionScheduledFor: row.deletion_scheduled_for,
+                deletedAt: row.deleted_at,
+            })),
+        });
+    } catch (err) {
+        console.error('[AdminUsersList]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load admin users' });
+    }
+});
+
+app.patch(
+    '/api/admin/users/:id/verify',
+    auth,
+    requireRoles('admin'),
+    requireAdminRoles('OWNER', 'OPERATIONS', 'COMPLIANCE'),
+    async (req, res) => {
+    const isVerified = toBoolean(req.body?.isVerified, false);
+    try {
+        const result = await db.query(
+            `UPDATE users
+         SET is_verified = $2,
+             updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, name, email, role, admin_role, seller_type, is_verified`,
+            [req.params.id, isVerified]
+        );
+        if (!result.rows.length) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        const row = result.rows[0];
+        return res.json({
+            user: {
+                id: row.id,
+                name: row.name,
+                email: row.email,
+                role: row.role,
+                adminRole: row.admin_role,
+                sellerType: row.seller_type,
+                isVerified: Boolean(row.is_verified),
+            },
+        });
+    } catch (err) {
+        console.error('[AdminUserVerify]', formatError(err));
+        return res.status(500).json({ message: 'Failed to update verification status' });
+    }
+    }
+);
+
+app.get('/api/admin/team/invites', auth, requireRoles('admin'), async (req, res) => {
+    const status = String(req.query?.status ?? 'active').trim().toLowerCase();
+    const requestedLimit = toInteger(req.query?.limit, 100);
+    const limit = Math.min(Math.max(requestedLimit, 1), 300);
+    const where = [];
+
+    if (status === 'active') {
+        where.push('i.used_at IS NULL');
+        where.push('i.revoked_at IS NULL');
+        where.push('i.expires_at > NOW()');
+    } else if (status === 'used') {
+        where.push('i.used_at IS NOT NULL');
+    } else if (status === 'expired') {
+        where.push('i.used_at IS NULL');
+        where.push('i.revoked_at IS NULL');
+        where.push('i.expires_at <= NOW()');
+    } else if (status === 'revoked') {
+        where.push('i.revoked_at IS NOT NULL');
+    }
+
+    const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+    try {
+        const result = await db.query(
+            `SELECT
+          i.id,
+          i.email,
+          i.admin_role,
+          i.created_at,
+          i.expires_at,
+          i.used_at,
+          i.revoked_at,
+          creator.id AS created_by_id,
+          creator.name AS created_by_name,
+          used_user.id AS used_by_id,
+          used_user.name AS used_by_name,
+          revoked_user.id AS revoked_by_id,
+          revoked_user.name AS revoked_by_name
+       FROM admin_invites i
+       JOIN users creator ON creator.id = i.created_by
+       LEFT JOIN users used_user ON used_user.id = i.used_by
+       LEFT JOIN users revoked_user ON revoked_user.id = i.revoked_by
+       ${whereClause}
+       ORDER BY i.created_at DESC
+       LIMIT $1`,
+            [limit]
+        );
+
+        return res.json({
+            invites: result.rows.map((row) => ({
+                id: row.id,
+                email: row.email,
+                adminRole: row.admin_role,
+                createdAt: row.created_at,
+                expiresAt: row.expires_at,
+                usedAt: row.used_at,
+                revokedAt: row.revoked_at,
+                createdBy: {
+                    id: row.created_by_id,
+                    name: row.created_by_name,
+                },
+                usedBy: row.used_by_id ? {
+                    id: row.used_by_id,
+                    name: row.used_by_name,
+                } : null,
+                revokedBy: row.revoked_by_id ? {
+                    id: row.revoked_by_id,
+                    name: row.revoked_by_name,
+                } : null,
+            })),
+        });
+    } catch (err) {
+        console.error('[AdminTeamInvitesList]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load admin invites' });
+    }
+});
+
+app.post(
+    '/api/admin/team/invites',
+    auth,
+    requireRoles('admin'),
+    requireAdminRoles('OWNER', 'OPERATIONS'),
+    async (req, res) => {
+        const email = normalizeEmail(req.body?.email ?? '');
+        const adminRole = normalizeAdminRole(req.body?.adminRole, 'VIEWER');
+        const expiresHours = Math.min(Math.max(toInteger(req.body?.expiresHours, ADMIN_INVITE_TTL_HOURS), 1), 720);
+
+        if (!email || !email.includes('@')) {
+            return res.status(400).json({ message: 'Valid employee email is required' });
+        }
+        if (!isAllowedAdminCompanyEmail(email)) {
+            return res.status(400).json({
+                message: ADMIN_COMPANY_EMAIL_DOMAIN
+                    ? `Admin invite requires a @${ADMIN_COMPANY_EMAIL_DOMAIN} company email.`
+                    : 'Admin invite requires an approved company email.',
+            });
+        }
+
+        const inviteCode = crypto.randomBytes(12).toString('hex').toUpperCase();
+        const inviteCodeHash = hashInviteCode(inviteCode);
+        const client = await db.connect();
+        try {
+            await client.query('BEGIN');
+
+            const existingAdminRes = await client.query(
+                `SELECT id
+                   FROM users
+                  WHERE email=$1
+                    AND role='admin'
+                    AND deleted_at IS NULL
+                  LIMIT 1`,
+                [email]
+            );
+            if (existingAdminRes.rows.length) {
+                await client.query('ROLLBACK');
+                return res.status(409).json({ message: 'This email already belongs to an active admin account' });
+            }
+
+            await client.query(
+                `UPDATE admin_invites
+                    SET revoked_at = NOW(),
+                        revoked_by = $2
+                  WHERE email = $1
+                    AND used_at IS NULL
+                    AND revoked_at IS NULL
+                    AND expires_at > NOW()`,
+                [email, req.user.id]
+            );
+
+            const result = await client.query(
+                `INSERT INTO admin_invites (
+              id, email, admin_role, invite_code_hash, created_by, expires_at
+           )
+           VALUES ($1,$2,$3,$4,$5, NOW() + (($6::text || ' hours')::interval))
+           RETURNING id, email, admin_role, created_at, expires_at`,
+                [uuid(), email, adminRole, inviteCodeHash, req.user.id, expiresHours]
+            );
+
+            await client.query('COMMIT');
+            const invite = result.rows[0];
+            return res.status(201).json({
+                invite: {
+                    id: invite.id,
+                    email: invite.email,
+                    adminRole: invite.admin_role,
+                    createdAt: invite.created_at,
+                    expiresAt: invite.expires_at,
+                },
+                inviteCode,
+                message: 'Admin invite created. Share the code securely with the employee.',
+            });
+        } catch (err) {
+            await client.query('ROLLBACK');
+            console.error('[AdminTeamInviteCreate]', formatError(err));
+            const mapped = mapDbError(err, 'Failed to create admin invite');
+            return res.status(mapped.status).json({ message: mapped.message });
+        } finally {
+            client.release();
+        }
+    }
+);
+
+app.patch(
+    '/api/admin/team/invites/:id/revoke',
+    auth,
+    requireRoles('admin'),
+    requireAdminRoles('OWNER', 'OPERATIONS'),
+    async (req, res) => {
+        try {
+            const result = await db.query(
+                `UPDATE admin_invites
+              SET revoked_at = NOW(),
+                  revoked_by = $2
+            WHERE id = $1
+              AND used_at IS NULL
+              AND revoked_at IS NULL
+              AND expires_at > NOW()
+          RETURNING id, email, admin_role, created_at, expires_at, revoked_at`,
+                [req.params.id, req.user.id]
+            );
+            if (!result.rows.length) {
+                return res.status(404).json({ message: 'Active invite not found or already consumed' });
+            }
+            const row = result.rows[0];
+            return res.json({
+                invite: {
+                    id: row.id,
+                    email: row.email,
+                    adminRole: row.admin_role,
+                    createdAt: row.created_at,
+                    expiresAt: row.expires_at,
+                    revokedAt: row.revoked_at,
+                },
+            });
+        } catch (err) {
+            console.error('[AdminTeamInviteRevoke]', formatError(err));
+            return res.status(500).json({ message: 'Failed to revoke admin invite' });
+        }
+    }
+);
+
+app.get('/api/admin/team/members', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT
+          id,
+          name,
+          email,
+          admin_role,
+          admin_employee_id,
+          admin_department,
+          created_at
+       FROM users
+       WHERE role='admin'
+         AND deleted_at IS NULL
+       ORDER BY created_at DESC`
+        );
+        return res.json({
+            members: result.rows.map((row) => ({
+                id: row.id,
+                name: row.name,
+                email: row.email,
+                adminRole: ensureAdminRole(row),
+                employeeId: row.admin_employee_id,
+                department: row.admin_department,
+                createdAt: row.created_at,
+            })),
+        });
+    } catch (err) {
+        console.error('[AdminTeamMembersList]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load admin members' });
+    }
+});
+
+app.get('/api/products', async (req, res) => {
+    const { q, category, sort, minPrice, maxPrice, page = 1, limit = 12 } = req.query;
+    const offset = (parseInt(page) - 1) * parseInt(limit);
+
+    try {
+        let where = ['p.is_active = true'];
+        const params = [];
+        let idx = 1;
+
+        if (q) { where.push(`(p.name ILIKE $${idx} OR p.description ILIKE $${idx})`); params.push(`%${q}%`); idx++; }
+        if (category) { where.push(`p.category = $${idx}`); params.push(category); idx++; }
+        if (minPrice) { where.push(`p.price >= $${idx}`); params.push(parseFloat(minPrice)); idx++; }
+        if (maxPrice) { where.push(`p.price <= $${idx}`); params.push(parseFloat(maxPrice)); idx++; }
+
+        const orderClause = {
+            popular: 'p.sales_count DESC',
+            newest: 'p.created_at DESC',
+            price_asc: 'p.price ASC',
+            price_desc: 'p.price DESC',
+            rating: 'p.avg_rating DESC',
+        }[sort] ?? 'p.sales_count DESC';
+
+        const sql = `
+      SELECT p.id, p.name, p.price, p.original_price, p.images, p.avg_rating, p.review_count,
+             p.stock, p.category, p.condition, p.seller_id, p.escrow_fee,
+             u.name AS seller_name, u.is_verified AS seller_verified
+      FROM products p
+      JOIN users u ON u.id = p.seller_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY ${orderClause}
+      LIMIT $${idx} OFFSET $${idx + 1}
+    `;
+        params.push(parseInt(limit), offset);
+
+        const [rows, countRow] = await Promise.all([
+            db.query(sql, params),
+            db.query(`SELECT COUNT(*) FROM products p WHERE ${where.join(' AND ')}`, params.slice(0, -2)),
+        ]);
+
+        res.json({
+            products: rows.rows.map(normalize),
+            total: parseInt(countRow.rows[0].count),
+            page: parseInt(page),
+        });
+    } catch (err) {
+        console.error('[Products]', err.message);
+        res.status(500).json({ message: 'Failed to fetch products' });
+    }
+});
+
+app.get('/api/products/:id', async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT p.*, u.name AS seller_name, u.is_verified AS seller_verified,
+              u.avg_rating AS seller_rating, u.total_orders AS seller_orders
+       FROM products p JOIN users u ON u.id = p.seller_id
+       WHERE p.id = $1 AND p.is_active = true`,
+            [req.params.id]
+        );
+        if (!result.rows.length) return res.status(404).json({ message: 'Product not found' });
+        res.json({ product: normalizeDetail(result.rows[0]) });
+    } catch { res.status(500).json({ message: 'Server error' }); }
+});
+
+app.get('/api/products/:id/reviews', async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT r.id, r.rating, r.body, r.created_at,
+              u.name AS user_name
+       FROM reviews r JOIN users u ON u.id = r.buyer_id
+       WHERE r.product_id = $1
+       ORDER BY r.created_at DESC LIMIT 20`,
+            [req.params.id]
+        );
+        res.json({ reviews: result.rows.map((r) => ({ id: r.id, rating: r.rating, body: r.body, date: r.created_at, userName: r.user_name })) });
+    } catch { res.status(500).json({ reviews: [] }); }
+});
+
+// ── CART (server-side optional, client uses localStorage) ─
+function normalizeSellerProduct(row) {
+    return {
+        id: row.id,
+        name: row.name,
+        description: row.description,
+        category: row.category,
+        condition: row.condition ?? 'NEW',
+        price: parseFloat(row.price ?? 0),
+        originalPrice: row.original_price === null ? null : parseFloat(row.original_price),
+        stock: parseInt(row.stock ?? 0, 10),
+        images: Array.isArray(row.images) ? row.images : [],
+        specs: Array.isArray(row.specs) ? row.specs : [],
+        variants: Array.isArray(row.variants) ? row.variants : [],
+        escrowFee: parseFloat(row.escrow_fee ?? 0),
+        isActive: Boolean(row.is_active),
+        avgRating: parseFloat(row.avg_rating ?? 0),
+        reviewCount: parseInt(row.review_count ?? 0, 10),
+        salesCount: parseInt(row.sales_count ?? 0, 10),
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+    };
+}
+
+// Seller onboarding
+app.post('/api/seller/activate', auth, async (req, res) => {
+    const desiredType = normalizeAccountType(req.body?.accountType ?? req.body?.sellerType ?? 'business_seller');
+    const nextSellerType = desiredType === 'reseller' ? 'reseller' : 'business';
+    try {
+        const existing = await getUserById(req.user.id);
+        if (!existing) return res.status(404).json({ message: 'User not found' });
+
+        if (String(existing.role).toLowerCase() === 'admin') {
+            return res.json({ token: signToken(existing), user: existing });
+        }
+
+        const merged = {
+            ...existing,
+            role: 'seller',
+            seller_type: nextSellerType,
+        };
+        const onboarding = evaluateSellerQualification(merged);
+        const result = await db.query(
+            `UPDATE users
+       SET role='seller',
+           seller_type=$2,
+           seller_onboarding_step=$3,
+           seller_onboarding_completed=$4,
+           seller_can_sell=$5
+       WHERE id=$1
+       RETURNING ${USER_PUBLIC_SELECT}`,
+            [
+                req.user.id,
+                nextSellerType,
+                onboarding.step,
+                onboarding.completed,
+                onboarding.canSell,
+            ]
+        );
+        const user = result.rows[0];
+        return res.json({ token: signToken(user), user, onboarding: evaluateSellerQualification(user) });
+    } catch (err) {
+        console.error('[SellerActivate]', formatError(err));
+        const mapped = mapDbError(err, 'Failed to activate seller account');
+        return res.status(mapped.status).json({ message: mapped.message });
+    }
+});
+
+// Seller dashboard
+app.get('/api/seller/dashboard', auth, requireSellerType('business'), async (req, res) => {
+    try {
+        const [metricsRes, ordersRes] = await Promise.all([
+            db.query(
+                `SELECT
+          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1) AS total_products,
+          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true) AS active_products,
+          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true AND stock <= 5) AS low_stock_products,
+          (SELECT COUNT(DISTINCT o.id)::int
+             FROM orders o
+             JOIN order_items oi ON oi.order_id = o.id
+            WHERE oi.seller_id=$1
+              AND o.status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY')) AS active_orders,
+          (SELECT COUNT(DISTINCT o.id)::int
+             FROM orders o
+             JOIN order_items oi ON oi.order_id = o.id
+            WHERE oi.seller_id=$1
+              AND o.status='COMPLETED') AS completed_orders,
+          (SELECT COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2)
+             FROM orders o
+             JOIN order_items oi ON oi.order_id = o.id
+            WHERE oi.seller_id=$1
+              AND o.status='COMPLETED') AS gross_revenue`,
+                [req.user.id]
+            ),
+            db.query(
+                `SELECT o.id, o.status, o.total, o.created_at,
+                b.name AS buyer_name,
+                SUM(oi.quantity)::int AS item_count,
+                COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2) AS seller_subtotal
+           FROM orders o
+           JOIN order_items oi ON oi.order_id = o.id
+           JOIN users b ON b.id = o.buyer_id
+          WHERE oi.seller_id = $1
+          GROUP BY o.id, b.name
+          ORDER BY o.created_at DESC
+          LIMIT 8`,
+                [req.user.id]
+            ),
+        ]);
+
+        const metrics = metricsRes.rows[0] ?? {};
+        return res.json({
+            metrics: {
+                totalProducts: parseInt(metrics.total_products ?? 0, 10),
+                activeProducts: parseInt(metrics.active_products ?? 0, 10),
+                lowStockProducts: parseInt(metrics.low_stock_products ?? 0, 10),
+                activeOrders: parseInt(metrics.active_orders ?? 0, 10),
+                completedOrders: parseInt(metrics.completed_orders ?? 0, 10),
+                grossRevenue: parseFloat(metrics.gross_revenue ?? 0),
+            },
+            recentOrders: ordersRes.rows.map((row) => ({
+                id: row.id,
+                status: row.status,
+                total: parseFloat(row.total ?? 0),
+                created_at: row.created_at,
+                buyer_name: row.buyer_name,
+                item_count: parseInt(row.item_count ?? 0, 10),
+                seller_subtotal: parseFloat(row.seller_subtotal ?? 0),
+            })),
+        });
+    } catch (err) {
+        console.error('[SellerDashboard]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load seller dashboard' });
+    }
+});
+
+// Seller products
+app.get('/api/seller/products', auth, requireSellerType('business'), async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT *
+       FROM products
+       WHERE seller_id = $1
+       ORDER BY created_at DESC`,
+            [req.user.id]
+        );
+        return res.json({ products: result.rows.map(normalizeSellerProduct) });
+    } catch (err) {
+        console.error('[SellerProductsList]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load seller products' });
+    }
+});
+
+app.post(
+    '/api/seller/products/photos',
+    auth,
+    requireSellerType('business'),
+    requireQualifiedSeller,
+    async (req, res) => {
+        await handleProductPhotoUpload(req, res, 'business');
+    }
+);
+
+app.post('/api/seller/products', auth, requireSellerType('business'), requireQualifiedSeller, async (req, res) => {
+    const name = String(req.body?.name ?? '').trim();
+    const description = req.body?.description === undefined ? null : String(req.body.description).trim() || null;
+    const category = String(req.body?.category ?? 'General').trim() || 'General';
+    const price = toMoney(req.body?.price, Number.NaN);
+    const stock = toInteger(req.body?.stock, Number.NaN);
+    const escrowFee = toMoney(req.body?.escrowFee, 2.5);
+    const images = normalizeImageUrls(req.body?.images);
+    const specs = parseArrayField(req.body?.specs, []);
+    const variants = parseArrayField(req.body?.variants, []);
+    const isActive = toBoolean(req.body?.isActive, true);
+
+    let originalPrice = null;
+    if (req.body?.originalPrice !== undefined && req.body?.originalPrice !== null && req.body?.originalPrice !== '') {
+        originalPrice = toMoney(req.body?.originalPrice, Number.NaN);
+    }
+
+    if (!name) return res.status(400).json({ message: 'Product name is required' });
+    if (!Number.isFinite(price) || price < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
+    if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
+    if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
+    if (images.length > MAX_PRODUCT_IMAGES) {
+        return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
+    }
+    if (originalPrice !== null && (!Number.isFinite(originalPrice) || originalPrice < 0)) {
+        return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+    }
+
+    try {
+        const result = await db.query(
+            `INSERT INTO products (
+          id, seller_id, name, description, category, condition, price, original_price, stock, images, specs, variants, escrow_fee, is_active
+       ) VALUES ($1,$2,$3,$4,$5,'NEW',$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13)
+       RETURNING *`,
+            [
+                uuid(),
+                req.user.id,
+                name,
+                description,
+                category,
+                price,
+                originalPrice,
+                stock,
+                images,
+                JSON.stringify(specs),
+                JSON.stringify(variants),
+                escrowFee,
+                isActive,
+            ]
+        );
+        return res.status(201).json({ product: normalizeSellerProduct(result.rows[0]) });
+    } catch (err) {
+        console.error('[SellerProductsCreate]', formatError(err));
+        return res.status(500).json({ message: 'Failed to create product' });
+    }
+});
+
+app.put('/api/seller/products/:id', auth, requireSellerType('business'), requireQualifiedSeller, async (req, res) => {
+    try {
+        const existingRes = await db.query(
+            'SELECT * FROM products WHERE id=$1 AND seller_id=$2',
+            [req.params.id, req.user.id]
+        );
+        if (!existingRes.rows.length) return res.status(404).json({ message: 'Product not found' });
+
+        const existing = existingRes.rows[0];
+        const name = req.body?.name === undefined ? existing.name : String(req.body.name).trim();
+        const description = req.body?.description === undefined
+            ? existing.description
+            : (String(req.body.description).trim() || null);
+        const category = req.body?.category === undefined
+            ? existing.category
+            : (String(req.body.category).trim() || 'General');
+        const price = req.body?.price === undefined ? toMoney(existing.price, 0) : toMoney(req.body.price, Number.NaN);
+        const stock = req.body?.stock === undefined ? toInteger(existing.stock, 0) : toInteger(req.body.stock, Number.NaN);
+        const escrowFee = req.body?.escrowFee === undefined ? toMoney(existing.escrow_fee, 2.5) : toMoney(req.body.escrowFee, Number.NaN);
+        const images = req.body?.images === undefined
+            ? normalizeImageUrls(existing.images)
+            : normalizeImageUrls(req.body.images);
+        const specs = req.body?.specs === undefined
+            ? (Array.isArray(existing.specs) ? existing.specs : [])
+            : parseArrayField(req.body.specs, []);
+        const variants = req.body?.variants === undefined
+            ? (Array.isArray(existing.variants) ? existing.variants : [])
+            : parseArrayField(req.body.variants, []);
+        const isActive = req.body?.isActive === undefined ? Boolean(existing.is_active) : toBoolean(req.body.isActive, true);
+
+        let originalPrice = existing.original_price;
+        if (req.body?.originalPrice !== undefined) {
+            if (req.body.originalPrice === null || req.body.originalPrice === '') {
+                originalPrice = null;
+            } else {
+                originalPrice = toMoney(req.body.originalPrice, Number.NaN);
+            }
+        }
+
+        if (!name) return res.status(400).json({ message: 'Product name is required' });
+        if (!Number.isFinite(price) || price < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
+        if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
+        if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
+        if (images.length > MAX_PRODUCT_IMAGES) {
+            return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
+        }
+
+        const normalizedOriginalPrice = originalPrice === null ? null : toMoney(originalPrice, Number.NaN);
+        if (normalizedOriginalPrice !== null && (!Number.isFinite(normalizedOriginalPrice) || normalizedOriginalPrice < 0)) {
+            return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+        }
+
+        const result = await db.query(
+            `UPDATE products
+         SET name=$1,
+             description=$2,
+             category=$3,
+             condition='NEW',
+             price=$4,
+             original_price=$5,
+             stock=$6,
+             images=$7,
+             specs=$8::jsonb,
+             variants=$9::jsonb,
+             escrow_fee=$10,
+             is_active=$11
+       WHERE id=$12 AND seller_id=$13
+       RETURNING *`,
+            [
+                name,
+                description,
+                category,
+                price,
+                normalizedOriginalPrice,
+                stock,
+                images,
+                JSON.stringify(specs),
+                JSON.stringify(variants),
+                escrowFee,
+                isActive,
+                req.params.id,
+                req.user.id,
+            ]
+        );
+        return res.json({ product: normalizeSellerProduct(result.rows[0]) });
+    } catch (err) {
+        console.error('[SellerProductsUpdate]', formatError(err));
+        return res.status(500).json({ message: 'Failed to update product' });
+    }
+});
+
+app.patch('/api/seller/products/:id/active', auth, requireSellerType('business'), requireQualifiedSeller, async (req, res) => {
+    const isActive = toBoolean(req.body?.isActive, true);
+    try {
+        const result = await db.query(
+            'UPDATE products SET is_active=$1 WHERE id=$2 AND seller_id=$3 RETURNING *',
+            [isActive, req.params.id, req.user.id]
+        );
+        if (!result.rows.length) return res.status(404).json({ message: 'Product not found' });
+        return res.json({ product: normalizeSellerProduct(result.rows[0]) });
+    } catch (err) {
+        console.error('[SellerProductsActive]', formatError(err));
+        return res.status(500).json({ message: 'Failed to update product visibility' });
+    }
+});
+
+// Seller orders
+app.get('/api/seller/orders', auth, requireSellerType('business'), async (req, res) => {
+    const { status } = req.query;
+    const where = ['oi.seller_id = $1'];
+    const params = [req.user.id];
+    if (status) {
+        where.push('o.status = $2');
+        params.push(String(status));
+    }
+
+    try {
+        const result = await db.query(
+            `SELECT
+          o.id,
+          o.status,
+          o.total,
+          o.created_at,
+          o.updated_at,
+          o.shipping_address,
+          b.name AS buyer_name,
+          b.email AS buyer_email,
+          b.phone AS buyer_phone,
+          SUM(oi.quantity)::int AS total_items,
+          COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2) AS seller_subtotal,
+          json_agg(
+            json_build_object(
+              'id', oi.id,
+              'product_id', oi.product_id,
+              'name', p.name,
+              'images', p.images,
+              'quantity', oi.quantity,
+              'price', oi.price
+            )
+            ORDER BY oi.created_at
+          ) AS items
+       FROM orders o
+       JOIN order_items oi ON oi.order_id = o.id
+       JOIN products p ON p.id = oi.product_id
+       JOIN users b ON b.id = o.buyer_id
+       WHERE ${where.join(' AND ')}
+       GROUP BY o.id, b.name, b.email, b.phone
+       ORDER BY o.created_at DESC`,
+            params
+        );
+
+        return res.json({
+            orders: result.rows.map((row) => ({
+                id: row.id,
+                status: row.status,
+                total: parseFloat(row.total ?? 0),
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+                shipping_address: row.shipping_address,
+                buyer_name: row.buyer_name,
+                buyer_email: row.buyer_email,
+                buyer_phone: row.buyer_phone,
+                total_items: parseInt(row.total_items ?? 0, 10),
+                seller_subtotal: parseFloat(row.seller_subtotal ?? 0),
+                items: Array.isArray(row.items) ? row.items : [],
+            })),
+        });
+    } catch (err) {
+        console.error('[SellerOrdersList]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load seller orders' });
+    }
+});
+
+app.patch('/api/seller/orders/:id/status', auth, requireSellerType('business'), async (req, res) => {
+    const status = String(req.body?.status ?? '').trim().toUpperCase();
+    const note = String(req.body?.note ?? '').trim();
+    const allowedStatuses = new Set([
+        'CONFIRMED',
+        'PROCESSING',
+        'SHIPPED',
+        'OUT_FOR_DELIVERY',
+        'DELIVERED',
+        'CANCELLED',
+    ]);
+
+    if (!allowedStatuses.has(status)) {
+        return res.status(400).json({ message: 'Unsupported order status for seller update' });
+    }
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+
+        const ownershipRes = await client.query(
+            `SELECT
+          COUNT(*)::int AS item_count,
+          COUNT(DISTINCT seller_id)::int AS seller_count,
+          BOOL_OR(seller_id = $2) AS has_access
+       FROM order_items
+       WHERE order_id = $1`,
+            [req.params.id, req.user.id]
+        );
+        const ownership = ownershipRes.rows[0];
+
+        if (!ownership?.item_count) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
+        }
+        if (!ownership.has_access) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ message: 'You do not have access to this order' });
+        }
+        if (ownership.seller_count > 1) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'This order has multiple sellers and requires admin handling' });
+        }
+
+        const orderRes = await client.query('SELECT id FROM orders WHERE id=$1', [req.params.id]);
+        if (!orderRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
+        }
+
+        await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2', [status, req.params.id]);
+        await client.query(
+            `INSERT INTO order_tracking (id, order_id, status, note)
+         VALUES ($1, $2, $3, $4)`,
+            [
+                uuid(),
+                req.params.id,
+                status,
+                note || `Seller updated order status to ${status.replaceAll('_', ' ')}`,
+            ]
+        );
+
+        await client.query('COMMIT');
+        io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status });
+        return res.json({ success: true, status });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[SellerOrdersStatus]', formatError(err));
+        return res.status(500).json({ message: 'Failed to update order status' });
+    } finally {
+        client.release();
+    }
+});
+
+// Seller messages
+app.get('/api/seller/messages/conversations', auth, requireSellerType('business'), async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT
+          c.id,
+          c.product_id,
+          c.updated_at,
+          u.name AS buyer_name,
+          u.email AS buyer_email,
+          p.name AS product_name,
+          p.images AS product_images,
+          (SELECT content FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
+          (SELECT created_at FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_at,
+          (SELECT COUNT(*) FROM messages WHERE conversation_id=c.id AND sender_id != $1 AND is_read=false)::int AS unread
+       FROM conversations c
+       JOIN users u ON u.id = c.buyer_id
+       JOIN products p ON p.id = c.product_id
+       WHERE c.seller_id = $1
+       ORDER BY c.updated_at DESC`,
+            [req.user.id]
+        );
+        return res.json({ conversations: result.rows });
+    } catch (err) {
+        console.error('[SellerMessagesList]', formatError(err));
+        return res.status(500).json({ conversations: [] });
+    }
+});
+
+app.get('/api/seller/messages/conversations/:id', auth, requireSellerType('business'), async (req, res) => {
+    try {
+        const accessRes = await db.query(
+            'SELECT id FROM conversations WHERE id=$1 AND seller_id=$2',
+            [req.params.id, req.user.id]
+        );
+        if (!accessRes.rows.length) return res.status(404).json({ message: 'Conversation not found' });
+
+        const result = await db.query(
+            `SELECT
+          m.id,
+          m.sender_id,
+          m.content,
+          m.created_at,
+          CASE WHEN m.sender_id = $2 THEN 'seller' ELSE 'buyer' END AS sender_role
+       FROM messages m
+       WHERE m.conversation_id = $1
+       ORDER BY m.created_at ASC
+       LIMIT 200`,
+            [req.params.id, req.user.id]
+        );
+
+        await db.query(
+            'UPDATE messages SET is_read=true WHERE conversation_id=$1 AND sender_id!=$2',
+            [req.params.id, req.user.id]
+        );
+        return res.json({ messages: result.rows });
+    } catch (err) {
+        console.error('[SellerMessagesDetail]', formatError(err));
+        return res.status(500).json({ messages: [] });
+    }
+});
+
+app.post('/api/seller/messages/conversations/:id', auth, requireSellerType('business'), async (req, res) => {
+    const content = String(req.body?.content ?? '').trim();
+    if (!content) return res.status(400).json({ message: 'Message cannot be empty' });
+
+    try {
+        const accessRes = await db.query(
+            'SELECT id FROM conversations WHERE id=$1 AND seller_id=$2',
+            [req.params.id, req.user.id]
+        );
+        if (!accessRes.rows.length) return res.status(404).json({ message: 'Conversation not found' });
+
+        const msgId = uuid();
+        const result = await db.query(
+            `INSERT INTO messages (id, conversation_id, sender_id, content)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, conversation_id, sender_id, content, created_at`,
+            [msgId, req.params.id, req.user.id, content]
+        );
+
+        await db.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [req.params.id]);
+
+        const msg = result.rows[0];
+        io.to(`conv:${req.params.id}`).emit('message:received', {
+            ...msg,
+            senderRole: 'seller',
+            conversationId: req.params.id,
+        });
+
+        return res.status(201).json({ message: msg });
+    } catch (err) {
+        console.error('[SellerMessagesSend]', formatError(err));
+        return res.status(500).json({ message: 'Failed to send message' });
+    }
+});
+
+// Reseller dashboard
+app.get('/api/reseller/dashboard', auth, requireSellerType('reseller'), async (req, res) => {
+    try {
+        const [metricsRes, ordersRes] = await Promise.all([
+            db.query(
+                `SELECT
+          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1) AS total_products,
+          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true) AS active_products,
+          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true AND stock <= 3) AS low_stock_products,
+          (SELECT COUNT(DISTINCT o.id)::int
+             FROM orders o
+             JOIN order_items oi ON oi.order_id = o.id
+            WHERE oi.seller_id=$1
+              AND o.status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY')) AS active_orders,
+          (SELECT COUNT(DISTINCT o.id)::int
+             FROM orders o
+             JOIN order_items oi ON oi.order_id = o.id
+            WHERE oi.seller_id=$1
+              AND o.status='COMPLETED') AS completed_orders,
+          (SELECT COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2)
+             FROM orders o
+             JOIN order_items oi ON oi.order_id = o.id
+            WHERE oi.seller_id=$1
+              AND o.status='COMPLETED') AS gross_revenue`,
+                [req.user.id]
+            ),
+            db.query(
+                `SELECT o.id, o.status, o.total, o.created_at,
+                b.name AS buyer_name,
+                SUM(oi.quantity)::int AS item_count,
+                COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2) AS seller_subtotal
+           FROM orders o
+           JOIN order_items oi ON oi.order_id = o.id
+           JOIN users b ON b.id = o.buyer_id
+          WHERE oi.seller_id = $1
+          GROUP BY o.id, b.name
+          ORDER BY o.created_at DESC
+          LIMIT 8`,
+                [req.user.id]
+            ),
+        ]);
+
+        const metrics = metricsRes.rows[0] ?? {};
+        return res.json({
+            metrics: {
+                totalProducts: parseInt(metrics.total_products ?? 0, 10),
+                activeProducts: parseInt(metrics.active_products ?? 0, 10),
+                lowStockProducts: parseInt(metrics.low_stock_products ?? 0, 10),
+                activeOrders: parseInt(metrics.active_orders ?? 0, 10),
+                completedOrders: parseInt(metrics.completed_orders ?? 0, 10),
+                grossRevenue: parseFloat(metrics.gross_revenue ?? 0),
+            },
+            recentOrders: ordersRes.rows.map((row) => ({
+                id: row.id,
+                status: row.status,
+                total: parseFloat(row.total ?? 0),
+                created_at: row.created_at,
+                buyer_name: row.buyer_name,
+                item_count: parseInt(row.item_count ?? 0, 10),
+                seller_subtotal: parseFloat(row.seller_subtotal ?? 0),
+            })),
+        });
+    } catch (err) {
+        console.error('[ResellerDashboard]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load reseller dashboard' });
+    }
+});
+
+// Reseller products (used/pre-owned only)
+app.get('/api/reseller/products', auth, requireSellerType('reseller'), async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT *
+       FROM products
+       WHERE seller_id = $1
+       ORDER BY created_at DESC`,
+            [req.user.id]
+        );
+        return res.json({ products: result.rows.map(normalizeSellerProduct) });
+    } catch (err) {
+        console.error('[ResellerProductsList]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load reseller products' });
+    }
+});
+
+app.post(
+    '/api/reseller/products/photos',
+    auth,
+    requireSellerType('reseller'),
+    requireQualifiedSeller,
+    async (req, res) => {
+        await handleProductPhotoUpload(req, res, 'reseller');
+    }
+);
+
+app.post('/api/reseller/products', auth, requireSellerType('reseller'), requireQualifiedSeller, async (req, res) => {
+    const name = String(req.body?.name ?? '').trim();
+    const description = req.body?.description === undefined ? null : String(req.body.description).trim() || null;
+    const category = String(req.body?.category ?? 'General').trim() || 'General';
+    const price = toMoney(req.body?.price, Number.NaN);
+    const stock = toInteger(req.body?.stock, Number.NaN);
+    const escrowFee = toMoney(req.body?.escrowFee, 2.5);
+    const images = normalizeImageUrls(req.body?.images);
+    const specs = parseArrayField(req.body?.specs, []);
+    const variants = parseArrayField(req.body?.variants, []);
+    const isActive = toBoolean(req.body?.isActive, true);
+
+    let originalPrice = null;
+    if (req.body?.originalPrice !== undefined && req.body?.originalPrice !== null && req.body?.originalPrice !== '') {
+        originalPrice = toMoney(req.body?.originalPrice, Number.NaN);
+    }
+
+    if (!name) return res.status(400).json({ message: 'Product name is required' });
+    if (!Number.isFinite(price) || price < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
+    if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
+    if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
+    if (images.length > MAX_PRODUCT_IMAGES) {
+        return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
+    }
+    if (originalPrice !== null && (!Number.isFinite(originalPrice) || originalPrice < 0)) {
+        return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+    }
+
+    try {
+        const result = await db.query(
+            `INSERT INTO products (
+          id, seller_id, name, description, category, condition, price, original_price, stock, images, specs, variants, escrow_fee, is_active
+       ) VALUES ($1,$2,$3,$4,$5,'USED',$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13)
+       RETURNING *`,
+            [
+                uuid(),
+                req.user.id,
+                name,
+                description,
+                category,
+                price,
+                originalPrice,
+                stock,
+                images,
+                JSON.stringify(specs),
+                JSON.stringify(variants),
+                escrowFee,
+                isActive,
+            ]
+        );
+        return res.status(201).json({ product: normalizeSellerProduct(result.rows[0]) });
+    } catch (err) {
+        console.error('[ResellerProductsCreate]', formatError(err));
+        return res.status(500).json({ message: 'Failed to create reseller product' });
+    }
+});
+
+app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requireQualifiedSeller, async (req, res) => {
+    try {
+        const existingRes = await db.query(
+            "SELECT * FROM products WHERE id=$1 AND seller_id=$2 AND condition='USED'",
+            [req.params.id, req.user.id]
+        );
+        if (!existingRes.rows.length) return res.status(404).json({ message: 'Product not found' });
+
+        const existing = existingRes.rows[0];
+        const name = req.body?.name === undefined ? existing.name : String(req.body.name).trim();
+        const description = req.body?.description === undefined
+            ? existing.description
+            : (String(req.body.description).trim() || null);
+        const category = req.body?.category === undefined
+            ? existing.category
+            : (String(req.body.category).trim() || 'General');
+        const price = req.body?.price === undefined ? toMoney(existing.price, 0) : toMoney(req.body.price, Number.NaN);
+        const stock = req.body?.stock === undefined ? toInteger(existing.stock, 0) : toInteger(req.body.stock, Number.NaN);
+        const escrowFee = req.body?.escrowFee === undefined ? toMoney(existing.escrow_fee, 2.5) : toMoney(req.body.escrowFee, Number.NaN);
+        const images = req.body?.images === undefined
+            ? normalizeImageUrls(existing.images)
+            : normalizeImageUrls(req.body.images);
+        const specs = req.body?.specs === undefined
+            ? (Array.isArray(existing.specs) ? existing.specs : [])
+            : parseArrayField(req.body.specs, []);
+        const variants = req.body?.variants === undefined
+            ? (Array.isArray(existing.variants) ? existing.variants : [])
+            : parseArrayField(req.body.variants, []);
+        const isActive = req.body?.isActive === undefined ? Boolean(existing.is_active) : toBoolean(req.body.isActive, true);
+
+        let originalPrice = existing.original_price;
+        if (req.body?.originalPrice !== undefined) {
+            if (req.body.originalPrice === null || req.body.originalPrice === '') {
+                originalPrice = null;
+            } else {
+                originalPrice = toMoney(req.body.originalPrice, Number.NaN);
+            }
+        }
+
+        if (!name) return res.status(400).json({ message: 'Product name is required' });
+        if (!Number.isFinite(price) || price < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
+        if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
+        if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
+        if (images.length > MAX_PRODUCT_IMAGES) {
+            return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
+        }
+
+        const normalizedOriginalPrice = originalPrice === null ? null : toMoney(originalPrice, Number.NaN);
+        if (normalizedOriginalPrice !== null && (!Number.isFinite(normalizedOriginalPrice) || normalizedOriginalPrice < 0)) {
+            return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+        }
+
+        const result = await db.query(
+            `UPDATE products
+         SET name=$1,
+             description=$2,
+             category=$3,
+             condition='USED',
+             price=$4,
+             original_price=$5,
+             stock=$6,
+             images=$7,
+             specs=$8::jsonb,
+             variants=$9::jsonb,
+             escrow_fee=$10,
+             is_active=$11
+       WHERE id=$12 AND seller_id=$13
+       RETURNING *`,
+            [
+                name,
+                description,
+                category,
+                price,
+                normalizedOriginalPrice,
+                stock,
+                images,
+                JSON.stringify(specs),
+                JSON.stringify(variants),
+                escrowFee,
+                isActive,
+                req.params.id,
+                req.user.id,
+            ]
+        );
+        return res.json({ product: normalizeSellerProduct(result.rows[0]) });
+    } catch (err) {
+        console.error('[ResellerProductsUpdate]', formatError(err));
+        return res.status(500).json({ message: 'Failed to update reseller product' });
+    }
+});
+
+app.patch('/api/reseller/products/:id/active', auth, requireSellerType('reseller'), requireQualifiedSeller, async (req, res) => {
+    const isActive = toBoolean(req.body?.isActive, true);
+    try {
+        const result = await db.query(
+            "UPDATE products SET is_active=$1 WHERE id=$2 AND seller_id=$3 AND condition='USED' RETURNING *",
+            [isActive, req.params.id, req.user.id]
+        );
+        if (!result.rows.length) return res.status(404).json({ message: 'Product not found' });
+        return res.json({ product: normalizeSellerProduct(result.rows[0]) });
+    } catch (err) {
+        console.error('[ResellerProductsActive]', formatError(err));
+        return res.status(500).json({ message: 'Failed to update product visibility' });
+    }
+});
+
+// Reseller orders
+app.get('/api/reseller/orders', auth, requireSellerType('reseller'), async (req, res) => {
+    const { status } = req.query;
+    const where = ['oi.seller_id = $1'];
+    const params = [req.user.id];
+    if (status) {
+        where.push('o.status = $2');
+        params.push(String(status));
+    }
+
+    try {
+        const result = await db.query(
+            `SELECT
+          o.id,
+          o.status,
+          o.total,
+          o.created_at,
+          o.updated_at,
+          o.shipping_address,
+          b.name AS buyer_name,
+          b.email AS buyer_email,
+          b.phone AS buyer_phone,
+          SUM(oi.quantity)::int AS total_items,
+          COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2) AS seller_subtotal,
+          json_agg(
+            json_build_object(
+              'id', oi.id,
+              'product_id', oi.product_id,
+              'name', p.name,
+              'images', p.images,
+              'condition', p.condition,
+              'quantity', oi.quantity,
+              'price', oi.price
+            )
+            ORDER BY oi.created_at
+          ) AS items
+       FROM orders o
+       JOIN order_items oi ON oi.order_id = o.id
+       JOIN products p ON p.id = oi.product_id
+       JOIN users b ON b.id = o.buyer_id
+       WHERE ${where.join(' AND ')}
+       GROUP BY o.id, b.name, b.email, b.phone
+       ORDER BY o.created_at DESC`,
+            params
+        );
+
+        return res.json({
+            orders: result.rows.map((row) => ({
+                id: row.id,
+                status: row.status,
+                total: parseFloat(row.total ?? 0),
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+                shipping_address: row.shipping_address,
+                buyer_name: row.buyer_name,
+                buyer_email: row.buyer_email,
+                buyer_phone: row.buyer_phone,
+                total_items: parseInt(row.total_items ?? 0, 10),
+                seller_subtotal: parseFloat(row.seller_subtotal ?? 0),
+                items: Array.isArray(row.items) ? row.items : [],
+            })),
+        });
+    } catch (err) {
+        console.error('[ResellerOrdersList]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load reseller orders' });
+    }
+});
+
+app.patch('/api/reseller/orders/:id/status', auth, requireSellerType('reseller'), async (req, res) => {
+    const status = String(req.body?.status ?? '').trim().toUpperCase();
+    const note = String(req.body?.note ?? '').trim();
+    const allowedStatuses = new Set([
+        'CONFIRMED',
+        'PROCESSING',
+        'SHIPPED',
+        'OUT_FOR_DELIVERY',
+        'DELIVERED',
+        'CANCELLED',
+    ]);
+
+    if (!allowedStatuses.has(status)) {
+        return res.status(400).json({ message: 'Unsupported order status for reseller update' });
+    }
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+
+        const ownershipRes = await client.query(
+            `SELECT
+          COUNT(*)::int AS item_count,
+          COUNT(DISTINCT seller_id)::int AS seller_count,
+          BOOL_OR(seller_id = $2) AS has_access
+       FROM order_items
+       WHERE order_id = $1`,
+            [req.params.id, req.user.id]
+        );
+        const ownership = ownershipRes.rows[0];
+
+        if (!ownership?.item_count) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
+        }
+        if (!ownership.has_access) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ message: 'You do not have access to this order' });
+        }
+        if (ownership.seller_count > 1) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'This order has multiple sellers and requires admin handling' });
+        }
+
+        const orderRes = await client.query('SELECT id FROM orders WHERE id=$1', [req.params.id]);
+        if (!orderRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
+        }
+
+        await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2', [status, req.params.id]);
+        await client.query(
+            `INSERT INTO order_tracking (id, order_id, status, note)
+         VALUES ($1, $2, $3, $4)`,
+            [
+                uuid(),
+                req.params.id,
+                status,
+                note || `Reseller updated order status to ${status.replaceAll('_', ' ')}`,
+            ]
+        );
+
+        await client.query('COMMIT');
+        io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status });
+        return res.json({ success: true, status });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[ResellerOrdersStatus]', formatError(err));
+        return res.status(500).json({ message: 'Failed to update order status' });
+    } finally {
+        client.release();
+    }
+});
+
+// Reseller messages
+app.get('/api/reseller/messages/conversations', auth, requireSellerType('reseller'), async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT
+          c.id,
+          c.product_id,
+          c.updated_at,
+          u.name AS buyer_name,
+          u.email AS buyer_email,
+          p.name AS product_name,
+          p.images AS product_images,
+          (SELECT content FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
+          (SELECT created_at FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_at,
+          (SELECT COUNT(*) FROM messages WHERE conversation_id=c.id AND sender_id != $1 AND is_read=false)::int AS unread
+       FROM conversations c
+       JOIN users u ON u.id = c.buyer_id
+       JOIN products p ON p.id = c.product_id
+       WHERE c.seller_id = $1
+       ORDER BY c.updated_at DESC`,
+            [req.user.id]
+        );
+        return res.json({ conversations: result.rows });
+    } catch (err) {
+        console.error('[ResellerMessagesList]', formatError(err));
+        return res.status(500).json({ conversations: [] });
+    }
+});
+
+app.get('/api/reseller/messages/conversations/:id', auth, requireSellerType('reseller'), async (req, res) => {
+    try {
+        const accessRes = await db.query(
+            'SELECT id FROM conversations WHERE id=$1 AND seller_id=$2',
+            [req.params.id, req.user.id]
+        );
+        if (!accessRes.rows.length) return res.status(404).json({ message: 'Conversation not found' });
+
+        const result = await db.query(
+            `SELECT
+          m.id,
+          m.sender_id,
+          m.content,
+          m.created_at,
+          CASE WHEN m.sender_id = $2 THEN 'reseller' ELSE 'buyer' END AS sender_role
+       FROM messages m
+       WHERE m.conversation_id = $1
+       ORDER BY m.created_at ASC
+       LIMIT 200`,
+            [req.params.id, req.user.id]
+        );
+
+        await db.query(
+            'UPDATE messages SET is_read=true WHERE conversation_id=$1 AND sender_id!=$2',
+            [req.params.id, req.user.id]
+        );
+        return res.json({ messages: result.rows });
+    } catch (err) {
+        console.error('[ResellerMessagesDetail]', formatError(err));
+        return res.status(500).json({ messages: [] });
+    }
+});
+
+app.post('/api/reseller/messages/conversations/:id', auth, requireSellerType('reseller'), async (req, res) => {
+    const content = String(req.body?.content ?? '').trim();
+    if (!content) return res.status(400).json({ message: 'Message cannot be empty' });
+
+    try {
+        const accessRes = await db.query(
+            'SELECT id FROM conversations WHERE id=$1 AND seller_id=$2',
+            [req.params.id, req.user.id]
+        );
+        if (!accessRes.rows.length) return res.status(404).json({ message: 'Conversation not found' });
+
+        const msgId = uuid();
+        const result = await db.query(
+            `INSERT INTO messages (id, conversation_id, sender_id, content)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, conversation_id, sender_id, content, created_at`,
+            [msgId, req.params.id, req.user.id, content]
+        );
+
+        await db.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [req.params.id]);
+
+        const msg = result.rows[0];
+        io.to(`conv:${req.params.id}`).emit('message:received', {
+            ...msg,
+            senderRole: 'reseller',
+            conversationId: req.params.id,
+        });
+
+        return res.status(201).json({ message: msg });
+    } catch (err) {
+        console.error('[ResellerMessagesSend]', formatError(err));
+        return res.status(500).json({ message: 'Failed to send message' });
+    }
+});
+
+app.get('/api/cart', auth, (req, res) => res.json({ items: [] }));
+
+// ── ORDERS ────────────────────────────────────────────────
+app.get('/api/orders', auth, async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT o.id, o.status, o.total, o.created_at,
+              json_agg(json_build_object('name', p.name)) AS items
+       FROM orders o
+       JOIN order_items oi ON oi.order_id = o.id
+       JOIN products p ON p.id = oi.product_id
+       WHERE o.buyer_id = $1
+       GROUP BY o.id ORDER BY o.created_at DESC`,
+            [req.user.id]
+        );
+        res.json({ orders: result.rows });
+    } catch { res.status(500).json({ orders: [] }); }
+});
+
+app.get('/api/orders/:id', auth, async (req, res) => {
+    try {
+        const [orderRes, itemsRes, trackingRes] = await Promise.all([
+            db.query('SELECT * FROM orders WHERE id=$1 AND buyer_id=$2', [req.params.id, req.user.id]),
+            db.query(
+                `SELECT oi.*, p.name, p.images, u.name AS seller_name
+         FROM order_items oi JOIN products p ON p.id=oi.product_id JOIN users u ON u.id=p.seller_id
+         WHERE oi.order_id=$1`, [req.params.id]
+            ),
+            db.query('SELECT * FROM order_tracking WHERE order_id=$1 ORDER BY created_at ASC', [req.params.id]),
+        ]);
+        if (!orderRes.rows.length) return res.status(404).json({ message: 'Order not found' });
+        const order = orderRes.rows[0];
+        order.items = itemsRes.rows;
+        order.tracking = trackingRes.rows;
+        res.json({ order });
+    } catch { res.status(500).json({ message: 'Server error' }); }
+});
+
+app.post('/api/orders', auth, async (req, res) => {
+    const { items, shippingAddress, paymentMethod } = req.body;
+    if (!items?.length) return res.status(400).json({ message: 'Order must have at least one item' });
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+
+        // Calculate total
+        const productIds = items.map((i) => i.productId);
+        const productsRes = await client.query('SELECT * FROM products WHERE id = ANY($1)', [productIds]);
+        const productsMap = Object.fromEntries(productsRes.rows.map((p) => [p.id, p]));
+
+        let subtotal = 0, escrowFee = 0;
+        for (const item of items) {
+            const p = productsMap[item.productId];
+            if (!p) throw new Error(`Product ${item.productId} not found`);
+            if (p.stock < item.quantity) throw new Error(`Insufficient stock for ${p.name}`);
+            subtotal += parseFloat(p.price) * item.quantity;
+            escrowFee += parseFloat(p.escrow_fee ?? 0) * item.quantity;
+        }
+        const shipping = 5.99;
+        const total = subtotal + shipping + escrowFee;
+
+        const orderId = `ORD-${Date.now().toString(36).toUpperCase()}`;
+        await client.query(
+            `INSERT INTO orders (id, buyer_id, status, subtotal, shipping, escrow_fee, total, shipping_address, payment_method)
+       VALUES ($1,$2,'PAYMENT_HELD',$3,$4,$5,$6,$7,$8)`,
+            [orderId, req.user.id, subtotal, shipping, escrowFee, total, JSON.stringify(shippingAddress), paymentMethod]
+        );
+
+        for (const item of items) {
+            const p = productsMap[item.productId];
+            await client.query(
+                'INSERT INTO order_items (id,order_id,product_id,seller_id,quantity,price) VALUES ($1,$2,$3,$4,$5,$6)',
+                [uuid(), orderId, item.productId, p.seller_id, item.quantity, p.price]
+            );
+            await client.query('UPDATE products SET stock = stock - $1 WHERE id = $2', [item.quantity, item.productId]);
+        }
+
+        await client.query(
+            `INSERT INTO order_tracking (id,order_id,status,note) VALUES ($1,$2,'PAYMENT_HELD','Payment secured in escrow')`,
+            [uuid(), orderId]
+        );
+
+        await client.query('COMMIT');
+
+        // Notify via socket
+        io.to(`order:${orderId}`).emit('order:updated', { orderId, status: 'PAYMENT_HELD' });
+
+        res.status(201).json({ orderId, total, status: 'PAYMENT_HELD' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[CreateOrder]', err.message);
+        res.status(400).json({ message: err.message ?? 'Failed to create order' });
+    } finally {
+        client.release();
+    }
+});
+
+app.post('/api/orders/:id/confirm-receipt', auth, async (req, res) => {
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const orderRes = await client.query(
+            'SELECT * FROM orders WHERE id=$1 AND buyer_id=$2', [req.params.id, req.user.id]
+        );
+        if (!orderRes.rows.length) return res.status(404).json({ message: 'Order not found' });
+        const order = orderRes.rows[0];
+        if (!['DELIVERED', 'HANDOVER_VERIFIED'].includes(order.status))
+            return res.status(400).json({ message: 'Order is not in a deliverable state' });
+
+        await client.query('UPDATE orders SET status=$1 WHERE id=$2', ['COMPLETED', req.params.id]);
+        await client.query(
+            `INSERT INTO order_tracking (id,order_id,status,note) VALUES ($1,$2,'COMPLETED','Buyer confirmed receipt. Funds released to seller.')`,
+            [uuid(), req.params.id]
+        );
+        await client.query('COMMIT');
+
+        io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status: 'COMPLETED' });
+        res.json({ success: true, status: 'COMPLETED' });
+    } catch {
+        await client.query('ROLLBACK');
+        res.status(500).json({ message: 'Server error' });
+    } finally { client.release(); }
+});
+
+// ── DISPUTES ──────────────────────────────────────────────
+app.get('/api/disputes', auth, async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT d.*, p.name AS product FROM disputes d
+       JOIN orders o ON o.id = d.order_id
+       JOIN order_items oi ON oi.order_id = o.id
+       JOIN products p ON p.id = oi.product_id
+       WHERE o.buyer_id = $1
+       GROUP BY d.id, p.name
+       ORDER BY d.created_at DESC`,
+            [req.user.id]
+        );
+        res.json({ disputes: result.rows });
+    } catch { res.status(500).json({ disputes: [] }); }
+});
+
+app.post('/api/disputes', auth, async (req, res) => {
+    const { orderId, description } = req.body;
+    if (!orderId || !description)
+        return res.status(400).json({ message: 'Order ID and description are required' });
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const orderRes = await client.query('SELECT * FROM orders WHERE id=$1 AND buyer_id=$2', [orderId, req.user.id]);
+        if (!orderRes.rows.length) return res.status(404).json({ message: 'Order not found' });
+
+        const disputeId = `D-${Date.now().toString(36).toUpperCase()}`;
+        await client.query(
+            `INSERT INTO disputes (id,order_id,buyer_id,status,description) VALUES ($1,$2,$3,'OPEN',$4)`,
+            [disputeId, orderId, req.user.id, description]
+        );
+        await client.query('UPDATE orders SET status=$1 WHERE id=$2', ['DISPUTED', orderId]);
+        await client.query(
+            `INSERT INTO order_tracking (id,order_id,status,note) VALUES ($1,$2,'DISPUTED','Buyer opened a dispute. Funds frozen.')`,
+            [uuid(), orderId]
+        );
+        await client.query('COMMIT');
+        res.status(201).json({ disputeId, status: 'OPEN' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ message: err.message });
+    } finally { client.release(); }
+});
+
+app.get('/api/disputes/:id', auth, async (req, res) => {
+    try {
+        const result = await db.query('SELECT * FROM disputes WHERE id=$1', [req.params.id]);
+        if (!result.rows.length) return res.status(404).json({ message: 'Dispute not found' });
+        res.json({ dispute: result.rows[0] });
+    } catch { res.status(500).json({ message: 'Server error' }); }
+});
+
+// ── MESSAGES ──────────────────────────────────────────────
+app.get('/api/messages/conversations', auth, async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT c.id, c.product_id, c.updated_at,
+              u.name AS seller_name, u.is_verified AS seller_verified,
+              p.name AS product_name,
+              (SELECT content FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
+              (SELECT created_at FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_at,
+              (SELECT COUNT(*) FROM messages WHERE conversation_id=c.id AND sender_id != $1 AND is_read=false)::int AS unread
+       FROM conversations c
+       JOIN users u ON u.id = c.seller_id
+       JOIN products p ON p.id = c.product_id
+       WHERE c.buyer_id = $1
+       ORDER BY c.updated_at DESC`,
+            [req.user.id]
+        );
+        res.json({ conversations: result.rows });
+    } catch { res.status(500).json({ conversations: [] }); }
+});
+
+app.post('/api/messages/conversations', auth, async (req, res) => {
+    const { sellerId, productId } = req.body;
+    try {
+        const exists = await db.query(
+            'SELECT id FROM conversations WHERE buyer_id=$1 AND seller_id=$2 AND product_id=$3',
+            [req.user.id, sellerId, productId]
+        );
+        if (exists.rows.length) return res.json({ conversationId: exists.rows[0].id });
+        const convId = uuid();
+        await db.query(
+            'INSERT INTO conversations (id,buyer_id,seller_id,product_id) VALUES ($1,$2,$3,$4)',
+            [convId, req.user.id, sellerId, productId]
+        );
+        res.status(201).json({ conversationId: convId });
+    } catch { res.status(500).json({ message: 'Server error' }); }
+});
+
+app.get('/api/messages/conversations/:id', auth, async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT m.id, m.sender_id, m.content, m.created_at,
+              CASE WHEN m.sender_id = $2 THEN 'buyer' ELSE 'seller' END AS sender_role
+       FROM messages m WHERE m.conversation_id = $1
+       ORDER BY m.created_at ASC LIMIT 100`,
+            [req.params.id, req.user.id]
+        );
+        // Mark as read
+        await db.query(
+            'UPDATE messages SET is_read=true WHERE conversation_id=$1 AND sender_id!=$2',
+            [req.params.id, req.user.id]
+        );
+        res.json({ messages: result.rows });
+    } catch { res.status(500).json({ messages: [] }); }
+});
+
+app.post('/api/messages/conversations/:id', auth, async (req, res) => {
+    const { content } = req.body;
+    if (!content?.trim()) return res.status(400).json({ message: 'Message cannot be empty' });
+    try {
+        const msgId = uuid();
+        const result = await db.query(
+            `INSERT INTO messages (id,conversation_id,sender_id,content) VALUES ($1,$2,$3,$4)
+       RETURNING id,conversation_id,sender_id,content,created_at`,
+            [msgId, req.params.id, req.user.id, content.trim()]
+        );
+        const msg = result.rows[0];
+        await db.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [req.params.id]);
+
+        // Broadcast via socket
+        io.to(`conv:${req.params.id}`).emit('message:received', {
+            ...msg, senderRole: 'buyer', conversationId: req.params.id,
+        });
+
+        res.status(201).json({ message: msg });
+    } catch { res.status(500).json({ message: 'Failed to send message' }); }
+});
+
+// ── ADDRESSES ─────────────────────────────────────────────
+app.get('/api/addresses', auth, async (req, res) => {
+    try {
+        const result = await db.query('SELECT * FROM addresses WHERE user_id=$1 ORDER BY is_default DESC', [req.user.id]);
+        res.json({ addresses: result.rows });
+    } catch { res.status(500).json({ addresses: [] }); }
+});
+
+app.post('/api/addresses', auth, async (req, res) => {
+    const { fullName, phone, line1, line2, city, province, zip, country, isDefault } = req.body;
+    try {
+        if (isDefault) await db.query('UPDATE addresses SET is_default=false WHERE user_id=$1', [req.user.id]);
+        const result = await db.query(
+            `INSERT INTO addresses (id,user_id,full_name,phone,line1,line2,city,province,zip,country,is_default)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+            [uuid(), req.user.id, fullName, phone, line1, line2, city, province, zip, country ?? 'Philippines', isDefault ?? false]
+        );
+        res.status(201).json({ address: result.rows[0] });
+    } catch { res.status(500).json({ message: 'Failed to save address' }); }
+});
+
+app.put('/api/addresses/:id', auth, async (req, res) => {
+    const { fullName, phone, line1, line2, city, province, zip, country } = req.body;
+    try {
+        const result = await db.query(
+            'UPDATE addresses SET full_name=$1,phone=$2,line1=$3,line2=$4,city=$5,province=$6,zip=$7,country=$8 WHERE id=$9 AND user_id=$10 RETURNING *',
+            [fullName, phone, line1, line2, city, province, zip, country, req.params.id, req.user.id]
+        );
+        res.json({ address: result.rows[0] });
+    } catch { res.status(500).json({ message: 'Failed to update address' }); }
+});
+
+app.delete('/api/addresses/:id', auth, async (req, res) => {
+    try {
+        await db.query('DELETE FROM addresses WHERE id=$1 AND user_id=$2', [req.params.id, req.user.id]);
+        res.json({ success: true });
+    } catch { res.status(500).json({ message: 'Failed to delete address' }); }
+});
+
+// ── PAYMENTS (Stripe Escrow) ──────────────────────────────
+app.post('/api/payments/intent', auth, async (req, res) => {
+    const { orderId } = req.body;
+    try {
+        const order = await db.query(
+            'SELECT * FROM orders WHERE id=$1 AND buyer_id=$2', [orderId, req.user.id]
+        );
+        if (!order.rows.length) return res.status(404).json({ message: 'Order not found' });
+        const o = order.rows[0];
+        if (stripe) {
+            const intent = await stripe.paymentIntents.create({
+                amount: Math.round(parseFloat(o.total) * 100),
+                currency: 'usd',
+                metadata: { orderId, buyerId: req.user.id },
+                automatic_payment_methods: { enabled: true },
+            });
+            await db.query('UPDATE orders SET payment_intent_id=$1 WHERE id=$2', [intent.id, orderId]);
+            res.json({ clientSecret: intent.client_secret, amount: parseFloat(o.total) });
+        } else {
+            res.json({ clientSecret: `pi_mock_${uuid()}_secret_${uuid()}`, amount: parseFloat(o.total), mock: true });
+        }
+    } catch (err) {
+        console.error('[Stripe]', err.message);
+        res.status(500).json({ message: 'Payment setup failed' });
+    }
+});
+
+app.post('/api/payments/confirm', auth, async (req, res) => {
+    const { paymentIntentId, orderId } = req.body;
+    try {
+        await db.query(
+            "UPDATE orders SET status='PAYMENT_HELD', payment_intent_id=$1 WHERE id=$2 AND buyer_id=$3",
+            [paymentIntentId, orderId, req.user.id]
+        );
+        await db.query(
+            "INSERT INTO order_tracking (id,order_id,status,note) VALUES ($1,$2,'PAYMENT_HELD','Payment secured in escrow')",
+            [uuid(), orderId]
+        );
+        res.json({ success: true, status: 'PAYMENT_HELD' });
+    } catch (err) { res.status(500).json({ message: 'Failed to confirm payment' }); }
+});
+
+app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), async (req, res) => {
+    if (!stripe || !process.env.STRIPE_WEBHOOK_SECRET) return res.json({ received: true });
+    try {
+        const event = stripe.webhooks.constructEvent(req.body, req.headers['stripe-signature'], process.env.STRIPE_WEBHOOK_SECRET);
+        if (event.type === 'payment_intent.succeeded') {
+            const { orderId } = event.data.object.metadata ?? {};
+            if (orderId) await db.query("UPDATE orders SET status='PAYMENT_HELD' WHERE id=$1 AND status='PENDING'", [orderId]);
+        }
+        res.json({ received: true });
+    } catch (err) { res.status(400).json({ message: err.message }); }
+});
+
+// ── FILE UPLOADS (AWS S3 or local fallback) ───────────────
+
+async function uploadFile(buffer, mimetype, key) {
+    if (!AWS) {
+        const uploadDir = require('path').join(__dirname, 'public_uploads');
+        require('fs').mkdirSync(uploadDir, { recursive: true });
+        const ext = mimetype.split('/')[1] || 'bin';
+        const fname = `${key.replace(/\//g, '_')}.${ext}`;
+        require('fs').writeFileSync(require('path').join(uploadDir, fname), buffer);
+        return `/public_uploads/${fname}`;
+    }
+    const s3 = new AWS.S3();
+    const result = await s3.upload({ Bucket: process.env.AWS_S3_BUCKET, Key: key, Body: buffer, ContentType: mimetype }).promise();
+    return result.Location;
+}
+
+app.post('/api/orders/:id/evidence', auth, upload.single('file'), async (req, res) => {
+    if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
+    try {
+        const order = await db.query('SELECT id FROM orders WHERE id=$1 AND buyer_id=$2', [req.params.id, req.user.id]);
+        if (!order.rows.length) return res.status(404).json({ message: 'Order not found' });
+        const key = `evidence/${req.params.id}/${uuid()}`;
+        const url = await uploadFile(req.file.buffer, req.file.mimetype, key);
+        const isVideo = req.file.mimetype.startsWith('video/');
+        await db.query(
+            'INSERT INTO evidence_files (id,order_id,uploader_id,file_url,file_type,s3_key) VALUES ($1,$2,$3,$4,$5,$6)',
+            [uuid(), req.params.id, req.user.id, url, isVideo ? 'video' : 'image', key]
+        );
+        res.json({ success: true, url, type: isVideo ? 'video' : 'image' });
+    } catch (err) { console.error('[Upload]', err.message); res.status(500).json({ message: 'Upload failed' }); }
+});
+
+app.get('/api/evidence/:orderId', auth, async (req, res) => {
+    try {
+        const files = await db.query('SELECT * FROM evidence_files WHERE order_id=$1 ORDER BY created_at DESC', [req.params.orderId]);
+        res.json({ files: files.rows });
+    } catch { res.status(500).json({ message: 'Failed to fetch evidence' }); }
+});
+
+// ── QR CODE VERIFICATION ──────────────────────────────────
+app.get('/api/orders/:id/qr', auth, async (req, res) => {
+    try {
+        const order = await db.query('SELECT id,buyer_id,status FROM orders WHERE id=$1 AND buyer_id=$2', [req.params.id, req.user.id]);
+        if (!order.rows.length) return res.status(404).json({ message: 'Order not found' });
+        const cacheKey = `qr:${req.params.id}`;
+        const cached = await redis.get(cacheKey);
+        if (cached) return res.json({ qrData: cached, orderId: req.params.id });
+        const payload = JSON.stringify({ orderId: req.params.id, buyerId: req.user.id, ts: Date.now() });
+        const qrData = Buffer.from(payload).toString('base64');
+        await redis.setex(cacheKey, 3600, qrData);
+        res.json({ qrData, orderId: req.params.id });
+    } catch { res.status(500).json({ message: 'QR generation failed' }); }
+});
+
+app.post('/api/orders/verify-qr', auth, async (req, res) => {
+    const { qrPayload } = req.body;
+    try {
+        const decoded = JSON.parse(Buffer.from(qrPayload, 'base64').toString());
+        const { orderId } = decoded;
+        const order = await db.query('SELECT status FROM orders WHERE id=$1', [orderId]);
+        if (!order.rows.length) return res.status(404).json({ message: 'Order not found' });
+        const status = order.rows[0].status;
+        if (!['DELIVERED', 'OUT_FOR_DELIVERY', 'SHIPPED'].includes(status)) {
+            return res.status(400).json({ message: `Cannot verify order in status: ${status}` });
+        }
+        await db.query("UPDATE orders SET status='HANDOVER_VERIFIED',updated_at=NOW() WHERE id=$1", [orderId]);
+        await db.query(
+            "INSERT INTO order_tracking (id,order_id,status,note) VALUES ($1,$2,'HANDOVER_VERIFIED','Verified via QR scan')",
+            [uuid(), orderId]
+        );
+        io.to(`order:${orderId}`).emit('order:updated', { orderId, status: 'HANDOVER_VERIFIED' });
+        await redis.del(`qr:${orderId}`);
+        res.json({ success: true, status: 'HANDOVER_VERIFIED', orderId });
+    } catch { res.status(500).json({ message: 'QR verification failed' }); }
+});
+
+// PATCH addresses default
+app.patch('/api/addresses/:id/default', auth, async (req, res) => {
+    try {
+        await db.query('UPDATE addresses SET is_default=FALSE WHERE user_id=$1', [req.user.id]);
+        await db.query('UPDATE addresses SET is_default=TRUE WHERE id=$1 AND user_id=$2', [req.params.id, req.user.id]);
+        res.json({ success: true });
+    } catch { res.status(500).json({ message: 'Failed to set default' }); }
+});
+
+app.use('/public_uploads', require('express').static(require('path').join(__dirname, 'public_uploads')));
+
+if (SERVE_STATIC_BUILD) {
+    const distDir = path.join(__dirname, 'dist');
+    const indexPath = path.join(distDir, 'index.html');
+    if (fs.existsSync(indexPath)) {
+        app.use(express.static(distDir));
+        app.get(/^(?!\/api(?:\/|$)|\/socket\.io(?:\/|$)|\/public_uploads(?:\/|$)).*/, (_, res) => {
+            res.sendFile(indexPath);
+        });
+    } else {
+        console.warn('[Web] ⚠ SERVE_STATIC_BUILD is enabled but dist/index.html was not found');
+    }
+}
+
+// ── REVIEWS ───────────────────────────────────────────────
+app.post('/api/orders/:orderId/review', auth, async (req, res) => {
+    const { rating, body, productId } = req.body;
+    if (!rating || rating < 1 || rating > 5) return res.status(400).json({ message: 'Rating must be 1–5' });
+    try {
+        await db.query(
+            'INSERT INTO reviews (id,product_id,order_id,buyer_id,rating,body) VALUES ($1,$2,$3,$4,$5,$6)',
+            [uuid(), productId, req.params.orderId, req.user.id, rating, body]
+        );
+        // Update product avg rating
+        await db.query(
+            `UPDATE products SET avg_rating = (SELECT AVG(rating) FROM reviews WHERE product_id=$1),
+       review_count = (SELECT COUNT(*) FROM reviews WHERE product_id=$1) WHERE id=$1`,
+            [productId]
+        );
+        res.status(201).json({ success: true });
+    } catch { res.status(500).json({ message: 'Failed to submit review' }); }
+});
+
+// ============================================================
+//  SOCKET.IO
+// ============================================================
+io.use((socket, next) => {
+    const token = socket.handshake.auth?.token;
+    if (!token) return next(new Error('Unauthorized'));
+    try {
+        socket.user = jwt.verify(token, JWT_SECRET);
+        next();
+    } catch {
+        next(new Error('Invalid token'));
+    }
+});
+
+io.on('connection', (socket) => {
+    console.log(`[Socket] ${socket.user.email} connected (${socket.id})`);
+
+    // Join user's personal room
+    socket.join(`user:${socket.user.id}`);
+
+    socket.on('conversation:join', (convId) => {
+        socket.join(`conv:${convId}`);
+    });
+    socket.on('conversation:leave', (convId) => {
+        socket.leave(`conv:${convId}`);
+    });
+
+    socket.on('message:send', async ({ conversationId, content }) => {
+        if (!content?.trim()) return;
+        try {
+            const msgId = uuid();
+            await db.query(
+                'INSERT INTO messages (id,conversation_id,sender_id,content) VALUES ($1,$2,$3,$4)',
+                [msgId, conversationId, socket.user.id, content.trim()]
+            );
+            await db.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [conversationId]);
+            io.to(`conv:${conversationId}`).emit('message:received', {
+                id: msgId, conversationId, senderId: socket.user.id, senderRole: socket.user.role,
+                content: content.trim(), createdAt: new Date().toISOString(),
+            });
+        } catch (err) {
+            socket.emit('error', { message: 'Failed to send message' });
+        }
+    });
+
+    socket.on('typing', ({ conversationId, isTyping }) => {
+        socket.to(`conv:${conversationId}`).emit('typing', { conversationId, isTyping, userId: socket.user.id });
+    });
+
+    socket.on('order:join', (orderId) => socket.join(`order:${orderId}`));
+
+    socket.on('disconnect', () => {
+        console.log(`[Socket] ${socket.user.email} disconnected`);
+    });
+});
+
+// ── Normalize helpers ─────────────────────────────────────
+function normalize(row) {
+    return {
+        id: row.id, name: row.name, price: parseFloat(row.price),
+        originalPrice: row.original_price ? parseFloat(row.original_price) : null,
+        image: Array.isArray(row.images) ? row.images[0] : null,
+        images: row.images ?? [],
+        rating: parseFloat(row.avg_rating ?? 0),
+        reviewCount: parseInt(row.review_count ?? 0),
+        stock: parseInt(row.stock ?? 0),
+        category: row.category,
+        condition: row.condition ?? 'NEW',
+        sellerId: row.seller_id,
+        sellerName: row.seller_name,
+        sellerVerified: row.seller_verified ?? false,
+        escrowFee: parseFloat(row.escrow_fee ?? 2.50),
+    };
+}
+
+function normalizeDetail(row) {
+    return {
+        ...normalize(row),
+        description: row.description,
+        specs: row.specs ? (typeof row.specs === 'string' ? JSON.parse(row.specs) : row.specs) : [],
+        variants: row.variants ?? [],
+        sellerRating: parseFloat(row.seller_rating ?? 0),
+        sellerOrders: parseInt(row.seller_orders ?? 0),
+    };
+}
+
+// ── Start ─────────────────────────────────────────────────
+server.listen(PORT, () => {
+    console.log(`\nTrustNest API running on http://localhost:${PORT}`);
+    console.log(`   Socket.IO ready`);
+    console.log(`   Environment: ${process.env.NODE_ENV ?? 'development'}`);
+
+    db.query('SELECT 1')
+        .then(async () => {
+            await ensureUserProfileColumns();
+            await ensureProductColumns();
+            await ensureAdminSystemTables();
+            await processDueAccountDeletions();
+            console.log('   Database: connected');
+            console.log('   User/profile columns: ready');
+            console.log('   Product columns: ready\n');
+            console.log('   Admin system tables: ready\n');
+            setInterval(processDueAccountDeletions, ACCOUNT_DELETION_CHECK_INTERVAL_MS);
+        })
+        .catch((err) => {
+            const mapped = mapDbError(err, 'Database connection failed');
+            console.error(`   Database: ${mapped.message}`);
+            console.error('   Hint: update DATABASE_URL (or PG*/DB_* vars) in .env and restart server.\n');
+        });
+});
+
+server.on('error', (err) => {
+    if (err?.code === 'EADDRINUSE') {
+        console.error(`[Server] Port ${PORT} is already in use. Stop the other process or set a different PORT in .env.`);
+        return;
+    }
+    if (err?.code === 'EACCES') {
+        console.error(`[Server] No permission to bind port ${PORT}. Use another PORT in .env.`);
+        return;
+    }
+    console.error('[Server] Failed to start:', err?.message ?? err);
+});
+
+module.exports = app;

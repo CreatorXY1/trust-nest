@@ -1,0 +1,740 @@
+@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap');
+
+@theme {
+  /* === COLORS === */
+  --color-navy-950: #020b18;
+  --color-navy-900: #060f1e;
+  --color-navy-800: #0a1628;
+  --color-navy-700: #0f1f35;
+  --color-navy-600: #162033;
+  --color-navy-500: #1c2b40;
+  --color-navy-400: #243550;
+  --color-navy-300: #2f4465;
+  --color-navy-200: #3d5578;
+  --color-navy-100: #5a7599;
+
+  --color-gold-600: #b8791f;
+  --color-gold-500: #d4952a;
+  --color-gold-400: #e8a835;
+  --color-gold-300: #f4b942;
+  --color-gold-200: #fbcf6b;
+  --color-gold-100: #fde8a3;
+
+  --color-slate-text: #eef2ff;
+  --color-slate-muted: #7a92b0;
+  --color-slate-dim: #4a6280;
+
+  --color-trust-green: #10b981;
+  --color-trust-green-light: #d1fae5;
+  --color-danger: #ef4444;
+  --color-warning: #f59e0b;
+  --color-info: #3b82f6;
+
+  /* === FONTS === */
+  --font-display: "Syne", sans-serif;
+  --font-body: "DM Sans", sans-serif;
+
+  /* === RADIUS === */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+
+  /* === SHADOWS === */
+  --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.4);
+  --shadow-glow: 0 0 24px rgba(232, 168, 53, 0.15);
+  --shadow-modal: 0 8px 48px rgba(0, 0, 0, 0.6);
+}
+
+/* ========== BASE STYLES ========== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-body);
+  background-color: #060f1e;
+  color: #eef2ff;
+  line-height: 1.6;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.2;
+  color: #eef2ff;
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+input,
+textarea,
+select,
+button {
+  font-family: var(--font-body);
+}
+
+/* ========== CUSTOM SCROLLBAR ========== */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0a1628;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2f4465;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #e8a835;
+}
+
+/* ========== SELECTION ========== */
+::selection {
+  background: rgba(232, 168, 53, 0.25);
+  color: #fde8a3;
+}
+
+/* ========== GLASS CARD ========== */
+.glass {
+  background: rgba(22, 32, 51, 0.6);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(55, 75, 110, 0.4);
+}
+
+.glass-gold {
+  background: rgba(22, 32, 51, 0.7);
+  border: 1px solid rgba(232, 168, 53, 0.25);
+}
+
+/* ========== GRADIENT TEXT ========== */
+.gradient-gold {
+  background: linear-gradient(135deg, #f4b942, #e8a835, #d4952a);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ========== TRUST BADGE ========== */
+.trust-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #10b981;
+}
+
+/* ========== ANIMATIONS ========== */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pulse-gold {
+
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(232, 168, 53, 0.3);
+  }
+
+  50% {
+    box-shadow: 0 0 0 8px rgba(232, 168, 53, 0);
+  }
+}
+
+@keyframes pulse-violet {
+
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.4);
+  }
+
+  50% {
+    box-shadow: 0 0 0 8px rgba(139, 92, 246, 0);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% center;
+  }
+
+  100% {
+    background-position: 200% center;
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bounceIn {
+  0% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+
+  60% {
+    transform: scale(1.02);
+  }
+
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes glow-pulse {
+
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.35s ease forwards;
+}
+
+.animate-slide-in {
+  animation: slideIn 0.3s ease forwards;
+}
+
+.animate-bounce-in {
+  animation: bounceIn 0.4s ease forwards;
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+.pulse-gold {
+  animation: pulse-gold 2s infinite;
+}
+
+.pulse-violet {
+  animation: pulse-violet 2s infinite;
+}
+
+/* ========== SKELETON LOADING ========== */
+.skeleton {
+  background: linear-gradient(90deg,
+      rgba(28, 43, 64, 0.8) 25%,
+      rgba(47, 68, 101, 0.6) 50%,
+      rgba(28, 43, 64, 0.8) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 8px;
+}
+
+/* ========== PAGE CONTAINER ========== */
+.page-container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  width: 100%;
+}
+
+/* ========== SECTION DIVIDER ========== */
+.section-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(55, 75, 110, 0.6), transparent);
+  margin: 2rem 0;
+}
+
+/* ========== FORM STYLES ========== */
+.form-input {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  background: rgba(9, 22, 40, 0.8);
+  border: 1px solid rgba(55, 75, 110, 0.6);
+  border-radius: 10px;
+  color: #eef2ff;
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.form-input::placeholder {
+  color: #4a6280;
+}
+
+.form-input:focus {
+  border-color: rgba(232, 168, 53, 0.6);
+  box-shadow: 0 0 0 3px rgba(232, 168, 53, 0.1);
+}
+
+.form-input.error {
+  border-color: rgba(239, 68, 68, 0.6);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
+}
+
+/* ========== PRODUCT CARD HOVER ========== */
+.product-card {
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.product-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 20px rgba(232, 168, 53, 0.08);
+}
+
+.product-card:hover .product-img {
+  transform: scale(1.05);
+}
+
+.product-img {
+  transition: transform 0.4s ease;
+}
+
+/* ========== CHAT STYLES ========== */
+.chat-bubble-buyer {
+  background: linear-gradient(135deg, #243550, #162033);
+  border: 1px solid rgba(55, 75, 110, 0.4);
+  border-radius: 16px 16px 4px 16px;
+  padding: 10px 14px;
+  max-width: 72%;
+  word-break: break-word;
+}
+
+.chat-bubble-seller {
+  background: linear-gradient(135deg, rgba(232, 168, 53, 0.15), rgba(180, 120, 30, 0.12));
+  border: 1px solid rgba(232, 168, 53, 0.25);
+  border-radius: 16px 16px 16px 4px;
+  padding: 10px 14px;
+  max-width: 72%;
+  word-break: break-word;
+}
+
+/* ========== STATUS INDICATORS ========== */
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.status-dot.online {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
+}
+
+.status-dot.away {
+  background: #f59e0b;
+}
+
+.status-dot.offline {
+  background: #4a6280;
+}
+
+/* ========== STEP INDICATOR ========== */
+.step-line {
+  flex: 1;
+  height: 2px;
+  background: rgba(55, 75, 110, 0.4);
+  transition: background 0.3s;
+}
+
+.step-line.active {
+  background: linear-gradient(90deg, #e8a835, #f4b942);
+}
+
+/* ========== RESPONSIVE GRID ========== */
+.product-grid {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+@media (max-width: 640px) {
+  .product-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.75rem;
+  }
+
+  .page-container {
+    padding: 0 1rem;
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   SELLER THEME — OBSIDIAN VIOLET
+   Palette: deep near-black + electric violet + amber (money)
+   ═══════════════════════════════════════════════════════════ */
+.seller-theme {
+  /* Surface scale */
+  --sv-bg-deep: #06040f;
+  --sv-bg-primary: #09061a;
+  --sv-bg-surface: #100c22;
+  --sv-bg-card: #160f2e;
+  --sv-bg-raised: #1d1540;
+  --sv-bg-input: rgba(8, 5, 18, 0.9);
+
+  /* Border scale */
+  --sv-border-dim: rgba(100, 72, 200, 0.14);
+  --sv-border: rgba(120, 90, 220, 0.22);
+  --sv-border-bright: rgba(139, 92, 246, 0.42);
+
+  /* Accent — electric violet */
+  --sv-accent: #7c3aed;
+  --sv-accent-mid: #8b5cf6;
+  --sv-accent-light: #a78bfa;
+  --sv-accent-pale: #c4b5fd;
+  --sv-accent-glow: rgba(124, 58, 237, 0.18);
+  --sv-accent-glow2: rgba(139, 92, 246, 0.10);
+
+  /* Text scale */
+  --sv-text: #f0ecff;
+  --sv-muted: #8b7aaf;
+  --sv-dim: #4e4070;
+
+  /* Semantic */
+  --sv-money: #f59e0b;
+  --sv-success: #22c55e;
+  --sv-warn: #f59e0b;
+  --sv-danger: #f87171;
+
+  color: var(--sv-text);
+}
+
+/* Background override */
+.seller-theme.min-h-screen,
+.seller-theme {
+  background: radial-gradient(ellipse 80% 50% at 20% 0%, rgba(109, 40, 217, 0.12) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 100%, rgba(79, 22, 170, 0.08) 0%, transparent 55%),
+    var(--sv-bg-primary) !important;
+}
+
+/* ── Scrollbar ── */
+.seller-theme ::-webkit-scrollbar-track {
+  background: var(--sv-bg-primary);
+}
+
+.seller-theme ::-webkit-scrollbar-thumb {
+  background: rgba(109, 72, 200, 0.35);
+}
+
+.seller-theme ::-webkit-scrollbar-thumb:hover {
+  background: var(--sv-accent-mid);
+}
+
+/* ── Selection ── */
+.seller-theme ::selection {
+  background: rgba(139, 92, 246, 0.25);
+  color: var(--sv-accent-pale);
+}
+
+/* ── Section divider ── */
+.seller-theme .section-divider {
+  background: linear-gradient(90deg, transparent, rgba(120, 90, 220, 0.4), transparent);
+}
+
+/* ── Glass card ── */
+.seller-theme .glass {
+  background: rgba(16, 12, 34, 0.7);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--sv-border);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* ── Text overrides ── */
+.seller-theme .text-slate-muted {
+  color: var(--sv-muted) !important;
+}
+
+.seller-theme .text-slate-dim {
+  color: var(--sv-dim) !important;
+}
+
+.seller-theme .text-gold-300,
+.seller-theme .text-gold-200 {
+  color: var(--sv-money) !important;
+}
+
+/* ── Gradient logo text ── */
+.seller-theme .gradient-gold {
+  background: linear-gradient(135deg, #c4b5fd, #a78bfa, #8b5cf6);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ── Form inputs ── */
+.seller-theme .form-input {
+  background: var(--sv-bg-input);
+  border: 1px solid var(--sv-border);
+  color: var(--sv-text);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.seller-theme .form-input::placeholder {
+  color: var(--sv-dim);
+}
+
+.seller-theme .form-input:focus {
+  border-color: var(--sv-accent-mid);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.12);
+}
+
+/* ── Chat bubbles ── */
+.seller-theme .chat-bubble-buyer {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.18), rgba(109, 58, 220, 0.14));
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  border-radius: 18px 18px 4px 18px;
+}
+
+.seller-theme .chat-bubble-seller {
+  background: linear-gradient(135deg, rgba(16, 10, 32, 0.95), rgba(22, 15, 44, 0.9));
+  border: 1px solid var(--sv-border);
+  border-radius: 18px 18px 18px 4px;
+}
+
+/* ═══════════════════════════════════════════
+   SELLER BUTTONS
+   ═══════════════════════════════════════════ */
+.seller-btn-primary {
+  background: linear-gradient(135deg, #7c3aed, #6d28d9) !important;
+  color: #f0ecff !important;
+  border: 1px solid rgba(139, 92, 246, 0.5) !important;
+  box-shadow: 0 4px 20px rgba(109, 40, 217, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  transition: all 0.2s ease !important;
+}
+
+.seller-btn-primary:hover {
+  background: linear-gradient(135deg, #8b5cf6, #7c3aed) !important;
+  box-shadow: 0 6px 28px rgba(109, 40, 217, 0.45) !important;
+  transform: translateY(-1px);
+}
+
+.seller-btn-secondary {
+  background: rgba(22, 15, 46, 0.9) !important;
+  color: var(--sv-text) !important;
+  border: 1px solid var(--sv-border-bright) !important;
+  transition: all 0.2s ease !important;
+}
+
+.seller-btn-secondary:hover {
+  background: rgba(30, 20, 60, 0.95) !important;
+  border-color: rgba(167, 139, 250, 0.55) !important;
+}
+
+.seller-btn-ghost {
+  background: transparent !important;
+  color: var(--sv-muted) !important;
+  border: 1px solid var(--sv-border) !important;
+  transition: all 0.2s ease !important;
+}
+
+.seller-btn-ghost:hover {
+  color: var(--sv-text) !important;
+  background: rgba(22, 15, 46, 0.6) !important;
+  border-color: var(--sv-border-bright) !important;
+}
+
+/* ═══════════════════════════════════════════
+   SELLER BADGE
+   ═══════════════════════════════════════════ */
+.seller-badge {
+  background: rgba(139, 92, 246, 0.14) !important;
+  color: var(--sv-accent-light) !important;
+  border-color: rgba(139, 92, 246, 0.35) !important;
+}
+
+/* ═══════════════════════════════════════════
+   SELLER NAV ACTIVE STATE
+   ═══════════════════════════════════════════ */
+.seller-nav-active {
+  color: var(--sv-accent-pale) !important;
+  background: rgba(124, 58, 237, 0.14) !important;
+  border-left: 2px solid var(--sv-accent-mid) !important;
+}
+
+/* ═══════════════════════════════════════════
+   SELLER METRIC CARD
+   ═══════════════════════════════════════════ */
+.seller-metric-card {
+  background: linear-gradient(145deg, rgba(20, 14, 40, 0.9), rgba(14, 9, 28, 0.8));
+  border: 1px solid var(--sv-border);
+  border-radius: 18px;
+  padding: 1.25rem;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.25s, box-shadow 0.25s, transform 0.25s;
+}
+
+.seller-metric-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(139, 92, 246, 0.5), transparent);
+}
+
+.seller-metric-card:hover {
+  border-color: var(--sv-border-bright);
+  box-shadow: 0 8px 32px rgba(109, 40, 217, 0.12);
+  transform: translateY(-2px);
+}
+
+/* ═══════════════════════════════════════════
+   SELLER ORDER CARD
+   ═══════════════════════════════════════════ */
+.seller-order-card {
+  background: rgba(14, 9, 28, 0.7);
+  border: 1px solid var(--sv-border);
+  border-radius: 18px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.seller-order-card:hover {
+  border-color: rgba(139, 92, 246, 0.32);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+}
+
+/* ═══════════════════════════════════════════
+   SELLER STATUS TABS
+   ═══════════════════════════════════════════ */
+.seller-tab {
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--sv-border);
+  background: rgba(14, 9, 28, 0.7);
+  color: var(--sv-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.seller-tab:hover {
+  color: var(--sv-text);
+  background: rgba(22, 15, 46, 0.8);
+  border-color: var(--sv-border-bright);
+}
+
+.seller-tab.active {
+  background: rgba(124, 58, 237, 0.18);
+  border-color: rgba(139, 92, 246, 0.5);
+  color: var(--sv-accent-pale);
+  box-shadow: 0 2px 12px rgba(109, 40, 217, 0.15);
+}
+
+/* ═══════════════════════════════════════════
+   SELLER CONVERSATION ITEM
+   ═══════════════════════════════════════════ */
+.seller-conv-item {
+  transition: background 0.15s;
+}
+
+.seller-conv-item.active {
+  background: rgba(124, 58, 237, 0.12) !important;
+  border-left: 2px solid var(--sv-accent-mid) !important;
+}
+
+.seller-conv-item:hover:not(.active) {
+  background: rgba(22, 15, 46, 0.6) !important;
+}
+
+/* ═══════════════════════════════════════════
+   ONBOARDING FEATURE CARDS
+   ═══════════════════════════════════════════ */
+.seller-feature-card {
+  background: rgba(14, 9, 28, 0.8);
+  border: 1px solid var(--sv-border);
+  border-radius: 14px;
+  padding: 1.125rem;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.seller-feature-card:hover {
+  border-color: rgba(139, 92, 246, 0.35);
+  box-shadow: 0 4px 20px rgba(109, 40, 217, 0.1);
+}
+
+/* ═══════════════════════════════════════════
+   SELLER SKELETON (overriding global)
+   ═══════════════════════════════════════════ */
+.seller-theme .skeleton {
+  background: linear-gradient(90deg,
+      rgba(22, 14, 44, 0.9) 25%,
+      rgba(40, 28, 72, 0.7) 50%,
+      rgba(22, 14, 44, 0.9) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s infinite;
+}

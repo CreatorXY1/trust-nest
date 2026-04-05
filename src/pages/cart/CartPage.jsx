@@ -1,0 +1,157 @@
+import { Link, useNavigate } from 'react-router-dom';
+import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
+import Button from '../../components/ui/Button';
+import { currency } from '../../utils/formatters';
+
+const SHIPPING_FEE = 5.99;
+
+export default function CartPage() {
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+  const {
+    items,
+    updateQty,
+    removeItem,
+    clearCart,
+    subtotal,
+    escrowFees,
+    isEmpty,
+  } = useCart();
+
+  const shipping = isEmpty ? 0 : SHIPPING_FEE;
+  const total = subtotal + escrowFees + shipping;
+
+  function handleCheckout() {
+    if (isEmpty) return;
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: '/checkout' } });
+      return;
+    }
+    navigate('/checkout');
+  }
+
+  if (isEmpty) {
+    return (
+      <div className="glass rounded-2xl border border-navy-400/30 p-8 text-center max-w-2xl mx-auto">
+        <h1 className="text-3xl font-display font-bold mb-2">Your cart is empty</h1>
+        <p className="text-slate-muted mb-6">
+          Add products first, then continue to escrow-secured checkout.
+        </p>
+        <Link to="/products">
+          <Button size="lg">Browse Products</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[2fr_1fr] pb-6">
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-3xl font-display font-bold">Your Cart</h1>
+          <Button variant="ghost" size="sm" onClick={clearCart}>
+            Clear Cart
+          </Button>
+        </div>
+
+        {items.map((item) => (
+          <article
+            key={item.key}
+            className="glass rounded-2xl border border-navy-400/30 p-4 md:p-5 flex gap-4"
+          >
+            <div className="w-20 h-20 md:w-24 md:h-24 rounded-lg overflow-hidden bg-navy-700 flex-shrink-0">
+              {item.image ? (
+                <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-slate-dim text-xs">No image</div>
+              )}
+            </div>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold line-clamp-2">{item.name}</h2>
+                  <p className="text-xs text-slate-dim mt-1">Seller: {item.sellerName || 'Unknown seller'}</p>
+                  {item.variant ? (
+                    <p className="text-xs text-slate-dim">Variant: {item.variant.name || 'Selected option'}</p>
+                  ) : null}
+                </div>
+                <p className="text-lg font-semibold text-gold-300">{currency(item.price)}</p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
+                <div className="inline-flex items-center rounded-lg border border-navy-400/30 overflow-hidden">
+                  <button
+                    type="button"
+                    className="px-3 py-1.5 text-slate-muted hover:text-slate-text hover:bg-navy-500"
+                    onClick={() => updateQty(item.key, item.quantity - 1)}
+                  >
+                    -
+                  </button>
+                  <span className="px-3 py-1.5 text-sm min-w-[40px] text-center">{item.quantity}</span>
+                  <button
+                    type="button"
+                    className="px-3 py-1.5 text-slate-muted hover:text-slate-text hover:bg-navy-500"
+                    onClick={() => updateQty(item.key, item.quantity + 1)}
+                  >
+                    +
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <p className="text-sm text-slate-muted">
+                    Escrow fee: {currency(item.escrowFee * item.quantity)}
+                  </p>
+                  <button
+                    type="button"
+                    className="text-sm text-red-300 hover:text-red-200"
+                    onClick={() => removeItem(item.key)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <aside className="glass rounded-2xl border border-navy-400/30 p-5 h-fit sticky top-20 space-y-4">
+        <h2 className="text-xl font-display font-semibold">Order Summary</h2>
+
+        <div className="space-y-2 text-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-slate-muted">Subtotal</span>
+            <span>{currency(subtotal)}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-slate-muted">Escrow fees</span>
+            <span>{currency(escrowFees)}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-slate-muted">Shipping</span>
+            <span>{currency(shipping)}</span>
+          </div>
+          <div className="section-divider my-2" />
+          <div className="flex items-center justify-between text-base font-semibold">
+            <span>Total</span>
+            <span className="text-gold-300">{currency(total)}</span>
+          </div>
+        </div>
+
+        <p className="text-xs text-slate-dim">
+          Payment is held in escrow until delivery is verified.
+        </p>
+
+        <Button fullWidth size="lg" onClick={handleCheckout}>
+          Continue to Checkout
+        </Button>
+
+        <Link to="/products" className="block text-center text-sm text-slate-muted hover:text-slate-text transition-colors">
+          Continue shopping
+        </Link>
+      </aside>
+    </div>
+  );
+}
