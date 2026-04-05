@@ -1,0 +1,411 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSocket } from '../../context/SocketContext';
+import Badge from '../../components/ui/Badge';
+import Button from '../../components/ui/Button';
+import Spinner from '../../components/ui/Spinner';
+import { resellerAPI } from '../../services/api';
+import { socketEvents } from '../../services/socket';
+import { dateTime, timeAgo } from '../../utils/formatters';
+
+function normalizeMessage(message) {
+  return {
+    id: message.id,
+    conversationId: message.conversationId ?? message.conversation_id,
+    senderId: message.senderId ?? message.sender_id,
+    senderRole: message.senderRole ?? message.sender_role,
+    content: message.content,
+    createdAt: message.createdAt ?? message.created_at,
+  };
+}
+
+function upsertMessage(list, next) {
+  if (list.some((item) => item.id === next.id)) return list;
+  return [...list, next];
+}
+
+function AvatarInitials({ name, size = 32, color = '#a78bfa', bg = 'rgba(124,58,237,0.2)', border = 'rgba(124,58,237,0.3)' }) {
+  const initials = (name ?? '')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('');
+  return (
+    <div style={{
+      width: size, height: size, borderRadius: size / 3,
+      background: bg, border: `1px solid ${border}`,
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      fontSize: size * 0.35, fontWeight: 700, color, flexShrink: 0,
+      letterSpacing: '0.03em',
+    }}>
+      {initials || '?'}
+    </div>
+  );
+}
+
+export default function ResellerMessagesPage() {
+  const { socket, connected } = useSocket() ?? {};
+  const [conversations, setConversations] = useState([]);
+  const [activeConversationId, setActiveConversationId] = useState('');
+  const [messages, setMessages] = useState([]);
+  const [loadingConversations, setLoadingConversations] = useState(true);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [conversationError, setConversationError] = useState('');
+  const [messageError, setMessageError] = useState('');
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [isBuyerTyping, setIsBuyerTyping] = useState(false);
+
+  const typingTimeoutRef = useRef(null);
+  const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    let ignore = false;
+    async function bootstrap() {
+      try {
+        setLoadingConversations(true); setConversationError('');
+        const data = await resellerAPI.listConversations();
+        if (ignore) return;
+        const list = data.conversations ?? [];
+        setConversations(list);
+        if (list.length > 0) setActiveConversationId((prev) => prev || list[0].id);
+      } catch (err) {
+        if (!ignore) setConversationError(err.message ?? 'Failed to load conversations.');
+      } finally {
+        if (!ignore) setLoadingConversations(false);
+      }
+    }
+    bootstrap();
+    return () => { ignore = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!activeConversationId) { setMessages([]); return; }
+    let ignore = false;
+    async function loadMessages() {
+      try {
+        setLoadingMessages(true); setMessageError('');
+        const data = await resellerAPI.getConversationMessages(activeConversationId);
+        if (ignore) return;
+        setMessages((data.messages ?? []).map(normalizeMessage));
+        setConversations((prev) =>
+          prev.map((c) => c.id === activeConversationId ? { ...c, unread: 0 } : c)
+        );
+      } catch (err) {
+        if (!ignore) setMessageError(err.message ?? 'Failed to load messages.');
+      } finally {
+        if (!ignore) setLoadingMessages(false);
+      }
+    }
+    loadMessages();
+    return () => { ignore = true; };
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    if (!socket || !activeConversationId) return undefined;
+    socketEvents.joinConversation(activeConversationId);
+
+    const onMessage = (payload) => {
+      const next = normalizeMessage(payload);
+      const convId = next.conversationId;
+      if (!convId) return;
+      setConversations((prev) =>
+        prev.map((c) => c.id === convId
+          ? { ...c, last_message: next.content, last_at: next.createdAt, unread: convId === activeConversationId ? 0 : Number(c.unread ?? 0) + 1 }
+          : c
+        )
+      );
+      if (convId !== activeConversationId) return;
+      setMessages((prev) => upsertMessage(prev, next));
+      setIsBuyerTyping(false);
+    };
+
+    const onTyping = (payload) => {
+      if (payload?.conversationId !== activeConversationId) return;
+      setIsBuyerTyping(Boolean(payload?.isTyping));
+    };
+
+    socket.on('message:received', onMessage);
+    socket.on('typing', onTyping);
+
+    return () => {
+      socket.off('message:received', onMessage);
+      socket.off('typing', onTyping);
+      socketEvents.leaveConversation(activeConversationId);
+      setIsBuyerTyping(false);
+    };
+  }, [socket, activeConversationId]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [messages, activeConversationId]);
+
+  useEffect(() => () => { if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current); }, []);
+
+  const activeConversation = useMemo(
+    () => conversations.find((c) => c.id === activeConversationId) ?? null,
+    [conversations, activeConversationId]
+  );
+
+  function handleDraftChange(event) {
+    const value = event.target.value;
+    setDraft(value);
+    if (!activeConversationId) return;
+    socketEvents.typing(activeConversationId, Boolean(value.trim()));
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    typingTimeoutRef.current = window.setTimeout(() => {
+      socketEvents.typing(activeConversationId, false);
+    }, 1200);
+  }
+
+  async function handleSend(event) {
+    event.preventDefault();
+    if (!activeConversationId || !draft.trim()) return;
+    const content = draft.trim();
+    setDraft('');
+    try {
+      setSending(true); setMessageError('');
+      const data = await resellerAPI.sendConversationMessage(activeConversationId, content);
+      const sent = normalizeMessage({ ...data.message, senderRole: 'reseller', conversationId: activeConversationId });
+      setMessages((prev) => upsertMessage(prev, sent));
+      setConversations((prev) =>
+        prev.map((c) => c.id === activeConversationId ? { ...c, last_message: sent.content, last_at: sent.createdAt } : c)
+      );
+      socketEvents.typing(activeConversationId, false);
+    } catch (err) {
+      setDraft(content);
+      setMessageError(err.message ?? 'Failed to send message.');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const panelStyle = {
+    borderRadius: 18,
+    background: 'rgba(14,9,28,0.7)',
+    border: '1px solid var(--sv-border)',
+    overflow: 'hidden',
+  };
+
+  return (
+    <div style={{ display: 'grid', gap: 16, gridTemplateColumns: '300px 1fr', minHeight: '72vh', paddingBottom: 24 }}>
+
+      {/* ── Sidebar: conversation list ── */}
+      <aside style={panelStyle}>
+        {/* Sidebar header */}
+        <div style={{
+          padding: '14px 18px',
+          borderBottom: '1px solid rgba(100,72,200,0.14)',
+          background: 'rgba(20,14,40,0.5)',
+        }}>
+          <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 16, fontWeight: 700, color: '#f0ecff', marginBottom: 4 }}>
+            Conversations
+          </h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{
+              width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
+              background: connected ? '#22c55e' : '#4e4070',
+              boxShadow: connected ? '0 0 6px rgba(34,197,94,0.6)' : 'none',
+            }} />
+            <span style={{ fontSize: 11.5, color: 'var(--sv-dim)' }}>
+              {connected ? 'Live updates connected' : 'Offline mode'}
+            </span>
+          </div>
+        </div>
+
+        {loadingConversations ? (
+          <div style={{ padding: 24, display: 'flex', justifyContent: 'center' }}>
+            <Spinner />
+          </div>
+        ) : conversationError ? (
+          <div style={{ margin: 12, padding: '12px 14px', borderRadius: 10, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.22)', fontSize: 13, color: '#f87171' }}>
+            {conversationError}
+          </div>
+        ) : conversations.length === 0 ? (
+          <div style={{ padding: 18, fontSize: 13.5, color: 'var(--sv-muted)', textAlign: 'center', paddingTop: 32 }}>
+            No buyer messages yet.
+          </div>
+        ) : (
+          <div style={{ maxHeight: '65vh', overflowY: 'auto' }}>
+            {conversations.map((conv) => {
+              const isActive = conv.id === activeConversationId;
+              return (
+                <button
+                  key={conv.id}
+                  type="button"
+                  onClick={() => setActiveConversationId(conv.id)}
+                  className={`seller-conv-item${isActive ? ' active' : ''}`}
+                  style={{
+                    width: '100%', textAlign: 'left',
+                    padding: '13px 18px',
+                    borderBottom: '1px solid rgba(100,72,200,0.08)',
+                    display: 'flex', gap: 10, alignItems: 'flex-start',
+                    background: isActive ? 'rgba(124,58,237,0.12)' : 'transparent',
+                    borderLeft: isActive ? '2px solid rgba(139,92,246,0.7)' : '2px solid transparent',
+                    cursor: 'pointer', transition: 'all 0.15s',
+                  }}
+                >
+                  <AvatarInitials name={conv.buyer_name} size={34} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, marginBottom: 3 }}>
+                      <p style={{ fontSize: 13.5, fontWeight: 600, color: isActive ? '#f0ecff' : '#c4b5fd', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {conv.buyer_name}
+                      </p>
+                      {conv.unread ? (
+                        <span style={{
+                          fontSize: 10.5, fontWeight: 700, color: '#c4b5fd',
+                          background: 'rgba(124,58,237,0.25)', border: '1px solid rgba(139,92,246,0.4)',
+                          borderRadius: 100, padding: '1px 7px', flexShrink: 0,
+                        }}>
+                          {conv.unread}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p style={{ fontSize: 11.5, color: 'var(--sv-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 2 }}>
+                      {conv.product_name}
+                    </p>
+                    <p style={{ fontSize: 11.5, color: 'var(--sv-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {conv.last_message || 'No messages yet'}
+                    </p>
+                    <p style={{ fontSize: 11, color: 'var(--sv-dim)', marginTop: 3 }}>
+                      {conv.last_at ? timeAgo(conv.last_at) : 'Just created'}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </aside>
+
+      {/* ── Main: chat panel ── */}
+      <section style={{ ...panelStyle, display: 'flex', flexDirection: 'column' }}>
+        {!activeConversation ? (
+          <div style={{
+            flex: 1, display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center',
+            padding: 32, textAlign: 'center',
+          }}>
+            <div style={{
+              width: 56, height: 56, borderRadius: 18, marginBottom: 16,
+              background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.2)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <svg width="24" height="24" fill="none" stroke="#a78bfa" strokeWidth="1.6" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+              </svg>
+            </div>
+            <p style={{ fontSize: 15, color: 'var(--sv-muted)', fontWeight: 500, marginBottom: 6 }}>No conversation selected</p>
+            <p style={{ fontSize: 13, color: 'var(--sv-dim)' }}>Pick a buyer conversation to start replying.</p>
+          </div>
+        ) : (
+          <>
+            {/* Chat header */}
+            <header style={{
+              padding: '14px 20px',
+              borderBottom: '1px solid rgba(100,72,200,0.14)',
+              background: 'rgba(20,14,40,0.5)',
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <AvatarInitials name={activeConversation.buyer_name} size={36} />
+                <div>
+                  <p style={{ fontSize: 14.5, fontWeight: 600, color: '#f0ecff', marginBottom: 2 }}>
+                    {activeConversation.buyer_name}
+                  </p>
+                  <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>{activeConversation.product_name}</p>
+                </div>
+              </div>
+              <span style={{
+                fontSize: 12, padding: '4px 11px', borderRadius: 100,
+                background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.28)',
+                color: '#c4b5fd', fontWeight: 500,
+              }}>
+                {activeConversation.buyer_email || 'Buyer'}
+              </span>
+            </header>
+
+            {/* Messages */}
+            <div style={{ flex: 1, minHeight: 280, maxHeight: '52vh', overflowY: 'auto', padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {loadingMessages ? (
+                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Spinner />
+                </div>
+              ) : (
+                <>
+                  {messages.map((message) => {
+                    const mine = message.senderRole === 'reseller';
+                    return (
+                      <div key={message.id} style={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start', gap: 8, alignItems: 'flex-end' }}>
+                        {!mine && (
+                          <AvatarInitials name={activeConversation.buyer_name} size={28}
+                            color="#c4b5fd" bg="rgba(124,58,237,0.15)" border="rgba(124,58,237,0.25)" />
+                        )}
+                        <div className={mine ? 'chat-bubble-buyer' : 'chat-bubble-seller'}>
+                          <p style={{ fontSize: 13.5, lineHeight: 1.55 }}>{message.content}</p>
+                          <p style={{ fontSize: 11, color: 'var(--sv-dim)', marginTop: 5 }}>{dateTime(message.createdAt)}</p>
+                        </div>
+                        {mine && (
+                          <AvatarInitials name="Me" size={28}
+                            color="#a78bfa" bg="rgba(109,40,217,0.2)" border="rgba(124,58,237,0.3)" />
+                        )}
+                      </div>
+                    );
+                  })}
+                  {isBuyerTyping && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <AvatarInitials name={activeConversation.buyer_name} size={26}
+                        color="#c4b5fd" bg="rgba(124,58,237,0.12)" border="rgba(124,58,237,0.2)" />
+                      <div style={{
+                        padding: '9px 14px', borderRadius: '14px 14px 14px 4px',
+                        background: 'rgba(22,15,46,0.7)', border: '1px solid var(--sv-border)',
+                        display: 'flex', gap: 4, alignItems: 'center',
+                      }}>
+                        {[0, 1, 2].map((i) => (
+                          <span key={i} style={{
+                            width: 6, height: 6, borderRadius: '50%',
+                            background: '#a78bfa', opacity: 0.6,
+                            animation: `pulse-violet 1.4s ease infinite`,
+                            animationDelay: `${i * 0.2}s`,
+                          }} />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div ref={messagesEndRef} />
+                </>
+              )}
+            </div>
+
+            {/* Send error */}
+            {messageError && (
+              <div style={{ padding: '10px 18px', fontSize: 13, color: '#f87171', borderTop: '1px solid rgba(239,68,68,0.15)', background: 'rgba(239,68,68,0.06)' }}>
+                {messageError}
+              </div>
+            )}
+
+            {/* Input */}
+            <form onSubmit={handleSend} style={{
+              padding: '14px 18px',
+              borderTop: '1px solid rgba(100,72,200,0.14)',
+              background: 'rgba(10,6,22,0.5)',
+              display: 'flex', gap: 10, alignItems: 'center',
+            }}>
+              <input
+                type="text"
+                value={draft}
+                onChange={handleDraftChange}
+                placeholder="Type your reply…"
+                className="form-input"
+                style={{ flex: 1 }}
+              />
+              <Button type="submit" className="seller-btn-primary" loading={sending} disabled={!draft.trim()}>
+                Send
+              </Button>
+            </form>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

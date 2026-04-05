@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: trustnest
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: node server.cjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SERVE_STATIC_BUILD
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: PASSWORD_RESET_EMAIL_PROVIDER
+        value: console
