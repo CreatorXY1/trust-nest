@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
-import Input, { Textarea } from '../../components/ui/Input';
+import Input, { Select, Textarea } from '../../components/ui/Input';
 import Spinner from '../../components/ui/Spinner';
 import { resellerAPI } from '../../services/api';
 import { currency } from '../../utils/formatters';
@@ -12,6 +12,24 @@ const EMPTY_FORM = {
   imagesText: '', specsText: '[]', variantsText: '[]', isActive: true,
 };
 const MAX_PRODUCT_IMAGES = 15;
+const CATEGORY_OPTIONS = [
+  'General',
+  'Electronics',
+  'Fashion',
+  'Home & Kitchen',
+  'Beauty & Personal Care',
+  'Health',
+  'Sports & Outdoors',
+  'Automotive',
+  'Tools & Hardware',
+  'Toys & Games',
+  'Books & Stationery',
+  'Pet Supplies',
+  'Groceries',
+  'Jewelry & Watches',
+  'Office Supplies',
+  'Other',
+];
 
 function normalizeLines(value = '') {
   return value.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -93,6 +111,7 @@ export default function ResellerProductsPage() {
   }, [products, search]);
 
   const imageUrls = useMemo(() => normalizeLines(form.imagesText), [form.imagesText]);
+  const hasCustomCategory = Boolean(form.category && !CATEGORY_OPTIONS.includes(form.category));
 
   function handleEditProduct(product) {
     setEditingId(product.id);
@@ -279,8 +298,20 @@ export default function ResellerProductsPage() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Input label="Product Name" required value={form.name}
               onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
-            <Input label="Category" value={form.category}
-              onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))} />
+            <Select
+              label="Category"
+              value={form.category}
+              onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
+            >
+              {hasCustomCategory && (
+                <option value={form.category}>{form.category}</option>
+              )}
+              {CATEGORY_OPTIONS.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </Select>
           </div>
 
           <Textarea label="Description" value={form.description} rows={3}
