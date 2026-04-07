@@ -216,7 +216,7 @@ export default function SellerOrdersPage() {
                 {/* Update row */}
                 <div style={{
                   display: 'grid', gap: 10,
-                  gridTemplateColumns: 'minmax(180px, 220px) 1fr auto',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
                   alignItems: 'end',
                   paddingTop: 16,
                   borderTop: '1px solid rgba(100,72,200,0.12)',
