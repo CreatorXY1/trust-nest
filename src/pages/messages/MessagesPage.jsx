@@ -7,14 +7,24 @@ import Badge from '../../components/ui/Badge';
 import { messagesAPI } from '../../services/api';
 import { socketEvents } from '../../services/socket';
 import { dateTime, timeAgo } from '../../utils/formatters';
+import {
+  encodeMessagePayload,
+  formatFileSize,
+  getMessagePreview,
+  isImageLikeMime,
+  parseMessageContent,
+} from '../../utils/messages';
 
 function normalizeMessage(message) {
+  const contentRaw = String(message.content ?? '');
   return {
     id: message.id,
     conversationId: message.conversationId ?? message.conversation_id,
     senderId: message.senderId ?? message.sender_id,
     senderRole: message.senderRole ?? message.sender_role,
-    content: message.content,
+    content: contentRaw,
+    payload: parseMessageContent(contentRaw),
+    preview: getMessagePreview(contentRaw),
     createdAt: message.createdAt ?? message.created_at,
   };
 }
@@ -22,6 +32,77 @@ function normalizeMessage(message) {
 function upsertMessage(list, incoming) {
   if (list.some((item) => item.id === incoming.id)) return list;
   return [...list, incoming];
+}
+
+function MessagePayloadBody({ payload }) {
+  if (!payload || payload.type === 'text') {
+    return <p className="text-sm whitespace-pre-wrap break-words">{payload?.text ?? ''}</p>;
+  }
+
+  if (payload.type === 'image') {
+    return (
+      <div className="space-y-2">
+        {payload.text ? <p className="text-sm whitespace-pre-wrap break-words">{payload.text}</p> : null}
+        {payload.fileUrl ? (
+          <a href={payload.fileUrl} target="_blank" rel="noreferrer" className="block">
+            <img
+              src={payload.fileUrl}
+              alt={payload.fileName || 'Photo'}
+              className="max-h-52 rounded-lg border border-navy-400/30 object-cover"
+              loading="lazy"
+            />
+          </a>
+        ) : null}
+        <p className="text-[11px] text-slate-dim">
+          {payload.fileName || 'Photo'} {payload.size ? `• ${formatFileSize(payload.size)}` : ''}
+        </p>
+      </div>
+    );
+  }
+
+  if (payload.type === 'file') {
+    return (
+      <div className="space-y-1">
+        {payload.text ? <p className="text-sm whitespace-pre-wrap break-words">{payload.text}</p> : null}
+        <a
+          href={payload.fileUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="text-sm text-gold-300 hover:text-gold-200 underline break-all"
+        >
+          {payload.fileName || 'Open attachment'}
+        </a>
+        <p className="text-[11px] text-slate-dim">
+          {payload.mimeType || 'File'} {payload.size ? `• ${formatFileSize(payload.size)}` : ''}
+        </p>
+      </div>
+    );
+  }
+
+  if (payload.type === 'location') {
+    const mapLink = payload.mapUrl || (
+      Number.isFinite(Number(payload.latitude)) && Number.isFinite(Number(payload.longitude))
+        ? `https://maps.google.com/?q=${payload.latitude},${payload.longitude}`
+        : ''
+    );
+    return (
+      <div className="space-y-1">
+        <p className="text-sm">{payload.label || 'Shared location'}</p>
+        {mapLink ? (
+          <a
+            href={mapLink}
+            target="_blank"
+            rel="noreferrer"
+            className="text-sm text-gold-300 hover:text-gold-200 underline"
+          >
+            Open in map
+          </a>
+        ) : null}
+      </div>
+    );
+  }
+
+  return <p className="text-sm whitespace-pre-wrap break-words">{payload.text ?? ''}</p>;
 }
 
 export default function MessagesPage() {
@@ -38,9 +119,12 @@ export default function MessagesPage() {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [isSellerTyping, setIsSellerTyping] = useState(false);
+  const [locationLoading, setLocationLoading] = useState(false);
 
   const typingTimeoutRef = useRef(null);
   const messagesEndRef = useRef(null);
+  const imageInputRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   const conversationQuery = searchParams.get('conversation');
   const sellerIdQuery = searchParams.get('sellerId');
@@ -255,6 +339,83 @@ export default function MessagesPage() {
     }
   }
 
+  async function sendRichPayload(payload) {
+    const content = encodeMessagePayload(payload);
+    const data = await messagesAPI.sendMessage(activeConversationId, content);
+    const sent = normalizeMessage({
+      ...data.message,
+      senderRole: 'buyer',
+      conversationId: activeConversationId,
+    });
+    setMessages((prev) => upsertMessage(prev, sent));
+    setConversations((prev) =>
+      prev.map((item) =>
+        item.id === activeConversationId
+          ? { ...item, last_message: sent.content, last_at: sent.createdAt }
+          : item
+      )
+    );
+    socketEvents.typing(activeConversationId, false);
+  }
+
+  async function handleAttachmentSelected(event, mode = 'file') {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !activeConversationId) return;
+
+    try {
+      setSending(true);
+      setMessageError('');
+      const upload = await messagesAPI.uploadAttachment(activeConversationId, file);
+      const typeFromMime = isImageLikeMime(upload?.mimeType ?? file.type) ? 'image' : 'file';
+      await sendRichPayload({
+        type: mode === 'image' ? 'image' : typeFromMime,
+        fileUrl: upload?.url,
+        fileName: upload?.fileName || file.name,
+        mimeType: upload?.mimeType || file.type || 'application/octet-stream',
+        size: upload?.size ?? file.size ?? 0,
+      });
+    } catch (err) {
+      setMessageError(err.message ?? 'Failed to upload attachment.');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handleShareLocation() {
+    if (!activeConversationId || !navigator.geolocation) {
+      setMessageError('Geolocation is not available on this device/browser.');
+      return;
+    }
+
+    try {
+      setLocationLoading(true);
+      setSending(true);
+      setMessageError('');
+      const position = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 12000,
+        });
+      });
+      const latitude = Number(position.coords.latitude);
+      const longitude = Number(position.coords.longitude);
+      const mapUrl = `https://maps.google.com/?q=${latitude},${longitude}`;
+      await sendRichPayload({
+        type: 'location',
+        latitude,
+        longitude,
+        mapUrl,
+        label: 'Shared live location',
+      });
+    } catch (err) {
+      setMessageError(err?.message || 'Unable to share location.');
+    } finally {
+      setLocationLoading(false);
+      setSending(false);
+    }
+  }
+
   return (
     <div className="grid gap-5 lg:grid-cols-[320px_1fr] pb-6 min-h-[70vh]">
       <aside className="glass rounded-2xl border border-navy-400/30 overflow-hidden">
@@ -294,7 +455,7 @@ export default function MessagesPage() {
                   </div>
                   <p className="text-xs text-slate-muted truncate">{conversation.product_name}</p>
                   <p className="text-xs text-slate-dim truncate mt-1">
-                    {conversation.last_message || 'No messages yet'}
+                    {getMessagePreview(conversation.last_message)}
                   </p>
                   <p className="text-[11px] text-slate-dim mt-1">
                     {conversation.last_at ? timeAgo(conversation.last_at) : 'Just created'}
@@ -337,7 +498,7 @@ export default function MessagesPage() {
                     return (
                       <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                         <div className={mine ? 'chat-bubble-buyer' : 'chat-bubble-seller'}>
-                          <p className="text-sm">{message.content}</p>
+                          <MessagePayloadBody payload={message.payload} />
                           <p className="text-[11px] text-slate-dim mt-1">
                             {dateTime(message.createdAt)}
                           </p>
@@ -360,13 +521,53 @@ export default function MessagesPage() {
               </div>
             )}
 
-            <form onSubmit={handleSendMessage} className="p-4 border-t border-navy-400/20 flex items-center gap-3">
+            <form onSubmit={handleSendMessage} className="p-4 border-t border-navy-400/20 flex items-center gap-2 flex-wrap">
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(event) => handleAttachmentSelected(event, 'image')}
+              />
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="hidden"
+                onChange={(event) => handleAttachmentSelected(event, 'file')}
+              />
+              <button
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                disabled={!activeConversationId || sending}
+                className="px-2.5 py-2 rounded-lg border border-navy-400/40 text-xs text-slate-muted hover:text-slate-text hover:bg-navy-700 disabled:opacity-50"
+                title="Add photo"
+              >
+                Photo
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={!activeConversationId || sending}
+                className="px-2.5 py-2 rounded-lg border border-navy-400/40 text-xs text-slate-muted hover:text-slate-text hover:bg-navy-700 disabled:opacity-50"
+                title="Add file"
+              >
+                File
+              </button>
+              <button
+                type="button"
+                onClick={handleShareLocation}
+                disabled={!activeConversationId || sending || locationLoading}
+                className="px-2.5 py-2 rounded-lg border border-navy-400/40 text-xs text-slate-muted hover:text-slate-text hover:bg-navy-700 disabled:opacity-50"
+                title="Share location"
+              >
+                {locationLoading ? 'Locating...' : 'Location'}
+              </button>
               <input
                 type="text"
                 value={draft}
                 onChange={handleDraftChange}
                 placeholder="Type your message..."
-                className="form-input flex-1"
+                className="form-input flex-1 min-w-[220px]"
               />
               <Button type="submit" loading={sending} disabled={!draft.trim()}>
                 Send

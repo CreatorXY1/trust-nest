@@ -1,19 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSocket } from '../../context/SocketContext';
-import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Spinner from '../../components/ui/Spinner';
 import { resellerAPI } from '../../services/api';
 import { socketEvents } from '../../services/socket';
 import { dateTime, timeAgo } from '../../utils/formatters';
+import {
+  encodeMessagePayload,
+  formatFileSize,
+  getMessagePreview,
+  isImageLikeMime,
+  parseMessageContent,
+} from '../../utils/messages';
 
 function normalizeMessage(message) {
+  const contentRaw = String(message.content ?? '');
   return {
     id: message.id,
     conversationId: message.conversationId ?? message.conversation_id,
     senderId: message.senderId ?? message.sender_id,
     senderRole: message.senderRole ?? message.sender_role,
-    content: message.content,
+    content: contentRaw,
+    payload: parseMessageContent(contentRaw),
+    preview: getMessagePreview(contentRaw),
     createdAt: message.createdAt ?? message.created_at,
   };
 }
@@ -43,6 +52,80 @@ function AvatarInitials({ name, size = 32, color = '#a78bfa', bg = 'rgba(124,58,
   );
 }
 
+function MessagePayloadBody({ payload }) {
+  if (!payload || payload.type === 'text') {
+    return <p style={{ fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{payload?.text ?? ''}</p>;
+  }
+
+  if (payload.type === 'image') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {payload.text ? (
+          <p style={{ fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {payload.text}
+          </p>
+        ) : null}
+        {payload.fileUrl ? (
+          <a href={payload.fileUrl} target="_blank" rel="noreferrer">
+            <img
+              src={payload.fileUrl}
+              alt={payload.fileName || 'Photo'}
+              style={{ maxHeight: 220, borderRadius: 10, border: '1px solid rgba(100,72,200,0.25)', objectFit: 'cover' }}
+              loading="lazy"
+            />
+          </a>
+        ) : null}
+        <p style={{ fontSize: 11, color: 'var(--sv-dim)' }}>
+          {payload.fileName || 'Photo'} {payload.size ? `• ${formatFileSize(payload.size)}` : ''}
+        </p>
+      </div>
+    );
+  }
+
+  if (payload.type === 'file') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {payload.text ? (
+          <p style={{ fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {payload.text}
+          </p>
+        ) : null}
+        <a
+          href={payload.fileUrl}
+          target="_blank"
+          rel="noreferrer"
+          style={{ fontSize: 13.5, color: '#f5d76e', textDecoration: 'underline', wordBreak: 'break-all' }}
+        >
+          {payload.fileName || 'Open attachment'}
+        </a>
+        <p style={{ fontSize: 11, color: 'var(--sv-dim)' }}>
+          {payload.mimeType || 'File'} {payload.size ? `• ${formatFileSize(payload.size)}` : ''}
+        </p>
+      </div>
+    );
+  }
+
+  if (payload.type === 'location') {
+    const mapLink = payload.mapUrl || (
+      Number.isFinite(Number(payload.latitude)) && Number.isFinite(Number(payload.longitude))
+        ? `https://maps.google.com/?q=${payload.latitude},${payload.longitude}`
+        : ''
+    );
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <p style={{ fontSize: 13.5, lineHeight: 1.55 }}>{payload.label || 'Shared location'}</p>
+        {mapLink ? (
+          <a href={mapLink} target="_blank" rel="noreferrer" style={{ fontSize: 13.5, color: '#f5d76e', textDecoration: 'underline' }}>
+            Open in map
+          </a>
+        ) : null}
+      </div>
+    );
+  }
+
+  return <p style={{ fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{payload.text ?? ''}</p>;
+}
+
 export default function ResellerMessagesPage() {
   const { socket, connected } = useSocket() ?? {};
   const [conversations, setConversations] = useState([]);
@@ -55,9 +138,12 @@ export default function ResellerMessagesPage() {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [isBuyerTyping, setIsBuyerTyping] = useState(false);
+  const [locationLoading, setLocationLoading] = useState(false);
 
   const typingTimeoutRef = useRef(null);
   const messagesEndRef = useRef(null);
+  const imageInputRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     let ignore = false;
@@ -180,6 +266,75 @@ export default function ResellerMessagesPage() {
     }
   }
 
+  async function sendRichPayload(payload) {
+    const content = encodeMessagePayload(payload);
+    const data = await resellerAPI.sendConversationMessage(activeConversationId, content);
+    const sent = normalizeMessage({ ...data.message, senderRole: 'reseller', conversationId: activeConversationId });
+    setMessages((prev) => upsertMessage(prev, sent));
+    setConversations((prev) =>
+      prev.map((c) => c.id === activeConversationId ? { ...c, last_message: sent.content, last_at: sent.createdAt } : c)
+    );
+    socketEvents.typing(activeConversationId, false);
+  }
+
+  async function handleAttachmentSelected(event, mode = 'file') {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !activeConversationId) return;
+
+    try {
+      setSending(true);
+      setMessageError('');
+      const upload = await resellerAPI.uploadConversationAttachment(activeConversationId, file);
+      const typeFromMime = isImageLikeMime(upload?.mimeType ?? file.type) ? 'image' : 'file';
+      await sendRichPayload({
+        type: mode === 'image' ? 'image' : typeFromMime,
+        fileUrl: upload?.url,
+        fileName: upload?.fileName || file.name,
+        mimeType: upload?.mimeType || file.type || 'application/octet-stream',
+        size: upload?.size ?? file.size ?? 0,
+      });
+    } catch (err) {
+      setMessageError(err.message ?? 'Failed to upload attachment.');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handleShareLocation() {
+    if (!activeConversationId || !navigator.geolocation) {
+      setMessageError('Geolocation is not available on this device/browser.');
+      return;
+    }
+
+    try {
+      setLocationLoading(true);
+      setSending(true);
+      setMessageError('');
+      const position = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 12000,
+        });
+      });
+      const latitude = Number(position.coords.latitude);
+      const longitude = Number(position.coords.longitude);
+      const mapUrl = `https://maps.google.com/?q=${latitude},${longitude}`;
+      await sendRichPayload({
+        type: 'location',
+        latitude,
+        longitude,
+        mapUrl,
+        label: 'Shared live location',
+      });
+    } catch (err) {
+      setMessageError(err?.message || 'Unable to share location.');
+    } finally {
+      setLocationLoading(false);
+      setSending(false);
+    }
+  }
+
   const panelStyle = {
     borderRadius: 18,
     background: 'rgba(14,9,28,0.7)',
@@ -265,7 +420,7 @@ export default function ResellerMessagesPage() {
                       {conv.product_name}
                     </p>
                     <p style={{ fontSize: 11.5, color: 'var(--sv-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {conv.last_message || 'No messages yet'}
+                      {getMessagePreview(conv.last_message)}
                     </p>
                     <p style={{ fontSize: 11, color: 'var(--sv-dim)', marginTop: 3 }}>
                       {conv.last_at ? timeAgo(conv.last_at) : 'Just created'}
@@ -342,7 +497,7 @@ export default function ResellerMessagesPage() {
                             color="#c4b5fd" bg="rgba(124,58,237,0.15)" border="rgba(124,58,237,0.25)" />
                         )}
                         <div className={mine ? 'chat-bubble-buyer' : 'chat-bubble-seller'}>
-                          <p style={{ fontSize: 13.5, lineHeight: 1.55 }}>{message.content}</p>
+                          <MessagePayloadBody payload={message.payload} />
                           <p style={{ fontSize: 11, color: 'var(--sv-dim)', marginTop: 5 }}>{dateTime(message.createdAt)}</p>
                         </div>
                         {mine && (
@@ -391,6 +546,76 @@ export default function ResellerMessagesPage() {
               background: 'rgba(10,6,22,0.5)',
               display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap',
             }}>
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={(event) => handleAttachmentSelected(event, 'image')}
+              />
+              <input
+                ref={fileInputRef}
+                type="file"
+                style={{ display: 'none' }}
+                onChange={(event) => handleAttachmentSelected(event, 'file')}
+              />
+              <button
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                disabled={!activeConversationId || sending}
+                style={{
+                  padding: '9px 10px',
+                  borderRadius: 10,
+                  border: '1px solid rgba(100,72,200,0.35)',
+                  background: 'rgba(20,14,40,0.75)',
+                  color: 'var(--sv-muted)',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: sending ? 'not-allowed' : 'pointer',
+                  opacity: sending ? 0.6 : 1,
+                }}
+                title="Add photo"
+              >
+                Photo
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={!activeConversationId || sending}
+                style={{
+                  padding: '9px 10px',
+                  borderRadius: 10,
+                  border: '1px solid rgba(100,72,200,0.35)',
+                  background: 'rgba(20,14,40,0.75)',
+                  color: 'var(--sv-muted)',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: sending ? 'not-allowed' : 'pointer',
+                  opacity: sending ? 0.6 : 1,
+                }}
+                title="Add file"
+              >
+                File
+              </button>
+              <button
+                type="button"
+                onClick={handleShareLocation}
+                disabled={!activeConversationId || sending || locationLoading}
+                style={{
+                  padding: '9px 10px',
+                  borderRadius: 10,
+                  border: '1px solid rgba(100,72,200,0.35)',
+                  background: 'rgba(20,14,40,0.75)',
+                  color: 'var(--sv-muted)',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: sending ? 'not-allowed' : 'pointer',
+                  opacity: sending ? 0.6 : 1,
+                }}
+                title="Share location"
+              >
+                {locationLoading ? 'Locating…' : 'Location'}
+              </button>
               <input
                 type="text"
                 value={draft}

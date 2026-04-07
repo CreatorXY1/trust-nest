@@ -129,6 +129,15 @@ export const messagesAPI = {
   getMessages: (conversationId) => request(`/messages/conversations/${conversationId}`, { auth: true }),
   sendMessage: (conversationId, content) =>
     request(`/messages/conversations/${conversationId}`, { method: 'POST', body: { content }, auth: true }),
+  uploadAttachment: (conversationId, file) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request(`/messages/conversations/${conversationId}/attachments`, {
+      method: 'POST',
+      body: form,
+      auth: true,
+    });
+  },
 };
 
 export const sellerAPI = {
@@ -160,6 +169,15 @@ export const sellerAPI = {
       body: { content },
       auth: true,
     }),
+  uploadConversationAttachment: (conversationId, file) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request(`/messages/conversations/${conversationId}/attachments`, {
+      method: 'POST',
+      body: form,
+      auth: true,
+    });
+  },
 };
 
 export const resellerAPI = {
@@ -189,6 +207,15 @@ export const resellerAPI = {
       body: { content },
       auth: true,
     }),
+  uploadConversationAttachment: (conversationId, file) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request(`/messages/conversations/${conversationId}/attachments`, {
+      method: 'POST',
+      body: form,
+      auth: true,
+    });
+  },
 };
 
 export const addressesAPI = {
