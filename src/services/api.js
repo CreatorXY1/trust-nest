@@ -208,6 +208,10 @@ export const healthAPI = {
   check: () => request('/health'),
 };
 
+export const currencyAPI = {
+  getRates: (params = {}) => request(`/currency/rates${toQuery(params)}`),
+};
+
 export const api = {
   request,
   toQuery,

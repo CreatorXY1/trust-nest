@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import EscrowBadge from '../../components/buyer/EscrowBardge';
 import { addressesAPI, ordersAPI } from '../../services/api';
-import { currency } from '../../utils/formatters';
 
 const SHIPPING_FEE = 5.99;
 
@@ -25,6 +25,7 @@ const EMPTY_ADDRESS = {
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { formatAmount } = useCurrency();
   const { items, subtotal, escrowFees, clearCart, isEmpty } = useCart();
 
   const [addresses, setAddresses] = useState([]);
@@ -348,26 +349,26 @@ export default function CheckoutPage() {
               <span className="text-slate-muted">
                 {item.quantity} x {item.name}
               </span>
-              <span>{currency(item.price * item.quantity)}</span>
+              <span>{formatAmount(item.price * item.quantity)}</span>
             </div>
           ))}
           <div className="section-divider my-2" />
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Subtotal</span>
-            <span>{currency(subtotal)}</span>
+            <span>{formatAmount(subtotal)}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Escrow fees</span>
-            <span>{currency(escrowFees)}</span>
+            <span>{formatAmount(escrowFees)}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Shipping</span>
-            <span>{currency(shipping)}</span>
+            <span>{formatAmount(shipping)}</span>
           </div>
           <div className="section-divider my-2" />
           <div className="flex items-center justify-between text-base font-semibold">
             <span>Total</span>
-            <span className="text-gold-300">{currency(total)}</span>
+            <span className="text-gold-300">{formatAmount(total)}</span>
           </div>
         </div>
 

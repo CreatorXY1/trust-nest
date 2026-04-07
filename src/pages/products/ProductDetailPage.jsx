@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
 import EscrowBadge, { TrustRow } from '../../components/buyer/EscrowBardge';
-import { currency, date } from '../../utils/formatters';
+import { date } from '../../utils/formatters';
 import { messagesAPI, productsAPI } from '../../services/api';
 
 function RatingStars({ rating }) {
@@ -31,6 +32,7 @@ export default function ProductDetailPage() {
   const navigate = useNavigate();
   const { addItem } = useCart();
   const { isAuthenticated } = useAuth();
+  const { formatAmount } = useCurrency();
 
   const [product, setProduct] = useState(null);
   const [reviews, setReviews] = useState([]);
@@ -208,9 +210,9 @@ export default function ProductDetailPage() {
           </div>
 
           <div className="flex items-baseline gap-3">
-            <span className="text-3xl font-bold text-gold-300">{currency(product.price)}</span>
+            <span className="text-3xl font-bold text-gold-300">{formatAmount(product.price)}</span>
             {product.originalPrice ? (
-              <span className="text-slate-dim line-through">{currency(product.originalPrice)}</span>
+              <span className="text-slate-dim line-through">{formatAmount(product.originalPrice)}</span>
             ) : null}
           </div>
 

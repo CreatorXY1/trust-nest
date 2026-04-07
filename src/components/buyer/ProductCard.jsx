@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
-import { currency } from '../../utils/formatters';
+import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../ui/Button';
 
 export default function ProductCard({ product }) {
   const { addItem } = useCart();
+  const { formatAmount } = useCurrency();
   const [added, setAdded] = useState(false);
   const [imgError, setImgError] = useState(false);
 
@@ -87,9 +88,9 @@ export default function ProductCard({ product }) {
 
           {/* Price */}
           <div className="flex items-baseline gap-2 mt-auto pt-1">
-            <span className="text-base font-bold text-gold-300">{currency(product.price)}</span>
+            <span className="text-base font-bold text-gold-300">{formatAmount(product.price)}</span>
             {product.originalPrice && (
-              <span className="text-xs text-slate-dim line-through">{currency(product.originalPrice)}</span>
+              <span className="text-xs text-slate-dim line-through">{formatAmount(product.originalPrice)}</span>
             )}
           </div>
 

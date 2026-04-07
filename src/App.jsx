@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { SocketProvider } from './context/SocketContext';
+import { CurrencyProvider } from './context/CurrencyContext';
 
 import Layout, { ProtectedLayout } from './components/layout/Layout';
 import { SellerLayout, SellerProtectedLayout } from './components/layout/SellerLayout';
@@ -50,9 +51,10 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <CartProvider>
-          <SocketProvider>
-            <Routes>
+        <CurrencyProvider>
+          <CartProvider>
+            <SocketProvider>
+              <Routes>
               {/* Public routes */}
               <Route element={<Layout />}>
                 <Route path="/" element={<HomePage />} />
@@ -105,9 +107,10 @@ export default function App() {
                 <Route path="/reseller/messages" element={<ResellerMessagesPage />} />
                 <Route path="/reseller/profile" element={<ResellerProfilePage />} />
               </Route>
-            </Routes>
-          </SocketProvider>
-        </CartProvider>
+              </Routes>
+            </SocketProvider>
+          </CartProvider>
+        </CurrencyProvider>
       </AuthProvider>
     </BrowserRouter>
   );
