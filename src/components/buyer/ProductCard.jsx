@@ -72,6 +72,11 @@ export default function ProductCard({ product }) {
         <div className="p-3 flex flex-col gap-1 flex-1">
           {/* Seller */}
           <p className="text-[11px] text-slate-dim truncate">{product.sellerName}</p>
+          {product.condition === 'USED' && (
+            <p className="text-[11px] text-orange-300 truncate">
+              {product.conditionNote ? `Used - ${product.conditionNote}` : 'Used item'}
+            </p>
+          )}
 
           {/* Name */}
           <h3 className="text-sm font-semibold font-display text-slate-text leading-snug line-clamp-2 flex-1">

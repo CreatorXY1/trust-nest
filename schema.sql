@@ -148,10 +148,14 @@ CREATE TABLE IF NOT EXISTS products (
   seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   description TEXT,
-  category TEXT NOT NULL DEFAULT 'General',
+  category TEXT NOT NULL DEFAULT 'Other > Other',
   condition TEXT NOT NULL DEFAULT 'NEW' CHECK (condition IN ('NEW', 'USED')),
+  condition_note TEXT,
   price NUMERIC(12,2) NOT NULL CHECK (price >= 0),
   original_price NUMERIC(12,2) CHECK (original_price IS NULL OR original_price >= 0),
+  seller_currency TEXT NOT NULL DEFAULT 'USD',
+  seller_price NUMERIC(12,2) CHECK (seller_price IS NULL OR seller_price >= 0),
+  seller_original_price NUMERIC(12,2) CHECK (seller_original_price IS NULL OR seller_original_price >= 0),
   stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
   images TEXT[] NOT NULL DEFAULT '{}'::TEXT[],
   specs JSONB NOT NULL DEFAULT '[]'::JSONB,
@@ -181,10 +185,30 @@ ALTER TABLE products
   ADD COLUMN IF NOT EXISTS condition TEXT NOT NULL DEFAULT 'NEW';
 
 ALTER TABLE products
+  ADD COLUMN IF NOT EXISTS condition_note TEXT;
+
+ALTER TABLE products
+  ADD COLUMN IF NOT EXISTS seller_currency TEXT NOT NULL DEFAULT 'USD';
+
+ALTER TABLE products
+  ADD COLUMN IF NOT EXISTS seller_price NUMERIC(12,2);
+
+ALTER TABLE products
+  ADD COLUMN IF NOT EXISTS seller_original_price NUMERIC(12,2);
+
+ALTER TABLE products
   DROP CONSTRAINT IF EXISTS products_condition_check;
 
 ALTER TABLE products
   ADD CONSTRAINT products_condition_check CHECK (condition IN ('NEW', 'USED'));
+
+UPDATE products
+   SET seller_currency = COALESCE(NULLIF(UPPER(TRIM(seller_currency)), ''), 'USD'),
+       seller_price = COALESCE(seller_price, price),
+       seller_original_price = CASE
+         WHEN seller_original_price IS NULL THEN original_price
+         ELSE seller_original_price
+       END;
 
 -- ============================================================
 --  Orders

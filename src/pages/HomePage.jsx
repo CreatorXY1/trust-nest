@@ -8,10 +8,10 @@ import { useAuth } from '../context/AuthContext';
 import { productsAPI } from '../services/api';
 
 const CATEGORIES = [
-  { label: 'Electronics', query: 'Electronics', icon: 'EL' },
-  { label: 'Fashion', query: 'Fashion', icon: 'FS' },
-  { label: 'Home', query: 'Home', icon: 'HM' },
-  { label: 'Collectibles', query: 'Collectibles', icon: 'CL' },
+  { label: 'Smartphones', query: 'Electronics > Smartphones', icon: 'EL' },
+  { label: 'Fashion', query: 'Fashion > Women Clothing', icon: 'FS' },
+  { label: 'Home Decor', query: 'Home & Living > Home Decor', icon: 'HM' },
+  { label: 'Collectibles', query: 'Hobbies & Collectibles > Collectibles', icon: 'CL' },
 ];
 
 const HIGHLIGHTS = [

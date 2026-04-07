@@ -5,18 +5,10 @@ import ProductCard from '../../components/buyer/ProductCard';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
 import { CardLoader } from '../../components/ui/Spinner';
+import { PRODUCT_CATEGORY_GROUPS } from '../../constants/productCategories';
 import { productsAPI } from '../../services/api';
 
 const PAGE_SIZE = 12;
-
-const CATEGORY_OPTIONS = [
-  'Electronics',
-  'Fashion',
-  'Home',
-  'Collectibles',
-  'Beauty',
-  'Sports',
-];
 
 const SORT_OPTIONS = [
   { value: 'popular', label: 'Most Popular' },
@@ -151,8 +143,14 @@ export default function ProductListPage() {
             label="Category"
           >
             <option value="">All categories</option>
-            {CATEGORY_OPTIONS.map((category) => (
-              <option key={category} value={category}>{category}</option>
+            {PRODUCT_CATEGORY_GROUPS.map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.options.map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </Select>
 
