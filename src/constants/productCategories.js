@@ -1,5 +1,47 @@
 export const PRODUCT_CATEGORY_GROUPS = [
   {
+    label: "Men's Apparel",
+    options: [
+      "Men's Apparel > Tops",
+      "Men's Apparel > Shirts",
+      "Men's Apparel > T-Shirts",
+      "Men's Apparel > Polos",
+      "Men's Apparel > Shorts",
+      "Men's Apparel > Pants",
+      "Men's Apparel > Jeans",
+      "Men's Apparel > Underwear",
+      "Men's Apparel > Activewear",
+      "Men's Apparel > Footwear",
+      "Men's Apparel > Jackets",
+      "Men's Apparel > Accessories",
+    ],
+  },
+  {
+    label: "Women's Apparel",
+    options: [
+      "Women's Apparel > Tops",
+      "Women's Apparel > Dresses",
+      "Women's Apparel > Skirts",
+      "Women's Apparel > Pants",
+      "Women's Apparel > Jeans",
+      "Women's Apparel > Underwear",
+      "Women's Apparel > Activewear",
+      "Women's Apparel > Footwear",
+      "Women's Apparel > Handbags",
+      "Women's Apparel > Jewelry",
+    ],
+  },
+  {
+    label: 'Kids & Baby',
+    options: [
+      'Kids & Baby > Boys Clothing',
+      'Kids & Baby > Girls Clothing',
+      'Kids & Baby > Baby Essentials',
+      'Kids & Baby > Toys',
+      'Kids & Baby > School Supplies',
+    ],
+  },
+  {
     label: 'Electronics',
     options: [
       'Electronics > Smartphones',
