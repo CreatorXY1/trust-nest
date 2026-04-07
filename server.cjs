@@ -101,6 +101,12 @@ const PASSWORD_RESET_EMAIL_FROM_NAME = process.env.PASSWORD_RESET_EMAIL_FROM_NAM
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY ?? '';
 const TWILIO_SENDGRID_API_KEY = process.env.TWILIO_SENDGRID_API_KEY ?? '';
 const RESEND_API_KEY = process.env.RESEND_API_KEY ?? '';
+const CURRENCY_RATES_BASE = 'USD';
+const CURRENCY_RATES_PROVIDER_URL = process.env.CURRENCY_RATES_PROVIDER_URL ?? 'https://open.er-api.com/v6/latest';
+const CURRENCY_RATES_TTL_MS = Math.max(
+    60 * 1000,
+    parseInt(process.env.CURRENCY_RATES_TTL_MS ?? String(6 * 60 * 60 * 1000), 10)
+);
 const SERVE_STATIC_BUILD = String(
     process.env.SERVE_STATIC_BUILD ?? (process.env.NODE_ENV === 'production' ? 'true' : 'false')
 ).toLowerCase() === 'true';
@@ -109,6 +115,14 @@ const ACCOUNT_DELETION_CHECK_INTERVAL_MS = parseInt(process.env.ACCOUNT_DELETION
 const ADMIN_BOOTSTRAP_KEY = process.env.ADMIN_BOOTSTRAP_KEY ?? '';
 const ADMIN_COMPANY_EMAIL_DOMAIN = String(process.env.ADMIN_COMPANY_EMAIL_DOMAIN ?? '').trim().toLowerCase();
 const ADMIN_INVITE_TTL_HOURS = parseInt(process.env.ADMIN_INVITE_TTL_HOURS ?? '168', 10);
+
+const currencyRatesCache = {
+    base: CURRENCY_RATES_BASE,
+    rates: { USD: 1 },
+    fetchedAt: 0,
+    source: 'fallback',
+    stale: true,
+};
 
 const ADMIN_ROLE_VALUES = new Set([
     'OWNER',
@@ -554,6 +568,73 @@ function toBoolean(value, fallback = false) {
     return fallback;
 }
 
+function normalizeCurrencyCode(value) {
+    const normalized = String(value ?? '').trim().toUpperCase();
+    return /^[A-Z]{3}$/.test(normalized) ? normalized : '';
+}
+
+function normalizeRateMap(rawRates) {
+    if (!rawRates || typeof rawRates !== 'object') return null;
+    const normalized = { USD: 1 };
+    for (const [codeRaw, rateRaw] of Object.entries(rawRates)) {
+        const code = normalizeCurrencyCode(codeRaw);
+        if (!code) continue;
+        const rate = Number(rateRaw);
+        if (!Number.isFinite(rate) || rate <= 0) continue;
+        normalized[code] = rate;
+    }
+    return Object.keys(normalized).length ? normalized : null;
+}
+
+async function getUsdExchangeRates({ force = false } = {}) {
+    const now = Date.now();
+    const isCacheFresh =
+        !force &&
+        currencyRatesCache.fetchedAt > 0 &&
+        now - currencyRatesCache.fetchedAt < CURRENCY_RATES_TTL_MS;
+
+    if (isCacheFresh) {
+        return currencyRatesCache;
+    }
+
+    const providerBase = String(CURRENCY_RATES_PROVIDER_URL).replace(/\/+$/, '');
+    const providerUrl = `${providerBase}/${encodeURIComponent(CURRENCY_RATES_BASE)}`;
+
+    try {
+        const response = await fetch(providerUrl, { method: 'GET' });
+        if (!response.ok) {
+            throw new Error(`Currency provider returned ${response.status}`);
+        }
+
+        const payload = await response.json();
+        const possibleRates = payload?.rates ?? payload?.conversion_rates ?? null;
+        const rates = normalizeRateMap(possibleRates);
+        if (!rates) {
+            throw new Error('Currency provider payload does not include valid rates');
+        }
+
+        currencyRatesCache.base = CURRENCY_RATES_BASE;
+        currencyRatesCache.rates = rates;
+        currencyRatesCache.fetchedAt = now;
+        currencyRatesCache.source = providerUrl;
+        currencyRatesCache.stale = false;
+        return currencyRatesCache;
+    } catch (err) {
+        console.warn('[CurrencyRates]', formatError(err));
+        if (currencyRatesCache.fetchedAt > 0) {
+            currencyRatesCache.stale = true;
+            return currencyRatesCache;
+        }
+        return {
+            base: CURRENCY_RATES_BASE,
+            rates: { USD: 1 },
+            fetchedAt: now,
+            source: 'fallback',
+            stale: true,
+        };
+    }
+}
+
 function normalizeImageUrls(value) {
     return Array.from(
         new Set(
@@ -898,6 +979,23 @@ async function sendPasswordResetEmail({ email, resetUrl, expiresSeconds }) {
 // ── Health ────────────────────────────────────────────────
 app.get('/api/health', async (req, res) => {
     res.json({ status: 'ok', db: await dbOk(), timestamp: new Date().toISOString() });
+});
+
+app.get('/api/currency/rates', async (req, res) => {
+    try {
+        const refresh = toBoolean(req.query?.refresh, false);
+        const result = await getUsdExchangeRates({ force: refresh });
+        return res.json({
+            base: result.base,
+            rates: result.rates,
+            updated_at: result.fetchedAt ? new Date(result.fetchedAt).toISOString() : null,
+            stale: Boolean(result.stale),
+            source: result.source,
+        });
+    } catch (err) {
+        console.error('[CurrencyRatesRoute]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load currency rates' });
+    }
 });
 
 // ── AUTH ──────────────────────────────────────────────────

@@ -1,14 +1,15 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../../components/ui/Button';
-import { currency } from '../../utils/formatters';
 
 const SHIPPING_FEE = 5.99;
 
 export default function CartPage() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { formatAmount } = useCurrency();
   const {
     items,
     updateQty,
@@ -77,7 +78,7 @@ export default function CartPage() {
                     <p className="text-xs text-slate-dim">Variant: {item.variant.name || 'Selected option'}</p>
                   ) : null}
                 </div>
-                <p className="text-lg font-semibold text-gold-300">{currency(item.price)}</p>
+                <p className="text-lg font-semibold text-gold-300">{formatAmount(item.price)}</p>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
@@ -101,7 +102,7 @@ export default function CartPage() {
 
                 <div className="flex items-center gap-4">
                   <p className="text-sm text-slate-muted">
-                    Escrow fee: {currency(item.escrowFee * item.quantity)}
+                    Escrow fee: {formatAmount(item.escrowFee * item.quantity)}
                   </p>
                   <button
                     type="button"
@@ -123,20 +124,20 @@ export default function CartPage() {
         <div className="space-y-2 text-sm">
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Subtotal</span>
-            <span>{currency(subtotal)}</span>
+            <span>{formatAmount(subtotal)}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Escrow fees</span>
-            <span>{currency(escrowFees)}</span>
+            <span>{formatAmount(escrowFees)}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Shipping</span>
-            <span>{currency(shipping)}</span>
+            <span>{formatAmount(shipping)}</span>
           </div>
           <div className="section-divider my-2" />
           <div className="flex items-center justify-between text-base font-semibold">
             <span>Total</span>
-            <span className="text-gold-300">{currency(total)}</span>
+            <span className="text-gold-300">{formatAmount(total)}</span>
           </div>
         </div>
 

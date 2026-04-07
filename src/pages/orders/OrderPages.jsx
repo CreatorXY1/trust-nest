@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useSocket } from '../../context/SocketContext';
+import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../../components/ui/Button';
 import Input, { Textarea } from '../../components/ui/Input';
 import Badge from '../../components/ui/Badge';
@@ -8,7 +9,6 @@ import Spinner from '../../components/ui/Spinner';
 import { disputesAPI, ordersAPI } from '../../services/api';
 import { socketEvents } from '../../services/socket';
 import {
-  currency,
   date,
   dateTime,
   getOrderStatus,
@@ -42,6 +42,7 @@ function parseShippingAddress(order) {
 }
 
 export function OrderListPage() {
+  const { formatAmount } = useCurrency();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -153,7 +154,7 @@ export function OrderListPage() {
                 </div>
                 <div>
                   <p className="text-slate-dim">Total</p>
-                  <p className="font-semibold text-gold-300">{currency(order.total)}</p>
+                  <p className="font-semibold text-gold-300">{formatAmount(order.total)}</p>
                 </div>
               </div>
 
@@ -171,6 +172,7 @@ export function OrderListPage() {
 }
 
 export function OrderDetailPage() {
+  const { formatAmount } = useCurrency();
   const { id } = useParams();
   const location = useLocation();
   const { socket } = useSocket() ?? {};
@@ -412,7 +414,7 @@ export function OrderDetailPage() {
                     <p className="font-medium">{item.name}</p>
                     <p className="text-xs text-slate-dim">Seller: {item.seller_name}</p>
                     <p className="text-sm text-slate-muted mt-1">
-                      Qty: {item.quantity} x {currency(item.price)}
+                      Qty: {item.quantity} x {formatAmount(item.price)}
                     </p>
                   </div>
                 </div>
@@ -497,20 +499,20 @@ export function OrderDetailPage() {
             <div className="space-y-2 text-sm">
               <div className="flex items-center justify-between">
                 <span className="text-slate-muted">Subtotal</span>
-                <span>{currency(order.subtotal)}</span>
+                <span>{formatAmount(order.subtotal)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-muted">Shipping</span>
-                <span>{currency(order.shipping)}</span>
+                <span>{formatAmount(order.shipping)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-muted">Escrow fee</span>
-                <span>{currency(order.escrow_fee ?? order.escrowFee ?? 0)}</span>
+                <span>{formatAmount(order.escrow_fee ?? order.escrowFee ?? 0)}</span>
               </div>
               <div className="section-divider my-2" />
               <div className="flex items-center justify-between text-base font-semibold">
                 <span>Total</span>
-                <span className="text-gold-300">{currency(order.total)}</span>
+                <span className="text-gold-300">{formatAmount(order.total)}</span>
               </div>
             </div>
             <p className="text-xs text-slate-dim mt-4">Placed on {dateTime(order.created_at)}</p>

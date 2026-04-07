@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useCurrency } from '../../context/CurrencyContext';
 import ProductCard from '../../components/buyer/ProductCard';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
@@ -37,8 +38,25 @@ function readFilters(params) {
 }
 
 export default function ProductListPage() {
+  const { currencySymbol, convertToUsd } = useCurrency();
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = useMemo(() => readFilters(searchParams), [searchParams]);
+  const apiFilters = useMemo(() => {
+    const minPriceValue = Number(filters.minPrice);
+    const maxPriceValue = Number(filters.maxPrice);
+
+    return {
+      ...filters,
+      minPrice:
+        filters.minPrice !== '' && Number.isFinite(minPriceValue) && minPriceValue >= 0
+          ? convertToUsd(minPriceValue)
+          : '',
+      maxPrice:
+        filters.maxPrice !== '' && Number.isFinite(maxPriceValue) && maxPriceValue >= 0
+          ? convertToUsd(maxPriceValue)
+          : '',
+    };
+  }, [convertToUsd, filters]);
 
   const [searchDraft, setSearchDraft] = useState(filters.q);
   const [products, setProducts] = useState([]);
@@ -56,7 +74,7 @@ export default function ProductListPage() {
         setLoading(true);
         setError('');
         const data = await productsAPI.list({
-          ...filters,
+          ...apiFilters,
           limit: PAGE_SIZE,
         });
         if (ignore) return;
@@ -71,7 +89,7 @@ export default function ProductListPage() {
 
     loadProducts();
     return () => { ignore = true; };
-  }, [filters]);
+  }, [apiFilters]);
 
   const totalPages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
 
@@ -144,7 +162,7 @@ export default function ProductListPage() {
             label="Min Price"
             value={filters.minPrice}
             onChange={(event) => updateFilters({ minPrice: event.target.value, page: 1 })}
-            prefix="$"
+            prefix={currencySymbol}
           />
 
           <Input
@@ -153,7 +171,7 @@ export default function ProductListPage() {
             label="Max Price"
             value={filters.maxPrice}
             onChange={(event) => updateFilters({ maxPrice: event.target.value, page: 1 })}
-            prefix="$"
+            prefix={currencySymbol}
           />
 
           <Select
