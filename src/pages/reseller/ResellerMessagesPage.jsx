@@ -188,7 +188,7 @@ export default function ResellerMessagesPage() {
   };
 
   return (
-    <div style={{ display: 'grid', gap: 16, gridTemplateColumns: '300px 1fr', minHeight: '72vh', paddingBottom: 24 }}>
+    <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', minHeight: '72vh', paddingBottom: 24 }}>
 
       {/* ── Sidebar: conversation list ── */}
       <aside style={panelStyle}>
@@ -305,7 +305,7 @@ export default function ResellerMessagesPage() {
               padding: '14px 20px',
               borderBottom: '1px solid rgba(100,72,200,0.14)',
               background: 'rgba(20,14,40,0.5)',
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <AvatarInitials name={activeConversation.buyer_name} size={36} />
@@ -319,7 +319,7 @@ export default function ResellerMessagesPage() {
               <span style={{
                 fontSize: 12, padding: '4px 11px', borderRadius: 100,
                 background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.28)',
-                color: '#c4b5fd', fontWeight: 500,
+                color: '#c4b5fd', fontWeight: 500, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis',
               }}>
                 {activeConversation.buyer_email || 'Buyer'}
               </span>
@@ -389,7 +389,7 @@ export default function ResellerMessagesPage() {
               padding: '14px 18px',
               borderTop: '1px solid rgba(100,72,200,0.14)',
               background: 'rgba(10,6,22,0.5)',
-              display: 'flex', gap: 10, alignItems: 'center',
+              display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap',
             }}>
               <input
                 type="text"
@@ -397,7 +397,7 @@ export default function ResellerMessagesPage() {
                 onChange={handleDraftChange}
                 placeholder="Type your reply…"
                 className="form-input"
-                style={{ flex: 1 }}
+                style={{ flex: '1 1 220px', minWidth: 0 }}
               />
               <Button type="submit" className="seller-btn-primary" loading={sending} disabled={!draft.trim()}>
                 Send

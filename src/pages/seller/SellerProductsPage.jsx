@@ -295,7 +295,7 @@ export default function SellerProductsPage() {
         </div>
 
         <form onSubmit={handleSubmit} style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
             <Input label="Product Name" required value={form.name}
               onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
             <Select
@@ -317,7 +317,7 @@ export default function SellerProductsPage() {
           <Textarea label="Description" value={form.description} rows={3}
             onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} />
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
             <Input type="number" min="0" step="0.01" label="Price" value={form.price}
               onChange={(e) => setForm((p) => ({ ...p, price: e.target.value }))} />
             <Input type="number" min="0" step="0.01" label="Original Price" value={form.originalPrice}
@@ -428,7 +428,7 @@ export default function SellerProductsPage() {
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
             <Textarea label="Specs (JSON Array)" value={form.specsText} rows={6}
               onChange={(e) => setForm((p) => ({ ...p, specsText: e.target.value }))} />
             <Textarea label="Variants (JSON Array)" value={form.variantsText} rows={6}
@@ -503,7 +503,7 @@ export default function SellerProductsPage() {
               </span>
             )}
           </div>
-          <div style={{ width: 240 }}>
+          <div style={{ width: '100%', maxWidth: 240 }}>
             <Input
               placeholder="Search by name or category…"
               value={search}
@@ -546,7 +546,7 @@ export default function SellerProductsPage() {
                 </div>
 
                 {/* Product info */}
-                <div style={{ flex: 1, minWidth: 240 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 5 }}>
                     <p style={{ fontSize: 14, fontWeight: 600, color: '#f0ecff', fontFamily: 'Syne, sans-serif' }}>
                       {product.name}

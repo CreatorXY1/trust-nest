@@ -169,7 +169,7 @@ export default function Navbar() {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <Link to="/login" className="hidden sm:block px-3 py-1.5 text-sm font-medium text-slate-muted hover:text-slate-text transition-colors">
+                <Link to="/login" className="px-2.5 py-1.5 text-xs sm:px-3 sm:text-sm font-medium text-slate-muted hover:text-slate-text transition-colors">
                   Sign In
                 </Link>
                 <Link to="/register" className="px-4 py-1.5 bg-gradient-to-r from-gold-500 to-gold-300 text-navy-900 text-sm font-semibold rounded-lg hover:brightness-110 transition-all">

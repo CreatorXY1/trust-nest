@@ -144,7 +144,7 @@ export default function SellerDashboardPage() {
           </h1>
           <p style={{ fontSize: 14, color: 'var(--sv-muted)' }}>Overview of your listings, orders, and earnings.</p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Link to="/seller/products">
             <Button variant="secondary" className="seller-btn-secondary">Manage Products</Button>
           </Link>

@@ -72,7 +72,7 @@ function SellerShell({ children }) {
             </Link>
 
             {/* Desktop nav */}
-            <nav style={{ display: 'flex', alignItems: 'center', gap: 2, marginLeft: 12 }} className="hidden md:flex">
+            <nav style={{ alignItems: 'center', gap: 2, marginLeft: 12 }} className="hidden md:flex">
               {sellerLinks.map((link) => (
                 <NavLink
                   key={link.to}
