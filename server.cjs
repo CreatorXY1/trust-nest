@@ -525,11 +525,36 @@ async function ensureProductColumns() {
   `);
     await db.query(`
     ALTER TABLE products
+      ADD COLUMN IF NOT EXISTS condition_note TEXT
+  `);
+    await db.query(`
+    ALTER TABLE products
+      ADD COLUMN IF NOT EXISTS seller_currency TEXT NOT NULL DEFAULT 'USD'
+  `);
+    await db.query(`
+    ALTER TABLE products
+      ADD COLUMN IF NOT EXISTS seller_price NUMERIC(12,2)
+  `);
+    await db.query(`
+    ALTER TABLE products
+      ADD COLUMN IF NOT EXISTS seller_original_price NUMERIC(12,2)
+  `);
+    await db.query(`
+    ALTER TABLE products
       DROP CONSTRAINT IF EXISTS products_condition_check
   `);
     await db.query(`
     ALTER TABLE products
       ADD CONSTRAINT products_condition_check CHECK (condition IN ('NEW', 'USED'))
+  `);
+    await db.query(`
+    UPDATE products
+       SET seller_currency = COALESCE(NULLIF(UPPER(TRIM(seller_currency)), ''), 'USD'),
+           seller_price = COALESCE(seller_price, price),
+           seller_original_price = CASE
+             WHEN seller_original_price IS NULL THEN original_price
+             ELSE seller_original_price
+           END
   `);
 }
 
@@ -633,6 +658,55 @@ async function getUsdExchangeRates({ force = false } = {}) {
             stale: true,
         };
     }
+}
+
+function convertAmountToUsd(amount, currencyCode, rates = {}) {
+    const value = Number(amount);
+    if (!Number.isFinite(value)) return Number.NaN;
+    const code = normalizeCurrencyCode(currencyCode) || CURRENCY_RATES_BASE;
+    if (code === CURRENCY_RATES_BASE) return value;
+    const rate = Number(rates[code]);
+    if (!Number.isFinite(rate) || rate <= 0) return Number.NaN;
+    return value / rate;
+}
+
+function normalizeProductTextList(value, fallback = []) {
+    if (Array.isArray(value)) {
+        const normalized = value
+            .map((entry) => {
+                if (typeof entry === 'string') return entry.trim();
+                if (entry && typeof entry === 'object') {
+                    const [key, val] = Object.entries(entry)[0] ?? [];
+                    if (!key) return '';
+                    return `${key}: ${String(val ?? '').trim()}`.trim();
+                }
+                return '';
+            })
+            .filter(Boolean);
+        return normalized.length ? normalized.slice(0, 60) : fallback;
+    }
+
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (!trimmed) return fallback;
+
+        if (trimmed.startsWith('[')) {
+            try {
+                const parsed = JSON.parse(trimmed);
+                return normalizeProductTextList(parsed, fallback);
+            } catch {
+                // Ignore JSON parse failures and continue as plain text.
+            }
+        }
+
+        const normalized = trimmed
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean);
+        return normalized.length ? normalized.slice(0, 60) : fallback;
+    }
+
+    return fallback;
 }
 
 function normalizeImageUrls(value) {
@@ -2616,8 +2690,9 @@ app.get('/api/products', async (req, res) => {
         }[sort] ?? 'p.sales_count DESC';
 
         const sql = `
-      SELECT p.id, p.name, p.price, p.original_price, p.images, p.avg_rating, p.review_count,
-             p.stock, p.category, p.condition, p.seller_id, p.escrow_fee,
+      SELECT p.id, p.name, p.price, p.original_price, p.seller_currency, p.seller_price, p.seller_original_price,
+             p.images, p.avg_rating, p.review_count,
+             p.stock, p.category, p.condition, p.condition_note, p.seller_id, p.escrow_fee,
              u.name AS seller_name, u.is_verified AS seller_verified
       FROM products p
       JOIN users u ON u.id = p.seller_id
@@ -2673,18 +2748,28 @@ app.get('/api/products/:id/reviews', async (req, res) => {
 
 // ── CART (server-side optional, client uses localStorage) ─
 function normalizeSellerProduct(row) {
+    const sellerCurrency = normalizeCurrencyCode(row.seller_currency) || 'USD';
     return {
         id: row.id,
         name: row.name,
         description: row.description,
         category: row.category,
         condition: row.condition ?? 'NEW',
+        conditionNote: row.condition_note ?? null,
         price: parseFloat(row.price ?? 0),
         originalPrice: row.original_price === null ? null : parseFloat(row.original_price),
+        sellerCurrency,
+        sellerPrice: row.seller_price === null || row.seller_price === undefined
+            ? parseFloat(row.price ?? 0)
+            : parseFloat(row.seller_price),
+        sellerOriginalPrice:
+            row.seller_original_price === null || row.seller_original_price === undefined
+                ? (row.original_price === null ? null : parseFloat(row.original_price))
+                : parseFloat(row.seller_original_price),
         stock: parseInt(row.stock ?? 0, 10),
         images: Array.isArray(row.images) ? row.images : [],
-        specs: Array.isArray(row.specs) ? row.specs : [],
-        variants: Array.isArray(row.variants) ? row.variants : [],
+        specs: normalizeProductTextList(row.specs, []),
+        variants: normalizeProductTextList(row.variants, []),
         escrowFee: parseFloat(row.escrow_fee ?? 0),
         isActive: Boolean(row.is_active),
         avgRating: parseFloat(row.avg_rating ?? 0),
@@ -2837,36 +2922,55 @@ app.post(
 app.post('/api/seller/products', auth, requireSellerType('business'), requireQualifiedSeller, async (req, res) => {
     const name = String(req.body?.name ?? '').trim();
     const description = req.body?.description === undefined ? null : String(req.body.description).trim() || null;
-    const category = String(req.body?.category ?? 'General').trim() || 'General';
-    const price = toMoney(req.body?.price, Number.NaN);
+    const category = String(req.body?.category ?? 'Other > Other').trim() || 'Other > Other';
+    const sellerCurrency = normalizeCurrencyCode(req.body?.sellerCurrency ?? req.user?.preferred_currency ?? 'USD') || 'USD';
+    const sellerPrice = toMoney(req.body?.price, Number.NaN);
     const stock = toInteger(req.body?.stock, Number.NaN);
     const escrowFee = toMoney(req.body?.escrowFee, 2.5);
     const images = normalizeImageUrls(req.body?.images);
-    const specs = parseArrayField(req.body?.specs, []);
-    const variants = parseArrayField(req.body?.variants, []);
+    const specs = normalizeProductTextList(req.body?.specsText ?? req.body?.specs, []);
+    const variants = normalizeProductTextList(req.body?.variantsText ?? req.body?.variants, []);
     const isActive = toBoolean(req.body?.isActive, true);
+    const conditionNote = sanitizeText(req.body?.conditionNote, 120);
 
-    let originalPrice = null;
+    let sellerOriginalPrice = null;
     if (req.body?.originalPrice !== undefined && req.body?.originalPrice !== null && req.body?.originalPrice !== '') {
-        originalPrice = toMoney(req.body?.originalPrice, Number.NaN);
+        sellerOriginalPrice = toMoney(req.body?.originalPrice, Number.NaN);
     }
 
     if (!name) return res.status(400).json({ message: 'Product name is required' });
-    if (!Number.isFinite(price) || price < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
+    if (!Number.isFinite(sellerPrice) || sellerPrice < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
     if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
     if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
     if (images.length > MAX_PRODUCT_IMAGES) {
         return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
     }
-    if (originalPrice !== null && (!Number.isFinite(originalPrice) || originalPrice < 0)) {
+    if (sellerOriginalPrice !== null && (!Number.isFinite(sellerOriginalPrice) || sellerOriginalPrice < 0)) {
         return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
     }
 
     try {
-        const result = await db.query(
+        const ratesResult = await getUsdExchangeRates();
+        const rates = ratesResult?.rates ?? { USD: 1 };
+        const price = toMoney(convertAmountToUsd(sellerPrice, sellerCurrency, rates), Number.NaN);
+        let originalPrice = null;
+        if (sellerOriginalPrice !== null) {
+            originalPrice = toMoney(convertAmountToUsd(sellerOriginalPrice, sellerCurrency, rates), Number.NaN);
+        }
+
+        if (!Number.isFinite(price) || price < 0) {
+            return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
+        }
+        if (originalPrice !== null && (!Number.isFinite(originalPrice) || originalPrice < 0)) {
+            return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
+        }
+
+       const result = await db.query(
             `INSERT INTO products (
-          id, seller_id, name, description, category, condition, price, original_price, stock, images, specs, variants, escrow_fee, is_active
-       ) VALUES ($1,$2,$3,$4,$5,'NEW',$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13)
+          id, seller_id, name, description, category, condition, condition_note,
+          price, original_price, seller_currency, seller_price, seller_original_price,
+          stock, images, specs, variants, escrow_fee, is_active
+       ) VALUES ($1,$2,$3,$4,$5,'NEW',$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16,$17)
        RETURNING *`,
             [
                 uuid(),
@@ -2874,8 +2978,12 @@ app.post('/api/seller/products', auth, requireSellerType('business'), requireQua
                 name,
                 description,
                 category,
+                conditionNote,
                 price,
                 originalPrice,
+                sellerCurrency,
+                sellerPrice,
+                sellerOriginalPrice,
                 stock,
                 images,
                 JSON.stringify(specs),
@@ -2906,41 +3014,62 @@ app.put('/api/seller/products/:id', auth, requireSellerType('business'), require
             : (String(req.body.description).trim() || null);
         const category = req.body?.category === undefined
             ? existing.category
-            : (String(req.body.category).trim() || 'General');
-        const price = req.body?.price === undefined ? toMoney(existing.price, 0) : toMoney(req.body.price, Number.NaN);
+            : (String(req.body.category).trim() || 'Other > Other');
+        const sellerCurrency = req.body?.sellerCurrency === undefined
+            ? (normalizeCurrencyCode(existing.seller_currency) || 'USD')
+            : (normalizeCurrencyCode(req.body.sellerCurrency) || 'USD');
+        const sellerPrice = req.body?.price === undefined
+            ? toMoney(existing.seller_price ?? existing.price, 0)
+            : toMoney(req.body.price, Number.NaN);
         const stock = req.body?.stock === undefined ? toInteger(existing.stock, 0) : toInteger(req.body.stock, Number.NaN);
         const escrowFee = req.body?.escrowFee === undefined ? toMoney(existing.escrow_fee, 2.5) : toMoney(req.body.escrowFee, Number.NaN);
         const images = req.body?.images === undefined
             ? normalizeImageUrls(existing.images)
             : normalizeImageUrls(req.body.images);
-        const specs = req.body?.specs === undefined
-            ? (Array.isArray(existing.specs) ? existing.specs : [])
-            : parseArrayField(req.body.specs, []);
-        const variants = req.body?.variants === undefined
-            ? (Array.isArray(existing.variants) ? existing.variants : [])
-            : parseArrayField(req.body.variants, []);
+        const specs = req.body?.specs === undefined && req.body?.specsText === undefined
+            ? normalizeProductTextList(existing.specs, [])
+            : normalizeProductTextList(req.body.specsText ?? req.body.specs, []);
+        const variants = req.body?.variants === undefined && req.body?.variantsText === undefined
+            ? normalizeProductTextList(existing.variants, [])
+            : normalizeProductTextList(req.body.variantsText ?? req.body.variants, []);
         const isActive = req.body?.isActive === undefined ? Boolean(existing.is_active) : toBoolean(req.body.isActive, true);
+        const conditionNote = req.body?.conditionNote === undefined
+            ? sanitizeText(existing.condition_note, 120)
+            : sanitizeText(req.body.conditionNote, 120);
 
-        let originalPrice = existing.original_price;
+        let sellerOriginalPrice = existing.seller_original_price ?? existing.original_price;
         if (req.body?.originalPrice !== undefined) {
             if (req.body.originalPrice === null || req.body.originalPrice === '') {
-                originalPrice = null;
+                sellerOriginalPrice = null;
             } else {
-                originalPrice = toMoney(req.body.originalPrice, Number.NaN);
+                sellerOriginalPrice = toMoney(req.body.originalPrice, Number.NaN);
             }
         }
 
         if (!name) return res.status(400).json({ message: 'Product name is required' });
-        if (!Number.isFinite(price) || price < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
+        if (!Number.isFinite(sellerPrice) || sellerPrice < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
         if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
         if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
         if (images.length > MAX_PRODUCT_IMAGES) {
             return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
         }
 
-        const normalizedOriginalPrice = originalPrice === null ? null : toMoney(originalPrice, Number.NaN);
-        if (normalizedOriginalPrice !== null && (!Number.isFinite(normalizedOriginalPrice) || normalizedOriginalPrice < 0)) {
+        const normalizedSellerOriginalPrice = sellerOriginalPrice === null ? null : toMoney(sellerOriginalPrice, Number.NaN);
+        if (normalizedSellerOriginalPrice !== null && (!Number.isFinite(normalizedSellerOriginalPrice) || normalizedSellerOriginalPrice < 0)) {
             return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+        }
+
+        const ratesResult = await getUsdExchangeRates();
+        const rates = ratesResult?.rates ?? { USD: 1 };
+        const price = toMoney(convertAmountToUsd(sellerPrice, sellerCurrency, rates), Number.NaN);
+        const normalizedOriginalPrice = normalizedSellerOriginalPrice === null
+            ? null
+            : toMoney(convertAmountToUsd(normalizedSellerOriginalPrice, sellerCurrency, rates), Number.NaN);
+        if (!Number.isFinite(price) || price < 0) {
+            return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
+        }
+        if (normalizedOriginalPrice !== null && (!Number.isFinite(normalizedOriginalPrice) || normalizedOriginalPrice < 0)) {
+            return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
         }
 
         const result = await db.query(
@@ -2949,22 +3078,30 @@ app.put('/api/seller/products/:id', auth, requireSellerType('business'), require
              description=$2,
              category=$3,
              condition='NEW',
-             price=$4,
-             original_price=$5,
-             stock=$6,
-             images=$7,
-             specs=$8::jsonb,
-             variants=$9::jsonb,
-             escrow_fee=$10,
-             is_active=$11
-       WHERE id=$12 AND seller_id=$13
+             condition_note=$4,
+             price=$5,
+             original_price=$6,
+             seller_currency=$7,
+             seller_price=$8,
+             seller_original_price=$9,
+             stock=$10,
+             images=$11,
+             specs=$12::jsonb,
+             variants=$13::jsonb,
+             escrow_fee=$14,
+             is_active=$15
+       WHERE id=$16 AND seller_id=$17
        RETURNING *`,
             [
                 name,
                 description,
                 category,
+                conditionNote,
                 price,
                 normalizedOriginalPrice,
+                sellerCurrency,
+                sellerPrice,
+                normalizedSellerOriginalPrice,
                 stock,
                 images,
                 JSON.stringify(specs),
@@ -3333,36 +3470,56 @@ app.post(
 app.post('/api/reseller/products', auth, requireSellerType('reseller'), requireQualifiedSeller, async (req, res) => {
     const name = String(req.body?.name ?? '').trim();
     const description = req.body?.description === undefined ? null : String(req.body.description).trim() || null;
-    const category = String(req.body?.category ?? 'General').trim() || 'General';
-    const price = toMoney(req.body?.price, Number.NaN);
+    const category = String(req.body?.category ?? 'Other > Other').trim() || 'Other > Other';
+    const sellerCurrency = normalizeCurrencyCode(req.body?.sellerCurrency ?? req.user?.preferred_currency ?? 'USD') || 'USD';
+    const sellerPrice = toMoney(req.body?.price, Number.NaN);
     const stock = toInteger(req.body?.stock, Number.NaN);
     const escrowFee = toMoney(req.body?.escrowFee, 2.5);
     const images = normalizeImageUrls(req.body?.images);
-    const specs = parseArrayField(req.body?.specs, []);
-    const variants = parseArrayField(req.body?.variants, []);
+    const specs = normalizeProductTextList(req.body?.specsText ?? req.body?.specs, []);
+    const variants = normalizeProductTextList(req.body?.variantsText ?? req.body?.variants, []);
     const isActive = toBoolean(req.body?.isActive, true);
+    const conditionNote = sanitizeText(req.body?.conditionNote, 120);
 
-    let originalPrice = null;
+    let sellerOriginalPrice = null;
     if (req.body?.originalPrice !== undefined && req.body?.originalPrice !== null && req.body?.originalPrice !== '') {
-        originalPrice = toMoney(req.body?.originalPrice, Number.NaN);
+        sellerOriginalPrice = toMoney(req.body?.originalPrice, Number.NaN);
     }
 
     if (!name) return res.status(400).json({ message: 'Product name is required' });
-    if (!Number.isFinite(price) || price < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
+    if (!conditionNote) return res.status(400).json({ message: 'Condition is required for reseller listings' });
+    if (!Number.isFinite(sellerPrice) || sellerPrice < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
     if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
     if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
     if (images.length > MAX_PRODUCT_IMAGES) {
         return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
     }
-    if (originalPrice !== null && (!Number.isFinite(originalPrice) || originalPrice < 0)) {
+    if (sellerOriginalPrice !== null && (!Number.isFinite(sellerOriginalPrice) || sellerOriginalPrice < 0)) {
         return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
     }
 
     try {
+        const ratesResult = await getUsdExchangeRates();
+        const rates = ratesResult?.rates ?? { USD: 1 };
+        const price = toMoney(convertAmountToUsd(sellerPrice, sellerCurrency, rates), Number.NaN);
+        let originalPrice = null;
+        if (sellerOriginalPrice !== null) {
+            originalPrice = toMoney(convertAmountToUsd(sellerOriginalPrice, sellerCurrency, rates), Number.NaN);
+        }
+
+        if (!Number.isFinite(price) || price < 0) {
+            return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
+        }
+        if (originalPrice !== null && (!Number.isFinite(originalPrice) || originalPrice < 0)) {
+            return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
+        }
+
         const result = await db.query(
             `INSERT INTO products (
-          id, seller_id, name, description, category, condition, price, original_price, stock, images, specs, variants, escrow_fee, is_active
-       ) VALUES ($1,$2,$3,$4,$5,'USED',$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13)
+          id, seller_id, name, description, category, condition, condition_note,
+          price, original_price, seller_currency, seller_price, seller_original_price,
+          stock, images, specs, variants, escrow_fee, is_active
+       ) VALUES ($1,$2,$3,$4,$5,'USED',$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16,$17)
        RETURNING *`,
             [
                 uuid(),
@@ -3370,8 +3527,12 @@ app.post('/api/reseller/products', auth, requireSellerType('reseller'), requireQ
                 name,
                 description,
                 category,
+                conditionNote,
                 price,
                 originalPrice,
+                sellerCurrency,
+                sellerPrice,
+                sellerOriginalPrice,
                 stock,
                 images,
                 JSON.stringify(specs),
@@ -3402,41 +3563,63 @@ app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requi
             : (String(req.body.description).trim() || null);
         const category = req.body?.category === undefined
             ? existing.category
-            : (String(req.body.category).trim() || 'General');
-        const price = req.body?.price === undefined ? toMoney(existing.price, 0) : toMoney(req.body.price, Number.NaN);
+            : (String(req.body.category).trim() || 'Other > Other');
+        const sellerCurrency = req.body?.sellerCurrency === undefined
+            ? (normalizeCurrencyCode(existing.seller_currency) || 'USD')
+            : (normalizeCurrencyCode(req.body.sellerCurrency) || 'USD');
+        const sellerPrice = req.body?.price === undefined
+            ? toMoney(existing.seller_price ?? existing.price, 0)
+            : toMoney(req.body.price, Number.NaN);
         const stock = req.body?.stock === undefined ? toInteger(existing.stock, 0) : toInteger(req.body.stock, Number.NaN);
         const escrowFee = req.body?.escrowFee === undefined ? toMoney(existing.escrow_fee, 2.5) : toMoney(req.body.escrowFee, Number.NaN);
         const images = req.body?.images === undefined
             ? normalizeImageUrls(existing.images)
             : normalizeImageUrls(req.body.images);
-        const specs = req.body?.specs === undefined
-            ? (Array.isArray(existing.specs) ? existing.specs : [])
-            : parseArrayField(req.body.specs, []);
-        const variants = req.body?.variants === undefined
-            ? (Array.isArray(existing.variants) ? existing.variants : [])
-            : parseArrayField(req.body.variants, []);
+        const specs = req.body?.specs === undefined && req.body?.specsText === undefined
+            ? normalizeProductTextList(existing.specs, [])
+            : normalizeProductTextList(req.body.specsText ?? req.body.specs, []);
+        const variants = req.body?.variants === undefined && req.body?.variantsText === undefined
+            ? normalizeProductTextList(existing.variants, [])
+            : normalizeProductTextList(req.body.variantsText ?? req.body.variants, []);
         const isActive = req.body?.isActive === undefined ? Boolean(existing.is_active) : toBoolean(req.body.isActive, true);
+        const conditionNote = req.body?.conditionNote === undefined
+            ? sanitizeText(existing.condition_note, 120)
+            : sanitizeText(req.body.conditionNote, 120);
 
-        let originalPrice = existing.original_price;
+        let sellerOriginalPrice = existing.seller_original_price ?? existing.original_price;
         if (req.body?.originalPrice !== undefined) {
             if (req.body.originalPrice === null || req.body.originalPrice === '') {
-                originalPrice = null;
+                sellerOriginalPrice = null;
             } else {
-                originalPrice = toMoney(req.body.originalPrice, Number.NaN);
+                sellerOriginalPrice = toMoney(req.body.originalPrice, Number.NaN);
             }
         }
 
         if (!name) return res.status(400).json({ message: 'Product name is required' });
-        if (!Number.isFinite(price) || price < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
+        if (!conditionNote) return res.status(400).json({ message: 'Condition is required for reseller listings' });
+        if (!Number.isFinite(sellerPrice) || sellerPrice < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
         if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
         if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
         if (images.length > MAX_PRODUCT_IMAGES) {
             return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
         }
 
-        const normalizedOriginalPrice = originalPrice === null ? null : toMoney(originalPrice, Number.NaN);
-        if (normalizedOriginalPrice !== null && (!Number.isFinite(normalizedOriginalPrice) || normalizedOriginalPrice < 0)) {
+        const normalizedSellerOriginalPrice = sellerOriginalPrice === null ? null : toMoney(sellerOriginalPrice, Number.NaN);
+        if (normalizedSellerOriginalPrice !== null && (!Number.isFinite(normalizedSellerOriginalPrice) || normalizedSellerOriginalPrice < 0)) {
             return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+        }
+
+        const ratesResult = await getUsdExchangeRates();
+        const rates = ratesResult?.rates ?? { USD: 1 };
+        const price = toMoney(convertAmountToUsd(sellerPrice, sellerCurrency, rates), Number.NaN);
+        const normalizedOriginalPrice = normalizedSellerOriginalPrice === null
+            ? null
+            : toMoney(convertAmountToUsd(normalizedSellerOriginalPrice, sellerCurrency, rates), Number.NaN);
+        if (!Number.isFinite(price) || price < 0) {
+            return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
+        }
+        if (normalizedOriginalPrice !== null && (!Number.isFinite(normalizedOriginalPrice) || normalizedOriginalPrice < 0)) {
+            return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
         }
 
         const result = await db.query(
@@ -3445,22 +3628,30 @@ app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requi
              description=$2,
              category=$3,
              condition='USED',
-             price=$4,
-             original_price=$5,
-             stock=$6,
-             images=$7,
-             specs=$8::jsonb,
-             variants=$9::jsonb,
-             escrow_fee=$10,
-             is_active=$11
-       WHERE id=$12 AND seller_id=$13
+             condition_note=$4,
+             price=$5,
+             original_price=$6,
+             seller_currency=$7,
+             seller_price=$8,
+             seller_original_price=$9,
+             stock=$10,
+             images=$11,
+             specs=$12::jsonb,
+             variants=$13::jsonb,
+             escrow_fee=$14,
+             is_active=$15
+       WHERE id=$16 AND seller_id=$17
        RETURNING *`,
             [
                 name,
                 description,
                 category,
+                conditionNote,
                 price,
                 normalizedOriginalPrice,
+                sellerCurrency,
+                sellerPrice,
+                normalizedSellerOriginalPrice,
                 stock,
                 images,
                 JSON.stringify(specs),
@@ -4258,9 +4449,18 @@ io.on('connection', (socket) => {
 
 // ── Normalize helpers ─────────────────────────────────────
 function normalize(row) {
+    const sellerCurrency = normalizeCurrencyCode(row.seller_currency) || 'USD';
     return {
         id: row.id, name: row.name, price: parseFloat(row.price),
         originalPrice: row.original_price ? parseFloat(row.original_price) : null,
+        sellerCurrency,
+        sellerPrice: row.seller_price === null || row.seller_price === undefined
+            ? parseFloat(row.price ?? 0)
+            : parseFloat(row.seller_price),
+        sellerOriginalPrice:
+            row.seller_original_price === null || row.seller_original_price === undefined
+                ? (row.original_price ? parseFloat(row.original_price) : null)
+                : parseFloat(row.seller_original_price),
         image: Array.isArray(row.images) ? row.images[0] : null,
         images: row.images ?? [],
         rating: parseFloat(row.avg_rating ?? 0),
@@ -4268,6 +4468,7 @@ function normalize(row) {
         stock: parseInt(row.stock ?? 0),
         category: row.category,
         condition: row.condition ?? 'NEW',
+        conditionNote: row.condition_note ?? null,
         sellerId: row.seller_id,
         sellerName: row.seller_name,
         sellerVerified: row.seller_verified ?? false,
@@ -4279,8 +4480,8 @@ function normalizeDetail(row) {
     return {
         ...normalize(row),
         description: row.description,
-        specs: row.specs ? (typeof row.specs === 'string' ? JSON.parse(row.specs) : row.specs) : [],
-        variants: row.variants ?? [],
+        specs: normalizeProductTextList(row.specs, []),
+        variants: normalizeProductTextList(row.variants, []),
         sellerRating: parseFloat(row.seller_rating ?? 0),
         sellerOrders: parseInt(row.seller_orders ?? 0),
     };

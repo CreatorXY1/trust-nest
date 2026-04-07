@@ -3,33 +3,49 @@ import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Input, { Select, Textarea } from '../../components/ui/Input';
 import Spinner from '../../components/ui/Spinner';
+import { useAuth } from '../../context/AuthContext';
+import { CURRENCY_OPTIONS } from '../../constants/countryCurrency';
+import { PRODUCT_CATEGORY_GROUPS, PRODUCT_CATEGORY_OPTIONS } from '../../constants/productCategories';
 import { resellerAPI } from '../../services/api';
 import { currency } from '../../utils/formatters';
 
+const DEFAULT_CATEGORY = PRODUCT_CATEGORY_OPTIONS[0] ?? 'Other > Other';
+const DEFAULT_CURRENCY = 'USD';
+const RESELLER_CONDITION_OPTIONS = [
+  'Like New',
+  'Very Good',
+  'Good',
+  'Fair',
+  'For Parts',
+];
 const EMPTY_FORM = {
-  name: '', category: 'General', description: '',
+  name: '', category: DEFAULT_CATEGORY, description: '',
   price: '', originalPrice: '', stock: '', escrowFee: '2.5',
-  imagesText: '', specsText: '[]', variantsText: '[]', isActive: true,
+  sellerCurrency: DEFAULT_CURRENCY,
+  conditionNote: RESELLER_CONDITION_OPTIONS[2],
+  imagesText: '', specsText: '', variantsText: '', isActive: true,
 };
 const MAX_PRODUCT_IMAGES = 15;
-const CATEGORY_OPTIONS = [
-  'General',
-  'Electronics',
-  'Fashion',
-  'Home & Kitchen',
-  'Beauty & Personal Care',
-  'Health',
-  'Sports & Outdoors',
-  'Automotive',
-  'Tools & Hardware',
-  'Toys & Games',
-  'Books & Stationery',
-  'Pet Supplies',
-  'Groceries',
-  'Jewelry & Watches',
-  'Office Supplies',
-  'Other',
-];
+
+function normalizeCurrencyCode(value) {
+  const code = String(value ?? '').trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : DEFAULT_CURRENCY;
+}
+
+function getCurrencySymbol(codeRaw) {
+  const code = normalizeCurrencyCode(codeRaw);
+  try {
+    const parts = new Intl.NumberFormat('en', {
+      style: 'currency',
+      currency: code,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).formatToParts(0);
+    return parts.find((item) => item.type === 'currency')?.value ?? code;
+  } catch {
+    return code;
+  }
+}
 
 function normalizeLines(value = '') {
   return value.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -39,27 +55,41 @@ function mergeImageUrls(existingUrls = [], nextUrls = []) {
   return Array.from(new Set([...existingUrls, ...nextUrls])).slice(0, MAX_PRODUCT_IMAGES);
 }
 
-function safeJsonArray(raw, fieldName) {
-  if (!raw?.trim()) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) throw new Error();
-    return parsed;
-  } catch {
-    throw new Error(`${fieldName} must be a valid JSON array.`);
+function toTextAreaValue(value) {
+  if (!value) return '';
+  if (Array.isArray(value)) {
+    return value
+      .map((entry) => {
+        if (typeof entry === 'string') return entry.trim();
+        if (entry && typeof entry === 'object') {
+          const [key, val] = Object.entries(entry)[0] ?? [];
+          if (!key) return '';
+          return `${key}: ${String(val ?? '').trim()}`.trim();
+        }
+        return '';
+      })
+      .filter(Boolean)
+      .join('\n');
   }
+  return String(value);
+}
+
+function parseTextEntries(raw = '') {
+  return normalizeLines(raw).slice(0, 60);
 }
 
 function toFormProduct(p) {
   return {
-    name: p.name ?? '', category: p.category ?? 'General',
+    name: p.name ?? '', category: p.category ?? DEFAULT_CATEGORY,
     description: p.description ?? '',
-    price: String(p.price ?? ''),
-    originalPrice: p.originalPrice == null ? '' : String(p.originalPrice),
+    price: String(p.sellerPrice ?? p.price ?? ''),
+    originalPrice: p.sellerOriginalPrice == null ? '' : String(p.sellerOriginalPrice),
     stock: String(p.stock ?? ''), escrowFee: String(p.escrowFee ?? 2.5),
+    sellerCurrency: normalizeCurrencyCode(p.sellerCurrency ?? DEFAULT_CURRENCY),
+    conditionNote: p.conditionNote ?? RESELLER_CONDITION_OPTIONS[2],
     imagesText: Array.isArray(p.images) ? p.images.join('\n') : '',
-    specsText: JSON.stringify(p.specs ?? [], null, 2),
-    variantsText: JSON.stringify(p.variants ?? [], null, 2),
+    specsText: toTextAreaValue(p.specs),
+    variantsText: toTextAreaValue(p.variants),
     isActive: Boolean(p.isActive),
   };
 }
@@ -75,13 +105,15 @@ function FieldLabel({ children, label }) {
 }
 
 export default function ResellerProductsPage() {
+  const { user } = useAuth();
+  const preferredCurrency = normalizeCurrencyCode(user?.preferred_currency ?? DEFAULT_CURRENCY);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [search, setSearch] = useState('');
   const [editingId, setEditingId] = useState('');
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, sellerCurrency: preferredCurrency }));
   const [saving, setSaving] = useState(false);
   const [toggleLoadingId, setToggleLoadingId] = useState('');
   const [uploadingImages, setUploadingImages] = useState(false);
@@ -111,7 +143,8 @@ export default function ResellerProductsPage() {
   }, [products, search]);
 
   const imageUrls = useMemo(() => normalizeLines(form.imagesText), [form.imagesText]);
-  const hasCustomCategory = Boolean(form.category && !CATEGORY_OPTIONS.includes(form.category));
+  const hasCustomCategory = Boolean(form.category && !PRODUCT_CATEGORY_OPTIONS.includes(form.category));
+  const currencySymbol = useMemo(() => getCurrencySymbol(form.sellerCurrency), [form.sellerCurrency]);
 
   function handleEditProduct(product) {
     setEditingId(product.id);
@@ -120,7 +153,10 @@ export default function ResellerProductsPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  function resetForm() { setEditingId(''); setForm(EMPTY_FORM); }
+  function resetForm() {
+    setEditingId('');
+    setForm({ ...EMPTY_FORM, sellerCurrency: preferredCurrency });
+  }
 
   function setImageUrls(nextUrls) {
     setForm((prev) => ({ ...prev, imagesText: nextUrls.join('\n') }));
@@ -179,22 +215,23 @@ export default function ResellerProductsPage() {
   async function handleSubmit(event) {
     event.preventDefault();
     if (!form.name.trim()) { setError('Product name is required.'); return; }
-    let specs, variants;
-    try {
-      specs = safeJsonArray(form.specsText, 'Specs');
-      variants = safeJsonArray(form.variantsText, 'Variants');
-    } catch (err) { setError(err.message); return; }
+    const specs = parseTextEntries(form.specsText);
+    const variants = parseTextEntries(form.variantsText);
 
     const payload = {
-      name: form.name.trim(), category: form.category.trim() || 'General',
+      name: form.name.trim(), category: form.category.trim() || DEFAULT_CATEGORY,
       description: form.description.trim(),
       price: Number(form.price),
       originalPrice: form.originalPrice === '' ? null : Number(form.originalPrice),
       stock: Number(form.stock), escrowFee: Number(form.escrowFee),
+      sellerCurrency: normalizeCurrencyCode(form.sellerCurrency),
+      conditionNote: String(form.conditionNote ?? '').trim(),
       images: imageUrls, specs, variants,
       isActive: form.isActive,
     };
 
+    if (!payload.sellerCurrency) { setError('Listing currency is required.'); return; }
+    if (!payload.conditionNote) { setError('Condition is required for reseller listings.'); return; }
     if (!Number.isFinite(payload.price) || payload.price < 0) { setError('Price must be a non-negative number.'); return; }
     if (!Number.isInteger(payload.stock) || payload.stock < 0) { setError('Stock must be a non-negative integer.'); return; }
     if (payload.images.length > MAX_PRODUCT_IMAGES) {
@@ -306,10 +343,14 @@ export default function ResellerProductsPage() {
               {hasCustomCategory && (
                 <option value={form.category}>{form.category}</option>
               )}
-              {CATEGORY_OPTIONS.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
+              {PRODUCT_CATEGORY_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.options.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </Select>
           </div>
@@ -318,9 +359,31 @@ export default function ResellerProductsPage() {
             onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} />
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
-            <Input type="number" min="0" step="0.01" label="Price" value={form.price}
+            <Select
+              label="Listing Currency"
+              value={form.sellerCurrency}
+              onChange={(e) => setForm((p) => ({ ...p, sellerCurrency: e.target.value }))}
+            >
+              {CURRENCY_OPTIONS.map((entry) => (
+                <option key={entry.code} value={entry.code}>
+                  {entry.code} - {entry.name}
+                </option>
+              ))}
+            </Select>
+            <Select
+              label="Item Condition"
+              value={form.conditionNote}
+              onChange={(e) => setForm((p) => ({ ...p, conditionNote: e.target.value }))}
+            >
+              {RESELLER_CONDITION_OPTIONS.map((entry) => (
+                <option key={entry} value={entry}>
+                  {entry}
+                </option>
+              ))}
+            </Select>
+            <Input type="number" min="0" step="0.01" label="Price" prefix={currencySymbol} value={form.price}
               onChange={(e) => setForm((p) => ({ ...p, price: e.target.value }))} />
-            <Input type="number" min="0" step="0.01" label="Original Price" value={form.originalPrice}
+            <Input type="number" min="0" step="0.01" label="Original Price" prefix={currencySymbol} value={form.originalPrice}
               onChange={(e) => setForm((p) => ({ ...p, originalPrice: e.target.value }))} />
             <Input type="number" min="0" step="1" label="Stock" value={form.stock}
               onChange={(e) => setForm((p) => ({ ...p, stock: e.target.value }))} />
@@ -429,10 +492,20 @@ export default function ResellerProductsPage() {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
-            <Textarea label="Specs (JSON Array)" value={form.specsText} rows={6}
-              onChange={(e) => setForm((p) => ({ ...p, specsText: e.target.value }))} />
-            <Textarea label="Variants (JSON Array)" value={form.variantsText} rows={6}
-              onChange={(e) => setForm((p) => ({ ...p, variantsText: e.target.value }))} />
+            <Textarea
+              label="Specifications (text, one per line)"
+              value={form.specsText}
+              rows={6}
+              placeholder={'Usage Time: 8 months\nBattery Health: 91%\nIssue: Minor scratches'}
+              onChange={(e) => setForm((p) => ({ ...p, specsText: e.target.value }))}
+            />
+            <Textarea
+              label="Variants (text, one per line)"
+              value={form.variantsText}
+              rows={6}
+              placeholder={'With original box\nWith charger\nNo earphones included'}
+              onChange={(e) => setForm((p) => ({ ...p, variantsText: e.target.value }))}
+            />
           </div>
 
           {/* Active toggle */}
@@ -565,6 +638,11 @@ export default function ResellerProductsPage() {
                     )}
                   </div>
                   <p style={{ fontSize: 12, color: 'var(--sv-dim)', marginBottom: 3 }}>{product.category}</p>
+                  {product.conditionNote && (
+                    <p style={{ fontSize: 12, color: '#c4b5fd', marginBottom: 3 }}>
+                      Condition: {product.conditionNote}
+                    </p>
+                  )}
                   <p style={{ fontSize: 13, color: 'var(--sv-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 380 }}>
                     {product.description || 'No description provided.'}
                   </p>
@@ -573,7 +651,7 @@ export default function ResellerProductsPage() {
                 {/* Stats */}
                 <div style={{ textAlign: 'right', minWidth: 120 }}>
                   <p style={{ fontSize: 17, color: 'var(--sv-money)', fontWeight: 700, fontFamily: 'Syne, sans-serif', letterSpacing: '-0.01em' }}>
-                    {currency(product.price)}
+                    {currency(product.sellerPrice ?? product.price, product.sellerCurrency ?? DEFAULT_CURRENCY)}
                   </p>
                   <p style={{ fontSize: 12, color: 'var(--sv-dim)', marginTop: 2 }}>Stock: {product.stock}</p>
                   <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>Sales: {product.salesCount ?? 0}</p>

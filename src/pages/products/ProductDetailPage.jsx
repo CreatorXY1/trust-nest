@@ -198,6 +198,11 @@ export default function ProductDetailPage() {
           <div className="flex items-center gap-2">
             <Badge color="green" dot={product.sellerVerified}>Verified Seller</Badge>
             <Badge color="blue">{product.category}</Badge>
+            <Badge color={product.condition === 'USED' ? 'orange' : 'green'}>
+              {product.condition === 'USED'
+                ? (product.conditionNote ? `Used - ${product.conditionNote}` : 'Used')
+                : 'Brand New'}
+            </Badge>
             {discount ? <Badge color="red">-{discount}%</Badge> : null}
           </div>
 
