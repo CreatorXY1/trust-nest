@@ -245,7 +245,7 @@ export default function ResellerProductsPage() {
 
       {/* Header */}
       <div>
-        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 28, fontWeight: 800, color: '#f0ecff', letterSpacing: '-0.02em', marginBottom: 4 }}>
+        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: '#f0ecff', letterSpacing: '-0.02em', marginBottom: 4 }}>
           Reseller Products
         </h1>
         <p style={{ fontSize: 14, color: 'var(--sv-muted)' }}>Create, update, and publish your product listings.</p>
@@ -580,13 +580,13 @@ export default function ResellerProductsPage() {
                 </div>
 
                 {/* Actions */}
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <Button type="button" size="sm" variant="secondary" className="seller-btn-secondary" onClick={() => handleEditProduct(product)}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', justifyContent: 'flex-end' }}>
+                  <Button type="button" size="sm" variant="secondary" className="seller-btn-secondary w-full sm:w-auto" onClick={() => handleEditProduct(product)}>
                     Edit
                   </Button>
                   <Button
                     type="button" size="sm"
-                    className={product.isActive ? 'seller-btn-ghost' : 'seller-btn-secondary'}
+                    className={`${product.isActive ? 'seller-btn-ghost' : 'seller-btn-secondary'} w-full sm:w-auto`}
                     loading={toggleLoadingId === product.id}
                     onClick={() => handleToggleActive(product)}
                   >
