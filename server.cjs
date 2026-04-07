@@ -66,6 +66,7 @@ if (process.env.REDIS_URL) {
 const multer = require('multer');
 const MAX_PRODUCT_IMAGES = 15;
 const PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB each
+const MESSAGE_ATTACHMENT_MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -85,6 +86,30 @@ const productImageUpload = multer({
     fileFilter: (_, file, cb) => {
         const allowedImageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
         cb(null, allowedImageTypes.includes(file.mimetype));
+    },
+});
+
+const messageAttachmentUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MESSAGE_ATTACHMENT_MAX_FILE_SIZE_BYTES, files: 1 },
+    fileFilter: (_, file, cb) => {
+        const mime = String(file.mimetype || '').toLowerCase();
+        const allowed =
+            mime.startsWith('image/') ||
+            mime.startsWith('video/') ||
+            [
+                'application/pdf',
+                'text/plain',
+                'application/msword',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                'application/vnd.ms-excel',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'application/vnd.ms-powerpoint',
+                'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                'application/zip',
+                'application/x-zip-compressed',
+            ].includes(mime);
+        cb(null, allowed);
     },
 });
 
@@ -729,6 +754,26 @@ function mapMulterError(err) {
         return `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.`;
     }
     return err.message || 'Photo upload failed.';
+}
+
+function mapMessageAttachmentError(err) {
+    if (!err) return null;
+    if (err.code === 'LIMIT_FILE_SIZE') {
+        const maxMb = Math.floor(MESSAGE_ATTACHMENT_MAX_FILE_SIZE_BYTES / (1024 * 1024));
+        return `Attachment must be ${maxMb}MB or smaller.`;
+    }
+    if (err.code === 'LIMIT_FILE_COUNT') {
+        return 'You can upload one attachment at a time.';
+    }
+    return err.message || 'Attachment upload failed.';
+}
+
+async function getConversationForUser(conversationId, userId) {
+    const result = await db.query(
+        'SELECT id, buyer_id, seller_id FROM conversations WHERE id=$1 AND (buyer_id=$2 OR seller_id=$2)',
+        [conversationId, userId]
+    );
+    return result.rows[0] ?? null;
 }
 
 async function handleProductPhotoUpload(req, res, scope) {
@@ -4141,6 +4186,9 @@ app.post('/api/messages/conversations', auth, async (req, res) => {
 
 app.get('/api/messages/conversations/:id', auth, async (req, res) => {
     try {
+        const access = await getConversationForUser(req.params.id, req.user.id);
+        if (!access) return res.status(404).json({ message: 'Conversation not found' });
+
         const result = await db.query(
             `SELECT m.id, m.sender_id, m.content, m.created_at,
               CASE WHEN m.sender_id = $2 THEN 'buyer' ELSE 'seller' END AS sender_role
@@ -4158,25 +4206,58 @@ app.get('/api/messages/conversations/:id', auth, async (req, res) => {
 });
 
 app.post('/api/messages/conversations/:id', auth, async (req, res) => {
-    const { content } = req.body;
-    if (!content?.trim()) return res.status(400).json({ message: 'Message cannot be empty' });
+    const content = String(req.body?.content ?? '').trim();
+    if (!content) return res.status(400).json({ message: 'Message cannot be empty' });
     try {
+        const access = await getConversationForUser(req.params.id, req.user.id);
+        if (!access) return res.status(404).json({ message: 'Conversation not found' });
+
         const msgId = uuid();
         const result = await db.query(
             `INSERT INTO messages (id,conversation_id,sender_id,content) VALUES ($1,$2,$3,$4)
        RETURNING id,conversation_id,sender_id,content,created_at`,
-            [msgId, req.params.id, req.user.id, content.trim()]
+            [msgId, req.params.id, req.user.id, content]
         );
         const msg = result.rows[0];
         await db.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [req.params.id]);
 
         // Broadcast via socket
         io.to(`conv:${req.params.id}`).emit('message:received', {
-            ...msg, senderRole: 'buyer', conversationId: req.params.id,
+            ...msg, senderRole: req.user.role, conversationId: req.params.id,
         });
 
         res.status(201).json({ message: msg });
     } catch { res.status(500).json({ message: 'Failed to send message' }); }
+});
+
+app.post('/api/messages/conversations/:id/attachments', auth, async (req, res) => {
+    messageAttachmentUpload.single('file')(req, res, async (err) => {
+        if (err) return res.status(400).json({ message: mapMessageAttachmentError(err) });
+        if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
+
+        try {
+            const access = await getConversationForUser(req.params.id, req.user.id);
+            if (!access) return res.status(404).json({ message: 'Conversation not found' });
+
+            const key = `messages/${req.params.id}/${Date.now()}-${uuid()}`;
+            const url = await uploadFile(req.file.buffer, req.file.mimetype, key);
+            const mimeType = String(req.file.mimetype || '').toLowerCase();
+            const fileName = String(req.file.originalname || 'attachment').trim().slice(0, 180);
+            const kind = mimeType.startsWith('image/') ? 'image' : 'file';
+
+            return res.json({
+                success: true,
+                url,
+                fileName,
+                mimeType,
+                size: Number(req.file.size ?? 0),
+                kind,
+            });
+        } catch (uploadErr) {
+            console.error('[MessageAttachmentUpload]', formatError(uploadErr));
+            return res.status(500).json({ message: 'Failed to upload attachment' });
+        }
+    });
 });
 
 // ── ADDRESSES ─────────────────────────────────────────────
