@@ -399,7 +399,7 @@ export default function ResellerMessagesPage() {
                 className="form-input"
                 style={{ flex: '1 1 220px', minWidth: 0 }}
               />
-              <Button type="submit" className="seller-btn-primary" loading={sending} disabled={!draft.trim()}>
+              <Button type="submit" className="seller-btn-primary w-full sm:w-auto" loading={sending} disabled={!draft.trim()}>
                 Send
               </Button>
             </form>

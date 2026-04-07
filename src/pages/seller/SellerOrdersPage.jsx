@@ -101,7 +101,7 @@ export default function SellerOrdersPage() {
 
       {/* Header */}
       <div>
-        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 28, fontWeight: 800, color: '#f0ecff', letterSpacing: '-0.02em', marginBottom: 4 }}>
+        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: '#f0ecff', letterSpacing: '-0.02em', marginBottom: 4 }}>
           Seller Orders
         </h1>
         <p style={{ fontSize: 14, color: 'var(--sv-muted)' }}>Track buyer orders and update fulfillment status.</p>
@@ -242,7 +242,8 @@ export default function SellerOrdersPage() {
                   />
                   <Button
                     type="button"
-                    className="seller-btn-primary"
+                    className="seller-btn-primary w-full sm:w-auto"
+                    fullWidth
                     loading={savingOrderId === order.id}
                     onClick={() => handleUpdateStatus(order.id)}
                   >

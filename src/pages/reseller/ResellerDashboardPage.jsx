@@ -139,17 +139,17 @@ export default function ResellerDashboardPage() {
       {/* Page header */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div>
-          <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 28, fontWeight: 800, color: '#f0ecff', letterSpacing: '-0.02em', marginBottom: 4 }}>
+          <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: '#f0ecff', letterSpacing: '-0.02em', marginBottom: 4 }}>
             Reseller Dashboard
           </h1>
           <p style={{ fontSize: 14, color: 'var(--sv-muted)' }}>Overview of your listings, orders, and earnings.</p>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Link to="/reseller/products">
-            <Button variant="secondary" className="seller-btn-secondary">Manage Products</Button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', maxWidth: 360 }}>
+          <Link to="/reseller/products" style={{ flex: '1 1 160px' }}>
+            <Button variant="secondary" className="seller-btn-secondary" fullWidth>Manage Products</Button>
           </Link>
-          <Link to="/reseller/orders">
-            <Button className="seller-btn-primary">Process Orders</Button>
+          <Link to="/reseller/orders" style={{ flex: '1 1 160px' }}>
+            <Button className="seller-btn-primary" fullWidth>Process Orders</Button>
           </Link>
         </div>
       </div>
