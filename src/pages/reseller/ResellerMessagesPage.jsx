@@ -13,6 +13,9 @@ import {
   parseMessageContent,
 } from '../../utils/messages';
 
+const MESSAGE_EDIT_WINDOW_MS = 7 * 60 * 1000;
+const CHAT_EMOJIS = ['😀', '😂', '😍', '🥰', '😎', '🤔', '🙏', '👍', '👏', '🔥', '🎉', '❤️', '💯', '😢', '😡', '🤝'];
+
 function normalizeMessage(message) {
   const contentRaw = String(message.content ?? '');
   return {
@@ -24,12 +27,41 @@ function normalizeMessage(message) {
     payload: parseMessageContent(contentRaw),
     preview: getMessagePreview(contentRaw),
     createdAt: message.createdAt ?? message.created_at,
+    editedAt: message.editedAt ?? message.edited_at ?? null,
+    deletedAt: message.deletedAt ?? message.deleted_at ?? null,
   };
 }
 
 function upsertMessage(list, next) {
-  if (list.some((item) => item.id === next.id)) return list;
-  return [...list, next];
+  const index = list.findIndex((item) => item.id === next.id);
+  if (index < 0) return [...list, next];
+  const copy = [...list];
+  copy[index] = next;
+  return copy;
+}
+
+function isWithinEditWindow(message, nowMs = Date.now()) {
+  const createdAtMs = new Date(message?.createdAt ?? '').getTime();
+  if (!Number.isFinite(createdAtMs)) return false;
+  return nowMs - createdAtMs <= MESSAGE_EDIT_WINDOW_MS;
+}
+
+function canEditMessage(message, role, nowMs = Date.now()) {
+  return (
+    message?.senderRole === role
+    && !message?.deletedAt
+    && message?.payload?.type === 'text'
+    && isWithinEditWindow(message, nowMs)
+  );
+}
+
+function canDeleteMessage(message, role, nowMs = Date.now()) {
+  return (
+    message?.senderRole === role
+    && !message?.deletedAt
+    && message?.payload?.type !== 'deleted'
+    && isWithinEditWindow(message, nowMs)
+  );
 }
 
 function AvatarInitials({ name, size = 32, color = '#a78bfa', bg = 'rgba(124,58,237,0.2)', border = 'rgba(124,58,237,0.3)' }) {
@@ -55,6 +87,10 @@ function AvatarInitials({ name, size = 32, color = '#a78bfa', bg = 'rgba(124,58,
 function MessagePayloadBody({ payload }) {
   if (!payload || payload.type === 'text') {
     return <p style={{ fontSize: 13.5, lineHeight: 1.55, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{payload?.text ?? ''}</p>;
+  }
+
+  if (payload.type === 'deleted') {
+    return <p style={{ fontSize: 13.5, lineHeight: 1.55, fontStyle: 'italic', color: 'var(--sv-muted)' }}>Message deleted</p>;
   }
 
   if (payload.type === 'image') {
@@ -139,11 +175,18 @@ export default function ResellerMessagesPage() {
   const [sending, setSending] = useState(false);
   const [isBuyerTyping, setIsBuyerTyping] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
+  const [editingMessageId, setEditingMessageId] = useState('');
+  const [editDraft, setEditDraft] = useState('');
+  const [updatingMessageId, setUpdatingMessageId] = useState('');
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const typingTimeoutRef = useRef(null);
   const messagesEndRef = useRef(null);
   const imageInputRef = useRef(null);
   const fileInputRef = useRef(null);
+  const draftInputRef = useRef(null);
+  const emojiPanelRef = useRef(null);
 
   useEffect(() => {
     let ignore = false;
@@ -206,21 +249,54 @@ export default function ResellerMessagesPage() {
       setIsBuyerTyping(false);
     };
 
+    const onMessageUpdated = (payload) => {
+      const next = normalizeMessage(payload);
+      const convId = next.conversationId;
+      if (!convId) return;
+
+      setConversations((prev) =>
+        prev.map((c) => {
+          if (c.id !== convId) return c;
+          const lastAtMs = new Date(c.last_at ?? '').getTime();
+          const messageAtMs = new Date(next.createdAt ?? '').getTime();
+          const shouldUpdatePreview =
+            !Number.isFinite(lastAtMs)
+            || !Number.isFinite(messageAtMs)
+            || messageAtMs >= lastAtMs;
+          if (!shouldUpdatePreview) return c;
+          return {
+            ...c,
+            last_message: next.content,
+            last_at: next.createdAt ?? c.last_at,
+          };
+        })
+      );
+
+      if (convId !== activeConversationId) return;
+      setMessages((prev) => upsertMessage(prev, next));
+      if (editingMessageId && next.id === editingMessageId) {
+        setEditingMessageId('');
+        setEditDraft('');
+      }
+    };
+
     const onTyping = (payload) => {
       if (payload?.conversationId !== activeConversationId) return;
       setIsBuyerTyping(Boolean(payload?.isTyping));
     };
 
     socket.on('message:received', onMessage);
+    socket.on('message:updated', onMessageUpdated);
     socket.on('typing', onTyping);
 
     return () => {
       socket.off('message:received', onMessage);
+      socket.off('message:updated', onMessageUpdated);
       socket.off('typing', onTyping);
       socketEvents.leaveConversation(activeConversationId);
       setIsBuyerTyping(false);
     };
-  }, [socket, activeConversationId]);
+  }, [socket, activeConversationId, editingMessageId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -228,10 +304,83 @@ export default function ResellerMessagesPage() {
 
   useEffect(() => () => { if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current); }, []);
 
+  useEffect(() => {
+    const interval = window.setInterval(() => setNowMs(Date.now()), 15000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    setEditingMessageId('');
+    setEditDraft('');
+    setEmojiOpen(false);
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    if (!emojiOpen) return undefined;
+    const onDocumentClick = (event) => {
+      if (emojiPanelRef.current?.contains(event.target)) return;
+      setEmojiOpen(false);
+    };
+    document.addEventListener('mousedown', onDocumentClick);
+    return () => document.removeEventListener('mousedown', onDocumentClick);
+  }, [emojiOpen]);
+
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeConversationId) ?? null,
     [conversations, activeConversationId]
   );
+
+  function syncConversationPreviewWithMessage(next) {
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.id !== next.conversationId) return c;
+        const lastAtMs = new Date(c.last_at ?? '').getTime();
+        const messageAtMs = new Date(next.createdAt ?? '').getTime();
+        const shouldUpdatePreview =
+          !Number.isFinite(lastAtMs)
+          || !Number.isFinite(messageAtMs)
+          || messageAtMs >= lastAtMs;
+        if (!shouldUpdatePreview) return c;
+        return {
+          ...c,
+          last_message: next.content,
+          last_at: next.createdAt ?? c.last_at,
+        };
+      })
+    );
+  }
+
+  function appendEmoji(emoji) {
+    setEmojiOpen(false);
+    const input = draftInputRef.current;
+    if (!input) {
+      setDraft((prev) => `${prev}${emoji}`);
+      return;
+    }
+
+    const start = input.selectionStart ?? draft.length;
+    const end = input.selectionEnd ?? draft.length;
+    const nextDraft = `${draft.slice(0, start)}${emoji}${draft.slice(end)}`;
+    setDraft(nextDraft);
+
+    window.requestAnimationFrame(() => {
+      input.focus();
+      const cursor = start + emoji.length;
+      input.setSelectionRange(cursor, cursor);
+    });
+  }
+
+  function startEditMessage(message) {
+    if (!canEditMessage(message, 'reseller', nowMs)) return;
+    setEditingMessageId(message.id);
+    setEditDraft(message.payload?.text ?? '');
+    setMessageError('');
+  }
+
+  function cancelEditMessage() {
+    setEditingMessageId('');
+    setEditDraft('');
+  }
 
   function handleDraftChange(event) {
     const value = event.target.value;
@@ -258,11 +407,59 @@ export default function ResellerMessagesPage() {
         prev.map((c) => c.id === activeConversationId ? { ...c, last_message: sent.content, last_at: sent.createdAt } : c)
       );
       socketEvents.typing(activeConversationId, false);
+      setEmojiOpen(false);
     } catch (err) {
       setDraft(content);
       setMessageError(err.message ?? 'Failed to send message.');
     } finally {
       setSending(false);
+    }
+  }
+
+  async function handleSaveEditedMessage() {
+    if (!editingMessageId) return;
+    const nextContent = editDraft.trim();
+    if (!nextContent) {
+      setMessageError('Edited message cannot be empty.');
+      return;
+    }
+
+    try {
+      setUpdatingMessageId(editingMessageId);
+      setMessageError('');
+      const data = await resellerAPI.updateConversationMessage(editingMessageId, nextContent);
+      const updated = normalizeMessage(data.message);
+      setMessages((prev) => upsertMessage(prev, updated));
+      syncConversationPreviewWithMessage(updated);
+      setEditingMessageId('');
+      setEditDraft('');
+    } catch (err) {
+      setMessageError(err.message ?? 'Failed to edit message.');
+    } finally {
+      setUpdatingMessageId('');
+    }
+  }
+
+  async function handleDeleteMessage(message) {
+    if (!message?.id) return;
+    const ok = window.confirm('Delete this message? You can only do this within 7 minutes of sending.');
+    if (!ok) return;
+
+    try {
+      setUpdatingMessageId(message.id);
+      setMessageError('');
+      const data = await resellerAPI.deleteConversationMessage(message.id);
+      const updated = normalizeMessage(data.message);
+      setMessages((prev) => upsertMessage(prev, updated));
+      syncConversationPreviewWithMessage(updated);
+      if (editingMessageId === message.id) {
+        setEditingMessageId('');
+        setEditDraft('');
+      }
+    } catch (err) {
+      setMessageError(err.message ?? 'Failed to delete message.');
+    } finally {
+      setUpdatingMessageId('');
     }
   }
 
@@ -275,6 +472,7 @@ export default function ResellerMessagesPage() {
       prev.map((c) => c.id === activeConversationId ? { ...c, last_message: sent.content, last_at: sent.createdAt } : c)
     );
     socketEvents.typing(activeConversationId, false);
+    setEmojiOpen(false);
   }
 
   async function handleAttachmentSelected(event, mode = 'file') {
@@ -490,6 +688,9 @@ export default function ResellerMessagesPage() {
                 <>
                   {messages.map((message) => {
                     const mine = message.senderRole === 'reseller';
+                    const isEditing = editingMessageId === message.id;
+                    const canEdit = canEditMessage(message, 'reseller', nowMs);
+                    const canDelete = canDeleteMessage(message, 'reseller', nowMs);
                     return (
                       <div key={message.id} style={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start', gap: 8, alignItems: 'flex-end' }}>
                         {!mine && (
@@ -497,8 +698,95 @@ export default function ResellerMessagesPage() {
                             color="#c4b5fd" bg="rgba(124,58,237,0.15)" border="rgba(124,58,237,0.25)" />
                         )}
                         <div className={mine ? 'chat-bubble-buyer' : 'chat-bubble-seller'}>
-                          <MessagePayloadBody payload={message.payload} />
-                          <p style={{ fontSize: 11, color: 'var(--sv-dim)', marginTop: 5 }}>{dateTime(message.createdAt)}</p>
+                          {isEditing ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                              <textarea
+                                value={editDraft}
+                                onChange={(event) => setEditDraft(event.target.value)}
+                                rows={3}
+                                className="form-input"
+                                style={{ resize: 'vertical', minHeight: 72 }}
+                                placeholder="Edit your message..."
+                              />
+                              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                                <button
+                                  type="button"
+                                  onClick={cancelEditMessage}
+                                  disabled={updatingMessageId === message.id}
+                                  style={{
+                                    padding: '6px 10px',
+                                    borderRadius: 8,
+                                    border: '1px solid rgba(100,72,200,0.35)',
+                                    background: 'rgba(20,14,40,0.6)',
+                                    color: 'var(--sv-dim)',
+                                    fontSize: 12,
+                                    cursor: updatingMessageId === message.id ? 'not-allowed' : 'pointer',
+                                    opacity: updatingMessageId === message.id ? 0.6 : 1,
+                                  }}
+                                >
+                                  Cancel
+                                </button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="seller-btn-primary"
+                                  loading={updatingMessageId === message.id}
+                                  onClick={handleSaveEditedMessage}
+                                  disabled={!editDraft.trim()}
+                                >
+                                  Save
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <MessagePayloadBody payload={message.payload} />
+                          )}
+                          <p style={{ fontSize: 11, color: 'var(--sv-dim)', marginTop: 5 }}>
+                            {dateTime(message.createdAt)}
+                            {message.deletedAt ? ' · deleted' : ''}
+                            {!message.deletedAt && message.editedAt ? ' · edited' : ''}
+                            {mine && !canEdit && !canDelete ? ' · locked' : ''}
+                          </p>
+                          {!isEditing && mine && (canEdit || canDelete) ? (
+                            <div style={{ marginTop: 6, display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                              {canEdit ? (
+                                <button
+                                  type="button"
+                                  onClick={() => startEditMessage(message)}
+                                  style={{
+                                    fontSize: 11,
+                                    color: 'var(--sv-dim)',
+                                    textDecoration: 'underline',
+                                    textUnderlineOffset: 2,
+                                    background: 'transparent',
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  Edit
+                                </button>
+                              ) : null}
+                              {canDelete ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteMessage(message)}
+                                  disabled={updatingMessageId === message.id}
+                                  style={{
+                                    fontSize: 11,
+                                    color: '#fca5a5',
+                                    textDecoration: 'underline',
+                                    textUnderlineOffset: 2,
+                                    background: 'transparent',
+                                    border: 'none',
+                                    cursor: updatingMessageId === message.id ? 'not-allowed' : 'pointer',
+                                    opacity: updatingMessageId === message.id ? 0.7 : 1,
+                                  }}
+                                >
+                                  {updatingMessageId === message.id ? 'Deleting...' : 'Delete'}
+                                </button>
+                              ) : null}
+                            </div>
+                          ) : null}
                         </div>
                         {mine && (
                           <AvatarInitials name="Me" size={28}
@@ -546,6 +834,9 @@ export default function ResellerMessagesPage() {
               background: 'rgba(10,6,22,0.5)',
               display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap',
             }}>
+              <p style={{ width: '100%', fontSize: 11, color: 'var(--sv-dim)' }}>
+                You can edit or delete your own sent messages within 7 minutes.
+              </p>
               <input
                 ref={imageInputRef}
                 type="file"
@@ -616,7 +907,65 @@ export default function ResellerMessagesPage() {
               >
                 {locationLoading ? 'Locating…' : 'Location'}
               </button>
+              <div ref={emojiPanelRef} style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  onClick={() => setEmojiOpen((prev) => !prev)}
+                  disabled={!activeConversationId || sending}
+                  style={{
+                    padding: '9px 10px',
+                    borderRadius: 10,
+                    border: '1px solid rgba(100,72,200,0.35)',
+                    background: 'rgba(20,14,40,0.75)',
+                    color: 'var(--sv-muted)',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: sending ? 'not-allowed' : 'pointer',
+                    opacity: sending ? 0.6 : 1,
+                  }}
+                  title="Add emoji"
+                >
+                  Emoji
+                </button>
+                {emojiOpen ? (
+                  <div style={{
+                    position: 'absolute',
+                    bottom: 44,
+                    left: 0,
+                    zIndex: 20,
+                    width: 220,
+                    padding: 8,
+                    borderRadius: 12,
+                    border: '1px solid rgba(100,72,200,0.4)',
+                    background: 'rgba(8,5,20,0.96)',
+                    boxShadow: '0 12px 30px rgba(4,2,10,0.45)',
+                  }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, minmax(0, 1fr))', gap: 4 }}>
+                      {CHAT_EMOJIS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => appendEmoji(emoji)}
+                          style={{
+                            height: 28,
+                            width: 24,
+                            borderRadius: 6,
+                            border: 'none',
+                            background: 'transparent',
+                            cursor: 'pointer',
+                            fontSize: 17,
+                          }}
+                          title={`Insert ${emoji}`}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
               <input
+                ref={draftInputRef}
                 type="text"
                 value={draft}
                 onChange={handleDraftChange}
@@ -634,3 +983,4 @@ export default function ResellerMessagesPage() {
     </div>
   );
 }
+

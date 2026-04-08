@@ -15,6 +15,9 @@ import {
   parseMessageContent,
 } from '../../utils/messages';
 
+const MESSAGE_EDIT_WINDOW_MS = 7 * 60 * 1000;
+const CHAT_EMOJIS = ['😀', '😂', '😍', '🥰', '😎', '🤔', '🙏', '👍', '👏', '🔥', '🎉', '❤️', '💯', '😢', '😡', '🤝'];
+
 function normalizeMessage(message) {
   const contentRaw = String(message.content ?? '');
   return {
@@ -26,17 +29,50 @@ function normalizeMessage(message) {
     payload: parseMessageContent(contentRaw),
     preview: getMessagePreview(contentRaw),
     createdAt: message.createdAt ?? message.created_at,
+    editedAt: message.editedAt ?? message.edited_at ?? null,
+    deletedAt: message.deletedAt ?? message.deleted_at ?? null,
   };
 }
 
 function upsertMessage(list, incoming) {
-  if (list.some((item) => item.id === incoming.id)) return list;
-  return [...list, incoming];
+  const index = list.findIndex((item) => item.id === incoming.id);
+  if (index < 0) return [...list, incoming];
+  const copy = [...list];
+  copy[index] = incoming;
+  return copy;
+}
+
+function isWithinEditWindow(message, nowMs = Date.now()) {
+  const createdAtMs = new Date(message?.createdAt ?? '').getTime();
+  if (!Number.isFinite(createdAtMs)) return false;
+  return nowMs - createdAtMs <= MESSAGE_EDIT_WINDOW_MS;
+}
+
+function canEditMessage(message, role, nowMs = Date.now()) {
+  return (
+    message?.senderRole === role
+    && !message?.deletedAt
+    && message?.payload?.type === 'text'
+    && isWithinEditWindow(message, nowMs)
+  );
+}
+
+function canDeleteMessage(message, role, nowMs = Date.now()) {
+  return (
+    message?.senderRole === role
+    && !message?.deletedAt
+    && message?.payload?.type !== 'deleted'
+    && isWithinEditWindow(message, nowMs)
+  );
 }
 
 function MessagePayloadBody({ payload }) {
   if (!payload || payload.type === 'text') {
     return <p className="text-sm whitespace-pre-wrap break-words">{payload?.text ?? ''}</p>;
+  }
+
+  if (payload.type === 'deleted') {
+    return <p className="text-sm italic text-slate-muted">Message deleted</p>;
   }
 
   if (payload.type === 'image') {
@@ -120,11 +156,18 @@ export default function MessagesPage() {
   const [sending, setSending] = useState(false);
   const [isSellerTyping, setIsSellerTyping] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
+  const [editingMessageId, setEditingMessageId] = useState('');
+  const [editDraft, setEditDraft] = useState('');
+  const [updatingMessageId, setUpdatingMessageId] = useState('');
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const typingTimeoutRef = useRef(null);
   const messagesEndRef = useRef(null);
   const imageInputRef = useRef(null);
   const fileInputRef = useRef(null);
+  const draftInputRef = useRef(null);
+  const emojiPanelRef = useRef(null);
 
   const conversationQuery = searchParams.get('conversation');
   const sellerIdQuery = searchParams.get('sellerId');
@@ -256,21 +299,55 @@ export default function MessagesPage() {
       setIsSellerTyping(false);
     };
 
+    const onMessageUpdated = (payload) => {
+      const next = normalizeMessage(payload);
+      const convId = next.conversationId;
+      if (!convId) return;
+
+      setConversations((prev) =>
+        prev.map((item) => {
+          if (item.id !== convId) return item;
+          const lastAtMs = new Date(item.last_at ?? '').getTime();
+          const messageAtMs = new Date(next.createdAt ?? '').getTime();
+          const shouldUpdatePreview =
+            !Number.isFinite(lastAtMs)
+            || !Number.isFinite(messageAtMs)
+            || messageAtMs >= lastAtMs;
+
+          if (!shouldUpdatePreview) return item;
+          return {
+            ...item,
+            last_message: next.content,
+            last_at: next.createdAt ?? item.last_at,
+          };
+        })
+      );
+
+      if (convId !== activeConversationId) return;
+      setMessages((prev) => upsertMessage(prev, next));
+      if (editingMessageId && next.id === editingMessageId) {
+        setEditingMessageId('');
+        setEditDraft('');
+      }
+    };
+
     const onTyping = (payload) => {
       if (payload?.conversationId !== activeConversationId) return;
       setIsSellerTyping(Boolean(payload?.isTyping));
     };
 
     socket.on('message:received', onMessageReceived);
+    socket.on('message:updated', onMessageUpdated);
     socket.on('typing', onTyping);
 
     return () => {
       socket.off('message:received', onMessageReceived);
+      socket.off('message:updated', onMessageUpdated);
       socket.off('typing', onTyping);
       socketEvents.leaveConversation(activeConversationId);
       setIsSellerTyping(false);
     };
-  }, [socket, activeConversationId]);
+  }, [socket, activeConversationId, editingMessageId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -279,6 +356,27 @@ export default function MessagesPage() {
   useEffect(() => () => {
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
   }, []);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNowMs(Date.now()), 15000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    setEditingMessageId('');
+    setEditDraft('');
+    setEmojiOpen(false);
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    if (!emojiOpen) return undefined;
+    const onDocumentClick = (event) => {
+      if (emojiPanelRef.current?.contains(event.target)) return;
+      setEmojiOpen(false);
+    };
+    document.addEventListener('mousedown', onDocumentClick);
+    return () => document.removeEventListener('mousedown', onDocumentClick);
+  }, [emojiOpen]);
 
   const activeConversation = useMemo(
     () => conversations.find((item) => item.id === activeConversationId) ?? null,
@@ -292,6 +390,59 @@ export default function MessagesPage() {
     params.delete('sellerId');
     params.delete('productId');
     setSearchParams(params, { replace: true });
+  }
+
+  function syncConversationPreviewWithMessage(next) {
+    setConversations((prev) =>
+      prev.map((item) => {
+        if (item.id !== next.conversationId) return item;
+        const lastAtMs = new Date(item.last_at ?? '').getTime();
+        const messageAtMs = new Date(next.createdAt ?? '').getTime();
+        const shouldUpdatePreview =
+          !Number.isFinite(lastAtMs)
+          || !Number.isFinite(messageAtMs)
+          || messageAtMs >= lastAtMs;
+
+        if (!shouldUpdatePreview) return item;
+        return {
+          ...item,
+          last_message: next.content,
+          last_at: next.createdAt ?? item.last_at,
+        };
+      })
+    );
+  }
+
+  function appendEmoji(emoji) {
+    setEmojiOpen(false);
+    const input = draftInputRef.current;
+    if (!input) {
+      setDraft((prev) => `${prev}${emoji}`);
+      return;
+    }
+
+    const start = input.selectionStart ?? draft.length;
+    const end = input.selectionEnd ?? draft.length;
+    const nextDraft = `${draft.slice(0, start)}${emoji}${draft.slice(end)}`;
+    setDraft(nextDraft);
+
+    window.requestAnimationFrame(() => {
+      input.focus();
+      const cursor = start + emoji.length;
+      input.setSelectionRange(cursor, cursor);
+    });
+  }
+
+  function startEditMessage(message) {
+    if (!canEditMessage(message, 'buyer', nowMs)) return;
+    setEditingMessageId(message.id);
+    setEditDraft(message.payload?.text ?? '');
+    setMessageError('');
+  }
+
+  function cancelEditMessage() {
+    setEditingMessageId('');
+    setEditDraft('');
   }
 
   function handleDraftChange(event) {
@@ -331,11 +482,59 @@ export default function MessagesPage() {
         )
       );
       socketEvents.typing(activeConversationId, false);
+      setEmojiOpen(false);
     } catch (err) {
       setDraft(content);
       setMessageError(err.message ?? 'Failed to send message.');
     } finally {
       setSending(false);
+    }
+  }
+
+  async function handleSaveEditedMessage() {
+    if (!editingMessageId) return;
+    const nextContent = editDraft.trim();
+    if (!nextContent) {
+      setMessageError('Edited message cannot be empty.');
+      return;
+    }
+
+    try {
+      setUpdatingMessageId(editingMessageId);
+      setMessageError('');
+      const data = await messagesAPI.updateMessage(editingMessageId, nextContent);
+      const updated = normalizeMessage(data.message);
+      setMessages((prev) => upsertMessage(prev, updated));
+      syncConversationPreviewWithMessage(updated);
+      setEditingMessageId('');
+      setEditDraft('');
+    } catch (err) {
+      setMessageError(err.message ?? 'Failed to edit message.');
+    } finally {
+      setUpdatingMessageId('');
+    }
+  }
+
+  async function handleDeleteMessage(message) {
+    if (!message?.id) return;
+    const ok = window.confirm('Delete this message? You can only do this within 7 minutes of sending.');
+    if (!ok) return;
+
+    try {
+      setUpdatingMessageId(message.id);
+      setMessageError('');
+      const data = await messagesAPI.deleteMessage(message.id);
+      const updated = normalizeMessage(data.message);
+      setMessages((prev) => upsertMessage(prev, updated));
+      syncConversationPreviewWithMessage(updated);
+      if (editingMessageId === message.id) {
+        setEditingMessageId('');
+        setEditDraft('');
+      }
+    } catch (err) {
+      setMessageError(err.message ?? 'Failed to delete message.');
+    } finally {
+      setUpdatingMessageId('');
     }
   }
 
@@ -356,6 +555,7 @@ export default function MessagesPage() {
       )
     );
     socketEvents.typing(activeConversationId, false);
+    setEmojiOpen(false);
   }
 
   async function handleAttachmentSelected(event, mode = 'file') {
@@ -495,13 +695,73 @@ export default function MessagesPage() {
                 <>
                   {messages.map((message) => {
                     const mine = message.senderRole === 'buyer';
+                    const isEditing = editingMessageId === message.id;
+                    const canEdit = canEditMessage(message, 'buyer', nowMs);
+                    const canDelete = canDeleteMessage(message, 'buyer', nowMs);
                     return (
                       <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                         <div className={mine ? 'chat-bubble-buyer' : 'chat-bubble-seller'}>
-                          <MessagePayloadBody payload={message.payload} />
+                          {isEditing ? (
+                            <div className="space-y-2">
+                              <textarea
+                                value={editDraft}
+                                onChange={(event) => setEditDraft(event.target.value)}
+                                rows={3}
+                                className="form-input w-full resize-y min-h-[72px]"
+                                placeholder="Edit your message..."
+                              />
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={cancelEditMessage}
+                                  className="px-2.5 py-1.5 rounded-md border border-navy-400/40 text-xs text-slate-muted hover:text-slate-text hover:bg-navy-700"
+                                  disabled={updatingMessageId === message.id}
+                                >
+                                  Cancel
+                                </button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  loading={updatingMessageId === message.id}
+                                  onClick={handleSaveEditedMessage}
+                                  disabled={!editDraft.trim()}
+                                >
+                                  Save
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <MessagePayloadBody payload={message.payload} />
+                          )}
                           <p className="text-[11px] text-slate-dim mt-1">
                             {dateTime(message.createdAt)}
+                            {message.deletedAt ? ' · deleted' : ''}
+                            {!message.deletedAt && message.editedAt ? ' · edited' : ''}
+                            {mine && !canEdit && !canDelete ? ' · locked' : ''}
                           </p>
+                          {!isEditing && mine && (canEdit || canDelete) ? (
+                            <div className="mt-1.5 flex items-center justify-end gap-2">
+                              {canEdit ? (
+                                <button
+                                  type="button"
+                                  onClick={() => startEditMessage(message)}
+                                  className="text-[11px] text-slate-dim hover:text-slate-text underline underline-offset-2"
+                                >
+                                  Edit
+                                </button>
+                              ) : null}
+                              {canDelete ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteMessage(message)}
+                                  className="text-[11px] text-red-300 hover:text-red-200 underline underline-offset-2"
+                                  disabled={updatingMessageId === message.id}
+                                >
+                                  {updatingMessageId === message.id ? 'Deleting...' : 'Delete'}
+                                </button>
+                              ) : null}
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     );
@@ -522,6 +782,9 @@ export default function MessagesPage() {
             )}
 
             <form onSubmit={handleSendMessage} className="p-4 border-t border-navy-400/20 flex items-center gap-2 flex-wrap">
+              <p className="w-full text-[11px] text-slate-dim">
+                You can edit or delete your own sent messages within 7 minutes.
+              </p>
               <input
                 ref={imageInputRef}
                 type="file"
@@ -562,7 +825,36 @@ export default function MessagesPage() {
               >
                 {locationLoading ? 'Locating...' : 'Location'}
               </button>
+              <div className="relative" ref={emojiPanelRef}>
+                <button
+                  type="button"
+                  onClick={() => setEmojiOpen((prev) => !prev)}
+                  disabled={!activeConversationId || sending}
+                  className="px-2.5 py-2 rounded-lg border border-navy-400/40 text-xs text-slate-muted hover:text-slate-text hover:bg-navy-700 disabled:opacity-50"
+                  title="Add emoji"
+                >
+                  Emoji
+                </button>
+                {emojiOpen ? (
+                  <div className="absolute bottom-11 left-0 z-20 w-56 rounded-xl border border-navy-400/40 bg-navy-900/95 p-2 shadow-xl">
+                    <div className="grid grid-cols-8 gap-1">
+                      {CHAT_EMOJIS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => appendEmoji(emoji)}
+                          className="h-7 w-7 rounded-md text-base leading-none hover:bg-navy-700"
+                          title={`Insert ${emoji}`}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
               <input
+                ref={draftInputRef}
                 type="text"
                 value={draft}
                 onChange={handleDraftChange}

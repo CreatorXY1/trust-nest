@@ -129,6 +129,10 @@ export const messagesAPI = {
   getMessages: (conversationId) => request(`/messages/conversations/${conversationId}`, { auth: true }),
   sendMessage: (conversationId, content) =>
     request(`/messages/conversations/${conversationId}`, { method: 'POST', body: { content }, auth: true }),
+  updateMessage: (messageId, content) =>
+    request(`/messages/${messageId}`, { method: 'PATCH', body: { content }, auth: true }),
+  deleteMessage: (messageId) =>
+    request(`/messages/${messageId}`, { method: 'DELETE', auth: true }),
   uploadAttachment: (conversationId, file) => {
     const form = new FormData();
     form.append('file', file);
@@ -169,6 +173,10 @@ export const sellerAPI = {
       body: { content },
       auth: true,
     }),
+  updateConversationMessage: (messageId, content) =>
+    request(`/messages/${messageId}`, { method: 'PATCH', body: { content }, auth: true }),
+  deleteConversationMessage: (messageId) =>
+    request(`/messages/${messageId}`, { method: 'DELETE', auth: true }),
   uploadConversationAttachment: (conversationId, file) => {
     const form = new FormData();
     form.append('file', file);
@@ -207,6 +215,10 @@ export const resellerAPI = {
       body: { content },
       auth: true,
     }),
+  updateConversationMessage: (messageId, content) =>
+    request(`/messages/${messageId}`, { method: 'PATCH', body: { content }, auth: true }),
+  deleteConversationMessage: (messageId) =>
+    request(`/messages/${messageId}`, { method: 'DELETE', auth: true }),
   uploadConversationAttachment: (conversationId, file) => {
     const form = new FormData();
     form.append('file', file);

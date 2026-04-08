@@ -132,6 +132,10 @@ const CURRENCY_RATES_TTL_MS = Math.max(
     60 * 1000,
     parseInt(process.env.CURRENCY_RATES_TTL_MS ?? String(6 * 60 * 60 * 1000), 10)
 );
+const MESSAGE_EDIT_WINDOW_MS = Math.max(
+    60 * 1000,
+    parseInt(process.env.MESSAGE_EDIT_WINDOW_MS ?? String(7 * 60 * 1000), 10)
+);
 const SERVE_STATIC_BUILD = String(
     process.env.SERVE_STATIC_BUILD ?? (process.env.NODE_ENV === 'production' ? 'true' : 'false')
 ).toLowerCase() === 'true';
@@ -583,6 +587,24 @@ async function ensureProductColumns() {
   `);
 }
 
+async function ensureMessageColumns() {
+    await db.query(`
+    ALTER TABLE messages
+      ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ
+  `);
+    await db.query(`
+    UPDATE messages
+       SET updated_at = COALESCE(updated_at, created_at, NOW())
+     WHERE updated_at IS NULL
+  `);
+    await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_messages_sender_id
+      ON messages (sender_id, created_at DESC)
+  `);
+}
+
 function parseArrayField(value, fallback = []) {
     if (Array.isArray(value)) return value;
     if (typeof value === 'string') {
@@ -616,6 +638,15 @@ function toBoolean(value, fallback = false) {
         if (['false', '0', 'no', 'off'].includes(normalized)) return false;
     }
     return fallback;
+}
+
+function resolveSenderRole(userLike) {
+    const role = String(userLike?.role ?? '').toLowerCase();
+    const sellerType = String(userLike?.seller_type ?? userLike?.sellerType ?? '').toLowerCase();
+    if (role === 'seller' && sellerType === 'reseller') return 'reseller';
+    if (role === 'seller') return 'seller';
+    if (role === 'admin') return 'admin';
+    return 'buyer';
 }
 
 function normalizeCurrencyCode(value) {
@@ -774,6 +805,53 @@ async function getConversationForUser(conversationId, userId) {
         [conversationId, userId]
     );
     return result.rows[0] ?? null;
+}
+
+async function getMessageForUser(messageId, userId) {
+    const result = await db.query(
+        `SELECT
+            m.id,
+            m.conversation_id,
+            m.sender_id,
+            m.content,
+            m.created_at,
+            m.updated_at,
+            m.edited_at,
+            m.deleted_at,
+            c.buyer_id,
+            c.seller_id
+         FROM messages m
+         JOIN conversations c ON c.id = m.conversation_id
+         WHERE m.id = $1
+           AND (c.buyer_id = $2 OR c.seller_id = $2)`,
+        [messageId, userId]
+    );
+    return result.rows[0] ?? null;
+}
+
+function buildDeletedMessagePayload() {
+    return JSON.stringify({
+        __tn_message: true,
+        type: 'deleted',
+        text: 'Message deleted',
+    });
+}
+
+function isMessageEditWindowOpen(createdAt) {
+    if (!createdAt) return false;
+    const createdAtMs = new Date(createdAt).getTime();
+    if (!Number.isFinite(createdAtMs)) return false;
+    return Date.now() - createdAtMs <= MESSAGE_EDIT_WINDOW_MS;
+}
+
+function isDeletedMessagePayload(content) {
+    if (!content || typeof content !== 'string') return false;
+    try {
+        const parsed = JSON.parse(content);
+        return Boolean(parsed?.__tn_message === true && parsed?.type === 'deleted');
+    } catch {
+        return false;
+    }
 }
 
 async function handleProductPhotoUpload(req, res, scope) {
@@ -3362,6 +3440,8 @@ app.get('/api/seller/messages/conversations/:id', auth, requireSellerType('busin
           m.id,
           m.sender_id,
           m.content,
+          m.edited_at,
+          m.deleted_at,
           m.created_at,
           CASE WHEN m.sender_id = $2 THEN 'seller' ELSE 'buyer' END AS sender_role
        FROM messages m
@@ -3406,7 +3486,7 @@ app.post('/api/seller/messages/conversations/:id', auth, requireSellerType('busi
         const msg = result.rows[0];
         io.to(`conv:${req.params.id}`).emit('message:received', {
             ...msg,
-            senderRole: 'seller',
+            senderRole: resolveSenderRole(req.user),
             conversationId: req.params.id,
         });
 
@@ -3913,6 +3993,8 @@ app.get('/api/reseller/messages/conversations/:id', auth, requireSellerType('res
           m.id,
           m.sender_id,
           m.content,
+          m.edited_at,
+          m.deleted_at,
           m.created_at,
           CASE WHEN m.sender_id = $2 THEN 'reseller' ELSE 'buyer' END AS sender_role
        FROM messages m
@@ -3957,7 +4039,7 @@ app.post('/api/reseller/messages/conversations/:id', auth, requireSellerType('re
         const msg = result.rows[0];
         io.to(`conv:${req.params.id}`).emit('message:received', {
             ...msg,
-            senderRole: 'reseller',
+            senderRole: resolveSenderRole(req.user),
             conversationId: req.params.id,
         });
 
@@ -4190,7 +4272,7 @@ app.get('/api/messages/conversations/:id', auth, async (req, res) => {
         if (!access) return res.status(404).json({ message: 'Conversation not found' });
 
         const result = await db.query(
-            `SELECT m.id, m.sender_id, m.content, m.created_at,
+            `SELECT m.id, m.sender_id, m.content, m.edited_at, m.deleted_at, m.created_at,
               CASE WHEN m.sender_id = $2 THEN 'buyer' ELSE 'seller' END AS sender_role
        FROM messages m WHERE m.conversation_id = $1
        ORDER BY m.created_at ASC LIMIT 100`,
@@ -4223,7 +4305,7 @@ app.post('/api/messages/conversations/:id', auth, async (req, res) => {
 
         // Broadcast via socket
         io.to(`conv:${req.params.id}`).emit('message:received', {
-            ...msg, senderRole: req.user.role, conversationId: req.params.id,
+            ...msg, senderRole: resolveSenderRole(req.user), conversationId: req.params.id,
         });
 
         res.status(201).json({ message: msg });
@@ -4261,6 +4343,110 @@ app.post('/api/messages/conversations/:id/attachments', auth, async (req, res) =
 });
 
 // ── ADDRESSES ─────────────────────────────────────────────
+app.patch('/api/messages/:id', auth, async (req, res) => {
+    const content = String(req.body?.content ?? '').trim();
+    if (!content) {
+        return res.status(400).json({ message: 'Message cannot be empty' });
+    }
+
+    try {
+        const current = await getMessageForUser(req.params.id, req.user.id);
+        if (!current) return res.status(404).json({ message: 'Message not found' });
+        if (current.sender_id !== req.user.id) {
+            return res.status(403).json({ message: 'You can only edit your own messages' });
+        }
+        if (current.deleted_at || isDeletedMessagePayload(current.content)) {
+            return res.status(409).json({ message: 'Deleted messages cannot be edited' });
+        }
+        if (!isMessageEditWindowOpen(current.created_at)) {
+            return res.status(403).json({
+                message: 'Message can only be edited within 7 minutes of sending',
+            });
+        }
+
+        const updatedRes = await db.query(
+            `UPDATE messages
+                SET content=$1,
+                    edited_at=NOW(),
+                    updated_at=NOW()
+              WHERE id=$2
+              RETURNING id, conversation_id, sender_id, content, created_at, edited_at, deleted_at`,
+            [content, req.params.id]
+        );
+
+        const updated = updatedRes.rows[0];
+        if (!updated) return res.status(404).json({ message: 'Message not found' });
+
+        await db.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [updated.conversation_id]);
+
+        const payload = {
+            id: updated.id,
+            conversationId: updated.conversation_id,
+            senderId: updated.sender_id,
+            senderRole: resolveSenderRole(req.user),
+            content: updated.content,
+            createdAt: updated.created_at,
+            editedAt: updated.edited_at,
+            deletedAt: updated.deleted_at,
+        };
+
+        io.to(`conv:${updated.conversation_id}`).emit('message:updated', payload);
+        return res.json({ message: payload });
+    } catch (err) {
+        console.error('[MessagesEdit]', formatError(err));
+        return res.status(500).json({ message: 'Failed to edit message' });
+    }
+});
+
+app.delete('/api/messages/:id', auth, async (req, res) => {
+    try {
+        const current = await getMessageForUser(req.params.id, req.user.id);
+        if (!current) return res.status(404).json({ message: 'Message not found' });
+        if (current.sender_id !== req.user.id) {
+            return res.status(403).json({ message: 'You can only delete your own messages' });
+        }
+        if (current.deleted_at || isDeletedMessagePayload(current.content)) {
+            return res.status(409).json({ message: 'Message is already deleted' });
+        }
+        if (!isMessageEditWindowOpen(current.created_at)) {
+            return res.status(403).json({
+                message: 'Message can only be deleted within 7 minutes of sending',
+            });
+        }
+
+        const deletedRes = await db.query(
+            `UPDATE messages
+                SET content=$1,
+                    deleted_at=NOW(),
+                    updated_at=NOW()
+              WHERE id=$2
+              RETURNING id, conversation_id, sender_id, content, created_at, edited_at, deleted_at`,
+            [buildDeletedMessagePayload(), req.params.id]
+        );
+
+        const deleted = deletedRes.rows[0];
+        if (!deleted) return res.status(404).json({ message: 'Message not found' });
+
+        await db.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [deleted.conversation_id]);
+
+        const payload = {
+            id: deleted.id,
+            conversationId: deleted.conversation_id,
+            senderId: deleted.sender_id,
+            senderRole: resolveSenderRole(req.user),
+            content: deleted.content,
+            createdAt: deleted.created_at,
+            editedAt: deleted.edited_at,
+            deletedAt: deleted.deleted_at,
+        };
+
+        io.to(`conv:${deleted.conversation_id}`).emit('message:updated', payload);
+        return res.json({ message: payload });
+    } catch (err) {
+        console.error('[MessagesDelete]', formatError(err));
+        return res.status(500).json({ message: 'Failed to delete message' });
+    }
+});
 app.get('/api/addresses', auth, async (req, res) => {
     try {
         const result = await db.query('SELECT * FROM addresses WHERE user_id=$1 ORDER BY is_default DESC', [req.user.id]);
@@ -4509,7 +4695,7 @@ io.on('connection', (socket) => {
             );
             await db.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [conversationId]);
             io.to(`conv:${conversationId}`).emit('message:received', {
-                id: msgId, conversationId, senderId: socket.user.id, senderRole: socket.user.role,
+                id: msgId, conversationId, senderId: socket.user.id, senderRole: resolveSenderRole(socket.user),
                 content: content.trim(), createdAt: new Date().toISOString(),
             });
         } catch (err) {
@@ -4578,11 +4764,13 @@ server.listen(PORT, () => {
         .then(async () => {
             await ensureUserProfileColumns();
             await ensureProductColumns();
+            await ensureMessageColumns();
             await ensureAdminSystemTables();
             await processDueAccountDeletions();
             console.log('   Database: connected');
             console.log('   User/profile columns: ready');
             console.log('   Product columns: ready\n');
+            console.log('   Message columns: ready\n');
             console.log('   Admin system tables: ready\n');
             setInterval(processDueAccountDeletions, ACCOUNT_DELETION_CHECK_INTERVAL_MS);
         })
@@ -4606,3 +4794,4 @@ server.on('error', (err) => {
 });
 
 module.exports = app;
+

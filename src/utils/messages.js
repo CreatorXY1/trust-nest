@@ -31,6 +31,7 @@ export function parseMessageContent(raw) {
 export function getMessagePreview(raw) {
   const parsed = parseMessageContent(raw);
   if (parsed.type === 'text') return asString(parsed.text).trim() || 'No messages yet';
+  if (parsed.type === 'deleted') return parsed.text || 'Message deleted';
   if (parsed.type === 'image') return `Photo: ${asString(parsed.fileName).trim() || 'Image'}`;
   if (parsed.type === 'file') return `File: ${asString(parsed.fileName).trim() || 'Attachment'}`;
   if (parsed.type === 'location') return `Location: ${asString(parsed.label).trim() || 'Shared location'}`;
