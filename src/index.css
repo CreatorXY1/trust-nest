@@ -536,6 +536,21 @@ button {
   background-clip: text;
 }
 
+.seller-theme h1,
+.seller-theme h2,
+.seller-theme h3,
+.seller-theme h4,
+.seller-theme h5,
+.seller-theme h6,
+.reseller-theme h1,
+.reseller-theme h2,
+.reseller-theme h3,
+.reseller-theme h4,
+.reseller-theme h5,
+.reseller-theme h6 {
+  color: var(--sv-text);
+}
+
 .seller-theme .form-input,
 .reseller-theme .form-input {
   background: var(--sv-bg-input);
