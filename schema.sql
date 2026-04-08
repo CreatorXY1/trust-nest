@@ -162,6 +162,9 @@ CREATE TABLE IF NOT EXISTS products (
   variants JSONB NOT NULL DEFAULT '[]'::JSONB,
   escrow_fee NUMERIC(12,2) NOT NULL DEFAULT 2.50 CHECK (escrow_fee >= 0),
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  archived_at TIMESTAMPTZ,
+  archive_expires_at TIMESTAMPTZ,
+  purged_at TIMESTAMPTZ,
   avg_rating NUMERIC(3,2) NOT NULL DEFAULT 0,
   review_count INTEGER NOT NULL DEFAULT 0 CHECK (review_count >= 0),
   sales_count INTEGER NOT NULL DEFAULT 0 CHECK (sales_count >= 0),
@@ -180,6 +183,7 @@ CREATE INDEX IF NOT EXISTS idx_products_created_at ON products (created_at DESC)
 CREATE INDEX IF NOT EXISTS idx_products_sales_count ON products (sales_count DESC);
 CREATE INDEX IF NOT EXISTS idx_products_price ON products (price);
 CREATE INDEX IF NOT EXISTS idx_products_avg_rating ON products (avg_rating DESC);
+CREATE INDEX IF NOT EXISTS idx_products_archive_status ON products (seller_id, archived_at, archive_expires_at, purged_at);
 
 ALTER TABLE products
   ADD COLUMN IF NOT EXISTS condition TEXT NOT NULL DEFAULT 'NEW';
@@ -197,6 +201,11 @@ ALTER TABLE products
   ADD COLUMN IF NOT EXISTS seller_original_price NUMERIC(12,2);
 
 ALTER TABLE products
+  ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS archive_expires_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS purged_at TIMESTAMPTZ;
+
+ALTER TABLE products
   DROP CONSTRAINT IF EXISTS products_condition_check;
 
 ALTER TABLE products
@@ -209,6 +218,17 @@ UPDATE products
          WHEN seller_original_price IS NULL THEN original_price
          ELSE seller_original_price
        END;
+
+UPDATE products
+   SET archive_expires_at = archived_at + INTERVAL '30 days'
+ WHERE archived_at IS NOT NULL
+   AND archive_expires_at IS NULL
+   AND purged_at IS NULL;
+
+UPDATE products
+   SET is_active = FALSE
+ WHERE archived_at IS NOT NULL
+   AND is_active = TRUE;
 
 -- ============================================================
 --  Orders

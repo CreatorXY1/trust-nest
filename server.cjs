@@ -141,6 +141,8 @@ const SERVE_STATIC_BUILD = String(
 ).toLowerCase() === 'true';
 const ACCOUNT_DELETION_GRACE_DAYS = parseInt(process.env.ACCOUNT_DELETION_GRACE_DAYS ?? '30', 10);
 const ACCOUNT_DELETION_CHECK_INTERVAL_MS = parseInt(process.env.ACCOUNT_DELETION_CHECK_INTERVAL_MS ?? '3600000', 10);
+const PRODUCT_ARCHIVE_GRACE_DAYS = parseInt(process.env.PRODUCT_ARCHIVE_GRACE_DAYS ?? '30', 10);
+const PRODUCT_ARCHIVE_CHECK_INTERVAL_MS = parseInt(process.env.PRODUCT_ARCHIVE_CHECK_INTERVAL_MS ?? '3600000', 10);
 const ADMIN_BOOTSTRAP_KEY = process.env.ADMIN_BOOTSTRAP_KEY ?? '';
 const ADMIN_COMPANY_EMAIL_DOMAIN = String(process.env.ADMIN_COMPANY_EMAIL_DOMAIN ?? '').trim().toLowerCase();
 const ADMIN_INVITE_TTL_HOURS = parseInt(process.env.ADMIN_INVITE_TTL_HOURS ?? '168', 10);
@@ -317,6 +319,13 @@ function getDeletionScheduleDate() {
     return new Date(Date.now() + (days * 24 * 60 * 60 * 1000));
 }
 
+function getProductArchiveExpiryDate() {
+    const days = Number.isFinite(PRODUCT_ARCHIVE_GRACE_DAYS) && PRODUCT_ARCHIVE_GRACE_DAYS > 0
+        ? PRODUCT_ARCHIVE_GRACE_DAYS
+        : 30;
+    return new Date(Date.now() + (days * 24 * 60 * 60 * 1000));
+}
+
 function buildDeletedEmail(userId) {
     return `deleted+${String(userId).replace(/[^a-zA-Z0-9-]/g, '')}@deleted.trustnest.local`;
 }
@@ -424,6 +433,52 @@ async function processDueAccountDeletions() {
         console.log(`[AccountDeletionPurge] Processed ${dueRes.rows.length} account(s).`);
     } catch (err) {
         console.error('[AccountDeletionPurge]', formatError(err));
+    }
+}
+
+async function processExpiredArchivedProducts() {
+    try {
+        // Permanently remove archived listings that have no order history.
+        const deleteRes = await db.query(
+            `DELETE FROM products p
+              WHERE p.archived_at IS NOT NULL
+                AND p.archive_expires_at IS NOT NULL
+                AND p.archive_expires_at <= NOW()
+                AND p.purged_at IS NULL
+                AND NOT EXISTS (
+                    SELECT 1
+                      FROM order_items oi
+                     WHERE oi.product_id = p.id
+                )
+            RETURNING p.id`
+        );
+
+        // Listings with order history are hidden permanently (purged) to keep referential integrity.
+        const purgeRes = await db.query(
+            `UPDATE products p
+                SET purged_at = NOW(),
+                    is_active = FALSE,
+                    stock = 0,
+                    updated_at = NOW()
+              WHERE p.archived_at IS NOT NULL
+                AND p.archive_expires_at IS NOT NULL
+                AND p.archive_expires_at <= NOW()
+                AND p.purged_at IS NULL
+                AND EXISTS (
+                    SELECT 1
+                      FROM order_items oi
+                     WHERE oi.product_id = p.id
+                )
+            RETURNING p.id`
+        );
+
+        const deletedCount = deleteRes.rows.length;
+        const purgedCount = purgeRes.rows.length;
+        if (deletedCount || purgedCount) {
+            console.log(`[ProductArchivePurge] Deleted ${deletedCount} and purged ${purgedCount} product(s).`);
+        }
+    } catch (err) {
+        console.error('[ProductArchivePurge]', formatError(err));
     }
 }
 
@@ -570,6 +625,12 @@ async function ensureProductColumns() {
   `);
     await db.query(`
     ALTER TABLE products
+      ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS archive_expires_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS purged_at TIMESTAMPTZ
+  `);
+    await db.query(`
+    ALTER TABLE products
       DROP CONSTRAINT IF EXISTS products_condition_check
   `);
     await db.query(`
@@ -584,6 +645,24 @@ async function ensureProductColumns() {
              WHEN seller_original_price IS NULL THEN original_price
              ELSE seller_original_price
            END
+  `);
+    await db.query(
+        `UPDATE products
+            SET archive_expires_at = archived_at + ($1::int * INTERVAL '1 day')
+          WHERE archived_at IS NOT NULL
+            AND archive_expires_at IS NULL
+            AND purged_at IS NULL`,
+        [Math.max(PRODUCT_ARCHIVE_GRACE_DAYS, 1)]
+    );
+    await db.query(`
+    UPDATE products
+       SET is_active = FALSE
+     WHERE archived_at IS NOT NULL
+       AND is_active = TRUE
+  `);
+    await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_products_archive_status
+      ON products (seller_id, archived_at, archive_expires_at, purged_at)
   `);
 }
 
@@ -2795,7 +2874,7 @@ app.get('/api/products', async (req, res) => {
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     try {
-        let where = ['p.is_active = true'];
+        let where = ['p.is_active = true', 'p.archived_at IS NULL', 'p.purged_at IS NULL'];
         const params = [];
         let idx = 1;
 
@@ -2847,7 +2926,10 @@ app.get('/api/products/:id', async (req, res) => {
             `SELECT p.*, u.name AS seller_name, u.is_verified AS seller_verified,
               u.avg_rating AS seller_rating, u.total_orders AS seller_orders
        FROM products p JOIN users u ON u.id = p.seller_id
-       WHERE p.id = $1 AND p.is_active = true`,
+       WHERE p.id = $1
+         AND p.is_active = true
+         AND p.archived_at IS NULL
+         AND p.purged_at IS NULL`,
             [req.params.id]
         );
         if (!result.rows.length) return res.status(404).json({ message: 'Product not found' });
@@ -2872,6 +2954,15 @@ app.get('/api/products/:id/reviews', async (req, res) => {
 // ── CART (server-side optional, client uses localStorage) ─
 function normalizeSellerProduct(row) {
     const sellerCurrency = normalizeCurrencyCode(row.seller_currency) || 'USD';
+    const archivedAt = row.archived_at ?? null;
+    const archiveExpiresAt = row.archive_expires_at ?? null;
+    const purgedAt = row.purged_at ?? null;
+    const canRestore = Boolean(
+        archivedAt &&
+        !purgedAt &&
+        archiveExpiresAt &&
+        new Date(archiveExpiresAt).getTime() > Date.now()
+    );
     return {
         id: row.id,
         name: row.name,
@@ -2900,6 +2991,11 @@ function normalizeSellerProduct(row) {
         salesCount: parseInt(row.sales_count ?? 0, 10),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
+        archivedAt,
+        archiveExpiresAt,
+        purgedAt,
+        isArchived: Boolean(archivedAt),
+        canRestore,
     };
 }
 
@@ -2953,9 +3049,9 @@ app.get('/api/seller/dashboard', auth, requireSellerType('business'), async (req
         const [metricsRes, ordersRes] = await Promise.all([
             db.query(
                 `SELECT
-          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1) AS total_products,
-          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true) AS active_products,
-          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true AND stock <= 5) AS low_stock_products,
+          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND purged_at IS NULL AND archived_at IS NULL) AS total_products,
+          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true AND purged_at IS NULL AND archived_at IS NULL) AS active_products,
+          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true AND stock <= 5 AND purged_at IS NULL AND archived_at IS NULL) AS low_stock_products,
           (SELECT COUNT(DISTINCT o.id)::int
              FROM orders o
              JOIN order_items oi ON oi.order_id = o.id
@@ -3022,7 +3118,11 @@ app.get('/api/seller/products', auth, requireSellerType('business'), async (req,
             `SELECT *
        FROM products
        WHERE seller_id = $1
-       ORDER BY created_at DESC`,
+         AND purged_at IS NULL
+       ORDER BY
+         CASE WHEN archived_at IS NULL THEN 0 ELSE 1 END,
+         updated_at DESC,
+         created_at DESC`,
             [req.user.id]
         );
         return res.json({ products: result.rows.map(normalizeSellerProduct) });
@@ -3125,7 +3225,7 @@ app.post('/api/seller/products', auth, requireSellerType('business'), requireQua
 app.put('/api/seller/products/:id', auth, requireSellerType('business'), requireQualifiedSeller, async (req, res) => {
     try {
         const existingRes = await db.query(
-            'SELECT * FROM products WHERE id=$1 AND seller_id=$2',
+            'SELECT * FROM products WHERE id=$1 AND seller_id=$2 AND archived_at IS NULL AND purged_at IS NULL',
             [req.params.id, req.user.id]
         );
         if (!existingRes.rows.length) return res.status(404).json({ message: 'Product not found' });
@@ -3213,7 +3313,10 @@ app.put('/api/seller/products/:id', auth, requireSellerType('business'), require
              variants=$13::jsonb,
              escrow_fee=$14,
              is_active=$15
-       WHERE id=$16 AND seller_id=$17
+       WHERE id=$16
+         AND seller_id=$17
+         AND archived_at IS NULL
+         AND purged_at IS NULL
        RETURNING *`,
             [
                 name,
@@ -3246,7 +3349,7 @@ app.patch('/api/seller/products/:id/active', auth, requireSellerType('business')
     const isActive = toBoolean(req.body?.isActive, true);
     try {
         const result = await db.query(
-            'UPDATE products SET is_active=$1 WHERE id=$2 AND seller_id=$3 RETURNING *',
+            'UPDATE products SET is_active=$1 WHERE id=$2 AND seller_id=$3 AND archived_at IS NULL AND purged_at IS NULL RETURNING *',
             [isActive, req.params.id, req.user.id]
         );
         if (!result.rows.length) return res.status(404).json({ message: 'Product not found' });
@@ -3254,6 +3357,62 @@ app.patch('/api/seller/products/:id/active', auth, requireSellerType('business')
     } catch (err) {
         console.error('[SellerProductsActive]', formatError(err));
         return res.status(500).json({ message: 'Failed to update product visibility' });
+    }
+});
+
+app.delete('/api/seller/products/:id', auth, requireSellerType('business'), requireQualifiedSeller, async (req, res) => {
+    try {
+        const archiveExpiresAt = getProductArchiveExpiryDate();
+        const result = await db.query(
+            `UPDATE products
+                SET archived_at = NOW(),
+                    archive_expires_at = $1,
+                    is_active = FALSE
+              WHERE id = $2
+                AND seller_id = $3
+                AND archived_at IS NULL
+                AND purged_at IS NULL
+              RETURNING *`,
+            [archiveExpiresAt, req.params.id, req.user.id]
+        );
+        if (!result.rows.length) {
+            return res.status(404).json({ message: 'Product not found or already archived' });
+        }
+        return res.json({
+            product: normalizeSellerProduct(result.rows[0]),
+            message: `Product archived. It will be permanently deleted after ${PRODUCT_ARCHIVE_GRACE_DAYS} days.`,
+        });
+    } catch (err) {
+        console.error('[SellerProductsArchive]', formatError(err));
+        return res.status(500).json({ message: 'Failed to archive product' });
+    }
+});
+
+app.post('/api/seller/products/:id/restore', auth, requireSellerType('business'), requireQualifiedSeller, async (req, res) => {
+    try {
+        const result = await db.query(
+            `UPDATE products
+                SET archived_at = NULL,
+                    archive_expires_at = NULL,
+                    is_active = TRUE
+              WHERE id = $1
+                AND seller_id = $2
+                AND archived_at IS NOT NULL
+                AND purged_at IS NULL
+                AND archive_expires_at > NOW()
+              RETURNING *`,
+            [req.params.id, req.user.id]
+        );
+        if (!result.rows.length) {
+            return res.status(404).json({ message: 'Archived product not found or restore window expired' });
+        }
+        return res.json({
+            product: normalizeSellerProduct(result.rows[0]),
+            message: 'Product restored successfully.',
+        });
+    } catch (err) {
+        console.error('[SellerProductsRestore]', formatError(err));
+        return res.status(500).json({ message: 'Failed to restore product' });
     }
 });
 
@@ -3503,9 +3662,9 @@ app.get('/api/reseller/dashboard', auth, requireSellerType('reseller'), async (r
         const [metricsRes, ordersRes] = await Promise.all([
             db.query(
                 `SELECT
-          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1) AS total_products,
-          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true) AS active_products,
-          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true AND stock <= 3) AS low_stock_products,
+          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND purged_at IS NULL AND archived_at IS NULL) AS total_products,
+          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true AND purged_at IS NULL AND archived_at IS NULL) AS active_products,
+          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true AND stock <= 3 AND purged_at IS NULL AND archived_at IS NULL) AS low_stock_products,
           (SELECT COUNT(DISTINCT o.id)::int
              FROM orders o
              JOIN order_items oi ON oi.order_id = o.id
@@ -3572,7 +3731,11 @@ app.get('/api/reseller/products', auth, requireSellerType('reseller'), async (re
             `SELECT *
        FROM products
        WHERE seller_id = $1
-       ORDER BY created_at DESC`,
+         AND purged_at IS NULL
+       ORDER BY
+         CASE WHEN archived_at IS NULL THEN 0 ELSE 1 END,
+         updated_at DESC,
+         created_at DESC`,
             [req.user.id]
         );
         return res.json({ products: result.rows.map(normalizeSellerProduct) });
@@ -3676,7 +3839,7 @@ app.post('/api/reseller/products', auth, requireSellerType('reseller'), requireQ
 app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requireQualifiedSeller, async (req, res) => {
     try {
         const existingRes = await db.query(
-            "SELECT * FROM products WHERE id=$1 AND seller_id=$2 AND condition='USED'",
+            "SELECT * FROM products WHERE id=$1 AND seller_id=$2 AND condition='USED' AND archived_at IS NULL AND purged_at IS NULL",
             [req.params.id, req.user.id]
         );
         if (!existingRes.rows.length) return res.status(404).json({ message: 'Product not found' });
@@ -3765,7 +3928,10 @@ app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requi
              variants=$13::jsonb,
              escrow_fee=$14,
              is_active=$15
-       WHERE id=$16 AND seller_id=$17
+       WHERE id=$16
+         AND seller_id=$17
+         AND archived_at IS NULL
+         AND purged_at IS NULL
        RETURNING *`,
             [
                 name,
@@ -3798,7 +3964,7 @@ app.patch('/api/reseller/products/:id/active', auth, requireSellerType('reseller
     const isActive = toBoolean(req.body?.isActive, true);
     try {
         const result = await db.query(
-            "UPDATE products SET is_active=$1 WHERE id=$2 AND seller_id=$3 AND condition='USED' RETURNING *",
+            "UPDATE products SET is_active=$1 WHERE id=$2 AND seller_id=$3 AND condition='USED' AND archived_at IS NULL AND purged_at IS NULL RETURNING *",
             [isActive, req.params.id, req.user.id]
         );
         if (!result.rows.length) return res.status(404).json({ message: 'Product not found' });
@@ -3806,6 +3972,64 @@ app.patch('/api/reseller/products/:id/active', auth, requireSellerType('reseller
     } catch (err) {
         console.error('[ResellerProductsActive]', formatError(err));
         return res.status(500).json({ message: 'Failed to update product visibility' });
+    }
+});
+
+app.delete('/api/reseller/products/:id', auth, requireSellerType('reseller'), requireQualifiedSeller, async (req, res) => {
+    try {
+        const archiveExpiresAt = getProductArchiveExpiryDate();
+        const result = await db.query(
+            `UPDATE products
+                SET archived_at = NOW(),
+                    archive_expires_at = $1,
+                    is_active = FALSE
+              WHERE id = $2
+                AND seller_id = $3
+                AND condition = 'USED'
+                AND archived_at IS NULL
+                AND purged_at IS NULL
+              RETURNING *`,
+            [archiveExpiresAt, req.params.id, req.user.id]
+        );
+        if (!result.rows.length) {
+            return res.status(404).json({ message: 'Product not found or already archived' });
+        }
+        return res.json({
+            product: normalizeSellerProduct(result.rows[0]),
+            message: `Product archived. It will be permanently deleted after ${PRODUCT_ARCHIVE_GRACE_DAYS} days.`,
+        });
+    } catch (err) {
+        console.error('[ResellerProductsArchive]', formatError(err));
+        return res.status(500).json({ message: 'Failed to archive product' });
+    }
+});
+
+app.post('/api/reseller/products/:id/restore', auth, requireSellerType('reseller'), requireQualifiedSeller, async (req, res) => {
+    try {
+        const result = await db.query(
+            `UPDATE products
+                SET archived_at = NULL,
+                    archive_expires_at = NULL,
+                    is_active = TRUE
+              WHERE id = $1
+                AND seller_id = $2
+                AND condition = 'USED'
+                AND archived_at IS NOT NULL
+                AND purged_at IS NULL
+                AND archive_expires_at > NOW()
+              RETURNING *`,
+            [req.params.id, req.user.id]
+        );
+        if (!result.rows.length) {
+            return res.status(404).json({ message: 'Archived product not found or restore window expired' });
+        }
+        return res.json({
+            product: normalizeSellerProduct(result.rows[0]),
+            message: 'Product restored successfully.',
+        });
+    } catch (err) {
+        console.error('[ResellerProductsRestore]', formatError(err));
+        return res.status(500).json({ message: 'Failed to restore product' });
     }
 });
 
@@ -4098,7 +4322,10 @@ app.post('/api/orders', auth, async (req, res) => {
 
         // Calculate total
         const productIds = items.map((i) => i.productId);
-        const productsRes = await client.query('SELECT * FROM products WHERE id = ANY($1)', [productIds]);
+        const productsRes = await client.query(
+            'SELECT * FROM products WHERE id = ANY($1) AND is_active = true AND archived_at IS NULL AND purged_at IS NULL',
+            [productIds]
+        );
         const productsMap = Object.fromEntries(productsRes.rows.map((p) => [p.id, p]));
 
         let subtotal = 0, escrowFee = 0;
@@ -4767,12 +4994,14 @@ server.listen(PORT, () => {
             await ensureMessageColumns();
             await ensureAdminSystemTables();
             await processDueAccountDeletions();
+            await processExpiredArchivedProducts();
             console.log('   Database: connected');
             console.log('   User/profile columns: ready');
             console.log('   Product columns: ready\n');
             console.log('   Message columns: ready\n');
             console.log('   Admin system tables: ready\n');
             setInterval(processDueAccountDeletions, ACCOUNT_DELETION_CHECK_INTERVAL_MS);
+            setInterval(processExpiredArchivedProducts, PRODUCT_ARCHIVE_CHECK_INTERVAL_MS);
         })
         .catch((err) => {
             const mapped = mapDbError(err, 'Database connection failed');

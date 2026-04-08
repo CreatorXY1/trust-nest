@@ -85,6 +85,15 @@ function toFormProduct(p) {
   };
 }
 
+function getArchiveDaysLeft(archiveExpiresAt) {
+  if (!archiveExpiresAt) return 0;
+  const expiresMs = new Date(archiveExpiresAt).getTime();
+  if (!Number.isFinite(expiresMs)) return 0;
+  const remaining = expiresMs - Date.now();
+  if (remaining <= 0) return 0;
+  return Math.ceil(remaining / (24 * 60 * 60 * 1000));
+}
+
 /* Shared field wrapper */
 function FieldLabel({ children, label }) {
   return (
@@ -108,6 +117,8 @@ export default function SellerProductsPage() {
   const [saving, setSaving] = useState(false);
   const [toggleLoadingId, setToggleLoadingId] = useState('');
   const [uploadingImages, setUploadingImages] = useState(false);
+  const [archiveLoadingId, setArchiveLoadingId] = useState('');
+  const [restoreLoadingId, setRestoreLoadingId] = useState('');
 
   useEffect(() => {
     let ignore = false;
@@ -132,6 +143,14 @@ export default function SellerProductsPage() {
     if (!q) return products;
     return products.filter((p) => [p.name, p.category].filter(Boolean).some((v) => v.toLowerCase().includes(q)));
   }, [products, search]);
+  const activeProducts = useMemo(
+    () => filteredProducts.filter((product) => !product.isArchived),
+    [filteredProducts]
+  );
+  const archivedProducts = useMemo(
+    () => filteredProducts.filter((product) => product.isArchived),
+    [filteredProducts]
+  );
 
   const imageUrls = useMemo(() => normalizeLines(form.imagesText), [form.imagesText]);
   const hasCustomCategory = Boolean(form.category && !PRODUCT_CATEGORY_OPTIONS.includes(form.category));
@@ -256,6 +275,44 @@ export default function SellerProductsPage() {
       setError(err.message ?? 'Failed to update product visibility.');
     } finally {
       setToggleLoadingId('');
+    }
+  }
+
+  async function handleArchiveProduct(product) {
+    const confirmed = window.confirm(
+      'Archive this product now? You can restore it within 30 days before it is deleted permanently.'
+    );
+    if (!confirmed) return;
+
+    try {
+      setArchiveLoadingId(product.id);
+      setError('');
+      setSuccess('');
+      const data = await sellerAPI.archiveProduct(product.id);
+      setProducts((prev) => prev.map((item) => (item.id === product.id ? data.product : item)));
+      if (editingId === product.id) {
+        resetForm();
+      }
+      setSuccess(data.message ?? 'Product archived successfully.');
+    } catch (err) {
+      setError(err.message ?? 'Failed to archive product.');
+    } finally {
+      setArchiveLoadingId('');
+    }
+  }
+
+  async function handleRestoreProduct(product) {
+    try {
+      setRestoreLoadingId(product.id);
+      setError('');
+      setSuccess('');
+      const data = await sellerAPI.restoreProduct(product.id);
+      setProducts((prev) => prev.map((item) => (item.id === product.id ? data.product : item)));
+      setSuccess(data.message ?? 'Product restored successfully.');
+    } catch (err) {
+      setError(err.message ?? 'Failed to restore product.');
+    } finally {
+      setRestoreLoadingId('');
     }
   }
 
@@ -550,7 +607,16 @@ export default function SellerProductsPage() {
                 background: 'rgba(139,92,246,0.14)', border: '1px solid rgba(139,92,246,0.28)',
                 color: '#c4b5fd', fontWeight: 600,
               }}>
-                {filteredProducts.length}
+                {activeProducts.length} live
+              </span>
+            )}
+            {!loading && archivedProducts.length > 0 && (
+              <span style={{
+                fontSize: 12, padding: '2px 9px', borderRadius: 100,
+                background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.28)',
+                color: '#fbbf24', fontWeight: 600,
+              }}>
+                {archivedProducts.length} archived
               </span>
             )}
           </div>
@@ -573,79 +639,149 @@ export default function SellerProductsPage() {
           </div>
         ) : (
           <div>
-            {filteredProducts.map((product, idx) => (
-              <div
-                key={product.id}
-                style={{
-                  padding: '16px 22px',
-                  display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16,
-                  borderBottom: idx < filteredProducts.length - 1 ? '1px solid rgba(100,72,200,0.1)' : 'none',
-                  transition: 'background 0.15s',
-                }}
-                onMouseEnter={e => { e.currentTarget.style.background = 'rgba(22,15,46,0.4)'; }}
-                onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
-              >
-                {/* Product thumbnail */}
-                <div style={{ width: 64, height: 64, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--sv-border-dim)', background: 'rgba(8,6,20,0.75)' }}>
-                  {product.images?.[0] ? (
-                    <img src={product.images[0]} alt={product.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  ) : (
-                    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10.5, color: 'var(--sv-dim)' }}>
-                      No Photo
-                    </div>
-                  )}
-                </div>
-
-                {/* Product info */}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 5 }}>
-                    <p style={{ fontSize: 14, fontWeight: 600, color: '#f0ecff', fontFamily: 'Syne, sans-serif' }}>
-                      {product.name}
-                    </p>
-                    <Badge color={product.isActive ? 'green' : 'gray'} className={product.isActive ? '' : ''}>
-                      {product.isActive ? 'Active' : 'Hidden'}
-                    </Badge>
-                    {product.stock <= 5 && (
-                      <span style={{
-                        fontSize: 11, padding: '2px 8px', borderRadius: 100,
-                        background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.28)',
-                        color: '#fbbf24', fontWeight: 600,
-                      }}>
-                        LOW STOCK
-                      </span>
+            {activeProducts.length === 0 ? (
+              <div style={{ padding: '18px 22px', fontSize: 13, color: 'var(--sv-muted)' }}>
+                No active listings match your search.
+              </div>
+            ) : (
+              activeProducts.map((product, idx) => (
+                <div
+                  key={product.id}
+                  style={{
+                    padding: '16px 22px',
+                    display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16,
+                    borderBottom: idx < activeProducts.length - 1 ? '1px solid rgba(100,72,200,0.1)' : 'none',
+                    transition: 'background 0.15s',
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(22,15,46,0.4)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                >
+                  <div style={{ width: 64, height: 64, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--sv-border-dim)', background: 'rgba(8,6,20,0.75)' }}>
+                    {product.images?.[0] ? (
+                      <img src={product.images[0]} alt={product.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : (
+                      <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10.5, color: 'var(--sv-dim)' }}>
+                        No Photo
+                      </div>
                     )}
                   </div>
-                  <p style={{ fontSize: 12, color: 'var(--sv-dim)', marginBottom: 3 }}>{product.category}</p>
-                  <p style={{ fontSize: 13, color: 'var(--sv-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 380 }}>
-                    {product.description || 'No description provided.'}
-                  </p>
-                </div>
 
-                {/* Stats */}
-                <div style={{ textAlign: 'right', minWidth: 120 }}>
-                  <p style={{ fontSize: 17, color: 'var(--sv-money)', fontWeight: 700, fontFamily: 'Syne, sans-serif', letterSpacing: '-0.01em' }}>
-                    {currency(product.sellerPrice ?? product.price, product.sellerCurrency ?? DEFAULT_CURRENCY)}
-                  </p>
-                  <p style={{ fontSize: 12, color: 'var(--sv-dim)', marginTop: 2 }}>Stock: {product.stock}</p>
-                  <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>Sales: {product.salesCount ?? 0}</p>
-                </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 5 }}>
+                      <p style={{ fontSize: 14, fontWeight: 600, color: '#f0ecff', fontFamily: 'Syne, sans-serif' }}>
+                        {product.name}
+                      </p>
+                      <Badge color={product.isActive ? 'green' : 'gray'}>
+                        {product.isActive ? 'Active' : 'Hidden'}
+                      </Badge>
+                      {product.stock <= 5 && (
+                        <span style={{
+                          fontSize: 11, padding: '2px 8px', borderRadius: 100,
+                          background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.28)',
+                          color: '#fbbf24', fontWeight: 600,
+                        }}>
+                          LOW STOCK
+                        </span>
+                      )}
+                    </div>
+                    <p style={{ fontSize: 12, color: 'var(--sv-dim)', marginBottom: 3 }}>{product.category}</p>
+                    <p style={{ fontSize: 13, color: 'var(--sv-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 380 }}>
+                      {product.description || 'No description provided.'}
+                    </p>
+                  </div>
 
-                {/* Actions */}
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', justifyContent: 'flex-end' }}>
-                  <Button type="button" size="sm" variant="secondary" className="seller-btn-secondary w-full sm:w-auto" onClick={() => handleEditProduct(product)}>
-                    Edit
-                  </Button>
-                  <Button
-                    type="button" size="sm"
-                    className={`${product.isActive ? 'seller-btn-ghost' : 'seller-btn-secondary'} w-full sm:w-auto`}
-                    loading={toggleLoadingId === product.id}
-                    onClick={() => handleToggleActive(product)}
-                  >
-                    {product.isActive ? 'Hide' : 'Publish'}
-                  </Button>
+                  <div style={{ textAlign: 'right', minWidth: 120 }}>
+                    <p style={{ fontSize: 17, color: 'var(--sv-money)', fontWeight: 700, fontFamily: 'Syne, sans-serif', letterSpacing: '-0.01em' }}>
+                      {currency(product.sellerPrice ?? product.price, product.sellerCurrency ?? DEFAULT_CURRENCY)}
+                    </p>
+                    <p style={{ fontSize: 12, color: 'var(--sv-dim)', marginTop: 2 }}>Stock: {product.stock}</p>
+                    <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>Sales: {product.salesCount ?? 0}</p>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', justifyContent: 'flex-end' }}>
+                    <Button type="button" size="sm" variant="secondary" className="seller-btn-secondary w-full sm:w-auto" onClick={() => handleEditProduct(product)}>
+                      Edit
+                    </Button>
+                    <Button
+                      type="button" size="sm"
+                      className={`${product.isActive ? 'seller-btn-ghost' : 'seller-btn-secondary'} w-full sm:w-auto`}
+                      loading={toggleLoadingId === product.id}
+                      onClick={() => handleToggleActive(product)}
+                    >
+                      {product.isActive ? 'Hide' : 'Publish'}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="danger"
+                      className="w-full sm:w-auto"
+                      loading={archiveLoadingId === product.id}
+                      onClick={() => handleArchiveProduct(product)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
                 </div>
+              ))
+            )}
+
+            {archivedProducts.length > 0 && (
+              <div style={{ borderTop: '1px solid rgba(245,158,11,0.2)', marginTop: 2 }}>
+                <div style={{
+                  padding: '14px 22px',
+                  fontSize: 13,
+                  color: '#fbbf24',
+                  background: 'rgba(245,158,11,0.08)',
+                  borderBottom: '1px solid rgba(245,158,11,0.18)',
+                  fontWeight: 600,
+                }}>
+                  Archived Listings (restorable within 30 days)
+                </div>
+                {archivedProducts.map((product, idx) => {
+                  const daysLeft = getArchiveDaysLeft(product.archiveExpiresAt);
+                  return (
+                    <div
+                      key={product.id}
+                      style={{
+                        padding: '16px 22px',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 16,
+                        borderBottom: idx < archivedProducts.length - 1 ? '1px solid rgba(245,158,11,0.12)' : 'none',
+                        background: 'rgba(245,158,11,0.03)',
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <p style={{ fontSize: 14, fontWeight: 600, color: '#f0ecff', fontFamily: 'Syne, sans-serif', marginBottom: 4 }}>
+                          {product.name}
+                        </p>
+                        <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>{product.category}</p>
+                        <p style={{ fontSize: 12.5, color: daysLeft > 0 ? '#fbbf24' : '#f87171', marginTop: 4 }}>
+                          {daysLeft > 0
+                            ? `${daysLeft} day(s) left before permanent deletion`
+                            : 'Restore window expired'}
+                        </p>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="seller-btn-secondary w-full sm:w-auto"
+                          loading={restoreLoadingId === product.id}
+                          onClick={() => handleRestoreProduct(product)}
+                          disabled={!product.canRestore}
+                        >
+                          {product.canRestore ? 'Restore' : 'Expired'}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            ))}
+            )}
           </div>
         )}
       </section>
