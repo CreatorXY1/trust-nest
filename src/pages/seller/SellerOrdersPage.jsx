@@ -23,13 +23,13 @@ function statusBadgeColor(status) {
 
 function statusDotColor(status) {
   switch (status) {
-    case 'COMPLETED': return '#22c55e';
-    case 'DISPUTED': return '#f87171';
-    case 'DELIVERED': return '#2dd4bf';
-    case 'OUT_FOR_DELIVERY': return '#fb923c';
-    case 'SHIPPED': return '#60a5fa';
-    case 'CANCELLED': return '#6b7280';
-    default: return '#a78bfa';
+    case 'COMPLETED': return '#16a34a';
+    case 'DISPUTED': return '#dc2626';
+    case 'DELIVERED': return '#0d9488';
+    case 'OUT_FOR_DELIVERY': return '#ea580c';
+    case 'SHIPPED': return '#2563eb';
+    case 'CANCELLED': return '#9ca3af';
+    default: return '#1d4ed8';
   }
 }
 
@@ -101,19 +101,19 @@ export default function SellerOrdersPage() {
 
       {/* Header */}
       <div>
-        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: '#f0ecff', letterSpacing: '-0.02em', marginBottom: 4 }}>
+        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em', marginBottom: 4 }}>
           Seller Orders
         </h1>
-        <p style={{ fontSize: 14, color: 'var(--sv-muted)' }}>Track buyer orders and update fulfillment status.</p>
+        <p style={{ fontSize: 14, color: '#64748b' }}>Track buyer orders and update fulfillment status.</p>
       </div>
 
       {/* Alert */}
       {(error || success) && (
         <div style={{
           padding: '12px 16px', borderRadius: 12, fontSize: 13.5,
-          background: error ? 'rgba(239,68,68,0.08)' : 'rgba(34,197,94,0.08)',
-          border: `1px solid ${error ? 'rgba(239,68,68,0.25)' : 'rgba(34,197,94,0.25)'}`,
-          color: error ? '#f87171' : '#4ade80',
+          background: error ? 'rgba(239,68,68,0.06)' : 'rgba(21,128,61,0.06)',
+          border: `1px solid ${error ? 'rgba(239,68,68,0.2)' : 'rgba(21,128,61,0.2)'}`,
+          color: error ? '#dc2626' : '#15803d',
         }}>
           {error || success}
         </div>
@@ -141,9 +141,10 @@ export default function SellerOrdersPage() {
           </div>
         ) : filteredOrders.length === 0 ? (
           <div style={{
-            borderRadius: 16, padding: '28px 20px', textAlign: 'center',
-            background: 'rgba(14,9,28,0.6)', border: '1px solid var(--sv-border)',
-            fontSize: 14, color: 'var(--sv-muted)',
+            borderRadius: 14, padding: '28px 20px', textAlign: 'center',
+            background: '#ffffff', border: '1px solid #e2e8f0',
+            fontSize: 14, color: '#94a3b8',
+            boxShadow: '0 1px 4px rgba(15,23,42,0.04)',
           }}>
             No orders found for this status filter.
           </div>
@@ -152,37 +153,36 @@ export default function SellerOrdersPage() {
             const draft = statusDrafts[order.id] ?? { status: order.status, note: '' };
             const dotColor = statusDotColor(order.status);
             return (
-              <article key={order.id} className="seller-order-card" style={{ padding: '20px 22px' }}>
+              <article key={order.id} className="seller-order-card" style={{ padding: '20px 22px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, boxShadow: '0 1px 4px rgba(15,23,42,0.05)' }}>
 
                 {/* Order top row */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
                   <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                    {/* Status dot + order id */}
                     <div style={{
                       width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-                      background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.2)',
+                      background: 'rgba(30,58,138,0.07)', border: '1px solid rgba(30,58,138,0.15)',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
                       position: 'relative',
                     }}>
-                      <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24" style={{ color: '#a78bfa' }}>
+                      <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24" style={{ color: '#1e3a8a' }}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                       </svg>
                       <span style={{
                         position: 'absolute', bottom: -3, right: -3,
                         width: 10, height: 10, borderRadius: '50%',
                         background: dotColor,
-                        border: '2px solid var(--sv-bg-card)',
-                        boxShadow: `0 0 6px ${dotColor}`,
+                        border: '2px solid #ffffff',
+                        boxShadow: `0 0 5px ${dotColor}60`,
                       }} />
                     </div>
                     <div>
-                      <p style={{ fontSize: 14, fontWeight: 600, color: '#f0ecff', marginBottom: 3, fontFamily: 'Syne, sans-serif' }}>
+                      <p style={{ fontSize: 14, fontWeight: 600, color: '#0f172a', marginBottom: 3, fontFamily: 'Syne, sans-serif' }}>
                         {order.id}
                       </p>
-                      <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>
+                      <p style={{ fontSize: 12, color: '#64748b' }}>
                         {order.buyer_name} · {order.buyer_email || 'No email'}
                       </p>
-                      <p style={{ fontSize: 11.5, color: 'var(--sv-dim)', marginTop: 1 }}>
+                      <p style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 1 }}>
                         Created {dateTime(order.created_at)}
                       </p>
                     </div>
@@ -191,7 +191,7 @@ export default function SellerOrdersPage() {
                     <Badge color={statusBadgeColor(order.status)} className="seller-badge">
                       {getOrderStatus(order.status).label}
                     </Badge>
-                    <p style={{ fontSize: 16, color: 'var(--sv-money)', fontWeight: 700, marginTop: 6, fontFamily: 'Syne, sans-serif' }}>
+                    <p style={{ fontSize: 16, color: '#0369a1', fontWeight: 700, marginTop: 6, fontFamily: 'Syne, sans-serif' }}>
                       {currency(order.seller_subtotal ?? 0)}
                     </p>
                   </div>
@@ -202,11 +202,11 @@ export default function SellerOrdersPage() {
                   {(order.items ?? []).map((item) => (
                     <div key={item.id} style={{
                       borderRadius: 10, padding: '10px 14px',
-                      background: 'rgba(20,14,40,0.7)',
-                      border: '1px solid rgba(100,72,200,0.14)',
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
                     }}>
-                      <p style={{ fontSize: 13, fontWeight: 600, color: '#e0d9f7', marginBottom: 2 }}>{item.name}</p>
-                      <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>
+                      <p style={{ fontSize: 13, fontWeight: 600, color: '#1e293b', marginBottom: 2 }}>{item.name}</p>
+                      <p style={{ fontSize: 12, color: '#64748b' }}>
                         Qty {item.quantity} × {currency(item.price)}
                       </p>
                     </div>
@@ -219,9 +219,9 @@ export default function SellerOrdersPage() {
                   gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
                   alignItems: 'end',
                   paddingTop: 16,
-                  borderTop: '1px solid rgba(100,72,200,0.12)',
+                  borderTop: '1px solid #f1f5f9',
                 }}>
-                  <label style={{ fontSize: 12.5, color: 'var(--sv-muted)' }}>
+                  <label style={{ fontSize: 12.5, color: '#64748b' }}>
                     Next Status
                     <select
                       className="form-input"
