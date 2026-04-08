@@ -62,7 +62,7 @@ function MetricCard({ label, value, hint, icon, accentColor, accentBg, accentBor
     <div className="seller-metric-card" style={{ cursor: 'default', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '18px 20px', boxShadow: '0 1px 4px rgba(15,23,42,0.06)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ flex: 1 }}>
-          <p style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', letterSpacing: '0.07em', marginBottom: 10, textTransform: 'uppercase' }}>
+          <p style={{ fontSize: 11, fontWeight: 600, color: '#64748b', letterSpacing: '0.07em', marginBottom: 10, textTransform: 'uppercase' }}>
             {label}
           </p>
           <p style={{
@@ -75,7 +75,7 @@ function MetricCard({ label, value, hint, icon, accentColor, accentBg, accentBor
             {value}
           </p>
           {hint && (
-            <p style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 6 }}>{hint}</p>
+            <p style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}>{hint}</p>
           )}
         </div>
         <div style={{
@@ -208,7 +208,7 @@ export default function SellerDashboardPage() {
         </div>
 
         {recentOrders.length === 0 ? (
-          <div style={{ padding: 24, fontSize: 14, color: '#94a3b8', textAlign: 'center' }}>
+          <div style={{ padding: 24, fontSize: 14, color: '#64748b', textAlign: 'center' }}>
             No seller orders yet. Your recent transactions will appear here.
           </div>
         ) : (

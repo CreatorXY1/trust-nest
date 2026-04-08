@@ -516,7 +516,18 @@ export default function PortalMessagesPage({
     }
     if (!headerMetaKey) return null;
     const label = String(activeConversation?.[headerMetaKey] ?? '').trim() || headerMetaFallback || counterpartFallbackLabel;
-    return <span className="inline-flex items-center rounded-full border border-navy-400/35 bg-navy-700/55 px-3 py-1 text-xs text-slate-muted">{label}</span>;
+    return (
+      <span
+        className="inline-flex items-center rounded-full px-3 py-1 text-xs"
+        style={{
+          border: '1px solid var(--sv-border-bright, rgba(100,116,139,0.4))',
+          background: 'var(--sv-accent-pale, rgba(15,23,42,0.08))',
+          color: 'var(--sv-accent, #1f2937)',
+        }}
+      >
+        {label}
+      </span>
+    );
   }, [activeConversation, counterpartFallbackLabel, headerMetaFallback, headerMetaKey, showVerifiedBadge]);
 
   return (
