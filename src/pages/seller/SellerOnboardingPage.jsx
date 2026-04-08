@@ -125,41 +125,50 @@ export default function SellerOnboardingPage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-5">
-      <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-8">
-        <h1 className="text-3xl font-display font-bold mb-2">Business Seller Qualification</h1>
-        <p className="text-slate-muted">
+      <article style={{
+        background: '#ffffff',
+        borderRadius: 16,
+        border: '1px solid #e2e8f0',
+        padding: '28px 32px',
+        boxShadow: '0 1px 6px rgba(15,23,42,0.07)',
+      }}>
+        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: '1.75rem', fontWeight: 800, color: '#0f172a', marginBottom: 6, letterSpacing: '-0.02em' }}>
+          Business Seller Qualification
+        </h1>
+        <p style={{ fontSize: 14, color: '#64748b' }}>
           Complete all onboarding steps to unlock selling. You may save partial details and continue later.
         </p>
 
         {!isBusinessSeller && (
-          <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+          <div style={{ marginTop: 16, borderRadius: 10, border: '1px solid rgba(180,83,9,0.25)', background: 'rgba(180,83,9,0.06)', padding: '10px 14px', fontSize: 13.5, color: '#92400e' }}>
             Your account is currently not set as Business Seller. Saving this form will switch it to Business Seller.
           </div>
         )}
 
         {(error || success) && (
-          <div
-            className={`mt-4 rounded-lg px-3 py-2 text-sm border ${
-              error
-                ? 'border-red-500/30 bg-red-500/10 text-red-300'
-                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-            }`}
-          >
+          <div style={{
+            marginTop: 16, borderRadius: 10, padding: '10px 14px', fontSize: 13.5,
+            border: error ? '1px solid rgba(239,68,68,0.2)' : '1px solid rgba(21,128,61,0.2)',
+            background: error ? 'rgba(239,68,68,0.05)' : 'rgba(21,128,61,0.05)',
+            color: error ? '#dc2626' : '#15803d',
+          }}>
             {error || success}
           </div>
         )}
 
-        <div className="mt-5 rounded-xl border border-navy-400/30 bg-navy-800/50 p-4">
-          <p className="text-xs uppercase tracking-wide text-slate-dim">Current Step</p>
-          <p className="font-semibold mt-1">Step {currentStep}: {STEP_TITLES[currentStep - 1]}</p>
-          <p className="text-xs text-slate-muted mt-1">
+        <div style={{ marginTop: 18, borderRadius: 12, border: '1px solid #e2e8f0', background: '#f8fafc', padding: '14px 18px' }}>
+          <p style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.07em', color: '#94a3b8', textTransform: 'uppercase', marginBottom: 4 }}>Current Step</p>
+          <p style={{ fontWeight: 600, color: '#0f172a', fontSize: 14 }}>Step {currentStep}: {STEP_TITLES[currentStep - 1]}</p>
+          <p style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
             Selling status: {canSell ? 'Qualified to sell' : 'Locked until all required fields are completed'}
           </p>
         </div>
 
-        <div className="mt-5 space-y-4">
-          <section className="space-y-3">
-            <h2 className="font-display text-lg font-semibold">Step 2: Business Details</h2>
+        <div style={{ marginTop: 22, display: 'flex', flexDirection: 'column', gap: 24 }}>
+          <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: '1.05rem', fontWeight: 700, color: '#1e3a8a', paddingBottom: 8, borderBottom: '1px solid #e2e8f0' }}>
+              Step 2: Business Details
+            </h2>
             <div className="grid gap-3 md:grid-cols-2">
               <Select
                 label="Business Type"
@@ -195,8 +204,10 @@ export default function SellerOnboardingPage() {
             </div>
           </section>
 
-          <section className="space-y-3">
-            <h2 className="font-display text-lg font-semibold">Step 3: Verification & Compliance</h2>
+          <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: '1.05rem', fontWeight: 700, color: '#1e3a8a', paddingBottom: 8, borderBottom: '1px solid #e2e8f0' }}>
+              Step 3: Verification & Compliance
+            </h2>
             <Input
               label="Government-issued ID Number"
               value={form.governmentIdNumber}
@@ -215,8 +226,10 @@ export default function SellerOnboardingPage() {
             />
           </section>
 
-          <section className="space-y-3">
-            <h2 className="font-display text-lg font-semibold">Step 4: Payment & Payout Setup</h2>
+          <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: '1.05rem', fontWeight: 700, color: '#1e3a8a', paddingBottom: 8, borderBottom: '1px solid #e2e8f0' }}>
+              Step 4: Payment & Payout Setup
+            </h2>
             <div className="grid gap-3 md:grid-cols-2">
               <Select
                 label="Payout Method"
@@ -243,7 +256,7 @@ export default function SellerOnboardingPage() {
           </section>
         </div>
 
-        <div className="mt-6 flex flex-wrap gap-2">
+        <div style={{ marginTop: 24, display: 'flex', flexWrap: 'wrap', gap: 10 }}>
           <Button type="button" loading={saving} onClick={handleSave}>
             Save Qualification
           </Button>

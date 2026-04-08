@@ -102,38 +102,45 @@ export default function ResellerOnboardingPage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-5">
-      <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-8">
-        <h1 className="text-3xl font-display font-bold mb-2">Reseller Qualification</h1>
-        <p className="text-slate-muted">
+      <article style={{
+        background: '#ffffff',
+        borderRadius: 16,
+        border: '1px solid #e2e8f0',
+        padding: '28px 32px',
+        boxShadow: '0 1px 6px rgba(15,23,42,0.07)',
+      }}>
+        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: '1.75rem', fontWeight: 800, color: '#0f172a', marginBottom: 6, letterSpacing: '-0.02em' }}>
+          Reseller Qualification
+        </h1>
+        <p style={{ fontSize: 14, color: '#64748b' }}>
           Complete reseller requirements to unlock selling used and pre-owned products.
         </p>
 
         {!isReseller && (
-          <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+          <div style={{ marginTop: 16, borderRadius: 10, border: '1px solid rgba(180,83,9,0.25)', background: 'rgba(180,83,9,0.06)', padding: '10px 14px', fontSize: 13.5, color: '#92400e' }}>
             Your account is currently not set as Reseller. Saving this form will switch it to Reseller.
           </div>
         )}
 
         {(error || success) && (
-          <div
-            className={`mt-4 rounded-lg px-3 py-2 text-sm border ${
-              error
-                ? 'border-red-500/30 bg-red-500/10 text-red-300'
-                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-            }`}
-          >
+          <div style={{
+            marginTop: 16, borderRadius: 10, padding: '10px 14px', fontSize: 13.5,
+            border: error ? '1px solid rgba(239,68,68,0.2)' : '1px solid rgba(21,128,61,0.2)',
+            background: error ? 'rgba(239,68,68,0.05)' : 'rgba(21,128,61,0.05)',
+            color: error ? '#dc2626' : '#15803d',
+          }}>
             {error || success}
           </div>
         )}
 
-        <div className="mt-5 rounded-xl border border-navy-400/30 bg-navy-800/50 p-4">
-          <p className="text-xs uppercase tracking-wide text-slate-dim">Current Status</p>
-          <p className="font-semibold mt-1">
+        <div style={{ marginTop: 18, borderRadius: 12, border: '1px solid #e2e8f0', background: '#f8fafc', padding: '14px 18px' }}>
+          <p style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.07em', color: '#94a3b8', textTransform: 'uppercase', marginBottom: 4 }}>Current Status</p>
+          <p style={{ fontWeight: 600, color: '#0f172a', fontSize: 14 }}>
             {canSell ? 'Qualified to sell used products' : 'Selling locked until requirements are complete'}
           </p>
         </div>
 
-        <div className="mt-5 space-y-3">
+        <div style={{ marginTop: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <Input
             label="Reseller Type"
             helper="Example: Used / Pre-owned / Personal items."
@@ -188,7 +195,7 @@ export default function ResellerOnboardingPage() {
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap gap-2">
+        <div style={{ marginTop: 24, display: 'flex', flexWrap: 'wrap', gap: 10 }}>
           <Button type="button" loading={saving} onClick={handleSave}>
             Save Qualification
           </Button>

@@ -13,9 +13,9 @@ const metricConfigs = [
     hintKey: 'activeProducts',
     hintLabel: 'currently active',
     icon: <BoxIcon />,
-    accentColor: 'rgba(139,92,246,0.9)',
-    accentBg: 'rgba(124,58,237,0.12)',
-    accentBorder: 'rgba(124,58,237,0.25)',
+    accentColor: '#1e3a8a',
+    accentBg: 'rgba(30,58,138,0.07)',
+    accentBorder: 'rgba(30,58,138,0.18)',
   },
   {
     key: 'activeOrders',
@@ -23,18 +23,18 @@ const metricConfigs = [
     hintKey: 'completedOrders',
     hintLabel: 'completed orders',
     icon: <OrderIcon />,
-    accentColor: 'rgba(167,139,250,0.9)',
-    accentBg: 'rgba(109,58,220,0.12)',
-    accentBorder: 'rgba(109,58,220,0.25)',
+    accentColor: '#1d4ed8',
+    accentBg: 'rgba(29,78,216,0.07)',
+    accentBorder: 'rgba(29,78,216,0.18)',
   },
   {
     key: 'lowStockProducts',
     label: 'Low Stock Alerts',
     hintLabel: 'Products with stock ≤ 5',
     icon: <AlertIcon />,
-    accentColor: 'rgba(251,191,36,0.9)',
-    accentBg: 'rgba(245,158,11,0.1)',
-    accentBorder: 'rgba(245,158,11,0.2)',
+    accentColor: '#b45309',
+    accentBg: 'rgba(180,83,9,0.07)',
+    accentBorder: 'rgba(180,83,9,0.18)',
   },
   {
     key: 'grossRevenue',
@@ -42,28 +42,28 @@ const metricConfigs = [
     hintLabel: 'Based on completed orders',
     isCurrency: true,
     icon: <CoinIcon />,
-    accentColor: 'rgba(251,191,36,1)',
-    accentBg: 'rgba(245,158,11,0.12)',
-    accentBorder: 'rgba(245,158,11,0.28)',
+    accentColor: '#0369a1',
+    accentBg: 'rgba(3,105,161,0.07)',
+    accentBorder: 'rgba(3,105,161,0.18)',
   },
   {
     key: 'completedOrders',
     label: 'Completed Orders',
     hintLabel: 'Confirmed by buyers',
     icon: <CheckIcon />,
-    accentColor: 'rgba(74,222,128,0.9)',
-    accentBg: 'rgba(34,197,94,0.1)',
-    accentBorder: 'rgba(34,197,94,0.22)',
+    accentColor: '#15803d',
+    accentBg: 'rgba(21,128,61,0.07)',
+    accentBorder: 'rgba(21,128,61,0.18)',
   },
 ];
 
 function MetricCard({ label, value, hint, icon, accentColor, accentBg, accentBorder }) {
   return (
-    <div className="seller-metric-card" style={{ cursor: 'default' }}>
+    <div className="seller-metric-card" style={{ cursor: 'default', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '18px 20px', boxShadow: '0 1px 4px rgba(15,23,42,0.06)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ flex: 1 }}>
-          <p style={{ fontSize: 12, fontWeight: 500, color: 'var(--sv-muted)', letterSpacing: '0.04em', marginBottom: 10 }}>
-            {label.toUpperCase()}
+          <p style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', letterSpacing: '0.07em', marginBottom: 10, textTransform: 'uppercase' }}>
+            {label}
           </p>
           <p style={{
             fontFamily: 'Syne, sans-serif',
@@ -75,11 +75,11 @@ function MetricCard({ label, value, hint, icon, accentColor, accentBg, accentBor
             {value}
           </p>
           {hint && (
-            <p style={{ fontSize: 11.5, color: 'var(--sv-dim)', marginTop: 6 }}>{hint}</p>
+            <p style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 6 }}>{hint}</p>
           )}
         </div>
         <div style={{
-          width: 42, height: 42, borderRadius: 13,
+          width: 42, height: 42, borderRadius: 12,
           background: accentBg,
           border: `1px solid ${accentBorder}`,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -125,11 +125,11 @@ export default function ResellerDashboardPage() {
 
   if (error) return (
     <div style={{
-      borderRadius: 16, padding: 20,
-      background: 'rgba(239,68,68,0.08)',
-      border: '1px solid rgba(239,68,68,0.25)',
+      borderRadius: 12, padding: 20,
+      background: 'rgba(239,68,68,0.06)',
+      border: '1px solid rgba(239,68,68,0.2)',
     }}>
-      <p style={{ color: '#f87171', fontSize: 14 }}>{error}</p>
+      <p style={{ color: '#dc2626', fontSize: 14 }}>{error}</p>
     </div>
   );
 
@@ -139,10 +139,10 @@ export default function ResellerDashboardPage() {
       {/* Page header */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div>
-          <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: '#f0ecff', letterSpacing: '-0.02em', marginBottom: 4 }}>
+          <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em', marginBottom: 4 }}>
             Reseller Dashboard
           </h1>
-          <p style={{ fontSize: 14, color: 'var(--sv-muted)' }}>Overview of your listings, orders, and earnings.</p>
+          <p style={{ fontSize: 14, color: '#64748b' }}>Overview of your listings, orders, and earnings.</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', maxWidth: 360 }}>
           <Link to="/reseller/products" style={{ flex: '1 1 160px' }}>
@@ -178,28 +178,29 @@ export default function ResellerDashboardPage() {
 
       {/* Recent orders */}
       <section style={{
-        borderRadius: 18, overflow: 'hidden',
-        background: 'rgba(14,9,28,0.7)',
-        border: '1px solid var(--sv-border)',
+        borderRadius: 16, overflow: 'hidden',
+        background: '#ffffff',
+        border: '1px solid #e2e8f0',
+        boxShadow: '0 1px 4px rgba(15,23,42,0.06)',
       }}>
         {/* Section header */}
         <div style={{
           padding: '16px 20px',
-          borderBottom: '1px solid rgba(100,72,200,0.14)',
+          borderBottom: '1px solid #f1f5f9',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-          background: 'rgba(20,14,40,0.5)',
+          background: '#f8fafc',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{
               width: 32, height: 32, borderRadius: 9,
-              background: 'rgba(124,58,237,0.14)',
-              border: '1px solid rgba(124,58,237,0.28)',
+              background: 'rgba(30,58,138,0.08)',
+              border: '1px solid rgba(30,58,138,0.16)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: '#a78bfa',
+              color: '#1e3a8a',
             }}>
               <OrderIcon />
             </div>
-            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: '#f0ecff' }}>Recent Orders</h2>
+            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: '#0f172a' }}>Recent Orders</h2>
           </div>
           <Link to="/reseller/orders">
             <Button size="sm" variant="ghost" className="seller-btn-ghost">View All →</Button>
@@ -207,7 +208,7 @@ export default function ResellerDashboardPage() {
         </div>
 
         {recentOrders.length === 0 ? (
-          <div style={{ padding: 24, fontSize: 14, color: 'var(--sv-muted)', textAlign: 'center' }}>
+          <div style={{ padding: 24, fontSize: 14, color: '#94a3b8', textAlign: 'center' }}>
             No reseller orders yet. Your recent transactions will appear here.
           </div>
         ) : (
@@ -220,26 +221,26 @@ export default function ResellerDashboardPage() {
                   style={{
                     padding: '14px 20px',
                     display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                    borderBottom: idx < recentOrders.length - 1 ? '1px solid rgba(100,72,200,0.1)' : 'none',
+                    borderBottom: idx < recentOrders.length - 1 ? '1px solid #f1f5f9' : 'none',
                     transition: 'background 0.15s',
                   }}
-                  onMouseEnter={e => { e.currentTarget.style.background = 'rgba(22,15,46,0.5)'; }}
+                  onMouseEnter={e => { e.currentTarget.style.background = '#f8fafc'; }}
                   onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <div style={{
                       width: 36, height: 36, borderRadius: 10,
-                      background: 'rgba(124,58,237,0.1)',
-                      border: '1px solid rgba(124,58,237,0.2)',
+                      background: 'rgba(30,58,138,0.07)',
+                      border: '1px solid rgba(30,58,138,0.14)',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
                       fontSize: 11, fontFamily: 'Syne, sans-serif', fontWeight: 700,
-                      color: '#a78bfa', flexShrink: 0,
+                      color: '#1e3a8a', flexShrink: 0,
                     }}>
                       {String(idx + 1).padStart(2, '0')}
                     </div>
                     <div>
-                      <p style={{ fontSize: 13.5, fontWeight: 600, color: '#f0ecff', marginBottom: 2 }}>{order.id}</p>
-                      <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>
+                      <p style={{ fontSize: 13.5, fontWeight: 600, color: '#0f172a', marginBottom: 2 }}>{order.id}</p>
+                      <p style={{ fontSize: 12, color: '#64748b' }}>
                         {order.buyer_name} · {order.item_count} item(s) · {dateTime(order.created_at)}
                       </p>
                     </div>
@@ -251,7 +252,7 @@ export default function ResellerDashboardPage() {
                     >
                       {status.label}
                     </Badge>
-                    <p style={{ fontSize: 14, color: 'var(--sv-money)', fontWeight: 600, marginTop: 4, fontFamily: 'Syne, sans-serif' }}>
+                    <p style={{ fontSize: 14, color: '#0369a1', fontWeight: 600, marginTop: 4, fontFamily: 'Syne, sans-serif' }}>
                       {currency(order.seller_subtotal)}
                     </p>
                   </div>
