@@ -24,180 +24,250 @@ function SellerShell({ children }) {
 
   return (
     <div className="seller-theme min-h-screen flex flex-col">
-      {/* Ambient glow blobs */}
-      <div style={{
-        position: 'fixed', top: '-120px', left: '-80px',
-        width: 480, height: 480, borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(109,40,217,0.1) 0%, transparent 70%)',
-        filter: 'blur(60px)', pointerEvents: 'none', zIndex: 0,
-      }} />
-      <div style={{
-        position: 'fixed', bottom: '10%', right: '-60px',
-        width: 360, height: 360, borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(79,22,170,0.08) 0%, transparent 70%)',
-        filter: 'blur(50px)', pointerEvents: 'none', zIndex: 0,
-      }} />
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          top: '-140px',
+          left: '-120px',
+          width: 420,
+          height: 420,
+          borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(30,58,138,0.14) 0%, transparent 70%)',
+          filter: 'blur(56px)',
+          pointerEvents: 'none',
+          zIndex: 0,
+        }}
+      />
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          bottom: '-90px',
+          right: '-70px',
+          width: 360,
+          height: 360,
+          borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(148,163,184,0.22) 0%, transparent 70%)',
+          filter: 'blur(44px)',
+          pointerEvents: 'none',
+          zIndex: 0,
+        }}
+      />
 
-      {/* ── Header ── */}
-      <header style={{
-        position: 'sticky', top: 0, zIndex: 40,
-        background: 'rgba(9, 6, 26, 0.88)',
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
-        borderBottom: '1px solid rgba(100, 72, 200, 0.18)',
-        boxShadow: '0 1px 0 rgba(139,92,246,0.08)',
-      }}>
+      <header
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 40,
+          background: 'rgba(255, 255, 255, 0.95)',
+          backdropFilter: 'blur(18px)',
+          WebkitBackdropFilter: 'blur(18px)',
+          borderBottom: '1px solid rgba(148,163,184,0.35)',
+          boxShadow: '0 1px 0 rgba(148,163,184,0.2)',
+        }}
+      >
         <div className="page-container">
-          <div style={{ height: 64, display: 'flex', alignItems: 'center', gap: 16 }}>
-
-            {/* Logo */}
-            <Link to="/seller/dashboard" style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, textDecoration: 'none' }}>
-              <div style={{
-                width: 36, height: 36, borderRadius: 11,
-                background: 'linear-gradient(135deg, #7c3aed, #5b21b6)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                boxShadow: '0 0 20px rgba(124,58,237,0.4)',
-              }}>
-                <ShieldIcon style={{ width: 18, height: 18, color: '#e9d5ff' }} />
+          <div style={{ height: 64, display: 'flex', alignItems: 'center', gap: 14 }}>
+            <Link
+              to="/seller/dashboard"
+              style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, textDecoration: 'none' }}
+            >
+              <div
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 11,
+                  background: 'linear-gradient(135deg, #1e3a8a, #1d4ed8)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 0 12px rgba(30,58,138,0.25)',
+                }}
+              >
+                <ShieldIcon style={{ width: 18, height: 18, color: '#eff6ff' }} />
               </div>
               <div>
-                <span style={{ fontFamily: 'Syne, sans-serif', fontWeight: 800, fontSize: 17, color: '#f0ecff', letterSpacing: '-0.02em' }}>
-                  Trust<span style={{
-                    background: 'linear-gradient(135deg, #c4b5fd, #a78bfa, #8b5cf6)',
-                    WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-                  }}>Nest</span>
+                <span
+                  style={{
+                    fontFamily: 'Syne, sans-serif',
+                    fontWeight: 800,
+                    fontSize: 17,
+                    color: '#0f172a',
+                    letterSpacing: '-0.02em',
+                  }}
+                >
+                  Trust<span className="gradient-gold">Nest</span>
                 </span>
-                <span style={{ fontSize: 11, color: 'rgba(139,92,246,0.7)', marginLeft: 6, fontWeight: 500, letterSpacing: '0.06em' }}>SELLER</span>
+                <span
+                  style={{
+                    fontSize: 11,
+                    color: '#64748b',
+                    marginLeft: 6,
+                    fontWeight: 600,
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  SELLER
+                </span>
               </div>
             </Link>
 
-            {/* Desktop nav */}
-            <nav style={{ alignItems: 'center', gap: 2, marginLeft: 12 }} className="hidden md:flex">
+            <nav className="hidden md:flex" style={{ alignItems: 'center', gap: 3, marginLeft: 8 }}>
               {sellerLinks.map((link) => (
                 <NavLink
                   key={link.to}
                   to={link.to}
                   style={({ isActive }) => ({
-                    display: 'flex', alignItems: 'center', gap: 7,
-                    padding: '7px 13px', borderRadius: 10,
-                    fontSize: 13.5, fontWeight: 500,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '7px 12px',
+                    borderRadius: 10,
+                    fontSize: 13.5,
+                    fontWeight: 600,
                     textDecoration: 'none',
-                    transition: 'all 0.18s ease',
-                    color: isActive ? '#c4b5fd' : '#8b7aaf',
-                    background: isActive ? 'rgba(124,58,237,0.14)' : 'transparent',
-                    borderLeft: isActive ? '2px solid rgba(139,92,246,0.7)' : '2px solid transparent',
+                    transition: 'all 0.15s ease',
+                    color: isActive ? '#1e3a8a' : '#475569',
+                    background: isActive ? 'rgba(30,58,138,0.1)' : 'transparent',
+                    border: `1px solid ${isActive ? 'rgba(30,58,138,0.25)' : 'transparent'}`,
                   })}
                 >
-                  <span style={{ opacity: 0.8 }}>{link.icon}</span>
+                  <span style={{ opacity: 0.9 }}>{link.icon}</span>
                   {link.label}
                 </NavLink>
               ))}
             </nav>
 
-            {/* Right side */}
             <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
               <button
                 type="button"
                 onClick={handleSignOut}
-                style={{
-                  padding: '7px 14px', borderRadius: 9, cursor: 'pointer',
-                  fontSize: 13, color: '#f87171',
-                  border: '1px solid rgba(248,113,113,0.2)',
-                  background: 'transparent',
-                  transition: 'all 0.18s',
-                }}
-                onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; }}
-                onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
                 className="hidden sm:block"
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: 9,
+                  cursor: 'pointer',
+                  fontSize: 13,
+                  color: '#b91c1c',
+                  border: '1px solid rgba(185,28,28,0.22)',
+                  background: 'transparent',
+                }}
               >
                 Sign Out
               </button>
 
-              {/* Avatar */}
-              <div style={{
-                width: 34, height: 34, borderRadius: 10,
-                background: 'linear-gradient(135deg, rgba(124,58,237,0.3), rgba(79,22,170,0.4))',
-                border: '1px solid rgba(139,92,246,0.4)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 12, fontWeight: 700, color: '#c4b5fd',
-                cursor: 'default',
-                boxShadow: '0 0 12px rgba(124,58,237,0.2)',
-              }}>
+              <div
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  background: 'rgba(30,58,138,0.1)',
+                  border: '1px solid rgba(30,58,138,0.22)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#1e3a8a',
+                }}
+              >
                 {initials(user?.name)}
               </div>
 
-              {/* Mobile toggle */}
               <button
                 type="button"
-                onClick={() => setMobileOpen(prev => !prev)}
-                style={{
-                  padding: 8, borderRadius: 8, cursor: 'pointer',
-                  background: 'rgba(22,15,46,0.7)',
-                  border: '1px solid rgba(100,72,200,0.22)',
-                  color: '#8b7aaf',
-                }}
+                onClick={() => setMobileOpen((prev) => !prev)}
                 className="md:hidden"
+                style={{
+                  padding: 8,
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  border: '1px solid rgba(148,163,184,0.45)',
+                  background: '#ffffff',
+                  color: '#475569',
+                }}
               >
                 <MenuIcon style={{ width: 18, height: 18 }} />
               </button>
             </div>
           </div>
 
-          {/* Mobile nav */}
-          {mobileOpen && (
-            <div style={{
-              borderTop: '1px solid rgba(100,72,200,0.18)',
-              paddingBlock: 12, paddingBottom: 16,
-            }} className="md:hidden animate-fade-in">
+          {mobileOpen ? (
+            <div
+              className="md:hidden animate-fade-in"
+              style={{ borderTop: '1px solid rgba(148,163,184,0.3)', paddingBlock: 10, paddingBottom: 14 }}
+            >
               {sellerLinks.map((link) => (
                 <NavLink
                   key={link.to}
                   to={link.to}
                   onClick={() => setMobileOpen(false)}
                   style={({ isActive }) => ({
-                    display: 'flex', alignItems: 'center', gap: 10,
-                    padding: '10px 8px', borderRadius: 8,
-                    fontSize: 14, fontWeight: 500, textDecoration: 'none',
-                    color: isActive ? '#c4b5fd' : '#8b7aaf',
-                    background: isActive ? 'rgba(124,58,237,0.12)' : 'transparent',
-                    borderBottom: '1px solid rgba(100,72,200,0.1)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '10px 8px',
+                    borderRadius: 8,
+                    fontSize: 14,
+                    fontWeight: 600,
+                    textDecoration: 'none',
+                    color: isActive ? '#1e3a8a' : '#475569',
+                    background: isActive ? 'rgba(30,58,138,0.1)' : 'transparent',
+                    borderBottom: '1px solid rgba(226,232,240,0.9)',
                   })}
                 >
-                  {link.icon}{link.label}
+                  {link.icon}
+                  {link.label}
                 </NavLink>
               ))}
               <button
                 type="button"
                 onClick={handleSignOut}
                 style={{
-                  display: 'flex', alignItems: 'center', gap: 10, width: '100%',
-                  padding: '10px 8px', borderRadius: 8, marginTop: 4,
-                  fontSize: 14, color: '#f87171', background: 'transparent',
-                  border: 'none', cursor: 'pointer', textAlign: 'left',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  width: '100%',
+                  padding: '10px 8px',
+                  borderRadius: 8,
+                  marginTop: 4,
+                  fontSize: 14,
+                  color: '#b91c1c',
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: 'pointer',
+                  textAlign: 'left',
                 }}
               >
-                <LogoutIcon style={{ width: 16, height: 16 }} /> Sign Out
+                <LogoutIcon style={{ width: 16, height: 16 }} />
+                Sign Out
               </button>
             </div>
-          )}
+          ) : null}
         </div>
       </header>
 
-      <main style={{ flex: 1, paddingBlock: 28, position: 'relative', zIndex: 1 }}>
+      <main style={{ flex: 1, paddingBlock: 26, position: 'relative', zIndex: 1 }}>
         <div className="page-container">{children}</div>
       </main>
 
-      {/* Footer bar */}
-      <footer style={{
-        borderTop: '1px solid rgba(100,72,200,0.12)',
-        padding: '14px 0',
-        background: 'rgba(6,4,15,0.6)',
-        backdropFilter: 'blur(8px)',
-        position: 'relative', zIndex: 1,
-      }}>
-        <div className="page-container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <span style={{ fontSize: 12, color: 'rgba(139,92,246,0.4)' }}>TrustNest Seller Portal</span>
-          <span style={{ fontSize: 12, color: '#4e4070' }}>Escrow-protected · Real-time · Verified</span>
+      <footer
+        style={{
+          borderTop: '1px solid rgba(148,163,184,0.3)',
+          padding: '14px 0',
+          background: 'rgba(255,255,255,0.82)',
+          backdropFilter: 'blur(8px)',
+          position: 'relative',
+          zIndex: 1,
+        }}
+      >
+        <div
+          className="page-container"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}
+        >
+          <span style={{ fontSize: 12, color: '#64748b' }}>TrustNest Seller Portal</span>
+          <span style={{ fontSize: 12, color: '#94a3b8' }}>Escrow-protected | Real-time | Verified</span>
         </div>
       </footer>
     </div>
@@ -228,7 +298,6 @@ export function SellerProtectedLayout() {
   return <SellerShell><Outlet /></SellerShell>;
 }
 
-/* ── Inline SVG Icons ── */
 function ShieldIcon({ style }) {
   return <svg style={style} fill="currentColor" viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.25 3.75 10.15 9 11.25C17.25 21.15 21 16.25 21 11V5L12 1z" /></svg>;
 }
