@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS users (
   sex TEXT,
   marital_status TEXT,
   lives_in TEXT,
+  avatar_url TEXT,
   deletion_requested_at TIMESTAMPTZ,
   deletion_scheduled_for TIMESTAMPTZ,
   deleted_at TIMESTAMPTZ,
@@ -79,6 +80,7 @@ ALTER TABLE users
   ADD COLUMN IF NOT EXISTS sex TEXT,
   ADD COLUMN IF NOT EXISTS marital_status TEXT,
   ADD COLUMN IF NOT EXISTS lives_in TEXT,
+  ADD COLUMN IF NOT EXISTS avatar_url TEXT,
   ADD COLUMN IF NOT EXISTS admin_role TEXT,
   ADD COLUMN IF NOT EXISTS admin_employee_id TEXT,
   ADD COLUMN IF NOT EXISTS admin_department TEXT,
@@ -304,6 +306,19 @@ CREATE TABLE IF NOT EXISTS order_tracking (
 CREATE INDEX IF NOT EXISTS idx_order_tracking_order_id ON order_tracking (order_id);
 CREATE INDEX IF NOT EXISTS idx_order_tracking_created_at ON order_tracking (created_at ASC);
 
+CREATE TABLE IF NOT EXISTS order_tracking_locations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  label TEXT,
+  latitude NUMERIC(10,6) NOT NULL,
+  longitude NUMERIC(10,6) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_tracking_locations_order_id
+ON order_tracking_locations (order_id, created_at ASC);
+
 -- ============================================================
 --  Disputes
 -- ============================================================
@@ -398,6 +413,29 @@ ALTER TABLE messages
 UPDATE messages
    SET updated_at = COALESCE(updated_at, created_at, NOW())
  WHERE updated_at IS NULL;
+
+-- ============================================================
+--  Feedback
+-- ============================================================
+CREATE TABLE IF NOT EXISTS feedback_entries (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  title TEXT NOT NULL,
+  category TEXT,
+  message TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DROP TRIGGER IF EXISTS trg_feedback_entries_updated_at ON feedback_entries;
+CREATE TRIGGER trg_feedback_entries_updated_at
+BEFORE UPDATE ON feedback_entries
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE INDEX IF NOT EXISTS idx_feedback_entries_user_id
+ON feedback_entries (user_id, created_at DESC);
 
 -- ============================================================
 --  Addresses

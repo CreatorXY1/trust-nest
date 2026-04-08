@@ -6,9 +6,11 @@ import { initials } from '../../utils/formatters';
 
 const sellerLinks = [
   { to: '/seller/dashboard', label: 'Dashboard', icon: <DashIcon /> },
-  { to: '/seller/products', label: 'Products', icon: <BoxIcon /> },
+  { to: '/seller/products', label: 'Add Product', icon: <BoxIcon /> },
+  { to: '/seller/listings', label: 'Listings', icon: <ListIcon /> },
   { to: '/seller/orders', label: 'Orders', icon: <OrderIcon /> },
   { to: '/seller/messages', label: 'Messages', icon: <ChatIcon /> },
+  { to: '/seller/feedback', label: 'Feedback', icon: <FeedbackIcon /> },
   { to: '/seller/profile', label: 'Profile', icon: <UserIcon /> },
 ];
 
@@ -170,9 +172,18 @@ function SellerShell({ children }) {
                   fontSize: 12,
                   fontWeight: 700,
                   color: '#1e3a8a',
+                  overflow: 'hidden',
                 }}
               >
-                {initials(user?.name)}
+                {user?.avatar_url ? (
+                  <img
+                    src={user.avatar_url}
+                    alt={user?.name ?? 'Profile'}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                ) : (
+                  initials(user?.name)
+                )}
               </div>
 
               <button
@@ -307,11 +318,17 @@ function DashIcon() {
 function BoxIcon() {
   return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>;
 }
+function ListIcon() {
+  return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>;
+}
 function OrderIcon() {
   return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>;
 }
 function ChatIcon() {
   return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>;
+}
+function FeedbackIcon() {
+  return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M7 8h10M7 12h6m5 9-4-3H6a2 2 0 01-2-2V6a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2z" /></svg>;
 }
 function UserIcon() {
   return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import Input, { Select, Textarea } from '../../components/ui/Input';
@@ -113,9 +114,13 @@ function FieldLabel({ children, label }) {
   );
 }
 
-export default function ResellerProductsPage() {
+export default function ResellerProductsPage({ viewMode = 'form' }) {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const preferredCurrency = normalizeCurrencyCode(user?.preferred_currency ?? DEFAULT_CURRENCY);
+  const isListingsMode = viewMode === 'listings';
+  const editProductIdFromQuery = searchParams.get('edit') ?? '';
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -147,6 +152,23 @@ export default function ResellerProductsPage() {
     return () => { ignore = true; };
   }, []);
 
+  useEffect(() => {
+    if (isListingsMode) return;
+    if (!editProductIdFromQuery) return;
+    if (!products.length) return;
+    const target = products.find((item) => item.id === editProductIdFromQuery);
+    if (!target) return;
+
+    setEditingId(target.id);
+    setForm(toFormProduct(target));
+    setError('');
+    setSuccess('');
+    const nextParams = new URLSearchParams(window.location.search);
+    nextParams.delete('edit');
+    setSearchParams(nextParams, { replace: true });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [editProductIdFromQuery, isListingsMode, products, setSearchParams]);
+
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return products;
@@ -166,6 +188,10 @@ export default function ResellerProductsPage() {
   const currencySymbol = useMemo(() => getCurrencySymbol(form.sellerCurrency), [form.sellerCurrency]);
 
   function handleEditProduct(product) {
+    if (isListingsMode) {
+      navigate(`/reseller/products?edit=${encodeURIComponent(product.id)}`);
+      return;
+    }
     setEditingId(product.id);
     setForm(toFormProduct(product));
     setError(''); setSuccess('');
@@ -340,9 +366,13 @@ export default function ResellerProductsPage() {
       {/* Header */}
       <div>
         <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: 'var(--sv-text)', letterSpacing: '-0.02em', marginBottom: 4 }}>
-          Reseller Products
+          {isListingsMode ? 'Reseller Listings' : 'Add Reseller Product'}
         </h1>
-        <p style={{ fontSize: 14, color: 'var(--sv-muted)' }}>Create, update, and publish your product listings.</p>
+        <p style={{ fontSize: 14, color: 'var(--sv-muted)' }}>
+          {isListingsMode
+            ? 'Manage, edit, hide, archive, and restore your used-item listings.'
+            : 'Create and publish a used-item listing for your shop.'}
+        </p>
       </div>
 
       {/* Alert */}
@@ -358,6 +388,7 @@ export default function ResellerProductsPage() {
       )}
 
       {/* -- Product Form -- */}
+      {!isListingsMode && (
       <section style={sectionStyle}>
         {/* Form header */}
         <div style={{
@@ -602,8 +633,10 @@ export default function ResellerProductsPage() {
           </div>
         </form>
       </section>
+      )}
 
       {/* -- Product Listings -- */}
+      {isListingsMode && (
       <section style={sectionStyle}>
         {/* Listing header */}
         <div style={{
@@ -657,7 +690,11 @@ export default function ResellerProductsPage() {
           </div>
         ) : filteredProducts.length === 0 ? (
           <div style={{ padding: '28px 22px', textAlign: 'center', fontSize: 14, color: 'var(--sv-muted)' }}>
-            {search ? 'No products match your search.' : 'No products yet. Create your first listing above.'}
+            {search
+              ? 'No products match your search.'
+              : (isListingsMode
+                ? 'No listings yet. Add your first product from the Add Product tab.'
+                : 'No products yet. Create your first listing above.')}
           </div>
         ) : (
           <div>
@@ -812,6 +849,7 @@ export default function ResellerProductsPage() {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }
