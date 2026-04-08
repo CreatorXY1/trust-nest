@@ -21,15 +21,18 @@ import { OrderListPage, OrderDetailPage } from './pages/orders/OrderPages';
 import MessagesPage from './pages/messages/MessagesPage';
 import ProfilePage from './pages/profile/ProfilePage';
 import DisputesPage from './pages/disputes/DisputesPage';
+import FeedbackPage from './pages/feedback/FeedbackPage';
 import SellerOnboardingPage from './pages/seller/SellerOnboardingPage';
 import SellerDashboardPage from './pages/seller/SellerDashboardPage';
 import SellerProductsPage from './pages/seller/SellerProductsPage';
+import SellerListingsPage from './pages/seller/SellerListingsPage';
 import SellerOrdersPage from './pages/seller/SellerOrdersPage';
 import SellerMessagesPage from './pages/seller/SellerMessagesPage';
 import SellerProfilePage from './pages/seller/SellerProfilePage';
 import ResellerOnboardingPage from './pages/reseller/ResellerOnboardingPage';
 import ResellerDashboardPage from './pages/reseller/ResellerDashboardPage';
 import ResellerProductsPage from './pages/reseller/ResellerProductsPage';
+import ResellerListingsPage from './pages/reseller/ResellerListingsPage';
 import ResellerOrdersPage from './pages/reseller/ResellerOrdersPage';
 import ResellerMessagesPage from './pages/reseller/ResellerMessagesPage';
 import ResellerProfilePage from './pages/reseller/ResellerProfilePage';
@@ -76,6 +79,7 @@ export default function App() {
                 <Route path="/messages" element={<MessagesPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/disputes" element={<DisputesPage />} />
+                <Route path="/feedback" element={<FeedbackPage />} />
               </Route>
 
               {/* Seller onboarding (auth required) */}
@@ -88,9 +92,11 @@ export default function App() {
                 <Route path="/seller" element={<Navigate to="/seller/dashboard" replace />} />
                 <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
                 <Route path="/seller/products" element={<SellerProductsPage />} />
+                <Route path="/seller/listings" element={<SellerListingsPage />} />
                 <Route path="/seller/orders" element={<SellerOrdersPage />} />
                 <Route path="/seller/messages" element={<SellerMessagesPage />} />
                 <Route path="/seller/profile" element={<SellerProfilePage />} />
+                <Route path="/seller/feedback" element={<FeedbackPage />} />
               </Route>
 
               {/* Reseller onboarding (auth required) */}
@@ -103,9 +109,11 @@ export default function App() {
                 <Route path="/reseller" element={<Navigate to="/reseller/dashboard" replace />} />
                 <Route path="/reseller/dashboard" element={<ResellerDashboardPage />} />
                 <Route path="/reseller/products" element={<ResellerProductsPage />} />
+                <Route path="/reseller/listings" element={<ResellerListingsPage />} />
                 <Route path="/reseller/orders" element={<ResellerOrdersPage />} />
                 <Route path="/reseller/messages" element={<ResellerMessagesPage />} />
                 <Route path="/reseller/profile" element={<ResellerProfilePage />} />
+                <Route path="/reseller/feedback" element={<FeedbackPage />} />
               </Route>
               </Routes>
             </SocketProvider>

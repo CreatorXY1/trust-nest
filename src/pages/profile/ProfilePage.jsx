@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
@@ -6,7 +6,7 @@ import Input, { Select } from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import Spinner from '../../components/ui/Spinner';
 import { addressesAPI, authAPI } from '../../services/api';
-import { dateTime } from '../../utils/formatters';
+import { dateTime, initials } from '../../utils/formatters';
 import {
   COUNTRIES,
   CURRENCY_OPTIONS,
@@ -139,6 +139,9 @@ export default function ProfilePage() {
     phone: user?.phone ?? '',
   });
   const [profileSaving, setProfileSaving] = useState(false);
+  const [avatarSaving, setAvatarSaving] = useState(false);
+  const [avatarRemoving, setAvatarRemoving] = useState(false);
+  const avatarInputRef = useRef(null);
 
   const [personalForm, setPersonalForm] = useState({
     name: user?.name ?? '',
@@ -424,6 +427,48 @@ export default function ProfilePage() {
       setError(err.message ?? 'Failed to update basic profile.');
     } finally {
       setProfileSaving(false);
+    }
+  }
+
+  async function handleUploadProfilePhoto(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    if (!String(file.type || '').startsWith('image/')) {
+      setError('Profile picture must be an image file.');
+      return;
+    }
+
+    try {
+      setAvatarSaving(true);
+      setError('');
+      setSuccess('');
+      await authAPI.uploadProfilePhoto(file);
+      await refreshUser();
+      setSuccess('Profile picture updated successfully.');
+    } catch (err) {
+      setError(err.message ?? 'Failed to upload profile picture.');
+    } finally {
+      setAvatarSaving(false);
+    }
+  }
+
+  async function handleRemoveProfilePhoto() {
+    const confirmed = window.confirm('Remove your profile picture now?');
+    if (!confirmed) return;
+
+    try {
+      setAvatarRemoving(true);
+      setError('');
+      setSuccess('');
+      await authAPI.removeProfilePhoto();
+      await refreshUser();
+      setSuccess('Profile picture removed.');
+    } catch (err) {
+      setError(err.message ?? 'Failed to remove profile picture.');
+    } finally {
+      setAvatarRemoving(false);
     }
   }
 
@@ -739,6 +784,45 @@ export default function ProfilePage() {
           <article className="glass rounded-2xl border border-navy-400/30 p-5">
             <h2 className="text-xl font-display font-semibold mb-4">Account Information</h2>
             <form onSubmit={handleSaveProfile} className="space-y-3">
+              <div className="rounded-xl border border-navy-400/25 bg-navy-800/50 p-3">
+                <p className="text-sm font-medium mb-3">Profile Picture</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="h-16 w-16 rounded-xl border border-navy-400/35 bg-navy-700/70 overflow-hidden flex items-center justify-center text-sm font-semibold text-gold-300">
+                    {user?.avatar_url ? (
+                      <img src={user.avatar_url} alt={user?.name ?? 'Profile'} className="h-full w-full object-cover" />
+                    ) : (
+                      initials(user?.name)
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleUploadProfilePhoto}
+                      className="hidden"
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      loading={avatarSaving}
+                      onClick={() => avatarInputRef.current?.click()}
+                    >
+                      Upload Photo
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      loading={avatarRemoving}
+                      onClick={handleRemoveProfilePhoto}
+                      disabled={!user?.avatar_url}
+                    >
+                      Remove Photo
+                    </Button>
+                  </div>
+                </div>
+                <p className="text-xs text-slate-dim mt-2">Accepted formats: JPG, PNG, WEBP, or GIF.</p>
+              </div>
               <Input
                 label="Email"
                 value={user?.email ?? ''}
@@ -1158,6 +1242,13 @@ export default function ProfilePage() {
         <aside className="space-y-5">
           <article className="glass rounded-2xl border border-navy-400/30 p-5">
             <h2 className="text-xl font-display font-semibold mb-3">Account Snapshot</h2>
+            <div className="h-20 w-20 rounded-2xl border border-navy-400/35 bg-navy-700/70 overflow-hidden flex items-center justify-center text-lg font-semibold text-gold-300 mb-3">
+              {user?.avatar_url ? (
+                <img src={user.avatar_url} alt={user?.name ?? 'Profile'} className="h-full w-full object-cover" />
+              ) : (
+                initials(user?.name)
+              )}
+            </div>
             <p className="text-sm">{user?.name}</p>
             <p className="text-sm text-slate-muted">{user?.email}</p>
             <p className="text-xs text-slate-dim mt-2">Role: {user?.role}</p>

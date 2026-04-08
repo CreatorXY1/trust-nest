@@ -83,6 +83,12 @@ export const authAPI = {
   me: () => request('/auth/me', { auth: true }),
   logout: () => request('/auth/logout', { method: 'POST', auth: true }),
   updateProfile: (data) => request('/auth/profile', { method: 'PUT', body: data, auth: true }),
+  uploadProfilePhoto: (file) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request('/auth/profile-photo', { method: 'POST', body: form, auth: true });
+  },
+  removeProfilePhoto: () => request('/auth/profile-photo', { method: 'DELETE', auth: true }),
   getSellerOnboarding: () => request('/auth/seller-onboarding', { auth: true }),
   updateSellerOnboarding: (data) =>
     request('/auth/seller-onboarding', { method: 'PUT', body: data, auth: true }),
@@ -104,6 +110,7 @@ export const productsAPI = {
 export const ordersAPI = {
   list: () => request('/orders', { auth: true }),
   detail: (id) => request(`/orders/${id}`, { auth: true }),
+  getTrackingMap: (id) => request(`/orders/${id}/tracking-map`, { auth: true }),
   create: (data) => request('/orders', { method: 'POST', body: data, auth: true }),
   confirmReceipt: (id) => request(`/orders/${id}/confirm-receipt`, { method: 'POST', auth: true }),
   uploadEvidence: (id, file) => {
@@ -253,6 +260,11 @@ export const healthAPI = {
 
 export const currencyAPI = {
   getRates: (params = {}) => request(`/currency/rates${toQuery(params)}`),
+};
+
+export const feedbackAPI = {
+  submit: (data) => request('/feedback', { method: 'POST', body: data, auth: true }),
+  mine: () => request('/feedback/mine', { auth: true }),
 };
 
 export const api = {

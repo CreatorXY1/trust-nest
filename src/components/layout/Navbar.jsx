@@ -58,6 +58,7 @@ export default function Navbar() {
     { to: '/products', label: 'Products'   },
     { to: '/orders',   label: 'My Orders'  },
     { to: '/messages', label: 'Messages'   },
+    { to: '/feedback', label: 'Feedback'   },
   ];
   if (portalLink) {
     navLinks.push(portalLink);
@@ -172,8 +173,12 @@ export default function Navbar() {
                   onClick={() => setMenuOpen(!menuOpen)}
                   className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-xl hover:bg-navy-500 transition-colors"
                 >
-                  <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-navy-300 to-navy-500 flex items-center justify-center text-xs font-bold text-gold-300">
-                    {initials(user?.name)}
+                  <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-navy-300 to-navy-500 flex items-center justify-center text-xs font-bold text-gold-300 overflow-hidden">
+                    {user?.avatar_url ? (
+                      <img src={user.avatar_url} alt={user?.name ?? 'Profile'} className="w-full h-full object-cover" />
+                    ) : (
+                      initials(user?.name)
+                    )}
                   </div>
                   <span className="hidden md:block text-sm font-medium text-slate-text max-w-[100px] truncate">
                     {user?.name?.split(' ')[0]}
@@ -193,6 +198,7 @@ export default function Navbar() {
                         { to: '/orders',   label: 'My Orders',    icon: <OrderIcon /> },
                         { to: '/disputes', label: 'Disputes',     icon: <DisputeIcon /> },
                         { to: '/messages', label: 'Messages',     icon: <MsgIcon /> },
+                        { to: '/feedback', label: 'Feedback',     icon: <FeedbackIcon /> },
                         ...(portalLink ? [{ to: portalLink.to, label: portalLink.label, icon: <StoreIcon /> }] : []),
                       ].map(({ to, label, icon }) => (
                         <Link key={to} to={to} onClick={() => setMenuOpen(false)}
@@ -297,6 +303,7 @@ const UserIcon    = () => <svg className="w-4 h-4" fill="none" stroke="currentCo
 const OrderIcon   = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>;
 const DisputeIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>;
 const MsgIcon     = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>;
+const FeedbackIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M7 8h10M7 12h6m5 9-4-3H6a2 2 0 01-2-2V6a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2z" /></svg>;
 const StoreIcon   = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 9l1.5-4.5A2 2 0 016.4 3h11.2a2 2 0 011.9 1.5L21 9m-18 0v9a2 2 0 002 2h14a2 2 0 002-2V9M3 9h18M8 13h8" /></svg>;
 const LogoutIcon  = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>;
 const CurrencyIcon = ({ className }) => <svg className={className} fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14m5-11a4 4 0 00-4-2H9a3 3 0 000 6h6a3 3 0 010 6H11a4 4 0 01-4-2" /></svg>;

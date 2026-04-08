@@ -41,6 +41,21 @@ function parseShippingAddress(order) {
   return raw;
 }
 
+function buildMapEmbedUrl(point) {
+  const lat = Number(point?.latitude);
+  const lon = Number(point?.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+  const latSpan = 0.04;
+  const lonSpan = 0.04;
+  const bbox = [
+    lon - lonSpan,
+    lat - latSpan,
+    lon + lonSpan,
+    lat + latSpan,
+  ].map((value) => value.toFixed(6)).join(',');
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat.toFixed(6)}%2C${lon.toFixed(6)}`;
+}
+
 export function OrderListPage() {
   const { formatAmount } = useCurrency();
   const [orders, setOrders] = useState([]);
@@ -191,6 +206,8 @@ export function OrderDetailPage() {
     body: '',
   });
   const [feedback, setFeedback] = useState('');
+  const [trackingMap, setTrackingMap] = useState(null);
+  const [trackingMapLoading, setTrackingMapLoading] = useState(false);
 
   const loadOrder = useCallback(async () => {
     const data = await ordersAPI.detail(id);
@@ -206,6 +223,18 @@ export function OrderDetailPage() {
     }
   }, [id]);
 
+  const loadTrackingMap = useCallback(async () => {
+    try {
+      setTrackingMapLoading(true);
+      const data = await ordersAPI.getTrackingMap(id);
+      setTrackingMap(data.trackingMap ?? null);
+    } catch {
+      setTrackingMap(null);
+    } finally {
+      setTrackingMapLoading(false);
+    }
+  }, [id]);
+
   useEffect(() => {
     let ignore = false;
 
@@ -213,14 +242,16 @@ export function OrderDetailPage() {
       try {
         setLoading(true);
         setError('');
-        const [orderData, evidenceData] = await Promise.all([
+        const [orderData, evidenceData, trackingMapData] = await Promise.all([
           ordersAPI.detail(id),
           ordersAPI.getEvidence(id).catch(() => ({ files: [] })),
+          ordersAPI.getTrackingMap(id).catch(() => ({ trackingMap: null })),
         ]);
 
         if (ignore) return;
         setOrder(orderData.order);
         setEvidenceFiles(evidenceData.files ?? []);
+        setTrackingMap(trackingMapData.trackingMap ?? null);
       } catch (err) {
         if (!ignore) setError(err.message ?? 'Failed to load order details.');
       } finally {
@@ -248,6 +279,7 @@ export function OrderDetailPage() {
     const handleOrderUpdate = async (payload) => {
       if (payload?.orderId !== id) return;
       await loadOrder();
+      await loadTrackingMap();
       setFeedback(`Order status updated to ${getOrderStatus(payload.status).label}.`);
     };
 
@@ -255,7 +287,7 @@ export function OrderDetailPage() {
     return () => {
       socket.off('order:updated', handleOrderUpdate);
     };
-  }, [socket, id, loadOrder]);
+  }, [socket, id, loadOrder, loadTrackingMap]);
 
   async function handleConfirmReceipt() {
     try {
@@ -263,6 +295,7 @@ export function OrderDetailPage() {
       setError('');
       await ordersAPI.confirmReceipt(id);
       await loadOrder();
+      await loadTrackingMap();
       setFeedback('Receipt confirmed. The order is now marked as completed.');
     } catch (err) {
       setError(err.message ?? 'Failed to confirm receipt.');
@@ -283,6 +316,7 @@ export function OrderDetailPage() {
       await disputesAPI.create({ orderId: id, description: disputeDescription.trim() });
       setDisputeDescription('');
       await loadOrder();
+      await loadTrackingMap();
       setFeedback('Dispute opened successfully. Funds are now frozen for review.');
     } catch (err) {
       setError(err.message ?? 'Failed to open dispute.');
@@ -321,6 +355,7 @@ export function OrderDetailPage() {
     try {
       await ordersAPI.verifyQr(qrData);
       await loadOrder();
+      await loadTrackingMap();
       setFeedback('QR payload verified. Order moved to handover verified status.');
     } catch (err) {
       setError(err.message ?? 'QR verification failed.');
@@ -354,6 +389,11 @@ export function OrderDetailPage() {
   const currentStep = getTrackingStep(order?.status ?? '');
   const canConfirmReceipt = ['DELIVERED', 'HANDOVER_VERIFIED'].includes(order?.status);
   const canOpenDispute = !['DISPUTED', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(order?.status);
+  const latestTrackingPoint = trackingMap?.latestPoint ?? trackingMap?.points?.[trackingMap?.points?.length - 1] ?? null;
+  const trackingMapEmbedUrl = useMemo(
+    () => buildMapEmbedUrl(latestTrackingPoint),
+    [latestTrackingPoint]
+  );
 
   if (loading) {
     return (
@@ -456,6 +496,46 @@ export function OrderDetailPage() {
                   <p className="text-sm text-slate-muted">{entry.note}</p>
                 </div>
               ))}
+            </div>
+
+            <div className="section-divider my-4" />
+
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Delivery Map</h3>
+                <button
+                  type="button"
+                  onClick={loadTrackingMap}
+                  disabled={trackingMapLoading}
+                  className="text-xs px-2.5 py-1.5 rounded-lg border border-navy-400/30 bg-navy-700/60 text-slate-muted hover:text-slate-text disabled:opacity-60"
+                >
+                  {trackingMapLoading ? 'Refreshing...' : 'Refresh Map'}
+                </button>
+              </div>
+
+              {trackingMapEmbedUrl ? (
+                <div className="overflow-hidden rounded-xl border border-navy-400/30 bg-navy-900/70">
+                  <iframe
+                    title="Delivery tracking map"
+                    src={trackingMapEmbedUrl}
+                    className="h-64 w-full"
+                    loading="lazy"
+                  />
+                </div>
+              ) : (
+                <div className="rounded-xl border border-navy-400/20 bg-navy-800/50 p-4 text-sm text-slate-muted">
+                  Map location will appear once tracking points are available.
+                </div>
+              )}
+
+              {latestTrackingPoint ? (
+                <div className="rounded-xl border border-navy-400/20 bg-navy-800/50 p-3 text-xs text-slate-dim space-y-1">
+                  <p><span className="text-slate-muted">Latest:</span> {latestTrackingPoint.label || latestTrackingPoint.status}</p>
+                  <p><span className="text-slate-muted">Status:</span> {getOrderStatus(latestTrackingPoint.status).label}</p>
+                  <p><span className="text-slate-muted">Coordinates:</span> {Number(latestTrackingPoint.latitude).toFixed(6)}, {Number(latestTrackingPoint.longitude).toFixed(6)}</p>
+                  <p><span className="text-slate-muted">Updated:</span> {dateTime(latestTrackingPoint.createdAt || latestTrackingPoint.created_at)}</p>
+                </div>
+              ) : null}
             </div>
           </article>
 

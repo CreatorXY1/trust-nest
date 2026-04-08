@@ -67,6 +67,7 @@ const multer = require('multer');
 const MAX_PRODUCT_IMAGES = 15;
 const PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB each
 const MESSAGE_ATTACHMENT_MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
+const PROFILE_AVATAR_MAX_FILE_SIZE_BYTES = 6 * 1024 * 1024; // 6 MB
 
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -113,6 +114,15 @@ const messageAttachmentUpload = multer({
     },
 });
 
+const profileAvatarUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: PROFILE_AVATAR_MAX_FILE_SIZE_BYTES, files: 1 },
+    fileFilter: (_, file, cb) => {
+        const allowedImageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        cb(null, allowedImageTypes.includes(String(file.mimetype || '').toLowerCase()));
+    },
+});
+
 // ── Config ────────────────────────────────────────────────
 const PORT = process.env.PORT ?? 4000;
 const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-in-prod';
@@ -146,6 +156,16 @@ const PRODUCT_ARCHIVE_CHECK_INTERVAL_MS = parseInt(process.env.PRODUCT_ARCHIVE_C
 const ADMIN_BOOTSTRAP_KEY = process.env.ADMIN_BOOTSTRAP_KEY ?? '';
 const ADMIN_COMPANY_EMAIL_DOMAIN = String(process.env.ADMIN_COMPANY_EMAIL_DOMAIN ?? '').trim().toLowerCase();
 const ADMIN_INVITE_TTL_HOURS = parseInt(process.env.ADMIN_INVITE_TTL_HOURS ?? '168', 10);
+const DELIVERY_TRACKING_ROUTE_STEPS = [
+    'PAYMENT_HELD',
+    'CONFIRMED',
+    'PROCESSING',
+    'SHIPPED',
+    'OUT_FOR_DELIVERY',
+    'DELIVERED',
+    'HANDOVER_VERIFIED',
+    'COMPLETED',
+];
 
 const currencyRatesCache = {
     base: CURRENCY_RATES_BASE,
@@ -390,6 +410,7 @@ async function finalizeAccountDeletion(userId) {
                   sex = NULL,
                   marital_status = NULL,
                   lives_in = NULL,
+                  avatar_url = NULL,
                   is_verified = FALSE,
                   deletion_requested_at = NULL,
                   deletion_scheduled_for = NULL,
@@ -542,6 +563,7 @@ async function ensureUserProfileColumns() {
       ADD COLUMN IF NOT EXISTS reseller_address TEXT,
       ADD COLUMN IF NOT EXISTS reseller_city TEXT,
       ADD COLUMN IF NOT EXISTS reseller_country TEXT,
+      ADD COLUMN IF NOT EXISTS avatar_url TEXT,
       ADD COLUMN IF NOT EXISTS deletion_requested_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS deletion_scheduled_for TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ
@@ -681,6 +703,61 @@ async function ensureMessageColumns() {
     await db.query(`
     CREATE INDEX IF NOT EXISTS idx_messages_sender_id
       ON messages (sender_id, created_at DESC)
+  `);
+}
+
+async function ensureOrderTrackingLocationTable() {
+    await db.query(`
+    CREATE TABLE IF NOT EXISTS order_tracking_locations (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      status TEXT NOT NULL,
+      label TEXT,
+      latitude NUMERIC(10,6) NOT NULL,
+      longitude NUMERIC(10,6) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+    await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_order_tracking_locations_order_id
+      ON order_tracking_locations (order_id, created_at ASC)
+  `);
+}
+
+async function ensureFeedbackTable() {
+    await db.query(`
+    CREATE OR REPLACE FUNCTION set_updated_at()
+    RETURNS TRIGGER AS $$
+    BEGIN
+      NEW.updated_at = NOW();
+      RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql
+  `);
+    await db.query(`
+    CREATE TABLE IF NOT EXISTS feedback_entries (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role TEXT NOT NULL,
+      title TEXT NOT NULL,
+      category TEXT,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+    await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_feedback_entries_user_id
+      ON feedback_entries (user_id, created_at DESC)
+  `);
+    await db.query(`
+    DROP TRIGGER IF EXISTS trg_feedback_entries_updated_at ON feedback_entries
+  `);
+    await db.query(`
+    CREATE TRIGGER trg_feedback_entries_updated_at
+    BEFORE UPDATE ON feedback_entries
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at()
   `);
 }
 
@@ -878,6 +955,91 @@ function mapMessageAttachmentError(err) {
     return err.message || 'Attachment upload failed.';
 }
 
+function mapAvatarUploadError(err) {
+    if (!err) return null;
+    if (err.code === 'LIMIT_FILE_SIZE') {
+        const maxMb = Math.floor(PROFILE_AVATAR_MAX_FILE_SIZE_BYTES / (1024 * 1024));
+        return `Profile picture must be ${maxMb}MB or smaller.`;
+    }
+    if (err.code === 'LIMIT_FILE_COUNT') {
+        return 'Upload one profile picture at a time.';
+    }
+    return err.message || 'Profile picture upload failed.';
+}
+
+function sanitizeAvatarUrl(value) {
+    const trimmed = sanitizeText(value, 1000);
+    if (!trimmed) return null;
+    if (trimmed.startsWith('/public_uploads/')) return trimmed;
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return null;
+}
+
+function hashToUnitInterval(input) {
+    const str = String(input ?? '');
+    let hash = 2166136261;
+    for (let i = 0; i < str.length; i += 1) {
+        hash ^= str.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+    }
+    const normalized = (hash >>> 0) / 4294967295;
+    return Number.isFinite(normalized) ? normalized : 0.5;
+}
+
+function getTrackingBasePoint(orderId) {
+    // Deterministic pseudo-origin so each order has a stable route on map view.
+    const baseLat = 14.5995; // Manila
+    const baseLon = 120.9842;
+    const latOffset = (hashToUnitInterval(`${orderId}:lat`) - 0.5) * 0.7;
+    const lonOffset = (hashToUnitInterval(`${orderId}:lon`) - 0.5) * 0.7;
+    return {
+        latitude: baseLat + latOffset,
+        longitude: baseLon + lonOffset,
+    };
+}
+
+function getTrackingProgress(status) {
+    const normalized = String(status ?? '').trim().toUpperCase();
+    const idx = DELIVERY_TRACKING_ROUTE_STEPS.indexOf(normalized);
+    if (idx >= 0) return idx / Math.max(DELIVERY_TRACKING_ROUTE_STEPS.length - 1, 1);
+    if (normalized === 'DISPUTED') return 0.8;
+    if (normalized === 'CANCELLED' || normalized === 'REFUNDED') return 0.35;
+    return 0;
+}
+
+function buildSyntheticTrackingPoint(orderId, status, label) {
+    const base = getTrackingBasePoint(orderId);
+    const progress = getTrackingProgress(status);
+    // Route vector toward destination.
+    const endLat = base.latitude + 0.22;
+    const endLon = base.longitude + 0.28;
+    const wobble = (hashToUnitInterval(`${orderId}:${status}:wobble`) - 0.5) * 0.04;
+    const latitude = base.latitude + ((endLat - base.latitude) * progress) + wobble;
+    const longitude = base.longitude + ((endLon - base.longitude) * progress) - wobble;
+    return {
+        status: String(status ?? '').toUpperCase(),
+        label: label || `Order ${String(status ?? '').replaceAll('_', ' ').toLowerCase()}`,
+        latitude: Number(latitude.toFixed(6)),
+        longitude: Number(longitude.toFixed(6)),
+    };
+}
+
+async function appendOrderTrackingEvent(client, { orderId, status, note, createdAt = null }) {
+    const trackingId = uuid();
+    await client.query(
+        `INSERT INTO order_tracking (id, order_id, status, note, created_at)
+         VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, NOW()))`,
+        [trackingId, orderId, status, note, createdAt]
+    );
+
+    const point = buildSyntheticTrackingPoint(orderId, status, note);
+    await client.query(
+        `INSERT INTO order_tracking_locations (id, order_id, status, label, latitude, longitude, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, NOW()))`,
+        [uuid(), orderId, point.status, point.label, point.latitude, point.longitude, createdAt]
+    );
+}
+
 async function getConversationForUser(conversationId, userId) {
     const result = await db.query(
         'SELECT id, buyer_id, seller_id FROM conversations WHERE id=$1 AND (buyer_id=$2 OR seller_id=$2)',
@@ -993,6 +1155,7 @@ const USER_PUBLIC_SELECT = `
   reseller_address,
   reseller_city,
   reseller_country,
+  avatar_url,
   birthdate::text AS birthdate,
   age,
   sex,
@@ -2012,6 +2175,67 @@ app.put('/api/auth/profile', auth, async (req, res) => {
     }
 });
 
+app.post('/api/auth/profile-photo', auth, (req, res) => {
+    profileAvatarUpload.single('file')(req, res, async (err) => {
+        if (err) {
+            return res.status(400).json({ message: mapAvatarUploadError(err) });
+        }
+        const file = req.file;
+        if (!file) {
+            return res.status(400).json({ message: 'Profile picture file is required.' });
+        }
+
+        try {
+            const key = `avatars/${req.user.id}/${Date.now()}-${uuid()}`;
+            const uploadedUrl = await uploadFile(file.buffer, file.mimetype, key);
+            const safeAvatarUrl = sanitizeAvatarUrl(uploadedUrl);
+            if (!safeAvatarUrl) {
+                return res.status(500).json({ message: 'Profile picture URL is invalid after upload.' });
+            }
+
+            const result = await db.query(
+                `UPDATE users
+                    SET avatar_url = $1,
+                        updated_at = NOW()
+                  WHERE id = $2
+                  RETURNING ${USER_PUBLIC_SELECT}`,
+                [safeAvatarUrl, req.user.id]
+            );
+            const user = result.rows[0];
+            if (!user) return res.status(404).json({ message: 'User not found' });
+            return res.json({
+                user,
+                onboarding: String(user.role).toLowerCase() === 'seller' ? evaluateSellerQualification(user) : null,
+            });
+        } catch (uploadErr) {
+            console.error('[ProfilePhotoUpload]', formatError(uploadErr));
+            return res.status(500).json({ message: 'Failed to upload profile picture.' });
+        }
+    });
+});
+
+app.delete('/api/auth/profile-photo', auth, async (req, res) => {
+    try {
+        const result = await db.query(
+            `UPDATE users
+                SET avatar_url = NULL,
+                    updated_at = NOW()
+              WHERE id = $1
+              RETURNING ${USER_PUBLIC_SELECT}`,
+            [req.user.id]
+        );
+        const user = result.rows[0];
+        if (!user) return res.status(404).json({ message: 'User not found' });
+        return res.json({
+            user,
+            onboarding: String(user.role).toLowerCase() === 'seller' ? evaluateSellerQualification(user) : null,
+        });
+    } catch (err) {
+        const mapped = mapDbError(err, 'Failed to remove profile picture');
+        return res.status(mapped.status).json({ message: mapped.message });
+    }
+});
+
 app.get('/api/auth/seller-onboarding', auth, async (req, res) => {
     try {
         const user = await getUserById(req.user.id);
@@ -2358,16 +2582,11 @@ app.patch(
         }
 
         await client.query('UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2', [status, req.params.id]);
-        await client.query(
-            `INSERT INTO order_tracking (id, order_id, status, note)
-         VALUES ($1, $2, $3, $4)`,
-            [
-                uuid(),
-                req.params.id,
-                status,
-                note || `Admin updated order status to ${status.replaceAll('_', ' ')}`,
-            ]
-        );
+        await appendOrderTrackingEvent(client, {
+            orderId: req.params.id,
+            status,
+            note: note || `Admin updated order status to ${status.replaceAll('_', ' ')}`,
+        });
 
         await client.query('COMMIT');
         io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status });
@@ -2497,16 +2716,11 @@ app.patch(
             );
         }
 
-        await client.query(
-            `INSERT INTO order_tracking (id, order_id, status, note)
-         VALUES ($1, $2, $3, $4)`,
-            [
-                uuid(),
-                dispute.order_id,
-                nextOrderStatus,
-                resolutionNote || `Admin updated dispute ${req.params.id} to ${status.replaceAll('_', ' ')}`,
-            ]
-        );
+        await appendOrderTrackingEvent(client, {
+            orderId: dispute.order_id,
+            status: nextOrderStatus,
+            note: resolutionNote || `Admin updated dispute ${req.params.id} to ${status.replaceAll('_', ' ')}`,
+        });
 
         await client.query('COMMIT');
         io.to(`order:${dispute.order_id}`).emit('order:updated', { orderId: dispute.order_id, status: nextOrderStatus });
@@ -3534,16 +3748,11 @@ app.patch('/api/seller/orders/:id/status', auth, requireSellerType('business'), 
         }
 
         await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2', [status, req.params.id]);
-        await client.query(
-            `INSERT INTO order_tracking (id, order_id, status, note)
-         VALUES ($1, $2, $3, $4)`,
-            [
-                uuid(),
-                req.params.id,
-                status,
-                note || `Seller updated order status to ${status.replaceAll('_', ' ')}`,
-            ]
-        );
+        await appendOrderTrackingEvent(client, {
+            orderId: req.params.id,
+            status,
+            note: note || `Seller updated order status to ${status.replaceAll('_', ' ')}`,
+        });
 
         await client.query('COMMIT');
         io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status });
@@ -4152,16 +4361,11 @@ app.patch('/api/reseller/orders/:id/status', auth, requireSellerType('reseller')
         }
 
         await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2', [status, req.params.id]);
-        await client.query(
-            `INSERT INTO order_tracking (id, order_id, status, note)
-         VALUES ($1, $2, $3, $4)`,
-            [
-                uuid(),
-                req.params.id,
-                status,
-                note || `Reseller updated order status to ${status.replaceAll('_', ' ')}`,
-            ]
-        );
+        await appendOrderTrackingEvent(client, {
+            orderId: req.params.id,
+            status,
+            note: note || `Reseller updated order status to ${status.replaceAll('_', ' ')}`,
+        });
 
         await client.query('COMMIT');
         io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status });
@@ -4312,6 +4516,71 @@ app.get('/api/orders/:id', auth, async (req, res) => {
     } catch { res.status(500).json({ message: 'Server error' }); }
 });
 
+app.get('/api/orders/:id/tracking-map', auth, async (req, res) => {
+    try {
+        const orderRes = await db.query(
+            'SELECT id, status, shipping_address FROM orders WHERE id = $1 AND buyer_id = $2',
+            [req.params.id, req.user.id]
+        );
+        const order = orderRes.rows[0];
+        if (!order) return res.status(404).json({ message: 'Order not found' });
+
+        const [locationRes, fallbackTrackingRes] = await Promise.all([
+            db.query(
+                `SELECT id, status, label, latitude, longitude, created_at
+                   FROM order_tracking_locations
+                  WHERE order_id = $1
+                  ORDER BY created_at ASC`,
+                [req.params.id]
+            ),
+            db.query(
+                `SELECT id, status, note, created_at
+                   FROM order_tracking
+                  WHERE order_id = $1
+                  ORDER BY created_at ASC`,
+                [req.params.id]
+            ),
+        ]);
+
+        let points = locationRes.rows.map((row) => ({
+            id: row.id,
+            status: row.status,
+            label: row.label || row.status,
+            latitude: Number(row.latitude),
+            longitude: Number(row.longitude),
+            createdAt: row.created_at,
+        }));
+
+        if (!points.length) {
+            points = fallbackTrackingRes.rows.map((row) => {
+                const synthetic = buildSyntheticTrackingPoint(req.params.id, row.status, row.note);
+                return {
+                    id: row.id,
+                    status: row.status,
+                    label: synthetic.label,
+                    latitude: synthetic.latitude,
+                    longitude: synthetic.longitude,
+                    createdAt: row.created_at,
+                };
+            });
+        }
+
+        const latestPoint = points[points.length - 1] ?? null;
+        return res.json({
+            trackingMap: {
+                orderId: order.id,
+                currentStatus: order.status,
+                latestPoint,
+                points,
+                count: points.length,
+            },
+        });
+    } catch (err) {
+        console.error('[OrderTrackingMap]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load delivery tracking map.' });
+    }
+});
+
 app.post('/api/orders', auth, async (req, res) => {
     const { items, shippingAddress, paymentMethod } = req.body;
     if (!items?.length) return res.status(400).json({ message: 'Order must have at least one item' });
@@ -4355,10 +4624,11 @@ app.post('/api/orders', auth, async (req, res) => {
             await client.query('UPDATE products SET stock = stock - $1 WHERE id = $2', [item.quantity, item.productId]);
         }
 
-        await client.query(
-            `INSERT INTO order_tracking (id,order_id,status,note) VALUES ($1,$2,'PAYMENT_HELD','Payment secured in escrow')`,
-            [uuid(), orderId]
-        );
+        await appendOrderTrackingEvent(client, {
+            orderId,
+            status: 'PAYMENT_HELD',
+            note: 'Payment secured in escrow',
+        });
 
         await client.query('COMMIT');
 
@@ -4388,10 +4658,11 @@ app.post('/api/orders/:id/confirm-receipt', auth, async (req, res) => {
             return res.status(400).json({ message: 'Order is not in a deliverable state' });
 
         await client.query('UPDATE orders SET status=$1 WHERE id=$2', ['COMPLETED', req.params.id]);
-        await client.query(
-            `INSERT INTO order_tracking (id,order_id,status,note) VALUES ($1,$2,'COMPLETED','Buyer confirmed receipt. Funds released to seller.')`,
-            [uuid(), req.params.id]
-        );
+        await appendOrderTrackingEvent(client, {
+            orderId: req.params.id,
+            status: 'COMPLETED',
+            note: 'Buyer confirmed receipt. Funds released to seller.',
+        });
         await client.query('COMMIT');
 
         io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status: 'COMPLETED' });
@@ -4435,10 +4706,11 @@ app.post('/api/disputes', auth, async (req, res) => {
             [disputeId, orderId, req.user.id, description]
         );
         await client.query('UPDATE orders SET status=$1 WHERE id=$2', ['DISPUTED', orderId]);
-        await client.query(
-            `INSERT INTO order_tracking (id,order_id,status,note) VALUES ($1,$2,'DISPUTED','Buyer opened a dispute. Funds frozen.')`,
-            [uuid(), orderId]
-        );
+        await appendOrderTrackingEvent(client, {
+            orderId,
+            status: 'DISPUTED',
+            note: 'Buyer opened a dispute. Funds frozen.',
+        });
         await client.query('COMMIT');
         res.status(201).json({ disputeId, status: 'OPEN' });
     } catch (err) {
@@ -4456,6 +4728,74 @@ app.get('/api/disputes/:id', auth, async (req, res) => {
 });
 
 // ── MESSAGES ──────────────────────────────────────────────
+app.post('/api/feedback', auth, async (req, res) => {
+    const title = sanitizeText(req.body?.title, 150);
+    const category = sanitizeText(req.body?.category, 80);
+    const message = sanitizeText(req.body?.message, 3000);
+
+    if (!title) {
+        return res.status(400).json({ message: 'Feedback title is required.' });
+    }
+    if (!message) {
+        return res.status(400).json({ message: 'Feedback details are required.' });
+    }
+
+    const role = resolveSenderRole(req.user);
+
+    try {
+        const result = await db.query(
+            `INSERT INTO feedback_entries (id, user_id, role, title, category, message)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             RETURNING id, role, title, category, message, status, created_at, updated_at`,
+            [uuid(), req.user.id, role, title, category, message]
+        );
+        const entry = result.rows[0];
+        return res.status(201).json({
+            feedback: {
+                id: entry.id,
+                role: entry.role,
+                title: entry.title,
+                category: entry.category,
+                message: entry.message,
+                status: entry.status,
+                createdAt: entry.created_at,
+                updatedAt: entry.updated_at,
+            },
+        });
+    } catch (err) {
+        const mapped = mapDbError(err, 'Failed to submit feedback');
+        return res.status(mapped.status).json({ message: mapped.message });
+    }
+});
+
+app.get('/api/feedback/mine', auth, async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT id, role, title, category, message, status, created_at, updated_at
+               FROM feedback_entries
+              WHERE user_id = $1
+              ORDER BY created_at DESC
+              LIMIT 200`,
+            [req.user.id]
+        );
+        return res.json({
+            feedback: result.rows.map((row) => ({
+                id: row.id,
+                role: row.role,
+                title: row.title,
+                category: row.category,
+                message: row.message,
+                status: row.status,
+                createdAt: row.created_at,
+                updatedAt: row.updated_at,
+            })),
+        });
+    } catch (err) {
+        const mapped = mapDbError(err, 'Failed to load feedback');
+        return res.status(mapped.status).json({ message: mapped.message });
+    }
+});
+
 app.get('/api/messages/conversations', auth, async (req, res) => {
     try {
         const result = await db.query(
@@ -4746,10 +5086,11 @@ app.post('/api/payments/confirm', auth, async (req, res) => {
             "UPDATE orders SET status='PAYMENT_HELD', payment_intent_id=$1 WHERE id=$2 AND buyer_id=$3",
             [paymentIntentId, orderId, req.user.id]
         );
-        await db.query(
-            "INSERT INTO order_tracking (id,order_id,status,note) VALUES ($1,$2,'PAYMENT_HELD','Payment secured in escrow')",
-            [uuid(), orderId]
-        );
+        await appendOrderTrackingEvent(db, {
+            orderId,
+            status: 'PAYMENT_HELD',
+            note: 'Payment secured in escrow',
+        });
         res.json({ success: true, status: 'PAYMENT_HELD' });
     } catch (err) { res.status(500).json({ message: 'Failed to confirm payment' }); }
 });
@@ -4832,10 +5173,11 @@ app.post('/api/orders/verify-qr', auth, async (req, res) => {
             return res.status(400).json({ message: `Cannot verify order in status: ${status}` });
         }
         await db.query("UPDATE orders SET status='HANDOVER_VERIFIED',updated_at=NOW() WHERE id=$1", [orderId]);
-        await db.query(
-            "INSERT INTO order_tracking (id,order_id,status,note) VALUES ($1,$2,'HANDOVER_VERIFIED','Verified via QR scan')",
-            [uuid(), orderId]
-        );
+        await appendOrderTrackingEvent(db, {
+            orderId,
+            status: 'HANDOVER_VERIFIED',
+            note: 'Verified via QR scan',
+        });
         io.to(`order:${orderId}`).emit('order:updated', { orderId, status: 'HANDOVER_VERIFIED' });
         await redis.del(`qr:${orderId}`);
         res.json({ success: true, status: 'HANDOVER_VERIFIED', orderId });
@@ -4992,6 +5334,8 @@ server.listen(PORT, () => {
             await ensureUserProfileColumns();
             await ensureProductColumns();
             await ensureMessageColumns();
+            await ensureOrderTrackingLocationTable();
+            await ensureFeedbackTable();
             await ensureAdminSystemTables();
             await processDueAccountDeletions();
             await processExpiredArchivedProducts();
@@ -4999,6 +5343,8 @@ server.listen(PORT, () => {
             console.log('   User/profile columns: ready');
             console.log('   Product columns: ready\n');
             console.log('   Message columns: ready\n');
+            console.log('   Tracking map tables: ready\n');
+            console.log('   Feedback table: ready\n');
             console.log('   Admin system tables: ready\n');
             setInterval(processDueAccountDeletions, ACCOUNT_DELETION_CHECK_INTERVAL_MS);
             setInterval(processExpiredArchivedProducts, PRODUCT_ARCHIVE_CHECK_INTERVAL_MS);
