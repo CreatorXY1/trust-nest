@@ -128,7 +128,7 @@ function ResellerShell({ children }) {
                     fontWeight: 600,
                     textDecoration: 'none',
                     transition: 'all 0.15s ease',
-                    color: isActive ? '#1e3a8a' : '#475569',
+                    color: isActive ? '#1e3a8a' : '#1f2937',
                     background: isActive ? 'rgba(30,58,138,0.1)' : 'transparent',
                     border: `1px solid ${isActive ? 'rgba(30,58,138,0.25)' : 'transparent'}`,
                   })}
@@ -185,7 +185,7 @@ function ResellerShell({ children }) {
                   cursor: 'pointer',
                   border: '1px solid rgba(148,163,184,0.45)',
                   background: '#ffffff',
-                  color: '#475569',
+                  color: '#1f2937',
                 }}
               >
                 <MenuIcon style={{ width: 18, height: 18 }} />
@@ -212,7 +212,7 @@ function ResellerShell({ children }) {
                     fontSize: 14,
                     fontWeight: 600,
                     textDecoration: 'none',
-                    color: isActive ? '#1e3a8a' : '#475569',
+                    color: isActive ? '#1e3a8a' : '#1f2937',
                     background: isActive ? 'rgba(30,58,138,0.1)' : 'transparent',
                     borderBottom: '1px solid rgba(226,232,240,0.9)',
                   })}
@@ -267,7 +267,7 @@ function ResellerShell({ children }) {
           style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}
         >
           <span style={{ fontSize: 12, color: '#64748b' }}>TrustNest Reseller Portal</span>
-          <span style={{ fontSize: 12, color: '#94a3b8' }}>Escrow-protected | Real-time | Verified</span>
+          <span style={{ fontSize: 12, color: '#64748b' }}>Escrow-protected | Real-time | Verified</span>
         </div>
       </footer>
     </div>

@@ -143,7 +143,7 @@ export default function SellerOrdersPage() {
           <div style={{
             borderRadius: 14, padding: '28px 20px', textAlign: 'center',
             background: '#ffffff', border: '1px solid #e2e8f0',
-            fontSize: 14, color: '#94a3b8',
+            fontSize: 14, color: '#64748b',
             boxShadow: '0 1px 4px rgba(15,23,42,0.04)',
           }}>
             No orders found for this status filter.
@@ -182,7 +182,7 @@ export default function SellerOrdersPage() {
                       <p style={{ fontSize: 12, color: '#64748b' }}>
                         {order.buyer_name} · {order.buyer_email || 'No email'}
                       </p>
-                      <p style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 1 }}>
+                      <p style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
                         Created {dateTime(order.created_at)}
                       </p>
                     </div>

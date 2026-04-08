@@ -455,8 +455,8 @@ button {
   --sv-accent-pale: #dbeafe;
 
   --sv-text: #0f172a;
-  --sv-muted: #475569;
-  --sv-dim: #64748b;
+  --sv-muted: #334155;
+  --sv-dim: #475569;
 
   --sv-money: #0369a1;
   --sv-success: #15803d;
@@ -595,7 +595,7 @@ button {
 
 .seller-btn-ghost {
   background: transparent !important;
-  color: #475569 !important;
+  color: #334155 !important;
   border: 1px solid var(--sv-border) !important;
 }
 
@@ -658,7 +658,7 @@ button {
   border-radius: 8px;
   border: 1px solid #cbd5e1;
   background: #ffffff;
-  color: #475569;
+  color: #334155;
   font-size: 13px;
   cursor: pointer;
   transition: all 0.2s;

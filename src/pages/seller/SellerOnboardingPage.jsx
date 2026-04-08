@@ -157,7 +157,7 @@ export default function SellerOnboardingPage() {
         )}
 
         <div style={{ marginTop: 18, borderRadius: 12, border: '1px solid #e2e8f0', background: '#f8fafc', padding: '14px 18px' }}>
-          <p style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.07em', color: '#94a3b8', textTransform: 'uppercase', marginBottom: 4 }}>Current Step</p>
+          <p style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.07em', color: '#64748b', textTransform: 'uppercase', marginBottom: 4 }}>Current Step</p>
           <p style={{ fontWeight: 600, color: '#0f172a', fontSize: 14 }}>Step {currentStep}: {STEP_TITLES[currentStep - 1]}</p>
           <p style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
             Selling status: {canSell ? 'Qualified to sell' : 'Locked until all required fields are completed'}
