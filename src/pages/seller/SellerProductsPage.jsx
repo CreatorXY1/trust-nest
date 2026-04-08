@@ -318,7 +318,7 @@ export default function SellerProductsPage() {
 
   const sectionStyle = {
     borderRadius: 18,
-    background: 'rgba(14,9,28,0.7)',
+    background: 'var(--sv-surface)',
     border: '1px solid var(--sv-border)',
     overflow: 'hidden',
   };
@@ -328,7 +328,7 @@ export default function SellerProductsPage() {
 
       {/* Header */}
       <div>
-        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: '#f0ecff', letterSpacing: '-0.02em', marginBottom: 4 }}>
+        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: 'var(--sv-text)', letterSpacing: '-0.02em', marginBottom: 4 }}>
           Seller Products
         </h1>
         <p style={{ fontSize: 14, color: 'var(--sv-muted)' }}>Create, update, and publish your product listings.</p>
@@ -340,30 +340,30 @@ export default function SellerProductsPage() {
           padding: '12px 16px', borderRadius: 12, fontSize: 13.5,
           background: error ? 'rgba(239,68,68,0.08)' : 'rgba(34,197,94,0.08)',
           border: `1px solid ${error ? 'rgba(239,68,68,0.25)' : 'rgba(34,197,94,0.25)'}`,
-          color: error ? '#f87171' : '#4ade80',
+          color: error ? '#b91c1c' : '#15803d',
         }}>
           {error || success}
         </div>
       )}
 
-      {/* ── Product Form ── */}
+      {/* -- Product Form -- */}
       <section style={sectionStyle}>
         {/* Form header */}
         <div style={{
           padding: '16px 22px',
-          borderBottom: '1px solid rgba(100,72,200,0.14)',
-          background: 'rgba(20,14,40,0.5)',
+          borderBottom: '1px solid var(--sv-border-dim)',
+          background: 'var(--sv-surface-soft)',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{
               width: 32, height: 32, borderRadius: 9,
-              background: 'rgba(124,58,237,0.14)', border: '1px solid rgba(124,58,237,0.28)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#a78bfa',
+              background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sv-accent)',
             }}>
               {editingId ? <EditIcon /> : <PlusIcon />}
             </div>
-            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: '#f0ecff' }}>
+            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: 'var(--sv-text)' }}>
               {editingId ? 'Edit Product' : 'Add New Product'}
             </h2>
           </div>
@@ -372,7 +372,7 @@ export default function SellerProductsPage() {
               type="button" onClick={resetForm}
               style={{ fontSize: 12.5, color: 'var(--sv-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
             >
-              × Cancel edit
+              Cancel edit
             </button>
           )}
         </div>
@@ -429,7 +429,7 @@ export default function SellerProductsPage() {
           <div style={{
             border: '1px solid var(--sv-border-dim)',
             borderRadius: 12,
-            background: 'rgba(20,14,40,0.55)',
+            background: 'var(--sv-surface-soft)',
             padding: 14,
             display: 'flex',
             flexDirection: 'column',
@@ -437,7 +437,7 @@ export default function SellerProductsPage() {
           }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <div>
-                <p style={{ fontSize: 13, color: '#f0ecff', fontWeight: 600, marginBottom: 2 }}>Product Photos</p>
+                <p style={{ fontSize: 13, color: 'var(--sv-text)', fontWeight: 600, marginBottom: 2 }}>Product Photos</p>
                 <p style={{ fontSize: 12, color: 'var(--sv-muted)' }}>
                   {imageUrls.length} / {MAX_PRODUCT_IMAGES} photos attached
                 </p>
@@ -448,9 +448,9 @@ export default function SellerProductsPage() {
                 gap: 8,
                 padding: '8px 12px',
                 borderRadius: 10,
-                background: 'rgba(124,58,237,0.14)',
-                border: '1px solid rgba(124,58,237,0.35)',
-                color: '#c4b5fd',
+                background: 'var(--sv-accent-pale)',
+                border: '1px solid var(--sv-border-bright)',
+                color: 'var(--sv-accent)',
                 fontSize: 12.5,
                 fontWeight: 600,
                 cursor: uploadingImages ? 'not-allowed' : 'pointer',
@@ -464,7 +464,7 @@ export default function SellerProductsPage() {
                   onChange={handleUploadPhotos}
                   style={{ display: 'none' }}
                 />
-                {uploadingImages ? 'Uploading…' : 'Add Photo Files'}
+                {uploadingImages ? 'Uploading...' : 'Add Photo Files'}
               </label>
             </div>
 
@@ -485,7 +485,7 @@ export default function SellerProductsPage() {
                       border: '1px solid var(--sv-border-dim)',
                       borderRadius: 10,
                       overflow: 'hidden',
-                      background: 'rgba(8,6,20,0.8)',
+                      background: 'var(--sv-surface)',
                     }}
                   >
                     <img
@@ -499,9 +499,9 @@ export default function SellerProductsPage() {
                       style={{
                         width: '100%',
                         border: 'none',
-                        borderTop: '1px solid rgba(100,72,200,0.25)',
-                        background: 'rgba(30,12,45,0.8)',
-                        color: '#fda4af',
+                        borderTop: '1px solid var(--sv-border-dim)',
+                        background: 'rgba(185,28,28,0.08)',
+                        color: 'var(--sv-danger)',
                         fontSize: 11.5,
                         padding: '6px 0',
                         cursor: 'pointer',
@@ -547,20 +547,20 @@ export default function SellerProductsPage() {
           <label style={{
             display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
             padding: '12px 16px', borderRadius: 10,
-            background: 'rgba(20,14,40,0.6)', border: '1px solid var(--sv-border-dim)',
+            background: 'var(--sv-surface-soft)', border: '1px solid var(--sv-border-dim)',
             width: 'fit-content',
           }}>
             <input
               type="checkbox" checked={form.isActive}
               onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))}
-              style={{ accentColor: '#7c3aed', width: 15, height: 15 }}
+              style={{ accentColor: 'var(--sv-accent)', width: 15, height: 15 }}
             />
             <span style={{ fontSize: 13.5, color: 'var(--sv-muted)' }}>
               Publish as active listing
             </span>
             <span style={{
               fontSize: 11, padding: '2px 8px', borderRadius: 100, fontWeight: 600,
-              background: form.isActive ? 'rgba(34,197,94,0.1)' : 'rgba(100,72,200,0.1)',
+              background: form.isActive ? 'rgba(34,197,94,0.1)' : 'rgba(100,116,139,0.12)',
               color: form.isActive ? '#4ade80' : 'var(--sv-muted)',
               border: `1px solid ${form.isActive ? 'rgba(34,197,94,0.25)' : 'var(--sv-border-dim)'}`,
             }}>
@@ -581,31 +581,31 @@ export default function SellerProductsPage() {
         </form>
       </section>
 
-      {/* ── Product Listings ── */}
+      {/* -- Product Listings -- */}
       <section style={sectionStyle}>
         {/* Listing header */}
         <div style={{
           padding: '16px 22px',
-          borderBottom: '1px solid rgba(100,72,200,0.14)',
-          background: 'rgba(20,14,40,0.5)',
+          borderBottom: '1px solid var(--sv-border-dim)',
+          background: 'var(--sv-surface-soft)',
           display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{
               width: 32, height: 32, borderRadius: 9,
-              background: 'rgba(124,58,237,0.14)', border: '1px solid rgba(124,58,237,0.28)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#a78bfa',
+              background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sv-accent)',
             }}>
               <ListIcon />
             </div>
-            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: '#f0ecff' }}>
+            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: 'var(--sv-text)' }}>
               Your Listings
             </h2>
             {!loading && (
               <span style={{
                 fontSize: 12, padding: '2px 9px', borderRadius: 100,
-                background: 'rgba(139,92,246,0.14)', border: '1px solid rgba(139,92,246,0.28)',
-                color: '#c4b5fd', fontWeight: 600,
+                background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)',
+                color: 'var(--sv-accent)', fontWeight: 600,
               }}>
                 {activeProducts.length} live
               </span>
@@ -622,7 +622,7 @@ export default function SellerProductsPage() {
           </div>
           <div style={{ width: '100%', maxWidth: 240 }}>
             <Input
-              placeholder="Search by name or category…"
+              placeholder="Search by name or category..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -650,13 +650,13 @@ export default function SellerProductsPage() {
                   style={{
                     padding: '16px 22px',
                     display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16,
-                    borderBottom: idx < activeProducts.length - 1 ? '1px solid rgba(100,72,200,0.1)' : 'none',
+                    borderBottom: idx < activeProducts.length - 1 ? '1px solid var(--sv-border-dim)' : 'none',
                     transition: 'background 0.15s',
                   }}
-                  onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(22,15,46,0.4)'; }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--sv-surface-soft)'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
                 >
-                  <div style={{ width: 64, height: 64, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--sv-border-dim)', background: 'rgba(8,6,20,0.75)' }}>
+                  <div style={{ width: 64, height: 64, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)' }}>
                     {product.images?.[0] ? (
                       <img src={product.images[0]} alt={product.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     ) : (
@@ -668,7 +668,7 @@ export default function SellerProductsPage() {
 
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 5 }}>
-                      <p style={{ fontSize: 14, fontWeight: 600, color: '#f0ecff', fontFamily: 'Syne, sans-serif' }}>
+                      <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--sv-text)', fontFamily: 'Syne, sans-serif' }}>
                         {product.name}
                       </p>
                       <Badge color={product.isActive ? 'green' : 'gray'}>
@@ -754,7 +754,7 @@ export default function SellerProductsPage() {
                       }}
                     >
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <p style={{ fontSize: 14, fontWeight: 600, color: '#f0ecff', fontFamily: 'Syne, sans-serif', marginBottom: 4 }}>
+                        <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--sv-text)', fontFamily: 'Syne, sans-serif', marginBottom: 4 }}>
                           {product.name}
                         </p>
                         <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>{product.category}</p>
