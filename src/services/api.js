@@ -159,6 +159,8 @@ export const sellerAPI = {
   updateProduct: (id, data) => request(`/seller/products/${id}`, { method: 'PUT', body: data, auth: true }),
   setProductActive: (id, isActive) =>
     request(`/seller/products/${id}/active`, { method: 'PATCH', body: { isActive }, auth: true }),
+  archiveProduct: (id) => request(`/seller/products/${id}`, { method: 'DELETE', auth: true }),
+  restoreProduct: (id) => request(`/seller/products/${id}/restore`, { method: 'POST', auth: true }),
 
   listOrders: (filters = {}) => request(`/seller/orders${toQuery(filters)}`, { auth: true }),
   updateOrderStatus: (orderId, data) =>
@@ -201,6 +203,8 @@ export const resellerAPI = {
   updateProduct: (id, data) => request(`/reseller/products/${id}`, { method: 'PUT', body: data, auth: true }),
   setProductActive: (id, isActive) =>
     request(`/reseller/products/${id}/active`, { method: 'PATCH', body: { isActive }, auth: true }),
+  archiveProduct: (id) => request(`/reseller/products/${id}`, { method: 'DELETE', auth: true }),
+  restoreProduct: (id) => request(`/reseller/products/${id}/restore`, { method: 'POST', auth: true }),
 
   listOrders: (filters = {}) => request(`/reseller/orders${toQuery(filters)}`, { auth: true }),
   updateOrderStatus: (orderId, data) =>
