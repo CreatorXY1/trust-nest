@@ -148,8 +148,8 @@ export default function ProductListPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-2">
+    <div className="space-y-6 w-full min-w-0">
+      <div className="glass rounded-2xl border border-navy-400/30 p-4 md:p-5 flex flex-col gap-2 w-full min-w-0">
         <h1 className="text-3xl font-display font-bold">Browse Products</h1>
         <p className="text-slate-muted">
           Compare verified listings and check out safely with escrow protection.
@@ -167,8 +167,8 @@ export default function ProductListPage() {
         </Button>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
-        <aside className={`${mobileFiltersOpen ? 'block' : 'hidden'} lg:block`}>
+      <div className="grid gap-5 lg:grid-cols-[280px_1fr] w-full min-w-0">
+        <aside className={`${mobileFiltersOpen ? 'block' : 'hidden'} lg:block min-w-0`}>
           <div className="glass rounded-2xl border border-navy-400/30 p-4 lg:sticky lg:top-20 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-text">All Categories</h2>
@@ -275,8 +275,8 @@ export default function ProductListPage() {
           </div>
         </aside>
 
-        <main className="space-y-4">
-          <section className="glass rounded-2xl border border-navy-400/30 p-4 md:p-5 space-y-3">
+        <main className="space-y-4 w-full min-w-0">
+          <section className="glass rounded-2xl border border-navy-400/30 p-4 md:p-5 space-y-3 w-full min-w-0">
             <form onSubmit={handleSearchSubmit} className="grid gap-3 sm:grid-cols-[1fr_auto]">
               <Input
                 value={searchDraft}
@@ -312,7 +312,7 @@ export default function ProductListPage() {
             </div>
           </section>
 
-          <section className="flex items-center justify-between gap-4">
+          <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 w-full min-w-0">
             <p className="text-sm text-slate-muted">
               {loading ? 'Loading products...' : `${total} result${total === 1 ? '' : 's'} found`}
             </p>
