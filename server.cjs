@@ -183,6 +183,14 @@ const ADMIN_ROLE_VALUES = new Set([
     'FINANCE',
     'VIEWER',
 ]);
+const ADMIN_DEPARTMENT_ROLE_MAP = Object.freeze({
+    IT: ['OWNER', 'OPERATIONS', 'SUPPORT', 'VIEWER'],
+    OPERATIONS: ['OPERATIONS', 'SUPPORT', 'VIEWER'],
+    COMPLIANCE: ['COMPLIANCE', 'VIEWER'],
+    FINANCE: ['FINANCE', 'VIEWER'],
+    SUPPORT: ['SUPPORT', 'VIEWER'],
+});
+const ADMIN_DEPARTMENT_VALUES = Object.freeze(Object.keys(ADMIN_DEPARTMENT_ROLE_MAP));
 
 if (process.env.DATABASE_URL?.includes(':password@')) {
     console.warn('[DB] ⚠ DATABASE_URL appears to use a placeholder password. Update .env with your real PostgreSQL credentials.');
@@ -591,6 +599,19 @@ async function ensureUserProfileColumns() {
      WHERE role='admin'
        AND admin_role IS NULL
   `);
+    await db.query(`
+    UPDATE users
+       SET admin_department = CASE
+         WHEN admin_department IS NULL OR trim(admin_department) = '' THEN 'IT'
+         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) = 'INFORMATION_TECHNOLOGY' THEN 'IT'
+         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) = 'CUSTOMER_SUPPORT' THEN 'SUPPORT'
+         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) = 'RISK_AND_COMPLIANCE' THEN 'COMPLIANCE'
+         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('IT', 'OPERATIONS', 'COMPLIANCE', 'FINANCE', 'SUPPORT')
+           THEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_'))
+         ELSE 'IT'
+       END
+     WHERE role='admin'
+  `);
 }
 
 async function ensureAdminSystemTables() {
@@ -599,6 +620,7 @@ async function ensureAdminSystemTables() {
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       email TEXT NOT NULL,
       admin_role TEXT NOT NULL CHECK (admin_role IN ('OWNER','OPERATIONS','COMPLIANCE','SUPPORT','FINANCE','VIEWER')),
+      invite_department TEXT NOT NULL DEFAULT 'IT',
       invite_code_hash TEXT NOT NULL,
       created_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -618,9 +640,38 @@ async function ensureAdminSystemTables() {
       WHERE used_at IS NULL AND revoked_at IS NULL
   `);
     await db.query(`
+    ALTER TABLE admin_invites
+      ADD COLUMN IF NOT EXISTS invite_department TEXT
+  `);
+    await db.query(`
     UPDATE admin_invites
        SET email = lower(trim(email))
      WHERE email <> lower(trim(email))
+  `);
+    await db.query(`
+    UPDATE admin_invites
+       SET invite_department = CASE
+         WHEN invite_department IS NULL OR trim(invite_department) = '' THEN 'IT'
+         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) = 'INFORMATION_TECHNOLOGY' THEN 'IT'
+         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) = 'CUSTOMER_SUPPORT' THEN 'SUPPORT'
+         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) = 'RISK_AND_COMPLIANCE' THEN 'COMPLIANCE'
+         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('IT', 'OPERATIONS', 'COMPLIANCE', 'FINANCE', 'SUPPORT')
+           THEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_'))
+         ELSE 'IT'
+       END
+  `);
+    await db.query(`
+    ALTER TABLE admin_invites
+      ALTER COLUMN invite_department SET NOT NULL
+  `);
+    await db.query(`
+    ALTER TABLE admin_invites
+      DROP CONSTRAINT IF EXISTS admin_invites_department_check
+  `);
+    await db.query(`
+    ALTER TABLE admin_invites
+      ADD CONSTRAINT admin_invites_department_check
+      CHECK (invite_department IN ('IT','OPERATIONS','COMPLIANCE','FINANCE','SUPPORT'))
   `);
 }
 
@@ -1188,6 +1239,39 @@ function normalizeAdminRole(value, fallback = 'VIEWER') {
     return fallback;
 }
 
+function normalizeAdminDepartment(value, fallback = '') {
+    const raw = String(value ?? '')
+        .trim()
+        .toUpperCase()
+        .replace(/&/g, 'AND')
+        .replace(/[\s-]+/g, '_');
+    if (!raw) return fallback;
+
+    if (raw === 'INFORMATION_TECHNOLOGY') return 'IT';
+    if (raw === 'CUSTOMER_SUPPORT') return 'SUPPORT';
+    if (raw === 'RISK_AND_COMPLIANCE') return 'COMPLIANCE';
+    if (ADMIN_DEPARTMENT_VALUES.includes(raw)) return raw;
+    return fallback;
+}
+
+function getAllowedRolesForAdminDepartment(department) {
+    const normalizedDepartment = normalizeAdminDepartment(department, '');
+    if (!normalizedDepartment) return [];
+    return ADMIN_DEPARTMENT_ROLE_MAP[normalizedDepartment] ?? [];
+}
+
+function isRoleAllowedForAdminDepartment(department, role) {
+    const normalizedRole = normalizeAdminRole(role, '');
+    if (!normalizedRole) return false;
+    return getAllowedRolesForAdminDepartment(department).includes(normalizedRole);
+}
+
+function canGenerateAdminInvites(userLike) {
+    const adminRole = ensureAdminRole(userLike);
+    const department = normalizeAdminDepartment(userLike?.admin_department, '');
+    return department === 'IT' && ['OWNER', 'OPERATIONS'].includes(adminRole);
+}
+
 function ensureAdminRole(userLike) {
     return normalizeAdminRole(userLike?.admin_role, 'OWNER');
 }
@@ -1712,10 +1796,10 @@ app.post('/api/admin/bootstrap-register', async (req, res) => {
 
 // Register admin account using invite code (desktop app only)
 app.post('/api/admin/register', async (req, res) => {
-    const { name, email, password, inviteCode, employeeId, department } = req.body ?? {};
-    if (!name || !email || !password || !inviteCode) {
+    const { name, email, password, inviteCode, employeeId, department, adminRole } = req.body ?? {};
+    if (!name || !email || !password || !inviteCode || !department || !adminRole) {
         return res.status(400).json({
-            message: 'Name, company email, password, and invite code are required',
+            message: 'Name, company email, password, department, role, and invite code are required',
         });
     }
     if (String(password).length < 10) {
@@ -1731,6 +1815,19 @@ app.post('/api/admin/register', async (req, res) => {
 
     const normalizedEmail = normalizeEmail(email);
     const inviteHash = hashInviteCode(inviteCode);
+    const normalizedDepartment = normalizeAdminDepartment(department, '');
+    const normalizedRequestedRole = normalizeAdminRole(adminRole, '');
+    if (!normalizedDepartment) {
+        return res.status(400).json({ message: 'Please select a valid department' });
+    }
+    if (!normalizedRequestedRole) {
+        return res.status(400).json({ message: 'Please select a valid role' });
+    }
+    if (!isRoleAllowedForAdminDepartment(normalizedDepartment, normalizedRequestedRole)) {
+        return res.status(400).json({
+            message: 'Selected role is not allowed for the selected department',
+        });
+    }
 
     const client = await db.connect();
     try {
@@ -1743,7 +1840,7 @@ app.post('/api/admin/register', async (req, res) => {
         }
 
         const inviteRes = await client.query(
-            `SELECT id, email, admin_role
+            `SELECT id, email, admin_role, invite_department
                FROM admin_invites
               WHERE email = $1
                 AND invite_code_hash = $2
@@ -1759,6 +1856,20 @@ app.post('/api/admin/register', async (req, res) => {
             await client.query('ROLLBACK');
             return res.status(400).json({ message: 'Invalid or expired invite code' });
         }
+        const inviteRole = normalizeAdminRole(invite.admin_role, 'VIEWER');
+        const inviteDepartment = normalizeAdminDepartment(invite.invite_department, 'IT');
+        if (inviteRole !== normalizedRequestedRole) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+                message: `Invite code is for ${inviteRole} role. Select the matching role.`,
+            });
+        }
+        if (inviteDepartment !== normalizedDepartment) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+                message: `Invite code is for ${inviteDepartment} department. Select the matching department.`,
+            });
+        }
 
         const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
         const userId = uuid();
@@ -1773,9 +1884,9 @@ app.post('/api/admin/register', async (req, res) => {
                 String(name).trim(),
                 normalizedEmail,
                 passwordHash,
-                normalizeAdminRole(invite.admin_role, 'VIEWER'),
+                inviteRole,
                 sanitizeText(employeeId, 80),
-                sanitizeText(department, 120),
+                sanitizeText(inviteDepartment, 120),
             ]
         );
 
@@ -2877,6 +2988,7 @@ app.get('/api/admin/team/invites', auth, requireRoles('admin'), async (req, res)
           i.id,
           i.email,
           i.admin_role,
+          i.invite_department,
           i.created_at,
           i.expires_at,
           i.used_at,
@@ -2902,6 +3014,7 @@ app.get('/api/admin/team/invites', auth, requireRoles('admin'), async (req, res)
                 id: row.id,
                 email: row.email,
                 adminRole: row.admin_role,
+                department: row.invite_department,
                 createdAt: row.created_at,
                 expiresAt: row.expires_at,
                 usedAt: row.used_at,
@@ -2932,12 +3045,30 @@ app.post(
     requireRoles('admin'),
     requireAdminRoles('OWNER', 'OPERATIONS'),
     async (req, res) => {
+        if (!canGenerateAdminInvites(req.user)) {
+            return res.status(403).json({
+                message: 'Only IT department admins can generate admin invite codes.',
+            });
+        }
+
         const email = normalizeEmail(req.body?.email ?? '');
-        const adminRole = normalizeAdminRole(req.body?.adminRole, 'VIEWER');
+        const department = normalizeAdminDepartment(req.body?.department, '');
+        const adminRole = normalizeAdminRole(req.body?.adminRole, '');
         const expiresHours = Math.min(Math.max(toInteger(req.body?.expiresHours, ADMIN_INVITE_TTL_HOURS), 1), 720);
 
         if (!email || !email.includes('@')) {
             return res.status(400).json({ message: 'Valid employee email is required' });
+        }
+        if (!department) {
+            return res.status(400).json({ message: 'Valid department is required' });
+        }
+        if (!adminRole) {
+            return res.status(400).json({ message: 'Valid admin role is required' });
+        }
+        if (!isRoleAllowedForAdminDepartment(department, adminRole)) {
+            return res.status(400).json({
+                message: 'Selected role is not allowed for the selected department',
+            });
         }
         if (!isAllowedAdminCompanyEmail(email)) {
             return res.status(400).json({
@@ -2980,11 +3111,11 @@ app.post(
 
             const result = await client.query(
                 `INSERT INTO admin_invites (
-              id, email, admin_role, invite_code_hash, created_by, expires_at
+              id, email, admin_role, invite_department, invite_code_hash, created_by, expires_at
            )
-           VALUES ($1,$2,$3,$4,$5, NOW() + (($6::text || ' hours')::interval))
-           RETURNING id, email, admin_role, created_at, expires_at`,
-                [uuid(), email, adminRole, inviteCodeHash, req.user.id, expiresHours]
+           VALUES ($1,$2,$3,$4,$5,$6, NOW() + (($7::text || ' hours')::interval))
+           RETURNING id, email, admin_role, invite_department, created_at, expires_at`,
+                [uuid(), email, adminRole, department, inviteCodeHash, req.user.id, expiresHours]
             );
 
             await client.query('COMMIT');
@@ -2994,11 +3125,12 @@ app.post(
                     id: invite.id,
                     email: invite.email,
                     adminRole: invite.admin_role,
+                    department: invite.invite_department,
                     createdAt: invite.created_at,
                     expiresAt: invite.expires_at,
                 },
                 inviteCode,
-                message: 'Admin invite created. Share the code securely with the employee.',
+                message: 'Admin invite created by IT. Share the code securely with the employee.',
             });
         } catch (err) {
             await client.query('ROLLBACK');
@@ -3017,6 +3149,11 @@ app.patch(
     requireRoles('admin'),
     requireAdminRoles('OWNER', 'OPERATIONS'),
     async (req, res) => {
+        if (!canGenerateAdminInvites(req.user)) {
+            return res.status(403).json({
+                message: 'Only IT department admins can revoke admin invite codes.',
+            });
+        }
         try {
             const result = await db.query(
                 `UPDATE admin_invites
