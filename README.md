@@ -22,9 +22,9 @@ Import `schema.sql` into PostgreSQL, then configure `.env`:
 
 - `DATABASE_URL=postgresql://...`
 - `JWT_SECRET=...`
-- `ADMIN_BOOTSTRAP_KEY=4c04bb48dbba1cb0fe43520ddf461589d2c0bb666dabfaa09be9edccca6c546d` (required for first admin setup in desktop app)
 - `ADMIN_COMPANY_EMAIL_DOMAIN=jeffreyautentico7@gmail` (recommended to restrict admin email domain)
 - `ADMIN_INVITE_TTL_HOURS=168` (optional invite expiration window)
+- `ADMIN_BOOTSTRAP_KEY=...` (legacy/optional bootstrap route only)
 
 ## 3. Register Admin from Desktop App (Recommended)
 
@@ -34,14 +34,16 @@ Run Admin app:
 npm run admin:app
 ```
 
-Then choose one flow directly inside the Admin app:
+Admin onboarding is invite-based:
 
-- `Bootstrap First Admin` (one-time setup)
-  - Requires `ADMIN_BOOTSTRAP_KEY` from backend `.env`
-  - Creates first admin with role `OWNER`
-- `Register with Invite` (for company employees)
-  - Existing `OWNER`/`OPERATIONS` admin creates invite code in Admin app
-  - Employee registers in Admin app using company email + invite code
+- IT department admin (`OWNER` or `OPERATIONS`) generates invite code in **Admin Team > Create Admin Invite**
+- IT selects both:
+  - `Department` (IT / OPERATIONS / COMPLIANCE / FINANCE / SUPPORT)
+  - `Role` allowed for that department
+- Employee uses **Register Admin (Invite)** in desktop app:
+  - Company email
+  - Department + role (must match invite)
+  - Invite code
 
 The app provides:
 - Overview metrics (buyers/sellers/orders/disputes/deletion queue)
@@ -126,5 +128,5 @@ This repo includes `render.yaml` so you can deploy one free Render web service t
 
 All require:
 - Admin JWT token (`role = admin`) for team/admin operations
-- Bootstrap key (`ADMIN_BOOTSTRAP_KEY`) for first admin setup only
+- IT department membership (`admin_department = IT`) to create/revoke admin invite codes
 # trust-nest

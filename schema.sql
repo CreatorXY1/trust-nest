@@ -120,6 +120,18 @@ UPDATE users
  WHERE role = 'admin'
    AND admin_role IS NULL;
 
+UPDATE users
+   SET admin_department = CASE
+     WHEN admin_department IS NULL OR trim(admin_department) = '' THEN 'IT'
+     WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) = 'INFORMATION_TECHNOLOGY' THEN 'IT'
+     WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) = 'CUSTOMER_SUPPORT' THEN 'SUPPORT'
+     WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) = 'RISK_AND_COMPLIANCE' THEN 'COMPLIANCE'
+     WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('IT', 'OPERATIONS', 'COMPLIANCE', 'FINANCE', 'SUPPORT')
+       THEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_'))
+     ELSE 'IT'
+   END
+ WHERE role = 'admin';
+
 -- ============================================================
 --  Admin Invites
 -- ============================================================
@@ -128,6 +140,8 @@ CREATE TABLE IF NOT EXISTS admin_invites (
   email TEXT NOT NULL,
   admin_role TEXT NOT NULL
     CHECK (admin_role IN ('OWNER', 'OPERATIONS', 'COMPLIANCE', 'SUPPORT', 'FINANCE', 'VIEWER')),
+  invite_department TEXT NOT NULL DEFAULT 'IT'
+    CHECK (invite_department IN ('IT', 'OPERATIONS', 'COMPLIANCE', 'FINANCE', 'SUPPORT')),
   invite_code_hash TEXT NOT NULL,
   created_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -141,6 +155,30 @@ CREATE TABLE IF NOT EXISTS admin_invites (
 CREATE INDEX IF NOT EXISTS idx_admin_invites_email ON admin_invites (email);
 CREATE INDEX IF NOT EXISTS idx_admin_invites_active ON admin_invites (email, expires_at)
   WHERE used_at IS NULL AND revoked_at IS NULL;
+
+ALTER TABLE admin_invites
+  ADD COLUMN IF NOT EXISTS invite_department TEXT;
+
+UPDATE admin_invites
+   SET invite_department = CASE
+     WHEN invite_department IS NULL OR trim(invite_department) = '' THEN 'IT'
+     WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) = 'INFORMATION_TECHNOLOGY' THEN 'IT'
+     WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) = 'CUSTOMER_SUPPORT' THEN 'SUPPORT'
+     WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) = 'RISK_AND_COMPLIANCE' THEN 'COMPLIANCE'
+     WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('IT', 'OPERATIONS', 'COMPLIANCE', 'FINANCE', 'SUPPORT')
+       THEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_'))
+     ELSE 'IT'
+   END;
+
+ALTER TABLE admin_invites
+  ALTER COLUMN invite_department SET NOT NULL;
+
+ALTER TABLE admin_invites
+  DROP CONSTRAINT IF EXISTS admin_invites_department_check;
+
+ALTER TABLE admin_invites
+  ADD CONSTRAINT admin_invites_department_check
+  CHECK (invite_department IN ('IT', 'OPERATIONS', 'COMPLIANCE', 'FINANCE', 'SUPPORT'));
 
 -- ============================================================
 --  Products
