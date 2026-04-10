@@ -186,13 +186,16 @@ const ADMIN_ROLE_VALUES = new Set([
     'COMPLIANCE_AUDITOR',
     'AUDIT_VIEWER',
 ]);
+// Updated department values to reflect the new organizational structure.
 const ADMIN_DEPARTMENT_VALUES = Object.freeze([
-    'OPERATIONS',
-    'PAYMENTS',
-    'ESCROW',
-    'DISPUTE_RESOLUTION',
-    'TRUST_AND_SAFETY',
-    'CUSTOMER_SUPPORT',
+    'PRODUCT_AND_CATEGORY_MANAGEMENT',
+    'SELLER_MANAGEMENT_AND_VENDOR_RELATIONS',
+    'BUYER_SUPPORT_AND_CUSTOMER_SERVICE',
+    'TECHNOLOGY_AND_DEVELOPMENT',
+    'PAYMENTS_AND_FINANCE',
+    'LOGISTICS_AND_FULFILLMENT',
+    'MARKETING_AND_GROWTH',
+    'LEGAL_AND_COMPLIANCE',
 ]);
 
 if (process.env.DATABASE_URL?.includes(':password@')) {
@@ -470,44 +473,16 @@ async function processDueAccountDeletions() {
 
 async function processExpiredArchivedProducts() {
     try {
-        // Permanently remove archived listings that have no order history.
-        const deleteRes = await db.query(
-            `DELETE FROM products p
-              WHERE p.archived_at IS NOT NULL
-                AND p.archive_expires_at IS NOT NULL
-                AND p.archive_expires_at <= NOW()
-                AND p.purged_at IS NULL
-                AND NOT EXISTS (
-                    SELECT 1
-                      FROM order_items oi
-                     WHERE oi.product_id = p.id
-                )
-            RETURNING p.id`
+        const result = await db.query(
+            `SELECT COUNT(*)::int AS count
+               FROM products
+              WHERE archived_at IS NOT NULL
+                AND archive_expires_at <= NOW()
+                AND purged_at IS NULL`
         );
-
-        // Listings with order history are hidden permanently (purged) to keep referential integrity.
-        const purgeRes = await db.query(
-            `UPDATE products p
-                SET purged_at = NOW(),
-                    is_active = FALSE,
-                    stock = 0,
-                    updated_at = NOW()
-              WHERE p.archived_at IS NOT NULL
-                AND p.archive_expires_at IS NOT NULL
-                AND p.archive_expires_at <= NOW()
-                AND p.purged_at IS NULL
-                AND EXISTS (
-                    SELECT 1
-                      FROM order_items oi
-                     WHERE oi.product_id = p.id
-                )
-            RETURNING p.id`
-        );
-
-        const deletedCount = deleteRes.rows.length;
-        const purgedCount = purgeRes.rows.length;
-        if (deletedCount || purgedCount) {
-            console.log(`[ProductArchivePurge] Deleted ${deletedCount} and purged ${purgedCount} product(s).`);
+        const count = parseInt(result.rows[0]?.count ?? 0, 10);
+        if (count > 0) {
+            console.log(`[ProductArchivePurge] ${count} product(s) eligible for purge (manual purge required).`);
         }
     } catch (err) {
         console.error('[ProductArchivePurge]', formatError(err));
@@ -632,25 +607,25 @@ async function ensureUserProfileColumns() {
       )
   `);
     await db.query(`
-    UPDATE users
-       SET admin_department = CASE
-         WHEN admin_department IS NULL OR trim(admin_department) = '' THEN 'OPERATIONS'
-         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('INFORMATION_TECHNOLOGY', 'IT', 'OPERATIONS')
-           THEN 'OPERATIONS'
-         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('FINANCE', 'PAYMENTS')
-           THEN 'PAYMENTS'
-         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) = 'ESCROW'
-           THEN 'ESCROW'
-         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('DISPUTE', 'DISPUTES', 'DISPUTE_RESOLUTION')
-           THEN 'DISPUTE_RESOLUTION'
-         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('RISK_AND_COMPLIANCE', 'COMPLIANCE', 'TRUST_AND_SAFETY')
-           THEN 'TRUST_AND_SAFETY'
-         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('SUPPORT', 'CUSTOMER_SUPPORT', 'CUSTOMER_SERVICE')
-           THEN 'CUSTOMER_SUPPORT'
-         ELSE 'OPERATIONS'
-       END
-     WHERE role='admin'
-  `);
+        UPDATE users
+             SET admin_department = CASE
+                 WHEN admin_department IS NULL OR trim(admin_department) = '' THEN 'TECHNOLOGY_AND_DEVELOPMENT'
+                 WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('INFORMATION_TECHNOLOGY', 'IT', 'OPERATIONS')
+                     THEN 'TECHNOLOGY_AND_DEVELOPMENT'
+                 WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('FINANCE', 'PAYMENTS')
+                     THEN 'PAYMENTS_AND_FINANCE'
+                 WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) = 'ESCROW'
+                     THEN 'LOGISTICS_AND_FULFILLMENT'
+                 WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('DISPUTE', 'DISPUTES', 'DISPUTE_RESOLUTION')
+                     THEN 'BUYER_SUPPORT_AND_CUSTOMER_SERVICE'
+                 WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('RISK_AND_COMPLIANCE', 'COMPLIANCE', 'TRUST_AND_SAFETY')
+                     THEN 'LEGAL_AND_COMPLIANCE'
+                 WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('SUPPORT', 'CUSTOMER_SUPPORT', 'CUSTOMER_SERVICE')
+                     THEN 'BUYER_SUPPORT_AND_CUSTOMER_SERVICE'
+                 ELSE 'TECHNOLOGY_AND_DEVELOPMENT'
+             END
+         WHERE role='admin'
+    `);
 }
 
 async function ensureAdminSystemTables() {
@@ -669,7 +644,7 @@ async function ensureAdminSystemTables() {
         'COMPLIANCE_AUDITOR',
         'AUDIT_VIEWER'
       )),
-      invite_department TEXT NOT NULL DEFAULT 'OPERATIONS',
+    invite_department TEXT NOT NULL DEFAULT 'TECHNOLOGY_AND_DEVELOPMENT',
       invite_code_hash TEXT NOT NULL,
       created_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -741,24 +716,24 @@ async function ensureAdminSystemTables() {
       ))
   `);
     await db.query(`
-    UPDATE admin_invites
-       SET invite_department = CASE
-         WHEN invite_department IS NULL OR trim(invite_department) = '' THEN 'OPERATIONS'
-         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('INFORMATION_TECHNOLOGY', 'IT', 'OPERATIONS')
-           THEN 'OPERATIONS'
-         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('FINANCE', 'PAYMENTS')
-           THEN 'PAYMENTS'
-         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) = 'ESCROW'
-           THEN 'ESCROW'
-         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('DISPUTE', 'DISPUTES', 'DISPUTE_RESOLUTION')
-           THEN 'DISPUTE_RESOLUTION'
-         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('RISK_AND_COMPLIANCE', 'COMPLIANCE', 'TRUST_AND_SAFETY')
-           THEN 'TRUST_AND_SAFETY'
-         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('SUPPORT', 'CUSTOMER_SUPPORT', 'CUSTOMER_SERVICE')
-           THEN 'CUSTOMER_SUPPORT'
-         ELSE 'OPERATIONS'
-       END
-  `);
+        UPDATE admin_invites
+             SET invite_department = CASE
+                 WHEN invite_department IS NULL OR trim(invite_department) = '' THEN 'TECHNOLOGY_AND_DEVELOPMENT'
+                 WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('INFORMATION_TECHNOLOGY', 'IT', 'OPERATIONS')
+                     THEN 'TECHNOLOGY_AND_DEVELOPMENT'
+                 WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('FINANCE', 'PAYMENTS')
+                     THEN 'PAYMENTS_AND_FINANCE'
+                 WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) = 'ESCROW'
+                     THEN 'LOGISTICS_AND_FULFILLMENT'
+                 WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('DISPUTE', 'DISPUTES', 'DISPUTE_RESOLUTION')
+                     THEN 'BUYER_SUPPORT_AND_CUSTOMER_SERVICE'
+                 WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('RISK_AND_COMPLIANCE', 'COMPLIANCE', 'TRUST_AND_SAFETY')
+                     THEN 'LEGAL_AND_COMPLIANCE'
+                 WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('SUPPORT', 'CUSTOMER_SUPPORT', 'CUSTOMER_SERVICE')
+                     THEN 'BUYER_SUPPORT_AND_CUSTOMER_SERVICE'
+                 ELSE 'TECHNOLOGY_AND_DEVELOPMENT'
+             END
+    `);
     await db.query(`
     ALTER TABLE admin_invites
       ALTER COLUMN invite_department SET NOT NULL
@@ -768,14 +743,47 @@ async function ensureAdminSystemTables() {
             ADD COLUMN IF NOT EXISTS assigned_employee_id TEXT
     `);
     await db.query(`
+        CREATE TABLE IF NOT EXISTS admin_codes (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            admin_role TEXT NOT NULL CHECK (admin_role IN (
+                'ACCESS_CONTROL_ADMIN',
+                'PAYMENT_SETTLEMENT_OFFICER',
+                'ESCROW_RELEASE_OFFICER',
+                'DISPUTE_RESOLUTION_SPECIALIST',
+                'TRUST_AND_SAFETY_ANALYST',
+                'SELLER_VERIFICATION_SPECIALIST',
+                'CUSTOMER_SUPPORT_SPECIALIST',
+                'COMPLIANCE_AUDITOR',
+                'AUDIT_VIEWER'
+            )),
+            code_department TEXT NOT NULL DEFAULT 'TECHNOLOGY_AND_DEVELOPMENT' CHECK (code_department IN ('PRODUCT_AND_CATEGORY_MANAGEMENT','SELLER_MANAGEMENT_AND_VENDOR_RELATIONS','BUYER_SUPPORT_AND_CUSTOMER_SERVICE','TECHNOLOGY_AND_DEVELOPMENT','PAYMENTS_AND_FINANCE','LOGISTICS_AND_FULFILLMENT','MARKETING_AND_GROWTH','LEGAL_AND_COMPLIANCE')),
+            access_code_hash TEXT NOT NULL,
+            assigned_employee_id TEXT,
+            created_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            expires_at TIMESTAMPTZ NOT NULL,
+            used_at TIMESTAMPTZ,
+            used_by UUID REFERENCES users(id) ON DELETE SET NULL,
+            revoked_at TIMESTAMPTZ,
+            revoked_by UUID REFERENCES users(id) ON DELETE SET NULL
+        )
+    `);
+    await db.query(`
+        CREATE INDEX IF NOT EXISTS idx_admin_codes_active ON admin_codes (access_code_hash, expires_at)
+            WHERE used_at IS NULL AND revoked_at IS NULL
+    `);
+    await db.query(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_codes_assigned_employee_id_unique ON admin_codes (assigned_employee_id) WHERE assigned_employee_id IS NOT NULL
+    `);
+    await db.query(`
     ALTER TABLE admin_invites
       DROP CONSTRAINT IF EXISTS admin_invites_department_check
   `);
     await db.query(`
-    ALTER TABLE admin_invites
-      ADD CONSTRAINT admin_invites_department_check
-      CHECK (invite_department IN ('OPERATIONS','PAYMENTS','ESCROW','DISPUTE_RESOLUTION','TRUST_AND_SAFETY','CUSTOMER_SUPPORT'))
-  `);
+        ALTER TABLE admin_invites
+            ADD CONSTRAINT admin_invites_department_check
+            CHECK (invite_department IN ('PRODUCT_AND_CATEGORY_MANAGEMENT','SELLER_MANAGEMENT_AND_VENDOR_RELATIONS','BUYER_SUPPORT_AND_CUSTOMER_SERVICE','TECHNOLOGY_AND_DEVELOPMENT','PAYMENTS_AND_FINANCE','LOGISTICS_AND_FULFILLMENT','MARKETING_AND_GROWTH','LEGAL_AND_COMPLIANCE'))
+    `);
 }
 
 async function ensureProductColumns() {
@@ -1356,14 +1364,16 @@ function normalizeAdminDepartment(value, fallback = '') {
         .trim()
         .toUpperCase()
         .replace(/&/g, 'AND')
-        .replace(/[\s-]+/g, '_');
+        .replace(/[\s-]+/g, '_')
+        .replace(/\//g, '_AND_');
     if (!raw) return fallback;
 
-    if (raw === 'INFORMATION_TECHNOLOGY' || raw === 'IT') return 'OPERATIONS';
-    if (raw === 'RISK_AND_COMPLIANCE' || raw === 'COMPLIANCE') return 'TRUST_AND_SAFETY';
-    if (raw === 'FINANCE') return 'PAYMENTS';
-    if (raw === 'SUPPORT' || raw === 'CUSTOMER_SERVICE') return 'CUSTOMER_SUPPORT';
-    if (raw === 'DISPUTES' || raw === 'DISPUTE') return 'DISPUTE_RESOLUTION';
+    // Map common synonyms to the new department values
+    if (raw === 'INFORMATION_TECHNOLOGY' || raw === 'IT') return 'TECHNOLOGY_AND_DEVELOPMENT';
+    if (raw === 'RISK_AND_COMPLIANCE' || raw === 'COMPLIANCE') return 'LEGAL_AND_COMPLIANCE';
+    if (raw === 'FINANCE') return 'PAYMENTS_AND_FINANCE';
+    if (raw === 'SUPPORT' || raw === 'CUSTOMER_SERVICE') return 'BUYER_SUPPORT_AND_CUSTOMER_SERVICE';
+    if (raw === 'DISPUTES' || raw === 'DISPUTE') return 'BUYER_SUPPORT_AND_CUSTOMER_SERVICE';
     if (ADMIN_DEPARTMENT_VALUES.includes(raw)) return raw;
     return fallback;
 }
@@ -1371,7 +1381,7 @@ function normalizeAdminDepartment(value, fallback = '') {
 function canGenerateAdminInvites(userLike) {
     const adminRole = ensureAdminRole(userLike);
     const department = normalizeAdminDepartment(userLike?.admin_department, '');
-    return department === 'OPERATIONS' && adminRole === 'ACCESS_CONTROL_ADMIN';
+    return department === 'TECHNOLOGY_AND_DEVELOPMENT' && adminRole === 'ACCESS_CONTROL_ADMIN';
 }
 
 function ensureAdminRole(userLike) {
@@ -1863,7 +1873,7 @@ app.post('/api/admin/bootstrap-register', async (req, res) => {
         }
 
         const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
-        const normalizedDepartment = normalizeAdminDepartment(department, 'OPERATIONS');
+        const normalizedDepartment = normalizeAdminDepartment(department, 'TECHNOLOGY_AND_DEVELOPMENT');
         const result = await client.query(
             `INSERT INTO users (
               id, name, email, password_hash, role, admin_role, admin_employee_id, admin_department, is_verified
@@ -1899,10 +1909,10 @@ app.post('/api/admin/bootstrap-register', async (req, res) => {
 
 // Register admin account using invite code (desktop app only)
 app.post('/api/admin/register', async (req, res) => {
-    const { name, email, password, inviteCode, employeeId, department, adminRole } = req.body ?? {};
-    if (!name || !email || !password || !inviteCode || !department || !adminRole) {
+    const { name, email, password, inviteCode, employeeId, department, birthdate, age, sex, fullAddress } = req.body ?? {};
+    if (!name || !email || !password || !inviteCode || !department || !birthdate || !age || !sex || !fullAddress) {
         return res.status(400).json({
-            message: 'Name, company email, password, department, role, and invite code are required',
+            message: 'Name, company email, password, department, birthdate, age, sex, full address, and invite code are required',
         });
     }
     if (String(password).length < 10) {
@@ -1919,12 +1929,8 @@ app.post('/api/admin/register', async (req, res) => {
     const normalizedEmail = normalizeEmail(email);
     const inviteHash = hashInviteCode(inviteCode);
     const normalizedDepartment = normalizeAdminDepartment(department, '');
-    const normalizedRequestedRole = normalizeAdminRole(adminRole, '');
     if (!normalizedDepartment) {
         return res.status(400).json({ message: 'Please select a valid department' });
-    }
-    if (!normalizedRequestedRole) {
-        return res.status(400).json({ message: 'Please select a valid role' });
     }
 
     const client = await db.connect();
@@ -1937,24 +1943,43 @@ app.post('/api/admin/register', async (req, res) => {
             return res.status(409).json({ message: 'An account with this email already exists' });
         }
 
+        // Look for a matching admin_invite tied to the email first, otherwise try standalone admin_codes
         const inviteRes = await client.query(
             `SELECT id, email, admin_role, invite_department, assigned_employee_id
-                             FROM admin_invites
-                            WHERE email = $1
-                                AND invite_code_hash = $2
-                                AND used_at IS NULL
-                                AND revoked_at IS NULL
-                                AND expires_at > NOW()
-                            ORDER BY created_at DESC
-                            LIMIT 1`,
+               FROM admin_invites
+              WHERE email = $1
+                AND invite_code_hash = $2
+                AND used_at IS NULL
+                AND revoked_at IS NULL
+                AND expires_at > NOW()
+              ORDER BY created_at DESC
+              LIMIT 1`,
             [normalizedEmail, inviteHash]
         );
-        const invite = inviteRes.rows[0];
+        let invite = inviteRes.rows[0];
+        let codeSource = 'admin_invites';
+        if (!invite) {
+            const codeRes = await client.query(
+                `SELECT id, admin_role, code_department AS invite_department, assigned_employee_id
+                   FROM admin_codes
+                  WHERE access_code_hash = $1
+                    AND used_at IS NULL
+                    AND revoked_at IS NULL
+                    AND expires_at > NOW()
+                  ORDER BY created_at DESC
+                  LIMIT 1`,
+                [inviteHash]
+            );
+            invite = codeRes.rows[0];
+            if (invite) codeSource = 'admin_codes';
+        }
+
         if (!invite) {
             await client.query('ROLLBACK');
-            return res.status(400).json({ message: 'Invalid or expired invite code' });
+            return res.status(400).json({ message: 'Invalid or expired access code' });
         }
-        // If the invite has an assigned employee ID, require it to match the supplied value.
+
+        // If the code has an assigned employee ID, require it to match the supplied value.
         const inviteAssignedId = invite.assigned_employee_id ? String(invite.assigned_employee_id).trim() : null;
         if (inviteAssignedId) {
             if (!employeeId || String(employeeId).trim() !== inviteAssignedId) {
@@ -1962,33 +1987,57 @@ app.post('/api/admin/register', async (req, res) => {
                 return res.status(400).json({ message: 'Employee ID does not match the one assigned to this access code. Use the employee ID provided by IT.' });
             }
         }
-        // Basic server-side validation for employee ID format (6 digits)
-        if (!/^[0-9]{6}$/.test(String(employeeId || ''))) {
+        // Basic server-side validation for employee ID format (6 digits) if provided
+        if (employeeId && !/^[0-9]{6}$/.test(String(employeeId))) {
             await client.query('ROLLBACK');
             return res.status(400).json({ message: 'Employee ID must be a 6-digit numeric code.' });
         }
+
         const inviteRole = normalizeAdminRole(invite.admin_role, 'AUDIT_VIEWER');
-        const inviteDepartment = normalizeAdminDepartment(invite.invite_department, 'OPERATIONS');
-        if (inviteRole !== normalizedRequestedRole) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({
-                message: `Invite code is for ${inviteRole} role. Select the matching role.`,
-            });
-        }
+        const inviteDepartment = normalizeAdminDepartment(invite.invite_department, 'TECHNOLOGY_AND_DEVELOPMENT');
+        // Ensure department matches the code's assigned department
         if (inviteDepartment !== normalizedDepartment) {
             await client.query('ROLLBACK');
             return res.status(400).json({
-                message: `Invite code is for ${inviteDepartment} department. Select the matching department.`,
+                message: `Access code is for ${inviteDepartment} department. Select the matching department.`,
             });
+        }
+
+        // Validate additional applicant qualifications
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(birthdate || ''))) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Birthdate must be in YYYY-MM-DD format.' });
+        }
+        const bd = new Date(String(birthdate));
+        if (isNaN(bd.getTime())) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Invalid birthdate value.' });
+        }
+        const today = new Date();
+        let computedAge = today.getFullYear() - bd.getFullYear();
+        if (today.getMonth() < bd.getMonth() || (today.getMonth() === bd.getMonth() && today.getDate() < bd.getDate())) computedAge--;
+        const ageInt = parseInt(String(age), 10);
+        if (isNaN(ageInt) || ageInt < 18 || ageInt !== computedAge) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Age must match birthdate and be at least 18 years old.' });
+        }
+        const normalizedSex = String(sex || '').trim().toLowerCase();
+        if (!['male', 'female', 'other'].includes(normalizedSex)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Sex must be Male, Female, or Other.' });
+        }
+        if (!String(fullAddress || '').trim() || String(fullAddress).trim().length < 8) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Full address is required.' });
         }
 
         const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
         const userId = uuid();
         const userRes = await client.query(
             `INSERT INTO users (
-              id, name, email, password_hash, role, admin_role, admin_employee_id, admin_department, is_verified
+              id, name, email, password_hash, role, admin_role, admin_employee_id, admin_department, birthdate, age, sex, lives_in, is_verified
            )
-           VALUES ($1,$2,$3,$4,'admin',$5,$6,$7,TRUE)
+           VALUES ($1,$2,$3,$4,'admin',$5,$6,$7,$8,$9,$10,$11,TRUE)
            RETURNING ${USER_PUBLIC_SELECT}`,
             [
                 userId,
@@ -1998,16 +2047,31 @@ app.post('/api/admin/register', async (req, res) => {
                 inviteRole,
                 sanitizeText(employeeId, 80),
                 sanitizeText(inviteDepartment, 120),
+                bd.toISOString().slice(0, 10),
+                ageInt,
+                sanitizeText(normalizedSex, 12),
+                sanitizeText(fullAddress, 512),
             ]
         );
 
-        await client.query(
-            `UPDATE admin_invites
-                SET used_at = NOW(),
-                    used_by = $2
-              WHERE id = $1`,
-            [invite.id, userId]
-        );
+        // Mark the code as used in the appropriate table
+        if (codeSource === 'admin_invites') {
+            await client.query(
+                `UPDATE admin_invites
+                    SET used_at = NOW(),
+                        used_by = $2
+                  WHERE id = $1`,
+                [invite.id, userId]
+            );
+        } else {
+            await client.query(
+                `UPDATE admin_codes
+                    SET used_at = NOW(),
+                        used_by = $2
+                  WHERE id = $1`,
+                [invite.id, userId]
+            );
+        }
 
         await client.query('COMMIT');
         const user = userRes.rows[0];
@@ -2829,6 +2893,91 @@ app.patch(
     }
 );
 
+// Generate a standalone access code (IT/Operations use). Returns plaintext once.
+app.post(
+    '/api/admin/team/generate-code',
+    auth,
+    requireRoles('admin'),
+    requireAdminRoles('ACCESS_CONTROL_ADMIN'),
+    async (req, res) => {
+        if (!canGenerateAdminInvites(req.user)) {
+            return res.status(403).json({ message: 'Only Technology & Development admins can generate access codes.' });
+        }
+
+        const adminRole = normalizeAdminRole(req.body?.adminRole, 'ACCESS_CONTROL_ADMIN');
+        const department = normalizeAdminDepartment(req.body?.department, 'TECHNOLOGY_AND_DEVELOPMENT');
+        const expiresHours = Math.min(Math.max(toInteger(req.body?.expiresHours, ADMIN_INVITE_TTL_HOURS), 1), 720);
+        const generateEmployeeId = req.body?.generateEmployeeId !== false;
+
+        if (!adminRole) return res.status(400).json({ message: 'Valid admin role is required' });
+        if (!department) return res.status(400).json({ message: 'Valid department is required' });
+
+        const client = await db.connect();
+        try {
+            await client.query('BEGIN');
+
+            const genNumeric = (len) => {
+                let s = '';
+                for (let i = 0; i < len; i++) s += String(crypto.randomInt(0, 10));
+                return s;
+            };
+
+            let accessCode = genNumeric(10);
+            let accessCodeHash = hashInviteCode(accessCode);
+            let attempts = 0;
+            while (attempts < 12) {
+                const exists = await client.query('SELECT 1 FROM admin_codes WHERE access_code_hash = $1 LIMIT 1', [accessCodeHash]);
+                if (!exists.rows.length) break;
+                accessCode = genNumeric(10);
+                accessCodeHash = hashInviteCode(accessCode);
+                attempts++;
+            }
+
+            let assignedEmployeeId = null;
+            if (generateEmployeeId) {
+                let eAttempts = 0;
+                while (eAttempts < 24) {
+                    const candidate = genNumeric(6);
+                    const ures = await client.query('SELECT 1 FROM users WHERE admin_employee_id = $1 LIMIT 1', [candidate]);
+                    const cres = await client.query('SELECT 1 FROM admin_codes WHERE assigned_employee_id = $1 LIMIT 1', [candidate]);
+                    if (!ures.rows.length && !cres.rows.length) { assignedEmployeeId = candidate; break; }
+                    eAttempts++;
+                }
+            }
+
+            const result = await client.query(
+                `INSERT INTO admin_codes (id, admin_role, code_department, access_code_hash, assigned_employee_id, created_by, expires_at)
+                 VALUES ($1,$2,$3,$4,$5,$6, NOW() + (($7::text || ' hours')::interval))
+                 RETURNING id, admin_role, code_department, assigned_employee_id, created_at, expires_at`,
+                [uuid(), adminRole, department, accessCodeHash, assignedEmployeeId, req.user.id, expiresHours]
+            );
+
+            await client.query('COMMIT');
+            const row = result.rows[0];
+            return res.status(201).json({
+                code: {
+                    id: row.id,
+                    adminRole: row.admin_role,
+                    department: row.code_department,
+                    assignedEmployeeId: row.assigned_employee_id,
+                    createdAt: row.created_at,
+                    expiresAt: row.expires_at,
+                },
+                accessCode,
+                assignedEmployeeId,
+                message: 'Access code generated by Technology & Development access control. Share securely.'
+            });
+        } catch (err) {
+            await client.query('ROLLBACK');
+            console.error('[AdminCodeGenerate]', formatError(err));
+            const mapped = mapDbError(err, 'Failed to generate access code');
+            return res.status(mapped.status).json({ message: mapped.message });
+        } finally {
+            client.release();
+        }
+    }
+);
+
 app.get('/api/admin/disputes', auth, requireRoles('admin'), async (req, res) => {
     const status = String(req.query?.status ?? '').trim().toUpperCase();
     const requestedLimit = toInteger(req.query?.limit, 100);
@@ -3175,7 +3324,7 @@ app.post(
     async (req, res) => {
         if (!canGenerateAdminInvites(req.user)) {
             return res.status(403).json({
-                message: 'Only Operations department admins can generate admin invite codes.',
+                message: 'Only Technology & Development admins can generate admin invite codes.',
             });
         }
 
@@ -3285,7 +3434,7 @@ app.post(
                 inviteCode: accessCode,
                 accessCode: accessCode,
                 assignedEmployeeId,
-                message: 'Admin access code created by Operations access control. Share the code and assigned employee ID securely with the employee.',
+                message: 'Admin access code created by Technology & Development access control. Share the code and assigned employee ID securely with the employee.',
             });
         } catch (err) {
             await client.query('ROLLBACK');
@@ -3306,7 +3455,7 @@ app.patch(
     async (req, res) => {
         if (!canGenerateAdminInvites(req.user)) {
             return res.status(403).json({
-                message: 'Only Operations department admins can revoke admin invite codes.',
+                message: 'Only Technology & Development admins can revoke admin invite codes.',
             });
         }
         try {
