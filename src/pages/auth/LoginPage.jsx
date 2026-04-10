@@ -55,6 +55,18 @@ function getPortalHome(portal) {
   return '/';
 }
 
+function portalFromPath(path) {
+  if (!path) return 'buyer';
+  try {
+    const p = String(path).split('?')[0];
+    if (p.startsWith('/seller')) return 'seller';
+    if (p.startsWith('/reseller')) return 'reseller';
+    return 'buyer';
+  } catch (e) {
+    return 'buyer';
+  }
+}
+
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -114,8 +126,18 @@ export default function LoginPage() {
         return;
       }
 
+      // If there was an explicit redirect (user clicked a protected route before auth),
+      // only honor it when it belongs to the same portal the user selected. Otherwise
+      // send the user to the selected portal home to avoid accidental cross-portal redirects.
       const hasExplicitRedirect = redirectTo !== '/';
-      navigate(hasExplicitRedirect ? redirectTo : getPortalHome(selectedPortal), { replace: true });
+      if (hasExplicitRedirect) {
+        const redirectPortal = portalFromPath(redirectTo);
+        if (redirectPortal === selectedPortal) {
+          navigate(redirectTo, { replace: true });
+          return;
+        }
+      }
+      navigate(getPortalHome(selectedPortal), { replace: true });
     } catch (err) {
       setError(err.message ?? 'Login failed.');
     } finally {
