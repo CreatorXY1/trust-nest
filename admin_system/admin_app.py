@@ -13,9 +13,13 @@ import json
 import sys
 import tkinter as tk
 import re
+import secrets
 from datetime import datetime
 from tkinter import messagebox, ttk
 from urllib import error, parse, request
+
+# IT Department master password (provided by project owner)
+IT_DEPT_PASSWORD = "0927975484309241923660"
 
 
 # ── Colour palette ─────────────────────────────────────────────────────────
@@ -115,13 +119,15 @@ class ApiClient:
 
     def register_admin_with_invite(
         self, name: str, email: str, password: str,
-        employee_id: str, department: str, admin_role: str, invite_code: str,
+        employee_id: str, department: str, invite_code: str,
+        birthdate: str | None = None, age: int | None = None, sex: str | None = None, full_address: str | None = None,
     ) -> dict:
         payload = self._call(
             "POST", "/admin/register",
             {"name": name, "email": email, "password": password,
              "employeeId": employee_id, "department": department,
-             "adminRole": admin_role, "inviteCode": invite_code},
+             "inviteCode": invite_code,
+             "birthdate": birthdate, "age": age, "sex": sex, "fullAddress": full_address},
         )
         token = payload.get("token")
         if not token:
@@ -203,6 +209,13 @@ class ApiClient:
 
     def revoke_admin_invite(self, invite_id: str) -> dict:
         return self._call("PATCH", f"/admin/team/invites/{invite_id}/revoke", {})
+
+    def generate_admin_code(self, admin_role: str, department: str, expires_hours: int = 168, generate_employee_id: bool = True) -> dict:
+        return self._call(
+            "POST", "/admin/team/generate-code",
+            {"adminRole": admin_role, "department": department,
+                "expiresHours": expires_hours, "generateEmployeeId": generate_employee_id},
+        )
 
 
 def format_dt(value: str | None) -> str:
@@ -331,12 +344,14 @@ class AdminSystemApp(tk.Tk):
         "AUDIT_VIEWER",
     ]
     ADMIN_DEPARTMENT_OPTIONS = [
-        "OPERATIONS",
-        "PAYMENTS",
-        "ESCROW",
-        "DISPUTE_RESOLUTION",
-        "TRUST_AND_SAFETY",
-        "CUSTOMER_SUPPORT",
+        "Product & Category Management",
+        "Seller Management & Vendor Relations",
+        "Buyer Support & Customer Service",
+        "Technology & Development",
+        "Payments & Finance",
+        "Logistics & Fulfillment",
+        "Marketing & Growth",
+        "Legal & Compliance",
     ]
     INVITE_STATUS_OPTIONS = ["active", "used", "expired", "revoked", "all"]
 
@@ -385,6 +400,41 @@ class AdminSystemApp(tk.Tk):
         tk.Label(status_bar, textvariable=self.status_var,
                  bg=T.BG2, fg=T.ACCENT, font=T.F_MONO,
                  padx=12, pady=5, anchor="w").pack(side="left")
+        # IT Department quick access button (bottom-right in status bar)
+        try:
+            # Make the button visually prominent so it's easy to spot
+            _btn(status_bar, "IT Dept", self._open_it_login,
+                 accent=True, small=True).pack(side="right", padx=8, pady=4)
+        except Exception:
+            # In case _btn isn't available yet during init, ignore
+            pass
+
+        # Floating IT Dept button anchored bottom-right (more visible)
+        try:
+            self.it_fab = _btn(self.outer, "IT Dept", self._open_it_login,
+                               accent=True, small=False)
+            # Place near the bottom-right corner above the status bar
+            # relx=1.0/rely=1.0 anchors to outer's bottom-right; x/y offsets pull it inward
+            self.it_fab.place(relx=1.0, rely=1.0, x=-22, y=-56, anchor="se")
+            try:
+                self.it_fab.lift()
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+        # IT generator state
+        self.it_login_window: tk.Toplevel | None = None
+        self.it_panel_window: tk.Toplevel | None = None
+        self.it_last_access_code_var = tk.StringVar(
+            value="No access code generated yet.")
+        self.it_last_employee_id_var = tk.StringVar(
+            value="No employee ID generated yet.")
+        # Department selector for IT generators
+        self.it_department_var = tk.StringVar(
+            value=self.ADMIN_DEPARTMENT_OPTIONS[3] if len(
+                self.ADMIN_DEPARTMENT_OPTIONS) > 3 else self.ADMIN_DEPARTMENT_OPTIONS[0]
+        )
 
         self.container = tk.Frame(self.outer, bg=T.BG)
         self.container.pack(fill="both", expand=True)
@@ -550,7 +600,7 @@ class AdminSystemApp(tk.Tk):
         footer = tk.Frame(card, bg=T.BG2, padx=28, pady=10)
         footer.pack(fill="x")
         tk.Label(footer,
-                 text="Employee admins are onboarded using access codes from Operations access control.",
+                 text="Employee admins are onboarded using access codes from Technology & Development access control.",
                  bg=T.BG2, fg=T.TEXT3, font=T.F_SMALL,
                  wraplength=440, justify="left").pack(anchor="w")
 
@@ -594,6 +644,152 @@ class AdminSystemApp(tk.Tk):
                 pass
         self.register_window = None
 
+    # ── IT Department panel (desktop-only helper) ─────────────────────────
+    def _open_it_login(self) -> None:
+        if self.it_login_window is not None and self.it_login_window.winfo_exists():
+            self.it_login_window.lift()
+            self.it_login_window.focus_force()
+            return
+
+        win = tk.Toplevel(self)
+        self.it_login_window = win
+        win.title("IT Department — Login")
+        win.geometry("420x180")
+        win.minsize(380, 160)
+        win.transient(self)
+        win.configure(bg=T.BG)
+
+        frame = tk.Frame(win, bg=T.BG2, padx=14, pady=12)
+        frame.pack(fill="both", expand=True)
+
+        tk.Label(frame, text="IT Department Login",
+                 bg=T.BG2, fg=T.ACCENT, font=T.F_HEAD).pack(anchor="w")
+        tk.Label(frame, text="Enter IT password to access code generators.",
+                 bg=T.BG2, fg=T.TEXT2, font=T.F_UI).pack(anchor="w", pady=(0, 8))
+
+        self.it_password_var = tk.StringVar()
+        _entry(frame, self.it_password_var, show="●",
+               width=36).pack(anchor="w", pady=(6, 10))
+
+        btn_row = tk.Frame(frame, bg=T.BG2)
+        btn_row.pack(fill="x")
+        _btn(btn_row, "Unlock", lambda: self._it_login_submit(),
+             accent=True).pack(side="left")
+        _btn(btn_row, "Cancel", lambda: (win.destroy(), setattr(
+            self, 'it_login_window', None)), small=True).pack(side="right")
+
+    def _it_login_submit(self) -> None:
+        pwd = getattr(self, 'it_password_var', tk.StringVar()).get().strip()
+        if not pwd:
+            messagebox.showwarning(
+                "Missing Password", "Please enter the IT password.")
+            return
+        if pwd != IT_DEPT_PASSWORD:
+            messagebox.showerror("Access Denied", "Invalid IT password.")
+            return
+        # success
+        messagebox.showinfo(
+            "Access Granted", "IT access unlocked. You can now generate codes.")
+        if self.it_login_window is not None:
+            try:
+                self.it_login_window.destroy()
+            except Exception:
+                pass
+        self.it_login_window = None
+        self._open_it_panel()
+
+    def _open_it_panel(self) -> None:
+        if self.it_panel_window is not None and self.it_panel_window.winfo_exists():
+            self.it_panel_window.lift()
+            self.it_panel_window.focus_force()
+            return
+
+        win = tk.Toplevel(self)
+        self.it_panel_window = win
+        win.title("IT Department — Generators")
+        win.geometry("520x320")
+        win.minsize(460, 260)
+        win.transient(self)
+        win.configure(bg=T.BG)
+
+        root = tk.Frame(win, bg=T.BG2, padx=16, pady=12)
+        root.pack(fill="both", expand=True)
+
+        tk.Label(root, text="IT Department — Code Generators",
+                 bg=T.BG2, fg=T.ACCENT, font=T.F_HEAD).pack(anchor="w")
+        tk.Label(root, text="Generate Access Codes (10 digits) and Employee IDs (6 digits).",
+                 bg=T.BG2, fg=T.TEXT2, font=T.F_UI).pack(anchor="w", pady=(0, 8))
+
+        # Department selector (so IT can choose which department the code is assigned to)
+        tk.Label(root, text="Department", bg=T.BG2,
+                 fg=T.TEXT2, font=T.F_UI).pack(anchor="w", pady=(4, 2))
+        dept_row = tk.Frame(root, bg=T.BG2)
+        dept_row.pack(fill="x", pady=(0, 8))
+        self.it_department_combo = _combo(
+            dept_row, self.it_department_var, self.ADMIN_DEPARTMENT_OPTIONS, width=48)
+        self.it_department_combo.pack(side="left", fill="x", expand=True)
+
+        # Access code generator
+        ac_frame = tk.Frame(root, bg=T.BG3, padx=12, pady=10)
+        ac_frame.pack(fill="x", pady=(6, 8))
+        tk.Label(ac_frame, text="Access Code", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(anchor="w")
+        tk.Label(ac_frame, textvariable=self.it_last_access_code_var, bg=T.BG3, fg=T.SUCCESS, font=T.F_MONO,
+                 wraplength=420, justify="left").pack(anchor="w", pady=(6, 6))
+        row = tk.Frame(ac_frame, bg=T.BG3)
+        row.pack(fill="x")
+        _btn(row, "Generate Access Code",
+             lambda: self._generate_access_code()).pack(side="left")
+        _btn(row, "Copy", lambda: self._it_copy_to_clipboard(
+            self.it_last_access_code_var.get()), small=True).pack(side="left", padx=(8, 0))
+
+        # Employee ID generator
+        ei_frame = tk.Frame(root, bg=T.BG3, padx=12, pady=10)
+        ei_frame.pack(fill="x", pady=(6, 8))
+        tk.Label(ei_frame, text="Employee ID", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(anchor="w")
+        tk.Label(ei_frame, textvariable=self.it_last_employee_id_var, bg=T.BG3, fg=T.ACCENT2, font=T.F_MONO,
+                 wraplength=420, justify="left").pack(anchor="w", pady=(6, 6))
+        row2 = tk.Frame(ei_frame, bg=T.BG3)
+        row2.pack(fill="x")
+        _btn(row2, "Generate Employee ID",
+             lambda: self._generate_employee_id()).pack(side="left")
+        _btn(row2, "Copy", lambda: self._it_copy_to_clipboard(
+            self.it_last_employee_id_var.get()), small=True).pack(side="left", padx=(8, 0))
+
+        # Close
+        _btn(root, "Close", lambda: (win.destroy(), setattr(
+            self, 'it_panel_window', None)), small=True).pack(anchor="e", pady=(10, 0))
+
+    def _generate_access_code(self) -> None:
+        # 10-digit numeric code using secrets
+        code = ''.join(str(secrets.randbelow(10)) for _ in range(10))
+        self.it_last_access_code_var.set(code)
+        dept = self.it_department_var.get() if hasattr(self, 'it_department_var') else ''
+        self._set_status(
+            f"IT: Generated access code {code}" + (f" for {dept}" if dept else ""))
+
+    def _generate_employee_id(self) -> None:
+        # 6-digit numeric id
+        eid = ''.join(str(secrets.randbelow(10)) for _ in range(6))
+        self.it_last_employee_id_var.set(eid)
+        dept = self.it_department_var.get() if hasattr(self, 'it_department_var') else ''
+        self._set_status(
+            f"IT: Generated employee ID {eid}" + (f" for {dept}" if dept else ""))
+
+    def _it_copy_to_clipboard(self, text: str) -> None:
+        if not text:
+            messagebox.showwarning(
+                "Nothing to copy", "There is no generated value to copy.")
+            return
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(str(text))
+            messagebox.showinfo("Copied", "Value copied to clipboard.")
+        except Exception:
+            messagebox.showwarning(
+                "Copy Failed", "Could not copy to clipboard.")
+
     def _open_admin_registration_window(self) -> None:
         if self.register_window is not None and self.register_window.winfo_exists():
             self.register_window.lift()
@@ -619,7 +815,7 @@ class AdminSystemApp(tk.Tk):
         tk.Label(hdr, text="Admin Registration",
                  bg=T.ACCENT2, fg="white", font=T.F_HEAD).pack(anchor="w")
         tk.Label(hdr,
-                 text="Employees register with Operations-issued access codes.",
+                 text="Employees register with Technology & Development-issued access codes.",
                  bg=T.ACCENT2, fg="#a0c8f0", font=T.F_UI).pack(anchor="w")
 
         self.admin_reg_base_url_var = tk.StringVar(
@@ -643,11 +839,14 @@ class AdminSystemApp(tk.Tk):
         self.invite_employee_id_var = tk.StringVar()
         self.invite_department_var = tk.StringVar(
             value=self.ADMIN_DEPARTMENT_OPTIONS[0])
-        self.invite_role_var = tk.StringVar()
         self.invite_code_var = tk.StringVar()
+        self.invite_birthdate_var = tk.StringVar()
+        self.invite_age_var = tk.StringVar()
+        self.invite_sex_var = tk.StringVar(value="Male")
+        self.invite_full_address_var = tk.StringVar()
 
         tk.Label(form,
-                 text="Access codes are generated by Operations access control.",
+                 text="Access codes are generated by Technology & Development access control.",
                  bg=T.BG2, fg=T.WARNING, font=T.F_SMALL
                  ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 12))
 
@@ -678,14 +877,30 @@ class AdminSystemApp(tk.Tk):
             row=row, column=1, sticky="ew", pady=5)
         row += 1
 
-        tk.Label(form, text="Role", bg=T.BG2,
+        # Additional required qualifications
+        tk.Label(form, text="Birthdate (YYYY-MM-DD)", bg=T.BG2,
                  fg=T.TEXT2, font=T.F_UI
                  ).grid(row=row, column=0, sticky="w", pady=5, padx=(0, 12))
-        self.invite_role_combo = _combo(
-            form, self.invite_role_var, self.ADMIN_ROLE_OPTIONS, width=38
-        )
-        self.invite_role_combo.grid(row=row, column=1, sticky="ew", pady=5)
-        self.invite_role_var.set(self.ADMIN_ROLE_OPTIONS[0])
+        _entry(form, self.invite_birthdate_var, width=40).grid(
+            row=row, column=1, sticky="ew", pady=5)
+        row += 1
+        tk.Label(form, text="Age", bg=T.BG2,
+                 fg=T.TEXT2, font=T.F_UI
+                 ).grid(row=row, column=0, sticky="w", pady=5, padx=(0, 12))
+        _entry(form, self.invite_age_var, width=40).grid(
+            row=row, column=1, sticky="ew", pady=5)
+        row += 1
+        tk.Label(form, text="Sex", bg=T.BG2,
+                 fg=T.TEXT2, font=T.F_UI
+                 ).grid(row=row, column=0, sticky="w", pady=5, padx=(0, 12))
+        _combo(form, self.invite_sex_var, ["Male", "Female", "Other"], width=38).grid(
+            row=row, column=1, sticky="ew", pady=5)
+        row += 1
+        tk.Label(form, text="Full Address", bg=T.BG2,
+                 fg=T.TEXT2, font=T.F_UI
+                 ).grid(row=row, column=0, sticky="w", pady=5, padx=(0, 12))
+        _entry(form, self.invite_full_address_var, width=40).grid(
+            row=row, column=1, sticky="ew", pady=5)
         row += 1
 
         form.columnconfigure(1, weight=1)
@@ -707,11 +922,14 @@ class AdminSystemApp(tk.Tk):
         password = self.invite_password_var.get()
         confirm_password = self.invite_confirm_password_var.get()
         employee_id = self.invite_employee_id_var.get().strip()
-        department = self.invite_department_var.get().strip().upper()
-        admin_role = self.invite_role_var.get().strip().upper()
+        department = self.invite_department_var.get().strip()
         invite_code = self.invite_code_var.get().strip()
+        birthdate = self.invite_birthdate_var.get().strip()
+        age = self.invite_age_var.get().strip()
+        sex = self.invite_sex_var.get().strip()
+        full_address = self.invite_full_address_var.get().strip()
 
-        if not name or not email or not password or not department or not admin_role or not invite_code or not employee_id:
+        if not name or not email or not password or not department or not invite_code or not employee_id or not birthdate or not age or not sex or not full_address:
             messagebox.showwarning(
                 "Missing Fields", "Please complete required access registration fields.")
             return
@@ -730,6 +948,39 @@ class AdminSystemApp(tk.Tk):
                 "Invalid Access Code", "Access Code must be a 10-digit numeric code provided by IT.")
             return
 
+        # Validate birthdate, age, sex, full address
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", birthdate):
+            messagebox.showwarning("Invalid Birthdate",
+                                   "Birthdate must be in YYYY-MM-DD format.")
+            return
+        try:
+            bd = datetime.fromisoformat(birthdate)
+        except Exception:
+            messagebox.showwarning(
+                "Invalid Birthdate", "Birthdate must be a valid date (YYYY-MM-DD).")
+            return
+        try:
+            age_int = int(age)
+        except Exception:
+            messagebox.showwarning(
+                "Invalid Age", "Age must be a valid integer.")
+            return
+        today = datetime.now()
+        calc_age = today.year - bd.year - \
+            ((today.month, today.day) < (bd.month, bd.day))
+        if age_int != calc_age or age_int < 18:
+            messagebox.showwarning(
+                "Invalid Age", "Age must match birthdate and be at least 18.")
+            return
+        if sex.lower() not in ("male", "female", "other"):
+            messagebox.showwarning(
+                "Invalid Sex", "Sex must be Male, Female, or Other.")
+            return
+        if len(full_address) < 8:
+            messagebox.showwarning(
+                "Invalid Address", "Please provide a full mailing address.")
+            return
+
         self.api.set_base_url(
             self.admin_reg_base_url_var.get().strip() or "http://localhost:4000/api"
         )
@@ -737,7 +988,8 @@ class AdminSystemApp(tk.Tk):
             user = self.api.register_admin_with_invite(
                 name=name, email=email, password=password,
                 employee_id=employee_id, department=department,
-                admin_role=admin_role, invite_code=invite_code,
+                invite_code=invite_code,
+                birthdate=birthdate, age=age_int, sex=sex, full_address=full_address,
             )
         except Exception as exc:
             messagebox.showerror("Registration Failed", str(exc))
@@ -1184,7 +1436,8 @@ class AdminSystemApp(tk.Tk):
         _section_label(ci, "Create Admin Invite").pack(fill="x", pady=(0, 8))
 
         self.create_invite_email_var = tk.StringVar()
-        self.create_invite_department_var = tk.StringVar(value="OPERATIONS")
+        self.create_invite_department_var = tk.StringVar(
+            value="Technology & Development")
         self.create_invite_role_var = tk.StringVar()
         self.create_invite_hours_var = tk.StringVar(value="168")
         self.generated_invite_code_var = tk.StringVar(
