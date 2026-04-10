@@ -764,6 +764,10 @@ async function ensureAdminSystemTables() {
       ALTER COLUMN invite_department SET NOT NULL
   `);
     await db.query(`
+        ALTER TABLE admin_invites
+            ADD COLUMN IF NOT EXISTS assigned_employee_id TEXT
+    `);
+    await db.query(`
     ALTER TABLE admin_invites
       DROP CONSTRAINT IF EXISTS admin_invites_department_check
   `);
@@ -1934,21 +1938,34 @@ app.post('/api/admin/register', async (req, res) => {
         }
 
         const inviteRes = await client.query(
-            `SELECT id, email, admin_role, invite_department
-               FROM admin_invites
-              WHERE email = $1
-                AND invite_code_hash = $2
-                AND used_at IS NULL
-                AND revoked_at IS NULL
-                AND expires_at > NOW()
-              ORDER BY created_at DESC
-              LIMIT 1`,
+            `SELECT id, email, admin_role, invite_department, assigned_employee_id
+                             FROM admin_invites
+                            WHERE email = $1
+                                AND invite_code_hash = $2
+                                AND used_at IS NULL
+                                AND revoked_at IS NULL
+                                AND expires_at > NOW()
+                            ORDER BY created_at DESC
+                            LIMIT 1`,
             [normalizedEmail, inviteHash]
         );
         const invite = inviteRes.rows[0];
         if (!invite) {
             await client.query('ROLLBACK');
             return res.status(400).json({ message: 'Invalid or expired invite code' });
+        }
+        // If the invite has an assigned employee ID, require it to match the supplied value.
+        const inviteAssignedId = invite.assigned_employee_id ? String(invite.assigned_employee_id).trim() : null;
+        if (inviteAssignedId) {
+            if (!employeeId || String(employeeId).trim() !== inviteAssignedId) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ message: 'Employee ID does not match the one assigned to this access code. Use the employee ID provided by IT.' });
+            }
+        }
+        // Basic server-side validation for employee ID format (6 digits)
+        if (!/^[0-9]{6}$/.test(String(employeeId || ''))) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'Employee ID must be a 6-digit numeric code.' });
         }
         const inviteRole = normalizeAdminRole(invite.admin_role, 'AUDIT_VIEWER');
         const inviteDepartment = normalizeAdminDepartment(invite.invite_department, 'OPERATIONS');
@@ -2362,7 +2379,7 @@ app.put('/api/auth/profile', auth, async (req, res) => {
             if (!dateCheck) return res.status(400).json({ message: 'Birthdate must be in YYYY-MM-DD format' });
         }
 
-       const result = await db.query(
+        const result = await db.query(
             `UPDATE users
        SET name=$1, phone=$2, birthdate=$3, age=$4, sex=$5, marital_status=$6, lives_in=$7, preferred_currency=$8
        WHERE id=$9
@@ -2479,9 +2496,9 @@ app.put('/api/auth/seller-onboarding', auth, async (req, res) => {
 
         const desiredAccountType = normalizeAccountType(
             accountType
-                ?? (existing.role === 'seller'
-                    ? (existing.seller_type === 'reseller' ? 'reseller' : 'business_seller')
-                    : 'buyer')
+            ?? (existing.role === 'seller'
+                ? (existing.seller_type === 'reseller' ? 'reseller' : 'business_seller')
+                : 'buyer')
         );
 
         let nextRole = existing.role;
@@ -2776,39 +2793,39 @@ app.patch(
         'CUSTOMER_SUPPORT_SPECIALIST'
     ),
     async (req, res) => {
-    const status = String(req.body?.status ?? '').trim().toUpperCase();
-    const note = String(req.body?.note ?? '').trim();
+        const status = String(req.body?.status ?? '').trim().toUpperCase();
+        const note = String(req.body?.note ?? '').trim();
 
-    if (!ADMIN_ORDER_STATUSES.has(status)) {
-        return res.status(400).json({ message: 'Unsupported order status for admin update' });
-    }
-
-    const client = await db.connect();
-    try {
-        await client.query('BEGIN');
-        const orderRes = await client.query('SELECT id FROM orders WHERE id = $1', [req.params.id]);
-        if (!orderRes.rows.length) {
-            await client.query('ROLLBACK');
-            return res.status(404).json({ message: 'Order not found' });
+        if (!ADMIN_ORDER_STATUSES.has(status)) {
+            return res.status(400).json({ message: 'Unsupported order status for admin update' });
         }
 
-        await client.query('UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2', [status, req.params.id]);
-        await appendOrderTrackingEvent(client, {
-            orderId: req.params.id,
-            status,
-            note: note || `Admin updated order status to ${status.replaceAll('_', ' ')}`,
-        });
+        const client = await db.connect();
+        try {
+            await client.query('BEGIN');
+            const orderRes = await client.query('SELECT id FROM orders WHERE id = $1', [req.params.id]);
+            if (!orderRes.rows.length) {
+                await client.query('ROLLBACK');
+                return res.status(404).json({ message: 'Order not found' });
+            }
 
-        await client.query('COMMIT');
-        io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status });
-        return res.json({ success: true, status });
-    } catch (err) {
-        await client.query('ROLLBACK');
-        console.error('[AdminOrdersStatus]', formatError(err));
-        return res.status(500).json({ message: 'Failed to update order status' });
-    } finally {
-        client.release();
-    }
+            await client.query('UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2', [status, req.params.id]);
+            await appendOrderTrackingEvent(client, {
+                orderId: req.params.id,
+                status,
+                note: note || `Admin updated order status to ${status.replaceAll('_', ' ')}`,
+            });
+
+            await client.query('COMMIT');
+            io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status });
+            return res.json({ success: true, status });
+        } catch (err) {
+            await client.query('ROLLBACK');
+            console.error('[AdminOrdersStatus]', formatError(err));
+            return res.status(500).json({ message: 'Failed to update order status' });
+        } finally {
+            client.release();
+        }
     }
 );
 
@@ -2886,69 +2903,69 @@ app.patch(
         'COMPLIANCE_AUDITOR'
     ),
     async (req, res) => {
-    const status = String(req.body?.status ?? '').trim().toUpperCase();
-    const resolutionNote = String(req.body?.resolutionNote ?? '').trim();
-    const orderStatus = String(req.body?.orderStatus ?? '').trim().toUpperCase();
+        const status = String(req.body?.status ?? '').trim().toUpperCase();
+        const resolutionNote = String(req.body?.resolutionNote ?? '').trim();
+        const orderStatus = String(req.body?.orderStatus ?? '').trim().toUpperCase();
 
-    if (!ADMIN_DISPUTE_STATUSES.has(status)) {
-        return res.status(400).json({ message: 'Unsupported dispute status for admin update' });
-    }
-    if (orderStatus && !ADMIN_ORDER_STATUSES.has(orderStatus)) {
-        return res.status(400).json({ message: 'Unsupported order status for admin dispute resolution' });
-    }
-
-    const client = await db.connect();
-    try {
-        await client.query('BEGIN');
-
-        const disputeRes = await client.query(
-            'SELECT id, order_id FROM disputes WHERE id = $1',
-            [req.params.id]
-        );
-        const dispute = disputeRes.rows[0];
-        if (!dispute) {
-            await client.query('ROLLBACK');
-            return res.status(404).json({ message: 'Dispute not found' });
+        if (!ADMIN_DISPUTE_STATUSES.has(status)) {
+            return res.status(400).json({ message: 'Unsupported dispute status for admin update' });
+        }
+        if (orderStatus && !ADMIN_ORDER_STATUSES.has(orderStatus)) {
+            return res.status(400).json({ message: 'Unsupported order status for admin dispute resolution' });
         }
 
-        const resolvedBy = ['RESOLVED', 'CLOSED'].includes(status) ? req.user.id : null;
-        await client.query(
-            `UPDATE disputes
+        const client = await db.connect();
+        try {
+            await client.query('BEGIN');
+
+            const disputeRes = await client.query(
+                'SELECT id, order_id FROM disputes WHERE id = $1',
+                [req.params.id]
+            );
+            const dispute = disputeRes.rows[0];
+            if (!dispute) {
+                await client.query('ROLLBACK');
+                return res.status(404).json({ message: 'Dispute not found' });
+            }
+
+            const resolvedBy = ['RESOLVED', 'CLOSED'].includes(status) ? req.user.id : null;
+            await client.query(
+                `UPDATE disputes
          SET status = $1,
              resolution_note = $2,
              resolved_by = $3,
              updated_at = NOW()
        WHERE id = $4`,
-            [status, resolutionNote || null, resolvedBy, req.params.id]
-        );
-
-        const orderRes = await client.query('SELECT status FROM orders WHERE id = $1', [dispute.order_id]);
-        const currentOrderStatus = orderRes.rows[0]?.status ?? 'DISPUTED';
-        const nextOrderStatus = orderStatus || currentOrderStatus;
-
-        if (orderStatus) {
-            await client.query(
-                'UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2',
-                [orderStatus, dispute.order_id]
+                [status, resolutionNote || null, resolvedBy, req.params.id]
             );
+
+            const orderRes = await client.query('SELECT status FROM orders WHERE id = $1', [dispute.order_id]);
+            const currentOrderStatus = orderRes.rows[0]?.status ?? 'DISPUTED';
+            const nextOrderStatus = orderStatus || currentOrderStatus;
+
+            if (orderStatus) {
+                await client.query(
+                    'UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2',
+                    [orderStatus, dispute.order_id]
+                );
+            }
+
+            await appendOrderTrackingEvent(client, {
+                orderId: dispute.order_id,
+                status: nextOrderStatus,
+                note: resolutionNote || `Admin updated dispute ${req.params.id} to ${status.replaceAll('_', ' ')}`,
+            });
+
+            await client.query('COMMIT');
+            io.to(`order:${dispute.order_id}`).emit('order:updated', { orderId: dispute.order_id, status: nextOrderStatus });
+            return res.json({ success: true, status, orderStatus: nextOrderStatus });
+        } catch (err) {
+            await client.query('ROLLBACK');
+            console.error('[AdminDisputesUpdate]', formatError(err));
+            return res.status(500).json({ message: 'Failed to update dispute' });
+        } finally {
+            client.release();
         }
-
-        await appendOrderTrackingEvent(client, {
-            orderId: dispute.order_id,
-            status: nextOrderStatus,
-            note: resolutionNote || `Admin updated dispute ${req.params.id} to ${status.replaceAll('_', ' ')}`,
-        });
-
-        await client.query('COMMIT');
-        io.to(`order:${dispute.order_id}`).emit('order:updated', { orderId: dispute.order_id, status: nextOrderStatus });
-        return res.json({ success: true, status, orderStatus: nextOrderStatus });
-    } catch (err) {
-        await client.query('ROLLBACK');
-        console.error('[AdminDisputesUpdate]', formatError(err));
-        return res.status(500).json({ message: 'Failed to update dispute' });
-    } finally {
-        client.release();
-    }
     }
 );
 
@@ -3039,35 +3056,35 @@ app.patch(
         'COMPLIANCE_AUDITOR'
     ),
     async (req, res) => {
-    const isVerified = toBoolean(req.body?.isVerified, false);
-    try {
-        const result = await db.query(
-            `UPDATE users
+        const isVerified = toBoolean(req.body?.isVerified, false);
+        try {
+            const result = await db.query(
+                `UPDATE users
          SET is_verified = $2,
              updated_at = NOW()
        WHERE id = $1
        RETURNING id, name, email, role, admin_role, seller_type, is_verified`,
-            [req.params.id, isVerified]
-        );
-        if (!result.rows.length) {
-            return res.status(404).json({ message: 'User not found' });
+                [req.params.id, isVerified]
+            );
+            if (!result.rows.length) {
+                return res.status(404).json({ message: 'User not found' });
+            }
+            const row = result.rows[0];
+            return res.json({
+                user: {
+                    id: row.id,
+                    name: row.name,
+                    email: row.email,
+                    role: row.role,
+                    adminRole: row.admin_role,
+                    sellerType: row.seller_type,
+                    isVerified: Boolean(row.is_verified),
+                },
+            });
+        } catch (err) {
+            console.error('[AdminUserVerify]', formatError(err));
+            return res.status(500).json({ message: 'Failed to update verification status' });
         }
-        const row = result.rows[0];
-        return res.json({
-            user: {
-                id: row.id,
-                name: row.name,
-                email: row.email,
-                role: row.role,
-                adminRole: row.admin_role,
-                sellerType: row.seller_type,
-                isVerified: Boolean(row.is_verified),
-            },
-        });
-    } catch (err) {
-        console.error('[AdminUserVerify]', formatError(err));
-        return res.status(500).json({ message: 'Failed to update verification status' });
-    }
     }
 );
 
@@ -3184,11 +3201,40 @@ app.post(
             });
         }
 
-        const inviteCode = crypto.randomBytes(12).toString('hex').toUpperCase();
-        const inviteCodeHash = hashInviteCode(inviteCode);
         const client = await db.connect();
         try {
             await client.query('BEGIN');
+
+            // Generate a 10-digit numeric access code (server-side) and hash it.
+            const genNumeric = (len) => {
+                let s = '';
+                for (let i = 0; i < len; i++) s += String(crypto.randomInt(0, 10));
+                return s;
+            };
+
+            let accessCode = genNumeric(10);
+            let accessCodeHash = hashInviteCode(accessCode);
+            // Ensure low-risk uniqueness by checking the hash in the invites table.
+            let attempts = 0;
+            while (attempts < 8) {
+                const exists = await client.query('SELECT 1 FROM admin_invites WHERE invite_code_hash = $1 LIMIT 1', [accessCodeHash]);
+                if (!exists.rows.length) break;
+                accessCode = genNumeric(10);
+                accessCodeHash = hashInviteCode(accessCode);
+                attempts++;
+            }
+
+            // Optionally generate an assigned 6-digit employee ID for IT to hand out.
+            let assignedEmployeeId = null;
+            if (req.body?.generateEmployeeId !== false) {
+                let eAttempts = 0;
+                while (eAttempts < 12) {
+                    const candidate = genNumeric(6);
+                    const ures = await client.query('SELECT 1 FROM users WHERE admin_employee_id = $1 LIMIT 1', [candidate]);
+                    if (!ures.rows.length) { assignedEmployeeId = candidate; break; }
+                    eAttempts++;
+                }
+            }
 
             const existingAdminRes = await client.query(
                 `SELECT id
@@ -3217,11 +3263,11 @@ app.post(
 
             const result = await client.query(
                 `INSERT INTO admin_invites (
-              id, email, admin_role, invite_department, invite_code_hash, created_by, expires_at
+              id, email, admin_role, invite_department, invite_code_hash, assigned_employee_id, created_by, expires_at
            )
-           VALUES ($1,$2,$3,$4,$5,$6, NOW() + (($7::text || ' hours')::interval))
-           RETURNING id, email, admin_role, invite_department, created_at, expires_at`,
-                [uuid(), email, adminRole, department, inviteCodeHash, req.user.id, expiresHours]
+           VALUES ($1,$2,$3,$4,$5,$6,$7, NOW() + (($8::text || ' hours')::interval))
+           RETURNING id, email, admin_role, invite_department, assigned_employee_id, created_at, expires_at`,
+                [uuid(), email, adminRole, department, accessCodeHash, assignedEmployeeId, req.user.id, expiresHours]
             );
 
             await client.query('COMMIT');
@@ -3232,11 +3278,14 @@ app.post(
                     email: invite.email,
                     adminRole: invite.admin_role,
                     department: invite.invite_department,
+                    assignedEmployeeId: invite.assigned_employee_id,
                     createdAt: invite.created_at,
                     expiresAt: invite.expires_at,
                 },
-                inviteCode,
-                message: 'Admin invite created by Operations access control. Share the code securely with the employee.',
+                inviteCode: accessCode,
+                accessCode: accessCode,
+                assignedEmployeeId,
+                message: 'Admin access code created by Operations access control. Share the code and assigned employee ID securely with the employee.',
             });
         } catch (err) {
             await client.query('ROLLBACK');
@@ -3645,7 +3694,7 @@ app.post('/api/seller/products', auth, requireSellerType('business'), requireQua
             return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
         }
 
-       const result = await db.query(
+        const result = await db.query(
             `INSERT INTO products (
           id, seller_id, name, description, category, condition, condition_note,
           price, original_price, seller_currency, seller_price, seller_original_price,
