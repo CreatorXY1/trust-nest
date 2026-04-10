@@ -176,21 +176,24 @@ const currencyRatesCache = {
 };
 
 const ADMIN_ROLE_VALUES = new Set([
-    'OWNER',
-    'OPERATIONS',
-    'COMPLIANCE',
-    'SUPPORT',
-    'FINANCE',
-    'VIEWER',
+    'ACCESS_CONTROL_ADMIN',
+    'PAYMENT_SETTLEMENT_OFFICER',
+    'ESCROW_RELEASE_OFFICER',
+    'DISPUTE_RESOLUTION_SPECIALIST',
+    'TRUST_AND_SAFETY_ANALYST',
+    'SELLER_VERIFICATION_SPECIALIST',
+    'CUSTOMER_SUPPORT_SPECIALIST',
+    'COMPLIANCE_AUDITOR',
+    'AUDIT_VIEWER',
 ]);
-const ADMIN_DEPARTMENT_ROLE_MAP = Object.freeze({
-    IT: ['OWNER', 'OPERATIONS', 'SUPPORT', 'VIEWER'],
-    OPERATIONS: ['OPERATIONS', 'SUPPORT', 'VIEWER'],
-    COMPLIANCE: ['COMPLIANCE', 'VIEWER'],
-    FINANCE: ['FINANCE', 'VIEWER'],
-    SUPPORT: ['SUPPORT', 'VIEWER'],
-});
-const ADMIN_DEPARTMENT_VALUES = Object.freeze(Object.keys(ADMIN_DEPARTMENT_ROLE_MAP));
+const ADMIN_DEPARTMENT_VALUES = Object.freeze([
+    'OPERATIONS',
+    'PAYMENTS',
+    'ESCROW',
+    'DISPUTE_RESOLUTION',
+    'TRUST_AND_SAFETY',
+    'CUSTOMER_SUPPORT',
+]);
 
 if (process.env.DATABASE_URL?.includes(':password@')) {
     console.warn('[DB] ⚠ DATABASE_URL appears to use a placeholder password. Update .env with your real PostgreSQL credentials.');
@@ -581,12 +584,6 @@ async function ensureUserProfileColumns() {
       DROP CONSTRAINT IF EXISTS users_admin_role_check
   `);
     await db.query(`
-    ALTER TABLE users
-      ADD CONSTRAINT users_admin_role_check CHECK (
-        admin_role IS NULL OR admin_role IN ('OWNER','OPERATIONS','COMPLIANCE','SUPPORT','FINANCE','VIEWER')
-      )
-  `);
-    await db.query(`
     UPDATE users
        SET seller_type = CASE
          WHEN role='seller' AND seller_type IS NULL THEN 'business'
@@ -595,20 +592,62 @@ async function ensureUserProfileColumns() {
   `);
     await db.query(`
     UPDATE users
-       SET admin_role = 'OWNER'
+       SET admin_role = CASE
+         WHEN admin_role IS NULL OR trim(admin_role) = '' THEN 'ACCESS_CONTROL_ADMIN'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) = 'OWNER' THEN 'ACCESS_CONTROL_ADMIN'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) = 'OPERATIONS' THEN 'DISPUTE_RESOLUTION_SPECIALIST'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) = 'COMPLIANCE' THEN 'COMPLIANCE_AUDITOR'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) = 'SUPPORT' THEN 'CUSTOMER_SUPPORT_SPECIALIST'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) = 'FINANCE' THEN 'PAYMENT_SETTLEMENT_OFFICER'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) = 'VIEWER' THEN 'AUDIT_VIEWER'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) IN (
+           'ACCESS_CONTROL_ADMIN',
+           'PAYMENT_SETTLEMENT_OFFICER',
+           'ESCROW_RELEASE_OFFICER',
+           'DISPUTE_RESOLUTION_SPECIALIST',
+           'TRUST_AND_SAFETY_ANALYST',
+           'SELLER_VERIFICATION_SPECIALIST',
+           'CUSTOMER_SUPPORT_SPECIALIST',
+           'COMPLIANCE_AUDITOR',
+           'AUDIT_VIEWER'
+         ) THEN upper(replace(trim(admin_role), ' ', '_'))
+         ELSE 'AUDIT_VIEWER'
+       END
      WHERE role='admin'
-       AND admin_role IS NULL
+  `);
+    await db.query(`
+    ALTER TABLE users
+      ADD CONSTRAINT users_admin_role_check CHECK (
+        admin_role IS NULL OR admin_role IN (
+          'ACCESS_CONTROL_ADMIN',
+          'PAYMENT_SETTLEMENT_OFFICER',
+          'ESCROW_RELEASE_OFFICER',
+          'DISPUTE_RESOLUTION_SPECIALIST',
+          'TRUST_AND_SAFETY_ANALYST',
+          'SELLER_VERIFICATION_SPECIALIST',
+          'CUSTOMER_SUPPORT_SPECIALIST',
+          'COMPLIANCE_AUDITOR',
+          'AUDIT_VIEWER'
+        )
+      )
   `);
     await db.query(`
     UPDATE users
        SET admin_department = CASE
-         WHEN admin_department IS NULL OR trim(admin_department) = '' THEN 'IT'
-         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) = 'INFORMATION_TECHNOLOGY' THEN 'IT'
-         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) = 'CUSTOMER_SUPPORT' THEN 'SUPPORT'
-         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) = 'RISK_AND_COMPLIANCE' THEN 'COMPLIANCE'
-         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('IT', 'OPERATIONS', 'COMPLIANCE', 'FINANCE', 'SUPPORT')
-           THEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_'))
-         ELSE 'IT'
+         WHEN admin_department IS NULL OR trim(admin_department) = '' THEN 'OPERATIONS'
+         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('INFORMATION_TECHNOLOGY', 'IT', 'OPERATIONS')
+           THEN 'OPERATIONS'
+         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('FINANCE', 'PAYMENTS')
+           THEN 'PAYMENTS'
+         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) = 'ESCROW'
+           THEN 'ESCROW'
+         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('DISPUTE', 'DISPUTES', 'DISPUTE_RESOLUTION')
+           THEN 'DISPUTE_RESOLUTION'
+         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('RISK_AND_COMPLIANCE', 'COMPLIANCE', 'TRUST_AND_SAFETY')
+           THEN 'TRUST_AND_SAFETY'
+         WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('SUPPORT', 'CUSTOMER_SUPPORT', 'CUSTOMER_SERVICE')
+           THEN 'CUSTOMER_SUPPORT'
+         ELSE 'OPERATIONS'
        END
      WHERE role='admin'
   `);
@@ -619,8 +658,18 @@ async function ensureAdminSystemTables() {
     CREATE TABLE IF NOT EXISTS admin_invites (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       email TEXT NOT NULL,
-      admin_role TEXT NOT NULL CHECK (admin_role IN ('OWNER','OPERATIONS','COMPLIANCE','SUPPORT','FINANCE','VIEWER')),
-      invite_department TEXT NOT NULL DEFAULT 'IT',
+      admin_role TEXT NOT NULL CHECK (admin_role IN (
+        'ACCESS_CONTROL_ADMIN',
+        'PAYMENT_SETTLEMENT_OFFICER',
+        'ESCROW_RELEASE_OFFICER',
+        'DISPUTE_RESOLUTION_SPECIALIST',
+        'TRUST_AND_SAFETY_ANALYST',
+        'SELLER_VERIFICATION_SPECIALIST',
+        'CUSTOMER_SUPPORT_SPECIALIST',
+        'COMPLIANCE_AUDITOR',
+        'AUDIT_VIEWER'
+      )),
+      invite_department TEXT NOT NULL DEFAULT 'OPERATIONS',
       invite_code_hash TEXT NOT NULL,
       created_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -650,14 +699,64 @@ async function ensureAdminSystemTables() {
   `);
     await db.query(`
     UPDATE admin_invites
+       SET admin_role = CASE
+         WHEN admin_role IS NULL OR trim(admin_role) = '' THEN 'ACCESS_CONTROL_ADMIN'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) = 'OWNER' THEN 'ACCESS_CONTROL_ADMIN'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) = 'OPERATIONS' THEN 'DISPUTE_RESOLUTION_SPECIALIST'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) = 'COMPLIANCE' THEN 'COMPLIANCE_AUDITOR'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) = 'SUPPORT' THEN 'CUSTOMER_SUPPORT_SPECIALIST'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) = 'FINANCE' THEN 'PAYMENT_SETTLEMENT_OFFICER'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) = 'VIEWER' THEN 'AUDIT_VIEWER'
+         WHEN upper(replace(trim(admin_role), ' ', '_')) IN (
+           'ACCESS_CONTROL_ADMIN',
+           'PAYMENT_SETTLEMENT_OFFICER',
+           'ESCROW_RELEASE_OFFICER',
+           'DISPUTE_RESOLUTION_SPECIALIST',
+           'TRUST_AND_SAFETY_ANALYST',
+           'SELLER_VERIFICATION_SPECIALIST',
+           'CUSTOMER_SUPPORT_SPECIALIST',
+           'COMPLIANCE_AUDITOR',
+           'AUDIT_VIEWER'
+         ) THEN upper(replace(trim(admin_role), ' ', '_'))
+         ELSE 'AUDIT_VIEWER'
+       END
+  `);
+    await db.query(`
+    ALTER TABLE admin_invites
+      DROP CONSTRAINT IF EXISTS admin_invites_admin_role_check
+  `);
+    await db.query(`
+    ALTER TABLE admin_invites
+      ADD CONSTRAINT admin_invites_admin_role_check
+      CHECK (admin_role IN (
+        'ACCESS_CONTROL_ADMIN',
+        'PAYMENT_SETTLEMENT_OFFICER',
+        'ESCROW_RELEASE_OFFICER',
+        'DISPUTE_RESOLUTION_SPECIALIST',
+        'TRUST_AND_SAFETY_ANALYST',
+        'SELLER_VERIFICATION_SPECIALIST',
+        'CUSTOMER_SUPPORT_SPECIALIST',
+        'COMPLIANCE_AUDITOR',
+        'AUDIT_VIEWER'
+      ))
+  `);
+    await db.query(`
+    UPDATE admin_invites
        SET invite_department = CASE
-         WHEN invite_department IS NULL OR trim(invite_department) = '' THEN 'IT'
-         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) = 'INFORMATION_TECHNOLOGY' THEN 'IT'
-         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) = 'CUSTOMER_SUPPORT' THEN 'SUPPORT'
-         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) = 'RISK_AND_COMPLIANCE' THEN 'COMPLIANCE'
-         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('IT', 'OPERATIONS', 'COMPLIANCE', 'FINANCE', 'SUPPORT')
-           THEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_'))
-         ELSE 'IT'
+         WHEN invite_department IS NULL OR trim(invite_department) = '' THEN 'OPERATIONS'
+         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('INFORMATION_TECHNOLOGY', 'IT', 'OPERATIONS')
+           THEN 'OPERATIONS'
+         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('FINANCE', 'PAYMENTS')
+           THEN 'PAYMENTS'
+         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) = 'ESCROW'
+           THEN 'ESCROW'
+         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('DISPUTE', 'DISPUTES', 'DISPUTE_RESOLUTION')
+           THEN 'DISPUTE_RESOLUTION'
+         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('RISK_AND_COMPLIANCE', 'COMPLIANCE', 'TRUST_AND_SAFETY')
+           THEN 'TRUST_AND_SAFETY'
+         WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('SUPPORT', 'CUSTOMER_SUPPORT', 'CUSTOMER_SERVICE')
+           THEN 'CUSTOMER_SUPPORT'
+         ELSE 'OPERATIONS'
        END
   `);
     await db.query(`
@@ -671,7 +770,7 @@ async function ensureAdminSystemTables() {
     await db.query(`
     ALTER TABLE admin_invites
       ADD CONSTRAINT admin_invites_department_check
-      CHECK (invite_department IN ('IT','OPERATIONS','COMPLIANCE','FINANCE','SUPPORT'))
+      CHECK (invite_department IN ('OPERATIONS','PAYMENTS','ESCROW','DISPUTE_RESOLUTION','TRUST_AND_SAFETY','CUSTOMER_SUPPORT'))
   `);
 }
 
@@ -1233,9 +1332,18 @@ function sanitizeText(value, max = 300) {
     return trimmed.slice(0, max);
 }
 
-function normalizeAdminRole(value, fallback = 'VIEWER') {
-    const role = String(value ?? '').trim().toUpperCase().replace(/\s+/g, '_');
-    if (ADMIN_ROLE_VALUES.has(role)) return role;
+function normalizeAdminRole(value, fallback = 'AUDIT_VIEWER') {
+    const raw = String(value ?? '').trim().toUpperCase().replace(/\s+/g, '_');
+    if (!raw) return fallback;
+    if (ADMIN_ROLE_VALUES.has(raw)) return raw;
+
+    if (raw === 'OWNER') return 'ACCESS_CONTROL_ADMIN';
+    if (raw === 'OPERATIONS') return 'DISPUTE_RESOLUTION_SPECIALIST';
+    if (raw === 'COMPLIANCE') return 'COMPLIANCE_AUDITOR';
+    if (raw === 'SUPPORT') return 'CUSTOMER_SUPPORT_SPECIALIST';
+    if (raw === 'FINANCE') return 'PAYMENT_SETTLEMENT_OFFICER';
+    if (raw === 'VIEWER') return 'AUDIT_VIEWER';
+
     return fallback;
 }
 
@@ -1247,33 +1355,23 @@ function normalizeAdminDepartment(value, fallback = '') {
         .replace(/[\s-]+/g, '_');
     if (!raw) return fallback;
 
-    if (raw === 'INFORMATION_TECHNOLOGY') return 'IT';
-    if (raw === 'CUSTOMER_SUPPORT') return 'SUPPORT';
-    if (raw === 'RISK_AND_COMPLIANCE') return 'COMPLIANCE';
+    if (raw === 'INFORMATION_TECHNOLOGY' || raw === 'IT') return 'OPERATIONS';
+    if (raw === 'RISK_AND_COMPLIANCE' || raw === 'COMPLIANCE') return 'TRUST_AND_SAFETY';
+    if (raw === 'FINANCE') return 'PAYMENTS';
+    if (raw === 'SUPPORT' || raw === 'CUSTOMER_SERVICE') return 'CUSTOMER_SUPPORT';
+    if (raw === 'DISPUTES' || raw === 'DISPUTE') return 'DISPUTE_RESOLUTION';
     if (ADMIN_DEPARTMENT_VALUES.includes(raw)) return raw;
     return fallback;
-}
-
-function getAllowedRolesForAdminDepartment(department) {
-    const normalizedDepartment = normalizeAdminDepartment(department, '');
-    if (!normalizedDepartment) return [];
-    return ADMIN_DEPARTMENT_ROLE_MAP[normalizedDepartment] ?? [];
-}
-
-function isRoleAllowedForAdminDepartment(department, role) {
-    const normalizedRole = normalizeAdminRole(role, '');
-    if (!normalizedRole) return false;
-    return getAllowedRolesForAdminDepartment(department).includes(normalizedRole);
 }
 
 function canGenerateAdminInvites(userLike) {
     const adminRole = ensureAdminRole(userLike);
     const department = normalizeAdminDepartment(userLike?.admin_department, '');
-    return department === 'IT' && ['OWNER', 'OPERATIONS'].includes(adminRole);
+    return department === 'OPERATIONS' && adminRole === 'ACCESS_CONTROL_ADMIN';
 }
 
 function ensureAdminRole(userLike) {
-    return normalizeAdminRole(userLike?.admin_role, 'OWNER');
+    return normalizeAdminRole(userLike?.admin_role, 'ACCESS_CONTROL_ADMIN');
 }
 
 function isAllowedAdminCompanyEmail(emailValue) {
@@ -1761,11 +1859,12 @@ app.post('/api/admin/bootstrap-register', async (req, res) => {
         }
 
         const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+        const normalizedDepartment = normalizeAdminDepartment(department, 'OPERATIONS');
         const result = await client.query(
             `INSERT INTO users (
               id, name, email, password_hash, role, admin_role, admin_employee_id, admin_department, is_verified
            )
-           VALUES ($1,$2,$3,$4,'admin','OWNER',$5,$6,TRUE)
+           VALUES ($1,$2,$3,$4,'admin','ACCESS_CONTROL_ADMIN',$5,$6,TRUE)
            RETURNING ${USER_PUBLIC_SELECT}`,
             [
                 uuid(),
@@ -1773,7 +1872,7 @@ app.post('/api/admin/bootstrap-register', async (req, res) => {
                 normalizedEmail,
                 passwordHash,
                 sanitizeText(employeeId, 80),
-                sanitizeText(department, 120),
+                sanitizeText(normalizedDepartment, 120),
             ]
         );
 
@@ -1823,11 +1922,6 @@ app.post('/api/admin/register', async (req, res) => {
     if (!normalizedRequestedRole) {
         return res.status(400).json({ message: 'Please select a valid role' });
     }
-    if (!isRoleAllowedForAdminDepartment(normalizedDepartment, normalizedRequestedRole)) {
-        return res.status(400).json({
-            message: 'Selected role is not allowed for the selected department',
-        });
-    }
 
     const client = await db.connect();
     try {
@@ -1856,8 +1950,8 @@ app.post('/api/admin/register', async (req, res) => {
             await client.query('ROLLBACK');
             return res.status(400).json({ message: 'Invalid or expired invite code' });
         }
-        const inviteRole = normalizeAdminRole(invite.admin_role, 'VIEWER');
-        const inviteDepartment = normalizeAdminDepartment(invite.invite_department, 'IT');
+        const inviteRole = normalizeAdminRole(invite.admin_role, 'AUDIT_VIEWER');
+        const inviteDepartment = normalizeAdminDepartment(invite.invite_department, 'OPERATIONS');
         if (inviteRole !== normalizedRequestedRole) {
             await client.query('ROLLBACK');
             return res.status(400).json({
@@ -2674,7 +2768,13 @@ app.patch(
     '/api/admin/orders/:id/status',
     auth,
     requireRoles('admin'),
-    requireAdminRoles('OWNER', 'OPERATIONS', 'SUPPORT', 'COMPLIANCE'),
+    requireAdminRoles(
+        'ACCESS_CONTROL_ADMIN',
+        'ESCROW_RELEASE_OFFICER',
+        'DISPUTE_RESOLUTION_SPECIALIST',
+        'TRUST_AND_SAFETY_ANALYST',
+        'CUSTOMER_SUPPORT_SPECIALIST'
+    ),
     async (req, res) => {
     const status = String(req.body?.status ?? '').trim().toUpperCase();
     const note = String(req.body?.note ?? '').trim();
@@ -2778,7 +2878,13 @@ app.patch(
     '/api/admin/disputes/:id',
     auth,
     requireRoles('admin'),
-    requireAdminRoles('OWNER', 'OPERATIONS', 'SUPPORT', 'COMPLIANCE'),
+    requireAdminRoles(
+        'ACCESS_CONTROL_ADMIN',
+        'DISPUTE_RESOLUTION_SPECIALIST',
+        'TRUST_AND_SAFETY_ANALYST',
+        'CUSTOMER_SUPPORT_SPECIALIST',
+        'COMPLIANCE_AUDITOR'
+    ),
     async (req, res) => {
     const status = String(req.body?.status ?? '').trim().toUpperCase();
     const resolutionNote = String(req.body?.resolutionNote ?? '').trim();
@@ -2926,7 +3032,12 @@ app.patch(
     '/api/admin/users/:id/verify',
     auth,
     requireRoles('admin'),
-    requireAdminRoles('OWNER', 'OPERATIONS', 'COMPLIANCE'),
+    requireAdminRoles(
+        'ACCESS_CONTROL_ADMIN',
+        'SELLER_VERIFICATION_SPECIALIST',
+        'TRUST_AND_SAFETY_ANALYST',
+        'COMPLIANCE_AUDITOR'
+    ),
     async (req, res) => {
     const isVerified = toBoolean(req.body?.isVerified, false);
     try {
@@ -3043,11 +3154,11 @@ app.post(
     '/api/admin/team/invites',
     auth,
     requireRoles('admin'),
-    requireAdminRoles('OWNER', 'OPERATIONS'),
+    requireAdminRoles('ACCESS_CONTROL_ADMIN'),
     async (req, res) => {
         if (!canGenerateAdminInvites(req.user)) {
             return res.status(403).json({
-                message: 'Only IT department admins can generate admin invite codes.',
+                message: 'Only Operations department admins can generate admin invite codes.',
             });
         }
 
@@ -3064,11 +3175,6 @@ app.post(
         }
         if (!adminRole) {
             return res.status(400).json({ message: 'Valid admin role is required' });
-        }
-        if (!isRoleAllowedForAdminDepartment(department, adminRole)) {
-            return res.status(400).json({
-                message: 'Selected role is not allowed for the selected department',
-            });
         }
         if (!isAllowedAdminCompanyEmail(email)) {
             return res.status(400).json({
@@ -3130,7 +3236,7 @@ app.post(
                     expiresAt: invite.expires_at,
                 },
                 inviteCode,
-                message: 'Admin invite created by IT. Share the code securely with the employee.',
+                message: 'Admin invite created by Operations access control. Share the code securely with the employee.',
             });
         } catch (err) {
             await client.query('ROLLBACK');
@@ -3147,11 +3253,11 @@ app.patch(
     '/api/admin/team/invites/:id/revoke',
     auth,
     requireRoles('admin'),
-    requireAdminRoles('OWNER', 'OPERATIONS'),
+    requireAdminRoles('ACCESS_CONTROL_ADMIN'),
     async (req, res) => {
         if (!canGenerateAdminInvites(req.user)) {
             return res.status(403).json({
-                message: 'Only IT department admins can revoke admin invite codes.',
+                message: 'Only Operations department admins can revoke admin invite codes.',
             });
         }
         try {

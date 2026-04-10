@@ -36,10 +36,10 @@ npm run admin:app
 
 Admin onboarding is invite-based:
 
-- IT department admin (`OWNER` or `OPERATIONS`) generates invite code in **Admin Team > Create Admin Invite**
-- IT selects both:
-  - `Department` (IT / OPERATIONS / COMPLIANCE / FINANCE / SUPPORT)
-  - `Role` allowed for that department
+- Operations access-control admin (`ACCESS_CONTROL_ADMIN`) generates invite code in **Admin Team > Create Admin Invite**
+- Access control selects both:
+  - `Department` (OPERATIONS / PAYMENTS / ESCROW / DISPUTE_RESOLUTION / TRUST_AND_SAFETY / CUSTOMER_SUPPORT)
+  - `Role` (selected independently based on assigned responsibility)
 - Employee uses **Register Admin (Invite)** in desktop app:
   - Company email
   - Department + role (must match invite)
@@ -128,5 +128,5 @@ This repo includes `render.yaml` so you can deploy one free Render web service t
 
 All require:
 - Admin JWT token (`role = admin`) for team/admin operations
-- IT department membership (`admin_department = IT`) to create/revoke admin invite codes
+- Operations department membership (`admin_department = OPERATIONS`) and role `ACCESS_CONTROL_ADMIN` to create/revoke admin invite codes
 # trust-nest
