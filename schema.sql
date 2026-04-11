@@ -86,38 +86,6 @@ FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE INDEX IF NOT EXISTS idx_users_role ON users (role);
 CREATE INDEX IF NOT EXISTS idx_users_admin_role ON users (admin_role);
 
-ALTER TABLE users
-  ADD COLUMN IF NOT EXISTS birthdate DATE,
-  ADD COLUMN IF NOT EXISTS age INTEGER CHECK (age IS NULL OR age BETWEEN 0 AND 130),
-  ADD COLUMN IF NOT EXISTS sex TEXT,
-  ADD COLUMN IF NOT EXISTS marital_status TEXT,
-  ADD COLUMN IF NOT EXISTS lives_in TEXT,
-  ADD COLUMN IF NOT EXISTS avatar_url TEXT,
-  ADD COLUMN IF NOT EXISTS admin_role TEXT,
-  ADD COLUMN IF NOT EXISTS admin_employee_id TEXT,
-  ADD COLUMN IF NOT EXISTS admin_department TEXT,
-  ADD COLUMN IF NOT EXISTS seller_type TEXT,
-  ADD COLUMN IF NOT EXISTS seller_onboarding_step INTEGER NOT NULL DEFAULT 1 CHECK (seller_onboarding_step BETWEEN 1 AND 4),
-  ADD COLUMN IF NOT EXISTS seller_onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
-  ADD COLUMN IF NOT EXISTS seller_can_sell BOOLEAN NOT NULL DEFAULT FALSE,
-  ADD COLUMN IF NOT EXISTS business_type TEXT,
-  ADD COLUMN IF NOT EXISTS store_name TEXT,
-  ADD COLUMN IF NOT EXISTS business_address TEXT,
-  ADD COLUMN IF NOT EXISTS business_city TEXT,
-  ADD COLUMN IF NOT EXISTS business_country TEXT,
-  ADD COLUMN IF NOT EXISTS government_id_number TEXT,
-  ADD COLUMN IF NOT EXISTS business_registration_number TEXT,
-  ADD COLUMN IF NOT EXISTS tax_identification_number TEXT,
-  ADD COLUMN IF NOT EXISTS payout_method TEXT,
-  ADD COLUMN IF NOT EXISTS payout_account TEXT,
-  ADD COLUMN IF NOT EXISTS preferred_currency TEXT,
-  ADD COLUMN IF NOT EXISTS reseller_type TEXT,
-  ADD COLUMN IF NOT EXISTS reseller_address TEXT,
-  ADD COLUMN IF NOT EXISTS reseller_city TEXT,
-  ADD COLUMN IF NOT EXISTS reseller_country TEXT,
-  ADD COLUMN IF NOT EXISTS deletion_requested_at TIMESTAMPTZ,
-  ADD COLUMN IF NOT EXISTS deletion_scheduled_for TIMESTAMPTZ,
-  ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 
 ALTER TABLE users
   DROP CONSTRAINT IF EXISTS users_admin_role_check;
@@ -216,8 +184,6 @@ CREATE INDEX IF NOT EXISTS idx_admin_invites_email ON admin_invites (email);
 CREATE INDEX IF NOT EXISTS idx_admin_invites_active ON admin_invites (email, expires_at)
   WHERE used_at IS NULL AND revoked_at IS NULL;
 
-ALTER TABLE admin_invites
-  ADD COLUMN IF NOT EXISTS invite_department TEXT;
 
 UPDATE admin_invites
    SET admin_role = CASE
@@ -333,50 +299,6 @@ CREATE INDEX IF NOT EXISTS idx_products_price ON products (price);
 CREATE INDEX IF NOT EXISTS idx_products_avg_rating ON products (avg_rating DESC);
 CREATE INDEX IF NOT EXISTS idx_products_archive_status ON products (seller_id, archived_at, archive_expires_at, purged_at);
 
-ALTER TABLE products
-  ADD COLUMN IF NOT EXISTS condition TEXT NOT NULL DEFAULT 'NEW';
-
-ALTER TABLE products
-  ADD COLUMN IF NOT EXISTS condition_note TEXT;
-
-ALTER TABLE products
-  ADD COLUMN IF NOT EXISTS seller_currency TEXT NOT NULL DEFAULT 'USD';
-
-ALTER TABLE products
-  ADD COLUMN IF NOT EXISTS seller_price NUMERIC(12,2);
-
-ALTER TABLE products
-  ADD COLUMN IF NOT EXISTS seller_original_price NUMERIC(12,2);
-
-ALTER TABLE products
-  ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ,
-  ADD COLUMN IF NOT EXISTS archive_expires_at TIMESTAMPTZ,
-  ADD COLUMN IF NOT EXISTS purged_at TIMESTAMPTZ;
-
-ALTER TABLE products
-  DROP CONSTRAINT IF EXISTS products_condition_check;
-
-ALTER TABLE products
-  ADD CONSTRAINT products_condition_check CHECK (condition IN ('NEW', 'USED'));
-
-UPDATE products
-   SET seller_currency = COALESCE(NULLIF(UPPER(TRIM(seller_currency)), ''), 'USD'),
-       seller_price = COALESCE(seller_price, price),
-       seller_original_price = CASE
-         WHEN seller_original_price IS NULL THEN original_price
-         ELSE seller_original_price
-       END;
-
-UPDATE products
-   SET archive_expires_at = archived_at + INTERVAL '30 days'
- WHERE archived_at IS NOT NULL
-   AND archive_expires_at IS NULL
-   AND purged_at IS NULL;
-
-UPDATE products
-   SET is_active = FALSE
- WHERE archived_at IS NOT NULL
-   AND is_active = TRUE;
 
 -- ============================================================
 --  Orders
@@ -551,14 +473,6 @@ CREATE INDEX IF NOT EXISTS idx_messages_conversation_id ON messages (conversatio
 CREATE INDEX IF NOT EXISTS idx_messages_unread ON messages (conversation_id, is_read, sender_id);
 CREATE INDEX IF NOT EXISTS idx_messages_sender_id ON messages (sender_id, created_at DESC);
 
-ALTER TABLE messages
-  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ,
-  ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
-
-UPDATE messages
-   SET updated_at = COALESCE(updated_at, created_at, NOW())
- WHERE updated_at IS NULL;
 
 -- ============================================================
 --  Feedback
