@@ -18,7 +18,7 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: CLIENT_ORIGIN
-        sync: false
+        value: https://trustnest-589r.onrender.com
       - key: PASSWORD_RESET_EMAIL_PROVIDER
         value: console
       # Google OAuth — set these in the Render dashboard
