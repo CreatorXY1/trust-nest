@@ -4825,7 +4825,15 @@ app.get('/api/products', async (req, res) => {
       SELECT p.id, p.name, p.price, p.original_price, p.seller_currency, p.seller_price, p.seller_original_price,
              p.images, p.avg_rating, p.review_count,
              p.stock, p.category, p.condition, p.condition_note, p.seller_id, p.escrow_fee,
-             u.name AS seller_name, u.is_verified AS seller_verified
+             CASE 
+               WHEN u.seller_can_sell = TRUE 
+                AND u.seller_type = 'business' 
+                AND TRIM(u.store_name) != '' 
+                AND u.store_name IS NOT NULL
+               THEN u.store_name
+               ELSE u.name
+             END AS seller_name,
+             u.is_verified AS seller_verified
       FROM products p
       JOIN users u ON u.id = p.seller_id
       WHERE ${where.join(' AND ')}
@@ -4853,8 +4861,17 @@ app.get('/api/products', async (req, res) => {
 app.get('/api/products/:id', async (req, res) => {
     try {
         const result = await db.query(
-            `SELECT p.*, u.name AS seller_name, u.is_verified AS seller_verified,
-              u.avg_rating AS seller_rating, u.total_orders AS seller_orders
+            `SELECT p.*, 
+             CASE 
+               WHEN u.seller_can_sell = TRUE 
+                AND u.seller_type = 'business' 
+                AND TRIM(u.store_name) != '' 
+                AND u.store_name IS NOT NULL
+               THEN u.store_name
+               ELSE u.name
+             END AS seller_name,
+             u.is_verified AS seller_verified,
+             u.avg_rating AS seller_rating, u.total_orders AS seller_orders
        FROM products p JOIN users u ON u.id = p.seller_id
        WHERE p.id = $1
          AND p.is_active = true
@@ -6218,7 +6235,15 @@ app.get('/api/orders/:id', auth, async (req, res) => {
         const [orderRes, itemsRes, trackingRes] = await Promise.all([
             db.query('SELECT * FROM orders WHERE id=$1 AND buyer_id=$2', [req.params.id, req.user.id]),
             db.query(
-                `SELECT oi.*, p.name, p.images, u.name AS seller_name
+                `SELECT oi.*, p.name, p.images, 
+                 CASE 
+                   WHEN u.seller_can_sell = TRUE 
+                    AND u.seller_type = 'business' 
+                    AND TRIM(u.store_name) != '' 
+                    AND u.store_name IS NOT NULL
+                   THEN u.store_name
+                   ELSE u.name
+                 END AS seller_name
          FROM order_items oi JOIN products p ON p.id=oi.product_id JOIN users u ON u.id=p.seller_id
          WHERE oi.order_id=$1`, [req.params.id]
             ),
@@ -6516,7 +6541,15 @@ app.get('/api/messages/conversations', auth, async (req, res) => {
     try {
         const result = await db.query(
             `SELECT c.id, c.product_id, c.updated_at,
-              u.name AS seller_name, u.is_verified AS seller_verified,
+              CASE 
+                WHEN u.seller_can_sell = TRUE 
+                 AND u.seller_type = 'business' 
+                 AND TRIM(u.store_name) != '' 
+                 AND u.store_name IS NOT NULL
+                THEN u.store_name
+                ELSE u.name
+              END AS seller_name,
+              u.is_verified AS seller_verified,
               p.name AS product_name,
               (SELECT content FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
               (SELECT created_at FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_at,
