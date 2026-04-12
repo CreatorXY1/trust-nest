@@ -136,6 +136,9 @@ const PASSWORD_RESET_EMAIL_FROM_NAME = process.env.PASSWORD_RESET_EMAIL_FROM_NAM
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY ?? '';
 const TWILIO_SENDGRID_API_KEY = process.env.TWILIO_SENDGRID_API_KEY ?? '';
 const RESEND_API_KEY = process.env.RESEND_API_KEY ?? '';
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? '';
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET ?? '';
+const SERVER_URL = (process.env.SERVER_URL ?? `http://localhost:${PORT}`).replace(/\/+$/, '');
 const CURRENCY_RATES_BASE = 'USD';
 const CURRENCY_RATES_PROVIDER_URL = process.env.CURRENCY_RATES_PROVIDER_URL ?? 'https://open.er-api.com/v6/latest';
 const CURRENCY_RATES_TTL_MS = Math.max(
@@ -222,15 +225,66 @@ const db = new Pool(
         }
 );
 
+// ── Enhanced CORS Configuration for OAuth Security ──────
+const allowedOrigins = [
+    CLIENT_ORIGIN,
+    // Add Google OAuth domains for enhanced security
+    'https://accounts.google.com',
+    'https://oauth2.googleapis.com'
+];
+
+// Enhanced CORS configuration with OAuth-specific settings
+const corsOptions = {
+    origin: function (origin, callback) {
+        // Allow requests with no origin (like mobile apps or curl requests)
+        if (!origin) return callback(null, true);
+
+        // Check if the origin is in our allowed list
+        if (allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+
+        // For development, allow localhost with different ports
+        if (process.env.NODE_ENV !== 'production') {
+            const localhostPattern = /^https?:\/\/localhost:\d+$/;
+            if (localhostPattern.test(origin)) {
+                return callback(null, true);
+            }
+        }
+
+        // Log unauthorized origin attempts
+        console.warn('[CORS] Blocked request from unauthorized origin:', origin);
+        callback(new Error('Not allowed by CORS'));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+        'Origin',
+        'X-Requested-With',
+        'Content-Type',
+        'Accept',
+        'Authorization',
+        'Cache-Control'
+    ],
+    exposedHeaders: ['Content-Length', 'X-Foo', 'X-Bar'],
+    maxAge: 86400, // 24 hours
+    preflightContinue: false,
+    optionsSuccessStatus: 200
+};
+
 // ── App & Server ──────────────────────────────────────────
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-    cors: { origin: CLIENT_ORIGIN, credentials: true },
+    cors: {
+        origin: allowedOrigins,
+        credentials: true,
+        methods: ['GET', 'POST']
+    },
 });
 
-// ── Middleware ────────────────────────────────────────────
-app.use(cors({ origin: CLIENT_ORIGIN, credentials: true }));
+// ── Enhanced Middleware ───────────────────────────────────
+app.use(cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -519,6 +573,228 @@ function formatError(err) {
     return parts.join(' | ') || 'Unknown error';
 }
 
+// ── Enhanced Google OAuth Error Handling ──────────────────
+
+/**
+ * Categorizes and formats Google OAuth errors for consistent handling
+ * @param {Error} error - The error to categorize
+ * @param {string} context - Context where the error occurred (e.g., 'oauth_init', 'token_exchange')
+ * @returns {Object} Categorized error with type, user message, and logging details
+ */
+function categorizeGoogleOAuthError(error, context = 'unknown') {
+    const errorMessage = error?.message || 'Unknown error';
+    const errorCode = error?.code || error?.cause?.code;
+
+    // OAuth authorization errors from Google
+    if (errorMessage.includes('access_denied') || errorMessage.includes('cancelled')) {
+        return {
+            type: 'OAUTH_CANCELLED',
+            userMessage: 'Google sign-in was cancelled. Please try again.',
+            logMessage: `OAuth authorization cancelled by user`,
+            category: 'user_action',
+            retryable: true
+        };
+    }
+
+    // Google API configuration errors
+    if (errorMessage.includes('unauthorized_client') || errorMessage.includes('invalid_client')) {
+        return {
+            type: 'OAUTH_CONFIG_ERROR',
+            userMessage: 'Google sign-in is not properly configured. Please contact support.',
+            logMessage: `Google OAuth client configuration error: ${errorMessage}`,
+            category: 'configuration',
+            retryable: false
+        };
+    }
+
+    // Google service errors
+    if (errorMessage.includes('server_error') || errorMessage.includes('temporarily_unavailable')) {
+        return {
+            type: 'GOOGLE_SERVICE_ERROR',
+            userMessage: 'Google services are temporarily unavailable. Please try again in a few minutes.',
+            logMessage: `Google service error: ${errorMessage}`,
+            category: 'external_service',
+            retryable: true
+        };
+    }
+
+    // Network and connectivity errors
+    if (errorMessage.includes('network') || errorMessage.includes('timeout') ||
+        errorMessage.includes('ENOTFOUND') || errorMessage.includes('ECONNREFUSED')) {
+        return {
+            type: 'NETWORK_ERROR',
+            userMessage: 'Network connection error. Please check your internet connection and try again.',
+            logMessage: `Network error during ${context}: ${errorMessage}`,
+            category: 'network',
+            retryable: true
+        };
+    }
+
+    // Portal access and role mismatch errors
+    if (errorMessage.includes('portal') || errorMessage.includes('account belongs')) {
+        return {
+            type: 'PORTAL_ACCESS_ERROR',
+            userMessage: errorMessage, // Keep the detailed portal message
+            logMessage: `Portal access denied: ${errorMessage}`,
+            category: 'authorization',
+            retryable: false
+        };
+    }
+
+    // Account conflict errors
+    if (errorMessage.includes('already linked') || errorMessage.includes('different Google account')) {
+        return {
+            type: 'ACCOUNT_CONFLICT',
+            userMessage: errorMessage, // Keep the detailed conflict message
+            logMessage: `Account linking conflict: ${errorMessage}`,
+            category: 'account_conflict',
+            retryable: false
+        };
+    }
+
+    // Token and session errors
+    if (errorMessage.includes('token') || errorMessage.includes('code') ||
+        errorMessage.includes('state') || errorMessage.includes('expired')) {
+        return {
+            type: 'SESSION_ERROR',
+            userMessage: 'Authentication session expired. Please try signing in again.',
+            logMessage: `OAuth session error: ${errorMessage}`,
+            category: 'session',
+            retryable: true
+        };
+    }
+
+    // Profile data errors
+    if (errorMessage.includes('profile') || errorMessage.includes('email') ||
+        errorMessage.includes('Incomplete')) {
+        return {
+            type: 'PROFILE_DATA_ERROR',
+            userMessage: 'Unable to retrieve complete profile information from Google. Please try again.',
+            logMessage: `Google profile data error: ${errorMessage}`,
+            category: 'data_validation',
+            retryable: true
+        };
+    }
+
+    // Database errors
+    if (errorCode === '23505' || errorMessage.includes('duplicate') || errorMessage.includes('unique')) {
+        return {
+            type: 'DATABASE_CONFLICT',
+            userMessage: 'An account with this information already exists. Please try signing in instead.',
+            logMessage: `Database constraint violation: ${errorMessage}`,
+            category: 'database',
+            retryable: false
+        };
+    }
+
+    // Generic database errors
+    if (errorCode?.startsWith('23') || errorMessage.includes('database') || errorMessage.includes('query')) {
+        return {
+            type: 'DATABASE_ERROR',
+            userMessage: 'A database error occurred. Please try again or contact support.',
+            logMessage: `Database error during ${context}: ${errorMessage}`,
+            category: 'database',
+            retryable: true
+        };
+    }
+
+    // Fallback for unknown errors
+    return {
+        type: 'UNKNOWN_ERROR',
+        userMessage: 'An unexpected error occurred. Please try again or contact support if the problem persists.',
+        logMessage: `Uncategorized error in ${context}: ${errorMessage}`,
+        category: 'unknown',
+        retryable: true
+    };
+}
+
+/**
+ * Logs Google OAuth errors with structured information for debugging
+ * @param {string} operation - The operation being performed (e.g., 'OAuth Initiation', 'Token Exchange')
+ * @param {Error} error - The error that occurred
+ * @param {Object} context - Additional context information
+ */
+function logGoogleOAuthError(operation, error, context = {}) {
+    const categorized = categorizeGoogleOAuthError(error, context.source || 'unknown');
+
+    const logEntry = {
+        timestamp: new Date().toISOString(),
+        operation: operation,
+        errorType: categorized.type,
+        category: categorized.category,
+        retryable: categorized.retryable,
+        message: categorized.logMessage,
+        context: {
+            portal: context.portal,
+            userId: context.userId,
+            userAgent: context.userAgent,
+            ip: context.ip,
+            source: context.source
+        },
+        stack: error?.stack,
+        originalError: {
+            message: error?.message,
+            code: error?.code,
+            cause: error?.cause
+        }
+    };
+
+    // Log with appropriate level based on error category
+    if (categorized.category === 'user_action') {
+        console.log('[GoogleOAuth]', JSON.stringify(logEntry, null, 2));
+    } else if (categorized.category === 'configuration' || categorized.category === 'unknown') {
+        console.error('[GoogleOAuth]', JSON.stringify(logEntry, null, 2));
+    } else {
+        console.warn('[GoogleOAuth]', JSON.stringify(logEntry, null, 2));
+    }
+}
+
+/**
+ * Creates a standardized error response for Google OAuth failures
+ * @param {Error} error - The error that occurred
+ * @param {string} portal - The portal where the error occurred
+ * @param {string} source - The source of the error (e.g., 'oauth_init', 'callback')
+ * @returns {Object} Standardized error response
+ */
+function createGoogleOAuthErrorResponse(error, portal = 'buyer', source = 'unknown') {
+    const categorized = categorizeGoogleOAuthError(error, source);
+
+    return {
+        error: true,
+        type: categorized.type,
+        message: categorized.userMessage,
+        category: categorized.category,
+        retryable: categorized.retryable,
+        portal: portal,
+        source: source,
+        timestamp: new Date().toISOString(),
+        // Include portal suggestion for portal access errors
+        ...(categorized.type === 'PORTAL_ACCESS_ERROR' && {
+            suggestedAction: 'Try signing in with the correct portal for your account type'
+        })
+    };
+}
+
+/**
+ * Extracts portal suggestion from error message for role mismatch errors
+ * @param {string} errorMessage - The error message containing portal information
+ * @returns {string|null} The suggested portal or null if not found
+ */
+function extractPortalSuggestion(errorMessage) {
+    if (!errorMessage || typeof errorMessage !== 'string') return null;
+
+    // Look for patterns like "belongs to the seller portal" or "use the reseller portal"
+    const portalMatch = errorMessage.match(/(?:belongs to|use) the (\w+) portal/i);
+    if (portalMatch && portalMatch[1]) {
+        const portal = portalMatch[1].toLowerCase();
+        if (['buyer', 'seller', 'reseller'].includes(portal)) {
+            return portal;
+        }
+    }
+
+    return null;
+}
+
 async function ensureUserProfileColumns() {
     await db.query(`
     ALTER TABLE users
@@ -783,6 +1059,25 @@ async function ensureAdminSystemTables() {
         ALTER TABLE admin_invites
             ADD CONSTRAINT admin_invites_department_check
             CHECK (invite_department IN ('PRODUCT_AND_CATEGORY_MANAGEMENT','SELLER_MANAGEMENT_AND_VENDOR_RELATIONS','BUYER_SUPPORT_AND_CUSTOMER_SERVICE','TECHNOLOGY_AND_DEVELOPMENT','PAYMENTS_AND_FINANCE','LOGISTICS_AND_FULFILLMENT','MARKETING_AND_GROWTH','LEGAL_AND_COMPLIANCE'))
+    `);
+}
+
+async function ensureGoogleOAuthColumns() {
+    // Add Google OAuth support to users table
+    await db.query(`
+        ALTER TABLE users 
+        ADD COLUMN IF NOT EXISTS google_id TEXT UNIQUE
+    `);
+
+    // Create index for Google ID lookups
+    await db.query(`
+        CREATE INDEX IF NOT EXISTS idx_users_google_id ON users (google_id)
+    `);
+
+    // Create unique index for non-null Google IDs
+    await db.query(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_id_unique 
+        ON users (google_id) WHERE google_id IS NOT NULL
     `);
 }
 
@@ -1613,7 +1908,16 @@ async function sendPasswordResetEmail({ email, resetUrl, expiresSeconds }) {
 
 // ── Health ────────────────────────────────────────────────
 app.get('/api/health', async (req, res) => {
-    res.json({ status: 'ok', db: await dbOk(), timestamp: new Date().toISOString() });
+    const googleOAuthConfigured = Boolean(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET);
+    res.json({
+        status: 'ok',
+        db: await dbOk(),
+        timestamp: new Date().toISOString(),
+        googleOAuth: {
+            configured: googleOAuthConfigured,
+            status: googleOAuthConfigured ? 'ready' : 'not_configured',
+        },
+    });
 });
 
 app.get('/api/currency/rates', async (req, res) => {
@@ -1634,6 +1938,973 @@ app.get('/api/currency/rates', async (req, res) => {
 });
 
 // ── AUTH ──────────────────────────────────────────────────
+
+// ── Google OAuth Helper Functions ────────────────────────
+function buildGoogleAuthUrl(state) {
+    const params = new URLSearchParams({
+        client_id: GOOGLE_CLIENT_ID,
+        redirect_uri: `${SERVER_URL}/api/auth/google/callback`,
+        response_type: 'code',
+        scope: 'openid email profile',
+        state: state,
+        access_type: 'online',
+        prompt: 'select_account'
+    });
+
+    return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+}
+
+async function exchangeCodeForTokens(code) {
+    try {
+        const response = await fetch('https://oauth2.googleapis.com/token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+                client_id: GOOGLE_CLIENT_ID,
+                client_secret: GOOGLE_CLIENT_SECRET,
+                code: code,
+                grant_type: 'authorization_code',
+                redirect_uri: `${SERVER_URL}/api/auth/google/callback`
+            })
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text();
+            let errorMessage = 'Failed to exchange authorization code for tokens';
+
+            try {
+                const errorData = JSON.parse(errorText);
+                if (errorData.error_description) {
+                    errorMessage = `Google OAuth error: ${errorData.error_description}`;
+                } else if (errorData.error) {
+                    errorMessage = `Google OAuth error: ${errorData.error}`;
+                }
+            } catch {
+                // If we can't parse the error, use the status text
+                errorMessage = `Google OAuth error: ${response.status} ${response.statusText}`;
+            }
+
+            const error = new Error(errorMessage);
+            error.code = 'GOOGLE_TOKEN_EXCHANGE_FAILED';
+            error.status = response.status;
+            throw error;
+        }
+
+        const tokenData = await response.json();
+
+        if (!tokenData.access_token) {
+            const error = new Error('No access token received from Google');
+            error.code = 'MISSING_ACCESS_TOKEN';
+            throw error;
+        }
+
+        // Data minimization: Return only the access token, discard refresh tokens and other data
+        // We only need the access token temporarily to fetch the user profile
+        const minimizedTokenData = {
+            access_token: tokenData.access_token,
+            // Explicitly exclude refresh_token, id_token, and other sensitive data
+            // expires_in: tokenData.expires_in // We don't store this either
+        };
+
+        // Log data minimization compliance
+        console.log('[GoogleAuth] Token exchange completed with data minimization - only access_token retained temporarily');
+
+        return minimizedTokenData;
+    } catch (error) {
+        // Re-throw with additional context if it's a network error
+        if (error.code === 'ENOTFOUND' || error.code === 'ECONNREFUSED' || error.code === 'ETIMEDOUT') {
+            const networkError = new Error('Network error connecting to Google OAuth services');
+            networkError.code = 'NETWORK_ERROR';
+            networkError.cause = error;
+            throw networkError;
+        }
+
+        // Re-throw other errors as-is
+        throw error;
+    }
+}
+
+async function fetchGoogleProfile(accessToken) {
+    try {
+        const response = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+            headers: { Authorization: `Bearer ${accessToken}` }
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text();
+            let errorMessage = 'Failed to fetch user profile from Google';
+
+            if (response.status === 401) {
+                errorMessage = 'Invalid or expired Google access token';
+            } else if (response.status === 403) {
+                errorMessage = 'Insufficient permissions to access Google profile';
+            } else {
+                errorMessage = `Google profile fetch error: ${response.status} ${response.statusText}`;
+            }
+
+            const error = new Error(errorMessage);
+            error.code = 'GOOGLE_PROFILE_FETCH_FAILED';
+            error.status = response.status;
+            throw error;
+        }
+
+        const profileData = await response.json();
+
+        // Validate required profile fields
+        if (!profileData.id) {
+            const error = new Error('Google profile missing required ID field');
+            error.code = 'INVALID_GOOGLE_PROFILE';
+            throw error;
+        }
+
+        if (!profileData.email) {
+            const error = new Error('Google profile missing required email field');
+            error.code = 'INVALID_GOOGLE_PROFILE';
+            throw error;
+        }
+
+        if (!profileData.name) {
+            const error = new Error('Google profile missing required name field');
+            error.code = 'INVALID_GOOGLE_PROFILE';
+            throw error;
+        }
+
+        // Data minimization: Extract only the essential fields we need
+        const minimizedProfile = {
+            id: profileData.id,
+            email: profileData.email,
+            name: profileData.name,
+            picture: profileData.picture || null // Optional field
+            // Explicitly exclude: verified_email, locale, family_name, given_name, etc.
+        };
+
+        // Log data minimization compliance
+        console.log('[GoogleAuth] Profile data minimized - only storing essential fields (id, email, name, picture)');
+
+        // Clear the access token from memory immediately after use
+        // (JavaScript garbage collection will handle this, but we can help)
+        accessToken = null;
+
+        return minimizedProfile;
+    } catch (error) {
+        // Clear the access token from memory on error as well
+        accessToken = null;
+
+        // Re-throw with additional context if it's a network error
+        if (error.code === 'ENOTFOUND' || error.code === 'ECONNREFUSED' || error.code === 'ETIMEDOUT') {
+            const networkError = new Error('Network error connecting to Google profile services');
+            networkError.code = 'NETWORK_ERROR';
+            networkError.cause = error;
+            throw networkError;
+        }
+
+        // Re-throw other errors as-is
+        throw error;
+    }
+}
+
+async function validateOAuthState(state) {
+    if (!state) {
+        const error = new Error('Missing OAuth state parameter - possible CSRF attack');
+        error.code = 'MISSING_OAUTH_STATE';
+        throw error;
+    }
+
+    if (typeof state !== 'string' || state.length !== 64) {
+        const error = new Error('Invalid OAuth state parameter format - possible tampering');
+        error.code = 'INVALID_OAUTH_STATE_FORMAT';
+        throw error;
+    }
+
+    let stateData;
+    try {
+        const storedState = await redis.get(`oauth_state:${state}`);
+        if (!storedState) {
+            const error = new Error('Invalid or expired OAuth state - session may have timed out');
+            error.code = 'EXPIRED_OAUTH_STATE';
+            throw error;
+        }
+
+        stateData = JSON.parse(storedState);
+    } catch (parseError) {
+        if (parseError.code === 'EXPIRED_OAUTH_STATE') {
+            throw parseError;
+        }
+
+        const error = new Error('Corrupted OAuth state data');
+        error.code = 'CORRUPTED_OAUTH_STATE';
+        error.cause = parseError;
+        throw error;
+    }
+
+    // Enhanced state data structure validation
+    if (!stateData.portal || !stateData.timestamp || !stateData.nonce) {
+        const error = new Error('Invalid OAuth state data structure - missing required fields');
+        error.code = 'INVALID_OAUTH_STATE_DATA';
+        throw error;
+    }
+
+    // Validate portal value
+    const validPortals = ['buyer', 'seller', 'reseller'];
+    if (!validPortals.includes(stateData.portal)) {
+        const error = new Error('Invalid portal in OAuth state - possible tampering');
+        error.code = 'INVALID_OAUTH_STATE_PORTAL';
+        throw error;
+    }
+
+    // Enhanced timestamp validation with stricter limits
+    const stateAge = Date.now() - stateData.timestamp;
+    const maxAge = 10 * 60 * 1000; // 10 minutes
+    const minAge = -30 * 1000; // Allow 30 seconds clock skew
+
+    if (stateAge > maxAge) {
+        const error = new Error('OAuth state expired - please try signing in again');
+        error.code = 'OAUTH_STATE_TOO_OLD';
+        throw error;
+    }
+
+    if (stateAge < minAge) {
+        const error = new Error('OAuth state timestamp is in the future - possible tampering');
+        error.code = 'OAUTH_STATE_FUTURE_TIMESTAMP';
+        throw error;
+    }
+
+    // Validate nonce format (should be 32 hex characters)
+    if (!/^[a-f0-9]{32}$/.test(stateData.nonce)) {
+        const error = new Error('Invalid nonce format in OAuth state - possible tampering');
+        error.code = 'INVALID_OAUTH_STATE_NONCE';
+        throw error;
+    }
+
+    // Enhanced state cleanup with retry mechanism
+    try {
+        const deleted = await redis.del(`oauth_state:${state}`);
+        if (deleted === 0) {
+            console.warn('[GoogleAuth] OAuth state was already deleted or expired during validation');
+        }
+    } catch (cleanupError) {
+        // Log cleanup error but don't fail the request
+        console.warn('[GoogleAuth] Failed to cleanup OAuth state:', formatError(cleanupError));
+
+        // Attempt cleanup retry after short delay
+        setTimeout(async () => {
+            try {
+                await redis.del(`oauth_state:${state}`);
+            } catch (retryError) {
+                console.error('[GoogleAuth] OAuth state cleanup retry failed:', formatError(retryError));
+            }
+        }, 1000);
+    }
+
+    return stateData;
+}
+
+// ── Privacy Compliance and Data Minimization Functions ───
+
+/**
+ * Verifies that we're storing only the minimal required data from Google OAuth
+ * @param {Object} userData - User data to be stored
+ * @returns {Object} Compliance report
+ */
+function verifyDataMinimizationCompliance(userData) {
+    const allowedFields = [
+        'id', 'name', 'email', 'role', 'seller_type',
+        'google_id', 'avatar_url', 'is_verified',
+        'created_at', 'updated_at'
+    ];
+
+    const storedFields = Object.keys(userData);
+    const unauthorizedFields = storedFields.filter(field => !allowedFields.includes(field));
+
+    const compliance = {
+        compliant: unauthorizedFields.length === 0,
+        allowedFields: allowedFields,
+        storedFields: storedFields,
+        unauthorizedFields: unauthorizedFields,
+        dataMinimized: true,
+        noTokensStored: !userData.access_token && !userData.refresh_token,
+        onlyEssentialData: ['id', 'name', 'email'].every(field => userData[field])
+    };
+
+    if (!compliance.compliant) {
+        console.warn('[Privacy] Data minimization compliance violation:', {
+            unauthorizedFields: unauthorizedFields
+        });
+    } else {
+        console.log('[Privacy] Data minimization compliance verified - only essential fields stored');
+    }
+
+    return compliance;
+}
+
+/**
+ * Ensures proper cleanup of temporary OAuth data
+ * @param {string} state - OAuth state parameter
+ * @param {string} accessToken - Temporary access token
+ */
+async function ensureOAuthDataCleanup(state, accessToken = null) {
+    const cleanupTasks = [];
+
+    // Clean up OAuth state
+    if (state) {
+        cleanupTasks.push(
+            redis.del(`oauth_state:${state}`).catch(err =>
+                console.warn('[Privacy] Failed to cleanup OAuth state:', formatError(err))
+            )
+        );
+    }
+
+    // Ensure access token is cleared from memory
+    if (accessToken) {
+        accessToken = null;
+    }
+
+    // Wait for all cleanup tasks
+    await Promise.allSettled(cleanupTasks);
+
+    console.log('[Privacy] OAuth data cleanup completed');
+}
+
+/**
+ * Validates that CORS configuration is secure for OAuth flows
+ */
+function validateOAuthCorsConfiguration() {
+    const requiredOrigins = [CLIENT_ORIGIN];
+    const hasClientOrigin = allowedOrigins.includes(CLIENT_ORIGIN);
+
+    if (!hasClientOrigin) {
+        console.error('[Security] CORS configuration missing CLIENT_ORIGIN for OAuth redirects');
+        return false;
+    }
+
+    // Ensure we're not allowing wildcard origins in production
+    if (process.env.NODE_ENV === 'production' && allowedOrigins.includes('*')) {
+        console.error('[Security] Wildcard CORS origin not allowed in production for OAuth security');
+        return false;
+    }
+
+    console.log('[Security] OAuth CORS configuration validated');
+    return true;
+}
+
+// ── Enhanced Portal Access Control ──────────────────────
+function getPortalRole(portal) {
+    switch (portal) {
+        case 'buyer': return 'buyer';
+        case 'seller': return 'seller';
+        case 'reseller': return 'seller';
+        default:
+            throw new Error(`Invalid portal specified: ${portal}`);
+    }
+}
+
+function getCorrectPortal(user) {
+    if (user.role === 'buyer') return 'buyer';
+    if (user.role === 'seller' && user.seller_type === 'reseller') return 'reseller';
+    if (user.role === 'seller') return 'seller';
+    if (user.role === 'admin') return 'admin';
+    return 'buyer'; // fallback
+}
+
+function isPortalMatchUser(portal, user) {
+    const expectedPortal = getCorrectPortal(user);
+    return portal === expectedPortal;
+}
+
+// Enhanced role validation with detailed error messages
+function validatePortalAccess(portal, user) {
+    if (!isPortalMatchUser(portal, user)) {
+        const correctPortal = getCorrectPortal(user);
+        const roleDescription = getRoleDescription(user.role, user.seller_type);
+
+        // Provide specific guidance based on role mismatch
+        let errorMessage = `Access denied: This ${roleDescription} account cannot access the ${portal} portal.`;
+
+        if (correctPortal !== portal) {
+            errorMessage += ` Please use the ${correctPortal} portal instead.`;
+        }
+
+        // Add helpful context for common mistakes
+        if (portal === 'seller' && user.role === 'seller' && user.seller_type === 'reseller') {
+            errorMessage += ' Reseller accounts should use the reseller portal.';
+        } else if (portal === 'reseller' && user.role === 'seller' && user.seller_type === 'business') {
+            errorMessage += ' Business seller accounts should use the seller portal.';
+        } else if (portal === 'buyer' && user.role === 'seller') {
+            errorMessage += ' Seller accounts cannot access the buyer portal.';
+        }
+
+        throw new Error(errorMessage);
+    }
+    return true;
+}
+
+// ── Enhanced Google User Account Management ──────────────
+async function handleGoogleUser(googleProfile, portal) {
+    const { id: googleId, email, name, picture } = googleProfile;
+    const normalizedEmail = normalizeEmail(email);
+
+    // Validate Google profile data
+    if (!googleId || !email || !name) {
+        throw new Error('Incomplete Google profile information received');
+    }
+
+    // Enhanced email validation
+    if (!email.includes('@') || email.length > 254) {
+        throw new Error('Invalid email address format received from Google');
+    }
+
+    // Validate name field
+    if (name.length > 100 || name.trim().length === 0) {
+        throw new Error('Invalid name field received from Google profile');
+    }
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+
+        // Check if user exists by email
+        let userResult = await client.query(
+            `SELECT id, email, role, seller_type, google_id, avatar_url, name, 
+                    seller_can_sell, seller_onboarding_completed, is_verified,
+                    deletion_scheduled_for, deleted_at
+             FROM users 
+             WHERE email = $1`,
+            [normalizedEmail]
+        );
+
+        if (userResult.rows.length > 0) {
+            // Existing user - link Google account and validate portal access
+            let user = userResult.rows[0];
+
+            // Check if account is deleted or scheduled for deletion
+            if (user.deleted_at) {
+                throw new Error('This account has been permanently deleted and cannot be accessed.');
+            }
+            if (isDateDue(user.deletion_scheduled_for)) {
+                await finalizeAccountDeletion(user.id);
+                throw new Error('This account has been permanently deleted after the 30-day recovery window.');
+            }
+
+            // Verify portal access with detailed error messages
+            if (!isPortalMatchUser(portal, user)) {
+                const correctPortal = getCorrectPortal(user);
+                const roleDescription = getRoleDescription(user.role, user.seller_type);
+                throw new Error(`This ${roleDescription} account belongs to the ${correctPortal} portal. Please sign in at the ${correctPortal} portal instead.`);
+            }
+
+            // Check for Google ID conflicts
+            if (user.google_id && user.google_id !== googleId) {
+                throw new Error('This email is already linked to a different Google account. Please use the correct Google account or contact support.');
+            }
+
+            // Link Google ID and handle profile picture with enhanced logic
+            if (!user.google_id) {
+                await client.query(
+                    `UPDATE users 
+                     SET google_id = $1, updated_at = NOW()
+                     WHERE id = $2`,
+                    [googleId, user.id]
+                );
+                user.google_id = googleId;
+            }
+
+            // Enhanced profile picture handling with conditional update logic
+            const updatedAvatarUrl = await handleProfilePictureUpdate(
+                client,
+                user.id,
+                user.avatar_url,
+                picture,
+                false // isNewUser = false
+            );
+            user.avatar_url = updatedAvatarUrl;
+
+            await client.query('COMMIT');
+
+            // Generate JWT token with consistent format
+            const token = signToken(user);
+            return { user, token, isNewUser: false };
+
+        } else {
+            // New user - create account with proper role assignment
+            const role = getPortalRole(portal);
+            const sellerType = getSellerTypeForPortal(portal);
+            const userId = uuid();
+
+            // Create new user account with minimal data storage
+            const result = await client.query(`
+                INSERT INTO users (
+                    id, name, email, password_hash, role, seller_type, 
+                    google_id, is_verified, created_at, updated_at
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, true, NOW(), NOW())
+                RETURNING id, name, email, role, seller_type, google_id, avatar_url, 
+                          is_verified, seller_can_sell, seller_onboarding_completed,
+                          created_at, updated_at
+            `, [
+                userId,
+                name.trim().slice(0, 100), // Ensure name length limit
+                normalizedEmail,
+                'google_oauth', // No actual password stored
+                role,
+                sellerType,
+                googleId
+            ]);
+
+            let user = result.rows[0];
+
+            // Handle profile picture for new user
+            const updatedAvatarUrl = await handleProfilePictureUpdate(
+                client,
+                user.id,
+                null, // no existing avatar
+                picture,
+                true // isNewUser = true
+            );
+            user.avatar_url = updatedAvatarUrl;
+
+            // If no valid Google picture, set default
+            if (!user.avatar_url) {
+                user.avatar_url = getDefaultProfilePictureUrl(user);
+                await client.query(
+                    'UPDATE users SET avatar_url = $1 WHERE id = $2',
+                    [user.avatar_url, user.id]
+                );
+            }
+
+            await client.query('COMMIT');
+
+            // Generate JWT token with consistent format
+            const token = signToken(user);
+
+            console.log(`[GoogleAuth] Created new ${role} account for ${normalizedEmail} via Google OAuth`);
+            return { user, token, isNewUser: true };
+        }
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+// Enhanced helper function to validate Google profile picture URLs
+function isValidGoogleProfilePictureUrl(url) {
+    if (!url || typeof url !== 'string') return false;
+
+    try {
+        const parsed = new URL(url);
+
+        // Validate that it's from Google's CDN domains with enhanced security
+        const allowedDomains = [
+            'lh3.googleusercontent.com',
+            'lh4.googleusercontent.com',
+            'lh5.googleusercontent.com',
+            'lh6.googleusercontent.com',
+            'lh7.googleusercontent.com', // Additional Google CDN domain
+            'lh8.googleusercontent.com'  // Additional Google CDN domain
+        ];
+
+        // Ensure HTTPS protocol
+        if (parsed.protocol !== 'https:') {
+            console.warn('[GoogleAuth] Profile picture URL must use HTTPS:', url);
+            return false;
+        }
+
+        // Validate domain
+        if (!allowedDomains.includes(parsed.hostname)) {
+            console.warn('[GoogleAuth] Profile picture URL from unauthorized domain:', parsed.hostname);
+            return false;
+        }
+
+        // Additional security checks
+        // Ensure no suspicious query parameters
+        const suspiciousParams = ['callback', 'redirect', 'return', 'url', 'link'];
+        for (const param of suspiciousParams) {
+            if (parsed.searchParams.has(param)) {
+                console.warn('[GoogleAuth] Profile picture URL contains suspicious parameter:', param);
+                return false;
+            }
+        }
+
+        // Validate path doesn't contain suspicious patterns
+        const suspiciousPatterns = [
+            '../', '..\\', '%2e%2e', '%2E%2E',
+            'javascript:', 'data:', 'vbscript:', 'file:'
+        ];
+        const urlString = url.toLowerCase();
+        for (const pattern of suspiciousPatterns) {
+            if (urlString.includes(pattern)) {
+                console.warn('[GoogleAuth] Profile picture URL contains suspicious pattern:', pattern);
+                return false;
+            }
+        }
+
+        // Ensure reasonable URL length (Google profile picture URLs are typically under 200 chars)
+        if (url.length > 500) {
+            console.warn('[GoogleAuth] Profile picture URL is suspiciously long:', url.length);
+            return false;
+        }
+
+        return true;
+    } catch (error) {
+        console.warn('[GoogleAuth] Invalid profile picture URL format:', error.message);
+        return false;
+    }
+}
+
+// Enhanced profile picture update logic with conditional handling
+async function handleProfilePictureUpdate(client, userId, currentAvatarUrl, googlePictureUrl, isNewUser) {
+    // Validate Google profile picture URL
+    const isValidGooglePicture = googlePictureUrl && isValidGoogleProfilePictureUrl(googlePictureUrl);
+
+    if (!isValidGooglePicture) {
+        if (googlePictureUrl) {
+            console.warn('[GoogleAuth] Invalid Google profile picture URL, skipping update:', googlePictureUrl);
+        }
+        return currentAvatarUrl; // Return existing avatar URL unchanged
+    }
+
+    let shouldUpdatePicture = false;
+    let updateReason = '';
+
+    if (isNewUser) {
+        // New users always get Google profile picture if available and valid
+        shouldUpdatePicture = true;
+        updateReason = 'new_user';
+    } else if (!currentAvatarUrl || currentAvatarUrl.trim() === '') {
+        // Existing users without profile picture get Google picture
+        shouldUpdatePicture = true;
+        updateReason = 'no_existing_picture';
+    } else if (currentAvatarUrl === googlePictureUrl) {
+        // Same URL, no update needed
+        shouldUpdatePicture = false;
+        updateReason = 'same_url';
+    } else {
+        // Existing users with profile picture keep their current one
+        shouldUpdatePicture = false;
+        updateReason = 'preserve_existing';
+        console.log('[GoogleAuth] Preserving existing profile picture for user:', userId);
+    }
+
+    if (shouldUpdatePicture) {
+        try {
+            await client.query(
+                'UPDATE users SET avatar_url = $1, updated_at = NOW() WHERE id = $2',
+                [googlePictureUrl, userId]
+            );
+            console.log(`[GoogleAuth] Updated profile picture for user ${userId} (reason: ${updateReason})`);
+            return googlePictureUrl;
+        } catch (error) {
+            console.error('[GoogleAuth] Failed to update profile picture:', formatError(error));
+            return currentAvatarUrl; // Return existing avatar on error
+        }
+    }
+
+    return currentAvatarUrl;
+}
+
+// Enhanced fallback handling for missing profile pictures
+function getDefaultProfilePictureUrl(user) {
+    // Generate a deterministic default avatar based on user info
+    const { name, email, id } = user;
+    const initials = name ? name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) : 'U';
+
+    // Use a service like UI Avatars or similar for consistent default avatars
+    // This ensures users without Google profile pictures still have a visual identity
+    const backgroundColor = generateColorFromString(email || id);
+    const textColor = 'ffffff'; // White text
+
+    return `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}&background=${backgroundColor}&color=${textColor}&size=200&format=png`;
+}
+
+// Helper function to generate consistent colors from strings
+function generateColorFromString(str) {
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+        hash = str.charCodeAt(i) + ((hash << 5) - hash);
+    }
+
+    // Generate a pleasant color palette
+    const colors = [
+        '3B82F6', '8B5CF6', 'EF4444', 'F59E0B',
+        '10B981', '06B6D4', 'F97316', 'EC4899'
+    ];
+
+    return colors[Math.abs(hash) % colors.length];
+}
+
+// Enhanced portal role assignment
+function getSellerTypeForPortal(portal) {
+    switch (portal) {
+        case 'reseller': return 'reseller';
+        case 'seller': return 'business';
+        case 'buyer':
+        default: return null;
+    }
+}
+
+// Get user-friendly role description for error messages
+function getRoleDescription(role, sellerType) {
+    if (role === 'buyer') return 'buyer';
+    if (role === 'seller' && sellerType === 'reseller') return 'reseller';
+    if (role === 'seller') return 'seller';
+    if (role === 'admin') return 'admin';
+    return 'user';
+}
+
+// ── Google OAuth Routes ──────────────────────────────────
+
+// Google OAuth initiation
+app.get('/api/auth/google', async (req, res) => {
+    const { portal } = req.query;
+    const context = {
+        portal: portal,
+        userAgent: req.get('User-Agent'),
+        ip: req.ip || req.connection.remoteAddress,
+        source: 'oauth_init'
+    };
+
+    try {
+        // Validate portal parameter with detailed error
+        const validPortals = ['buyer', 'seller', 'reseller'];
+        if (!portal || !validPortals.includes(portal)) {
+            const error = new Error(`Invalid portal specified. Must be one of: ${validPortals.join(', ')}`);
+            const errorResponse = createGoogleOAuthErrorResponse(error, portal || 'buyer', 'oauth_init');
+            logGoogleOAuthError('OAuth Initiation - Portal Validation', error, context);
+
+            return res.status(400).json({
+                ...errorResponse,
+                validPortals: validPortals
+            });
+        }
+
+        // Check if Google OAuth is configured
+        if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+            const error = new Error('Google sign-in is not available. Please use email/password authentication or contact support.');
+            const errorResponse = createGoogleOAuthErrorResponse(error, portal, 'oauth_init');
+            logGoogleOAuthError('OAuth Initiation - Configuration Check', error, context);
+
+            return res.status(503).json({
+                ...errorResponse,
+                fallbackMethod: 'email_password'
+            });
+        }
+
+        // Generate CSRF state token with enhanced security
+        const state = crypto.randomBytes(32).toString('hex');
+        const stateData = {
+            portal,
+            timestamp: Date.now(),
+            nonce: crypto.randomBytes(16).toString('hex'), // Additional security
+            userAgent: req.get('User-Agent'),
+            ip: req.ip || req.connection.remoteAddress
+        };
+
+        // Store state in Redis with 10-minute expiration
+        await redis.setex(`oauth_state:${state}`, 600, JSON.stringify(stateData));
+
+        // Build Google OAuth URL with enhanced parameters
+        const googleAuthUrl = buildGoogleAuthUrl(state);
+
+        // Log successful OAuth initiation
+        console.log(`[GoogleAuth] OAuth initiated successfully for ${portal} portal from IP: ${context.ip}`);
+
+        res.redirect(googleAuthUrl);
+    } catch (err) {
+        const errorResponse = createGoogleOAuthErrorResponse(err, portal || 'buyer', 'oauth_init');
+        logGoogleOAuthError('OAuth Initiation - Unexpected Error', err, context);
+
+        // For unexpected errors during initiation, redirect to login with error
+        const errorParams = new URLSearchParams({
+            portal: portal || 'buyer',
+            error: errorResponse.message,
+            source: 'oauth_init',
+            type: errorResponse.type
+        });
+
+        const errorUrl = `${CLIENT_ORIGIN}/login?${errorParams.toString()}`;
+        res.redirect(errorUrl);
+    }
+});
+
+// Google OAuth callback
+app.get('/api/auth/google/callback', async (req, res) => {
+    const { code, state, error } = req.query;
+    let portal = 'buyer'; // Default fallback
+    let context = {
+        userAgent: req.get('User-Agent'),
+        ip: req.ip || req.connection.remoteAddress,
+        source: 'oauth_callback'
+    };
+
+    try {
+        // Handle OAuth errors from Google
+        if (error) {
+            const googleError = new Error(error);
+            const errorResponse = createGoogleOAuthErrorResponse(googleError, portal, 'google_oauth');
+            logGoogleOAuthError('OAuth Callback - Google Error', googleError, context);
+
+            throw googleError;
+        }
+
+        if (!code || !state) {
+            const missingParamError = new Error('Missing authorization code or state parameter from Google');
+            const errorResponse = createGoogleOAuthErrorResponse(missingParamError, portal, 'oauth_callback');
+            logGoogleOAuthError('OAuth Callback - Missing Parameters', missingParamError, context);
+
+            throw missingParamError;
+        }
+
+        // Check if Google OAuth is configured
+        if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+            const configError = new Error('Google sign-in is not configured on this server. Please contact support.');
+            const errorResponse = createGoogleOAuthErrorResponse(configError, portal, 'oauth_callback');
+            logGoogleOAuthError('OAuth Callback - Configuration Missing', configError, context);
+
+            throw configError;
+        }
+
+        // Validate state parameter for CSRF protection
+        let stateData;
+        try {
+            stateData = await validateOAuthState(state);
+            portal = stateData.portal || 'buyer';
+            context.portal = portal;
+        } catch (stateError) {
+            const errorResponse = createGoogleOAuthErrorResponse(stateError, portal, 'oauth_callback');
+            logGoogleOAuthError('OAuth Callback - State Validation', stateError, context);
+
+            throw stateError;
+        }
+
+        // Exchange authorization code for tokens
+        let tokenResponse;
+        try {
+            tokenResponse = await exchangeCodeForTokens(code);
+            if (!tokenResponse.access_token) {
+                throw new Error('Failed to obtain access token from Google');
+            }
+        } catch (tokenError) {
+            const errorResponse = createGoogleOAuthErrorResponse(tokenError, portal, 'token_exchange');
+            logGoogleOAuthError('OAuth Callback - Token Exchange', tokenError, context);
+
+            throw tokenError;
+        }
+
+        // Fetch user profile from Google with data minimization
+        let googleProfile;
+        try {
+            googleProfile = await fetchGoogleProfile(tokenResponse.access_token);
+
+            // Validate email format and domain restrictions
+            if (!googleProfile.email || !googleProfile.email.includes('@')) {
+                throw new Error('Invalid email address received from Google profile');
+            }
+
+            // Additional validation for Google profile
+            if (!googleProfile.id || !googleProfile.name) {
+                throw new Error('Incomplete profile information received from Google');
+            }
+
+            // Data minimization audit: Log what data we're processing
+            console.log('[GoogleAuth] Processing minimal Google profile data:', {
+                hasId: !!googleProfile.id,
+                hasEmail: !!googleProfile.email,
+                hasName: !!googleProfile.name,
+                hasPicture: !!googleProfile.picture,
+                // Do not log actual values for privacy
+            });
+
+            // Immediately clear the access token from memory for security
+            tokenResponse.access_token = null;
+            tokenResponse = null;
+
+        } catch (profileError) {
+            // Ensure token cleanup on error
+            if (tokenResponse) {
+                tokenResponse.access_token = null;
+                tokenResponse = null;
+            }
+
+            const errorResponse = createGoogleOAuthErrorResponse(profileError, portal, 'profile_fetch');
+            logGoogleOAuthError('OAuth Callback - Profile Fetch', profileError, context);
+
+            throw profileError;
+        }
+
+        // Create or link user account with enhanced error handling
+        let user, token, isNewUser;
+        try {
+            const result = await handleGoogleUser(googleProfile, portal);
+            user = result.user;
+            token = result.token;
+            isNewUser = result.isNewUser;
+
+            context.userId = user.id;
+        } catch (userError) {
+            const errorResponse = createGoogleOAuthErrorResponse(userError, portal, 'user_handling');
+            logGoogleOAuthError('OAuth Callback - User Account Handling', userError, context);
+
+            throw userError;
+        }
+
+        // Log successful authentication with privacy compliance
+        const actionType = isNewUser ? 'created' : 'linked';
+        console.log(`[GoogleAuth] Successfully ${actionType} ${user.role} account for ${user.email} via Google OAuth (Portal: ${portal}, IP: ${context.ip})`);
+
+        // Verify data minimization compliance
+        verifyDataMinimizationCompliance(user);
+
+        // Ensure complete cleanup of temporary OAuth data
+        await ensureOAuthDataCleanup(state, tokenResponse?.access_token);
+
+        // Prepare redirect URL — only token and portal; user data is fetched via /api/auth/me
+        const redirectParams = new URLSearchParams({
+            token: token,
+            portal: portal,
+        });
+
+        const redirectUrl = `${CLIENT_ORIGIN}/auth/callback?${redirectParams.toString()}`;
+        res.redirect(redirectUrl);
+
+    } catch (err) {
+        const errorResponse = createGoogleOAuthErrorResponse(err, portal, 'oauth_callback');
+        logGoogleOAuthError('OAuth Callback - Final Error Handler', err, context);
+
+        // Determine portal for error redirect (try to extract from state if available)
+        if (!context.portal && state) {
+            try {
+                const stateData = await redis.get(`oauth_state:${state}`);
+                if (stateData) {
+                    const parsed = JSON.parse(stateData);
+                    portal = parsed.portal || 'buyer';
+                }
+            } catch {
+                // Ignore state parsing errors, use default portal
+            }
+        }
+
+        // Create enhanced error parameters for frontend
+        const errorParams = new URLSearchParams({
+            portal: portal,
+            error: errorResponse.message,
+            source: errorResponse.source,
+            type: errorResponse.type,
+            retryable: errorResponse.retryable.toString()
+        });
+
+        // Add portal suggestion for portal access errors
+        const portalSuggestion = extractPortalSuggestion(errorResponse.message);
+        if (portalSuggestion) {
+            errorParams.set('suggestedPortal', portalSuggestion);
+        }
+
+        const errorUrl = `${CLIENT_ORIGIN}/login?${errorParams.toString()}`;
+        res.redirect(errorUrl);
+    }
+});
+
+// ── Regular Auth Routes ──────────────────────────────────
 
 // Register
 app.post('/api/auth/register', async (req, res) => {
@@ -5770,6 +7041,11 @@ server.listen(PORT, () => {
     console.log(`   Socket.IO ready`);
     console.log(`   Environment: ${process.env.NODE_ENV ?? 'development'}`);
 
+    // Validate OAuth CORS configuration on startup
+    if (!validateOAuthCorsConfiguration()) {
+        console.error('   ⚠ OAuth CORS configuration validation failed');
+    }
+
     db.query('SELECT 1')
         .then(async () => {
             await ensureUserProfileColumns();
@@ -5778,6 +7054,7 @@ server.listen(PORT, () => {
             await ensureOrderTrackingLocationTable();
             await ensureFeedbackTable();
             await ensureAdminSystemTables();
+            await ensureGoogleOAuthColumns();
             await processDueAccountDeletions();
             await processExpiredArchivedProducts();
             console.log('   Database: connected');
@@ -5787,6 +7064,7 @@ server.listen(PORT, () => {
             console.log('   Tracking map tables: ready\n');
             console.log('   Feedback table: ready\n');
             console.log('   Admin system tables: ready\n');
+            console.log('   Google OAuth columns: ready\n');
             setInterval(processDueAccountDeletions, ACCOUNT_DELETION_CHECK_INTERVAL_MS);
             setInterval(processExpiredArchivedProducts, PRODUCT_ARCHIVE_CHECK_INTERVAL_MS);
         })

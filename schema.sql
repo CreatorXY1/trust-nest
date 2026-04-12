@@ -86,6 +86,12 @@ FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE INDEX IF NOT EXISTS idx_users_role ON users (role);
 CREATE INDEX IF NOT EXISTS idx_users_admin_role ON users (admin_role);
 
+-- Add Google OAuth support
+ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id TEXT UNIQUE;
+CREATE INDEX IF NOT EXISTS idx_users_google_id ON users (google_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_id_unique 
+ON users (google_id) WHERE google_id IS NOT NULL;
+
 
 ALTER TABLE users
   DROP CONSTRAINT IF EXISTS users_admin_role_check;

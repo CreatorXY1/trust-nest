@@ -5,9 +5,9 @@ import { initSocket, disconnectSocket } from '../services/socket';
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser]       = useState(null);
+  const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError]     = useState(null);
+  const [error, setError] = useState(null);
 
   // ── Bootstrap: verify stored token ─────────────────────
   useEffect(() => {
@@ -60,8 +60,36 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
+  // Handle Google OAuth callback
+  const handleGoogleCallback = useCallback(async (token) => {
+    setError(null);
+
+    // Store the token in localStorage
+    localStorage.setItem('tn_token', token);
+
+    // Fetch user data using the token
+    const data = await authAPI.me();
+    setUser(data.user);
+
+    // Initialize Socket.IO connection
+    initSocket(token);
+
+    return data.user;
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, loading, error, login, register, logout, updateUser, refreshUser, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{
+      user,
+      loading,
+      error,
+      login,
+      register,
+      logout,
+      updateUser,
+      refreshUser,
+      handleGoogleCallback,
+      isAuthenticated: !!user
+    }}>
       {children}
     </AuthContext.Provider>
   );

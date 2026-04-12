@@ -1,9 +1,9 @@
 # TrustNest
 
 TrustNest includes:
-- Buyer web portal (React + Vite)
-- Seller web portal
-- Reseller web portal
+- Buyer web portal (React + Vite) with Google Sign-in support
+- Seller web portal with Google Sign-in support
+- Reseller web portal with Google Sign-in support
 - **Admin System desktop application** (Python + Tkinter)
 
 ## 1. Run Buyer/Seller/Reseller Web + API
@@ -25,6 +25,22 @@ Import `schema.sql` into PostgreSQL, then configure `.env`:
 - `ADMIN_COMPANY_EMAIL_DOMAIN=jeffreyautentico7@gmail` (recommended to restrict admin email domain)
 - `ADMIN_INVITE_TTL_HOURS=168` (optional invite expiration window)
 - `ADMIN_BOOTSTRAP_KEY=...` (legacy/optional bootstrap route only)
+
+### Google OAuth (Optional)
+
+For Google Sign-in functionality across all portals (buyer, seller, reseller):
+
+- `GOOGLE_CLIENT_ID=...` (from Google Cloud Console)
+- `GOOGLE_CLIENT_SECRET=...` (from Google Cloud Console)
+- `SERVER_URL=http://localhost:4000` (for OAuth redirect URI in development)
+  - For production: `SERVER_URL=https://trustnest-589r.onrender.com/`
+
+**Features:**
+- Portal-specific authentication with role validation
+- Automatic account creation for new users
+- Account linking for existing users
+- Profile picture integration from Google
+- Enhanced security with CSRF protection
 
 ## 3. Register Admin from Desktop App (Recommended)
 
@@ -93,9 +109,38 @@ This repo includes `render.yaml` so you can deploy one free Render web service t
 4. Set required environment variables in Render:
    - `DATABASE_URL=postgresql://...` (from Neon)
    - `CLIENT_ORIGIN=https://<your-render-service>.onrender.com`
+   - `SERVER_URL=https://<your-render-service>.onrender.com` (for Google OAuth)
+   - `GOOGLE_CLIENT_ID=...` (optional, for Google Sign-in)
+   - `GOOGLE_CLIENT_SECRET=...` (optional, for Google Sign-in)
 5. Redeploy.
 
-### C) Optional email for Forgot Password
+### C) Optional: Google OAuth Setup
+
+For Google Sign-in functionality:
+
+1. Create a project in [Google Cloud Console](https://console.cloud.google.com/)
+2. Enable the Google+ API (or Google Identity API)
+3. Create OAuth 2.0 credentials (Web application)
+4. Configure authorized origins:
+   - Development: `http://localhost:5173` and `http://localhost:4000`
+   - Production: `https://<your-render-service>.onrender.com`
+5. Configure authorized redirect URIs:
+   - Development: `http://localhost:4000/api/auth/google/callback`
+   - Production: `https://<your-render-service>.onrender.com/api/auth/google/callback`
+6. Set environment variables in Render:
+   - `GOOGLE_CLIENT_ID=...`
+   - `GOOGLE_CLIENT_SECRET=...`
+   - `SERVER_URL=https://<your-render-service>.onrender.com`
+
+**Google OAuth Features:**
+- Users can sign in with Google on any portal (buyer/seller/reseller)
+- Automatic account creation with Google profile information
+- Account linking for existing users
+- Portal access validation (prevents cross-portal access)
+- Profile picture integration from Google accounts
+- Enhanced security with state validation and CSRF protection
+
+### D) Optional email for Forgot Password
 
 - Default in `render.yaml` is `PASSWORD_RESET_EMAIL_PROVIDER=console`.
 - For real email delivery, set:
@@ -129,4 +174,16 @@ This repo includes `render.yaml` so you can deploy one free Render web service t
 All require:
 - Admin JWT token (`role = admin`) for team/admin operations
 - Operations department membership (`admin_department = OPERATIONS`) and role `ACCESS_CONTROL_ADMIN` to create/revoke admin invite codes
+
+## Google OAuth API Endpoints
+
+- `GET /api/auth/google?portal={buyer|seller|reseller}` - Initiate Google OAuth flow
+- `GET /api/auth/google/callback` - Handle Google OAuth callback
+
+**Features:**
+- Portal-specific authentication with automatic role assignment
+- CSRF protection via state parameter validation
+- Automatic account creation or linking based on email
+- Profile picture integration from Google accounts
+- Enhanced error handling with user-friendly messages
 # trust-nest
