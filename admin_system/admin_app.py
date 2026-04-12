@@ -798,11 +798,18 @@ class AdminSystemApp(tk.Tk):
             access_code = payload.get('accessCode', '')
             employee_id = payload.get('assignedEmployeeId', '')
             if access_code:
-                display_text = f"{access_code}"
+                # Store access code in its own field
+                self.it_last_access_code_var.set(access_code)
+                # IMPORTANT: Also update employee ID field separately
                 if employee_id:
-                    display_text += f"  |  Employee ID: {employee_id}"
-                self.it_last_access_code_var.set(display_text)
+                    self.it_last_employee_id_var.set(employee_id)
+                else:
+                    self.it_last_employee_id_var.set("(Not generated)")
                 self._set_status(f"IT: Generated access code for {dept} (valid 7 days)")
+                messagebox.showinfo(
+                    "Code Generated Successfully",
+                    f"✓ Access Code: {access_code}\n✓ Employee ID: {employee_id or '(Not generated)'}\n\nShare these securely with the employee. Code expires in 7 days."
+                )
             else:
                 messagebox.showerror("Code Generation Failed", "No access code was returned from the server.")
         except Exception as exc:
