@@ -77,7 +77,18 @@ export default function HomePage() {
             Browse verified listings, pay into escrow for protection, and inspect on delivery before releasing funds. Shop with confidence and get support when you need it.
           </p>
 
-          <div className="flex flex-wrap gap-3">
+          <form className="flex gap-3 items-center" onSubmit={handleSearchSubmit}>
+            <input
+              aria-label="Search products"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search products, brands, or categories"
+              className="w-full rounded-lg bg-navy-900/50 border border-navy-500 p-3 text-sm placeholder:text-slate-muted"
+            />
+            <Button size="lg" type="submit">Search</Button>
+          </form>
+
+          <div className="flex flex-wrap gap-3 mt-4">
             <Link to="/products">
               <Button size="lg">Shop Now</Button>
             </Link>
