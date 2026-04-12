@@ -1,8 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
+import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
+import {
+  getErrorDisplayInfo,
+  getErrorSeverityClasses,
+  createErrorDetails,
+  GOOGLE_AUTH_ERROR_TYPES
+} from '../../utils/googleAuthErrors';
 
 const LOGIN_PORTALS = [
   {
@@ -67,6 +74,12 @@ function portalFromPath(path) {
   }
 }
 
+// Helper function to get user-friendly error messages
+function getPortalDisplayName(portal) {
+  const portalConfig = LOGIN_PORTALS.find(p => p.value === portal);
+  return portalConfig ? portalConfig.title : portal;
+}
+
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -79,6 +92,37 @@ export default function LoginPage() {
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [errorDetails, setErrorDetails] = useState(null);
+
+  // Enhanced OAuth callback error handling from URL parameters
+  useEffect(() => {
+    const error = searchParams.get('error');
+    const errorType = searchParams.get('type');
+    const errorSource = searchParams.get('source');
+    const retryable = searchParams.get('retryable') === 'true';
+    const suggestedPortal = searchParams.get('suggestedPortal');
+
+    if (error) {
+      setError(decodeURIComponent(error));
+      setErrorDetails({
+        type: errorType,
+        source: errorSource,
+        retryable: retryable,
+        suggestedPortal: suggestedPortal
+      });
+
+      // Clean up URL by removing error parameters
+      const newSearchParams = new URLSearchParams(searchParams);
+      ['error', 'type', 'source', 'retryable', 'suggestedPortal'].forEach(param => {
+        newSearchParams.delete(param);
+      });
+
+      const newUrl = newSearchParams.toString()
+        ? `${location.pathname}?${newSearchParams.toString()}`
+        : location.pathname;
+      navigate(newUrl, { replace: true });
+    }
+  }, [searchParams, location.pathname, navigate]);
 
   const redirectTo = useMemo(() => {
     const fromState = location.state?.from;
@@ -122,7 +166,28 @@ export default function LoginPage() {
 
       if (!isPortalMatchUser(selectedPortal, user)) {
         logout();
-        setError(`This account does not belong to the ${selectedPortalConfig.title}. Please choose the correct portal.`);
+
+        // Determine the correct portal for better error messaging
+        const userRole = user.role?.toLowerCase();
+        const sellerType = user.seller_type?.toLowerCase();
+        let correctPortal = 'buyer';
+
+        if (userRole === 'seller' && sellerType === 'reseller') {
+          correctPortal = 'reseller';
+        } else if (userRole === 'seller') {
+          correctPortal = 'seller';
+        }
+
+        const errorMessage = `This account belongs to the ${getPortalDisplayName(correctPortal)}. Please sign in there instead.`;
+        setError(errorMessage);
+        setErrorDetails(createErrorDetails(
+          GOOGLE_AUTH_ERROR_TYPES.PORTAL_ACCESS_ERROR,
+          'email_login',
+          errorMessage,
+          false,
+          correctPortal
+        ));
+
         return;
       }
 
@@ -139,7 +204,23 @@ export default function LoginPage() {
       }
       navigate(getPortalHome(selectedPortal), { replace: true });
     } catch (err) {
-      setError(err.message ?? 'Login failed.');
+      const errorMessage = err.message ?? 'Login failed.';
+      setError(errorMessage);
+
+      // Categorize login errors for better user experience
+      let errorType = GOOGLE_AUTH_ERROR_TYPES.UNKNOWN_ERROR;
+      let retryable = true;
+
+      if (errorMessage.includes('Invalid email or password') || errorMessage.includes('credentials')) {
+        errorType = 'INVALID_CREDENTIALS';
+        retryable = false;
+      } else if (errorMessage.includes('network') || errorMessage.includes('timeout')) {
+        errorType = GOOGLE_AUTH_ERROR_TYPES.NETWORK_ERROR;
+      } else if (errorMessage.includes('server') || errorMessage.includes('service')) {
+        errorType = 'SERVER_ERROR';
+      }
+
+      setErrorDetails(createErrorDetails(errorType, 'email_login', errorMessage, retryable));
     } finally {
       setSubmitting(false);
     }
@@ -182,8 +263,64 @@ export default function LoginPage() {
         <p className="text-slate-muted mb-6">{selectedPortalConfig.loginSubtitle}</p>
 
         {error && (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300 mb-4">
-            {error}
+          <div className="space-y-3 mb-4">
+            {(() => {
+              const errorInfo = getErrorDisplayInfo(errorDetails || { type: null, rawMessage: error, retryable: false }, error);
+              const errorClasses = getErrorSeverityClasses(errorInfo.severity);
+
+              return (
+                <div className={errorClasses}>
+                  <div className="flex items-start gap-2">
+                    <div className="flex-1">
+                      <p>{errorInfo.message}</p>
+
+                      {/* Portal suggestion for role mismatch errors */}
+                      {errorInfo.showPortalSuggestion && errorInfo.suggestedPortal && (
+                        <div className="mt-2 pt-2 border-t border-current/20">
+                          <p className="text-xs opacity-90 mb-2">
+                            Try signing in with the correct portal:
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => choosePortal(errorInfo.suggestedPortal)}
+                            className="inline-flex items-center gap-1 text-xs bg-current/10 hover:bg-current/20 px-2 py-1 rounded transition-colors"
+                          >
+                            Switch to {getPortalDisplayName(errorInfo.suggestedPortal)}
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                            </svg>
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Help text for retryable errors */}
+                      {errorInfo.retryable && errorInfo.helpText && (
+                        <div className="mt-2 pt-2 border-t border-current/20">
+                          <p className="text-xs opacity-90">
+                            {errorInfo.helpText}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Dismiss button */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError('');
+                        setErrorDetails(null);
+                      }}
+                      className="opacity-70 hover:opacity-100 transition-opacity"
+                      aria-label="Dismiss error"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -213,6 +350,21 @@ export default function LoginPage() {
             Sign In
           </Button>
         </form>
+
+        <div className="relative my-6">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-navy-400/30"></div>
+          </div>
+          <div className="relative flex justify-center text-sm">
+            <span className="px-3 bg-navy-800/40 text-slate-muted">or</span>
+          </div>
+        </div>
+
+        <GoogleSignInButton
+          portal={selectedPortal}
+          disabled={submitting}
+          fullWidth
+        />
 
         <p className="text-sm text-slate-muted mt-5 text-center">
           New to TrustNest?{' '}

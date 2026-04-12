@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import ProductCard from '../components/buyer/ProductCard';
 import EscrowBadge, { TrustRow } from '../components/buyer/EscrowBardge';
 import Button from '../components/ui/Button';
@@ -31,9 +31,11 @@ const HIGHLIGHTS = [
 
 export default function HomePage() {
   const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
   const [featured, setFeatured] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     let ignore = false;
@@ -54,6 +56,13 @@ export default function HomePage() {
     return () => { ignore = true; };
   }, []);
 
+  function handleSearchSubmit(e) {
+    e.preventDefault();
+    const q = (search || '').trim();
+    if (!q) return navigate('/products');
+    navigate(`/products?q=${encodeURIComponent(q)}`);
+  }
+
   return (
     <div className="space-y-12 pb-8">
       <section className="relative overflow-hidden rounded-3xl border border-navy-400/30 bg-gradient-to-br from-navy-800/70 via-navy-700/40 to-navy-900/80 p-6 md:p-10 shadow-card">
@@ -62,29 +71,35 @@ export default function HomePage() {
             Buyer Portal
           </p>
           <h1 className="text-3xl md:text-5xl font-display font-bold leading-tight mb-4">
-            Shop high-value items with <span className="gradient-gold">escrow protection</span> built in.
+            Find trusted sellers, great deals, and secure payments — all in one place.
           </h1>
           <p className="text-slate-muted text-base md:text-lg mb-6 max-w-2xl">
-            TrustNest secures your payment until delivery is verified. No rushed releases, no blind transfers.
+            Browse verified listings, pay into escrow for protection, and inspect on delivery before releasing funds. Shop with confidence and get support when you need it.
           </p>
-          <div className="flex flex-wrap gap-3">
+
+          <form className="flex gap-3 items-center" onSubmit={handleSearchSubmit}>
+            <input
+              aria-label="Search products"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search products, brands, or categories"
+              className="w-full rounded-lg bg-navy-900/50 border border-navy-500 p-3 text-sm placeholder:text-slate-muted"
+            />
+            <Button size="lg" type="submit">Search</Button>
+          </form>
+
+          <div className="flex flex-wrap gap-3 mt-4">
             <Link to="/products">
-              <Button size="lg">Explore Products</Button>
+              <Button size="lg">Shop Now</Button>
             </Link>
-            {!isAuthenticated && (
-              <>
-                <Link to="/register?type=buyer">
-                  <Button variant="outline" size="lg">Create Buyer Account</Button>
-                </Link>
-                <Link to="/register?type=business_seller">
-                  <Button variant="secondary" size="lg">Become Business Seller</Button>
-                </Link>
-                <Link to="/register?type=reseller">
-                  <Button variant="ghost" size="lg">Become Reseller</Button>
-                </Link>
-              </>
-            )}
+            <Link to="/help">
+              <Button variant="outline" size="lg">Learn About Escrow</Button>
+            </Link>
+            <Link to="/orders" className="">
+              <Button variant="secondary" size="lg">Track Orders</Button>
+            </Link>
           </div>
+
           <TrustRow className="mt-6" />
         </div>
         <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-gold-400/20 blur-3xl" />
