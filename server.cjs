@@ -228,10 +228,14 @@ const db = new Pool(
 // ── Enhanced CORS Configuration for OAuth Security ──────
 const allowedOrigins = [
     CLIENT_ORIGIN,
+    // Auto-include Render's external URL so same-service deployments work without
+    // needing CLIENT_ORIGIN to be manually configured in the dashboard
+    process.env.RENDER_EXTERNAL_URL,
+    SERVER_URL,
     // Add Google OAuth domains for enhanced security
     'https://accounts.google.com',
     'https://oauth2.googleapis.com'
-];
+].filter(Boolean);
 
 // Enhanced CORS configuration with OAuth-specific settings
 const corsOptions = {
