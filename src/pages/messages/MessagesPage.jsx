@@ -6,6 +6,7 @@ export default function MessagesPage() {
     <PortalMessagesPage
       role="buyer"
       counterpartNameKey="seller_name"
+      counterpartAvatarKey="seller_avatar_url"
       counterpartFallbackLabel="Seller"
       typingLabel="Seller is typing..."
       conversationTitle="Messages"

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useSocket } from '../../context/SocketContext';
 import { CHAT_EMOJIS, CHAT_EMOJI_COUNT } from '../../constants/chatEmojis';
+import Avatar from '../ui/Avatar';
 import Button from '../ui/Button';
 import Spinner from '../ui/Spinner';
 import Badge from '../ui/Badge';
@@ -24,6 +25,8 @@ function normalizeMessage(message) {
     id: message?.id,
     conversationId: message?.conversationId ?? message?.conversation_id,
     senderRole: message?.senderRole ?? message?.sender_role,
+    senderAvatarUrl: message?.senderAvatarUrl ?? message?.sender_avatar_url ?? null,
+    senderName: message?.senderName ?? message?.sender_name ?? null,
     content: contentRaw,
     payload: parseMessageContent(contentRaw),
     createdAt: message?.createdAt ?? message?.created_at,
@@ -108,6 +111,7 @@ function updateConversationPreview(list, nextMessage) {
 export default function PortalMessagesPage({
   role,
   counterpartNameKey,
+  counterpartAvatarKey = '',
   counterpartFallbackLabel,
   typingLabel,
   conversationTitle = 'Messages',
@@ -556,13 +560,22 @@ export default function PortalMessagesPage({
                     onClick={() => selectConversation(conversation.id)}
                     className={`w-full text-left px-4 py-3 border-b border-navy-400/10 transition-colors ${isActive ? 'bg-gold-400/10' : 'hover:bg-navy-500/50'}`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="font-medium text-sm truncate">{counterpartName}</p>
-                      {conversation.unread ? <Badge color="gold">{conversation.unread}</Badge> : null}
+                    <div className="flex items-center gap-3">
+                      <Avatar
+                        src={counterpartAvatarKey ? conversation[counterpartAvatarKey] : null}
+                        alt={counterpartName}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="font-medium text-sm truncate">{counterpartName}</p>
+                          {conversation.unread ? <Badge color="gold">{conversation.unread}</Badge> : null}
+                        </div>
+                        <p className="text-xs text-slate-muted truncate">{conversation.product_name}</p>
+                        <p className="text-xs text-slate-dim truncate mt-1">{getMessagePreview(conversation.last_message)}</p>
+                        <p className="text-[11px] text-slate-dim mt-1">{conversation.last_at ? timeAgo(conversation.last_at) : 'Just created'}</p>
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-muted truncate">{conversation.product_name}</p>
-                    <p className="text-xs text-slate-dim truncate mt-1">{getMessagePreview(conversation.last_message)}</p>
-                    <p className="text-[11px] text-slate-dim mt-1">{conversation.last_at ? timeAgo(conversation.last_at) : 'Just created'}</p>
                   </button>
                 );
               })}
@@ -603,7 +616,14 @@ export default function PortalMessagesPage({
                       const canEdit = canEditMessage(message, role, nowMs);
                       const canDelete = canDeleteMessage(message, role, nowMs);
                       return (
-                        <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                        <div key={message.id} className={`flex items-end gap-2 ${mine ? 'justify-end' : 'justify-start'}`}>
+                          {!mine && (
+                            <Avatar
+                              src={message.senderAvatarUrl}
+                              alt={message.senderName || counterpartFallbackLabel}
+                              size="sm"
+                            />
+                          )}
                           <div className={mine ? 'chat-bubble-buyer' : 'chat-bubble-seller'}>
                             {isEditing ? (
                               <div className="space-y-2">
@@ -629,6 +649,14 @@ export default function PortalMessagesPage({
                               </div>
                             ) : null}
                           </div>
+                          {mine && (
+                            <Avatar
+                              src={null}
+                              alt=""
+                              size="sm"
+                              className="opacity-0 pointer-events-none"
+                            />
+                          )}
                         </div>
                       );
                     })}

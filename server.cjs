@@ -4888,13 +4888,14 @@ app.get('/api/products/:id/reviews', async (req, res) => {
     try {
         const result = await db.query(
             `SELECT r.id, r.rating, r.body, r.created_at,
-              u.name AS user_name
+              u.name AS user_name,
+              u.avatar_url AS avatar_url
        FROM reviews r JOIN users u ON u.id = r.buyer_id
        WHERE r.product_id = $1
        ORDER BY r.created_at DESC LIMIT 20`,
             [req.params.id]
         );
-        res.json({ reviews: result.rows.map((r) => ({ id: r.id, rating: r.rating, body: r.body, date: r.created_at, userName: r.user_name })) });
+        res.json({ reviews: result.rows.map((r) => ({ id: r.id, rating: r.rating, body: r.body, date: r.created_at, userName: r.user_name, avatar_url: r.avatar_url })) });
     } catch { res.status(500).json({ reviews: [] }); }
 });
 
@@ -5509,6 +5510,7 @@ app.get('/api/seller/messages/conversations', auth, requireSellerType('business'
           c.updated_at,
           u.name AS buyer_name,
           u.email AS buyer_email,
+          u.avatar_url AS buyer_avatar_url,
           p.name AS product_name,
           p.images AS product_images,
           (SELECT content FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
@@ -5544,8 +5546,11 @@ app.get('/api/seller/messages/conversations/:id', auth, requireSellerType('busin
           m.edited_at,
           m.deleted_at,
           m.created_at,
-          CASE WHEN m.sender_id = $2 THEN 'seller' ELSE 'buyer' END AS sender_role
+          CASE WHEN m.sender_id = $2 THEN 'seller' ELSE 'buyer' END AS sender_role,
+          u.avatar_url AS sender_avatar_url,
+          u.name AS sender_name
        FROM messages m
+       JOIN users u ON u.id = m.sender_id
        WHERE m.conversation_id = $1
        ORDER BY m.created_at ASC
        LIMIT 200`,
@@ -6157,8 +6162,11 @@ app.get('/api/reseller/messages/conversations/:id', auth, requireSellerType('res
           m.edited_at,
           m.deleted_at,
           m.created_at,
-          CASE WHEN m.sender_id = $2 THEN 'reseller' ELSE 'buyer' END AS sender_role
+          CASE WHEN m.sender_id = $2 THEN 'reseller' ELSE 'buyer' END AS sender_role,
+          u.avatar_url AS sender_avatar_url,
+          u.name AS sender_name
        FROM messages m
+       JOIN users u ON u.id = m.sender_id
        WHERE m.conversation_id = $1
        ORDER BY m.created_at ASC
        LIMIT 200`,
@@ -6550,6 +6558,7 @@ app.get('/api/messages/conversations', auth, async (req, res) => {
                 ELSE u.name
               END AS seller_name,
               u.is_verified AS seller_verified,
+              u.avatar_url AS seller_avatar_url,
               p.name AS product_name,
               (SELECT content FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
               (SELECT created_at FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_at,
@@ -6589,8 +6598,12 @@ app.get('/api/messages/conversations/:id', auth, async (req, res) => {
 
         const result = await db.query(
             `SELECT m.id, m.sender_id, m.content, m.edited_at, m.deleted_at, m.created_at,
-              CASE WHEN m.sender_id = $2 THEN 'buyer' ELSE 'seller' END AS sender_role
-       FROM messages m WHERE m.conversation_id = $1
+              CASE WHEN m.sender_id = $2 THEN 'buyer' ELSE 'seller' END AS sender_role,
+              u.avatar_url AS sender_avatar_url,
+              u.name AS sender_name
+       FROM messages m
+       JOIN users u ON u.id = m.sender_id
+       WHERE m.conversation_id = $1
        ORDER BY m.created_at ASC LIMIT 100`,
             [req.params.id, req.user.id]
         );
