@@ -1049,11 +1049,11 @@ async function ensureAdminSystemTables() {
         )
     `);
     await db.query(`
-        CREATE INDEX IF NOT EXISTS idx_admin_codes_active ON admin_codes (access_code_hash, expires_at)
-            WHERE used_at IS NULL AND revoked_at IS NULL
+        CREATE INDEX IF NOT EXISTS idx_admin_codes_hash ON admin_codes (access_code_hash)
     `);
     await db.query(`
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_codes_assigned_employee_id_unique ON admin_codes (assigned_employee_id) WHERE assigned_employee_id IS NOT NULL
+        CREATE INDEX IF NOT EXISTS idx_admin_codes_active ON admin_codes (expires_at)
+            WHERE used_at IS NULL AND revoked_at IS NULL
     `);
     await db.query(`
     ALTER TABLE admin_invites
