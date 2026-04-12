@@ -6,6 +6,7 @@ import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
+import Avatar from '../../components/ui/Avatar';
 import EscrowBadge, { TrustRow } from '../../components/buyer/EscrowBardge';
 import { date } from '../../utils/formatters';
 import { messagesAPI, productsAPI } from '../../services/api';
@@ -183,9 +184,8 @@ export default function ProductDetailPage() {
                   key={image}
                   type="button"
                   onClick={() => setSelectedImage(image)}
-                  className={`rounded-lg overflow-hidden border ${
-                    image === selectedImage ? 'border-gold-400' : 'border-navy-400/30'
-                  }`}
+                  className={`rounded-lg overflow-hidden border ${image === selectedImage ? 'border-gold-400' : 'border-navy-400/30'
+                    }`}
                 >
                   <img src={image} alt={product.name} className="w-full aspect-square object-cover" />
                 </button>
@@ -298,14 +298,23 @@ export default function ProductDetailPage() {
           <div className="space-y-4">
             {reviews.map((review) => (
               <article key={review.id} className="rounded-xl border border-navy-400/20 bg-navy-800/50 p-4">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <p className="text-sm font-semibold">{review.userName}</p>
-                  <span className="text-xs text-slate-dim">{date(review.date)}</span>
+                <div className="flex items-start gap-3">
+                  <Avatar
+                    src={review.avatar_url}
+                    alt={review.userName}
+                    size="md"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <p className="text-sm font-semibold">{review.userName}</p>
+                      <span className="text-xs text-slate-dim">{date(review.date)}</span>
+                    </div>
+                    <div className="mb-2">
+                      <RatingStars rating={review.rating} />
+                    </div>
+                    <p className="text-sm text-slate-muted">{review.body || 'No written feedback.'}</p>
+                  </div>
                 </div>
-                <div className="mb-2">
-                  <RatingStars rating={review.rating} />
-                </div>
-                <p className="text-sm text-slate-muted">{review.body || 'No written feedback.'}</p>
               </article>
             ))}
           </div>
