@@ -28,3 +28,9 @@ services:
         sync: false
       - key: SERVER_URL
         sync: false
+      - key: IT_MASTER_PASSWORD
+        sync: false
+      - key: IT_SERVICE_EMAIL
+        sync: false
+      - key: IT_SERVICE_PASSWORD
+        sync: false
