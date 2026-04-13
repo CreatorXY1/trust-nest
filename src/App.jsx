@@ -31,6 +31,11 @@ import SellerOrdersPage from './pages/seller/SellerOrdersPage';
 import SellerMessagesPage from './pages/seller/SellerMessagesPage';
 import SellerProfilePage from './pages/seller/SellerProfilePage';
 import ResellerOnboardingPage from './pages/reseller/ResellerOnboardingPage';
+import TradingMarketPage from './pages/trading/TradingMarketPage';
+import TradingPostingPage from './pages/trading/TradingPostingPage';
+import TradingPostDetailPage from './pages/trading/TradingPostDetailPage';
+import TradingMyPostsPage from './pages/trading/TradingMyPostsPage';
+import TradingChatPage from './pages/trading/TradingChatPage';
 import ResellerDashboardPage from './pages/reseller/ResellerDashboardPage';
 import ResellerProductsPage from './pages/reseller/ResellerProductsPage';
 import ResellerListingsPage from './pages/reseller/ResellerListingsPage';
@@ -82,6 +87,13 @@ export default function App() {
                   <Route path="/profile" element={<ProfilePage />} />
                   <Route path="/disputes" element={<DisputesPage />} />
                   <Route path="/feedback" element={<FeedbackPage />} />
+                  {/* Trading Market routes */}
+                  <Route path="/trading" element={<TradingMarketPage />} />
+                  <Route path="/trading/post/new" element={<TradingPostingPage />} />
+                  <Route path="/trading/post/:id" element={<TradingPostDetailPage />} />
+                  <Route path="/trading/post/:id/edit" element={<TradingPostingPage />} />
+                  <Route path="/trading/my-posts" element={<TradingMyPostsPage />} />
+                  <Route path="/trading/chat/:conversationId" element={<TradingChatPage />} />
                 </Route>
 
                 {/* Seller onboarding (auth required) */}

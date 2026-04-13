@@ -267,6 +267,32 @@ export const feedbackAPI = {
   mine: () => request('/feedback/mine', { auth: true }),
 };
 
+export const tradingAPI = {
+  listPosts: (filters = {}) => request(`/trading/posts${toQuery(filters)}`),
+  getPost: (id) => request(`/trading/posts/${id}`, { auth: true }),
+  createPost: (data) => request('/trading/posts', { method: 'POST', body: data, auth: true }),
+  updatePost: (id, data) => request(`/trading/posts/${id}`, { method: 'PUT', body: data, auth: true }),
+  deletePost: (id) => request(`/trading/posts/${id}`, { method: 'DELETE', auth: true }),
+  markSold: (id) => request(`/trading/posts/${id}/status`, { method: 'PATCH', body: { status: 'sold' }, auth: true }),
+  myPosts: () => request('/trading/my-posts', { auth: true }),
+  addComment: (postId, content) => request(`/trading/posts/${postId}/comments`, { method: 'POST', body: { content }, auth: true }),
+  replyComment: (postId, commentId, content) => request(`/trading/posts/${postId}/comments/${commentId}/reply`, { method: 'POST', body: { content }, auth: true }),
+  startChat: (postId) => request('/trading/chat', { method: 'POST', body: { post_id: postId }, auth: true }),
+  getChatMessages: (conversationId) => request(`/trading/chat/${conversationId}`, { auth: true }),
+  sendChatMessage: (conversationId, content) => request(`/trading/chat/${conversationId}/message`, { method: 'POST', body: { content }, auth: true }),
+  submitTradeOffer: (conversationId, offerData) => request(`/trading/chat/${conversationId}/offer`, { method: 'POST', body: offerData, auth: true }),
+  respondToOffer: (conversationId, offerId, accepted) => request(`/trading/chat/${conversationId}/offer/${offerId}`, { method: 'PATCH', body: { accepted }, auth: true }),
+  initiateContract: (data) => request('/trading/contract/initiate', { method: 'POST', body: data, auth: true }),
+  respondToContract: (data) => request('/trading/contract/respond', { method: 'POST', body: data, auth: true }),
+  createPaymentIntent: (transactionId) => request('/trading/payment/intent', { method: 'POST', body: { transaction_id: transactionId }, auth: true }),
+  confirmReceipt: (transactionId) => request('/trading/payment/confirm-receipt', { method: 'POST', body: { transaction_id: transactionId }, auth: true }),
+  uploadPostMedia: (files) => {
+    const form = new FormData();
+    files.forEach((f) => form.append('files', f));
+    return request('/trading/posts/media', { method: 'POST', body: form, auth: true });
+  },
+};
+
 export const api = {
   request,
   toQuery,
