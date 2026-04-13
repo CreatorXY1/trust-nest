@@ -1,4 +1,4 @@
-// ============================================================
+﻿// ============================================================
 //  server.cjs — TrustNest Backend
 //  Node.js + Express 5 + Socket.IO 4 + PostgreSQL + Redis
 //  + Stripe Escrow + AWS S3 + QR Code + File Uploads
@@ -18,6 +18,7 @@ const { Pool } = require('pg');
 const { v4: uuid } = require('uuid');
 const path = require('path');
 const fs = require('fs');
+const PDFDocument = require('pdfkit');
 
 // ── Optional integrations (graceful fallback if not configured) ──
 let stripe, AWS, redis;
@@ -1068,6 +1069,127 @@ async function ensureAdminSystemTables() {
         ALTER TABLE admin_invites
             ADD CONSTRAINT admin_invites_department_check
             CHECK (invite_department IN ('PRODUCT_AND_CATEGORY_MANAGEMENT','SELLER_MANAGEMENT_AND_VENDOR_RELATIONS','BUYER_SUPPORT_AND_CUSTOMER_SERVICE','TECHNOLOGY_AND_DEVELOPMENT','PAYMENTS_AND_FINANCE','LOGISTICS_AND_FULFILLMENT','MARKETING_AND_GROWTH','LEGAL_AND_COMPLIANCE'))
+    `);
+}
+
+// ── Trading Market — Category Validation ─────────────────
+const TRADING_PERMITTED_CATEGORIES = [
+    'Furniture',
+    'Appliances',
+    'Kitchenware',
+    'Bedding & Linens',
+    'Lighting',
+    'Storage & Organization',
+    'Home Décor',
+    'Bathroom Essentials',
+    'Garden & Outdoor',
+];
+
+function validateTradingCategory(category) {
+    return TRADING_PERMITTED_CATEGORIES.includes(category);
+}
+
+async function validateTraderProfilePhoto(userId) {
+    const result = await db.query('SELECT avatar_url FROM users WHERE id = $1', [userId]);
+    if (!result.rows.length) return false;
+    const { avatar_url } = result.rows[0];
+    return avatar_url !== null && avatar_url !== '';
+}
+
+async function ensureTradingTables() {
+    // trading_posts
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS trading_posts (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          title TEXT NOT NULL,
+          description TEXT NOT NULL,
+          brand TEXT,
+          category TEXT NOT NULL,
+          condition TEXT NOT NULL CHECK (condition IN ('like_new', 'good', 'fair', 'poor')),
+          price NUMERIC(12,2) NOT NULL CHECK (price >= 0),
+          currency TEXT NOT NULL DEFAULT 'PHP',
+          fulfillment_method TEXT NOT NULL CHECK (fulfillment_method IN ('meetup', 'deliver')),
+          payment_method TEXT NOT NULL CHECK (payment_method IN ('cash_on_meetup', 'online_escrow')),
+          location TEXT NOT NULL,
+          is_trade_open BOOLEAN NOT NULL DEFAULT FALSE,
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'sold', 'deleted')),
+          images TEXT[] NOT NULL DEFAULT '{}'::TEXT[],
+          video_url TEXT,
+          view_count INTEGER NOT NULL DEFAULT 0,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_posts_seller_id ON trading_posts (seller_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_posts_status ON trading_posts (status)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_posts_category ON trading_posts (category)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_posts_created_at ON trading_posts (created_at DESC)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_posts_price ON trading_posts (price)`);
+
+    // trading_post_comments
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS trading_post_comments (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          post_id UUID NOT NULL REFERENCES trading_posts(id) ON DELETE CASCADE,
+          author_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          parent_comment_id UUID REFERENCES trading_post_comments(id) ON DELETE CASCADE,
+          content TEXT NOT NULL CHECK (length(trim(content)) > 0),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_comments_post_id ON trading_post_comments (post_id, created_at ASC)`);
+
+    // trading_transactions
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS trading_transactions (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          post_id UUID NOT NULL REFERENCES trading_posts(id) ON DELETE RESTRICT,
+          seller_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+          buyer_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+          conversation_id UUID REFERENCES conversations(id) ON DELETE SET NULL,
+          contract_type TEXT CHECK (contract_type IN ('A', 'B')),
+          inspection_period_days INTEGER CHECK (inspection_period_days IN (3, 7, 14)),
+          inspection_cost_responsibility TEXT CHECK (inspection_cost_responsibility IN ('buyer', 'seller', 'shared')),
+          seller_agreed_at TIMESTAMPTZ,
+          buyer_agreed_at TIMESTAMPTZ,
+          contract_pdf_url TEXT,
+          status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'contract_proposed', 'contract_agreed', 'payment_held', 'completed', 'disputed', 'cancelled')),
+          payment_intent_id TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_transactions_post_id ON trading_transactions (post_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_transactions_buyer_id ON trading_transactions (buyer_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_transactions_seller_id ON trading_transactions (seller_id)`);
+
+    // trading_trade_offers
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS trading_trade_offers (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          transaction_id UUID NOT NULL REFERENCES trading_transactions(id) ON DELETE CASCADE,
+          conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+          offered_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          offered_item_title TEXT NOT NULL,
+          offered_item_condition TEXT NOT NULL,
+          offered_item_description TEXT NOT NULL,
+          offered_item_images TEXT[] NOT NULL DEFAULT '{}'::TEXT[],
+          status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined')),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_offers_conversation_id ON trading_trade_offers (conversation_id)`);
+
+    // Add trading_post_id to conversations
+    await db.query(`
+        ALTER TABLE conversations
+          ADD COLUMN IF NOT EXISTS trading_post_id UUID REFERENCES trading_posts(id) ON DELETE SET NULL
+    `);
+    await db.query(`
+        CREATE INDEX IF NOT EXISTS idx_conversations_trading_post_id
+          ON conversations (trading_post_id) WHERE trading_post_id IS NOT NULL
     `);
 }
 
@@ -7116,6 +7238,1248 @@ if (SERVE_STATIC_BUILD) {
     }
 }
 
+// ── Trading Market Routes ────────────────────────────────────
+
+// ── 3.1 GET /api/trading/posts — browse with filters and search ──
+app.get('/api/trading/posts', async (req, res) => {
+    const { category, min_price, max_price, location, fulfillment_method, q } = req.query;
+    const page = Math.max(1, parseInt(req.query.page ?? '1', 10));
+    const limit = 20;
+    const offset = (page - 1) * limit;
+
+    const conditions = ["tp.status = 'active'"];
+    const filterParams = [];
+    let idx = 1;
+
+    if (category) { conditions.push('tp.category = $' + idx++); filterParams.push(category); }
+    if (min_price !== undefined && min_price !== '') { conditions.push('tp.price >= $' + idx++); filterParams.push(parseFloat(min_price)); }
+    if (max_price !== undefined && max_price !== '') { conditions.push('tp.price <= $' + idx++); filterParams.push(parseFloat(max_price)); }
+    if (location) { conditions.push('tp.location ILIKE $' + idx++); filterParams.push('%' + location + '%'); }
+    if (fulfillment_method) { conditions.push('tp.fulfillment_method = $' + idx++); filterParams.push(fulfillment_method); }
+    if (q) {
+        const p = '$' + idx++;
+        conditions.push('(tp.title ILIKE ' + p + ' OR tp.description ILIKE ' + p + ' OR tp.brand ILIKE ' + p + ')');
+        filterParams.push('%' + q + '%');
+    }
+
+    const where = conditions.join(' AND ');
+    const limitIdx = idx++;
+    const offsetIdx = idx;
+    const params = [...filterParams, limit, offset];
+
+    try {
+        const [countResult, result] = await Promise.all([
+            db.query(
+                'SELECT COUNT(*) FROM trading_posts tp WHERE ' + where,
+                filterParams
+            ),
+            db.query(
+                'SELECT tp.id, tp.title, tp.price, tp.currency, tp.condition, tp.category,' +
+                ' tp.location, tp.fulfillment_method, tp.payment_method, tp.is_trade_open,' +
+                ' tp.images[1] AS primary_image, tp.seller_id, tp.status, tp.created_at,' +
+                ' u.name AS seller_name, u.avatar_url AS seller_avatar_url' +
+                ' FROM trading_posts tp JOIN users u ON u.id = tp.seller_id' +
+                ' WHERE ' + where +
+                ' ORDER BY tp.created_at DESC' +
+                ' LIMIT $' + limitIdx + ' OFFSET $' + offsetIdx,
+                params
+            ),
+        ]);
+        const total = parseInt(countResult.rows[0].count, 10);
+        const totalPages = Math.ceil(total / limit);
+        res.json({ posts: result.rows, total, page, totalPages });
+    } catch (err) {
+        console.error('[GET /api/trading/posts]', formatError(err));
+        res.status(500).json({ message: 'Failed to fetch trading posts' });
+    }
+});
+
+// ── 4.1 POST /api/trading/posts/media — upload photos and video ──
+const TRADING_PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const TRADING_VIDEO_MIME_TYPES = ['video/mp4', 'video/quicktime'];
+const TRADING_PHOTO_MAX_BYTES = 10 * 1024 * 1024;  // 10 MB
+const TRADING_VIDEO_MAX_BYTES = 100 * 1024 * 1024; // 100 MB
+
+const tradingMediaUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: TRADING_VIDEO_MAX_BYTES, files: 11 }, // up to 10 photos + 1 video
+    fileFilter: (_, file, cb) => {
+        const allowed = [...TRADING_PHOTO_MIME_TYPES, ...TRADING_VIDEO_MIME_TYPES];
+        cb(null, allowed.includes(file.mimetype));
+    },
+});
+
+app.post('/api/trading/posts/media', auth, tradingMediaUpload.array('files', 11), async (req, res) => {
+    if (!req.files || req.files.length === 0) {
+        return res.status(400).json({ message: 'No files uploaded.' });
+    }
+
+    // Validate each file individually
+    for (const file of req.files) {
+        const isPhoto = TRADING_PHOTO_MIME_TYPES.includes(file.mimetype);
+        const isVideo = TRADING_VIDEO_MIME_TYPES.includes(file.mimetype);
+
+        if (!isPhoto && !isVideo) {
+            return res.status(400).json({ message: 'Unsupported format. Accepted formats: JPEG, PNG, WebP.' });
+        }
+
+        if (isPhoto && file.size > TRADING_PHOTO_MAX_BYTES) {
+            return res.status(400).json({ message: 'File exceeds the 10 MB limit.' });
+        }
+
+        if (isVideo && file.size > TRADING_VIDEO_MAX_BYTES) {
+            return res.status(400).json({ message: 'File exceeds the 100 MB limit.' });
+        }
+    }
+
+    try {
+        const urls = await Promise.all(
+            req.files.map((file) => {
+                const isVideo = TRADING_VIDEO_MIME_TYPES.includes(file.mimetype);
+                const folder = isVideo ? 'trading/videos' : 'trading/photos';
+                const key = `${folder}/${uuid()}`;
+                return uploadFile(file.buffer, file.mimetype, key);
+            })
+        );
+        res.json({ urls });
+    } catch (err) {
+        console.error('[POST /api/trading/posts/media]', formatError(err));
+        res.status(500).json({ message: 'Media upload failed.' });
+    }
+});
+
+// ── 3.2 POST /api/trading/posts — create post ────────────
+app.post('/api/trading/posts', auth, async (req, res) => {
+    const {
+        title, description, brand, condition, price, currency,
+        location, fulfillment_method, payment_method, category,
+        is_trade_open, images, video_url,
+    } = req.body;
+
+    try {
+        const hasPhoto = await validateTraderProfilePhoto(req.user.id);
+        if (!hasPhoto) {
+            return res.status(400).json({ message: 'You must upload a real-face profile photo before posting a listing.' });
+        }
+    } catch (err) {
+        console.error('[POST /api/trading/posts] profile check', formatError(err));
+        return res.status(500).json({ message: 'Failed to validate profile photo' });
+    }
+
+    if (!validateTradingCategory(category)) {
+        return res.status(400).json({
+            message: "Category '" + category + "' is not permitted. Allowed categories: " + TRADING_PERMITTED_CATEGORIES.join(', '),
+        });
+    }
+
+    const requiredFields = ['title', 'description', 'condition', 'price', 'location', 'fulfillment_method', 'payment_method', 'category'];
+    const missing = requiredFields.filter((f) => {
+        const val = req.body[f];
+        return val === undefined || val === null || String(val).trim() === '';
+    });
+    if (!images || !Array.isArray(images) || images.length === 0) missing.push('images');
+    if (missing.length > 0) {
+        return res.status(400).json({ message: 'Missing required fields', fields: missing });
+    }
+
+    if (images.length < 1 || images.length > 10) {
+        return res.status(400).json({ message: 'You must upload between 1 and 10 photos.' });
+    }
+
+    if (video_url && Array.isArray(video_url) && video_url.length > 1) {
+        return res.status(400).json({ message: 'You may upload at most 1 video.' });
+    }
+
+    try {
+        const result = await db.query(
+            'INSERT INTO trading_posts' +
+            ' (id, seller_id, title, description, brand, category, condition, price, currency,' +
+            '  fulfillment_method, payment_method, location, is_trade_open, images, video_url)' +
+            ' VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)' +
+            ' RETURNING *',
+            [
+                uuid(), req.user.id, title.trim(), description.trim(),
+                brand ? brand.trim() : null, category, condition,
+                parseFloat(price), currency || 'PHP',
+                fulfillment_method, payment_method, location.trim(),
+                Boolean(is_trade_open), images,
+                video_url || null,
+            ]
+        );
+        res.status(201).json({ post: result.rows[0] });
+    } catch (err) {
+        console.error('[POST /api/trading/posts]', formatError(err));
+        res.status(500).json({ message: 'Failed to create trading post' });
+    }
+});
+
+// ── 3.3 GET /api/trading/posts/:id — post detail with comments ──
+app.get('/api/trading/posts/:id', async (req, res) => {
+    try {
+        const postResult = await db.query(
+            'SELECT tp.*, tp.images[1] AS primary_image,' +
+            ' u.name AS seller_name, u.avatar_url AS seller_avatar_url' +
+            ' FROM trading_posts tp JOIN users u ON u.id = tp.seller_id' +
+            " WHERE tp.id = $1 AND tp.status != 'deleted'",
+            [req.params.id]
+        );
+        if (!postResult.rows.length) {
+            return res.status(404).json({ message: 'Trading post not found.' });
+        }
+        const post = postResult.rows[0];
+
+        const commentsResult = await db.query(
+            'SELECT c.id, c.content, c.created_at, c.parent_comment_id,' +
+            ' u.name AS author_name, u.avatar_url AS author_avatar_url' +
+            ' FROM trading_post_comments c JOIN users u ON u.id = c.author_id' +
+            ' WHERE c.post_id = $1 ORDER BY c.created_at ASC',
+            [req.params.id]
+        );
+
+        const topLevel = [];
+        const byId = {};
+        for (const row of commentsResult.rows) { byId[row.id] = { ...row, replies: [] }; }
+        for (const row of commentsResult.rows) {
+            if (row.parent_comment_id) {
+                if (byId[row.parent_comment_id]) byId[row.parent_comment_id].replies.push(byId[row.id]);
+            } else {
+                topLevel.push(byId[row.id]);
+            }
+        }
+
+        res.json({ post: { ...post, comments: topLevel } });
+    } catch (err) {
+        console.error('[GET /api/trading/posts/:id]', formatError(err));
+        res.status(500).json({ message: 'Failed to fetch trading post' });
+    }
+});
+
+// ── 3.4 PUT /api/trading/posts/:id — edit post ───────────
+app.put('/api/trading/posts/:id', auth, async (req, res) => {
+    try {
+        const postResult = await db.query(
+            "SELECT * FROM trading_posts WHERE id = $1 AND status != 'deleted'",
+            [req.params.id]
+        );
+        if (!postResult.rows.length) {
+            return res.status(404).json({ message: 'Trading post not found.' });
+        }
+        const post = postResult.rows[0];
+        if (post.seller_id !== req.user.id) {
+            return res.status(403).json({ message: 'You do not have permission to edit this post.' });
+        }
+
+        const txResult = await db.query(
+            "SELECT id FROM trading_transactions WHERE post_id = $1 AND status IN ('contract_agreed', 'payment_held', 'completed') LIMIT 1",
+            [req.params.id]
+        );
+        const hasActiveTx = txResult.rows.length > 0;
+
+        const { title, description, condition, price, location, fulfillment_method, payment_method, brand, category, is_trade_open, images, video_url } = req.body;
+
+        if (hasActiveTx) {
+            const lockedFields = ['title', 'description', 'condition', 'price'];
+            if (lockedFields.some((f) => req.body[f] !== undefined)) {
+                return res.status(400).json({
+                    message: 'This post is locked during an active transaction. Price and item details cannot be edited.',
+                });
+            }
+        }
+
+        const result = await db.query(
+            'UPDATE trading_posts SET' +
+            ' title = COALESCE($2, title),' +
+            ' description = COALESCE($3, description),' +
+            ' condition = COALESCE($4, condition),' +
+            ' price = COALESCE($5, price),' +
+            ' location = COALESCE($6, location),' +
+            ' fulfillment_method = COALESCE($7, fulfillment_method),' +
+            ' payment_method = COALESCE($8, payment_method),' +
+            ' brand = COALESCE($9, brand),' +
+            ' category = COALESCE($10, category),' +
+            ' is_trade_open = COALESCE($11, is_trade_open),' +
+            ' images = COALESCE($12, images),' +
+            ' video_url = COALESCE($13, video_url),' +
+            ' updated_at = NOW()' +
+            ' WHERE id = $1 RETURNING *',
+            [
+                req.params.id,
+                title !== undefined ? title : null,
+                description !== undefined ? description : null,
+                condition !== undefined ? condition : null,
+                price !== undefined ? parseFloat(price) : null,
+                location !== undefined ? location : null,
+                fulfillment_method !== undefined ? fulfillment_method : null,
+                payment_method !== undefined ? payment_method : null,
+                brand !== undefined ? brand : null,
+                category !== undefined ? category : null,
+                is_trade_open !== undefined ? Boolean(is_trade_open) : null,
+                images !== undefined ? images : null,
+                video_url !== undefined ? video_url : null,
+            ]
+        );
+        res.json({ post: result.rows[0] });
+    } catch (err) {
+        console.error('[PUT /api/trading/posts/:id]', formatError(err));
+        res.status(500).json({ message: 'Failed to update trading post' });
+    }
+});
+
+// ── 3.5 DELETE /api/trading/posts/:id — soft delete ──────
+app.delete('/api/trading/posts/:id', auth, async (req, res) => {
+    try {
+        const postResult = await db.query(
+            "SELECT seller_id FROM trading_posts WHERE id = $1 AND status != 'deleted'",
+            [req.params.id]
+        );
+        if (!postResult.rows.length) {
+            return res.status(404).json({ message: 'Trading post not found.' });
+        }
+        if (postResult.rows[0].seller_id !== req.user.id) {
+            return res.status(403).json({ message: 'You do not have permission to delete this post.' });
+        }
+        await db.query(
+            "UPDATE trading_posts SET status = 'deleted', updated_at = NOW() WHERE id = $1",
+            [req.params.id]
+        );
+        res.json({ success: true });
+    } catch (err) {
+        console.error('[DELETE /api/trading/posts/:id]', formatError(err));
+        res.status(500).json({ message: 'Failed to delete trading post' });
+    }
+});
+
+// ── 3.6 PATCH /api/trading/posts/:id/status — mark as sold ──
+app.patch('/api/trading/posts/:id/status', auth, async (req, res) => {
+    try {
+        const postResult = await db.query(
+            "SELECT seller_id FROM trading_posts WHERE id = $1 AND status != 'deleted'",
+            [req.params.id]
+        );
+        if (!postResult.rows.length) {
+            return res.status(404).json({ message: 'Trading post not found.' });
+        }
+        if (postResult.rows[0].seller_id !== req.user.id) {
+            return res.status(403).json({ message: 'You do not have permission to update this post.' });
+        }
+        const result = await db.query(
+            "UPDATE trading_posts SET status = 'sold', updated_at = NOW() WHERE id = $1 RETURNING *",
+            [req.params.id]
+        );
+        res.json({ post: result.rows[0] });
+    } catch (err) {
+        console.error('[PATCH /api/trading/posts/:id/status]', formatError(err));
+        res.status(500).json({ message: 'Failed to update post status' });
+    }
+});
+
+// ── 3.7 GET /api/trading/my-posts — own posts all statuses ──
+app.get('/api/trading/my-posts', auth, async (req, res) => {
+    try {
+        const result = await db.query(
+            'SELECT tp.id, tp.title, tp.price, tp.currency, tp.condition, tp.category,' +
+            ' tp.location, tp.fulfillment_method, tp.payment_method, tp.is_trade_open,' +
+            ' tp.images[1] AS primary_image, tp.seller_id, tp.status, tp.created_at, tp.updated_at,' +
+            ' u.name AS seller_name, u.avatar_url AS seller_avatar_url' +
+            ' FROM trading_posts tp JOIN users u ON u.id = tp.seller_id' +
+            ' WHERE tp.seller_id = $1 ORDER BY tp.created_at DESC',
+            [req.user.id]
+        );
+        res.json({ posts: result.rows });
+    } catch (err) {
+        console.error('[GET /api/trading/my-posts]', formatError(err));
+        res.status(500).json({ message: 'Failed to fetch your trading posts' });
+    }
+});
+// ── 5.1 POST /api/trading/posts/:id/comments — add comment ──
+app.post('/api/trading/posts/:id/comments', auth, async (req, res) => {
+    try {
+        const { content } = req.body;
+        if (!content || !content.trim()) {
+            return res.status(400).json({ message: 'Comment cannot be empty.' });
+        }
+
+        const postResult = await db.query(
+            "SELECT id, seller_id FROM trading_posts WHERE id = $1 AND status != 'deleted'",
+            [req.params.id]
+        );
+        if (!postResult.rows.length) {
+            return res.status(404).json({ message: 'Trading post not found.' });
+        }
+        const post = postResult.rows[0];
+
+        const commentId = uuid();
+        const insertResult = await db.query(
+            `INSERT INTO trading_post_comments (id, post_id, author_id, parent_comment_id, content)
+             VALUES ($1, $2, $3, NULL, $4)
+             RETURNING id, post_id, author_id, parent_comment_id, content, created_at`,
+            [commentId, req.params.id, req.user.id, content.trim()]
+        );
+        const comment = insertResult.rows[0];
+
+        // Fetch author info for the socket payload
+        const authorResult = await db.query(
+            'SELECT name, avatar_url FROM users WHERE id = $1',
+            [req.user.id]
+        );
+        const author = authorResult.rows[0] ?? {};
+
+        const commentPayload = {
+            ...comment,
+            author_name: author.name,
+            author_avatar_url: author.avatar_url,
+        };
+
+        // Emit to seller's personal room
+        try {
+            io.to(`trading:user:${post.seller_id}`).emit('trading:comment_new', commentPayload);
+        } catch (socketErr) {
+            console.warn('[Socket] trading:comment_new emit failed:', formatError(socketErr));
+        }
+
+        res.status(201).json({ comment: commentPayload });
+    } catch (err) {
+        console.error('[POST /api/trading/posts/:id/comments]', formatError(err));
+        res.status(500).json({ message: 'Failed to add comment.' });
+    }
+});
+
+// ── 5.2 POST /api/trading/posts/:id/comments/:cid/reply — reply to comment ──
+app.post('/api/trading/posts/:id/comments/:cid/reply', auth, async (req, res) => {
+    try {
+        const { content } = req.body;
+        if (!content || !content.trim()) {
+            return res.status(400).json({ message: 'Comment cannot be empty.' });
+        }
+
+        const postResult = await db.query(
+            "SELECT id, seller_id FROM trading_posts WHERE id = $1 AND status != 'deleted'",
+            [req.params.id]
+        );
+        if (!postResult.rows.length) {
+            return res.status(404).json({ message: 'Trading post not found.' });
+        }
+        const post = postResult.rows[0];
+
+        if (req.user.id !== post.seller_id) {
+            return res.status(403).json({ message: 'Only the Trader_Seller can reply to comments.' });
+        }
+
+        // Verify parent comment exists and belongs to this post
+        const parentResult = await db.query(
+            'SELECT id FROM trading_post_comments WHERE id = $1 AND post_id = $2',
+            [req.params.cid, req.params.id]
+        );
+        if (!parentResult.rows.length) {
+            return res.status(404).json({ message: 'Parent comment not found.' });
+        }
+
+        const replyId = uuid();
+        const insertResult = await db.query(
+            `INSERT INTO trading_post_comments (id, post_id, author_id, parent_comment_id, content)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id, post_id, author_id, parent_comment_id, content, created_at`,
+            [replyId, req.params.id, req.user.id, req.params.cid, content.trim()]
+        );
+        const reply = insertResult.rows[0];
+
+        const authorResult = await db.query(
+            'SELECT name, avatar_url FROM users WHERE id = $1',
+            [req.user.id]
+        );
+        const author = authorResult.rows[0] ?? {};
+
+        res.status(201).json({
+            comment: {
+                ...reply,
+                author_name: author.name,
+                author_avatar_url: author.avatar_url,
+            },
+        });
+    } catch (err) {
+        console.error('[POST /api/trading/posts/:id/comments/:cid/reply]', formatError(err));
+        res.status(500).json({ message: 'Failed to add reply.' });
+    }
+});
+
+// ── 6.1 POST /api/trading/chat — create or resume conversation ──
+app.post('/api/trading/chat', auth, async (req, res) => {
+    const { post_id } = req.body;
+    if (!post_id) return res.status(400).json({ message: 'post_id is required.' });
+
+    try {
+        const postResult = await db.query(
+            "SELECT id, seller_id FROM trading_posts WHERE id = $1 AND status != 'deleted'",
+            [post_id]
+        );
+        if (!postResult.rows.length) {
+            return res.status(404).json({ message: 'Trading post not found.' });
+        }
+        const post = postResult.rows[0];
+
+        // Prevent seller from chatting with themselves
+        if (post.seller_id === req.user.id) {
+            return res.status(400).json({ message: 'You cannot start a chat on your own post.' });
+        }
+
+        // Look up existing conversation
+        const existing = await db.query(
+            'SELECT id FROM conversations WHERE trading_post_id = $1 AND buyer_id = $2 LIMIT 1',
+            [post_id, req.user.id]
+        );
+        if (existing.rows.length) {
+            return res.json({ conversation_id: existing.rows[0].id });
+        }
+
+        // Create new conversation
+        const convId = uuid();
+        await db.query(
+            'INSERT INTO conversations (id, buyer_id, seller_id, trading_post_id) VALUES ($1, $2, $3, $4)',
+            [convId, req.user.id, post.seller_id, post_id]
+        );
+        res.status(201).json({ conversation_id: convId });
+    } catch (err) {
+        console.error('[POST /api/trading/chat]', formatError(err));
+        res.status(500).json({ message: 'Failed to start chat.' });
+    }
+});
+
+// ── 6.2 GET /api/trading/chat/:conversationId — get messages ──
+app.get('/api/trading/chat/:conversationId', auth, async (req, res) => {
+    try {
+        const convResult = await db.query(
+            'SELECT c.id, c.buyer_id, c.seller_id, c.trading_post_id FROM conversations c WHERE c.id = $1',
+            [req.params.conversationId]
+        );
+        if (!convResult.rows.length) {
+            return res.status(404).json({ message: 'Conversation not found.' });
+        }
+        const conv = convResult.rows[0];
+        if (conv.buyer_id !== req.user.id && conv.seller_id !== req.user.id) {
+            return res.status(403).json({ message: 'You are not a participant in this conversation.' });
+        }
+
+        const messagesResult = await db.query(
+            'SELECT m.id, m.conversation_id, m.sender_id, m.content, m.created_at,' +
+            ' u.name AS sender_name, u.avatar_url AS sender_avatar_url' +
+            ' FROM messages m JOIN users u ON u.id = m.sender_id' +
+            ' WHERE m.conversation_id = $1 ORDER BY m.created_at ASC',
+            [req.params.conversationId]
+        );
+
+        let post = null;
+        if (conv.trading_post_id) {
+            const postResult = await db.query(
+                'SELECT id, title, images[1] AS primary_image, price, currency FROM trading_posts WHERE id = $1',
+                [conv.trading_post_id]
+            );
+            post = postResult.rows[0] ?? null;
+        }
+
+        res.json({ conversation: conv, messages: messagesResult.rows, post });
+    } catch (err) {
+        console.error('[GET /api/trading/chat/:conversationId]', formatError(err));
+        res.status(500).json({ message: 'Failed to fetch chat.' });
+    }
+});
+
+// ── 6.3 POST /api/trading/chat/:conversationId/message — send message ──
+app.post('/api/trading/chat/:conversationId/message', auth, async (req, res) => {
+    const content = String(req.body?.content ?? '').trim();
+    if (!content) return res.status(400).json({ message: 'Message cannot be empty.' });
+
+    try {
+        const convResult = await db.query(
+            'SELECT id, buyer_id, seller_id FROM conversations WHERE id = $1',
+            [req.params.conversationId]
+        );
+        if (!convResult.rows.length) {
+            return res.status(404).json({ message: 'Conversation not found.' });
+        }
+        const conv = convResult.rows[0];
+        if (conv.buyer_id !== req.user.id && conv.seller_id !== req.user.id) {
+            return res.status(403).json({ message: 'You are not a participant in this conversation.' });
+        }
+
+        const msgId = uuid();
+        const result = await db.query(
+            'INSERT INTO messages (id, conversation_id, sender_id, content) VALUES ($1, $2, $3, $4)' +
+            ' RETURNING id, conversation_id, sender_id, content, created_at',
+            [msgId, req.params.conversationId, req.user.id, content]
+        );
+        await db.query('UPDATE conversations SET updated_at = NOW() WHERE id = $1', [req.params.conversationId]);
+
+        const msg = result.rows[0];
+        const senderResult = await db.query('SELECT name, avatar_url FROM users WHERE id = $1', [req.user.id]);
+        const sender = senderResult.rows[0] ?? {};
+        const payload = { ...msg, sender_name: sender.name, sender_avatar_url: sender.avatar_url };
+
+        try {
+            io.to(`trading:chat:${req.params.conversationId}`).emit('trading:message_new', payload);
+        } catch (socketErr) {
+            console.warn('[Socket] trading:message_new emit failed:', formatError(socketErr));
+        }
+
+        res.status(201).json({ message: payload });
+    } catch (err) {
+        console.error('[POST /api/trading/chat/:conversationId/message]', formatError(err));
+        res.status(500).json({ message: 'Failed to send message.' });
+    }
+});
+
+// ── 6.4 POST /api/trading/chat/:conversationId/offer — submit trade offer ──
+app.post('/api/trading/chat/:conversationId/offer', auth, async (req, res) => {
+    try {
+        const convResult = await db.query(
+            'SELECT id, buyer_id, seller_id, trading_post_id FROM conversations WHERE id = $1',
+            [req.params.conversationId]
+        );
+        if (!convResult.rows.length) {
+            return res.status(404).json({ message: 'Conversation not found.' });
+        }
+        const conv = convResult.rows[0];
+        if (conv.buyer_id !== req.user.id) {
+            return res.status(403).json({ message: 'Only the Trader_Buyer can submit a trade offer.' });
+        }
+
+        const { offered_item_title, offered_item_condition, offered_item_description, offered_item_images } = req.body;
+        const images = Array.isArray(offered_item_images) ? offered_item_images : [];
+        if (!offered_item_title || !offered_item_condition || !offered_item_description || images.length === 0) {
+            return res.status(400).json({ message: 'Trade offer requires: title, condition, description, and at least one photo.' });
+        }
+
+        // Look up or create a trading_transaction for this conversation
+        let txId;
+        const txResult = await db.query(
+            'SELECT id FROM trading_transactions WHERE conversation_id = $1 LIMIT 1',
+            [req.params.conversationId]
+        );
+        if (txResult.rows.length) {
+            txId = txResult.rows[0].id;
+        } else {
+            // Get post info for the transaction
+            const postResult = await db.query(
+                'SELECT id, seller_id FROM trading_posts WHERE id = $1',
+                [conv.trading_post_id]
+            );
+            const post = postResult.rows[0];
+            txId = uuid();
+            await db.query(
+                'INSERT INTO trading_transactions (id, post_id, seller_id, buyer_id, conversation_id, status)' +
+                ' VALUES ($1, $2, $3, $4, $5, $6)',
+                [txId, conv.trading_post_id, post.seller_id, conv.buyer_id, req.params.conversationId, 'pending']
+            );
+        }
+
+        const offerId = uuid();
+        const offerResult = await db.query(
+            'INSERT INTO trading_trade_offers' +
+            ' (id, transaction_id, conversation_id, offered_by, offered_item_title, offered_item_condition,' +
+            '  offered_item_description, offered_item_images, status)' +
+            ' VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)' +
+            ' RETURNING *',
+            [offerId, txId, req.params.conversationId, req.user.id,
+                offered_item_title, offered_item_condition, offered_item_description, images, 'pending']
+        );
+        const offer = offerResult.rows[0];
+
+        try {
+            io.to(`trading:user:${conv.seller_id}`).emit('trading:offer_received', { offer, conversation_id: req.params.conversationId });
+        } catch (socketErr) {
+            console.warn('[Socket] trading:offer_received emit failed:', formatError(socketErr));
+        }
+
+        res.status(201).json({ offer });
+    } catch (err) {
+        console.error('[POST /api/trading/chat/:conversationId/offer]', formatError(err));
+        res.status(500).json({ message: 'Failed to submit trade offer.' });
+    }
+});
+
+// ── 6.5 PATCH /api/trading/chat/:conversationId/offer/:offerId — accept/decline offer ──
+app.patch('/api/trading/chat/:conversationId/offer/:offerId', auth, async (req, res) => {
+    const { accepted } = req.body;
+    if (typeof accepted !== 'boolean') {
+        return res.status(400).json({ message: 'accepted (boolean) is required.' });
+    }
+
+    try {
+        const convResult = await db.query(
+            'SELECT id, buyer_id, seller_id FROM conversations WHERE id = $1',
+            [req.params.conversationId]
+        );
+        if (!convResult.rows.length) {
+            return res.status(404).json({ message: 'Conversation not found.' });
+        }
+        const conv = convResult.rows[0];
+        if (conv.seller_id !== req.user.id) {
+            return res.status(403).json({ message: 'Only the Trader_Seller can accept or decline trade offers.' });
+        }
+
+        const offerResult = await db.query(
+            'SELECT id, transaction_id FROM trading_trade_offers WHERE id = $1 AND conversation_id = $2',
+            [req.params.offerId, req.params.conversationId]
+        );
+        if (!offerResult.rows.length) {
+            return res.status(404).json({ message: 'Trade offer not found.' });
+        }
+        const offer = offerResult.rows[0];
+
+        const newStatus = accepted ? 'accepted' : 'declined';
+        const updatedOffer = await db.query(
+            'UPDATE trading_trade_offers SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *',
+            [newStatus, req.params.offerId]
+        );
+
+        if (accepted) {
+            // Update or create transaction, set status to contract_proposed
+            if (offer.transaction_id) {
+                await db.query(
+                    "UPDATE trading_transactions SET status = 'contract_proposed', updated_at = NOW() WHERE id = $1",
+                    [offer.transaction_id]
+                );
+            }
+            try {
+                io.to(`trading:user:${conv.buyer_id}`).emit('trading:offer_accepted', {
+                    offer: updatedOffer.rows[0],
+                    conversation_id: req.params.conversationId,
+                });
+            } catch (socketErr) {
+                console.warn('[Socket] trading:offer_accepted emit failed:', formatError(socketErr));
+            }
+        } else {
+            try {
+                io.to(`trading:user:${conv.buyer_id}`).emit('trading:offer_declined', {
+                    offer: updatedOffer.rows[0],
+                    conversation_id: req.params.conversationId,
+                });
+            } catch (socketErr) {
+                console.warn('[Socket] trading:offer_declined emit failed:', formatError(socketErr));
+            }
+        }
+
+        res.json({ offer: updatedOffer.rows[0] });
+    } catch (err) {
+        console.error('[PATCH /api/trading/chat/:conversationId/offer/:offerId]', formatError(err));
+        res.status(500).json({ message: 'Failed to update trade offer.' });
+    }
+});
+
+// ── 7.2 generateContractPDF helper ───────────────────────
+async function generateContractPDF(contractData, contractType) {
+    return new Promise((resolve, reject) => {
+        try {
+            const doc = new PDFDocument({ margin: 50, size: 'A4' });
+            const chunks = [];
+            doc.on('data', (chunk) => chunks.push(chunk));
+            doc.on('end', async () => {
+                try {
+                    const buffer = Buffer.concat(chunks);
+                    const key = `trading/contracts/${uuid()}.pdf`;
+                    const url = await uploadFile(buffer, 'application/pdf', key);
+                    resolve(url);
+                } catch (err) {
+                    reject(err);
+                }
+            });
+            doc.on('error', reject);
+
+            const {
+                seller,
+                buyer,
+                item,
+                inspection_period_days,
+                inspection_cost_responsibility,
+                transaction_date,
+            } = contractData;
+
+            const isEscrow = item.payment_method === 'online_escrow';
+            const isTypeB = contractType === 'B';
+            const dateStr = transaction_date
+                ? new Date(transaction_date).toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })
+                : new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
+
+            // ── Header ──
+            doc.fontSize(18).font('Helvetica-Bold').text('TrustNest', { align: 'center' });
+            doc.fontSize(10).font('Helvetica').text('Escrow-Based P2P Marketplace', { align: 'center' });
+            doc.moveDown(0.5);
+            doc.fontSize(14).font('Helvetica-Bold').text(
+                isTypeB ? 'DEED OF SALE WITH INSPECTION — CONTRACT B' : 'DEED OF SALE — CONTRACT A',
+                { align: 'center' }
+            );
+            doc.fontSize(10).font('Helvetica').text(`Date: ${dateStr}`, { align: 'center' });
+            doc.moveDown(1);
+
+            // ── Party Details ──
+            doc.fontSize(12).font('Helvetica-Bold').text('PARTIES');
+            doc.moveDown(0.3);
+            doc.fontSize(10).font('Helvetica-Bold').text('Trader_Seller:');
+            doc.font('Helvetica').text(`Name: ${seller.full_name}`);
+            doc.text(`ID Number: ${seller.id_number}`);
+            doc.text(`Contact: ${seller.contact}`);
+            doc.moveDown(0.5);
+            doc.font('Helvetica-Bold').text('Trader_Buyer:');
+            doc.font('Helvetica').text(`Name: ${buyer.full_name}`);
+            doc.text(`ID Number: ${buyer.id_number}`);
+            doc.text(`Contact: ${buyer.contact}`);
+            doc.moveDown(1);
+
+            // ── Item Details ──
+            doc.fontSize(12).font('Helvetica-Bold').text('ITEM DETAILS');
+            doc.moveDown(0.3);
+            doc.fontSize(10).font('Helvetica').text(`Title: ${item.title}`);
+            if (item.brand) doc.text(`Brand: ${item.brand}`);
+            doc.text(`Condition: ${item.condition}`);
+            doc.text(`Description: ${item.description}`);
+            doc.text(`Purchase Price: PHP ${Number(item.price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`);
+            doc.text(`Payment Method: ${isEscrow ? 'Online Escrow (TrustNest)' : 'Cash on Meetup'}`);
+            doc.moveDown(1);
+
+            // ── Clauses ──
+            doc.fontSize(12).font('Helvetica-Bold').text('TERMS AND CONDITIONS');
+            doc.moveDown(0.5);
+
+            const clause = (num, title, body) => {
+                doc.fontSize(10).font('Helvetica-Bold').text(`Clause ${num}: ${title}`);
+                doc.font('Helvetica').text(body, { align: 'justify' });
+                doc.moveDown(0.7);
+            };
+
+            // Clause 1
+            clause(1, 'Item Details',
+                `The Trader_Seller agrees to sell and the Trader_Buyer agrees to purchase the item described above (the "Item") under the terms set forth in this contract. The Item is identified by its title, brand, condition, and description as stated herein.`
+            );
+
+            // Clause 2
+            const escrowPaymentText = isEscrow
+                ? ` The purchase price shall be held in escrow by TrustNest and released to the Trader_Seller only upon the Trader_Buyer's confirmation of receipt and satisfaction with the Item.`
+                : '';
+            clause(2, 'Purchase Price and Payment',
+                `The agreed purchase price for the Item is PHP ${Number(item.price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}. Payment shall be made via ${isEscrow ? 'online escrow through TrustNest' : 'cash on meetup'}.${escrowPaymentText}`
+            );
+
+            // Clause 3
+            clause(3, '14-Day Warranty Period',
+                `The Trader_Seller warrants that the Item is free from undisclosed defects for a period of fourteen (14) days from the date of delivery or handover to the Trader_Buyer (the "Warranty Period"). Any defect discovered within this period shall be subject to the remedies set forth in Clause 5.`
+            );
+
+            if (!isTypeB) {
+                // Contract A — Clause 4
+                clause(4, "Buyer's Observation Right",
+                    `The Trader_Buyer shall have the right to inspect the Item at the time of meetup or delivery. By accepting the Item, the Trader_Buyer acknowledges that the Item is in the condition described herein, subject to the 14-day warranty period.`
+                );
+
+                // Contract A — Clause 5
+                const escrowRefundText = isEscrow
+                    ? ` If a valid defect claim is upheld, TrustNest shall facilitate the refund of the escrowed purchase price to the Trader_Buyer.`
+                    : '';
+                clause(5, 'Defect Claim and Remedy',
+                    `If the Trader_Buyer discovers a defect within the Warranty Period, the Trader_Buyer must notify the Trader_Seller in writing through the TrustNest platform within the Warranty Period. The Trader_Seller shall, at their option, repair, replace, or refund the Item.${escrowRefundText}`
+                );
+            } else {
+                // Contract B — Clause 4 (replaces)
+                const inspDays = inspection_period_days || 7;
+                clause(4, 'Inspection Option and Timing',
+                    `The Trader_Buyer shall have an inspection period of ${inspDays} day(s) from the date of delivery or handover to conduct a thorough inspection of the Item by a qualified third-party inspector. The cost of inspection shall be borne by the ${inspection_cost_responsibility || 'buyer'}. The Trader_Buyer must notify the Trader_Seller of the inspection schedule at least 24 hours in advance.`
+                );
+
+                // Contract B — Clause 5
+                clause(5, 'Inspection Findings and Remedy',
+                    `If the inspection reveals defects not disclosed by the Trader_Seller, the Trader_Buyer may: (a) accept the Item as-is with a negotiated price reduction; (b) require the Trader_Seller to repair the defects within a reasonable time; or (c) cancel the transaction and receive a full refund. The Trader_Seller shall be given the opportunity to respond to the inspection findings within 48 hours.`
+                );
+
+                // Contract B — Clause 6
+                const escrowInspectionText = isEscrow
+                    ? ` Upon submission of the inspection report to both the Trader_Seller and TrustNest, the escrowed funds shall be released or refunded in accordance with the inspection findings and the parties' agreement.`
+                    : '';
+                clause(6, 'Evidence and Acceptance',
+                    `The Trader_Buyer must provide a copy of the inspection report to both the Trader_Seller and TrustNest within the inspection period. Failure to submit the inspection report within the inspection period shall constitute acceptance of the Item in its current condition.${escrowInspectionText}`
+                );
+            }
+
+            // Clause 6 (A) / 7 (B)
+            const timeBarNum = isTypeB ? 7 : 6;
+            clause(timeBarNum, 'Time Bar',
+                `Any claim arising from this contract must be filed within the Warranty Period. Claims filed after the expiry of the Warranty Period shall be deemed waived and shall not be entertained by either party or TrustNest.`
+            );
+
+            // Clause 7 (A) / 8 (B)
+            const asIsNum = isTypeB ? 8 : 7;
+            clause(asIsNum, 'As-Is and Seller Representations',
+                `Except as expressly warranted herein, the Item is sold on an "as-is" basis. The Trader_Seller represents that: (a) they are the lawful owner of the Item; (b) the Item is free from any lien, encumbrance, or third-party claim; and (c) all material defects known to the Trader_Seller have been disclosed.`
+            );
+
+            // Clause 8 (A) / 9 (B)
+            const breachNum = isTypeB ? 9 : 8;
+            clause(breachNum, 'Consequences for Breach and Platform Enforcement',
+                `Any party found to be in breach of this contract may be subject to account suspension, negative feedback, and referral to appropriate legal authorities by TrustNest. TrustNest reserves the right to withhold or release escrowed funds in accordance with its dispute resolution policy.`
+            );
+
+            // Clause 9 (A) / 10 (B)
+            const disputeNum = isTypeB ? 10 : 9;
+            clause(disputeNum, 'Dispute Resolution and Jurisdiction (Philippines)',
+                `Any dispute arising from this contract shall first be submitted to TrustNest's internal dispute resolution process. If unresolved, the parties agree to submit to the jurisdiction of the appropriate courts of the Republic of the Philippines, in the city or municipality where the transaction took place.`
+            );
+
+            // Clause 10 (A) / 11 (B)
+            const miscNum = isTypeB ? 11 : 10;
+            clause(miscNum, 'Miscellaneous',
+                `This contract constitutes the entire agreement between the parties with respect to the subject matter hereof and supersedes all prior negotiations, representations, or agreements. Any amendment to this contract must be made in writing and agreed upon by both parties through the TrustNest platform. If any provision of this contract is found to be invalid or unenforceable, the remaining provisions shall continue in full force and effect.`
+            );
+
+            // ── Signature Blocks ──
+            doc.addPage();
+            doc.fontSize(12).font('Helvetica-Bold').text('SIGNATURES', { align: 'center' });
+            doc.moveDown(1);
+
+            const sigBlock = (label) => {
+                doc.fontSize(10).font('Helvetica').text(label);
+                doc.moveDown(0.3);
+                doc.moveTo(doc.x, doc.y).lineTo(doc.x + 200, doc.y).stroke();
+                doc.moveDown(0.2);
+                doc.text('Signature over Printed Name');
+                doc.moveDown(0.3);
+                doc.moveTo(doc.x, doc.y).lineTo(doc.x + 200, doc.y).stroke();
+                doc.moveDown(0.2);
+                doc.text('Date');
+                doc.moveDown(1.5);
+            };
+
+            sigBlock('Trader_Seller');
+            sigBlock('Trader_Buyer');
+            sigBlock('Witness 1');
+            sigBlock('Witness 2');
+
+            doc.end();
+        } catch (err) {
+            reject(err);
+        }
+    });
+}
+
+// ── 7.3 POST /api/trading/contract/initiate — buyer initiates contract ──
+app.post('/api/trading/contract/initiate', auth, async (req, res) => {
+    const {
+        transaction_id,
+        inspection_period_days,
+        inspection_cost_responsibility,
+    } = req.body;
+
+    if (!transaction_id) return res.status(400).json({ message: 'transaction_id is required.' });
+
+    try {
+        const txRes = await db.query(
+            `SELECT * FROM trading_transactions WHERE id = $1`,
+            [transaction_id]
+        );
+        if (!txRes.rows.length) return res.status(404).json({ message: 'Transaction not found.' });
+        const tx = txRes.rows[0];
+
+        if (tx.buyer_id !== req.user.id) {
+            return res.status(403).json({ message: 'Only the Trader_Buyer can initiate a contract.' });
+        }
+
+        if (!['pending'].includes(tx.status)) {
+            return res.status(400).json({ message: `Cannot initiate contract from status '${tx.status}'.` });
+        }
+
+        const contractType = inspection_period_days ? 'B' : 'A';
+
+        const updated = await db.query(
+            `UPDATE trading_transactions
+                SET buyer_agreed_at = NOW(),
+                    contract_type = $1,
+                    inspection_period_days = $2,
+                    inspection_cost_responsibility = $3,
+                    status = 'contract_proposed',
+                    updated_at = NOW()
+              WHERE id = $4
+          RETURNING *`,
+            [contractType, inspection_period_days || null, inspection_cost_responsibility || null, transaction_id]
+        );
+        const updatedTx = updated.rows[0];
+
+        // Fetch post and buyer info for preview
+        const postRes = await db.query(
+            `SELECT tp.title, tp.price, tp.currency, tp.condition, tp.payment_method,
+                    u.name AS buyer_name
+               FROM trading_posts tp
+               JOIN users u ON u.id = $1
+              WHERE tp.id = $2`,
+            [req.user.id, tx.post_id]
+        );
+        const postInfo = postRes.rows[0] || {};
+
+        try {
+            io.to(`trading:user:${tx.seller_id}`).emit('trading:contract_proposed', {
+                transaction_id: updatedTx.id,
+                contract_type: contractType,
+                buyer_name: postInfo.buyer_name,
+                item_title: postInfo.title,
+                price: postInfo.price,
+                currency: postInfo.currency,
+                payment_method: postInfo.payment_method,
+                inspection_period_days: updatedTx.inspection_period_days,
+                inspection_cost_responsibility: updatedTx.inspection_cost_responsibility,
+            });
+        } catch (socketErr) {
+            console.warn('[Socket] trading:contract_proposed emit failed:', formatError(socketErr));
+        }
+
+        res.json({ transaction: updatedTx });
+    } catch (err) {
+        console.error('[POST /api/trading/contract/initiate]', formatError(err));
+        res.status(500).json({ message: 'Failed to initiate contract.' });
+    }
+});
+
+// ── 7.4 POST /api/trading/contract/respond — seller responds to contract ──
+app.post('/api/trading/contract/respond', auth, async (req, res) => {
+    const { transaction_id, agreed } = req.body;
+
+    if (!transaction_id) return res.status(400).json({ message: 'transaction_id is required.' });
+    if (typeof agreed !== 'boolean') return res.status(400).json({ message: 'agreed (boolean) is required.' });
+
+    try {
+        const txRes = await db.query(
+            `SELECT tt.*,
+                    tp.title AS item_title, tp.description AS item_description,
+                    tp.condition AS item_condition, tp.brand AS item_brand,
+                    tp.price AS item_price, tp.payment_method,
+                    seller.name AS seller_name, seller.government_id_number AS seller_id_number,
+                    seller.phone AS seller_contact,
+                    buyer.name AS buyer_name, buyer.government_id_number AS buyer_id_number,
+                    buyer.phone AS buyer_contact
+               FROM trading_transactions tt
+               JOIN trading_posts tp ON tp.id = tt.post_id
+               JOIN users seller ON seller.id = tt.seller_id
+               JOIN users buyer ON buyer.id = tt.buyer_id
+              WHERE tt.id = $1`,
+            [transaction_id]
+        );
+        if (!txRes.rows.length) return res.status(404).json({ message: 'Transaction not found.' });
+        const tx = txRes.rows[0];
+
+        if (tx.seller_id !== req.user.id) {
+            return res.status(403).json({ message: 'Only the Trader_Seller can respond to a contract.' });
+        }
+
+        if (tx.status !== 'contract_proposed') {
+            return res.status(400).json({ message: `Cannot respond to contract from status '${tx.status}'.` });
+        }
+
+        if (!agreed) {
+            // Declined
+            const updated = await db.query(
+                `UPDATE trading_transactions
+                    SET status = 'cancelled', updated_at = NOW()
+                  WHERE id = $1
+              RETURNING *`,
+                [transaction_id]
+            );
+            try {
+                io.to(`trading:user:${tx.buyer_id}`).emit('trading:contract_declined', {
+                    transaction_id,
+                    message: 'The seller has declined the contract.',
+                });
+            } catch (socketErr) {
+                console.warn('[Socket] trading:contract_declined emit failed:', formatError(socketErr));
+            }
+            return res.json({ transaction: updated.rows[0], agreed: false });
+        }
+
+        // Agreed — generate PDF
+        const contractData = {
+            seller: {
+                full_name: tx.seller_name || 'Trader_Seller',
+                id_number: tx.seller_id_number || 'N/A',
+                contact: tx.seller_contact || 'N/A',
+            },
+            buyer: {
+                full_name: tx.buyer_name || 'Trader_Buyer',
+                id_number: tx.buyer_id_number || 'N/A',
+                contact: tx.buyer_contact || 'N/A',
+            },
+            item: {
+                title: tx.item_title,
+                description: tx.item_description,
+                condition: tx.item_condition,
+                brand: tx.item_brand,
+                price: tx.item_price,
+                payment_method: tx.payment_method,
+            },
+            inspection_period_days: tx.inspection_period_days,
+            inspection_cost_responsibility: tx.inspection_cost_responsibility,
+            transaction_date: new Date().toISOString(),
+        };
+
+        let pdfUrl;
+        try {
+            pdfUrl = await generateContractPDF(contractData, tx.contract_type || 'A');
+        } catch (pdfErr) {
+            console.error('[generateContractPDF]', formatError(pdfErr));
+            return res.status(500).json({ message: 'Contract generation failed. Please try again.' });
+        }
+
+        // Update transaction
+        const updated = await db.query(
+            `UPDATE trading_transactions
+                SET seller_agreed_at = NOW(),
+                    contract_pdf_url = $1,
+                    status = 'contract_agreed',
+                    updated_at = NOW()
+              WHERE id = $2
+          RETURNING *`,
+            [pdfUrl, transaction_id]
+        );
+        const updatedTx = updated.rows[0];
+
+        // Attach PDF message to conversation
+        if (tx.conversation_id) {
+            try {
+                const msgContent = `[CONTRACT_PDF] ${pdfUrl}`;
+                await db.query(
+                    `INSERT INTO messages (id, conversation_id, sender_id, content, created_at)
+                     VALUES ($1, $2, $3, $4, NOW())`,
+                    [uuid(), tx.conversation_id, req.user.id, msgContent]
+                );
+            } catch (msgErr) {
+                console.warn('[Contract] Failed to attach PDF message:', formatError(msgErr));
+            }
+        }
+
+        // Emit to both parties
+        const contractReadyPayload = {
+            transaction_id,
+            pdf_url: pdfUrl,
+            contract_type: tx.contract_type || 'A',
+            message: 'The contract has been agreed. Your contract PDF is ready.',
+        };
+        try {
+            io.to(`trading:user:${tx.seller_id}`).emit('trading:contract_ready', contractReadyPayload);
+            io.to(`trading:user:${tx.buyer_id}`).emit('trading:contract_ready', contractReadyPayload);
+        } catch (socketErr) {
+            console.warn('[Socket] trading:contract_ready emit failed:', formatError(socketErr));
+        }
+
+        res.json({ transaction: updatedTx, pdf_url: pdfUrl, agreed: true });
+    } catch (err) {
+        console.error('[POST /api/trading/contract/respond]', formatError(err));
+        res.status(500).json({ message: 'Failed to respond to contract.' });
+    }
+});
+
+// ── 8.1 POST /api/trading/payment/intent — create Stripe payment intent ──
+app.post('/api/trading/payment/intent', auth, async (req, res) => {
+    const { transaction_id } = req.body;
+    if (!transaction_id) return res.status(400).json({ message: 'transaction_id is required.' });
+
+    try {
+        const txRes = await db.query(
+            `SELECT tt.*, tp.price, tp.currency, tp.payment_method
+               FROM trading_transactions tt
+               JOIN trading_posts tp ON tp.id = tt.post_id
+              WHERE tt.id = $1`,
+            [transaction_id]
+        );
+        if (!txRes.rows.length) return res.status(404).json({ message: 'Transaction not found.' });
+        const tx = txRes.rows[0];
+
+        if (tx.buyer_id !== req.user.id) {
+            return res.status(403).json({ message: 'Only the Trader_Buyer can initiate payment.' });
+        }
+        if (tx.status !== 'contract_agreed') {
+            return res.status(400).json({ message: "Transaction must be in 'contract_agreed' status to initiate payment." });
+        }
+        if (tx.payment_method !== 'online_escrow') {
+            return res.status(400).json({ message: 'This transaction uses cash payment, not escrow.' });
+        }
+
+        const amountCentavos = Math.round(parseFloat(tx.price) * 100);
+
+        let clientSecret, paymentIntentId;
+        if (stripe) {
+            const intent = await stripe.paymentIntents.create({
+                amount: amountCentavos,
+                currency: 'php',
+                capture_method: 'manual',
+                metadata: { transaction_id, buyerId: req.user.id, sellerId: tx.seller_id },
+            });
+            clientSecret = intent.client_secret;
+            paymentIntentId = intent.id;
+        } else {
+            paymentIntentId = `pi_mock_${uuid()}`;
+            clientSecret = `${paymentIntentId}_secret_${uuid()}`;
+        }
+
+        await db.query(
+            "UPDATE trading_transactions SET payment_intent_id=$1, status='payment_held', updated_at=NOW() WHERE id=$2",
+            [paymentIntentId, transaction_id]
+        );
+
+        // Notify both parties that payment is now held in escrow
+        try {
+            io.to(`trading:user:${tx.seller_id}`).emit('trading:payment_held', { transaction_id, post_id: tx.post_id });
+            io.to(`trading:user:${tx.buyer_id}`).emit('trading:payment_held', { transaction_id, post_id: tx.post_id });
+        } catch (socketErr) {
+            console.warn('[Socket] trading:payment_held emit failed:', formatError(socketErr));
+        }
+
+        res.json({ clientSecret, paymentIntentId, amount: parseFloat(tx.price), currency: tx.currency, mock: !stripe });
+    } catch (err) {
+        console.error('[POST /api/trading/payment/intent]', formatError(err));
+        res.status(500).json({ message: 'Payment setup failed.' });
+    }
+});
+
+// ── 8.2 POST /api/trading/payment/confirm-receipt — buyer confirms receipt ──
+app.post('/api/trading/payment/confirm-receipt', auth, async (req, res) => {
+    const { transaction_id } = req.body;
+    if (!transaction_id) return res.status(400).json({ message: 'transaction_id is required.' });
+
+    try {
+        const txRes = await db.query(
+            'SELECT * FROM trading_transactions WHERE id=$1',
+            [transaction_id]
+        );
+        if (!txRes.rows.length) return res.status(404).json({ message: 'Transaction not found.' });
+        const tx = txRes.rows[0];
+
+        if (tx.buyer_id !== req.user.id) {
+            return res.status(403).json({ message: 'Only the Trader_Buyer can confirm receipt.' });
+        }
+        if (tx.status !== 'payment_held') {
+            return res.status(400).json({ message: "Transaction must be in 'payment_held' status to confirm receipt." });
+        }
+
+        // Capture (release) the Stripe payment intent if in escrow mode
+        if (stripe && tx.payment_intent_id && !tx.payment_intent_id.startsWith('pi_mock_')) {
+            await stripe.paymentIntents.capture(tx.payment_intent_id);
+        }
+
+        await db.query(
+            "UPDATE trading_transactions SET status='completed', updated_at=NOW() WHERE id=$1",
+            [transaction_id]
+        );
+
+        // Notify seller
+        try {
+            io.to(`trading:user:${tx.seller_id}`).emit('trading:payment_released', {
+                transaction_id,
+                buyer_id: tx.buyer_id,
+                post_id: tx.post_id,
+            });
+        } catch (socketErr) {
+            console.warn('[Socket] trading:payment_released emit failed:', formatError(socketErr));
+        }
+
+        res.json({ success: true, status: 'completed' });
+    } catch (err) {
+        console.error('[POST /api/trading/payment/confirm-receipt]', formatError(err));
+        res.status(500).json({ message: 'Failed to confirm receipt.' });
+    }
+});
+
 // ── REVIEWS ───────────────────────────────────────────────
 app.post('/api/orders/:orderId/review', auth, async (req, res) => {
     const { rating, body, productId } = req.body;
@@ -7154,12 +8518,22 @@ io.on('connection', (socket) => {
 
     // Join user's personal room
     socket.join(`user:${socket.user.id}`);
+    // Join trading personal room for trading notifications
+    socket.join(`trading:user:${socket.user.id}`);
 
     socket.on('conversation:join', (convId) => {
         socket.join(`conv:${convId}`);
     });
     socket.on('conversation:leave', (convId) => {
         socket.leave(`conv:${convId}`);
+    });
+
+    // Trading P2P chat rooms
+    socket.on('trading:join_chat', (conversationId) => {
+        socket.join(`trading:chat:${conversationId}`);
+    });
+    socket.on('trading:leave_chat', (conversationId) => {
+        socket.leave(`trading:chat:${conversationId}`);
     });
 
     socket.on('message:send', async ({ conversationId, content }) => {
@@ -7251,6 +8625,7 @@ server.listen(PORT, () => {
             await ensureOrderTrackingLocationTable();
             await ensureFeedbackTable();
             await ensureAdminSystemTables();
+            await ensureTradingTables();
             await ensureGoogleOAuthColumns();
             await processDueAccountDeletions();
             await processExpiredArchivedProducts();
@@ -7261,6 +8636,7 @@ server.listen(PORT, () => {
             console.log('   Tracking map tables: ready\n');
             console.log('   Feedback table: ready\n');
             console.log('   Admin system tables: ready\n');
+            console.log('   Trading tables: ready\n');
             console.log('   Google OAuth columns: ready\n');
             setInterval(processDueAccountDeletions, ACCOUNT_DELETION_CHECK_INTERVAL_MS);
             setInterval(processExpiredArchivedProducts, PRODUCT_ARCHIVE_CHECK_INTERVAL_MS);

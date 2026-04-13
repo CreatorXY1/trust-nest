@@ -158,6 +158,26 @@ For Google Sign-in functionality:
 - Render free web services use an ephemeral filesystem.
 - Neon free plan is persistent and free (with plan limits), so use Neon for your production database.
 
+## Trading Market API Endpoints
+
+- `GET /api/trading/posts` - Browse active trading posts (filters: `category`, `min_price`, `max_price`, `location`, `fulfillment_method`, `q`; pagination: `page`, `limit`)
+  - Response includes `total` and `totalPages` for client-side pagination
+- `POST /api/trading/posts` - Create a trading post (auth required)
+- `GET /api/trading/posts/:id` - Get post detail with comments
+- `PUT /api/trading/posts/:id` - Edit own post (auth required)
+- `DELETE /api/trading/posts/:id` - Delete own post (auth required)
+- `PATCH /api/trading/posts/:id/status` - Mark post as sold (auth required)
+- `GET /api/trading/my-posts` - Get own posts across all statuses (auth required)
+- `POST /api/trading/posts/:id/comments` - Add comment (auth required)
+- `POST /api/trading/posts/:id/comments/:cid/reply` - Reply to comment (auth required)
+- `POST /api/trading/chat` - Create or resume P2P chat for a post (auth required)
+- `GET /api/trading/chat/:conversationId` - Get chat messages (auth required)
+- `POST /api/trading/chat/:conversationId/message` - Send message (auth required)
+- `POST /api/trading/chat/:conversationId/offer` - Submit trade offer (auth required)
+- `PATCH /api/trading/chat/:conversationId/offer/:offerId` - Accept/decline trade offer (auth required)
+- `POST /api/trading/contract/initiate` - Buyer initiates contract agreement (auth required)
+- `POST /api/trading/contract/respond` - Seller responds to contract (auth required)
+
 ## Admin API Endpoints (used by Python app)
 
 - `POST /api/admin/bootstrap-register`
