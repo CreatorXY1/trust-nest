@@ -250,6 +250,7 @@ CREATE TABLE IF NOT EXISTS products (
   seller_currency TEXT NOT NULL DEFAULT 'USD',
   seller_price NUMERIC(12,2) CHECK (seller_price IS NULL OR seller_price >= 0),
   seller_original_price NUMERIC(12,2) CHECK (seller_original_price IS NULL OR seller_original_price >= 0),
+  discount INTEGER CHECK (discount IS NULL OR (discount >= 0 AND discount <= 100)),
   stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
   images TEXT[] NOT NULL DEFAULT '{}'::TEXT[],
   specs JSONB NOT NULL DEFAULT '[]'::JSONB,

@@ -149,9 +149,8 @@ export default function ProductDetailPage() {
 
   const images = product.images?.length ? product.images : [product.image].filter(Boolean);
   const maxQty = Math.max(Math.min(product.stock ?? 0, 10), 1);
-  const discount = product.originalPrice
-    ? Math.round((1 - product.price / product.originalPrice) * 100)
-    : null;
+  // Use explicit discount from seller only if set (> 0)
+  const discount = product.discount > 0 ? product.discount : null;
 
   return (
     <div className="space-y-8 pb-6">
@@ -214,11 +213,26 @@ export default function ProductDetailPage() {
             <span className="text-slate-dim">({product.reviewCount} reviews)</span>
           </div>
 
+          {/* Price - show seller's original price in their currency */}
           <div className="flex items-baseline gap-3">
-            <span className="text-3xl font-bold text-gold-300">{formatAmount(product.price)}</span>
-            {product.originalPrice ? (
-              <span className="text-slate-dim line-through">{formatAmount(product.originalPrice)}</span>
-            ) : null}
+            <span className="text-3xl font-bold text-gold-300">
+              {new Intl.NumberFormat('en', {
+                style: 'currency',
+                currency: product.sellerCurrency || 'USD',
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 2
+              }).format(product.sellerPrice ?? product.price)}
+            </span>
+            {product.sellerOriginalPrice > 0 && product.sellerOriginalPrice > (product.sellerPrice ?? product.price) && (
+              <span className="text-slate-dim line-through">
+                {new Intl.NumberFormat('en', {
+                  style: 'currency',
+                  currency: product.sellerCurrency || 'USD',
+                  minimumFractionDigits: 0,
+                  maximumFractionDigits: 2
+                }).format(product.sellerOriginalPrice)}
+              </span>
+            )}
           </div>
 
           <p className="text-slate-muted leading-relaxed">

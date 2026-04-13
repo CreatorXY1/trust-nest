@@ -1113,6 +1113,10 @@ async function ensureProductColumns() {
   `);
     await db.query(`
     ALTER TABLE products
+      ADD COLUMN IF NOT EXISTS discount INTEGER CHECK (discount IS NULL OR (discount >= 0 AND discount <= 100))
+  `);
+    await db.query(`
+    ALTER TABLE products
       ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS archive_expires_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS purged_at TIMESTAMPTZ
@@ -4917,7 +4921,7 @@ app.get('/api/products', async (req, res) => {
         }[sort] ?? 'p.sales_count DESC';
 
         const sql = `
-      SELECT p.id, p.name, p.price, p.original_price, p.seller_currency, p.seller_price, p.seller_original_price,
+      SELECT p.id, p.name, p.price, p.original_price, p.seller_currency, p.seller_price, p.seller_original_price, p.discount,
              p.images, p.avg_rating, p.review_count,
              p.stock, p.category, p.condition, p.condition_note, p.seller_id, p.escrow_fee,
              CASE 
@@ -5023,6 +5027,7 @@ function normalizeSellerProduct(row) {
             row.seller_original_price === null || row.seller_original_price === undefined
                 ? (row.original_price === null ? null : parseFloat(row.original_price))
                 : parseFloat(row.seller_original_price),
+        discount: row.discount == null ? null : parseInt(row.discount, 10),
         stock: parseInt(row.stock ?? 0, 10),
         images: Array.isArray(row.images) ? row.images : [],
         specs: normalizeProductTextList(row.specs, []),
@@ -5204,6 +5209,11 @@ app.post('/api/seller/products', auth, requireSellerType('business'), requireQua
         sellerOriginalPrice = toMoney(req.body?.originalPrice, Number.NaN);
     }
 
+    let discount = null;
+    if (req.body?.discount !== undefined && req.body?.discount !== null && req.body?.discount !== '') {
+        discount = toInteger(req.body?.discount, Number.NaN);
+    }
+
     if (!name) return res.status(400).json({ message: 'Product name is required' });
     if (!Number.isFinite(sellerPrice) || sellerPrice < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
     if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
@@ -5213,6 +5223,9 @@ app.post('/api/seller/products', auth, requireSellerType('business'), requireQua
     }
     if (sellerOriginalPrice !== null && (!Number.isFinite(sellerOriginalPrice) || sellerOriginalPrice < 0)) {
         return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+    }
+    if (discount !== null && (!Number.isInteger(discount) || discount < 0 || discount > 100)) {
+        return res.status(400).json({ message: 'Discount must be between 0 and 100' });
     }
 
     try {
@@ -5234,9 +5247,9 @@ app.post('/api/seller/products', auth, requireSellerType('business'), requireQua
         const result = await db.query(
             `INSERT INTO products (
           id, seller_id, name, description, category, condition, condition_note,
-          price, original_price, seller_currency, seller_price, seller_original_price,
+          price, original_price, seller_currency, seller_price, seller_original_price, discount,
           stock, images, specs, variants, escrow_fee, is_active
-       ) VALUES ($1,$2,$3,$4,$5,'NEW',$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16,$17)
+       ) VALUES ($1,$2,$3,$4,$5,'NEW',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17,$18)
        RETURNING *`,
             [
                 uuid(),
@@ -5250,6 +5263,7 @@ app.post('/api/seller/products', auth, requireSellerType('business'), requireQua
                 sellerCurrency,
                 sellerPrice,
                 sellerOriginalPrice,
+                discount,
                 stock,
                 images,
                 JSON.stringify(specs),
@@ -5312,6 +5326,15 @@ app.put('/api/seller/products/:id', auth, requireSellerType('business'), require
             }
         }
 
+        let discount = existing.discount;
+        if (req.body?.discount !== undefined) {
+            if (req.body.discount === null || req.body.discount === '') {
+                discount = null;
+            } else {
+                discount = toInteger(req.body.discount, Number.NaN);
+            }
+        }
+
         if (!name) return res.status(400).json({ message: 'Product name is required' });
         if (!Number.isFinite(sellerPrice) || sellerPrice < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
         if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
@@ -5323,6 +5346,9 @@ app.put('/api/seller/products/:id', auth, requireSellerType('business'), require
         const normalizedSellerOriginalPrice = sellerOriginalPrice === null ? null : toMoney(sellerOriginalPrice, Number.NaN);
         if (normalizedSellerOriginalPrice !== null && (!Number.isFinite(normalizedSellerOriginalPrice) || normalizedSellerOriginalPrice < 0)) {
             return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+        }
+        if (discount !== null && (!Number.isInteger(discount) || discount < 0 || discount > 100)) {
+            return res.status(400).json({ message: 'Discount must be between 0 and 100' });
         }
 
         const ratesResult = await getUsdExchangeRates();
@@ -5350,14 +5376,15 @@ app.put('/api/seller/products/:id', auth, requireSellerType('business'), require
              seller_currency=$7,
              seller_price=$8,
              seller_original_price=$9,
-             stock=$10,
-             images=$11,
-             specs=$12::jsonb,
-             variants=$13::jsonb,
-             escrow_fee=$14,
-             is_active=$15
-       WHERE id=$16
-         AND seller_id=$17
+             discount=$10,
+             stock=$11,
+             images=$12,
+             specs=$13::jsonb,
+             variants=$14::jsonb,
+             escrow_fee=$15,
+             is_active=$16
+       WHERE id=$17
+         AND seller_id=$18
          AND archived_at IS NULL
          AND purged_at IS NULL
        RETURNING *`,
@@ -5371,6 +5398,7 @@ app.put('/api/seller/products/:id', auth, requireSellerType('business'), require
                 sellerCurrency,
                 sellerPrice,
                 normalizedSellerOriginalPrice,
+                discount,
                 stock,
                 images,
                 JSON.stringify(specs),
@@ -5816,6 +5844,11 @@ app.post('/api/reseller/products', auth, requireSellerType('reseller'), requireQ
         sellerOriginalPrice = toMoney(req.body?.originalPrice, Number.NaN);
     }
 
+    let discount = null;
+    if (req.body?.discount !== undefined && req.body?.discount !== null && req.body?.discount !== '') {
+        discount = toInteger(req.body?.discount, Number.NaN);
+    }
+
     if (!name) return res.status(400).json({ message: 'Product name is required' });
     if (!conditionNote) return res.status(400).json({ message: 'Condition is required for reseller listings' });
     if (!Number.isFinite(sellerPrice) || sellerPrice < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
@@ -5826,6 +5859,9 @@ app.post('/api/reseller/products', auth, requireSellerType('reseller'), requireQ
     }
     if (sellerOriginalPrice !== null && (!Number.isFinite(sellerOriginalPrice) || sellerOriginalPrice < 0)) {
         return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+    }
+    if (discount !== null && (!Number.isInteger(discount) || discount < 0 || discount > 100)) {
+        return res.status(400).json({ message: 'Discount must be between 0 and 100' });
     }
 
     try {
@@ -5847,9 +5883,9 @@ app.post('/api/reseller/products', auth, requireSellerType('reseller'), requireQ
         const result = await db.query(
             `INSERT INTO products (
           id, seller_id, name, description, category, condition, condition_note,
-          price, original_price, seller_currency, seller_price, seller_original_price,
+          price, original_price, seller_currency, seller_price, seller_original_price, discount,
           stock, images, specs, variants, escrow_fee, is_active
-       ) VALUES ($1,$2,$3,$4,$5,'USED',$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16,$17)
+       ) VALUES ($1,$2,$3,$4,$5,'USED',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17,$18)
        RETURNING *`,
             [
                 uuid(),
@@ -5863,6 +5899,7 @@ app.post('/api/reseller/products', auth, requireSellerType('reseller'), requireQ
                 sellerCurrency,
                 sellerPrice,
                 sellerOriginalPrice,
+                discount,
                 stock,
                 images,
                 JSON.stringify(specs),
@@ -5925,6 +5962,15 @@ app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requi
             }
         }
 
+        let discount = existing.discount;
+        if (req.body?.discount !== undefined) {
+            if (req.body.discount === null || req.body.discount === '') {
+                discount = null;
+            } else {
+                discount = toInteger(req.body.discount, Number.NaN);
+            }
+        }
+
         if (!name) return res.status(400).json({ message: 'Product name is required' });
         if (!conditionNote) return res.status(400).json({ message: 'Condition is required for reseller listings' });
         if (!Number.isFinite(sellerPrice) || sellerPrice < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
@@ -5937,6 +5983,9 @@ app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requi
         const normalizedSellerOriginalPrice = sellerOriginalPrice === null ? null : toMoney(sellerOriginalPrice, Number.NaN);
         if (normalizedSellerOriginalPrice !== null && (!Number.isFinite(normalizedSellerOriginalPrice) || normalizedSellerOriginalPrice < 0)) {
             return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+        }
+        if (discount !== null && (!Number.isInteger(discount) || discount < 0 || discount > 100)) {
+            return res.status(400).json({ message: 'Discount must be between 0 and 100' });
         }
 
         const ratesResult = await getUsdExchangeRates();
@@ -5964,14 +6013,15 @@ app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requi
              seller_currency=$7,
              seller_price=$8,
              seller_original_price=$9,
-             stock=$10,
-             images=$11,
-             specs=$12::jsonb,
-             variants=$13::jsonb,
-             escrow_fee=$14,
-             is_active=$15
-       WHERE id=$16
-         AND seller_id=$17
+             discount=$10,
+             stock=$11,
+             images=$12,
+             specs=$13::jsonb,
+             variants=$14::jsonb,
+             escrow_fee=$15,
+             is_active=$16
+       WHERE id=$17
+         AND seller_id=$18
          AND archived_at IS NULL
          AND purged_at IS NULL
        RETURNING *`,
@@ -5985,6 +6035,7 @@ app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requi
                 sellerCurrency,
                 sellerPrice,
                 normalizedSellerOriginalPrice,
+                discount,
                 stock,
                 images,
                 JSON.stringify(specs),
@@ -7154,6 +7205,7 @@ function normalize(row) {
             row.seller_original_price === null || row.seller_original_price === undefined
                 ? (row.original_price ? parseFloat(row.original_price) : null)
                 : parseFloat(row.seller_original_price),
+        discount: row.discount == null ? null : parseInt(row.discount, 10),
         image: Array.isArray(row.images) ? row.images[0] : null,
         images: row.images ?? [],
         rating: parseFloat(row.avg_rating ?? 0),
