@@ -1040,7 +1040,7 @@ async function ensureAdminSystemTables() {
             code_department TEXT NOT NULL DEFAULT 'TECHNOLOGY_AND_DEVELOPMENT' CHECK (code_department IN ('PRODUCT_AND_CATEGORY_MANAGEMENT','SELLER_MANAGEMENT_AND_VENDOR_RELATIONS','BUYER_SUPPORT_AND_CUSTOMER_SERVICE','TECHNOLOGY_AND_DEVELOPMENT','PAYMENTS_AND_FINANCE','LOGISTICS_AND_FULFILLMENT','MARKETING_AND_GROWTH','LEGAL_AND_COMPLIANCE')),
             access_code_hash TEXT NOT NULL,
             assigned_employee_id TEXT,
-            created_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+            created_by UUID REFERENCES users(id) ON DELETE SET NULL,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             expires_at TIMESTAMPTZ NOT NULL,
             used_at TIMESTAMPTZ,
@@ -1055,6 +1055,10 @@ async function ensureAdminSystemTables() {
     await db.query(`
         CREATE INDEX IF NOT EXISTS idx_admin_codes_active ON admin_codes (expires_at)
             WHERE used_at IS NULL AND revoked_at IS NULL
+    `);
+    // Make created_by nullable so IT can generate codes without an admin account
+    await db.query(`
+        ALTER TABLE admin_codes ALTER COLUMN created_by DROP NOT NULL
     `);
     await db.query(`
     ALTER TABLE admin_invites
@@ -4311,25 +4315,12 @@ app.post('/api/admin/team/generate-code-it', async (req, res) => {
             }
         }
 
-        // Find an existing IT admin to attribute the code to (created_by is NOT NULL)
-        const itUserRes = await client.query(
-            `SELECT id FROM users WHERE admin_role = 'ACCESS_CONTROL_ADMIN'
-             AND admin_department = 'TECHNOLOGY_AND_DEVELOPMENT' AND role = 'admin' LIMIT 1`
-        );
-        if (!itUserRes.rows.length) {
-            await client.query('ROLLBACK');
-            return res.status(403).json({
-                message: 'No Technology & Development ACCESS_CONTROL_ADMIN account exists yet. ' +
-                    'Please sign in to the admin system to generate the first access code.',
-            });
-        }
-        const itUserId = itUserRes.rows[0].id;
-
+        // No admin account required — IT generates codes independently
         const result = await client.query(
-            `INSERT INTO admin_codes (id, admin_role, code_department, access_code_hash, assigned_employee_id, created_by, expires_at)
-             VALUES ($1,$2,$3,$4,$5,$6, NOW() + (($7::text || ' hours')::interval))
+            `INSERT INTO admin_codes (id, admin_role, code_department, access_code_hash, assigned_employee_id, expires_at)
+             VALUES ($1,$2,$3,$4,$5, NOW() + (($6::text || ' hours')::interval))
              RETURNING id, admin_role, code_department, assigned_employee_id, created_at, expires_at`,
-            [uuid(), normalizedRole, normalizedDept, accessCodeHash, assignedEmployeeId, itUserId, ttl]
+            [uuid(), normalizedRole, normalizedDept, accessCodeHash, assignedEmployeeId, ttl]
         );
 
         await client.query('COMMIT');
