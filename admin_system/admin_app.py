@@ -65,7 +65,8 @@ class ApiClient:
     def __init__(self, base_url: str | None = None) -> None:
         if base_url is None:
             # Use the production server as default
-            base_url = os.getenv("SERVER_URL", "https://trustnest-589r.onrender.com").rstrip("/")
+            base_url = os.getenv(
+                "SERVER_URL", "https://trustnest-589r.onrender.com").rstrip("/")
             # Append /api if not already present
             if not base_url.endswith("/api"):
                 base_url = f"{base_url}/api"
@@ -230,6 +231,29 @@ class ApiClient:
             {"adminRole": admin_role, "department": department,
                 "expiresHours": expires_hours, "generateEmployeeId": generate_employee_id},
         )
+
+    def generate_admin_code_it(self, it_password: str, department: str, admin_role: str = "ACCESS_CONTROL_ADMIN", expires_hours: int = 168, generate_employee_id: bool = True) -> dict:
+        """Generate and persist an access code using the IT master password (no admin login required)."""
+        return self._call(
+            "POST", "/admin/team/generate-code-it",
+            {"itPassword": it_password, "department": department, "adminRole": admin_role,
+             "expiresHours": expires_hours, "generateEmployeeId": generate_employee_id},
+        )
+
+    def it_unlock(self, it_password: str) -> dict:
+        """
+        Authenticate IT department using an IT master password.
+        Server should validate the password and return a short-lived token
+        (e.g. {"token": "..."}). On success this method sets
+        `self.token` so subsequent calls (like generate_admin_code) are
+        authenticated and persist to the server.
+        """
+        payload = self._call("POST", "/admin/it/unlock",
+                             {"password": it_password})
+        token = payload.get("token")
+        if token:
+            self.token = token
+        return payload
 
 
 def format_dt(value: str | None) -> str:
@@ -444,6 +468,8 @@ class AdminSystemApp(tk.Tk):
             value="No access code generated yet.")
         self.it_last_employee_id_var = tk.StringVar(
             value="No employee ID generated yet.")
+        # Whether the IT panel was unlocked with the local IT password
+        self.it_unlocked: bool = False
         # Department selector for IT generators
         self.it_department_var = tk.StringVar(
             value=self.ADMIN_DEPARTMENT_OPTIONS[3] if len(
@@ -629,7 +655,8 @@ class AdminSystemApp(tk.Tk):
         # Use custom URL if provided, otherwise use SERVER_URL from env or production server
         custom_url = self.base_url_var.get().strip()
         if not custom_url:
-            base_url = os.getenv("SERVER_URL", "https://trustnest-589r.onrender.com")
+            base_url = os.getenv(
+                "SERVER_URL", "https://trustnest-589r.onrender.com")
             custom_url = base_url.rstrip("/")
             if not custom_url.endswith("/api"):
                 custom_url = f"{custom_url}/api"
@@ -699,6 +726,7 @@ class AdminSystemApp(tk.Tk):
             self, 'it_login_window', None)), small=True).pack(side="right")
 
     def _it_login_submit(self) -> None:
+        # Local IT password unlock: open IT generators without requiring admin sign-in
         pwd = getattr(self, 'it_password_var', tk.StringVar()).get().strip()
         if not pwd:
             messagebox.showwarning(
@@ -707,7 +735,8 @@ class AdminSystemApp(tk.Tk):
         if pwd != IT_DEPT_PASSWORD:
             messagebox.showerror("Access Denied", "Invalid IT password.")
             return
-        # success
+        # success: mark unlocked and open panel
+        self.it_unlocked = True
         messagebox.showinfo(
             "Access Granted", "IT access unlocked. You can now generate codes.")
         if self.it_login_window is not None:
@@ -782,42 +811,48 @@ class AdminSystemApp(tk.Tk):
             self, 'it_panel_window', None)), small=True).pack(anchor="e", pady=(10, 0))
 
     def _generate_access_code(self) -> None:
-        # Call backend API to generate and store the access code in the database
-        if self.api.token is None:
-            messagebox.showwarning("Not Signed In", "Please sign in to the admin system before generating access codes.")
-            return
-
+        # Department must be selected
         dept = self.it_department_var.get() if hasattr(self, 'it_department_var') else ''
         if not dept:
-            messagebox.showwarning("Missing Department", "Please select a department first.")
+            messagebox.showwarning("Missing Department",
+                                   "Please select a department first.")
             return
 
         try:
-            payload = self.api.generate_admin_code(
-                admin_role="ACCESS_CONTROL_ADMIN",
-                department=dept,
-                expires_hours=168,  # 7 days
-                generate_employee_id=True
-            )
+            if self.api.token is not None:
+                # Signed in: use the authenticated endpoint
+                payload = self.api.generate_admin_code(
+                    admin_role="ACCESS_CONTROL_ADMIN",
+                    department=dept,
+                    expires_hours=168,
+                    generate_employee_id=True
+                )
+            else:
+                # Not signed in: use the IT-password endpoint (persists to server)
+                payload = self.api.generate_admin_code_it(
+                    it_password=IT_DEPT_PASSWORD,
+                    department=dept,
+                    admin_role="ACCESS_CONTROL_ADMIN",
+                    expires_hours=168,
+                    generate_employee_id=True
+                )
+
             access_code = payload.get('accessCode', '')
             employee_id = payload.get('assignedEmployeeId', '')
             if access_code:
-                # Store access code in its own field
                 self.it_last_access_code_var.set(access_code)
-                # IMPORTANT: Also update employee ID field separately
-                if employee_id:
-                    self.it_last_employee_id_var.set(employee_id)
-                else:
-                    self.it_last_employee_id_var.set("(Not generated)")
-                self._set_status(f"IT: Generated access code for {dept} (valid 7 days)")
+                self.it_last_employee_id_var.set(employee_id if employee_id else "(Not generated)")
+                self._set_status(f"IT: Generated access code for {dept} (valid 7 days, saved to server)")
                 messagebox.showinfo(
                     "Code Generated Successfully",
-                    f"✓ Access Code: {access_code}\n✓ Employee ID: {employee_id or '(Not generated)'}\n\nShare these securely with the employee. Code expires in 7 days."
+                    f"✓ Access Code: {access_code}\n✓ Employee ID: {employee_id or '(Not generated)'}\n✓ Department: {dept}\n\nCode is saved to the server. Share securely with the employee. Expires in 7 days."
                 )
             else:
-                messagebox.showerror("Code Generation Failed", "No access code was returned from the server.")
+                messagebox.showerror(
+                    "Code Generation Failed", "No access code was returned from the server.")
         except Exception as exc:
-            messagebox.showerror("Error", f"Failed to generate access code: {str(exc)}")
+            messagebox.showerror(
+                "Error", f"Failed to generate access code: {str(exc)}")
             return
 
     def _generate_employee_id(self) -> None:
