@@ -248,10 +248,6 @@
    'C:\\Users\\Jeffrey '
    'Autentico\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\hashlib.py',
    'PYMODULE'),
-  ('hmac',
-   'C:\\Users\\Jeffrey '
-   'Autentico\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\hmac.py',
-   'PYMODULE'),
   ('http',
    'C:\\Users\\Jeffrey '
    'Autentico\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\http\\__init__.py',
@@ -427,10 +423,6 @@
   ('random',
    'C:\\Users\\Jeffrey '
    'Autentico\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\random.py',
-   'PYMODULE'),
-  ('secrets',
-   'C:\\Users\\Jeffrey '
-   'Autentico\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\secrets.py',
    'PYMODULE'),
   ('selectors',
    'C:\\Users\\Jeffrey '
