@@ -3,9 +3,24 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 const CartContext = createContext(null);
 
 const STORAGE_KEY = 'tn_cart';
+const STORAGE_VERSION_KEY = 'tn_cart_version';
+const CURRENT_CART_VERSION = 2; // Bump version for data migration
 
 const load = () => {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+    try {
+        const savedVersion = parseInt(localStorage.getItem(STORAGE_VERSION_KEY) || '1', 10);
+        const items = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+
+        // Migrate old cart data if needed
+        if (savedVersion < CURRENT_CART_VERSION) {
+            // Clear stale cart data that has old format (price in USD, wrong escrow fee structure)
+            // This ensures the cart uses the new format with sellerPrice and escrowFeePercent
+            localStorage.setItem(STORAGE_VERSION_KEY, String(CURRENT_CART_VERSION));
+            return []; // Return empty cart to force fresh data from product pages
+        }
+
+        return items;
+    }
     catch { return []; }
 };
 
