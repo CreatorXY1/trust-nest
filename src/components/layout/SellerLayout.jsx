@@ -3,6 +3,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react
 import { useAuth } from '../../context/AuthContext';
 import { PageLoader } from '../ui/Spinner';
 import { initials } from '../../utils/formatters';
+import ThemeToggle from '../ui/ThemeToggle';
 
 const sellerLinks = [
   { to: '/seller/dashboard', label: 'Dashboard', icon: <DashIcon /> },
@@ -142,6 +143,8 @@ function SellerShell({ children }) {
             </nav>
 
             <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ThemeToggle />
+
               <button
                 type="button"
                 onClick={handleSignOut}

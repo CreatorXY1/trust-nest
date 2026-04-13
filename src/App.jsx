@@ -3,6 +3,7 @@ import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { SocketProvider } from './context/SocketContext';
 import { CurrencyProvider } from './context/CurrencyContext';
+import { ThemeProvider } from './context/ThemeContext';
 
 import Layout, { ProtectedLayout } from './components/layout/Layout';
 import { SellerLayout, SellerProtectedLayout } from './components/layout/SellerLayout';
@@ -60,79 +61,81 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <CurrencyProvider>
-          <CartProvider>
-            <SocketProvider>
-              <Routes>
-                {/* Public routes */}
-                <Route element={<Layout />}>
-                  <Route path="/" element={<HomePage />} />
-                  <Route path="/products" element={<ProductListPage />} />
-                  <Route path="/products/:id" element={<ProductDetailPage />} />
-                  <Route path="/cart" element={<CartPage />} />
-                  <Route path="/login" element={<LoginPage />} />
-                  <Route path="/register" element={<RegisterPage />} />
-                  <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-                  <Route path="/reset-password" element={<ResetPasswordPage />} />
-                  <Route path="/auth/callback" element={<OAuthCallbackPage />} />
-                  <Route path="*" element={<NotFound />} />
-                </Route>
+        <ThemeProvider>
+          <CurrencyProvider>
+            <CartProvider>
+              <SocketProvider>
+                <Routes>
+                  {/* Public routes */}
+                  <Route element={<Layout />}>
+                    <Route path="/" element={<HomePage />} />
+                    <Route path="/products" element={<ProductListPage />} />
+                    <Route path="/products/:id" element={<ProductDetailPage />} />
+                    <Route path="/cart" element={<CartPage />} />
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/register" element={<RegisterPage />} />
+                    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                    <Route path="/reset-password" element={<ResetPasswordPage />} />
+                    <Route path="/auth/callback" element={<OAuthCallbackPage />} />
+                    <Route path="*" element={<NotFound />} />
+                  </Route>
 
-                {/* Protected routes (require auth) */}
-                <Route element={<ProtectedLayout />}>
-                  <Route path="/checkout" element={<CheckoutPage />} />
-                  <Route path="/orders" element={<OrderListPage />} />
-                  <Route path="/orders/:id" element={<OrderDetailPage />} />
-                  <Route path="/messages" element={<MessagesPage />} />
-                  <Route path="/profile" element={<ProfilePage />} />
-                  <Route path="/disputes" element={<DisputesPage />} />
-                  <Route path="/feedback" element={<FeedbackPage />} />
-                  {/* Trading Market routes */}
-                  <Route path="/trading" element={<TradingMarketPage />} />
-                  <Route path="/trading/post/new" element={<TradingPostingPage />} />
-                  <Route path="/trading/post/:id" element={<TradingPostDetailPage />} />
-                  <Route path="/trading/post/:id/edit" element={<TradingPostingPage />} />
-                  <Route path="/trading/my-posts" element={<TradingMyPostsPage />} />
-                  <Route path="/trading/chat/:conversationId" element={<TradingChatPage />} />
-                </Route>
+                  {/* Protected routes (require auth) */}
+                  <Route element={<ProtectedLayout />}>
+                    <Route path="/checkout" element={<CheckoutPage />} />
+                    <Route path="/orders" element={<OrderListPage />} />
+                    <Route path="/orders/:id" element={<OrderDetailPage />} />
+                    <Route path="/messages" element={<MessagesPage />} />
+                    <Route path="/profile" element={<ProfilePage />} />
+                    <Route path="/disputes" element={<DisputesPage />} />
+                    <Route path="/feedback" element={<FeedbackPage />} />
+                    {/* Trading Market routes */}
+                    <Route path="/trading" element={<TradingMarketPage />} />
+                    <Route path="/trading/post/new" element={<TradingPostingPage />} />
+                    <Route path="/trading/post/:id" element={<TradingPostDetailPage />} />
+                    <Route path="/trading/post/:id/edit" element={<TradingPostingPage />} />
+                    <Route path="/trading/my-posts" element={<TradingMyPostsPage />} />
+                    <Route path="/trading/chat/:conversationId" element={<TradingChatPage />} />
+                  </Route>
 
-                {/* Seller onboarding (auth required) */}
-                <Route element={<SellerLayout />}>
-                  <Route path="/seller/onboarding" element={<SellerOnboardingPage />} />
-                </Route>
+                  {/* Seller onboarding (auth required) */}
+                  <Route element={<SellerLayout />}>
+                    <Route path="/seller/onboarding" element={<SellerOnboardingPage />} />
+                  </Route>
 
-                {/* Seller portal (business seller/admin role required) */}
-                <Route element={<SellerProtectedLayout />}>
-                  <Route path="/seller" element={<Navigate to="/seller/dashboard" replace />} />
-                  <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
-                  <Route path="/seller/products" element={<SellerProductsPage />} />
-                  <Route path="/seller/listings" element={<SellerListingsPage />} />
-                  <Route path="/seller/orders" element={<SellerOrdersPage />} />
-                  <Route path="/seller/messages" element={<SellerMessagesPage />} />
-                  <Route path="/seller/profile" element={<SellerProfilePage />} />
-                  <Route path="/seller/feedback" element={<FeedbackPage />} />
-                </Route>
+                  {/* Seller portal (business seller/admin role required) */}
+                  <Route element={<SellerProtectedLayout />}>
+                    <Route path="/seller" element={<Navigate to="/seller/dashboard" replace />} />
+                    <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
+                    <Route path="/seller/products" element={<SellerProductsPage />} />
+                    <Route path="/seller/listings" element={<SellerListingsPage />} />
+                    <Route path="/seller/orders" element={<SellerOrdersPage />} />
+                    <Route path="/seller/messages" element={<SellerMessagesPage />} />
+                    <Route path="/seller/profile" element={<SellerProfilePage />} />
+                    <Route path="/seller/feedback" element={<FeedbackPage />} />
+                  </Route>
 
-                {/* Reseller onboarding (auth required) */}
-                <Route element={<ResellerLayout />}>
-                  <Route path="/reseller/onboarding" element={<ResellerOnboardingPage />} />
-                </Route>
+                  {/* Reseller onboarding (auth required) */}
+                  <Route element={<ResellerLayout />}>
+                    <Route path="/reseller/onboarding" element={<ResellerOnboardingPage />} />
+                  </Route>
 
-                {/* Reseller portal (reseller/admin role required) */}
-                <Route element={<ResellerProtectedLayout />}>
-                  <Route path="/reseller" element={<Navigate to="/reseller/dashboard" replace />} />
-                  <Route path="/reseller/dashboard" element={<ResellerDashboardPage />} />
-                  <Route path="/reseller/products" element={<ResellerProductsPage />} />
-                  <Route path="/reseller/listings" element={<ResellerListingsPage />} />
-                  <Route path="/reseller/orders" element={<ResellerOrdersPage />} />
-                  <Route path="/reseller/messages" element={<ResellerMessagesPage />} />
-                  <Route path="/reseller/profile" element={<ResellerProfilePage />} />
-                  <Route path="/reseller/feedback" element={<FeedbackPage />} />
-                </Route>
-              </Routes>
-            </SocketProvider>
-          </CartProvider>
-        </CurrencyProvider>
+                  {/* Reseller portal (reseller/admin role required) */}
+                  <Route element={<ResellerProtectedLayout />}>
+                    <Route path="/reseller" element={<Navigate to="/reseller/dashboard" replace />} />
+                    <Route path="/reseller/dashboard" element={<ResellerDashboardPage />} />
+                    <Route path="/reseller/products" element={<ResellerProductsPage />} />
+                    <Route path="/reseller/listings" element={<ResellerListingsPage />} />
+                    <Route path="/reseller/orders" element={<ResellerOrdersPage />} />
+                    <Route path="/reseller/messages" element={<ResellerMessagesPage />} />
+                    <Route path="/reseller/profile" element={<ResellerProfilePage />} />
+                    <Route path="/reseller/feedback" element={<FeedbackPage />} />
+                  </Route>
+                </Routes>
+              </SocketProvider>
+            </CartProvider>
+          </CurrencyProvider>
+        </ThemeProvider>
       </AuthProvider>
     </BrowserRouter>
   );
