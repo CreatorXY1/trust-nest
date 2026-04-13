@@ -4357,25 +4357,25 @@ app.post('/api/admin/team/generate-code-it', async (req, res) => {
     }
 });
 
+app.get('/api/admin/disputes', auth, requireRoles('admin'), async (req, res) => {
+    const status = String(req.query?.status ?? '').trim().toUpperCase();
+    const requestedLimit = toInteger(req.query?.limit, 100);
+    const limit = Math.min(Math.max(requestedLimit, 1), 200);
+    const where = [];
+    const params = [];
+    let idx = 1;
 
-const status = String(req.query?.status ?? '').trim().toUpperCase();
-const requestedLimit = toInteger(req.query?.limit, 100);
-const limit = Math.min(Math.max(requestedLimit, 1), 200);
-const where = [];
-const params = [];
-let idx = 1;
+    if (status) {
+        where.push(`d.status = $${idx}`);
+        params.push(status);
+        idx += 1;
+    }
 
-if (status) {
-    where.push(`d.status = $${idx}`);
-    params.push(status);
-    idx += 1;
-}
+    const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
-const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-
-try {
-    const result = await db.query(
-        `SELECT
+    try {
+        const result = await db.query(
+            `SELECT
           d.id,
           d.order_id,
           d.status,
@@ -4395,28 +4395,28 @@ try {
        GROUP BY d.id, b.id, b.name, b.email
        ORDER BY d.created_at DESC
        LIMIT $${idx}`,
-        [...params, limit]
-    );
+            [...params, limit]
+        );
 
-    return res.json({
-        disputes: result.rows.map((row) => ({
-            id: row.id,
-            orderId: row.order_id,
-            status: row.status,
-            description: row.description,
-            resolutionNote: row.resolution_note,
-            createdAt: row.created_at,
-            updatedAt: row.updated_at,
-            buyerId: row.buyer_id,
-            buyerName: row.buyer_name,
-            buyerEmail: row.buyer_email,
-            sellerNames: row.seller_names,
-        })),
-    });
-} catch (err) {
-    console.error('[AdminDisputesList]', formatError(err));
-    return res.status(500).json({ message: 'Failed to load admin disputes' });
-}
+        return res.json({
+            disputes: result.rows.map((row) => ({
+                id: row.id,
+                orderId: row.order_id,
+                status: row.status,
+                description: row.description,
+                resolutionNote: row.resolution_note,
+                createdAt: row.created_at,
+                updatedAt: row.updated_at,
+                buyerId: row.buyer_id,
+                buyerName: row.buyer_name,
+                buyerEmail: row.buyer_email,
+                sellerNames: row.seller_names,
+            })),
+        });
+    } catch (err) {
+        console.error('[AdminDisputesList]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load admin disputes' });
+    }
 });
 
 app.patch(
