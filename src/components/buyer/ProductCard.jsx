@@ -10,9 +10,8 @@ export default function ProductCard({ product }) {
   const [added, setAdded] = useState(false);
   const [imgError, setImgError] = useState(false);
 
-  const discount = product.originalPrice
-    ? Math.round((1 - product.price / product.originalPrice) * 100)
-    : null;
+  // Use explicit discount from seller only if set (> 0)
+  const discount = product.discount > 0 ? product.discount : null;
 
   const handleAdd = (e) => {
     e.preventDefault();
@@ -39,7 +38,7 @@ export default function ProductCard({ product }) {
             <PlaceholderImage name={product.name} />
           )}
 
-          {/* Discount badge */}
+          {/* Discount badge - only show if seller explicitly set discount > 0 */}
           {discount && (
             <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-red-500 text-white text-xs font-bold">
               -{discount}%
@@ -91,11 +90,25 @@ export default function ProductCard({ product }) {
             </div>
           )}
 
-          {/* Price */}
+          {/* Price - show seller's original price in their currency */}
           <div className="flex items-baseline gap-2 mt-auto pt-1">
-            <span className="text-base font-bold text-gold-300">{formatAmount(product.price)}</span>
-            {product.originalPrice && (
-              <span className="text-xs text-slate-dim line-through">{formatAmount(product.originalPrice)}</span>
+            <span className="text-base font-bold text-gold-300">
+              {new Intl.NumberFormat('en', {
+                style: 'currency',
+                currency: product.sellerCurrency || 'USD',
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 2
+              }).format(product.sellerPrice ?? product.price)}
+            </span>
+            {product.sellerOriginalPrice > 0 && product.sellerOriginalPrice > (product.sellerPrice ?? product.price) && (
+              <span className="text-xs text-slate-dim line-through">
+                {new Intl.NumberFormat('en', {
+                  style: 'currency',
+                  currency: product.sellerCurrency || 'USD',
+                  minimumFractionDigits: 0,
+                  maximumFractionDigits: 2
+                }).format(product.sellerOriginalPrice)}
+              </span>
             )}
           </div>
 
@@ -115,7 +128,7 @@ export default function ProductCard({ product }) {
 function Stars({ rating }) {
   return (
     <div className="flex gap-0.5">
-      {[1,2,3,4,5].map((n) => (
+      {[1, 2, 3, 4, 5].map((n) => (
         <svg key={n} className={`w-3 h-3 ${n <= Math.round(rating) ? 'text-gold-400' : 'text-navy-300'}`}
           fill="currentColor" viewBox="0 0 20 20">
           <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.96a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.37 2.448a1 1 0 00-.364 1.118l1.287 3.96c.3.921-.755 1.688-1.54 1.118l-3.37-2.448a1 1 0 00-1.175 0l-3.37 2.448c-.784.57-1.838-.197-1.539-1.118l1.287-3.96a1 1 0 00-.364-1.118L2.05 9.387c-.783-.57-.38-1.81.588-1.81h4.162a1 1 0 00.95-.69l1.286-3.96z" />

@@ -21,7 +21,7 @@ const RESELLER_CONDITION_OPTIONS = [
 ];
 const EMPTY_FORM = {
   name: '', category: DEFAULT_CATEGORY, description: '',
-  price: '', originalPrice: '', stock: '', escrowFee: '2.5',
+  price: '', originalPrice: '', discount: '', stock: '', escrowFee: '2.5',
   sellerCurrency: DEFAULT_CURRENCY,
   conditionNote: RESELLER_CONDITION_OPTIONS[2],
   imagesText: '', specsText: '', variantsText: '', isActive: true,
@@ -85,6 +85,7 @@ function toFormProduct(p) {
     description: p.description ?? '',
     price: String(p.sellerPrice ?? p.price ?? ''),
     originalPrice: p.sellerOriginalPrice == null ? '' : String(p.sellerOriginalPrice),
+    discount: p.discount == null ? '' : String(p.discount),
     stock: String(p.stock ?? ''), escrowFee: String(p.escrowFee ?? 2.5),
     sellerCurrency: normalizeCurrencyCode(p.sellerCurrency ?? DEFAULT_CURRENCY),
     conditionNote: p.conditionNote ?? RESELLER_CONDITION_OPTIONS[2],
@@ -268,6 +269,7 @@ export default function ResellerProductsPage({ viewMode = 'form' }) {
       description: form.description.trim(),
       price: Number(form.price),
       originalPrice: form.originalPrice === '' ? null : Number(form.originalPrice),
+      discount: form.discount === '' ? null : Number(form.discount),
       stock: Number(form.stock), escrowFee: Number(form.escrowFee),
       sellerCurrency: normalizeCurrencyCode(form.sellerCurrency),
       conditionNote: String(form.conditionNote ?? '').trim(),
@@ -389,466 +391,468 @@ export default function ResellerProductsPage({ viewMode = 'form' }) {
 
       {/* -- Product Form -- */}
       {!isListingsMode && (
-      <section style={sectionStyle}>
-        {/* Form header */}
-        <div style={{
-          padding: '16px 22px',
-          borderBottom: '1px solid var(--sv-border-dim)',
-          background: 'var(--sv-surface-soft)',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{
-              width: 32, height: 32, borderRadius: 9,
-              background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sv-accent)',
-            }}>
-              {editingId ? <EditIcon /> : <PlusIcon />}
-            </div>
-            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: 'var(--sv-text)' }}>
-              {editingId ? 'Edit Product' : 'Add New Product'}
-            </h2>
-          </div>
-          {editingId && (
-            <button
-              type="button" onClick={resetForm}
-              style={{ fontSize: 12.5, color: 'var(--sv-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
-            >
-              Cancel edit
-            </button>
-          )}
-        </div>
-
-        <form onSubmit={handleSubmit} style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
-            <Input label="Product Name" required value={form.name}
-              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
-            <Select
-              label="Category"
-              value={form.category}
-              onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
-            >
-              {hasCustomCategory && (
-                <option value={form.category}>{form.category}</option>
-              )}
-              {PRODUCT_CATEGORY_GROUPS.map((group) => (
-                <optgroup key={group.label} label={group.label}>
-                  {group.options.map((category) => (
-                    <option key={category} value={category}>
-                      {category}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </Select>
-          </div>
-
-          <Textarea label="Description" value={form.description} rows={3}
-            onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} />
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
-            <Select
-              label="Listing Currency"
-              value={form.sellerCurrency}
-              onChange={(e) => setForm((p) => ({ ...p, sellerCurrency: e.target.value }))}
-            >
-              {CURRENCY_OPTIONS.map((entry) => (
-                <option key={entry.code} value={entry.code}>
-                  {entry.code} - {entry.name}
-                </option>
-              ))}
-            </Select>
-            <Select
-              label="Item Condition"
-              value={form.conditionNote}
-              onChange={(e) => setForm((p) => ({ ...p, conditionNote: e.target.value }))}
-            >
-              {RESELLER_CONDITION_OPTIONS.map((entry) => (
-                <option key={entry} value={entry}>
-                  {entry}
-                </option>
-              ))}
-            </Select>
-            <Input type="number" min="0" step="0.01" label="Price" prefix={currencySymbol} value={form.price}
-              onChange={(e) => setForm((p) => ({ ...p, price: e.target.value }))} />
-            <Input type="number" min="0" step="0.01" label="Original Price" prefix={currencySymbol} value={form.originalPrice}
-              onChange={(e) => setForm((p) => ({ ...p, originalPrice: e.target.value }))} />
-            <Input type="number" min="0" step="1" label="Stock" value={form.stock}
-              onChange={(e) => setForm((p) => ({ ...p, stock: e.target.value }))} />
-            <Input type="number" min="0" step="0.01" label="Escrow Fee %" value={form.escrowFee}
-              onChange={(e) => setForm((p) => ({ ...p, escrowFee: e.target.value }))} />
-          </div>
-
+        <section style={sectionStyle}>
+          {/* Form header */}
           <div style={{
-            border: '1px solid var(--sv-border-dim)',
-            borderRadius: 12,
+            padding: '16px 22px',
+            borderBottom: '1px solid var(--sv-border-dim)',
             background: 'var(--sv-surface-soft)',
-            padding: 14,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
           }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-              <div>
-                <p style={{ fontSize: 13, color: 'var(--sv-text)', fontWeight: 600, marginBottom: 2 }}>Product Photos</p>
-                <p style={{ fontSize: 12, color: 'var(--sv-muted)' }}>
-                  {imageUrls.length} / {MAX_PRODUCT_IMAGES} photos attached
-                </p>
-              </div>
-              <label style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '8px 12px',
-                borderRadius: 10,
-                background: 'var(--sv-accent-pale)',
-                border: '1px solid var(--sv-border-bright)',
-                color: 'var(--sv-accent)',
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: uploadingImages ? 'not-allowed' : 'pointer',
-                opacity: uploadingImages ? 0.7 : 1,
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{
+                width: 32, height: 32, borderRadius: 9,
+                background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sv-accent)',
               }}>
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  disabled={uploadingImages || imageUrls.length >= MAX_PRODUCT_IMAGES}
-                  onChange={handleUploadPhotos}
-                  style={{ display: 'none' }}
-                />
-                {uploadingImages ? 'Uploading...' : 'Add Photo Files'}
-              </label>
+                {editingId ? <EditIcon /> : <PlusIcon />}
+              </div>
+              <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: 'var(--sv-text)' }}>
+                {editingId ? 'Edit Product' : 'Add New Product'}
+              </h2>
+            </div>
+            {editingId && (
+              <button
+                type="button" onClick={resetForm}
+                style={{ fontSize: 12.5, color: 'var(--sv-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
+              >
+                Cancel edit
+              </button>
+            )}
+          </div>
+
+          <form onSubmit={handleSubmit} style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+              <Input label="Product Name" required value={form.name}
+                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
+              <Select
+                label="Category"
+                value={form.category}
+                onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
+              >
+                {hasCustomCategory && (
+                  <option value={form.category}>{form.category}</option>
+                )}
+                {PRODUCT_CATEGORY_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.options.map((category) => (
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </Select>
             </div>
 
-            <p style={{ fontSize: 11.5, color: 'var(--sv-dim)' }}>
-              Upload JPG, PNG, WEBP, or GIF. Max 15 photos per listing.
-            </p>
+            <Textarea label="Description" value={form.description} rows={3}
+              onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} />
 
-            {imageUrls.length > 0 ? (
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
-                gap: 10,
-              }}>
-                {imageUrls.map((imageUrl, index) => (
-                  <div
-                    key={`${imageUrl}-${index}`}
-                    style={{
-                      border: '1px solid var(--sv-border-dim)',
-                      borderRadius: 10,
-                      overflow: 'hidden',
-                      background: 'var(--sv-surface)',
-                    }}
-                  >
-                    <img
-                      src={imageUrl}
-                      alt={`Product ${index + 1}`}
-                      style={{ width: '100%', height: 90, objectFit: 'cover', display: 'block' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveImage(imageUrl)}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
+              <Select
+                label="Listing Currency"
+                value={form.sellerCurrency}
+                onChange={(e) => setForm((p) => ({ ...p, sellerCurrency: e.target.value }))}
+              >
+                {CURRENCY_OPTIONS.map((entry) => (
+                  <option key={entry.code} value={entry.code}>
+                    {entry.code} - {entry.name}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                label="Item Condition"
+                value={form.conditionNote}
+                onChange={(e) => setForm((p) => ({ ...p, conditionNote: e.target.value }))}
+              >
+                {RESELLER_CONDITION_OPTIONS.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {entry}
+                  </option>
+                ))}
+              </Select>
+              <Input type="number" min="0" step="0.01" label="Price" prefix={currencySymbol} value={form.price}
+                onChange={(e) => setForm((p) => ({ ...p, price: e.target.value }))} />
+              <Input type="number" min="0" step="0.01" label="Original Price" prefix={currencySymbol} value={form.originalPrice}
+                onChange={(e) => setForm((p) => ({ ...p, originalPrice: e.target.value }))} />
+              <Input type="number" min="0" max="100" step="1" label="Discount %" value={form.discount}
+                onChange={(e) => setForm((p) => ({ ...p, discount: e.target.value }))} />
+              <Input type="number" min="0" step="1" label="Stock" value={form.stock}
+                onChange={(e) => setForm((p) => ({ ...p, stock: e.target.value }))} />
+              <Input type="number" min="0" step="0.01" label="Escrow Fee %" value={form.escrowFee}
+                onChange={(e) => setForm((p) => ({ ...p, escrowFee: e.target.value }))} />
+            </div>
+
+            <div style={{
+              border: '1px solid var(--sv-border-dim)',
+              borderRadius: 12,
+              background: 'var(--sv-surface-soft)',
+              padding: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <div>
+                  <p style={{ fontSize: 13, color: 'var(--sv-text)', fontWeight: 600, marginBottom: 2 }}>Product Photos</p>
+                  <p style={{ fontSize: 12, color: 'var(--sv-muted)' }}>
+                    {imageUrls.length} / {MAX_PRODUCT_IMAGES} photos attached
+                  </p>
+                </div>
+                <label style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '8px 12px',
+                  borderRadius: 10,
+                  background: 'var(--sv-accent-pale)',
+                  border: '1px solid var(--sv-border-bright)',
+                  color: 'var(--sv-accent)',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: uploadingImages ? 'not-allowed' : 'pointer',
+                  opacity: uploadingImages ? 0.7 : 1,
+                }}>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={uploadingImages || imageUrls.length >= MAX_PRODUCT_IMAGES}
+                    onChange={handleUploadPhotos}
+                    style={{ display: 'none' }}
+                  />
+                  {uploadingImages ? 'Uploading...' : 'Add Photo Files'}
+                </label>
+              </div>
+
+              <p style={{ fontSize: 11.5, color: 'var(--sv-dim)' }}>
+                Upload JPG, PNG, WEBP, or GIF. Max 15 photos per listing.
+              </p>
+
+              {imageUrls.length > 0 ? (
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
+                  gap: 10,
+                }}>
+                  {imageUrls.map((imageUrl, index) => (
+                    <div
+                      key={`${imageUrl}-${index}`}
                       style={{
-                        width: '100%',
-                        border: 'none',
-                        borderTop: '1px solid var(--sv-border-dim)',
-                        background: 'rgba(185,28,28,0.08)',
-                        color: 'var(--sv-danger)',
-                        fontSize: 11.5,
-                        padding: '6px 0',
-                        cursor: 'pointer',
+                        border: '1px solid var(--sv-border-dim)',
+                        borderRadius: 10,
+                        overflow: 'hidden',
+                        background: 'var(--sv-surface)',
                       }}
                     >
-                      Remove
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p style={{ fontSize: 12.5, color: 'var(--sv-muted)' }}>
-                No photos uploaded yet.
-              </p>
-            )}
+                      <img
+                        src={imageUrl}
+                        alt={`Product ${index + 1}`}
+                        style={{ width: '100%', height: 90, objectFit: 'cover', display: 'block' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveImage(imageUrl)}
+                        style={{
+                          width: '100%',
+                          border: 'none',
+                          borderTop: '1px solid var(--sv-border-dim)',
+                          background: 'rgba(185,28,28,0.08)',
+                          color: 'var(--sv-danger)',
+                          fontSize: 11.5,
+                          padding: '6px 0',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ fontSize: 12.5, color: 'var(--sv-muted)' }}>
+                  No photos uploaded yet.
+                </p>
+              )}
 
-            <Textarea
-              label="Image URLs (optional, one per line)"
-              value={form.imagesText}
-              rows={3}
-              onChange={(e) => setForm((p) => ({ ...p, imagesText: e.target.value }))}
-            />
-          </div>
+              <Textarea
+                label="Image URLs (optional, one per line)"
+                value={form.imagesText}
+                rows={3}
+                onChange={(e) => setForm((p) => ({ ...p, imagesText: e.target.value }))}
+              />
+            </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
-            <Textarea
-              label="Specifications (text, one per line)"
-              value={form.specsText}
-              rows={6}
-              placeholder={'Usage Time: 8 months\nBattery Health: 91%\nIssue: Minor scratches'}
-              onChange={(e) => setForm((p) => ({ ...p, specsText: e.target.value }))}
-            />
-            <Textarea
-              label="Variants (text, one per line)"
-              value={form.variantsText}
-              rows={6}
-              placeholder={'With original box\nWith charger\nNo earphones included'}
-              onChange={(e) => setForm((p) => ({ ...p, variantsText: e.target.value }))}
-            />
-          </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
+              <Textarea
+                label="Specifications (text, one per line)"
+                value={form.specsText}
+                rows={6}
+                placeholder={'Usage Time: 8 months\nBattery Health: 91%\nIssue: Minor scratches'}
+                onChange={(e) => setForm((p) => ({ ...p, specsText: e.target.value }))}
+              />
+              <Textarea
+                label="Variants (text, one per line)"
+                value={form.variantsText}
+                rows={6}
+                placeholder={'With original box\nWith charger\nNo earphones included'}
+                onChange={(e) => setForm((p) => ({ ...p, variantsText: e.target.value }))}
+              />
+            </div>
 
-          {/* Active toggle */}
-          <label style={{
-            display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
-            padding: '12px 16px', borderRadius: 10,
-            background: 'var(--sv-surface-soft)', border: '1px solid var(--sv-border-dim)',
-            width: 'fit-content',
-          }}>
-            <input
-              type="checkbox" checked={form.isActive}
-              onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))}
-              style={{ accentColor: 'var(--sv-accent)', width: 15, height: 15 }}
-            />
-            <span style={{ fontSize: 13.5, color: 'var(--sv-muted)' }}>
-              Publish as active listing
-            </span>
-            <span style={{
-              fontSize: 11, padding: '2px 8px', borderRadius: 100, fontWeight: 600,
-              background: form.isActive ? 'rgba(34,197,94,0.1)' : 'rgba(100,116,139,0.12)',
-              color: form.isActive ? '#4ade80' : 'var(--sv-muted)',
-              border: `1px solid ${form.isActive ? 'rgba(34,197,94,0.25)' : 'var(--sv-border-dim)'}`,
+            {/* Active toggle */}
+            <label style={{
+              display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
+              padding: '12px 16px', borderRadius: 10,
+              background: 'var(--sv-surface-soft)', border: '1px solid var(--sv-border-dim)',
+              width: 'fit-content',
             }}>
-              {form.isActive ? 'LIVE' : 'HIDDEN'}
-            </span>
-          </label>
+              <input
+                type="checkbox" checked={form.isActive}
+                onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))}
+                style={{ accentColor: 'var(--sv-accent)', width: 15, height: 15 }}
+              />
+              <span style={{ fontSize: 13.5, color: 'var(--sv-muted)' }}>
+                Publish as active listing
+              </span>
+              <span style={{
+                fontSize: 11, padding: '2px 8px', borderRadius: 100, fontWeight: 600,
+                background: form.isActive ? 'rgba(34,197,94,0.1)' : 'rgba(100,116,139,0.12)',
+                color: form.isActive ? '#4ade80' : 'var(--sv-muted)',
+                border: `1px solid ${form.isActive ? 'rgba(34,197,94,0.25)' : 'var(--sv-border-dim)'}`,
+              }}>
+                {form.isActive ? 'LIVE' : 'HIDDEN'}
+              </span>
+            </label>
 
-          <div style={{ display: 'flex', gap: 10, paddingTop: 4 }}>
-            <Button type="submit" loading={saving} className="seller-btn-primary">
-              {editingId ? 'Update Product' : 'Create Product'}
-            </Button>
-            {editingId && (
-              <Button type="button" variant="ghost" className="seller-btn-ghost" onClick={resetForm}>
-                Cancel
+            <div style={{ display: 'flex', gap: 10, paddingTop: 4 }}>
+              <Button type="submit" loading={saving} className="seller-btn-primary">
+                {editingId ? 'Update Product' : 'Create Product'}
               </Button>
-            )}
-          </div>
-        </form>
-      </section>
+              {editingId && (
+                <Button type="button" variant="ghost" className="seller-btn-ghost" onClick={resetForm}>
+                  Cancel
+                </Button>
+              )}
+            </div>
+          </form>
+        </section>
       )}
 
       {/* -- Product Listings -- */}
       {isListingsMode && (
-      <section style={sectionStyle}>
-        {/* Listing header */}
-        <div style={{
-          padding: '16px 22px',
-          borderBottom: '1px solid var(--sv-border-dim)',
-          background: 'var(--sv-surface-soft)',
-          display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{
-              width: 32, height: 32, borderRadius: 9,
-              background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sv-accent)',
-            }}>
-              <ListIcon />
-            </div>
-            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: 'var(--sv-text)' }}>
-              Your Listings
-            </h2>
-            {!loading && (
-              <span style={{
-                fontSize: 12, padding: '2px 9px', borderRadius: 100,
+        <section style={sectionStyle}>
+          {/* Listing header */}
+          <div style={{
+            padding: '16px 22px',
+            borderBottom: '1px solid var(--sv-border-dim)',
+            background: 'var(--sv-surface-soft)',
+            display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{
+                width: 32, height: 32, borderRadius: 9,
                 background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)',
-                color: 'var(--sv-accent)', fontWeight: 600,
+                display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sv-accent)',
               }}>
-                {activeProducts.length} live
-              </span>
-            )}
-            {!loading && archivedProducts.length > 0 && (
-              <span style={{
-                fontSize: 12, padding: '2px 9px', borderRadius: 100,
-                background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.28)',
-                color: '#fbbf24', fontWeight: 600,
-              }}>
-                {archivedProducts.length} archived
-              </span>
-            )}
-          </div>
-          <div style={{ width: '100%', maxWidth: 240 }}>
-            <Input
-              placeholder="Search by name or category..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-        </div>
-
-        {loading ? (
-          <div style={{ padding: 32, display: 'flex', justifyContent: 'center' }}>
-            <Spinner />
-          </div>
-        ) : filteredProducts.length === 0 ? (
-          <div style={{ padding: '28px 22px', textAlign: 'center', fontSize: 14, color: 'var(--sv-muted)' }}>
-            {search
-              ? 'No products match your search.'
-              : (isListingsMode
-                ? 'No listings yet. Add your first product from the Add Product tab.'
-                : 'No products yet. Create your first listing above.')}
-          </div>
-        ) : (
-          <div>
-            {activeProducts.length === 0 ? (
-              <div style={{ padding: '18px 22px', fontSize: 13, color: 'var(--sv-muted)' }}>
-                No active listings match your search.
+                <ListIcon />
               </div>
-            ) : (
-              activeProducts.map((product, idx) => (
-                <div
-                  key={product.id}
-                  style={{
-                    padding: '16px 22px',
-                    display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16,
-                    borderBottom: idx < activeProducts.length - 1 ? '1px solid var(--sv-border-dim)' : 'none',
-                    transition: 'background 0.15s',
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--sv-surface-soft)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
-                >
-                  <div style={{ width: 64, height: 64, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)' }}>
-                    {product.images?.[0] ? (
-                      <img src={product.images[0]} alt={product.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    ) : (
-                      <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10.5, color: 'var(--sv-dim)' }}>
-                        No Photo
-                      </div>
-                    )}
-                  </div>
+              <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: 'var(--sv-text)' }}>
+                Your Listings
+              </h2>
+              {!loading && (
+                <span style={{
+                  fontSize: 12, padding: '2px 9px', borderRadius: 100,
+                  background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)',
+                  color: 'var(--sv-accent)', fontWeight: 600,
+                }}>
+                  {activeProducts.length} live
+                </span>
+              )}
+              {!loading && archivedProducts.length > 0 && (
+                <span style={{
+                  fontSize: 12, padding: '2px 9px', borderRadius: 100,
+                  background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.28)',
+                  color: '#fbbf24', fontWeight: 600,
+                }}>
+                  {archivedProducts.length} archived
+                </span>
+              )}
+            </div>
+            <div style={{ width: '100%', maxWidth: 240 }}>
+              <Input
+                placeholder="Search by name or category..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </div>
 
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 5 }}>
-                      <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--sv-text)', fontFamily: 'Syne, sans-serif' }}>
-                        {product.name}
-                      </p>
-                      <Badge color={product.isActive ? 'green' : 'gray'}>
-                        {product.isActive ? 'Active' : 'Hidden'}
-                      </Badge>
-                      {product.stock <= 5 && (
-                        <span style={{
-                          fontSize: 11, padding: '2px 8px', borderRadius: 100,
-                          background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.28)',
-                          color: '#fbbf24', fontWeight: 600,
-                        }}>
-                          LOW STOCK
-                        </span>
+          {loading ? (
+            <div style={{ padding: 32, display: 'flex', justifyContent: 'center' }}>
+              <Spinner />
+            </div>
+          ) : filteredProducts.length === 0 ? (
+            <div style={{ padding: '28px 22px', textAlign: 'center', fontSize: 14, color: 'var(--sv-muted)' }}>
+              {search
+                ? 'No products match your search.'
+                : (isListingsMode
+                  ? 'No listings yet. Add your first product from the Add Product tab.'
+                  : 'No products yet. Create your first listing above.')}
+            </div>
+          ) : (
+            <div>
+              {activeProducts.length === 0 ? (
+                <div style={{ padding: '18px 22px', fontSize: 13, color: 'var(--sv-muted)' }}>
+                  No active listings match your search.
+                </div>
+              ) : (
+                activeProducts.map((product, idx) => (
+                  <div
+                    key={product.id}
+                    style={{
+                      padding: '16px 22px',
+                      display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16,
+                      borderBottom: idx < activeProducts.length - 1 ? '1px solid var(--sv-border-dim)' : 'none',
+                      transition: 'background 0.15s',
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--sv-surface-soft)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                  >
+                    <div style={{ width: 64, height: 64, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)' }}>
+                      {product.images?.[0] ? (
+                        <img src={product.images[0]} alt={product.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      ) : (
+                        <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10.5, color: 'var(--sv-dim)' }}>
+                          No Photo
+                        </div>
                       )}
                     </div>
-                    <p style={{ fontSize: 12, color: 'var(--sv-dim)', marginBottom: 3 }}>{product.category}</p>
-                    {product.conditionNote && (
-                      <p style={{ fontSize: 12, color: 'var(--sv-accent)', marginBottom: 3 }}>
-                        Condition: {product.conditionNote}
-                      </p>
-                    )}
-                    <p style={{ fontSize: 13, color: 'var(--sv-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 380 }}>
-                      {product.description || 'No description provided.'}
-                    </p>
-                  </div>
 
-                  <div style={{ textAlign: 'right', minWidth: 120 }}>
-                    <p style={{ fontSize: 17, color: 'var(--sv-money)', fontWeight: 700, fontFamily: 'Syne, sans-serif', letterSpacing: '-0.01em' }}>
-                      {currency(product.sellerPrice ?? product.price, product.sellerCurrency ?? DEFAULT_CURRENCY)}
-                    </p>
-                    <p style={{ fontSize: 12, color: 'var(--sv-dim)', marginTop: 2 }}>Stock: {product.stock}</p>
-                    <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>Sales: {product.salesCount ?? 0}</p>
-                  </div>
-
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', justifyContent: 'flex-end' }}>
-                    <Button type="button" size="sm" variant="secondary" className="seller-btn-secondary w-full sm:w-auto" onClick={() => handleEditProduct(product)}>
-                      Edit
-                    </Button>
-                    <Button
-                      type="button" size="sm"
-                      className={`${product.isActive ? 'seller-btn-ghost' : 'seller-btn-secondary'} w-full sm:w-auto`}
-                      loading={toggleLoadingId === product.id}
-                      onClick={() => handleToggleActive(product)}
-                    >
-                      {product.isActive ? 'Hide' : 'Publish'}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="danger"
-                      className="w-full sm:w-auto"
-                      loading={archiveLoadingId === product.id}
-                      onClick={() => handleArchiveProduct(product)}
-                    >
-                      Delete
-                    </Button>
-                  </div>
-                </div>
-              ))
-            )}
-
-            {archivedProducts.length > 0 && (
-              <div style={{ borderTop: '1px solid rgba(245,158,11,0.2)', marginTop: 2 }}>
-                <div style={{
-                  padding: '14px 22px',
-                  fontSize: 13,
-                  color: '#fbbf24',
-                  background: 'rgba(245,158,11,0.08)',
-                  borderBottom: '1px solid rgba(245,158,11,0.18)',
-                  fontWeight: 600,
-                }}>
-                  Archived Listings (restorable within 30 days)
-                </div>
-                {archivedProducts.map((product, idx) => {
-                  const daysLeft = getArchiveDaysLeft(product.archiveExpiresAt);
-                  return (
-                    <div
-                      key={product.id}
-                      style={{
-                        padding: '16px 22px',
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 16,
-                        borderBottom: idx < archivedProducts.length - 1 ? '1px solid rgba(245,158,11,0.12)' : 'none',
-                        background: 'rgba(245,158,11,0.03)',
-                      }}
-                    >
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--sv-text)', fontFamily: 'Syne, sans-serif', marginBottom: 4 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 5 }}>
+                        <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--sv-text)', fontFamily: 'Syne, sans-serif' }}>
                           {product.name}
                         </p>
-                        <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>{product.category}</p>
-                        <p style={{ fontSize: 12.5, color: daysLeft > 0 ? '#fbbf24' : '#f87171', marginTop: 4 }}>
-                          {daysLeft > 0
-                            ? `${daysLeft} day(s) left before permanent deletion`
-                            : 'Restore window expired'}
+                        <Badge color={product.isActive ? 'green' : 'gray'}>
+                          {product.isActive ? 'Active' : 'Hidden'}
+                        </Badge>
+                        {product.stock <= 5 && (
+                          <span style={{
+                            fontSize: 11, padding: '2px 8px', borderRadius: 100,
+                            background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.28)',
+                            color: '#fbbf24', fontWeight: 600,
+                          }}>
+                            LOW STOCK
+                          </span>
+                        )}
+                      </div>
+                      <p style={{ fontSize: 12, color: 'var(--sv-dim)', marginBottom: 3 }}>{product.category}</p>
+                      {product.conditionNote && (
+                        <p style={{ fontSize: 12, color: 'var(--sv-accent)', marginBottom: 3 }}>
+                          Condition: {product.conditionNote}
                         </p>
-                      </div>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          className="seller-btn-secondary w-full sm:w-auto"
-                          loading={restoreLoadingId === product.id}
-                          onClick={() => handleRestoreProduct(product)}
-                          disabled={!product.canRestore}
-                        >
-                          {product.canRestore ? 'Restore' : 'Expired'}
-                        </Button>
-                      </div>
+                      )}
+                      <p style={{ fontSize: 13, color: 'var(--sv-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 380 }}>
+                        {product.description || 'No description provided.'}
+                      </p>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
+
+                    <div style={{ textAlign: 'right', minWidth: 120 }}>
+                      <p style={{ fontSize: 17, color: 'var(--sv-money)', fontWeight: 700, fontFamily: 'Syne, sans-serif', letterSpacing: '-0.01em' }}>
+                        {currency(product.sellerPrice ?? product.price, product.sellerCurrency ?? DEFAULT_CURRENCY)}
+                      </p>
+                      <p style={{ fontSize: 12, color: 'var(--sv-dim)', marginTop: 2 }}>Stock: {product.stock}</p>
+                      <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>Sales: {product.salesCount ?? 0}</p>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', justifyContent: 'flex-end' }}>
+                      <Button type="button" size="sm" variant="secondary" className="seller-btn-secondary w-full sm:w-auto" onClick={() => handleEditProduct(product)}>
+                        Edit
+                      </Button>
+                      <Button
+                        type="button" size="sm"
+                        className={`${product.isActive ? 'seller-btn-ghost' : 'seller-btn-secondary'} w-full sm:w-auto`}
+                        loading={toggleLoadingId === product.id}
+                        onClick={() => handleToggleActive(product)}
+                      >
+                        {product.isActive ? 'Hide' : 'Publish'}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="danger"
+                        className="w-full sm:w-auto"
+                        loading={archiveLoadingId === product.id}
+                        onClick={() => handleArchiveProduct(product)}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              )}
+
+              {archivedProducts.length > 0 && (
+                <div style={{ borderTop: '1px solid rgba(245,158,11,0.2)', marginTop: 2 }}>
+                  <div style={{
+                    padding: '14px 22px',
+                    fontSize: 13,
+                    color: '#fbbf24',
+                    background: 'rgba(245,158,11,0.08)',
+                    borderBottom: '1px solid rgba(245,158,11,0.18)',
+                    fontWeight: 600,
+                  }}>
+                    Archived Listings (restorable within 30 days)
+                  </div>
+                  {archivedProducts.map((product, idx) => {
+                    const daysLeft = getArchiveDaysLeft(product.archiveExpiresAt);
+                    return (
+                      <div
+                        key={product.id}
+                        style={{
+                          padding: '16px 22px',
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 16,
+                          borderBottom: idx < archivedProducts.length - 1 ? '1px solid rgba(245,158,11,0.12)' : 'none',
+                          background: 'rgba(245,158,11,0.03)',
+                        }}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--sv-text)', fontFamily: 'Syne, sans-serif', marginBottom: 4 }}>
+                            {product.name}
+                          </p>
+                          <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>{product.category}</p>
+                          <p style={{ fontSize: 12.5, color: daysLeft > 0 ? '#fbbf24' : '#f87171', marginTop: 4 }}>
+                            {daysLeft > 0
+                              ? `${daysLeft} day(s) left before permanent deletion`
+                              : 'Restore window expired'}
+                          </p>
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="seller-btn-secondary w-full sm:w-auto"
+                            loading={restoreLoadingId === product.id}
+                            onClick={() => handleRestoreProduct(product)}
+                            disabled={!product.canRestore}
+                          >
+                            {product.canRestore ? 'Restore' : 'Expired'}
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
       )}
     </div>
   );
