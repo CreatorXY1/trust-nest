@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../ui/Button';
 
 export default function ProductCard({ product }) {
   const { addItem } = useCart();
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
   const { formatAmount } = useCurrency();
   const [added, setAdded] = useState(false);
   const [imgError, setImgError] = useState(false);
@@ -16,6 +19,11 @@ export default function ProductCard({ product }) {
   const handleAdd = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    // Redirect to login if not authenticated
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: `/products/${product.id}` } });
+      return;
+    }
     addItem(product, 1);
     setAdded(true);
     setTimeout(() => setAdded(false), 1800);
