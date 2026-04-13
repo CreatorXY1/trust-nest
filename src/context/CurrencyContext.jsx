@@ -99,7 +99,7 @@ export function CurrencyProvider({ children }) {
       if (!cancelled) await loadRates();
     })();
     const id = window.setInterval(() => {
-      loadRates().catch(() => {});
+      loadRates().catch(() => { });
     }, REFRESH_INTERVAL_MS);
     return () => {
       cancelled = true;
@@ -132,6 +132,12 @@ export function CurrencyProvider({ children }) {
     const converted = convertUsdTo(amountUsd, code);
     return formatCurrency(converted, code);
   }, [convertUsdTo, currencyCode]);
+
+  // Format an amount in a specific currency WITHOUT conversion (for values already in that currency)
+  const formatRaw = useCallback((amount, codeRaw = currencyCode) => {
+    const code = normalizeCurrencyCode(codeRaw) || DEFAULT_CURRENCY;
+    return formatCurrency(amount, code);
+  }, [currencyCode]);
 
   const setCurrencyCode = useCallback(async (nextCodeRaw, options = {}) => {
     const nextCode = normalizeCurrencyCode(nextCodeRaw);
@@ -176,6 +182,7 @@ export function CurrencyProvider({ children }) {
     convertUsdTo,
     convertToUsd,
     formatAmount,
+    formatRaw,
   }), [
     currencyCode,
     currencySymbol,
@@ -189,6 +196,7 @@ export function CurrencyProvider({ children }) {
     convertUsdTo,
     convertToUsd,
     formatAmount,
+    formatRaw,
   ]);
 
   return (

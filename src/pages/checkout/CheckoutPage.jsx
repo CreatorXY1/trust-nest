@@ -39,7 +39,7 @@ const EMPTY_ADDRESS = {
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { formatAmount } = useCurrency();
+  const { formatAmount, formatRaw } = useCurrency();
   const { items, subtotal, escrowFees, clearCart, isEmpty } = useCart();
 
   const [addresses, setAddresses] = useState([]);
@@ -368,11 +368,11 @@ export default function CheckoutPage() {
           <div className="section-divider my-2" />
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Subtotal</span>
-            <span>{formatAmount(subtotal)}</span>
+            <span>{formatRaw(subtotal)}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Escrow fees</span>
-            <span>{formatAmount(escrowFees)}</span>
+            <span>{formatRaw(escrowFees)}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Shipping</span>
@@ -381,7 +381,7 @@ export default function CheckoutPage() {
           <div className="section-divider my-2" />
           <div className="flex items-center justify-between text-base font-semibold">
             <span>Total</span>
-            <span className="text-gold-300">{formatAmount(total)}</span>
+            <span className="text-gold-300">{formatRaw(total)}</span>
           </div>
           <p className="text-xs text-slate-dim mt-2">
             Individual item prices shown in sellers' original currencies
