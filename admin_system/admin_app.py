@@ -680,6 +680,9 @@ class AdminSystemApp(tk.Tk):
                          or "ACCESS_CONTROL_ADMIN").upper()
         self._set_status(
             f"Signed in as {user.get('name', user.get('email', 'admin'))} ({admin_role})")
+        # Hide IT Dept button when admin is logged in
+        if hasattr(self, 'it_fab') and self.it_fab:
+            self.it_fab.place_forget()
         self._build_main_ui()
 
     # ── ADMIN REGISTRATION WINDOW ───────────────────────────────────────────
@@ -1126,6 +1129,9 @@ class AdminSystemApp(tk.Tk):
         self._close_admin_registration_window()
         self._build_login()
         self._set_status("Signed out")
+        # Show IT Dept button again when logged out
+        if hasattr(self, 'it_fab') and self.it_fab:
+            self.it_fab.place(relx=1.0, rely=1.0, x=-22, y=-56, anchor="se")
 
     # ── MAIN UI ─────────────────────────────────────────────────────────────
     def _build_main_ui(self) -> None:
