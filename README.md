@@ -25,6 +25,7 @@ Import `schema.sql` into PostgreSQL, then configure `.env`:
 - `ADMIN_COMPANY_EMAIL_DOMAIN=jeffreyautentico7@gmail` (recommended to restrict admin email domain)
 - `ADMIN_INVITE_TTL_HOURS=168` (optional invite expiration window)
 - `ADMIN_BOOTSTRAP_KEY=...` (legacy/optional bootstrap route only)
+- `IT_MASTER_PASSWORD=...` (IT Department master password — used by the desktop app to generate access codes without a full admin login; defaults to a built-in value if not set)
 
 ### Google OAuth (Optional)
 
