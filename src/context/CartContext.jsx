@@ -30,13 +30,14 @@ export function CartProvider({ children }) {
                 key,
                 productId: product.id,
                 name: product.name,
-                price: parseFloat(variant?.price ?? product.price),
+                price: parseFloat(variant?.sellerPrice ?? variant?.price ?? product.sellerPrice ?? product.price),
+                currency: product.sellerCurrency || 'USD',
                 image: product.images?.[0] ?? product.image ?? '',
                 sellerId: product.sellerId,
                 sellerName: product.sellerName,
                 variant,
                 quantity,
-                escrowFee: parseFloat(product.escrowFee ?? 0),
+                escrowFeePercent: parseFloat(product.escrowFee ?? 2.5),
             }];
         });
     }, []);
@@ -53,7 +54,8 @@ export function CartProvider({ children }) {
     const clearCart = useCallback(() => setItems([]), []);
 
     const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
-    const escrowFees = items.reduce((s, i) => s + (i.escrowFee * i.quantity), 0);
+    // Calculate escrow fees as percentage of item price
+    const escrowFees = items.reduce((s, i) => s + ((i.price * (i.escrowFeePercent / 100)) * i.quantity), 0);
     const totalItems = items.reduce((s, i) => s + i.quantity, 0);
 
     return (

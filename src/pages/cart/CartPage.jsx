@@ -4,7 +4,21 @@ import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../../components/ui/Button';
 
-const SHIPPING_FEE = 5.99;
+const SHIPPING_FEE = 0; // Free shipping for all products
+
+// Helper to format amount in a specific currency
+function formatInCurrency(amount, currencyCode) {
+  try {
+    return new Intl.NumberFormat('en', {
+      style: 'currency',
+      currency: currencyCode || 'USD',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${currencyCode || 'USD'} ${amount.toFixed(2)}`;
+  }
+}
 
 export default function CartPage() {
   const navigate = useNavigate();
@@ -78,7 +92,7 @@ export default function CartPage() {
                     <p className="text-xs text-slate-dim">Variant: {item.variant.name || 'Selected option'}</p>
                   ) : null}
                 </div>
-                <p className="text-lg font-semibold text-gold-300">{formatAmount(item.price)}</p>
+                <p className="text-lg font-semibold text-gold-300">{formatInCurrency(item.price, item.currency)}</p>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
@@ -102,7 +116,7 @@ export default function CartPage() {
 
                 <div className="flex items-center gap-4">
                   <p className="text-sm text-slate-muted">
-                    Escrow fee: {formatAmount(item.escrowFee * item.quantity)}
+                    Escrow fee ({item.escrowFeePercent}%): {formatInCurrency((item.price * (item.escrowFeePercent / 100)) * item.quantity, item.currency)}
                   </p>
                   <button
                     type="button"
@@ -122,6 +136,7 @@ export default function CartPage() {
         <h2 className="text-xl font-display font-semibold">Order Summary</h2>
 
         <div className="space-y-2 text-sm">
+          {/* Note: Prices shown are in sellers' original currencies */}
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Subtotal</span>
             <span>{formatAmount(subtotal)}</span>
@@ -132,13 +147,16 @@ export default function CartPage() {
           </div>
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Shipping</span>
-            <span>{formatAmount(shipping)}</span>
+            <span className="text-emerald-400">Free</span>
           </div>
           <div className="section-divider my-2" />
           <div className="flex items-center justify-between text-base font-semibold">
             <span>Total</span>
             <span className="text-gold-300">{formatAmount(total)}</span>
           </div>
+          <p className="text-xs text-slate-dim mt-2">
+            Individual item prices shown in sellers' original currencies
+          </p>
         </div>
 
         <p className="text-xs text-slate-dim">

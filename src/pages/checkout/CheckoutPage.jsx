@@ -8,7 +8,21 @@ import Input from '../../components/ui/Input';
 import EscrowBadge from '../../components/buyer/EscrowBardge';
 import { addressesAPI, ordersAPI } from '../../services/api';
 
-const SHIPPING_FEE = 5.99;
+const SHIPPING_FEE = 0; // Free shipping for all products
+
+// Helper to format amount in a specific currency
+function formatInCurrency(amount, currencyCode) {
+  try {
+    return new Intl.NumberFormat('en', {
+      style: 'currency',
+      currency: currencyCode || 'USD',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${currencyCode || 'USD'} ${amount.toFixed(2)}`;
+  }
+}
 
 const EMPTY_ADDRESS = {
   fullName: '',
@@ -204,9 +218,8 @@ export default function CheckoutPage() {
                 return (
                   <label
                     key={address.id}
-                    className={`block rounded-xl border p-4 cursor-pointer transition-colors ${
-                      isSelected ? 'border-gold-400/60 bg-gold-400/10' : 'border-navy-400/30 bg-navy-800/50'
-                    }`}
+                    className={`block rounded-xl border p-4 cursor-pointer transition-colors ${isSelected ? 'border-gold-400/60 bg-gold-400/10' : 'border-navy-400/30 bg-navy-800/50'
+                      }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3">
@@ -349,7 +362,7 @@ export default function CheckoutPage() {
               <span className="text-slate-muted">
                 {item.quantity} x {item.name}
               </span>
-              <span>{formatAmount(item.price * item.quantity)}</span>
+              <span>{formatInCurrency(item.price * item.quantity, item.currency)}</span>
             </div>
           ))}
           <div className="section-divider my-2" />
@@ -363,13 +376,16 @@ export default function CheckoutPage() {
           </div>
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Shipping</span>
-            <span>{formatAmount(shipping)}</span>
+            <span className="text-emerald-400">Free</span>
           </div>
           <div className="section-divider my-2" />
           <div className="flex items-center justify-between text-base font-semibold">
             <span>Total</span>
             <span className="text-gold-300">{formatAmount(total)}</span>
           </div>
+          <p className="text-xs text-slate-dim mt-2">
+            Individual item prices shown in sellers' original currencies
+          </p>
         </div>
 
         <EscrowBadge size="lg" />
