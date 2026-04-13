@@ -91,6 +91,11 @@ export default function ProductDetailPage() {
 
   function handleAddToCart() {
     if (!product || product.stock < 1) return;
+    // Redirect to login if not authenticated
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: `/products/${product.id}` } });
+      return;
+    }
     addItem(product, quantity);
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1500);
@@ -98,11 +103,12 @@ export default function ProductDetailPage() {
 
   function handleBuyNow() {
     if (!product || product.stock < 1) return;
-    addItem(product, quantity);
+    // Redirect to login if not authenticated
     if (!isAuthenticated) {
-      navigate('/login', { state: { from: '/checkout' } });
+      navigate('/login', { state: { from: `/products/${product.id}` } });
       return;
     }
+    addItem(product, quantity);
     navigate('/checkout');
   }
 
