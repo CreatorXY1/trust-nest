@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 
 function Shell({ children }) {
   return (
-    <div className="min-h-screen flex flex-col bg-[radial-gradient(circle_at_top,#132541_0%,#060f1e_45%,#020b18_100%)]">
+    <div className="buyer-shell min-h-screen flex flex-col bg-[radial-gradient(circle_at_top,#132541_0%,#060f1e_45%,#020b18_100%)]">
       <Navbar />
       <main className="flex-1 py-6">
         <div className="page-container">{children}</div>

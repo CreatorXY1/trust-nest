@@ -5,6 +5,7 @@ import { useCart } from '../../context/CartContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import { CountBadge } from '../ui/Badge';
 import { initials } from '../../utils/formatters';
+import ThemeToggle from '../ui/ThemeToggle';
 
 export default function Navbar() {
   const { user, logout, isAuthenticated } = useAuth();
@@ -95,8 +96,8 @@ export default function Navbar() {
                 key={to}
                 to={to}
                 className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${location.pathname === to
-                    ? 'text-gold-300 bg-gold-400/10'
-                    : 'text-slate-muted hover:text-slate-text hover:bg-navy-500'
+                  ? 'text-gold-300 bg-gold-400/10'
+                  : 'text-slate-muted hover:text-slate-text hover:bg-navy-500'
                   }`}
               >
                 {label}
@@ -122,6 +123,9 @@ export default function Navbar() {
 
           {/* ── Right Actions ──────────────────────────────── */}
           <div className="flex items-center gap-1 ml-auto">
+
+            {/* Theme Toggle */}
+            <ThemeToggle />
 
             {/* Cart */}
             <Link to="/cart" className="relative p-2 rounded-xl text-slate-muted hover:text-slate-text hover:bg-navy-500 transition-colors">
