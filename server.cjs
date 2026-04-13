@@ -159,6 +159,7 @@ const PRODUCT_ARCHIVE_CHECK_INTERVAL_MS = parseInt(process.env.PRODUCT_ARCHIVE_C
 const ADMIN_BOOTSTRAP_KEY = process.env.ADMIN_BOOTSTRAP_KEY ?? '';
 const ADMIN_COMPANY_EMAIL_DOMAIN = String(process.env.ADMIN_COMPANY_EMAIL_DOMAIN ?? '').trim().toLowerCase();
 const ADMIN_INVITE_TTL_HOURS = parseInt(process.env.ADMIN_INVITE_TTL_HOURS ?? '168', 10);
+const IT_MASTER_PASSWORD = process.env.IT_MASTER_PASSWORD ?? '0927975484309241923660';
 const DELIVERY_TRACKING_ROUTE_STEPS = [
     'PAYMENT_HELD',
     'CONFIRMED',
@@ -4253,25 +4254,128 @@ app.post(
     }
 );
 
-app.get('/api/admin/disputes', auth, requireRoles('admin'), async (req, res) => {
-    const status = String(req.query?.status ?? '').trim().toUpperCase();
-    const requestedLimit = toInteger(req.query?.limit, 100);
-    const limit = Math.min(Math.max(requestedLimit, 1), 200);
-    const where = [];
-    const params = [];
-    let idx = 1;
+// IT-password-authenticated code generation — no admin login required.
+// The IT desktop app authenticates using the shared IT master password instead of a JWT.
+app.post('/api/admin/team/generate-code-it', async (req, res) => {
+    const { itPassword, department, adminRole, expiresHours, generateEmployeeId } = req.body ?? {};
 
-    if (status) {
-        where.push(`d.status = $${idx}`);
-        params.push(status);
-        idx += 1;
+    if (!itPassword || itPassword !== IT_MASTER_PASSWORD) {
+        return res.status(401).json({ message: 'Invalid IT master password.' });
     }
 
-    const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const normalizedDept = normalizeAdminDepartment(department, 'TECHNOLOGY_AND_DEVELOPMENT');
+    const normalizedRole = normalizeAdminRole(adminRole, 'ACCESS_CONTROL_ADMIN');
+    const ttl = Math.min(Math.max(toInteger(expiresHours, ADMIN_INVITE_TTL_HOURS), 1), 720);
+    const genEmployeeId = generateEmployeeId !== false;
 
+    if (!normalizedDept) return res.status(400).json({ message: 'Valid department is required.' });
+    if (!normalizedRole) return res.status(400).json({ message: 'Valid admin role is required.' });
+
+    const client = await db.connect();
     try {
-        const result = await db.query(
-            `SELECT
+        await client.query('BEGIN');
+
+        const genNumeric = (len) => {
+            let s = '';
+            for (let i = 0; i < len; i++) s += String(crypto.randomInt(0, 10));
+            return s;
+        };
+
+        let accessCode = genNumeric(10);
+        let accessCodeHash = hashInviteCode(accessCode);
+        let attempts = 0;
+        while (attempts < 12) {
+            const exists = await client.query(
+                'SELECT 1 FROM admin_codes WHERE access_code_hash = $1 LIMIT 1',
+                [accessCodeHash]
+            );
+            if (!exists.rows.length) break;
+            accessCode = genNumeric(10);
+            accessCodeHash = hashInviteCode(accessCode);
+            attempts++;
+        }
+
+        let assignedEmployeeId = null;
+        if (genEmployeeId) {
+            let eAttempts = 0;
+            while (eAttempts < 24) {
+                const candidate = genNumeric(6);
+                const ures = await client.query(
+                    'SELECT 1 FROM users WHERE admin_employee_id = $1 LIMIT 1', [candidate]
+                );
+                const cres = await client.query(
+                    'SELECT 1 FROM admin_codes WHERE assigned_employee_id = $1 LIMIT 1', [candidate]
+                );
+                if (!ures.rows.length && !cres.rows.length) { assignedEmployeeId = candidate; break; }
+                eAttempts++;
+            }
+        }
+
+        // Find an existing IT admin to attribute the code to (created_by is NOT NULL)
+        const itUserRes = await client.query(
+            `SELECT id FROM users WHERE admin_role = 'ACCESS_CONTROL_ADMIN'
+             AND admin_department = 'TECHNOLOGY_AND_DEVELOPMENT' AND role = 'admin' LIMIT 1`
+        );
+        if (!itUserRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({
+                message: 'No Technology & Development ACCESS_CONTROL_ADMIN account exists yet. ' +
+                    'Please sign in to the admin system to generate the first access code.',
+            });
+        }
+        const itUserId = itUserRes.rows[0].id;
+
+        const result = await client.query(
+            `INSERT INTO admin_codes (id, admin_role, code_department, access_code_hash, assigned_employee_id, created_by, expires_at)
+             VALUES ($1,$2,$3,$4,$5,$6, NOW() + (($7::text || ' hours')::interval))
+             RETURNING id, admin_role, code_department, assigned_employee_id, created_at, expires_at`,
+            [uuid(), normalizedRole, normalizedDept, accessCodeHash, assignedEmployeeId, itUserId, ttl]
+        );
+
+        await client.query('COMMIT');
+        const row = result.rows[0];
+        return res.status(201).json({
+            code: {
+                id: row.id,
+                adminRole: row.admin_role,
+                department: row.code_department,
+                assignedEmployeeId: row.assigned_employee_id,
+                createdAt: row.created_at,
+                expiresAt: row.expires_at,
+            },
+            accessCode,
+            assignedEmployeeId,
+            message: 'Access code generated by IT and persisted to server.',
+        });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[AdminCodeGenerateIT]', formatError(err));
+        const mapped = mapDbError(err, 'Failed to generate access code');
+        return res.status(mapped.status).json({ message: mapped.message });
+    } finally {
+        client.release();
+    }
+});
+
+
+const status = String(req.query?.status ?? '').trim().toUpperCase();
+const requestedLimit = toInteger(req.query?.limit, 100);
+const limit = Math.min(Math.max(requestedLimit, 1), 200);
+const where = [];
+const params = [];
+let idx = 1;
+
+if (status) {
+    where.push(`d.status = $${idx}`);
+    params.push(status);
+    idx += 1;
+}
+
+const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+try {
+    const result = await db.query(
+        `SELECT
           d.id,
           d.order_id,
           d.status,
@@ -4291,28 +4395,28 @@ app.get('/api/admin/disputes', auth, requireRoles('admin'), async (req, res) => 
        GROUP BY d.id, b.id, b.name, b.email
        ORDER BY d.created_at DESC
        LIMIT $${idx}`,
-            [...params, limit]
-        );
+        [...params, limit]
+    );
 
-        return res.json({
-            disputes: result.rows.map((row) => ({
-                id: row.id,
-                orderId: row.order_id,
-                status: row.status,
-                description: row.description,
-                resolutionNote: row.resolution_note,
-                createdAt: row.created_at,
-                updatedAt: row.updated_at,
-                buyerId: row.buyer_id,
-                buyerName: row.buyer_name,
-                buyerEmail: row.buyer_email,
-                sellerNames: row.seller_names,
-            })),
-        });
-    } catch (err) {
-        console.error('[AdminDisputesList]', formatError(err));
-        return res.status(500).json({ message: 'Failed to load admin disputes' });
-    }
+    return res.json({
+        disputes: result.rows.map((row) => ({
+            id: row.id,
+            orderId: row.order_id,
+            status: row.status,
+            description: row.description,
+            resolutionNote: row.resolution_note,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+            buyerId: row.buyer_id,
+            buyerName: row.buyer_name,
+            buyerEmail: row.buyer_email,
+            sellerNames: row.seller_names,
+        })),
+    });
+} catch (err) {
+    console.error('[AdminDisputesList]', formatError(err));
+    return res.status(500).json({ message: 'Failed to load admin disputes' });
+}
 });
 
 app.patch(
