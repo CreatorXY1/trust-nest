@@ -25,7 +25,9 @@ Import `schema.sql` into PostgreSQL, then configure `.env`:
 - `ADMIN_COMPANY_EMAIL_DOMAIN=jeffreyautentico7@gmail` (recommended to restrict admin email domain)
 - `ADMIN_INVITE_TTL_HOURS=168` (optional invite expiration window)
 - `ADMIN_BOOTSTRAP_KEY=...` (legacy/optional bootstrap route only)
-- `IT_MASTER_PASSWORD=...` (IT Department master password — used by the desktop app to generate access codes without a full admin login; defaults to a built-in value if not set)
+- `IT_MASTER_PASSWORD=...` (IT Department master password — used by the desktop app to unlock the IT panel; defaults to a built-in value if not set)
+- `IT_SERVICE_EMAIL=...` (optional — IT service account email; when set alongside `IT_SERVICE_PASSWORD`, the desktop app silently auto-logs in when the IT panel is unlocked so access code generation works without a separate manual login)
+- `IT_SERVICE_PASSWORD=...` (optional — IT service account password; must be a `TECHNOLOGY_AND_DEVELOPMENT / ACCESS_CONTROL_ADMIN` account)
 
 ### Google OAuth (Optional)
 

@@ -735,10 +735,19 @@ class AdminSystemApp(tk.Tk):
         if pwd != IT_DEPT_PASSWORD:
             messagebox.showerror("Access Denied", "Invalid IT password.")
             return
+
+        # If not already signed in, attempt silent auto-login with IT service account
+        if self.api.token is None:
+            it_email = os.getenv("IT_SERVICE_EMAIL", "").strip()
+            it_pass = os.getenv("IT_SERVICE_PASSWORD", "").strip()
+            if it_email and it_pass:
+                try:
+                    self.api.login(email=it_email, password=it_pass)
+                except Exception:
+                    pass  # Silent — panel still opens, generate will use IT-password endpoint
+
         # success: mark unlocked and open panel
         self.it_unlocked = True
-        messagebox.showinfo(
-            "Access Granted", "IT access unlocked. You can now generate codes.")
         if self.it_login_window is not None:
             try:
                 self.it_login_window.destroy()
@@ -820,7 +829,7 @@ class AdminSystemApp(tk.Tk):
 
         try:
             if self.api.token is not None:
-                # Signed in: use the authenticated endpoint
+                # Signed in (either manually or via IT auto-login): use authenticated endpoint
                 payload = self.api.generate_admin_code(
                     admin_role="ACCESS_CONTROL_ADMIN",
                     department=dept,
@@ -829,13 +838,25 @@ class AdminSystemApp(tk.Tk):
                 )
             else:
                 # Not signed in: use the IT-password endpoint (persists to server)
-                payload = self.api.generate_admin_code_it(
-                    it_password=IT_DEPT_PASSWORD,
-                    department=dept,
-                    admin_role="ACCESS_CONTROL_ADMIN",
-                    expires_hours=168,
-                    generate_employee_id=True
-                )
+                try:
+                    payload = self.api.generate_admin_code_it(
+                        it_password=IT_DEPT_PASSWORD,
+                        department=dept,
+                        admin_role="ACCESS_CONTROL_ADMIN",
+                        expires_hours=168,
+                        generate_employee_id=True
+                    )
+                except RuntimeError as e:
+                    msg = str(e)
+                    if "Cannot POST" in msg or "404" in msg or "<!DOCTYPE" in msg.upper():
+                        messagebox.showerror(
+                            "Server Not Updated",
+                            "The server does not support IT-password code generation yet.\n\n"
+                            "Please sign in to the admin system first, then open the IT Department panel."
+                        )
+                    else:
+                        messagebox.showerror("Error", f"Failed to generate access code: {msg}")
+                    return
 
             access_code = payload.get('accessCode', '')
             employee_id = payload.get('assignedEmployeeId', '')
