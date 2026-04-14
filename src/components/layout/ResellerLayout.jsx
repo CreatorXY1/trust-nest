@@ -93,7 +93,7 @@ function ResellerShell({ children }) {
               <div>
                 <span
                   style={{
-                    fontFamily: 'Syne, sans-serif',
+                    fontFamily: 'var(--font-display)',
                     fontWeight: 800,
                     fontSize: 17,
                     color: '#0f172a',
