@@ -11,7 +11,7 @@ import { resellerAPI } from '../../services/api';
 import { currency } from '../../utils/formatters';
 
 const DEFAULT_CATEGORY = PRODUCT_CATEGORY_OPTIONS[0] ?? 'Other > Other';
-const DEFAULT_CURRENCY = 'USD';
+const DEFAULT_CURRENCY = 'PHP';
 const RESELLER_CONDITION_OPTIONS = [
   'Like New',
   'Very Good',

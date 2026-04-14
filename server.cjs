@@ -140,7 +140,7 @@ const RESEND_API_KEY = process.env.RESEND_API_KEY ?? '';
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? '';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET ?? '';
 const SERVER_URL = (process.env.SERVER_URL ?? `http://localhost:${PORT}`).replace(/\/+$/, '');
-const CURRENCY_RATES_BASE = 'USD';
+const CURRENCY_RATES_BASE = 'PHP';
 const CURRENCY_RATES_PROVIDER_URL = process.env.CURRENCY_RATES_PROVIDER_URL ?? 'https://open.er-api.com/v6/latest';
 const CURRENCY_RATES_TTL_MS = Math.max(
     60 * 1000,
@@ -174,7 +174,7 @@ const DELIVERY_TRACKING_ROUTE_STEPS = [
 
 const currencyRatesCache = {
     base: CURRENCY_RATES_BASE,
-    rates: { USD: 1 },
+    rates: { PHP: 1 },
     fetchedAt: 0,
     source: 'fallback',
     stale: true,
@@ -1223,7 +1223,7 @@ async function ensureProductColumns() {
   `);
     await db.query(`
     ALTER TABLE products
-      ADD COLUMN IF NOT EXISTS seller_currency TEXT NOT NULL DEFAULT 'USD'
+      ADD COLUMN IF NOT EXISTS seller_currency TEXT NOT NULL DEFAULT 'PHP'
   `);
     await db.query(`
     ALTER TABLE products
@@ -1253,7 +1253,7 @@ async function ensureProductColumns() {
   `);
     await db.query(`
     UPDATE products
-       SET seller_currency = COALESCE(NULLIF(UPPER(TRIM(seller_currency)), ''), 'USD'),
+       SET seller_currency = COALESCE(NULLIF(UPPER(TRIM(seller_currency)), ''), 'PHP'),
            seller_price = COALESCE(seller_price, price),
            seller_original_price = CASE
              WHEN seller_original_price IS NULL THEN original_price
@@ -1404,7 +1404,7 @@ function normalizeCurrencyCode(value) {
 
 function normalizeRateMap(rawRates) {
     if (!rawRates || typeof rawRates !== 'object') return null;
-    const normalized = { USD: 1 };
+    const normalized = { PHP: 1 };
     for (const [codeRaw, rateRaw] of Object.entries(rawRates)) {
         const code = normalizeCurrencyCode(codeRaw);
         if (!code) continue;
@@ -1415,7 +1415,7 @@ function normalizeRateMap(rawRates) {
     return Object.keys(normalized).length ? normalized : null;
 }
 
-async function getUsdExchangeRates({ force = false } = {}) {
+async function getBaseExchangeRates({ force = false } = {}) {
     const now = Date.now();
     const isCacheFresh =
         !force &&
@@ -1456,7 +1456,7 @@ async function getUsdExchangeRates({ force = false } = {}) {
         }
         return {
             base: CURRENCY_RATES_BASE,
-            rates: { USD: 1 },
+            rates: { PHP: 1 },
             fetchedAt: now,
             source: 'fallback',
             stale: true,
@@ -1464,7 +1464,7 @@ async function getUsdExchangeRates({ force = false } = {}) {
     }
 }
 
-function convertAmountToUsd(amount, currencyCode, rates = {}) {
+function convertAmountToBase(amount, currencyCode, rates = {}) {
     const value = Number(amount);
     if (!Number.isFinite(value)) return Number.NaN;
     const code = normalizeCurrencyCode(currencyCode) || CURRENCY_RATES_BASE;
@@ -2058,7 +2058,7 @@ app.get('/api/health', async (req, res) => {
 app.get('/api/currency/rates', async (req, res) => {
     try {
         const refresh = toBoolean(req.query?.refresh, false);
-        const result = await getUsdExchangeRates({ force: refresh });
+        const result = await getBaseExchangeRates({ force: refresh });
         return res.json({
             base: result.base,
             rates: result.rates,
@@ -5351,12 +5351,12 @@ app.post('/api/seller/products', auth, requireSellerType('business'), requireQua
     }
 
     try {
-        const ratesResult = await getUsdExchangeRates();
-        const rates = ratesResult?.rates ?? { USD: 1 };
-        const price = toMoney(convertAmountToUsd(sellerPrice, sellerCurrency, rates), Number.NaN);
+        const ratesResult = await getBaseExchangeRates();
+        const rates = ratesResult?.rates ?? { PHP: 1 };
+        const price = toMoney(convertAmountToBase(sellerPrice, sellerCurrency, rates), Number.NaN);
         let originalPrice = null;
         if (sellerOriginalPrice !== null) {
-            originalPrice = toMoney(convertAmountToUsd(sellerOriginalPrice, sellerCurrency, rates), Number.NaN);
+            originalPrice = toMoney(convertAmountToBase(sellerOriginalPrice, sellerCurrency, rates), Number.NaN);
         }
 
         if (!Number.isFinite(price) || price < 0) {
@@ -5473,12 +5473,12 @@ app.put('/api/seller/products/:id', auth, requireSellerType('business'), require
             return res.status(400).json({ message: 'Discount must be between 0 and 100' });
         }
 
-        const ratesResult = await getUsdExchangeRates();
-        const rates = ratesResult?.rates ?? { USD: 1 };
-        const price = toMoney(convertAmountToUsd(sellerPrice, sellerCurrency, rates), Number.NaN);
+        const ratesResult = await getBaseExchangeRates();
+        const rates = ratesResult?.rates ?? { PHP: 1 };
+        const price = toMoney(convertAmountToBase(sellerPrice, sellerCurrency, rates), Number.NaN);
         const normalizedOriginalPrice = normalizedSellerOriginalPrice === null
             ? null
-            : toMoney(convertAmountToUsd(normalizedSellerOriginalPrice, sellerCurrency, rates), Number.NaN);
+            : toMoney(convertAmountToBase(normalizedSellerOriginalPrice, sellerCurrency, rates), Number.NaN);
         if (!Number.isFinite(price) || price < 0) {
             return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
         }
@@ -5987,12 +5987,12 @@ app.post('/api/reseller/products', auth, requireSellerType('reseller'), requireQ
     }
 
     try {
-        const ratesResult = await getUsdExchangeRates();
-        const rates = ratesResult?.rates ?? { USD: 1 };
-        const price = toMoney(convertAmountToUsd(sellerPrice, sellerCurrency, rates), Number.NaN);
+        const ratesResult = await getBaseExchangeRates();
+        const rates = ratesResult?.rates ?? { PHP: 1 };
+        const price = toMoney(convertAmountToBase(sellerPrice, sellerCurrency, rates), Number.NaN);
         let originalPrice = null;
         if (sellerOriginalPrice !== null) {
-            originalPrice = toMoney(convertAmountToUsd(sellerOriginalPrice, sellerCurrency, rates), Number.NaN);
+            originalPrice = toMoney(convertAmountToBase(sellerOriginalPrice, sellerCurrency, rates), Number.NaN);
         }
 
         if (!Number.isFinite(price) || price < 0) {
@@ -6110,12 +6110,12 @@ app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requi
             return res.status(400).json({ message: 'Discount must be between 0 and 100' });
         }
 
-        const ratesResult = await getUsdExchangeRates();
-        const rates = ratesResult?.rates ?? { USD: 1 };
-        const price = toMoney(convertAmountToUsd(sellerPrice, sellerCurrency, rates), Number.NaN);
+        const ratesResult = await getBaseExchangeRates();
+        const rates = ratesResult?.rates ?? { PHP: 1 };
+        const price = toMoney(convertAmountToBase(sellerPrice, sellerCurrency, rates), Number.NaN);
         const normalizedOriginalPrice = normalizedSellerOriginalPrice === null
             ? null
-            : toMoney(convertAmountToUsd(normalizedSellerOriginalPrice, sellerCurrency, rates), Number.NaN);
+            : toMoney(convertAmountToBase(normalizedSellerOriginalPrice, sellerCurrency, rates), Number.NaN);
         if (!Number.isFinite(price) || price < 0) {
             return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
         }

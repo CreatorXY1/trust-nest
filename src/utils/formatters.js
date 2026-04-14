@@ -2,8 +2,8 @@
 //  Formatters & Helpers — TrustNest
 // ============================================================
 
-export const currency = (amount, code = 'USD') =>
-    new Intl.NumberFormat('en-US', { style: 'currency', currency: code }).format(amount);
+export const currency = (amount, code = 'PHP') =>
+    new Intl.NumberFormat('en-PH', { style: 'currency', currency: code }).format(amount);
 
 export const date = (d) =>
     new Intl.DateTimeFormat('en-US', {

@@ -7,8 +7,8 @@ import { useAuth } from './AuthContext';
 const CurrencyContext = createContext(null);
 
 const STORAGE_KEY = 'tn_currency_code';
-const DEFAULT_CURRENCY = 'USD';
-const COMMON_CURRENCIES = ['USD', 'PHP', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'SGD', 'HKD', 'INR'];
+const DEFAULT_CURRENCY = 'PHP';
+const COMMON_CURRENCIES = ['PHP'];
 const REFRESH_INTERVAL_MS = 30 * 60 * 1000;
 
 function normalizeCurrencyCode(value) {
@@ -50,7 +50,7 @@ export function CurrencyProvider({ children }) {
     const stored = normalizeCurrencyCode(window.localStorage.getItem(STORAGE_KEY));
     return stored || DEFAULT_CURRENCY;
   });
-  const [rates, setRates] = useState({ USD: 1 });
+  const [rates, setRates] = useState({ PHP: 1 });
   const [ratesUpdatedAt, setRatesUpdatedAt] = useState(null);
   const [ratesLoading, setRatesLoading] = useState(false);
   const [preferenceSaving, setPreferenceSaving] = useState(false);
@@ -76,7 +76,7 @@ export function CurrencyProvider({ children }) {
       setRatesLoading(true);
       const data = await currencyAPI.getRates();
       const payloadRates = data?.rates && typeof data.rates === 'object' ? data.rates : {};
-      const nextRates = { USD: 1 };
+      const nextRates = { PHP: 1 };
       Object.entries(payloadRates).forEach(([codeRaw, rateRaw]) => {
         const code = normalizeCurrencyCode(codeRaw);
         const rate = Number(rateRaw);
@@ -87,7 +87,7 @@ export function CurrencyProvider({ children }) {
       setRates(nextRates);
       setRatesUpdatedAt(data?.updated_at ?? new Date().toISOString());
     } catch {
-      setRates((prev) => (prev && Object.keys(prev).length ? prev : { USD: 1 }));
+      setRates((prev) => (prev && Object.keys(prev).length ? prev : { PHP: 1 }));
     } finally {
       setRatesLoading(false);
     }
