@@ -59,14 +59,14 @@ const metricConfigs = [
 
 function MetricCard({ label, value, hint, icon, accentColor, accentBg, accentBorder }) {
   return (
-    <div className="seller-metric-card" style={{ cursor: 'default', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '18px 20px', boxShadow: '0 1px 4px rgba(15,23,42,0.06)' }}>
+    <div style={{ cursor: 'default', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '18px 20px', boxShadow: '0 1px 4px rgba(15,23,42,0.06)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ flex: 1 }}>
           <p style={{ fontSize: 11, fontWeight: 600, color: '#64748b', letterSpacing: '0.07em', marginBottom: 10, textTransform: 'uppercase' }}>
             {label}
           </p>
           <p style={{
-            fontFamily: 'Syne, sans-serif',
+            fontFamily: 'var(--font-display)',
             fontSize: 28, fontWeight: 800,
             color: accentColor,
             lineHeight: 1.1,
@@ -146,10 +146,10 @@ export default function ResellerDashboardPage() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', maxWidth: 360 }}>
           <Link to="/reseller/listings" style={{ flex: '1 1 160px' }}>
-            <Button variant="secondary" className="seller-btn-secondary" fullWidth>Manage Listings</Button>
+            <Button variant="secondary" fullWidth>Manage Listings</Button>
           </Link>
           <Link to="/reseller/orders" style={{ flex: '1 1 160px' }}>
-            <Button className="seller-btn-primary" fullWidth>Process Orders</Button>
+            <Button fullWidth>Process Orders</Button>
           </Link>
         </div>
       </div>
@@ -200,10 +200,15 @@ export default function ResellerDashboardPage() {
             }}>
               <OrderIcon />
             </div>
-            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: '#0f172a' }}>Recent Orders</h2>
+            <h2 style={{
+              fontFamily: 'Syne, sans-serif',
+              fontSize: 17,
+              fontWeight: 700,
+              color: '#0f172a'
+            }}>Recent Orders</h2>
           </div>
           <Link to="/reseller/orders">
-            <Button size="sm" variant="ghost" className="seller-btn-ghost">View All →</Button>
+            <Button size="sm" variant="ghost">View All →</Button>
           </Link>
         </div>
 
@@ -248,7 +253,7 @@ export default function ResellerDashboardPage() {
                   <div style={{ textAlign: 'right' }}>
                     <Badge
                       color={status.label === 'Completed' ? 'green' : 'blue'}
-                      className={status.label !== 'Completed' ? 'seller-badge' : ''}
+                      className={status.label !== 'Completed' ? '' : ''}
                     >
                       {status.label}
                     </Badge>
@@ -272,3 +277,4 @@ function OrderIcon() { return <svg width="16" height="16" fill="none" stroke="cu
 function AlertIcon() { return <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg>; }
 function CoinIcon() { return <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v2m0 8v2M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3m0 0h.01" /></svg>; }
 function CheckIcon() { return <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>; }
+
