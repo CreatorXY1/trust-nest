@@ -21,7 +21,8 @@ export default function Navbar() {
   const dropRef = useRef(null);
   const role = String(user?.role ?? '').toLowerCase();
   const sellerType = String(user?.seller_type ?? '').toLowerCase();
-  const canShowCurrencySelector = !isAuthenticated || role === 'buyer';
+  // Currency selector hidden - only PHP is supported
+  const canShowCurrencySelector = false;
   const portalLink = (() => {
     if (role === 'seller' && sellerType === 'reseller') {
       return { to: '/reseller/dashboard', label: 'Reseller Portal' };

@@ -11,7 +11,7 @@ import { sellerAPI } from '../../services/api';
 import { currency } from '../../utils/formatters';
 
 const DEFAULT_CATEGORY = PRODUCT_CATEGORY_OPTIONS[0] ?? 'Other > Other';
-const DEFAULT_CURRENCY = 'USD';
+const DEFAULT_CURRENCY = 'PHP';
 const EMPTY_FORM = {
   name: '', category: DEFAULT_CATEGORY, description: '',
   price: '', originalPrice: '', discount: '', stock: '', escrowFee: '2.5',
