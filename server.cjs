@@ -6620,9 +6620,12 @@ app.post('/api/orders', auth, async (req, res) => {
             if (!p) throw new Error(`Product ${item.productId} not found`);
             if (p.stock < item.quantity) throw new Error(`Insufficient stock for ${p.name}`);
             subtotal += parseFloat(p.price) * item.quantity;
-            escrowFee += parseFloat(p.escrow_fee ?? 0) * item.quantity;
+            // escrow_fee is a percentage (e.g., 3.00 = 3%), calculate as percentage of price
+            const itemPrice = parseFloat(p.price) * item.quantity;
+            const feePercent = parseFloat(p.escrow_fee ?? 2.5);
+            escrowFee += itemPrice * (feePercent / 100);
         }
-        const shipping = 5.99;
+        const shipping = 0; // Free shipping
         const total = subtotal + shipping + escrowFee;
 
         const orderId = `ORD-${Date.now().toString(36).toUpperCase()}`;
