@@ -110,11 +110,10 @@ export function OrderListPage() {
           <button
             key={status}
             type="button"
-            className={`px-3 py-1.5 text-sm rounded-lg border transition-colors ${
-              statusFilter === status
-                ? 'border-gold-400/60 bg-gold-400/10 text-gold-300'
-                : 'border-navy-400/30 bg-navy-700/60 text-slate-muted hover:text-slate-text'
-            }`}
+            className={`px-3 py-1.5 text-sm rounded-lg border transition-colors ${statusFilter === status
+              ? 'border-gold-400/60 bg-gold-400/10 text-gold-300'
+              : 'border-navy-400/30 bg-navy-700/60 text-slate-muted hover:text-slate-text'
+              }`}
             onClick={() => setStatusFilter(status)}
           >
             {status === 'ALL' ? 'All' : getOrderStatus(status).label}
@@ -187,7 +186,7 @@ export function OrderListPage() {
 }
 
 export function OrderDetailPage() {
-  const { formatAmount } = useCurrency();
+  const { formatAmount, formatRaw } = useCurrency();
   const { id } = useParams();
   const location = useLocation();
   const { socket } = useSocket() ?? {};
@@ -454,7 +453,7 @@ export function OrderDetailPage() {
                     <p className="font-medium">{item.name}</p>
                     <p className="text-xs text-slate-dim">Seller: {item.seller_name}</p>
                     <p className="text-sm text-slate-muted mt-1">
-                      Qty: {item.quantity} x {formatAmount(item.price)}
+                      Qty: {item.quantity} x {formatRaw(item.price)}
                     </p>
                   </div>
                 </div>
@@ -579,20 +578,20 @@ export function OrderDetailPage() {
             <div className="space-y-2 text-sm">
               <div className="flex items-center justify-between">
                 <span className="text-slate-muted">Subtotal</span>
-                <span>{formatAmount(order.subtotal)}</span>
+                <span>{formatRaw(order.subtotal)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-muted">Shipping</span>
-                <span>{formatAmount(order.shipping)}</span>
+                <span>{formatRaw(order.shipping)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-muted">Escrow fee</span>
-                <span>{formatAmount(order.escrow_fee ?? order.escrowFee ?? 0)}</span>
+                <span>{formatRaw(order.escrow_fee ?? order.escrowFee ?? 0)}</span>
               </div>
               <div className="section-divider my-2" />
               <div className="flex items-center justify-between text-base font-semibold">
                 <span>Total</span>
-                <span className="text-gold-300">{formatAmount(order.total)}</span>
+                <span className="text-gold-300">{formatRaw(order.total)}</span>
               </div>
             </div>
             <p className="text-xs text-slate-dim mt-4">Placed on {dateTime(order.created_at)}</p>
