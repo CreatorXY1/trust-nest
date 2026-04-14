@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  /* === COLORS === */
+  /* === COLOR === */
   --color-navy-950: #020b18;
   --color-navy-900: #060f1e;
   --color-navy-800: #0a1628;
