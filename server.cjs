@@ -6619,9 +6619,11 @@ app.post('/api/orders', auth, async (req, res) => {
             const p = productsMap[item.productId];
             if (!p) throw new Error(`Product ${item.productId} not found`);
             if (p.stock < item.quantity) throw new Error(`Insufficient stock for ${p.name}`);
-            subtotal += parseFloat(p.price) * item.quantity;
+            // Use seller_price (local currency) instead of price (USD)
+            const itemUnitPrice = parseFloat(p.seller_price ?? p.price);
+            subtotal += itemUnitPrice * item.quantity;
             // escrow_fee is a percentage (e.g., 3.00 = 3%), calculate as percentage of price
-            const itemPrice = parseFloat(p.price) * item.quantity;
+            const itemPrice = itemUnitPrice * item.quantity;
             const feePercent = parseFloat(p.escrow_fee ?? 2.5);
             escrowFee += itemPrice * (feePercent / 100);
         }
@@ -6639,7 +6641,7 @@ app.post('/api/orders', auth, async (req, res) => {
             const p = productsMap[item.productId];
             await client.query(
                 'INSERT INTO order_items (id,order_id,product_id,seller_id,quantity,price) VALUES ($1,$2,$3,$4,$5,$6)',
-                [uuid(), orderId, item.productId, p.seller_id, item.quantity, p.price]
+                [uuid(), orderId, item.productId, p.seller_id, item.quantity, p.seller_price ?? p.price]
             );
             await client.query('UPDATE products SET stock = stock - $1 WHERE id = $2', [item.quantity, item.productId]);
         }
