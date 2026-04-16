@@ -101,7 +101,7 @@ export default function SellerOrdersPage() {
 
       {/* Header */}
       <div>
-        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: 'var(--sv-text)', letterSpacing: '-0.02em', marginBottom: 4 }}>
+        <h1 className="seller-portal-page-title">
           Seller Orders
         </h1>
         <p style={{ fontSize: 14, color: 'var(--sv-text-secondary)' }}>Track buyer orders and update fulfillment status.</p>

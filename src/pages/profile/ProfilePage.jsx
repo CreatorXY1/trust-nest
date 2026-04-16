@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
@@ -132,8 +132,10 @@ const MISSING_FIELD_LABELS = {
 };
 
 export default function ProfilePage() {
+  const location = useLocation();
   const navigate = useNavigate();
   const { user, updateUser, refreshUser, logout } = useAuth();
+  const isSellerRoute = location.pathname.startsWith('/seller/');
 
   const [profileForm, setProfileForm] = useState({
     phone: user?.phone ?? '',
@@ -763,7 +765,7 @@ export default function ProfilePage() {
   return (
     <div className="space-y-6 pb-6">
       <div>
-        <h1 className="text-3xl font-display font-bold">My Profile</h1>
+        <h1 className={isSellerRoute ? 'seller-portal-page-title' : 'text-3xl font-display font-bold'}>My Profile</h1>
         <p className="text-slate-muted">Manage your account details, security, and shipping addresses.</p>
       </div>
 
