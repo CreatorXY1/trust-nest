@@ -54,6 +54,13 @@ export default function FeedbackPage() {
       ? '/reseller/dashboard'
       : '/';
   const isSellerRoute = location.pathname.startsWith('/seller/');
+  const isResellerRoute = location.pathname.startsWith('/reseller/');
+  const showBackToPortalButton = !isSellerRoute && !isResellerRoute;
+  const titleClassName = isSellerRoute
+    ? 'seller-portal-page-title'
+    : isResellerRoute
+      ? 'reseller-portal-page-title'
+      : 'text-3xl font-display font-bold';
 
   useEffect(() => {
     let ignore = false;
@@ -108,14 +115,16 @@ export default function FeedbackPage() {
     <div className="space-y-6 pb-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={isSellerRoute ? 'seller-portal-page-title' : 'text-3xl font-display font-bold'}>Feedback</h1>
+          <h1 className={titleClassName}>Feedback</h1>
           <p className="text-slate-muted">
             Share ideas and suggestions to improve TrustNest for buyers, sellers, and resellers.
           </p>
         </div>
-        <Link to={backLink}>
-          <Button variant="secondary">Back to {roleLabel(portalRole)} Portal</Button>
-        </Link>
+        {showBackToPortalButton ? (
+          <Link to={backLink}>
+            <Button variant="secondary">Back to {roleLabel(portalRole)} Portal</Button>
+          </Link>
+        ) : null}
       </div>
 
       {(error || success) && (

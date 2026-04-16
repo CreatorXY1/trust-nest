@@ -101,7 +101,7 @@ export default function ResellerOrdersPage() {
 
       {/* Header */}
       <div>
-        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: 'var(--sv-text)', letterSpacing: '-0.02em', marginBottom: 4 }}>
+        <h1 className="reseller-portal-page-title">
           Reseller Orders
         </h1>
         <p style={{ fontSize: 14, color: 'var(--sv-text-secondary)' }}>Track buyer orders and update fulfillment status.</p>

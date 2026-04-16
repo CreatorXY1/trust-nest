@@ -136,6 +136,12 @@ export default function ProfilePage() {
   const navigate = useNavigate();
   const { user, updateUser, refreshUser, logout } = useAuth();
   const isSellerRoute = location.pathname.startsWith('/seller/');
+  const isResellerRoute = location.pathname.startsWith('/reseller/');
+  const titleClassName = isSellerRoute
+    ? 'seller-portal-page-title'
+    : isResellerRoute
+      ? 'reseller-portal-page-title'
+      : 'text-3xl font-display font-bold';
 
   const [profileForm, setProfileForm] = useState({
     phone: user?.phone ?? '',
@@ -765,7 +771,7 @@ export default function ProfilePage() {
   return (
     <div className="space-y-6 pb-6">
       <div>
-        <h1 className={isSellerRoute ? 'seller-portal-page-title' : 'text-3xl font-display font-bold'}>My Profile</h1>
+        <h1 className={titleClassName}>My Profile</h1>
         <p className="text-slate-muted">Manage your account details, security, and shipping addresses.</p>
       </div>
 

@@ -139,14 +139,14 @@ export default function ResellerDashboardPage() {
       {/* Page header */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div>
-          <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: 'var(--sv-text)', letterSpacing: '-0.02em', marginBottom: 4 }}>
+          <h1 className="reseller-portal-page-title">
             Reseller Dashboard
           </h1>
           <p style={{ fontSize: 14, color: 'var(--sv-text-secondary)' }}>Overview of your listings, orders, and earnings.</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', maxWidth: 360 }}>
           <Link to="/reseller/listings" style={{ flex: '1 1 160px' }}>
-            <Button variant="secondary" fullWidth>Manage Listings</Button>
+            <Button variant="secondary" className="manage-listings-btn" fullWidth>Manage Listings</Button>
           </Link>
           <Link to="/reseller/orders" style={{ flex: '1 1 160px' }}>
             <Button fullWidth>Process Orders</Button>
