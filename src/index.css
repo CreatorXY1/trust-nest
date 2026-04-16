@@ -659,6 +659,16 @@ button {
   border-color: rgba(30, 58, 138, 0.3) !important;
 }
 
+.seller-btn-secondary.manage-listings-btn,
+.manage-listings-btn {
+  color: white !important;
+}
+
+.seller-btn-secondary.manage-listings-btn:hover,
+.manage-listings-btn:hover {
+  color: white !important;
+}
+
 .seller-badge {
   background: rgba(30, 58, 138, 0.1) !important;
   color: #1e3a8a !important;
