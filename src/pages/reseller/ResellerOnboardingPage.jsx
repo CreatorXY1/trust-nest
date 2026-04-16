@@ -103,21 +103,21 @@ export default function ResellerOnboardingPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-5">
       <article style={{
-        background: '#ffffff',
+        background: 'var(--sv-bg-card)',
         borderRadius: 16,
-        border: '1px solid #e2e8f0',
+        border: '1px solid var(--sv-border-light)',
         padding: '28px 32px',
         boxShadow: '0 1px 6px rgba(15,23,42,0.07)',
       }}>
-        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: '1.75rem', fontWeight: 800, color: '#0f172a', marginBottom: 6, letterSpacing: '-0.02em' }}>
+        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: '1.75rem', fontWeight: 800, color: 'var(--sv-text)', marginBottom: 6, letterSpacing: '-0.02em' }}>
           Reseller Qualification
         </h1>
-        <p style={{ fontSize: 14, color: '#64748b' }}>
+        <p style={{ fontSize: 14, color: 'var(--sv-text-secondary)' }}>
           Complete reseller requirements to unlock selling used and pre-owned products.
         </p>
 
         {!isReseller && (
-          <div style={{ marginTop: 16, borderRadius: 10, border: '1px solid rgba(180,83,9,0.25)', background: 'rgba(180,83,9,0.06)', padding: '10px 14px', fontSize: 13.5, color: '#92400e' }}>
+          <div style={{ marginTop: 16, borderRadius: 10, border: '1px solid var(--sv-warn-border)', background: 'var(--sv-warn-bg)', padding: '10px 14px', fontSize: 13.5, color: 'var(--sv-warn-text)' }}>
             Your account is currently not set as Reseller. Saving this form will switch it to Reseller.
           </div>
         )}
@@ -127,15 +127,15 @@ export default function ResellerOnboardingPage() {
             marginTop: 16, borderRadius: 10, padding: '10px 14px', fontSize: 13.5,
             border: error ? '1px solid rgba(239,68,68,0.2)' : '1px solid rgba(21,128,61,0.2)',
             background: error ? 'rgba(239,68,68,0.05)' : 'rgba(21,128,61,0.05)',
-            color: error ? '#dc2626' : '#15803d',
+            color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
           }}>
             {error || success}
           </div>
         )}
 
-        <div style={{ marginTop: 18, borderRadius: 12, border: '1px solid #e2e8f0', background: '#f8fafc', padding: '14px 18px' }}>
-          <p style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.07em', color: '#64748b', textTransform: 'uppercase', marginBottom: 4 }}>Current Status</p>
-          <p style={{ fontWeight: 600, color: '#0f172a', fontSize: 14 }}>
+        <div style={{ marginTop: 18, borderRadius: 12, border: '1px solid var(--sv-border-light)', background: 'var(--sv-bg-section)', padding: '14px 18px' }}>
+          <p style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.07em', color: 'var(--sv-text-secondary)', textTransform: 'uppercase', marginBottom: 4 }}>Current Status</p>
+          <p style={{ fontWeight: 600, color: 'var(--sv-text)', fontSize: 14 }}>
             {canSell ? 'Qualified to sell used products' : 'Selling locked until requirements are complete'}
           </p>
         </div>
