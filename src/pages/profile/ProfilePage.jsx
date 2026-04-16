@@ -806,7 +806,7 @@ export default function ProfilePage() {
                     />
                     <Button
                       type="button"
-                      variant="secondary"
+                      variant="primary"
                       loading={avatarSaving}
                       onClick={() => avatarInputRef.current?.click()}
                     >
@@ -815,6 +815,7 @@ export default function ProfilePage() {
                     <Button
                       type="button"
                       variant="ghost"
+                      className="profile-remove-photo-btn"
                       loading={avatarRemoving}
                       onClick={handleRemoveProfilePhoto}
                       disabled={!user?.avatar_url}
@@ -862,7 +863,7 @@ export default function ProfilePage() {
                 value={passwordForm.confirmPassword}
                 onChange={(event) => setPasswordForm((prev) => ({ ...prev, confirmPassword: event.target.value }))}
               />
-              <Button type="submit" variant="secondary" loading={passwordSaving}>
+              <Button type="submit" variant="primary" loading={passwordSaving}>
                 Update Password
               </Button>
             </form>

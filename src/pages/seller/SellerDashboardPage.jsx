@@ -146,7 +146,7 @@ export default function SellerDashboardPage() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', maxWidth: 360 }}>
           <Link to="/seller/listings" style={{ flex: '1 1 160px' }}>
-            <Button variant="secondary" fullWidth>Manage Listings</Button>
+            <Button variant="secondary" className="manage-listings-btn" fullWidth>Manage Listings</Button>
           </Link>
           <Link to="/seller/orders" style={{ flex: '1 1 160px' }}>
             <Button fullWidth>Process Orders</Button>
