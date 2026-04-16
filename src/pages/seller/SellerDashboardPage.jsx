@@ -13,9 +13,9 @@ const metricConfigs = [
     hintKey: 'activeProducts',
     hintLabel: 'currently active',
     icon: <BoxIcon />,
-    accentColor: 'var(--sv-metric-navy)',
-    accentBg: 'var(--sv-metric-navy-bg)',
-    accentBorder: 'var(--sv-metric-navy-border)',
+    accentColor: '#1e3a8a',
+    accentBg: 'rgba(30,58,138,0.07)',
+    accentBorder: 'rgba(30,58,138,0.18)',
   },
   {
     key: 'activeOrders',
@@ -23,18 +23,18 @@ const metricConfigs = [
     hintKey: 'completedOrders',
     hintLabel: 'completed orders',
     icon: <OrderIcon />,
-    accentColor: 'var(--sv-metric-blue)',
-    accentBg: 'var(--sv-metric-blue-bg)',
-    accentBorder: 'var(--sv-metric-blue-border)',
+    accentColor: '#1d4ed8',
+    accentBg: 'rgba(29,78,216,0.07)',
+    accentBorder: 'rgba(29,78,216,0.18)',
   },
   {
     key: 'lowStockProducts',
     label: 'Low Stock Alerts',
     hintLabel: 'Products with stock ≤ 5',
     icon: <AlertIcon />,
-    accentColor: 'var(--sv-metric-amber)',
-    accentBg: 'var(--sv-metric-amber-bg)',
-    accentBorder: 'var(--sv-metric-amber-border)',
+    accentColor: '#b45309',
+    accentBg: 'rgba(180,83,9,0.07)',
+    accentBorder: 'rgba(180,83,9,0.18)',
   },
   {
     key: 'grossRevenue',
@@ -42,27 +42,27 @@ const metricConfigs = [
     hintLabel: 'Based on completed orders',
     isCurrency: true,
     icon: <CoinIcon />,
-    accentColor: 'var(--sv-metric-sky)',
-    accentBg: 'var(--sv-metric-sky-bg)',
-    accentBorder: 'var(--sv-metric-sky-border)',
+    accentColor: '#0369a1',
+    accentBg: 'rgba(3,105,161,0.07)',
+    accentBorder: 'rgba(3,105,161,0.18)',
   },
   {
     key: 'completedOrders',
     label: 'Completed Orders',
     hintLabel: 'Confirmed by buyers',
     icon: <CheckIcon />,
-    accentColor: 'var(--sv-metric-green)',
-    accentBg: 'var(--sv-metric-green-bg)',
-    accentBorder: 'var(--sv-metric-green-border)',
+    accentColor: '#15803d',
+    accentBg: 'rgba(21,128,61,0.07)',
+    accentBorder: 'rgba(21,128,61,0.18)',
   },
 ];
 
 function MetricCard({ label, value, hint, icon, accentColor, accentBg, accentBorder }) {
   return (
-    <div style={{ cursor: 'default', background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border-light)', borderRadius: 14, padding: '18px 20px', boxShadow: '0 1px 4px rgba(15,23,42,0.06)' }}>
+    <div style={{ cursor: 'default', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '18px 20px', boxShadow: '0 1px 4px rgba(15,23,42,0.06)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ flex: 1 }}>
-          <p style={{ fontSize: 11, fontWeight: 600, color: 'var(--sv-text-secondary)', letterSpacing: '0.07em', marginBottom: 10, textTransform: 'uppercase' }}>
+          <p style={{ fontSize: 11, fontWeight: 600, color: '#64748b', letterSpacing: '0.07em', marginBottom: 10, textTransform: 'uppercase' }}>
             {label}
           </p>
           <p style={{
@@ -75,7 +75,7 @@ function MetricCard({ label, value, hint, icon, accentColor, accentBg, accentBor
             {value}
           </p>
           {hint && (
-            <p style={{ fontSize: 11.5, color: 'var(--sv-text-secondary)', marginTop: 6 }}>{hint}</p>
+            <p style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}>{hint}</p>
           )}
         </div>
         <div style={{
@@ -129,7 +129,7 @@ export default function SellerDashboardPage() {
       background: 'rgba(239,68,68,0.06)',
       border: '1px solid rgba(239,68,68,0.2)',
     }}>
-      <p style={{ color: 'var(--sv-danger-text-color)', fontSize: 14 }}>{error}</p>
+      <p style={{ color: '#dc2626', fontSize: 14 }}>{error}</p>
     </div>
   );
 
@@ -139,14 +139,14 @@ export default function SellerDashboardPage() {
       {/* Page header */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div>
-          <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: 'var(--sv-text)', letterSpacing: '-0.02em', marginBottom: 4 }}>
+          <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 'clamp(1.35rem, 5.5vw, 1.75rem)', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em', marginBottom: 4 }}>
             Seller Dashboard
           </h1>
-          <p style={{ fontSize: 14, color: 'var(--sv-text-secondary)' }}>Overview of your listings, orders, and earnings.</p>
+          <p style={{ fontSize: 14, color: '#64748b' }}>Overview of your listings, orders, and earnings.</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', maxWidth: 360 }}>
           <Link to="/seller/listings" style={{ flex: '1 1 160px' }}>
-            <Button className="inline-flex items-center justify-center gap-2 font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none border border-navy-300 hover:bg-navy-400 active:scale-95 px-5 py-2.5 text-sm rounded-[10px] w-full manage-listings-btn ai-style-change-1" style="color: rgb(255, 255, 255) !important; background-color: rgb(12, 18, 27)" fullWidth>Manage Listings</Button>
+            <Button variant="secondary" fullWidth>Manage Listings</Button>
           </Link>
           <Link to="/seller/orders" style={{ flex: '1 1 160px' }}>
             <Button fullWidth>Process Orders</Button>
@@ -156,49 +156,47 @@ export default function SellerDashboardPage() {
 
       {/* Metrics grid */}
       <section style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' }}>
-        {
-          metricConfigs.map((cfg) => {
-            const raw = metrics?.[cfg.key] ?? 0;
-            const value = cfg.isCurrency ? currency(raw) : raw;
-            const hintVal = cfg.hintKey ? metrics?.[cfg.hintKey] ?? 0 : null;
-            const hint = hintVal !== null ? `${hintVal} ${cfg.hintLabel}` : cfg.hintLabel;
-            return (
-              <MetricCard
-                key={cfg.key}
-                label={cfg.label}
-                value={value}
-                hint={hint}
-                icon={cfg.icon}
-                accentColor={cfg.accentColor}
-                accentBg={cfg.accentBg}
-                accentBorder={cfg.accentBorder}
-              />
-            );
-          })
-        }
-      </section >
+        {metricConfigs.map((cfg) => {
+          const raw = metrics?.[cfg.key] ?? 0;
+          const value = cfg.isCurrency ? currency(raw) : raw;
+          const hintVal = cfg.hintKey ? metrics?.[cfg.hintKey] ?? 0 : null;
+          const hint = hintVal !== null ? `${hintVal} ${cfg.hintLabel}` : cfg.hintLabel;
+          return (
+            <MetricCard
+              key={cfg.key}
+              label={cfg.label}
+              value={value}
+              hint={hint}
+              icon={cfg.icon}
+              accentColor={cfg.accentColor}
+              accentBg={cfg.accentBg}
+              accentBorder={cfg.accentBorder}
+            />
+          );
+        })}
+      </section>
 
       {/* Recent orders */}
-      < section style={{
+      <section style={{
         borderRadius: 16, overflow: 'hidden',
-        background: 'var(--sv-bg-card)',
-        border: '1px solid var(--sv-border-light)',
+        background: '#ffffff',
+        border: '1px solid #e2e8f0',
         boxShadow: '0 1px 4px rgba(15,23,42,0.06)',
       }}>
         {/* Section header */}
-        < div style={{
+        <div style={{
           padding: '16px 20px',
-          borderBottom: '1px solid var(--sv-row-divider)',
+          borderBottom: '1px solid #f1f5f9',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-          background: 'var(--sv-bg-section)',
+          background: '#f8fafc',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{
               width: 32, height: 32, borderRadius: 9,
-              background: 'var(--sv-order-icon-bg)',
-              border: '1px solid var(--sv-order-icon-border)',
+              background: 'rgba(30,58,138,0.08)',
+              border: '1px solid rgba(30,58,138,0.16)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: 'var(--sv-order-icon-color)',
+              color: '#1e3a8a',
             }}>
               <OrderIcon />
             </div>
@@ -206,71 +204,70 @@ export default function SellerDashboardPage() {
               fontFamily: 'Syne, sans-serif',
               fontSize: 17,
               fontWeight: 700,
-              color: 'var(--sv-text)',
+              color: '#0f172a'
             }}>Recent Orders</h2>
           </div>
           <Link to="/seller/orders">
             <Button size="sm" variant="ghost">View All →</Button>
           </Link>
-        </div >
+        </div>
 
-        {
-          recentOrders.length === 0 ? (
-            <div style={{ padding: 24, fontSize: 14, color: 'var(--sv-text-secondary)', textAlign: 'center' }}>
-              No seller orders yet. Your recent transactions will appear here.
-            </div>
-          ) : (
-            <div>
-              {recentOrders.map((order, idx) => {
-                const status = getOrderStatus(order.status);
-                return (
-                  <div
-                    key={order.id}
-                    style={{
-                      padding: '14px 20px',
-                      display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                      borderBottom: idx < recentOrders.length - 1 ? '1px solid var(--sv-row-divider)' : 'none',
-                      transition: 'background 0.15s',
-                    }}
-                    onMouseEnter={e => { e.currentTarget.style.background = 'var(--sv-row-hover)'; }}
-                    onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div style={{
-                        width: 36, height: 36, borderRadius: 10,
-                        background: 'var(--sv-order-icon-bg)',
-                        border: '1px solid var(--sv-order-icon-border)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontSize: 11, fontFamily: 'Syne, sans-serif', fontWeight: 700,
-                        color: 'var(--sv-order-icon-color)', flexShrink: 0,
-                      }}>
-                        {String(idx + 1).padStart(2, '0')}
-                      </div>
-                      <div>
-                        <p style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--sv-text)', marginBottom: 2 }}>{order.id}</p>
-                        <p style={{ fontSize: 12, color: 'var(--sv-text-secondary)' }}>
-                          {order.buyer_name} · {order.item_count} item(s) · {dateTime(order.created_at)}
-                        </p>
-                      </div>
+        {recentOrders.length === 0 ? (
+          <div style={{ padding: 24, fontSize: 14, color: '#64748b', textAlign: 'center' }}>
+            No seller orders yet. Your recent transactions will appear here.
+          </div>
+        ) : (
+          <div>
+            {recentOrders.map((order, idx) => {
+              const status = getOrderStatus(order.status);
+              return (
+                <div
+                  key={order.id}
+                  style={{
+                    padding: '14px 20px',
+                    display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                    borderBottom: idx < recentOrders.length - 1 ? '1px solid #f1f5f9' : 'none',
+                    transition: 'background 0.15s',
+                  }}
+                  onMouseEnter={e => { e.currentTarget.style.background = '#f8fafc'; }}
+                  onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{
+                      width: 36, height: 36, borderRadius: 10,
+                      background: 'rgba(30,58,138,0.07)',
+                      border: '1px solid rgba(30,58,138,0.14)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: 11, fontFamily: 'Syne, sans-serif', fontWeight: 700,
+                      color: '#1e3a8a', flexShrink: 0,
+                    }}>
+                      {String(idx + 1).padStart(2, '0')}
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <Badge
-                        color={status.label === 'Completed' ? 'green' : 'blue'}
-                      >
-                        {status.label}
-                      </Badge>
-                      <p style={{ fontSize: 14, color: 'var(--sv-card-money)', fontWeight: 600, marginTop: 4, fontFamily: 'Syne, sans-serif' }}>
-                        {currency(order.seller_subtotal)}
+                    <div>
+                      <p style={{ fontSize: 13.5, fontWeight: 600, color: '#0f172a', marginBottom: 2 }}>{order.id}</p>
+                      <p style={{ fontSize: 12, color: '#64748b' }}>
+                        {order.buyer_name} · {order.item_count} item(s) · {dateTime(order.created_at)}
                       </p>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )
-        }
-      </section >
-    </div >
+                  <div style={{ textAlign: 'right' }}>
+                    <Badge
+                      color={status.label === 'Completed' ? 'green' : 'blue'}
+                      className={status.label !== 'Completed' ? '' : ''}
+                    >
+                      {status.label}
+                    </Badge>
+                    <p style={{ fontSize: 14, color: '#0369a1', fontWeight: 600, marginTop: 4, fontFamily: 'Syne, sans-serif' }}>
+                      {currency(order.seller_subtotal)}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -280,3 +277,4 @@ function OrderIcon() { return <svg width="16" height="16" fill="none" stroke="cu
 function AlertIcon() { return <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg>; }
 function CoinIcon() { return <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v2m0 8v2M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3m0 0h.01" /></svg>; }
 function CheckIcon() { return <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>; }
+
