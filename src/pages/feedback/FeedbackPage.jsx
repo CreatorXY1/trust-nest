@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input, { Select, Textarea } from '../../components/ui/Input';
@@ -27,6 +27,7 @@ function roleLabel(roleRaw) {
 }
 
 export default function FeedbackPage() {
+  const location = useLocation();
   const { user } = useAuth();
   const [form, setForm] = useState({
     title: '',
@@ -52,6 +53,7 @@ export default function FeedbackPage() {
     : portalRole === 'reseller'
       ? '/reseller/dashboard'
       : '/';
+  const isSellerRoute = location.pathname.startsWith('/seller/');
 
   useEffect(() => {
     let ignore = false;
@@ -106,7 +108,7 @@ export default function FeedbackPage() {
     <div className="space-y-6 pb-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-display font-bold">Feedback</h1>
+          <h1 className={isSellerRoute ? 'seller-portal-page-title' : 'text-3xl font-display font-bold'}>Feedback</h1>
           <p className="text-slate-muted">
             Share ideas and suggestions to improve TrustNest for buyers, sellers, and resellers.
           </p>
