@@ -659,14 +659,29 @@ button {
   border-color: rgba(30, 58, 138, 0.3) !important;
 }
 
-.seller-btn-secondary.manage-listings-btn,
 .manage-listings-btn {
-  color: white !important;
+  background-color: transparent !important;
+  background-image: linear-gradient(135deg, #60a5fa, #3b82f6) !important;
+  border: 1px solid #2563eb !important;
+  color: #0f172a !important;
 }
 
-.seller-btn-secondary.manage-listings-btn:hover,
 .manage-listings-btn:hover {
-  color: white !important;
+  background-image: linear-gradient(135deg, #3b82f6, #2563eb) !important;
+  border-color: #1d4ed8 !important;
+  color: #0f172a !important;
+}
+
+.profile-remove-photo-btn {
+  background: transparent !important;
+  color: #8b0000 !important;
+  border: 1px solid #ff0000 !important;
+}
+
+.profile-remove-photo-btn:hover {
+  background: #8b0000 !important;
+  color: #ffffff !important;
+  border-color: #ff4d4d !important;
 }
 
 .seller-badge {
