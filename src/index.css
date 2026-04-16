@@ -464,6 +464,44 @@ button {
   --sv-warn: #b45309;
   --sv-danger: #b91c1c;
 
+  /* Extended tokens for inline-styled components */
+  --sv-text-secondary: #64748b;
+  --sv-border-light: #e2e8f0;
+  --sv-bg-section: #f8fafc;
+  --sv-row-hover: #f8fafc;
+  --sv-row-divider: #f1f5f9;
+
+  /* Per-metric accent tokens */
+  --sv-metric-navy: #1e3a8a;
+  --sv-metric-navy-bg: rgba(30, 58, 138, 0.07);
+  --sv-metric-navy-border: rgba(30, 58, 138, 0.18);
+  --sv-metric-blue: #1d4ed8;
+  --sv-metric-blue-bg: rgba(29, 78, 216, 0.07);
+  --sv-metric-blue-border: rgba(29, 78, 216, 0.18);
+  --sv-metric-amber: #b45309;
+  --sv-metric-amber-bg: rgba(180, 83, 9, 0.07);
+  --sv-metric-amber-border: rgba(180, 83, 9, 0.18);
+  --sv-metric-sky: #0369a1;
+  --sv-metric-sky-bg: rgba(3, 105, 161, 0.07);
+  --sv-metric-sky-border: rgba(3, 105, 161, 0.18);
+  --sv-metric-green: #15803d;
+  --sv-metric-green-bg: rgba(21, 128, 61, 0.07);
+  --sv-metric-green-border: rgba(21, 128, 61, 0.18);
+
+  /* Order / icon accent tokens */
+  --sv-order-icon-bg: rgba(30, 58, 138, 0.07);
+  --sv-order-icon-border: rgba(30, 58, 138, 0.14);
+  --sv-order-icon-color: #1e3a8a;
+  --sv-card-money: #0369a1;
+  --sv-heading-section: #1e3a8a;
+
+  /* Alert / banner tokens */
+  --sv-warn-bg: rgba(180, 83, 9, 0.06);
+  --sv-warn-border: rgba(180, 83, 9, 0.25);
+  --sv-warn-text: #92400e;
+  --sv-success-text-color: #15803d;
+  --sv-danger-text-color: #dc2626;
+
   color: var(--sv-text);
 }
 
@@ -949,6 +987,44 @@ button {
   --sv-success: #10b981;
   --sv-warn: #f59e0b;
   --sv-danger: #ef4444;
+
+  /* Extended tokens for inline-styled components — dark overrides */
+  --sv-text-secondary: #7a92b0;
+  --sv-border-light: rgba(55, 75, 110, 0.4);
+  --sv-bg-section: #0a1628;
+  --sv-row-hover: rgba(255, 255, 255, 0.04);
+  --sv-row-divider: rgba(55, 75, 110, 0.3);
+
+  /* Per-metric accent tokens — light, readable on dark cards */
+  --sv-metric-navy: #93c5fd;
+  --sv-metric-navy-bg: rgba(147, 197, 253, 0.1);
+  --sv-metric-navy-border: rgba(147, 197, 253, 0.22);
+  --sv-metric-blue: #60a5fa;
+  --sv-metric-blue-bg: rgba(96, 165, 250, 0.1);
+  --sv-metric-blue-border: rgba(96, 165, 250, 0.22);
+  --sv-metric-amber: #fbbf24;
+  --sv-metric-amber-bg: rgba(251, 191, 36, 0.1);
+  --sv-metric-amber-border: rgba(251, 191, 36, 0.22);
+  --sv-metric-sky: #38bdf8;
+  --sv-metric-sky-bg: rgba(56, 189, 248, 0.1);
+  --sv-metric-sky-border: rgba(56, 189, 248, 0.22);
+  --sv-metric-green: #4ade80;
+  --sv-metric-green-bg: rgba(74, 222, 128, 0.1);
+  --sv-metric-green-border: rgba(74, 222, 128, 0.22);
+
+  /* Order / icon accent tokens */
+  --sv-order-icon-bg: rgba(147, 197, 253, 0.1);
+  --sv-order-icon-border: rgba(147, 197, 253, 0.2);
+  --sv-order-icon-color: #93c5fd;
+  --sv-card-money: #38bdf8;
+  --sv-heading-section: #93c5fd;
+
+  /* Alert / banner tokens */
+  --sv-warn-bg: rgba(180, 83, 9, 0.18);
+  --sv-warn-border: rgba(180, 83, 9, 0.35);
+  --sv-warn-text: #fcd34d;
+  --sv-success-text-color: #4ade80;
+  --sv-danger-text-color: #f87171;
 
   color: var(--sv-text);
 }
