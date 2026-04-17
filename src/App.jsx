@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { SocketProvider } from './context/SocketContext';
@@ -6,8 +6,6 @@ import { CurrencyProvider } from './context/CurrencyContext';
 import { ThemeProvider } from './context/ThemeContext';
 
 import Layout, { BuyerProtectedLayout, ProtectedLayout } from './components/layout/Layout';
-import { SellerLayout, SellerProtectedLayout } from './components/layout/SellerLayout';
-import { ResellerLayout, ResellerProtectedLayout } from './components/layout/ResellerLayout';
 
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/auth/LoginPage';
@@ -15,8 +13,6 @@ import RegisterPage from './pages/auth/RegisterPage';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import OAuthCallbackPage from './pages/auth/OAuthCallbackPage';
-import ProductListPage from './pages/products/ProductListPage';
-import ProductDetailPage from './pages/products/ProductDetailPage';
 import CartPage from './pages/cart/CartPage';
 import CheckoutPage from './pages/checkout/CheckoutPage';
 import { OrderListPage, OrderDetailPage } from './pages/orders/OrderPages';
@@ -24,25 +20,12 @@ import MessagesPage from './pages/messages/MessagesPage';
 import ProfilePage from './pages/profile/ProfilePage';
 import DisputesPage from './pages/disputes/DisputesPage';
 import FeedbackPage from './pages/feedback/FeedbackPage';
-import SellerOnboardingPage from './pages/seller/SellerOnboardingPage';
-import SellerDashboardPage from './pages/seller/SellerDashboardPage';
-import SellerProductsPage from './pages/seller/SellerProductsPage';
-import SellerListingsPage from './pages/seller/SellerListingsPage';
-import SellerOrdersPage from './pages/seller/SellerOrdersPage';
-import SellerMessagesPage from './pages/seller/SellerMessagesPage';
-import SellerProfilePage from './pages/seller/SellerProfilePage';
-import ResellerOnboardingPage from './pages/reseller/ResellerOnboardingPage';
 import TradingMarketPage from './pages/trading/TradingMarketPage';
 import TradingPostingPage from './pages/trading/TradingPostingPage';
 import TradingPostDetailPage from './pages/trading/TradingPostDetailPage';
 import TradingMyPostsPage from './pages/trading/TradingMyPostsPage';
 import TradingChatPage from './pages/trading/TradingChatPage';
-import ResellerDashboardPage from './pages/reseller/ResellerDashboardPage';
-import ResellerProductsPage from './pages/reseller/ResellerProductsPage';
-import ResellerListingsPage from './pages/reseller/ResellerListingsPage';
-import ResellerOrdersPage from './pages/reseller/ResellerOrdersPage';
-import ResellerMessagesPage from './pages/reseller/ResellerMessagesPage';
-import ResellerProfilePage from './pages/reseller/ResellerProfilePage';
+import ComingSoonPage from './pages/ComingSoonPage';
 
 function NotFound() {
   return (
@@ -69,14 +52,66 @@ export default function App() {
                   {/* Public routes */}
                   <Route element={<Layout />}>
                     <Route path="/" element={<HomePage />} />
-                    <Route path="/products" element={<ProductListPage />} />
-                    <Route path="/products/:id" element={<ProductDetailPage />} />
+                    <Route
+                      path="/products"
+                      element={(
+                        <ComingSoonPage
+                          eyebrow="Buyer Marketplace"
+                          title="Buyer product browsing is coming soon"
+                          description="We have paused the buyer marketplace while we focus on improving the trading market experience."
+                          note="Trade listings are live today. Buyer product discovery and shopping pages will return in a future release."
+                          primaryAction={{ label: 'Open Trading Market', to: '/trading' }}
+                          secondaryAction={{ label: 'Go Home', to: '/' }}
+                        />
+                      )}
+                    />
+                    <Route
+                      path="/products/:id"
+                      element={(
+                        <ComingSoonPage
+                          eyebrow="Buyer Marketplace"
+                          title="This buyer product page is coming soon"
+                          description="Direct product browsing is temporarily locked while TrustNest focuses on the trading market."
+                          note="You can still explore active trade listings and connect with traders from the market feed."
+                          primaryAction={{ label: 'Browse Trade Listings', to: '/trading' }}
+                          secondaryAction={{ label: 'Go Home', to: '/' }}
+                        />
+                      )}
+                    />
                     <Route path="/cart" element={<CartPage />} />
+                    <Route path="/trading" element={<TradingMarketPage />} />
+                    <Route path="/trading/post/:id" element={<TradingPostDetailPage />} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/register" element={<RegisterPage />} />
                     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                     <Route path="/reset-password" element={<ResetPasswordPage />} />
                     <Route path="/auth/callback" element={<OAuthCallbackPage />} />
+                    <Route
+                      path="/seller/*"
+                      element={(
+                        <ComingSoonPage
+                          eyebrow="Seller Portal"
+                          title="Seller access is coming soon"
+                          description="Seller login, onboarding, and portal tools are temporarily unavailable while we focus on the trading market first."
+                          note="Buyer access and trade listings remain available today."
+                          primaryAction={{ label: 'Go to Buyer Login', to: '/login?portal=buyer' }}
+                          secondaryAction={{ label: 'Open Trading Market', to: '/trading' }}
+                        />
+                      )}
+                    />
+                    <Route
+                      path="/reseller/*"
+                      element={(
+                        <ComingSoonPage
+                          eyebrow="Reseller Portal"
+                          title="Reseller access is coming soon"
+                          description="Reseller sign in, registration, and dashboard tools are on hold for now while TrustNest focuses on the trading market."
+                          note="We will reopen reseller access once that workflow is ready."
+                          primaryAction={{ label: 'Go to Buyer Login', to: '/login?portal=buyer' }}
+                          secondaryAction={{ label: 'Open Trading Market', to: '/trading' }}
+                        />
+                      )}
+                    />
                     <Route path="*" element={<NotFound />} />
                   </Route>
 
@@ -93,47 +128,10 @@ export default function App() {
                   <Route element={<ProtectedLayout />}>
                     <Route path="/profile" element={<ProfilePage />} />
                     <Route path="/feedback" element={<FeedbackPage />} />
-                    {/* Trading Market routes */}
-                    <Route path="/trading" element={<TradingMarketPage />} />
                     <Route path="/trading/post/new" element={<TradingPostingPage />} />
-                    <Route path="/trading/post/:id" element={<TradingPostDetailPage />} />
                     <Route path="/trading/post/:id/edit" element={<TradingPostingPage />} />
                     <Route path="/trading/my-posts" element={<TradingMyPostsPage />} />
                     <Route path="/trading/chat/:conversationId" element={<TradingChatPage />} />
-                  </Route>
-
-                  {/* Seller onboarding (auth required) */}
-                  <Route element={<SellerLayout />}>
-                    <Route path="/seller/onboarding" element={<SellerOnboardingPage />} />
-                  </Route>
-
-                  {/* Seller portal (business seller/admin role required) */}
-                  <Route element={<SellerProtectedLayout />}>
-                    <Route path="/seller" element={<Navigate to="/seller/dashboard" replace />} />
-                    <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
-                    <Route path="/seller/products" element={<SellerProductsPage />} />
-                    <Route path="/seller/listings" element={<SellerListingsPage />} />
-                    <Route path="/seller/orders" element={<SellerOrdersPage />} />
-                    <Route path="/seller/messages" element={<SellerMessagesPage />} />
-                    <Route path="/seller/profile" element={<SellerProfilePage />} />
-                    <Route path="/seller/feedback" element={<FeedbackPage />} />
-                  </Route>
-
-                  {/* Reseller onboarding (auth required) */}
-                  <Route element={<ResellerLayout />}>
-                    <Route path="/reseller/onboarding" element={<ResellerOnboardingPage />} />
-                  </Route>
-
-                  {/* Reseller portal (reseller/admin role required) */}
-                  <Route element={<ResellerProtectedLayout />}>
-                    <Route path="/reseller" element={<Navigate to="/reseller/dashboard" replace />} />
-                    <Route path="/reseller/dashboard" element={<ResellerDashboardPage />} />
-                    <Route path="/reseller/products" element={<ResellerProductsPage />} />
-                    <Route path="/reseller/listings" element={<ResellerListingsPage />} />
-                    <Route path="/reseller/orders" element={<ResellerOrdersPage />} />
-                    <Route path="/reseller/messages" element={<ResellerMessagesPage />} />
-                    <Route path="/reseller/profile" element={<ResellerProfilePage />} />
-                    <Route path="/reseller/feedback" element={<FeedbackPage />} />
                   </Route>
                 </Routes>
               </SocketProvider>

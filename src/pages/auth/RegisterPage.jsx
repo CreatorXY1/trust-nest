@@ -3,11 +3,12 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
+import ComingSoonPanel from '../../components/ui/ComingSoonPanel';
 
 const ACCOUNT_TYPES = [
-  { value: 'buyer', label: 'Buyer' },
-  { value: 'business_seller', label: 'Business Seller' },
-  { value: 'reseller', label: 'Reseller (Used Items)' },
+  { value: 'buyer', label: 'Buyer', available: true },
+  { value: 'business_seller', label: 'Business Seller', available: false },
+  { value: 'reseller', label: 'Reseller (Used Items)', available: false },
 ];
 
 const BUSINESS_STEPS = [
@@ -66,6 +67,8 @@ export default function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const selectedAccountType = ACCOUNT_TYPES.find((item) => item.value === form.accountType);
+  const accountTypeLocked = selectedAccountType && !selectedAccountType.available;
 
   const steps = useMemo(
     () => (form.accountType === 'business_seller' ? BUSINESS_STEPS : RESELLER_STEPS),
@@ -184,6 +187,21 @@ export default function RegisterPage() {
     ? 'Minimal details required to start shopping on TrustNest.'
     : 'You can skip later steps for now, but selling remains locked until all required qualifications are completed.';
 
+  if (accountTypeLocked) {
+    return (
+      <div className="max-w-3xl mx-auto">
+        <ComingSoonPanel
+          eyebrow={selectedAccountType.label}
+          title={`${selectedAccountType.label} registration is coming soon`}
+          description="Seller and reseller sign-up is temporarily unavailable while TrustNest focuses on the trading market."
+          note="Buyer accounts are still open today if you want to join the market feed, comment on listings, or chat with traders."
+          primaryAction={{ label: 'Continue as Buyer', onClick: () => resetStepWhenTypeChanges('buyer') }}
+          secondaryAction={{ label: 'Go to Buyer Login', to: '/login?portal=buyer' }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-3xl mx-auto">
       <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-7">
@@ -209,9 +227,15 @@ export default function RegisterPage() {
             onChange={(event) => resetStepWhenTypeChanges(event.target.value)}
           >
             {ACCOUNT_TYPES.map((item) => (
-              <option key={item.value} value={item.value}>{item.label}</option>
+              <option key={item.value} value={item.value} disabled={!item.available}>
+                {item.available ? item.label : `${item.label} (Coming Soon)`}
+              </option>
             ))}
           </Select>
+
+          <p className="text-xs text-slate-dim -mt-2">
+            Buyer registration is available now. Seller and reseller registration will open later.
+          </p>
 
           {!isBuyer && (
             <div className="rounded-xl border border-navy-400/30 bg-navy-800/50 px-4 py-3">
@@ -438,7 +462,7 @@ export default function RegisterPage() {
 
         <p className="text-sm text-slate-muted mt-5 text-center">
           Already have an account?{' '}
-          <Link to="/login" className="text-gold-300 hover:text-gold-200">
+          <Link to="/login?portal=buyer" className="text-gold-300 hover:text-gold-200">
             Sign in
           </Link>
         </p>

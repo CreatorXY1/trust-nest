@@ -6,7 +6,7 @@ import Spinner from '../../components/ui/Spinner';
 export default function OAuthCallbackPage() {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
-    const { handleGoogleCallback } = useAuth();
+    const { handleGoogleCallback, logout } = useAuth();
     const [error, setError] = useState(null);
     const [processing, setProcessing] = useState(true);
     const [portal, setPortal] = useState('buyer');
@@ -19,6 +19,12 @@ export default function OAuthCallbackPage() {
                 const errorParam = searchParams.get('error');
 
                 setPortal(portalParam);
+
+                if (portalParam === 'seller' || portalParam === 'reseller') {
+                    setError('Seller and reseller access is coming soon while TrustNest focuses on the trading market.');
+                    setProcessing(false);
+                    return;
+                }
 
                 // Handle error from backend (shouldn't normally reach here — backend redirects to /login)
                 if (errorParam) {
@@ -37,6 +43,13 @@ export default function OAuthCallbackPage() {
                 // Process the Google authentication callback
                 const user = await handleGoogleCallback(token);
 
+                if (String(user?.role ?? '').toLowerCase() === 'seller') {
+                    logout();
+                    setError('Seller and reseller access is coming soon while TrustNest focuses on the trading market.');
+                    setProcessing(false);
+                    return;
+                }
+
                 // Redirect to appropriate portal dashboard
                 const redirectPath = getPortalDashboard(portalParam, user);
                 navigate(redirectPath, { replace: true });
@@ -49,7 +62,7 @@ export default function OAuthCallbackPage() {
         };
 
         processCallback();
-    }, [searchParams, navigate, handleGoogleCallback]);
+    }, [searchParams, navigate, handleGoogleCallback, logout]);
 
     // Determine the correct dashboard based on portal and user role
     const getPortalDashboard = (portal, user) => {
@@ -112,7 +125,7 @@ export default function OAuthCallbackPage() {
                         </p>
                         <div className="space-y-3">
                             <button
-                                onClick={() => navigate(`/login?portal=${portal}`)}
+                                onClick={() => navigate(`/login?portal=${portal === 'seller' || portal === 'reseller' ? 'buyer' : portal}`)}
                                 className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                             >
                                 Try Again

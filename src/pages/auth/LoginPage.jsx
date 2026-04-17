@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
+import ComingSoonPanel from '../../components/ui/ComingSoonPanel';
 import {
   getErrorDisplayInfo,
   getErrorSeverityClasses,
@@ -19,6 +20,7 @@ const LOGIN_PORTALS = [
     loginTitle: 'Buyer Sign In',
     loginSubtitle: 'Access your buyer account and continue shopping securely.',
     registerHref: '/register?type=buyer',
+    available: true,
   },
   {
     value: 'seller',
@@ -27,6 +29,7 @@ const LOGIN_PORTALS = [
     loginTitle: 'Seller Sign In',
     loginSubtitle: 'Access your business seller dashboard and operations tools.',
     registerHref: '/register?type=business_seller',
+    available: false,
   },
   {
     value: 'reseller',
@@ -35,6 +38,7 @@ const LOGIN_PORTALS = [
     loginTitle: 'Reseller Sign In',
     loginSubtitle: 'Access your reseller dashboard for used-item selling.',
     registerHref: '/register?type=reseller',
+    available: false,
   },
 ];
 
@@ -138,6 +142,7 @@ export default function LoginPage() {
     () => LOGIN_PORTALS.find((item) => item.value === selectedPortal) ?? null,
     [selectedPortal]
   );
+  const portalLocked = selectedPortalConfig && !selectedPortalConfig.available;
 
   function choosePortal(portal) {
     navigate(`/login?portal=${portal}`, { replace: true, state: location.state });
@@ -231,22 +236,64 @@ export default function LoginPage() {
       <div className="max-w-4xl mx-auto">
         <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-7">
           <h1 className="text-3xl font-display font-bold mb-2">Choose Login Portal</h1>
-          <p className="text-slate-muted mb-6">Select where you want to sign in: Buyer, Seller, or Reseller.</p>
+          <p className="text-slate-muted mb-6">Buyer sign in is available now. Seller and reseller access will open later.</p>
 
           <div className="grid gap-3 md:grid-cols-3">
             {LOGIN_PORTALS.map((portal) => (
-              <button
+              <div
                 key={portal.value}
-                type="button"
-                onClick={() => choosePortal(portal.value)}
-                className="text-left rounded-xl border border-navy-400/30 bg-navy-800/40 p-4 hover:border-gold-400/40 hover:bg-navy-700/40 transition-colors"
+                className={`rounded-xl border p-4 transition-colors ${
+                  portal.available
+                    ? 'border-navy-400/30 bg-navy-800/40'
+                    : 'border-gold-400/20 bg-gold-400/5'
+                }`}
               >
-                <p className="font-display font-semibold text-lg mb-1">{portal.title}</p>
-                <p className="text-sm text-slate-muted">{portal.blurb}</p>
-              </button>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-display font-semibold text-lg mb-1">{portal.title}</p>
+                    <p className="text-sm text-slate-muted">{portal.blurb}</p>
+                  </div>
+                  {!portal.available && (
+                    <span className="inline-flex rounded-full border border-gold-400/30 bg-gold-400/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-gold-300">
+                      Coming soon
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-4">
+                  {portal.available ? (
+                    <button
+                      type="button"
+                      onClick={() => choosePortal(portal.value)}
+                      className="inline-flex items-center rounded-lg bg-gradient-to-r from-gold-500 to-gold-300 px-4 py-2 text-sm font-semibold text-navy-900 hover:brightness-110 transition-all"
+                    >
+                      Continue
+                    </button>
+                  ) : (
+                    <p className="text-sm text-slate-muted">
+                      Sign in for this portal is temporarily unavailable while we focus on the trading market.
+                    </p>
+                  )}
+                </div>
+              </div>
             ))}
           </div>
         </article>
+      </div>
+    );
+  }
+
+  if (portalLocked) {
+    return (
+      <div className="max-w-2xl mx-auto">
+        <ComingSoonPanel
+          eyebrow={selectedPortalConfig.title}
+          title={`${selectedPortalConfig.title} sign in is coming soon`}
+          description="Seller and reseller login is temporarily unavailable while TrustNest focuses on the trading market experience."
+          note="Buyer sign in is still available if you want to browse the trading feed, comment on listings, or chat with traders."
+          primaryAction={{ label: 'Go to Buyer Sign In', to: '/login?portal=buyer' }}
+          secondaryAction={{ label: 'Back Home', to: '/' }}
+        />
       </div>
     );
   }
