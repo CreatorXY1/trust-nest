@@ -1156,12 +1156,31 @@ async function ensureTradingTables() {
           buyer_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
           conversation_id UUID REFERENCES conversations(id) ON DELETE SET NULL,
           contract_type TEXT CHECK (contract_type IN ('A', 'B')),
+          buyer_contract_choice TEXT CHECK (buyer_contract_choice IN ('A', 'B')),
+          seller_contract_choice TEXT CHECK (seller_contract_choice IN ('A', 'B')),
           inspection_period_days INTEGER CHECK (inspection_period_days IN (3, 7, 14)),
           inspection_cost_responsibility TEXT CHECK (inspection_cost_responsibility IN ('buyer', 'seller', 'shared')),
           seller_agreed_at TIMESTAMPTZ,
           buyer_agreed_at TIMESTAMPTZ,
+          contract_signed_at TIMESTAMPTZ,
           contract_pdf_url TEXT,
-          status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'contract_proposed', 'contract_agreed', 'payment_held', 'completed', 'disputed', 'cancelled')),
+          selected_payment_method TEXT,
+          payment_selected_at TIMESTAMPTZ,
+          buyer_fulfillment_choice TEXT CHECK (buyer_fulfillment_choice IN ('deliver', 'pickup', 'meetup')),
+          seller_fulfillment_choice TEXT CHECK (seller_fulfillment_choice IN ('deliver', 'pickup', 'meetup')),
+          fulfillment_method TEXT CHECK (fulfillment_method IN ('deliver', 'pickup', 'meetup')),
+          fulfillment_agreed_at TIMESTAMPTZ,
+          agreement_completed_at TIMESTAMPTZ,
+          inspection_branch_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+          inspection_branch_name TEXT,
+          inspection_branch_address TEXT,
+          inspection_branch_city TEXT,
+          inspection_branch_selected_at TIMESTAMPTZ,
+          inspection_deadline_at TIMESTAMPTZ,
+          inspection_status TEXT CHECK (inspection_status IN ('pending', 'passed', 'failed')),
+          inspection_status_note TEXT,
+          inspection_submitted_at TIMESTAMPTZ,
+          status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'contract_mismatch', 'contract_signed', 'awaiting_branch_selection', 'awaiting_payment_method', 'awaiting_fulfillment', 'agreement_completed', 'inspection_pending', 'inspection_passed', 'inspection_failed', 'payment_held', 'completed', 'disputed', 'cancelled')),
           payment_intent_id TEXT,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -1170,6 +1189,81 @@ async function ensureTradingTables() {
     await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_transactions_post_id ON trading_transactions (post_id)`);
     await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_transactions_buyer_id ON trading_transactions (buyer_id)`);
     await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_transactions_seller_id ON trading_transactions (seller_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trading_transactions_conversation_id ON trading_transactions (conversation_id)`);
+    await db.query(`
+        ALTER TABLE trading_transactions
+          ADD COLUMN IF NOT EXISTS buyer_contract_choice TEXT CHECK (buyer_contract_choice IN ('A', 'B')),
+          ADD COLUMN IF NOT EXISTS seller_contract_choice TEXT CHECK (seller_contract_choice IN ('A', 'B')),
+          ADD COLUMN IF NOT EXISTS contract_signed_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS selected_payment_method TEXT,
+          ADD COLUMN IF NOT EXISTS payment_selected_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS buyer_fulfillment_choice TEXT CHECK (buyer_fulfillment_choice IN ('deliver', 'pickup', 'meetup')),
+          ADD COLUMN IF NOT EXISTS seller_fulfillment_choice TEXT CHECK (seller_fulfillment_choice IN ('deliver', 'pickup', 'meetup')),
+          ADD COLUMN IF NOT EXISTS fulfillment_method TEXT CHECK (fulfillment_method IN ('deliver', 'pickup', 'meetup')),
+          ADD COLUMN IF NOT EXISTS fulfillment_agreed_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS agreement_completed_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS inspection_branch_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+          ADD COLUMN IF NOT EXISTS inspection_branch_name TEXT,
+          ADD COLUMN IF NOT EXISTS inspection_branch_address TEXT,
+          ADD COLUMN IF NOT EXISTS inspection_branch_city TEXT,
+          ADD COLUMN IF NOT EXISTS inspection_branch_selected_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS inspection_deadline_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS inspection_status TEXT CHECK (inspection_status IN ('pending', 'passed', 'failed')),
+          ADD COLUMN IF NOT EXISTS inspection_status_note TEXT,
+          ADD COLUMN IF NOT EXISTS inspection_submitted_at TIMESTAMPTZ
+    `);
+    await db.query(`
+        UPDATE trading_transactions
+           SET buyer_contract_choice = CASE
+                 WHEN buyer_contract_choice IS NULL AND buyer_agreed_at IS NOT NULL THEN contract_type
+                 ELSE buyer_contract_choice
+               END,
+               seller_contract_choice = CASE
+                 WHEN seller_contract_choice IS NULL AND seller_agreed_at IS NOT NULL THEN contract_type
+                 ELSE seller_contract_choice
+               END,
+               contract_signed_at = CASE
+                 WHEN contract_signed_at IS NULL AND status IN ('contract_agreed', 'payment_held', 'completed') THEN COALESCE(seller_agreed_at, buyer_agreed_at, updated_at)
+                 ELSE contract_signed_at
+               END,
+               agreement_completed_at = CASE
+                 WHEN agreement_completed_at IS NULL AND status IN ('payment_held', 'completed') THEN COALESCE(updated_at, NOW())
+                 ELSE agreement_completed_at
+               END,
+               selected_payment_method = CASE
+                 WHEN selected_payment_method IS NULL AND payment_intent_id IS NOT NULL THEN 'online_escrow'
+                 ELSE selected_payment_method
+               END
+    `);
+    await db.query(`
+        UPDATE trading_transactions
+           SET status = CASE
+                 WHEN status = 'contract_proposed' THEN
+                   CASE
+                     WHEN buyer_contract_choice IS NOT NULL AND seller_contract_choice IS NOT NULL AND buyer_contract_choice != seller_contract_choice THEN 'contract_mismatch'
+                     WHEN COALESCE(contract_type, buyer_contract_choice, seller_contract_choice) = 'B' THEN 'awaiting_branch_selection'
+                     WHEN COALESCE(contract_type, buyer_contract_choice, seller_contract_choice) = 'A' THEN 'awaiting_payment_method'
+                     ELSE 'pending'
+                   END
+                 WHEN status = 'contract_agreed' THEN
+                   CASE
+                     WHEN COALESCE(contract_type, buyer_contract_choice, seller_contract_choice) = 'B' AND inspection_branch_user_id IS NULL THEN 'awaiting_branch_selection'
+                     WHEN selected_payment_method IS NULL THEN 'awaiting_payment_method'
+                     WHEN fulfillment_method IS NULL THEN 'awaiting_fulfillment'
+                     ELSE 'agreement_completed'
+                   END
+                 ELSE status
+               END
+    `);
+    await db.query(`
+        ALTER TABLE trading_transactions
+          DROP CONSTRAINT IF EXISTS trading_transactions_status_check
+    `);
+    await db.query(`
+        ALTER TABLE trading_transactions
+          ADD CONSTRAINT trading_transactions_status_check
+          CHECK (status IN ('pending', 'contract_mismatch', 'contract_signed', 'awaiting_branch_selection', 'awaiting_payment_method', 'awaiting_fulfillment', 'agreement_completed', 'inspection_pending', 'inspection_passed', 'inspection_failed', 'payment_held', 'completed', 'disputed', 'cancelled'))
+    `);
 
     // trading_trade_offers
     await db.query(`
@@ -1198,6 +1292,301 @@ async function ensureTradingTables() {
         CREATE INDEX IF NOT EXISTS idx_conversations_trading_post_id
           ON conversations (trading_post_id) WHERE trading_post_id IS NOT NULL
     `);
+}
+
+const TRADING_CONTRACT_TYPES = new Set(['A', 'B']);
+const TRADING_PAYMENT_METHODS = [
+    'gcash',
+    'maya',
+    'credit',
+    'debit',
+    'paymongo',
+    'paypal',
+    'visa',
+    'cod',
+    'bank_transfer',
+    'cash',
+    'online_escrow',
+];
+const TRADING_PAYMENT_METHOD_SET = new Set(TRADING_PAYMENT_METHODS);
+const TRADING_FULFILLMENT_METHODS = ['deliver', 'pickup', 'meetup'];
+const TRADING_FULFILLMENT_METHOD_SET = new Set(TRADING_FULFILLMENT_METHODS);
+
+function tradingDisplayNameSql(alias) {
+    return `CASE
+        WHEN ${alias}.seller_can_sell = TRUE
+         AND ${alias}.seller_type = 'business'
+         AND TRIM(${alias}.store_name) != ''
+         AND ${alias}.store_name IS NOT NULL
+        THEN ${alias}.store_name
+        ELSE ${alias}.name
+      END`;
+}
+
+function normalizeTradingPaymentMethod(value) {
+    const normalized = String(value ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_');
+    return TRADING_PAYMENT_METHOD_SET.has(normalized) ? normalized : null;
+}
+
+function normalizeTradingFulfillmentMethod(value) {
+    const normalized = String(value ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_');
+    return TRADING_FULFILLMENT_METHOD_SET.has(normalized) ? normalized : null;
+}
+
+function buildBranchAddress(row) {
+    return row?.inspection_branch_address
+        || row?.branch_address
+        || row?.inspection_branch_city
+        || row?.branch_city
+        || 'Address pending';
+}
+
+function serializeTradingTransaction(row) {
+    if (!row) return null;
+
+    const branchName = row.inspection_branch_name || row.branch_name || null;
+    const branchCity = row.inspection_branch_city || row.branch_city || null;
+    const branchAddress = branchName ? buildBranchAddress(row) : null;
+    const contractMismatch = Boolean(
+        row.buyer_contract_choice &&
+        row.seller_contract_choice &&
+        row.buyer_contract_choice !== row.seller_contract_choice
+    );
+
+    let nextAction = 'choose_contract';
+    if (row.contract_signed_at) {
+        if (row.contract_type === 'B' && !row.inspection_branch_user_id) {
+            nextAction = 'seller_choose_branch';
+        } else if (!row.selected_payment_method) {
+            nextAction = 'buyer_choose_payment';
+        } else if (!row.fulfillment_method) {
+            nextAction = 'agree_fulfillment';
+        } else if (row.status === 'inspection_pending') {
+            nextAction = 'inspection_pending';
+        } else {
+            nextAction = 'agreement_complete';
+        }
+    } else if (contractMismatch) {
+        nextAction = 'resolve_contract_mismatch';
+    }
+
+    return {
+        id: row.id,
+        conversation_id: row.conversation_id,
+        post_id: row.post_id,
+        seller_id: row.seller_id,
+        buyer_id: row.buyer_id,
+        status: row.status,
+        contract_type: row.contract_type,
+        buyer_contract_choice: row.buyer_contract_choice,
+        seller_contract_choice: row.seller_contract_choice,
+        buyer_agreed_at: row.buyer_agreed_at,
+        seller_agreed_at: row.seller_agreed_at,
+        contract_signed_at: row.contract_signed_at,
+        contract_pdf_url: row.contract_pdf_url,
+        selected_payment_method: row.selected_payment_method,
+        payment_selected_at: row.payment_selected_at,
+        buyer_fulfillment_choice: row.buyer_fulfillment_choice,
+        seller_fulfillment_choice: row.seller_fulfillment_choice,
+        fulfillment_method: row.fulfillment_method,
+        fulfillment_agreed_at: row.fulfillment_agreed_at,
+        agreement_completed_at: row.agreement_completed_at,
+        contract_mismatch: contractMismatch,
+        next_action: nextAction,
+        item: {
+            title: row.item_title,
+            description: row.item_description,
+            condition: row.item_condition,
+            brand: row.item_brand,
+            category: row.item_category,
+            price: row.item_price,
+            currency: row.item_currency,
+            primary_image: row.item_primary_image ?? null,
+        },
+        seller: {
+            id: row.seller_id,
+            name: row.seller_name,
+            avatar_url: row.seller_avatar_url ?? null,
+            contact: row.seller_contact ?? null,
+            id_number: row.seller_id_number ?? null,
+        },
+        buyer: {
+            id: row.buyer_id,
+            name: row.buyer_name,
+            avatar_url: row.buyer_avatar_url ?? null,
+            contact: row.buyer_contact ?? null,
+            id_number: row.buyer_id_number ?? null,
+        },
+        inspection: {
+            required: row.contract_type === 'B',
+            status: row.inspection_status ?? (row.contract_type === 'B' && branchName ? 'pending' : null),
+            note: row.inspection_status_note ?? null,
+            submitted_at: row.inspection_submitted_at ?? null,
+            deadline_at: row.inspection_deadline_at ?? null,
+            branch: branchName ? {
+                id: row.inspection_branch_user_id ?? null,
+                name: branchName,
+                city: branchCity,
+                address: branchAddress,
+            } : null,
+        },
+    };
+}
+
+async function getTradingConversationOrThrow(conversationId, userId = null) {
+    const result = await db.query(
+        'SELECT id, buyer_id, seller_id, trading_post_id FROM conversations WHERE id = $1',
+        [conversationId]
+    );
+    if (!result.rows.length) {
+        const err = new Error('Conversation not found.');
+        err.status = 404;
+        throw err;
+    }
+    const conversation = result.rows[0];
+    if (userId && conversation.buyer_id !== userId && conversation.seller_id !== userId) {
+        const err = new Error('You are not a participant in this conversation.');
+        err.status = 403;
+        throw err;
+    }
+    return conversation;
+}
+
+async function ensureTradingTransactionForConversation(conversationId) {
+    const conversation = await getTradingConversationOrThrow(conversationId);
+    const existing = await db.query(
+        'SELECT * FROM trading_transactions WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT 1',
+        [conversationId]
+    );
+    if (existing.rows.length) return existing.rows[0];
+
+    if (!conversation.trading_post_id) {
+        const err = new Error('This conversation is not linked to a trading post.');
+        err.status = 400;
+        throw err;
+    }
+
+    const created = await db.query(
+        `INSERT INTO trading_transactions (id, post_id, seller_id, buyer_id, conversation_id, status)
+         VALUES ($1, $2, $3, $4, $5, 'pending')
+         RETURNING *`,
+        [uuid(), conversation.trading_post_id, conversation.seller_id, conversation.buyer_id, conversationId]
+    );
+    return created.rows[0];
+}
+
+async function getTradingTransactionRowByConversation(conversationId) {
+    const sellerNameSql = tradingDisplayNameSql('seller');
+    const branchNameSql = tradingDisplayNameSql('branch');
+    const result = await db.query(
+        `SELECT tt.*,
+                tp.title AS item_title,
+                tp.description AS item_description,
+                tp.condition AS item_condition,
+                tp.brand AS item_brand,
+                tp.category AS item_category,
+                tp.price AS item_price,
+                tp.currency AS item_currency,
+                tp.images[1] AS item_primary_image,
+                ${sellerNameSql} AS seller_name,
+                seller.avatar_url AS seller_avatar_url,
+                seller.phone AS seller_contact,
+                seller.government_id_number AS seller_id_number,
+                buyer.name AS buyer_name,
+                buyer.avatar_url AS buyer_avatar_url,
+                buyer.phone AS buyer_contact,
+                buyer.government_id_number AS buyer_id_number,
+                ${branchNameSql} AS branch_name,
+                branch.avatar_url AS branch_avatar_url,
+                branch.business_address AS branch_address,
+                branch.business_city AS branch_city
+           FROM trading_transactions tt
+           JOIN trading_posts tp ON tp.id = tt.post_id
+           JOIN users seller ON seller.id = tt.seller_id
+           JOIN users buyer ON buyer.id = tt.buyer_id
+           LEFT JOIN users branch ON branch.id = tt.inspection_branch_user_id
+          WHERE tt.conversation_id = $1
+          ORDER BY tt.created_at DESC
+          LIMIT 1`,
+        [conversationId]
+    );
+    return result.rows[0] ?? null;
+}
+
+async function listAvailableInspectionBranches(itemCategory, sellerId) {
+    const displayNameSql = tradingDisplayNameSql('u');
+    const categoryLike = String(itemCategory ?? '').trim() ? `%${String(itemCategory).trim()}%` : null;
+    const result = await db.query(
+        `SELECT u.id,
+                ${displayNameSql} AS name,
+                u.business_type,
+                u.business_address,
+                u.business_city,
+                u.lives_in,
+                u.avatar_url,
+                u.is_verified,
+                CASE
+                  WHEN $2::text IS NOT NULL AND COALESCE(u.business_type, '') ILIKE $2 THEN 0
+                  ELSE 1
+                END AS category_rank
+           FROM users u
+          WHERE u.role = 'seller'
+            AND u.seller_type = 'business'
+            AND u.seller_can_sell = TRUE
+            AND u.deleted_at IS NULL
+            AND u.id <> $1
+          ORDER BY category_rank ASC, u.is_verified DESC, name ASC
+          LIMIT 20`,
+        [sellerId, categoryLike]
+    );
+
+    return result.rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        business_type: row.business_type ?? null,
+        city: row.business_city || row.lives_in || null,
+        address: row.business_address || row.business_city || row.lives_in || 'Address pending',
+        avatar_url: row.avatar_url ?? null,
+        verified: Boolean(row.is_verified),
+        supports_item_type: categoryLike ? row.category_rank === 0 : true,
+    }));
+}
+
+async function getTradingConversationAgreementPayload(conversationId) {
+    const row = await getTradingTransactionRowByConversation(conversationId);
+    if (!row) {
+        return { transaction: null, available_branches: [] };
+    }
+    const transaction = serializeTradingTransaction(row);
+    const availableBranches = transaction?.contract_type === 'B' && !transaction?.inspection?.branch
+        ? await listAvailableInspectionBranches(transaction.item?.category, row.seller_id)
+        : [];
+    return { transaction, available_branches: availableBranches };
+}
+
+async function emitTradingTransactionUpdate(conversationId, message, notificationType = 'info') {
+    const payload = await getTradingConversationAgreementPayload(conversationId);
+    const enriched = { ...payload, message, notification_type: notificationType };
+
+    try {
+        io.to(`trading:chat:${conversationId}`).emit('trading:transaction_updated', enriched);
+        if (payload.transaction?.buyer_id) {
+            io.to(`trading:user:${payload.transaction.buyer_id}`).emit('trading:transaction_updated', enriched);
+        }
+        if (payload.transaction?.seller_id) {
+            io.to(`trading:user:${payload.transaction.seller_id}`).emit('trading:transaction_updated', enriched);
+        }
+    } catch (socketErr) {
+        console.warn('[Socket] trading:transaction_updated emit failed:', formatError(socketErr));
+    }
+
+    return enriched;
 }
 
 async function ensureGoogleOAuthColumns() {
@@ -7516,7 +7905,7 @@ app.put('/api/trading/posts/:id', auth, async (req, res) => {
         }
 
         const txResult = await db.query(
-            "SELECT id FROM trading_transactions WHERE post_id = $1 AND status IN ('contract_agreed', 'payment_held', 'completed') LIMIT 1",
+            "SELECT id FROM trading_transactions WHERE post_id = $1 AND status IN ('contract_signed', 'awaiting_branch_selection', 'awaiting_payment_method', 'awaiting_fulfillment', 'agreement_completed', 'inspection_pending', 'inspection_passed', 'inspection_failed', 'payment_held', 'completed') LIMIT 1",
             [req.params.id]
         );
         const hasActiveTx = txResult.rows.length > 0;
@@ -7793,8 +8182,20 @@ app.post('/api/trading/chat', auth, async (req, res) => {
 // ── 6.2 GET /api/trading/chat/:conversationId — get messages ──
 app.get('/api/trading/chat/:conversationId', auth, async (req, res) => {
     try {
+        const sellerNameSql = tradingDisplayNameSql('seller');
         const convResult = await db.query(
-            'SELECT c.id, c.buyer_id, c.seller_id, c.trading_post_id FROM conversations c WHERE c.id = $1',
+            `SELECT c.id,
+                    c.buyer_id,
+                    c.seller_id,
+                    c.trading_post_id,
+                    buyer.name AS buyer_name,
+                    buyer.avatar_url AS buyer_avatar_url,
+                    ${sellerNameSql} AS seller_name,
+                    seller.avatar_url AS seller_avatar_url
+               FROM conversations c
+               JOIN users buyer ON buyer.id = c.buyer_id
+               JOIN users seller ON seller.id = c.seller_id
+              WHERE c.id = $1`,
             [req.params.conversationId]
         );
         if (!convResult.rows.length) {
@@ -7816,16 +8217,17 @@ app.get('/api/trading/chat/:conversationId', auth, async (req, res) => {
         let post = null;
         if (conv.trading_post_id) {
             const postResult = await db.query(
-                'SELECT id, title, images[1] AS primary_image, price, currency FROM trading_posts WHERE id = $1',
+                'SELECT id, seller_id, title, description, brand, category, condition, images[1] AS primary_image, price, currency, payment_method, fulfillment_method, location, is_trade_open FROM trading_posts WHERE id = $1',
                 [conv.trading_post_id]
             );
             post = postResult.rows[0] ?? null;
         }
 
-        res.json({ conversation: conv, messages: messagesResult.rows, post });
+        const agreementPayload = await getTradingConversationAgreementPayload(req.params.conversationId);
+        res.json({ conversation: conv, messages: messagesResult.rows, post, ...agreementPayload });
     } catch (err) {
         console.error('[GET /api/trading/chat/:conversationId]', formatError(err));
-        res.status(500).json({ message: 'Failed to fetch chat.' });
+        res.status(err.status || 500).json({ message: err.message || 'Failed to fetch chat.' });
     }
 });
 
@@ -7978,10 +8380,11 @@ app.patch('/api/trading/chat/:conversationId/offer/:offerId', auth, async (req, 
         );
 
         if (accepted) {
-            // Update or create transaction, set status to contract_proposed
+            // An accepted offer unlocks the contract step, but the traders still
+            // need to independently choose the same contract in chat.
             if (offer.transaction_id) {
                 await db.query(
-                    "UPDATE trading_transactions SET status = 'contract_proposed', updated_at = NOW() WHERE id = $1",
+                    "UPDATE trading_transactions SET status = 'pending', updated_at = NOW() WHERE id = $1",
                     [offer.transaction_id]
                 );
             }
@@ -8040,10 +8443,14 @@ async function generateContractPDF(contractData, contractType) {
             } = contractData;
 
             const isEscrow = item.payment_method === 'online_escrow';
+            const paymentSelectionPending = item.payment_method === 'to_be_selected';
             const isTypeB = contractType === 'B';
             const dateStr = transaction_date
                 ? new Date(transaction_date).toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })
                 : new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
+            const paymentMethodLabel = paymentSelectionPending
+                ? 'To be selected in TrustNest after contract signing'
+                : (isEscrow ? 'Online Escrow (TrustNest)' : 'Cash on Meetup');
 
             // ── Header ──
             doc.fontSize(18).font('Helvetica-Bold').text('TrustNest', { align: 'center' });
@@ -8078,7 +8485,7 @@ async function generateContractPDF(contractData, contractType) {
             doc.text(`Condition: ${item.condition}`);
             doc.text(`Description: ${item.description}`);
             doc.text(`Purchase Price: PHP ${Number(item.price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`);
-            doc.text(`Payment Method: ${isEscrow ? 'Online Escrow (TrustNest)' : 'Cash on Meetup'}`);
+            doc.text(`Payment Method: ${paymentMethodLabel}`);
             doc.moveDown(1);
 
             // ── Clauses ──
@@ -8100,8 +8507,11 @@ async function generateContractPDF(contractData, contractType) {
             const escrowPaymentText = isEscrow
                 ? ` The purchase price shall be held in escrow by TrustNest and released to the Trader_Seller only upon the Trader_Buyer's confirmation of receipt and satisfaction with the Item.`
                 : '';
+            const paymentTimingText = paymentSelectionPending
+                ? 'The payment method shall be selected by the Trader_Buyer through TrustNest after both parties sign this contract.'
+                : `Payment shall be made via ${isEscrow ? 'online escrow through TrustNest' : 'cash on meetup'}.${escrowPaymentText}`;
             clause(2, 'Purchase Price and Payment',
-                `The agreed purchase price for the Item is PHP ${Number(item.price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}. Payment shall be made via ${isEscrow ? 'online escrow through TrustNest' : 'cash on meetup'}.${escrowPaymentText}`
+                `The agreed purchase price for the Item is PHP ${Number(item.price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}. ${paymentTimingText}`
             );
 
             // Clause 3
@@ -8203,215 +8613,393 @@ async function generateContractPDF(contractData, contractType) {
     });
 }
 
-// ── 7.3 POST /api/trading/contract/initiate — buyer initiates contract ──
-app.post('/api/trading/contract/initiate', auth, async (req, res) => {
-    const {
-        transaction_id,
-        inspection_period_days,
-        inspection_cost_responsibility,
-    } = req.body;
+async function createTradingContractPdfFromRow(transactionRow) {
+    const contractData = {
+        seller: {
+            full_name: transactionRow.seller_name || 'Trader_Seller',
+            id_number: transactionRow.seller_id_number || 'N/A',
+            contact: transactionRow.seller_contact || 'N/A',
+        },
+        buyer: {
+            full_name: transactionRow.buyer_name || 'Trader_Buyer',
+            id_number: transactionRow.buyer_id_number || 'N/A',
+            contact: transactionRow.buyer_contact || 'N/A',
+        },
+        item: {
+            title: transactionRow.item_title,
+            description: transactionRow.item_description,
+            condition: transactionRow.item_condition,
+            brand: transactionRow.item_brand,
+            price: transactionRow.item_price,
+            payment_method: transactionRow.selected_payment_method || 'to_be_selected',
+        },
+        inspection_period_days: transactionRow.inspection_period_days,
+        inspection_cost_responsibility: transactionRow.inspection_cost_responsibility,
+        transaction_date: new Date().toISOString(),
+    };
+    return generateContractPDF(contractData, transactionRow.contract_type || transactionRow.buyer_contract_choice || 'A');
+}
 
-    if (!transaction_id) return res.status(400).json({ message: 'transaction_id is required.' });
-
-    try {
-        const txRes = await db.query(
-            `SELECT * FROM trading_transactions WHERE id = $1`,
-            [transaction_id]
-        );
-        if (!txRes.rows.length) return res.status(404).json({ message: 'Transaction not found.' });
-        const tx = txRes.rows[0];
-
-        if (tx.buyer_id !== req.user.id) {
-            return res.status(403).json({ message: 'Only the Trader_Buyer can initiate a contract.' });
-        }
-
-        if (!['pending'].includes(tx.status)) {
-            return res.status(400).json({ message: `Cannot initiate contract from status '${tx.status}'.` });
-        }
-
-        const contractType = inspection_period_days ? 'B' : 'A';
-
-        const updated = await db.query(
-            `UPDATE trading_transactions
-                SET buyer_agreed_at = NOW(),
-                    contract_type = $1,
-                    inspection_period_days = $2,
-                    inspection_cost_responsibility = $3,
-                    status = 'contract_proposed',
-                    updated_at = NOW()
-              WHERE id = $4
-          RETURNING *`,
-            [contractType, inspection_period_days || null, inspection_cost_responsibility || null, transaction_id]
-        );
-        const updatedTx = updated.rows[0];
-
-        // Fetch post and buyer info for preview
-        const postRes = await db.query(
-            `SELECT tp.title, tp.price, tp.currency, tp.condition, tp.payment_method,
-                    u.name AS buyer_name
-               FROM trading_posts tp
-               JOIN users u ON u.id = $1
-              WHERE tp.id = $2`,
-            [req.user.id, tx.post_id]
-        );
-        const postInfo = postRes.rows[0] || {};
-
-        try {
-            io.to(`trading:user:${tx.seller_id}`).emit('trading:contract_proposed', {
-                transaction_id: updatedTx.id,
-                contract_type: contractType,
-                buyer_name: postInfo.buyer_name,
-                item_title: postInfo.title,
-                price: postInfo.price,
-                currency: postInfo.currency,
-                payment_method: postInfo.payment_method,
-                inspection_period_days: updatedTx.inspection_period_days,
-                inspection_cost_responsibility: updatedTx.inspection_cost_responsibility,
-            });
-        } catch (socketErr) {
-            console.warn('[Socket] trading:contract_proposed emit failed:', formatError(socketErr));
-        }
-
-        res.json({ transaction: updatedTx });
-    } catch (err) {
-        console.error('[POST /api/trading/contract/initiate]', formatError(err));
-        res.status(500).json({ message: 'Failed to initiate contract.' });
+// ── 7.3 POST /api/trading/chat/:conversationId/contract — trader picks a contract ──
+app.post('/api/trading/chat/:conversationId/contract', auth, async (req, res) => {
+    const contractType = String(req.body?.contract_type ?? '').trim().toUpperCase();
+    if (!TRADING_CONTRACT_TYPES.has(contractType)) {
+        return res.status(400).json({ message: 'contract_type must be either A or B.' });
     }
-});
-
-// ── 7.4 POST /api/trading/contract/respond — seller responds to contract ──
-app.post('/api/trading/contract/respond', auth, async (req, res) => {
-    const { transaction_id, agreed } = req.body;
-
-    if (!transaction_id) return res.status(400).json({ message: 'transaction_id is required.' });
-    if (typeof agreed !== 'boolean') return res.status(400).json({ message: 'agreed (boolean) is required.' });
 
     try {
-        const txRes = await db.query(
-            `SELECT tt.*,
-                    tp.title AS item_title, tp.description AS item_description,
-                    tp.condition AS item_condition, tp.brand AS item_brand,
-                    tp.price AS item_price, tp.payment_method,
-                    seller.name AS seller_name, seller.government_id_number AS seller_id_number,
-                    seller.phone AS seller_contact,
-                    buyer.name AS buyer_name, buyer.government_id_number AS buyer_id_number,
-                    buyer.phone AS buyer_contact
-               FROM trading_transactions tt
-               JOIN trading_posts tp ON tp.id = tt.post_id
-               JOIN users seller ON seller.id = tt.seller_id
-               JOIN users buyer ON buyer.id = tt.buyer_id
-              WHERE tt.id = $1`,
-            [transaction_id]
-        );
-        if (!txRes.rows.length) return res.status(404).json({ message: 'Transaction not found.' });
-        const tx = txRes.rows[0];
+        const conversation = await getTradingConversationOrThrow(req.params.conversationId, req.user.id);
+        const transaction = await ensureTradingTransactionForConversation(req.params.conversationId);
+        const isBuyer = conversation.buyer_id === req.user.id;
 
-        if (tx.seller_id !== req.user.id) {
-            return res.status(403).json({ message: 'Only the Trader_Seller can respond to a contract.' });
+        if (transaction.contract_signed_at) {
+            return res.status(400).json({ message: 'The contract has already been signed for this conversation.' });
+        }
+        if (!['pending', 'contract_mismatch'].includes(transaction.status)) {
+            return res.status(400).json({ message: `Cannot update the contract from status '${transaction.status}'.` });
         }
 
-        if (tx.status !== 'contract_proposed') {
-            return res.status(400).json({ message: `Cannot respond to contract from status '${tx.status}'.` });
-        }
-
-        if (!agreed) {
-            // Declined
-            const updated = await db.query(
-                `UPDATE trading_transactions
-                    SET status = 'cancelled', updated_at = NOW()
-                  WHERE id = $1
-              RETURNING *`,
-                [transaction_id]
-            );
-            try {
-                io.to(`trading:user:${tx.buyer_id}`).emit('trading:contract_declined', {
-                    transaction_id,
-                    message: 'The seller has declined the contract.',
-                });
-            } catch (socketErr) {
-                console.warn('[Socket] trading:contract_declined emit failed:', formatError(socketErr));
-            }
-            return res.json({ transaction: updated.rows[0], agreed: false });
-        }
-
-        // Agreed — generate PDF
-        const contractData = {
-            seller: {
-                full_name: tx.seller_name || 'Trader_Seller',
-                id_number: tx.seller_id_number || 'N/A',
-                contact: tx.seller_contact || 'N/A',
-            },
-            buyer: {
-                full_name: tx.buyer_name || 'Trader_Buyer',
-                id_number: tx.buyer_id_number || 'N/A',
-                contact: tx.buyer_contact || 'N/A',
-            },
-            item: {
-                title: tx.item_title,
-                description: tx.item_description,
-                condition: tx.item_condition,
-                brand: tx.item_brand,
-                price: tx.item_price,
-                payment_method: tx.payment_method,
-            },
-            inspection_period_days: tx.inspection_period_days,
-            inspection_cost_responsibility: tx.inspection_cost_responsibility,
-            transaction_date: new Date().toISOString(),
-        };
-
-        let pdfUrl;
-        try {
-            pdfUrl = await generateContractPDF(contractData, tx.contract_type || 'A');
-        } catch (pdfErr) {
-            console.error('[generateContractPDF]', formatError(pdfErr));
-            return res.status(500).json({ message: 'Contract generation failed. Please try again.' });
-        }
-
-        // Update transaction
-        const updated = await db.query(
+        await db.query(
             `UPDATE trading_transactions
-                SET seller_agreed_at = NOW(),
-                    contract_pdf_url = $1,
-                    status = 'contract_agreed',
+                SET ${isBuyer ? 'buyer_contract_choice' : 'seller_contract_choice'} = $1,
+                    ${isBuyer ? 'buyer_agreed_at' : 'seller_agreed_at'} = NOW(),
                     updated_at = NOW()
-              WHERE id = $2
-          RETURNING *`,
-            [pdfUrl, transaction_id]
+              WHERE id = $2`,
+            [contractType, transaction.id]
         );
-        const updatedTx = updated.rows[0];
 
-        // Attach PDF message to conversation
-        if (tx.conversation_id) {
+        const current = await getTradingTransactionRowByConversation(req.params.conversationId);
+        if (!current) {
+            return res.status(404).json({ message: 'Transaction not found after saving the contract choice.' });
+        }
+
+        if (current.buyer_contract_choice && current.seller_contract_choice) {
+            if (current.buyer_contract_choice !== current.seller_contract_choice) {
+                await db.query(
+                    `UPDATE trading_transactions
+                        SET contract_type = NULL,
+                            contract_signed_at = NULL,
+                            contract_pdf_url = NULL,
+                            status = 'contract_mismatch',
+                            updated_at = NOW()
+                      WHERE id = $1`,
+                    [current.id]
+                );
+                const payload = await emitTradingTransactionUpdate(
+                    req.params.conversationId,
+                    'Contract choices do not match yet. Both traders must choose the same contract.',
+                    'error'
+                );
+                return res.json(payload);
+            }
+
+            const matchedType = current.buyer_contract_choice;
+            let pdfUrl;
             try {
-                const msgContent = `[CONTRACT_PDF] ${pdfUrl}`;
+                pdfUrl = await createTradingContractPdfFromRow({ ...current, contract_type: matchedType });
+            } catch (pdfErr) {
+                console.error('[createTradingContractPdfFromRow]', formatError(pdfErr));
+                return res.status(500).json({ message: 'Contract generation failed. Please try again.' });
+            }
+
+            const nextStatus = matchedType === 'B' ? 'awaiting_branch_selection' : 'awaiting_payment_method';
+            await db.query(
+                `UPDATE trading_transactions
+                    SET contract_type = $1,
+                        contract_signed_at = NOW(),
+                        contract_pdf_url = $2,
+                        status = $3,
+                        updated_at = NOW()
+                  WHERE id = $4`,
+                [matchedType, pdfUrl, nextStatus, current.id]
+            );
+
+            try {
                 await db.query(
                     `INSERT INTO messages (id, conversation_id, sender_id, content, created_at)
                      VALUES ($1, $2, $3, $4, NOW())`,
-                    [uuid(), tx.conversation_id, req.user.id, msgContent]
+                    [uuid(), req.params.conversationId, req.user.id, `[CONTRACT_PDF] ${pdfUrl}`]
                 );
             } catch (msgErr) {
                 console.warn('[Contract] Failed to attach PDF message:', formatError(msgErr));
             }
+
+            const payload = await emitTradingTransactionUpdate(
+                req.params.conversationId,
+                matchedType === 'A'
+                    ? 'The contract has been signed. Buyer can now choose a payment method.'
+                    : 'The contract has been signed. Seller must now choose an inspection branch.',
+                'success'
+            );
+            return res.json({ ...payload, pdf_url: pdfUrl });
         }
 
-        // Emit to both parties
-        const contractReadyPayload = {
-            transaction_id,
-            pdf_url: pdfUrl,
-            contract_type: tx.contract_type || 'A',
-            message: 'The contract has been agreed. Your contract PDF is ready.',
-        };
-        try {
-            io.to(`trading:user:${tx.seller_id}`).emit('trading:contract_ready', contractReadyPayload);
-            io.to(`trading:user:${tx.buyer_id}`).emit('trading:contract_ready', contractReadyPayload);
-        } catch (socketErr) {
-            console.warn('[Socket] trading:contract_ready emit failed:', formatError(socketErr));
-        }
+        await db.query(
+            `UPDATE trading_transactions
+                SET status = 'pending',
+                    updated_at = NOW()
+              WHERE id = $1`,
+            [current.id]
+        );
 
-        res.json({ transaction: updatedTx, pdf_url: pdfUrl, agreed: true });
+        const payload = await emitTradingTransactionUpdate(
+            req.params.conversationId,
+            isBuyer
+                ? `You selected Contract ${contractType}. Waiting for the seller to choose.`
+                : `You selected Contract ${contractType}. Waiting for the buyer to choose.`,
+            'info'
+        );
+        res.json(payload);
     } catch (err) {
-        console.error('[POST /api/trading/contract/respond]', formatError(err));
-        res.status(500).json({ message: 'Failed to respond to contract.' });
+        console.error('[POST /api/trading/chat/:conversationId/contract]', formatError(err));
+        res.status(err.status || 500).json({ message: err.message || 'Failed to save the contract choice.' });
+    }
+});
+
+// ── 7.4 POST /api/trading/chat/:conversationId/inspection-branch — seller picks branch ──
+app.post('/api/trading/chat/:conversationId/inspection-branch', auth, async (req, res) => {
+    const branchId = String(req.body?.branch_id ?? '').trim();
+    if (!branchId) return res.status(400).json({ message: 'branch_id is required.' });
+
+    try {
+        const conversation = await getTradingConversationOrThrow(req.params.conversationId, req.user.id);
+        if (conversation.seller_id !== req.user.id) {
+            return res.status(403).json({ message: 'Only the Trader_Seller can choose the inspection branch.' });
+        }
+
+        await ensureTradingTransactionForConversation(req.params.conversationId);
+        const transaction = await getTradingTransactionRowByConversation(req.params.conversationId);
+        if (!transaction?.contract_signed_at || transaction.contract_type !== 'B') {
+            return res.status(400).json({ message: 'An inspection branch is only required after Contract B has been signed.' });
+        }
+        if (transaction.selected_payment_method || transaction.fulfillment_method) {
+            return res.status(400).json({ message: 'The inspection branch is already locked for this agreement.' });
+        }
+
+        const branches = await listAvailableInspectionBranches(transaction.item_category, transaction.seller_id);
+        const selectedBranch = branches.find((branch) => branch.id === branchId);
+        if (!selectedBranch) {
+            return res.status(404).json({ message: 'Selected inspection branch is not available for this transaction.' });
+        }
+
+        await db.query(
+            `UPDATE trading_transactions
+                SET inspection_branch_user_id = $1,
+                    inspection_branch_name = $2,
+                    inspection_branch_address = $3,
+                    inspection_branch_city = $4,
+                    inspection_branch_selected_at = NOW(),
+                    inspection_deadline_at = NOW() + INTERVAL '5 days',
+                    inspection_status = 'pending',
+                    status = 'awaiting_payment_method',
+                    updated_at = NOW()
+              WHERE id = $5`,
+            [selectedBranch.id, selectedBranch.name, selectedBranch.address, selectedBranch.city, transaction.id]
+        );
+
+        const payload = await emitTradingTransactionUpdate(
+            req.params.conversationId,
+            `Inspection branch selected: ${selectedBranch.name}${selectedBranch.city ? `, ${selectedBranch.city}` : ''}. Buyer can now review the branch and proceed to payment. Seller has 5 days to visit the branch.`,
+            'success'
+        );
+        res.json(payload);
+    } catch (err) {
+        console.error('[POST /api/trading/chat/:conversationId/inspection-branch]', formatError(err));
+        res.status(err.status || 500).json({ message: err.message || 'Failed to save the inspection branch.' });
+    }
+});
+
+// ── 7.5 POST /api/trading/chat/:conversationId/payment-method — buyer picks payment ──
+app.post('/api/trading/chat/:conversationId/payment-method', auth, async (req, res) => {
+    const paymentMethod = normalizeTradingPaymentMethod(req.body?.payment_method);
+    if (!paymentMethod) {
+        return res.status(400).json({ message: `payment_method must be one of: ${TRADING_PAYMENT_METHODS.join(', ')}` });
+    }
+
+    try {
+        const conversation = await getTradingConversationOrThrow(req.params.conversationId, req.user.id);
+        if (conversation.buyer_id !== req.user.id) {
+            return res.status(403).json({ message: 'Only the Trader_Buyer can choose the payment method.' });
+        }
+
+        await ensureTradingTransactionForConversation(req.params.conversationId);
+        const transaction = await getTradingTransactionRowByConversation(req.params.conversationId);
+        if (!transaction?.contract_signed_at) {
+            return res.status(400).json({ message: 'The contract must be signed before payment can be chosen.' });
+        }
+        if (transaction.contract_type === 'B' && !transaction.inspection_branch_user_id) {
+            return res.status(400).json({ message: 'The seller must choose an inspection branch before the buyer can continue to payment.' });
+        }
+        if (transaction.agreement_completed_at || transaction.fulfillment_method) {
+            return res.status(400).json({ message: 'The payment method is already locked for this agreement.' });
+        }
+
+        await db.query(
+            `UPDATE trading_transactions
+                SET selected_payment_method = $1,
+                    payment_selected_at = NOW(),
+                    status = 'awaiting_fulfillment',
+                    updated_at = NOW()
+              WHERE id = $2`,
+            [paymentMethod, transaction.id]
+        );
+
+        const payload = await emitTradingTransactionUpdate(
+            req.params.conversationId,
+            `Payment method saved as ${paymentMethod.replaceAll('_', ' ')}. Both traders should now choose the same delivery option.`,
+            'success'
+        );
+        res.json(payload);
+    } catch (err) {
+        console.error('[POST /api/trading/chat/:conversationId/payment-method]', formatError(err));
+        res.status(err.status || 500).json({ message: err.message || 'Failed to save the payment method.' });
+    }
+});
+
+// ── 7.6 POST /api/trading/chat/:conversationId/fulfillment — both traders must match ──
+app.post('/api/trading/chat/:conversationId/fulfillment', auth, async (req, res) => {
+    const fulfillmentMethod = normalizeTradingFulfillmentMethod(req.body?.fulfillment_method);
+    if (!fulfillmentMethod) {
+        return res.status(400).json({ message: `fulfillment_method must be one of: ${TRADING_FULFILLMENT_METHODS.join(', ')}` });
+    }
+
+    try {
+        const conversation = await getTradingConversationOrThrow(req.params.conversationId, req.user.id);
+        const transaction = await ensureTradingTransactionForConversation(req.params.conversationId);
+        const isBuyer = conversation.buyer_id === req.user.id;
+
+        if (!transaction.selected_payment_method) {
+            return res.status(400).json({ message: 'The buyer must choose the payment method before delivery options can be selected.' });
+        }
+        if (transaction.contract_type === 'B' && !transaction.inspection_branch_user_id) {
+            return res.status(400).json({ message: 'The seller must choose an inspection branch before delivery options can be selected.' });
+        }
+        if (transaction.fulfillment_method && transaction.agreement_completed_at) {
+            return res.status(400).json({ message: 'The delivery option has already been agreed.' });
+        }
+
+        await db.query(
+            `UPDATE trading_transactions
+                SET ${isBuyer ? 'buyer_fulfillment_choice' : 'seller_fulfillment_choice'} = $1,
+                    status = 'awaiting_fulfillment',
+                    updated_at = NOW()
+              WHERE id = $2`,
+            [fulfillmentMethod, transaction.id]
+        );
+
+        const current = await getTradingTransactionRowByConversation(req.params.conversationId);
+        if (!current) {
+            return res.status(404).json({ message: 'Transaction not found after saving the delivery option.' });
+        }
+
+        if (current.buyer_fulfillment_choice && current.seller_fulfillment_choice) {
+            if (current.buyer_fulfillment_choice !== current.seller_fulfillment_choice) {
+                await db.query(
+                    `UPDATE trading_transactions
+                        SET fulfillment_method = NULL,
+                            fulfillment_agreed_at = NULL,
+                            agreement_completed_at = NULL,
+                            status = 'awaiting_fulfillment',
+                            updated_at = NOW()
+                      WHERE id = $1`,
+                    [current.id]
+                );
+                const payload = await emitTradingTransactionUpdate(
+                    req.params.conversationId,
+                    'Delivery choices do not match yet. Both traders must choose the same option.',
+                    'error'
+                );
+                return res.json(payload);
+            }
+
+            const agreedMethod = current.buyer_fulfillment_choice;
+            const nextStatus = current.contract_type === 'B' ? 'inspection_pending' : 'agreement_completed';
+            await db.query(
+                `UPDATE trading_transactions
+                    SET fulfillment_method = $1,
+                        fulfillment_agreed_at = NOW(),
+                        agreement_completed_at = NOW(),
+                        status = $2,
+                        updated_at = NOW()
+                  WHERE id = $3`,
+                [agreedMethod, nextStatus, current.id]
+            );
+
+            const branchName = current.inspection_branch_name || current.branch_name;
+            const payload = await emitTradingTransactionUpdate(
+                req.params.conversationId,
+                current.contract_type === 'B'
+                    ? `Both traders chose ${agreedMethod}. Agreement completed. Seller has 5 days to bring the item to ${branchName || 'the selected branch'} for inspection. Buyer can now track the agreement in My Orders.`
+                    : `Both traders chose ${agreedMethod}. Agreement completed. Buyer can now track the agreement in My Orders.`,
+                'success'
+            );
+            return res.json(payload);
+        }
+
+        const payload = await emitTradingTransactionUpdate(
+            req.params.conversationId,
+            `You selected ${fulfillmentMethod}. Waiting for the other trader to choose the same option.`,
+            'info'
+        );
+        res.json(payload);
+    } catch (err) {
+        console.error('[POST /api/trading/chat/:conversationId/fulfillment]', formatError(err));
+        res.status(err.status || 500).json({ message: err.message || 'Failed to save the delivery option.' });
+    }
+});
+
+// ── 7.7 POST /api/trading/inspection/:transactionId/result — branch submits inspection result ──
+app.post('/api/trading/inspection/:transactionId/result', auth, async (req, res) => {
+    const { passed, note } = req.body;
+    if (typeof passed !== 'boolean') {
+        return res.status(400).json({ message: 'passed (boolean) is required.' });
+    }
+
+    try {
+        const sellerNameSql = tradingDisplayNameSql('seller');
+        const result = await db.query(
+            `SELECT tt.*,
+                    ${sellerNameSql} AS seller_name,
+                    buyer.name AS buyer_name
+               FROM trading_transactions tt
+               JOIN users seller ON seller.id = tt.seller_id
+               JOIN users buyer ON buyer.id = tt.buyer_id
+              WHERE tt.id = $1`,
+            [req.params.transactionId]
+        );
+        if (!result.rows.length) return res.status(404).json({ message: 'Transaction not found.' });
+        const transaction = result.rows[0];
+
+        if (!transaction.inspection_branch_user_id) {
+            return res.status(400).json({ message: 'No inspection branch has been assigned to this transaction.' });
+        }
+        if (transaction.inspection_branch_user_id !== req.user.id && !isAdminRole(req.user)) {
+            return res.status(403).json({ message: 'Only the selected branch or an admin can submit the inspection result.' });
+        }
+
+        const nextStatus = passed ? 'inspection_passed' : 'inspection_failed';
+        await db.query(
+            `UPDATE trading_transactions
+                SET inspection_status = $1,
+                    inspection_status_note = $2,
+                    inspection_submitted_at = NOW(),
+                    status = $3,
+                    updated_at = NOW()
+              WHERE id = $4`,
+            [passed ? 'passed' : 'failed', String(note ?? '').trim() || null, nextStatus, transaction.id]
+        );
+
+        const payload = await emitTradingTransactionUpdate(
+            transaction.conversation_id,
+            passed
+                ? 'Inspection completed with a good result. The item can now proceed to the agreed handover or delivery.'
+                : 'Inspection reported a bad item condition. The order should not proceed.',
+            passed ? 'success' : 'error'
+        );
+        res.json(payload);
+    } catch (err) {
+        console.error('[POST /api/trading/inspection/:transactionId/result]', formatError(err));
+        res.status(err.status || 500).json({ message: err.message || 'Failed to submit the inspection result.' });
     }
 });
 
@@ -8422,7 +9010,7 @@ app.post('/api/trading/payment/intent', auth, async (req, res) => {
 
     try {
         const txRes = await db.query(
-            `SELECT tt.*, tp.price, tp.currency, tp.payment_method
+            `SELECT tt.*, tp.price, tp.currency
                FROM trading_transactions tt
                JOIN trading_posts tp ON tp.id = tt.post_id
               WHERE tt.id = $1`,
@@ -8434,10 +9022,10 @@ app.post('/api/trading/payment/intent', auth, async (req, res) => {
         if (tx.buyer_id !== req.user.id) {
             return res.status(403).json({ message: 'Only the Trader_Buyer can initiate payment.' });
         }
-        if (tx.status !== 'contract_agreed') {
-            return res.status(400).json({ message: "Transaction must be in 'contract_agreed' status to initiate payment." });
+        if (!['agreement_completed', 'inspection_passed'].includes(tx.status)) {
+            return res.status(400).json({ message: "Transaction must be in 'agreement_completed' or 'inspection_passed' status to initiate escrow payment." });
         }
-        if (tx.payment_method !== 'online_escrow') {
+        if (tx.selected_payment_method !== 'online_escrow') {
             return res.status(400).json({ message: 'This transaction uses cash payment, not escrow.' });
         }
 
@@ -8469,6 +9057,14 @@ app.post('/api/trading/payment/intent', auth, async (req, res) => {
             io.to(`trading:user:${tx.buyer_id}`).emit('trading:payment_held', { transaction_id, post_id: tx.post_id });
         } catch (socketErr) {
             console.warn('[Socket] trading:payment_held emit failed:', formatError(socketErr));
+        }
+
+        if (tx.conversation_id) {
+            await emitTradingTransactionUpdate(
+                tx.conversation_id,
+                'Payment is now held in escrow.',
+                'success'
+            );
         }
 
         res.json({ clientSecret, paymentIntentId, amount: parseFloat(tx.price), currency: tx.currency, mock: !stripe });
@@ -8519,10 +9115,92 @@ app.post('/api/trading/payment/confirm-receipt', auth, async (req, res) => {
             console.warn('[Socket] trading:payment_released emit failed:', formatError(socketErr));
         }
 
+        if (tx.conversation_id) {
+            await emitTradingTransactionUpdate(
+                tx.conversation_id,
+                'Buyer confirmed receipt. The trading transaction is now completed.',
+                'success'
+            );
+        }
+
         res.json({ success: true, status: 'completed' });
     } catch (err) {
         console.error('[POST /api/trading/payment/confirm-receipt]', formatError(err));
         res.status(500).json({ message: 'Failed to confirm receipt.' });
+    }
+});
+
+// ── 8.3 GET /api/trading/orders — buyer-facing trading agreement tracker ──
+app.get('/api/trading/orders', auth, requireBuyerAccount, async (req, res) => {
+    try {
+        const sellerNameSql = tradingDisplayNameSql('seller');
+        const result = await db.query(
+            `SELECT tt.id,
+                    tt.conversation_id,
+                    tt.status,
+                    tt.contract_type,
+                    tt.selected_payment_method,
+                    tt.fulfillment_method,
+                    tt.contract_pdf_url,
+                    tt.agreement_completed_at,
+                    tt.inspection_deadline_at,
+                    tt.inspection_status,
+                    tt.inspection_status_note,
+                    tt.inspection_branch_name,
+                    tt.inspection_branch_address,
+                    tt.inspection_branch_city,
+                    tt.created_at,
+                    tt.updated_at,
+                    tp.id AS post_id,
+                    tp.title AS item_title,
+                    tp.price AS item_price,
+                    tp.currency AS item_currency,
+                    tp.images[1] AS item_primary_image,
+                    ${sellerNameSql} AS seller_name
+               FROM trading_transactions tt
+               JOIN trading_posts tp ON tp.id = tt.post_id
+               JOIN users seller ON seller.id = tt.seller_id
+              WHERE tt.buyer_id = $1
+                AND (tt.agreement_completed_at IS NOT NULL OR tt.status IN ('agreement_completed', 'inspection_pending', 'inspection_passed', 'inspection_failed', 'payment_held', 'completed'))
+              ORDER BY COALESCE(tt.agreement_completed_at, tt.updated_at, tt.created_at) DESC`,
+            [req.user.id]
+        );
+
+        res.json({
+            orders: result.rows.map((row) => ({
+                id: row.id,
+                conversation_id: row.conversation_id,
+                post_id: row.post_id,
+                status: row.status,
+                contract_type: row.contract_type,
+                selected_payment_method: row.selected_payment_method,
+                fulfillment_method: row.fulfillment_method,
+                contract_pdf_url: row.contract_pdf_url,
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+                agreement_completed_at: row.agreement_completed_at,
+                item: {
+                    title: row.item_title,
+                    price: row.item_price,
+                    currency: row.item_currency,
+                    primary_image: row.item_primary_image ?? null,
+                },
+                seller_name: row.seller_name,
+                inspection: {
+                    status: row.inspection_status,
+                    deadline_at: row.inspection_deadline_at,
+                    note: row.inspection_status_note,
+                    branch: row.inspection_branch_name ? {
+                        name: row.inspection_branch_name,
+                        city: row.inspection_branch_city,
+                        address: row.inspection_branch_address || row.inspection_branch_city || null,
+                    } : null,
+                },
+            })),
+        });
+    } catch (err) {
+        console.error('[GET /api/trading/orders]', formatError(err));
+        res.status(500).json({ orders: [] });
     }
 });
 

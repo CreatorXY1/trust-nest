@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { tradingAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
@@ -40,14 +40,16 @@ function SkeletonCard() {
 export default function TradingMarketPage() {
     const { isAuthenticated } = useAuth();
     const { socket } = useSocket() ?? {};
+    const [searchParams] = useSearchParams();
+    const queryFromUrl = searchParams.get('q') ?? '';
 
     const [posts, setPosts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
     // Filters
-    const [searchQuery, setSearchQuery] = useState('');
-    const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [searchQuery, setSearchQuery] = useState(queryFromUrl);
+    const [debouncedSearch, setDebouncedSearch] = useState(queryFromUrl);
     const [category, setCategory] = useState('');
     const [minPrice, setMinPrice] = useState('');
     const [maxPrice, setMaxPrice] = useState('');
@@ -64,6 +66,11 @@ export default function TradingMarketPage() {
         }, 300);
         return () => clearTimeout(debounceRef.current);
     }, [searchQuery]);
+
+    useEffect(() => {
+        setSearchQuery(queryFromUrl);
+        setDebouncedSearch(queryFromUrl);
+    }, [queryFromUrl]);
 
     const fetchPosts = useCallback(async () => {
         setLoading(true);

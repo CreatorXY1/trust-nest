@@ -6,7 +6,7 @@ import Button from '../../components/ui/Button';
 import Input, { Textarea } from '../../components/ui/Input';
 import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
-import { disputesAPI, ordersAPI } from '../../services/api';
+import { disputesAPI, ordersAPI, tradingAPI } from '../../services/api';
 import { socketEvents } from '../../services/socket';
 import {
   date,
@@ -57,8 +57,9 @@ function buildMapEmbedUrl(point) {
 }
 
 export function OrderListPage() {
-  const { formatAmount } = useCurrency();
+  const { formatAmount, formatRaw } = useCurrency();
   const [orders, setOrders] = useState([]);
+  const [tradeOrders, setTradeOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -70,8 +71,14 @@ export function OrderListPage() {
       try {
         setLoading(true);
         setError('');
-        const data = await ordersAPI.list();
-        if (!ignore) setOrders(data.orders ?? []);
+        const [productData, tradeData] = await Promise.all([
+          ordersAPI.list(),
+          tradingAPI.listOrders().catch(() => ({ orders: [] })),
+        ]);
+        if (!ignore) {
+          setOrders(productData.orders ?? []);
+          setTradeOrders(tradeData.orders ?? []);
+        }
       } catch (err) {
         if (!ignore) setError(err.message ?? 'Failed to load orders.');
       } finally {
@@ -133,7 +140,82 @@ export function OrderListPage() {
         </div>
       )}
 
-      {!loading && !error && filteredOrders.length === 0 && (
+      {!loading && !error && tradeOrders.length > 0 && (
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-xl font-display font-semibold">Trader Agreements</h2>
+            <p className="text-sm text-slate-muted">Track contracts, inspection updates, payment choices, and handover decisions from the trading chat flow.</p>
+          </div>
+
+          {tradeOrders.map((order) => (
+            <article key={order.id} className="glass rounded-2xl border border-navy-400/30 p-4 md:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  {order.item?.primary_image ? (
+                    <img src={order.item.primary_image} alt={order.item.title} className="w-14 h-14 rounded-xl object-cover" />
+                  ) : (
+                    <div className="w-14 h-14 rounded-xl bg-navy-700 flex items-center justify-center">
+                      <svg className="w-6 h-6 text-slate-muted" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159" />
+                      </svg>
+                    </div>
+                  )}
+                  <div>
+                    <p className="font-semibold text-slate-text">{order.item?.title || 'Trading item'}</p>
+                    <p className="text-sm text-slate-muted">Seller: {order.seller_name}</p>
+                    <p className="text-sm text-gold-300 font-semibold mt-1">{formatRaw(order.item?.price ?? 0, order.item?.currency ?? 'PHP')}</p>
+                  </div>
+                </div>
+                <StatusBadge status={order.status} />
+              </div>
+
+              <div className="grid gap-3 md:grid-cols-3 mt-4 text-sm">
+                <div>
+                  <p className="text-slate-dim">Contract</p>
+                  <p>{order.contract_type ? `Contract ${order.contract_type}` : 'Pending'}</p>
+                </div>
+                <div>
+                  <p className="text-slate-dim">Payment</p>
+                  <p>{order.selected_payment_method ? order.selected_payment_method.replaceAll('_', ' ') : 'Waiting for buyer'}</p>
+                </div>
+                <div>
+                  <p className="text-slate-dim">Handover</p>
+                  <p>{order.fulfillment_method ? order.fulfillment_method.replaceAll('_', ' ') : 'Waiting for trader match'}</p>
+                </div>
+              </div>
+
+              {order.inspection?.branch && (
+                <div className="mt-4 rounded-xl border border-navy-400/20 bg-navy-800/50 p-3 text-sm">
+                  <p className="font-medium text-slate-text">Inspection Branch</p>
+                  <p className="text-slate-muted">{order.inspection.branch.name}</p>
+                  <p className="text-slate-dim">{order.inspection.branch.address || order.inspection.branch.city}</p>
+                  {order.inspection.deadline_at && (
+                    <p className="text-xs text-orange-300 mt-2">Seller deadline: {dateTime(order.inspection.deadline_at)}</p>
+                  )}
+                  {order.inspection.note && (
+                    <p className="text-xs text-slate-muted mt-2">Inspection note: {order.inspection.note}</p>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {order.conversation_id && (
+                  <Link to={`/trading/chat/${order.conversation_id}`}>
+                    <Button variant="secondary" size="sm">Open Trader Chat</Button>
+                  </Link>
+                )}
+                {order.contract_pdf_url && (
+                  <a href={order.contract_pdf_url} target="_blank" rel="noreferrer">
+                    <Button variant="outline" size="sm">Download Contract</Button>
+                  </a>
+                )}
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
+
+      {!loading && !error && filteredOrders.length === 0 && tradeOrders.length === 0 && (
         <div className="glass rounded-2xl border border-navy-400/30 p-8 text-center">
           <h2 className="text-xl font-display font-semibold mb-2">No orders yet</h2>
           <p className="text-slate-muted mb-5">Your purchases will appear here after checkout.</p>
