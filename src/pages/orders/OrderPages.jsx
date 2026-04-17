@@ -200,7 +200,7 @@ export function OrderListPage() {
 
               <div className="mt-4 flex flex-wrap gap-2">
                 {order.conversation_id && (
-                  <Link to={`/trading/chat/${order.conversation_id}`}>
+                  <Link to={`/messages?conversation=${encodeURIComponent(order.conversation_id)}`}>
                     <Button variant="secondary" size="sm">Open Trader Chat</Button>
                   </Link>
                 )}

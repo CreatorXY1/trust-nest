@@ -8188,6 +8188,71 @@ app.post('/api/trading/chat', auth, async (req, res) => {
     }
 });
 
+// ── 6.1.1 GET /api/trading/conversations — list trader conversations for current user ──
+app.get('/api/trading/conversations', auth, async (req, res) => {
+    try {
+        const sellerNameSql = tradingDisplayNameSql('seller');
+        const result = await db.query(
+            `SELECT c.id,
+                    c.trading_post_id,
+                    c.buyer_id,
+                    c.seller_id,
+                    c.updated_at,
+                    tp.title AS post_title,
+                    tp.price AS post_price,
+                    tp.currency AS post_currency,
+                    tp.images[1] AS post_primary_image,
+                    CASE
+                      WHEN c.buyer_id = $1 THEN ${sellerNameSql}
+                      ELSE buyer.name
+                    END AS counterpart_name,
+                    CASE
+                      WHEN c.buyer_id = $1 THEN seller.avatar_url
+                      ELSE buyer.avatar_url
+                    END AS counterpart_avatar_url,
+                    CASE
+                      WHEN c.buyer_id = $1 THEN 'seller'
+                      ELSE 'buyer'
+                    END AS counterpart_role,
+                    (SELECT content
+                       FROM messages
+                      WHERE conversation_id = c.id
+                      ORDER BY created_at DESC
+                      LIMIT 1) AS last_message,
+                    (SELECT created_at
+                       FROM messages
+                      WHERE conversation_id = c.id
+                      ORDER BY created_at DESC
+                      LIMIT 1) AS last_at,
+                    (SELECT COUNT(*)
+                       FROM messages
+                      WHERE conversation_id = c.id
+                        AND sender_id != $1
+                        AND is_read = false)::int AS unread
+               FROM conversations c
+               JOIN users buyer ON buyer.id = c.buyer_id
+               JOIN users seller ON seller.id = c.seller_id
+               JOIN trading_posts tp ON tp.id = c.trading_post_id
+              WHERE c.trading_post_id IS NOT NULL
+                AND (c.buyer_id = $1 OR c.seller_id = $1)
+              ORDER BY COALESCE(
+                    (SELECT created_at
+                       FROM messages
+                      WHERE conversation_id = c.id
+                      ORDER BY created_at DESC
+                      LIMIT 1),
+                    c.updated_at
+              ) DESC`,
+            [req.user.id]
+        );
+
+        res.json({ conversations: result.rows });
+    } catch (err) {
+        console.error('[GET /api/trading/conversations]', formatError(err));
+        res.status(500).json({ message: 'Failed to load trader conversations.', conversations: [] });
+    }
+});
+
 // ── 6.2 GET /api/trading/chat/:conversationId — get messages ──
 app.get('/api/trading/chat/:conversationId', auth, async (req, res) => {
     try {
@@ -8221,6 +8286,10 @@ app.get('/api/trading/chat/:conversationId', auth, async (req, res) => {
             ' FROM messages m JOIN users u ON u.id = m.sender_id' +
             ' WHERE m.conversation_id = $1 ORDER BY m.created_at ASC',
             [req.params.conversationId]
+        );
+        await db.query(
+            'UPDATE messages SET is_read = true WHERE conversation_id = $1 AND sender_id != $2',
+            [req.params.conversationId, req.user.id]
         );
 
         let post = null;

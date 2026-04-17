@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { tradingAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
@@ -94,6 +94,26 @@ function getAgreementStatusMeta(status) {
 
 function getUserDisplayName(user) {
   return user?.name ?? user?.full_name ?? user?.email ?? 'Trader';
+}
+
+function getConversationPreview(content) {
+  const raw = String(content ?? '').trim();
+  if (!raw) return 'Conversation ready. Start the trader chat here.';
+  if (raw.startsWith('[CONTRACT_PDF] ')) return 'Contract PDF shared';
+  return raw
+    .replace(/\[image\]\([^)]+\)/g, '[image]')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatConversationTimestamp(dateStr) {
+  if (!dateStr) return 'Just opened';
+  return new Date(dateStr).toLocaleString('en-PH', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 function AgreementActionChip({ active, disabled, onClick, children }) {
@@ -497,14 +517,20 @@ function TradeAgreementPanel({
 }
 
 export default function TradingChatPage() {
-  const { conversationId } = useParams();
+  const { conversationId: routeConversationId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { socket } = useSocket() ?? {};
   const { formatRaw } = useCurrency();
+  const [searchParams, setSearchParams] = useSearchParams();
 
+  const queryConversationId = searchParams.get('conversation') ?? '';
+  const [activeConversationId, setActiveConversationId] = useState(queryConversationId);
+  const [conversations, setConversations] = useState([]);
+  const [loadingConversations, setLoadingConversations] = useState(true);
+  const [conversationError, setConversationError] = useState('');
   const [chatData, setChatData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [messageText, setMessageText] = useState('');
   const [attachments, setAttachments] = useState([]);
@@ -513,6 +539,9 @@ export default function TradingChatPage() {
   const [contractOpen, setContractOpen] = useState(false);
   const [contractData, setContractData] = useState(null);
   const [notification, setNotification] = useState(null);
+  const [isMobile, setIsMobile] = useState(() => (
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+  ));
   const [loadingState, setLoadingState] = useState({
     contract: false,
     branch: false,
@@ -523,26 +552,129 @@ export default function TradingChatPage() {
   const attachInputRef = useRef(null);
   const messagesEndRef = useRef(null);
 
-  const fetchChat = useCallback(async () => {
+  const selectedConversation = conversations.find((item) => item.id === activeConversationId) ?? null;
+  const showConversationList = !isMobile || !activeConversationId;
+  const showChatPanel = !isMobile || Boolean(activeConversationId);
+
+  const applyConversationQuery = useCallback((nextConversationId) => {
+    const params = new URLSearchParams(searchParams);
+    if (nextConversationId) params.set('conversation', nextConversationId);
+    else params.delete('conversation');
+    setSearchParams(params, { replace: true });
+    setActiveConversationId(nextConversationId);
+  }, [searchParams, setSearchParams]);
+
+  const updateConversationPreview = useCallback((conversationId, content, createdAt) => {
+    setConversations((prev) => prev.map((item) => (
+      item.id === conversationId
+        ? {
+          ...item,
+          last_message: content ?? item.last_message,
+          last_at: createdAt ?? item.last_at ?? new Date().toISOString(),
+          unread: 0,
+        }
+        : item
+    )));
+  }, []);
+
+  const refreshConversations = useCallback(async () => {
+    const data = await tradingAPI.listConversations();
+    const nextConversations = data?.conversations ?? [];
+    setConversations(nextConversations);
+    return nextConversations;
+  }, []);
+
+  const fetchChat = useCallback(async (targetConversationId) => {
+    if (!targetConversationId) {
+      setChatData(null);
+      setLoading(false);
+      setError('');
+      return;
+    }
+
     setLoading(true);
     setError('');
     try {
-      const data = await tradingAPI.getChatMessages(conversationId);
+      const data = await tradingAPI.getChatMessages(targetConversationId);
       setChatData(data);
+      setConversations((prev) => prev.map((item) => (
+        item.id === targetConversationId ? { ...item, unread: 0 } : item
+      )));
     } catch (err) {
+      setChatData(null);
       setError(err?.message ?? 'Failed to load chat.');
     } finally {
       setLoading(false);
     }
-  }, [conversationId]);
+  }, []);
 
   useEffect(() => {
-    fetchChat();
-  }, [fetchChat]);
+    if (!routeConversationId) return;
+    navigate(`/messages?conversation=${encodeURIComponent(routeConversationId)}`, { replace: true });
+  }, [navigate, routeConversationId]);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    if (routeConversationId) return;
+    setActiveConversationId(queryConversationId);
+  }, [queryConversationId, routeConversationId]);
+
+  useEffect(() => {
+    if (routeConversationId) return undefined;
+    let ignore = false;
+
+    async function loadConversations() {
+      try {
+        setLoadingConversations(true);
+        setConversationError('');
+        const nextConversations = await refreshConversations();
+        if (ignore) return;
+
+        const queryId = searchParams.get('conversation') ?? '';
+        const hasQueryConversation = queryId && nextConversations.some((item) => item.id === queryId);
+
+        if (queryId && !hasQueryConversation) {
+          const fallbackId = !isMobile ? nextConversations[0]?.id ?? '' : '';
+          applyConversationQuery(fallbackId);
+          return;
+        }
+
+        if (!queryId && !isMobile && nextConversations[0]?.id) {
+          applyConversationQuery(nextConversations[0].id);
+        }
+      } catch (err) {
+        if (!ignore) setConversationError(err?.message ?? 'Failed to load trader conversations.');
+      } finally {
+        if (!ignore) setLoadingConversations(false);
+      }
+    }
+
+    loadConversations();
+    const interval = window.setInterval(() => {
+      refreshConversations().catch(() => {});
+    }, 15000);
+
+    return () => {
+      ignore = true;
+      window.clearInterval(interval);
+    };
+  }, [applyConversationQuery, isMobile, refreshConversations, routeConversationId, searchParams]);
+
+  useEffect(() => {
+    fetchChat(activeConversationId);
+    setMessageText('');
+    setAttachments([]);
+    setShowOfferForm(false);
+  }, [activeConversationId, fetchChat]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [chatData?.messages?.length]);
+  }, [chatData?.messages?.length, activeConversationId]);
 
   useEffect(() => {
     if (!notification) return undefined;
@@ -563,9 +695,9 @@ export default function TradingChatPage() {
   }, []);
 
   useEffect(() => {
-    if (!socket) return undefined;
+    if (!socket || !activeConversationId) return undefined;
 
-    socket.emit('trading:join_chat', conversationId);
+    socket.emit('trading:join_chat', activeConversationId);
 
     const handleMessageNew = (message) => {
       setChatData((prev) => {
@@ -574,6 +706,7 @@ export default function TradingChatPage() {
         if (exists) return prev;
         return { ...prev, messages: [...(prev.messages ?? []), message] };
       });
+      updateConversationPreview(activeConversationId, message?.content, message?.created_at);
     };
 
     const handleOfferReceived = (offer) => {
@@ -634,7 +767,7 @@ export default function TradingChatPage() {
     socket.on('trading:payment_held', handlePaymentHeld);
 
     return () => {
-      socket.emit('trading:leave_chat', conversationId);
+      socket.emit('trading:leave_chat', activeConversationId);
       socket.off('trading:message_new', handleMessageNew);
       socket.off('trading:offer_received', handleOfferReceived);
       socket.off('trading:offer_accepted', handleOfferAccepted);
@@ -643,7 +776,7 @@ export default function TradingChatPage() {
       socket.off('trading:payment_released', handlePaymentReleased);
       socket.off('trading:payment_held', handlePaymentHeld);
     };
-  }, [applyAgreementPayload, conversationId, socket]);
+  }, [activeConversationId, applyAgreementPayload, socket, updateConversationPreview]);
 
   function openContractModal() {
     const post = chatData?.post;
@@ -668,7 +801,7 @@ export default function TradingChatPage() {
 
   async function handleSendMessage(event) {
     event.preventDefault();
-    if (!messageText.trim() && attachments.length === 0) return;
+    if (!activeConversationId || (!messageText.trim() && attachments.length === 0)) return;
 
     setSending(true);
     try {
@@ -680,7 +813,7 @@ export default function TradingChatPage() {
         content = content ? `${content}\n${urlList}` : urlList;
       }
 
-      const result = await tradingAPI.sendChatMessage(conversationId, content);
+      const result = await tradingAPI.sendChatMessage(activeConversationId, content);
       const newMessage = result?.message ?? result;
       setChatData((prev) => {
         if (!prev) return prev;
@@ -688,6 +821,7 @@ export default function TradingChatPage() {
         if (exists) return prev;
         return { ...prev, messages: [...(prev.messages ?? []), newMessage] };
       });
+      updateConversationPreview(activeConversationId, newMessage?.content, newMessage?.created_at);
       setMessageText('');
       setAttachments([]);
     } catch (err) {
@@ -698,23 +832,28 @@ export default function TradingChatPage() {
   }
 
   async function handleSubmitOffer(offerData) {
-    await tradingAPI.submitTradeOffer(conversationId, offerData);
+    if (!activeConversationId) return;
+    await tradingAPI.submitTradeOffer(activeConversationId, offerData);
     setShowOfferForm(false);
     setNotification('Trade offer sent.');
+    await refreshConversations().catch(() => {});
   }
 
   async function handleAcceptOffer(offerId) {
-    await tradingAPI.respondToOffer(conversationId, offerId, true);
+    if (!activeConversationId) return;
+    await tradingAPI.respondToOffer(activeConversationId, offerId, true);
   }
 
   async function handleDeclineOffer(offerId) {
-    await tradingAPI.respondToOffer(conversationId, offerId, false);
+    if (!activeConversationId) return;
+    await tradingAPI.respondToOffer(activeConversationId, offerId, false);
   }
 
   async function handleContractAgree({ contract_type: contractType }) {
+    if (!activeConversationId) return;
     setLoadingState((prev) => ({ ...prev, contract: true }));
     try {
-      const payload = await tradingAPI.selectContract(conversationId, contractType);
+      const payload = await tradingAPI.selectContract(activeConversationId, contractType);
       applyAgreementPayload(payload);
       setContractOpen(false);
     } finally {
@@ -723,10 +862,10 @@ export default function TradingChatPage() {
   }
 
   async function handleSelectBranch(branchId) {
-    if (!branchId) return;
+    if (!activeConversationId || !branchId) return;
     setLoadingState((prev) => ({ ...prev, branch: true }));
     try {
-      const payload = await tradingAPI.selectInspectionBranch(conversationId, branchId);
+      const payload = await tradingAPI.selectInspectionBranch(activeConversationId, branchId);
       applyAgreementPayload(payload);
     } catch (err) {
       setNotification(err?.message ?? 'Failed to save the inspection branch.');
@@ -736,9 +875,10 @@ export default function TradingChatPage() {
   }
 
   async function handleSelectPayment(paymentMethod) {
+    if (!activeConversationId) return;
     setLoadingState((prev) => ({ ...prev, paymentMethod }));
     try {
-      const payload = await tradingAPI.selectPaymentMethod(conversationId, paymentMethod);
+      const payload = await tradingAPI.selectPaymentMethod(activeConversationId, paymentMethod);
       applyAgreementPayload(payload);
     } catch (err) {
       setNotification(err?.message ?? 'Failed to save the payment method.');
@@ -748,9 +888,10 @@ export default function TradingChatPage() {
   }
 
   async function handleSelectFulfillment(fulfillmentMethod) {
+    if (!activeConversationId) return;
     setLoadingState((prev) => ({ ...prev, fulfillmentMethod }));
     try {
-      const payload = await tradingAPI.selectFulfillmentMethod(conversationId, fulfillmentMethod);
+      const payload = await tradingAPI.selectFulfillmentMethod(activeConversationId, fulfillmentMethod);
       applyAgreementPayload(payload);
     } catch (err) {
       setNotification(err?.message ?? 'Failed to save the delivery option.');
@@ -765,23 +906,14 @@ export default function TradingChatPage() {
     event.target.value = '';
   }
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[50vh]">
-        <Spinner />
-      </div>
-    );
+  function handleBackToConversations() {
+    applyConversationQuery('');
+    setChatData(null);
+    setError('');
   }
 
-  if (error) {
-    return (
-      <div className="max-w-2xl mx-auto px-4 py-12 text-center">
-        <p className="text-red-400 text-sm">{error}</p>
-        <Link to="/trading" className="mt-4 inline-block text-gold-400 hover:text-gold-300 text-sm">
-          Back to Trading Market
-        </Link>
-      </div>
-    );
+  if (routeConversationId) {
+    return null;
   }
 
   const post = chatData?.post;
@@ -790,261 +922,380 @@ export default function TradingChatPage() {
   const transaction = chatData?.transaction ?? null;
   const availableBranches = chatData?.available_branches ?? [];
   const isSeller = user?.id === (post?.seller_id ?? conversation?.seller_id ?? transaction?.seller_id);
-  const isBuyer = !isSeller;
+  const isBuyer = Boolean(activeConversationId) && !isSeller;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 flex flex-col gap-4" style={{ minHeight: 'calc(100vh - 4rem)' }}>
+    <div className="pb-6">
       {notification && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-navy-700 border border-gold-400/40 text-sm text-slate-text shadow-lg animate-fade-in">
           {notification}
         </div>
       )}
 
-      <Link to="/trading" className="inline-flex items-center gap-1 text-sm text-slate-muted hover:text-gold-400 w-fit">
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-        </svg>
-        Back to Trading Market
-      </Link>
-
-      {post && (
-        <Link
-          to={`/trading/post/${post.id}`}
-          className="flex items-center gap-3 p-3 rounded-xl glass border border-navy-400/20 hover:border-gold-400/30 transition-colors"
-        >
-          {post.primary_image ? (
-            <img src={post.primary_image} alt={post.title} className="w-14 h-14 rounded-lg object-cover flex-shrink-0" />
-          ) : (
-            <div className="w-14 h-14 rounded-lg bg-navy-700 flex items-center justify-center flex-shrink-0">
-              <svg className="w-6 h-6 text-slate-muted" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159" />
-              </svg>
-            </div>
-          )}
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-slate-text truncate">{post.title}</p>
-            <p className="text-gold-300 font-bold text-sm">{formatRaw(post.price, post.currency ?? 'PHP')}</p>
-          </div>
-          <svg className="w-4 h-4 text-slate-muted flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
-          </svg>
-        </Link>
-      )}
-
-      <TradeAgreementPanel
-        transaction={transaction}
-        availableBranches={availableBranches}
-        isBuyer={isBuyer}
-        isSeller={isSeller}
-        loadingState={loadingState}
-        onOpenContract={openContractModal}
-        onSelectBranch={handleSelectBranch}
-        onSelectPayment={handleSelectPayment}
-        onSelectFulfillment={handleSelectFulfillment}
-        onOpenOrders={() => navigate('/orders')}
-      />
-
-      <div className="flex-1 glass rounded-xl border border-navy-400/20 overflow-hidden flex flex-col">
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 max-h-[60vh]">
-          {messages.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <svg className="w-10 h-10 text-slate-muted mb-3" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" />
-              </svg>
-              <p className="text-sm text-slate-muted">No messages yet. Start the conversation.</p>
-            </div>
-          )}
-
-          {messages.map((message, index) => {
-            const previousMessage = messages[index - 1];
-            const showDateSeparator = !previousMessage || !isSameDay(previousMessage.created_at, message.created_at);
-
-            if (message.type === 'trade_offer') {
-              return (
-                <div key={message.id}>
-                  {showDateSeparator && (
-                    <div className="flex items-center gap-3 my-3">
-                      <div className="flex-1 h-px bg-navy-400/20" />
-                      <span className="text-xs text-slate-muted">{formatDate(message.created_at)}</span>
-                      <div className="flex-1 h-px bg-navy-400/20" />
-                    </div>
-                  )}
-                  <TradeOfferCard
-                    offer={message.offer}
-                    isSeller={isSeller}
-                    onAccept={handleAcceptOffer}
-                    onDecline={handleDeclineOffer}
-                  />
+      <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] min-h-[72vh]">
+        {showConversationList && (
+          <aside className="glass rounded-2xl border border-navy-400/20 overflow-hidden min-h-[72vh]">
+            <div className="px-4 py-4 border-b border-navy-400/20">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-display font-semibold text-slate-text">Messages</h1>
+                  <p className="text-xs text-slate-dim mt-1">Trader chats now live here for both buyer and seller.</p>
                 </div>
-              );
-            }
-
-            if (typeof message.content === 'string' && message.content.startsWith('[CONTRACT_PDF] ')) {
-              const pdfUrl = message.content.replace('[CONTRACT_PDF] ', '').trim();
-              return (
-                <div key={message.id}>
-                  {showDateSeparator && (
-                    <div className="flex items-center gap-3 my-3">
-                      <div className="flex-1 h-px bg-navy-400/20" />
-                      <span className="text-xs text-slate-muted">{formatDate(message.created_at)}</span>
-                      <div className="flex-1 h-px bg-navy-400/20" />
-                    </div>
-                  )}
-                  <div className="flex justify-center">
-                    <a
-                      href={pdfUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gold-400/10 border border-gold-400/30 text-sm text-gold-300 hover:bg-gold-400/20 transition-colors"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m.75 12l3 3m0 0l3-3m-3 3v-6m-1.5-9H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-                      </svg>
-                      Download Contract PDF
-                    </a>
-                  </div>
-                </div>
-              );
-            }
-
-            const isOwn = message.sender_id === user?.id;
-            const senderName = message.sender_name ?? (isOwn ? getUserDisplayName(user) : 'Other trader');
-            const senderAvatar = message.sender_avatar_url ?? null;
-
-            return (
-              <div key={message.id}>
-                {showDateSeparator && (
-                  <div className="flex items-center gap-3 my-3">
-                    <div className="flex-1 h-px bg-navy-400/20" />
-                    <span className="text-xs text-slate-muted">{formatDate(message.created_at)}</span>
-                    <div className="flex-1 h-px bg-navy-400/20" />
-                  </div>
-                )}
-                <div className={`flex gap-2.5 ${isOwn ? 'flex-row-reverse' : 'flex-row'}`}>
-                  <Avatar src={senderAvatar} alt={senderName} size="sm" className="flex-shrink-0 mt-0.5" />
-                  <div className={`max-w-[70%] space-y-1 ${isOwn ? 'items-end' : 'items-start'} flex flex-col`}>
-                    <div className={`px-3 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words ${
-                      isOwn
-                        ? 'bg-gold-400/20 text-slate-text rounded-tr-sm'
-                        : 'bg-navy-700 text-slate-text rounded-tl-sm'
-                    }`}
-                    >
-                      {message.content?.split(/(\[image\]\([^)]+\))/).map((part, imageIndex) => {
-                        const imageMatch = part.match(/\[image\]\(([^)]+)\)/);
-                        if (imageMatch) {
-                          return (
-                            <img
-                              key={imageIndex}
-                              src={imageMatch[1]}
-                              alt="attachment"
-                              className="max-w-[200px] rounded-lg mt-1"
-                            />
-                          );
-                        }
-                        return part || null;
-                      })}
-                    </div>
-                    <span className="text-xs text-slate-muted px-1">{formatTime(message.created_at)}</span>
-                  </div>
-                </div>
+                <Link to="/trading" className="text-xs text-gold-300 hover:text-gold-200">
+                  Trading Market
+                </Link>
               </div>
-            );
-          })}
-          <div ref={messagesEndRef} />
-        </div>
+            </div>
 
-        {showOfferForm && isBuyer && (
-          <div className="border-t border-navy-400/20 p-4">
-            <TradeOfferForm
-              onSubmit={handleSubmitOffer}
-              onCancel={() => setShowOfferForm(false)}
-            />
-          </div>
+            {loadingConversations ? (
+              <div className="p-6 flex justify-center">
+                <Spinner />
+              </div>
+            ) : conversationError ? (
+              <div className="m-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+                {conversationError}
+              </div>
+            ) : conversations.length === 0 ? (
+              <div className="p-4 text-sm text-slate-muted">
+                No trader conversations yet. Open a listing and start a chat to see it here.
+              </div>
+            ) : (
+              <div className="max-h-[calc(100vh-13rem)] overflow-y-auto">
+                {conversations.map((item) => {
+                  const isActive = item.id === activeConversationId;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => applyConversationQuery(item.id)}
+                      className={`w-full text-left px-4 py-3 border-b border-navy-400/10 transition-colors ${
+                        isActive ? 'bg-gold-400/10' : 'hover:bg-navy-500/50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Avatar
+                          src={item.counterpart_avatar_url}
+                          alt={item.counterpart_name || 'Trader'}
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-medium text-slate-text truncate">
+                              {item.counterpart_name || 'Trader'}
+                            </p>
+                            {item.unread ? <Badge color="gold">{item.unread}</Badge> : null}
+                          </div>
+                          <p className="text-xs text-slate-muted truncate">{item.post_title || 'Trading item'}</p>
+                          <p className="text-xs text-slate-dim truncate mt-1">{getConversationPreview(item.last_message)}</p>
+                          <p className="text-[11px] text-slate-dim mt-1">
+                            {formatConversationTimestamp(item.last_at || item.updated_at)}
+                          </p>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
         )}
 
-        <div className="border-t border-navy-400/20 p-3">
-          {attachments.length > 0 && (
-            <div className="flex gap-2 mb-2 flex-wrap">
-              {attachments.map((file, index) => (
-                <div key={index} className="relative w-12 h-12 rounded-lg overflow-hidden bg-navy-700 group">
-                  <img src={URL.createObjectURL(file)} alt="" className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => setAttachments((prev) => prev.filter((_, currentIndex) => currentIndex !== index))}
-                    className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-red-500 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                  >
-                    x
-                  </button>
+        {showChatPanel && (
+          <section className="glass rounded-2xl border border-navy-400/20 overflow-hidden min-h-[72vh] flex flex-col">
+            {!activeConversationId ? (
+              <div className="flex-1 flex items-center justify-center p-8 text-center text-slate-muted">
+                Select a trader conversation to continue the agreement and messaging flow.
+              </div>
+            ) : loading ? (
+              <div className="flex-1 flex items-center justify-center">
+                <Spinner />
+              </div>
+            ) : error ? (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+                <p className="text-red-400 text-sm">{error}</p>
+                <div className="mt-4 flex gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => fetchChat(activeConversationId)}>
+                    Retry
+                  </Button>
+                  {isMobile ? (
+                    <Button variant="outline" size="sm" onClick={handleBackToConversations}>
+                      Back
+                    </Button>
+                  ) : null}
                 </div>
-              ))}
-            </div>
-          )}
+              </div>
+            ) : (
+              <>
+                <header className="px-4 py-4 border-b border-navy-400/20">
+                  {isMobile ? (
+                    <button
+                      type="button"
+                      onClick={handleBackToConversations}
+                      className="inline-flex items-center gap-2 text-xs text-gold-300 hover:text-gold-200 mb-3"
+                    >
+                      Back to Conversations
+                    </button>
+                  ) : null}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-lg font-display font-semibold text-slate-text truncate">
+                        {selectedConversation?.counterpart_name || conversation?.seller_name || conversation?.buyer_name || 'Trader'}
+                      </p>
+                      <p className="text-xs text-slate-dim truncate">
+                        {selectedConversation?.post_title || post?.title || 'Trading item'}
+                      </p>
+                    </div>
+                    <Link to="/trading" className="text-xs text-gold-300 hover:text-gold-200 whitespace-nowrap">
+                      Trading Market
+                    </Link>
+                  </div>
+                </header>
 
-          <form onSubmit={handleSendMessage} className="flex items-end gap-2">
-            <button
-              type="button"
-              onClick={() => attachInputRef.current?.click()}
-              disabled={attachments.length >= 5}
-              className="p-2 rounded-lg text-slate-muted hover:text-gold-400 hover:bg-navy-700 transition-colors disabled:opacity-40"
-              title="Attach image"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13" />
-              </svg>
-            </button>
-            <input ref={attachInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={handleAttachmentChange} />
+                <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                  {post && (
+                    <Link
+                      to={`/trading/post/${post.id}`}
+                      className="flex items-center gap-3 p-3 rounded-xl border border-navy-400/20 bg-navy-800/40 hover:border-gold-400/30 transition-colors"
+                    >
+                      {post.primary_image ? (
+                        <img src={post.primary_image} alt={post.title} className="w-14 h-14 rounded-lg object-cover flex-shrink-0" />
+                      ) : (
+                        <div className="w-14 h-14 rounded-lg bg-navy-700 flex items-center justify-center flex-shrink-0">
+                          <svg className="w-6 h-6 text-slate-muted" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159" />
+                          </svg>
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-slate-text truncate">{post.title}</p>
+                        <p className="text-gold-300 font-bold text-sm">{formatRaw(post.price, post.currency ?? 'PHP')}</p>
+                      </div>
+                      <svg className="w-4 h-4 text-slate-muted flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                      </svg>
+                    </Link>
+                  )}
 
-            {isBuyer && post?.is_trade_open && !showOfferForm && (
-              <button
-                type="button"
-                onClick={() => setShowOfferForm(true)}
-                className="p-2 rounded-lg text-slate-muted hover:text-gold-400 hover:bg-navy-700 transition-colors"
-                title="Submit trade offer"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 3M21 7.5H7.5" />
-                </svg>
-              </button>
+                  <TradeAgreementPanel
+                    transaction={transaction}
+                    availableBranches={availableBranches}
+                    isBuyer={isBuyer}
+                    isSeller={isSeller}
+                    loadingState={loadingState}
+                    onOpenContract={openContractModal}
+                    onSelectBranch={handleSelectBranch}
+                    onSelectPayment={handleSelectPayment}
+                    onSelectFulfillment={handleSelectFulfillment}
+                    onOpenOrders={() => navigate('/orders')}
+                  />
+
+                  <div className="rounded-xl border border-navy-400/20 bg-navy-900/40 overflow-hidden flex flex-col">
+                    <div className="flex-1 overflow-y-auto p-4 space-y-4 max-h-[50vh]">
+                      {messages.length === 0 && (
+                        <div className="flex flex-col items-center justify-center py-12 text-center">
+                          <svg className="w-10 h-10 text-slate-muted mb-3" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" />
+                          </svg>
+                          <p className="text-sm text-slate-muted">No messages yet. Start the conversation.</p>
+                        </div>
+                      )}
+
+                      {messages.map((message, index) => {
+                        const previousMessage = messages[index - 1];
+                        const showDateSeparator = !previousMessage || !isSameDay(previousMessage.created_at, message.created_at);
+
+                        if (message.type === 'trade_offer') {
+                          return (
+                            <div key={message.id}>
+                              {showDateSeparator && (
+                                <div className="flex items-center gap-3 my-3">
+                                  <div className="flex-1 h-px bg-navy-400/20" />
+                                  <span className="text-xs text-slate-muted">{formatDate(message.created_at)}</span>
+                                  <div className="flex-1 h-px bg-navy-400/20" />
+                                </div>
+                              )}
+                              <TradeOfferCard
+                                offer={message.offer}
+                                isSeller={isSeller}
+                                onAccept={handleAcceptOffer}
+                                onDecline={handleDeclineOffer}
+                              />
+                            </div>
+                          );
+                        }
+
+                        if (typeof message.content === 'string' && message.content.startsWith('[CONTRACT_PDF] ')) {
+                          const pdfUrl = message.content.replace('[CONTRACT_PDF] ', '').trim();
+                          return (
+                            <div key={message.id}>
+                              {showDateSeparator && (
+                                <div className="flex items-center gap-3 my-3">
+                                  <div className="flex-1 h-px bg-navy-400/20" />
+                                  <span className="text-xs text-slate-muted">{formatDate(message.created_at)}</span>
+                                  <div className="flex-1 h-px bg-navy-400/20" />
+                                </div>
+                              )}
+                              <div className="flex justify-center">
+                                <a
+                                  href={pdfUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gold-400/10 border border-gold-400/30 text-sm text-gold-300 hover:bg-gold-400/20 transition-colors"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m.75 12l3 3m0 0l3-3m-3 3v-6m-1.5-9H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                                  </svg>
+                                  Download Contract PDF
+                                </a>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        const isOwn = message.sender_id === user?.id;
+                        const senderName = message.sender_name ?? (isOwn ? getUserDisplayName(user) : 'Other trader');
+                        const senderAvatar = message.sender_avatar_url ?? null;
+
+                        return (
+                          <div key={message.id}>
+                            {showDateSeparator && (
+                              <div className="flex items-center gap-3 my-3">
+                                <div className="flex-1 h-px bg-navy-400/20" />
+                                <span className="text-xs text-slate-muted">{formatDate(message.created_at)}</span>
+                                <div className="flex-1 h-px bg-navy-400/20" />
+                              </div>
+                            )}
+                            <div className={`flex gap-2.5 ${isOwn ? 'flex-row-reverse' : 'flex-row'}`}>
+                              <Avatar src={senderAvatar} alt={senderName} size="sm" className="flex-shrink-0 mt-0.5" />
+                              <div className={`max-w-[75%] space-y-1 ${isOwn ? 'items-end' : 'items-start'} flex flex-col`}>
+                                <div className={`px-3 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words ${
+                                  isOwn
+                                    ? 'bg-gold-400/20 text-slate-text rounded-tr-sm'
+                                    : 'bg-navy-700 text-slate-text rounded-tl-sm'
+                                }`}
+                                >
+                                  {message.content?.split(/(\[image\]\([^)]+\))/).map((part, imageIndex) => {
+                                    const imageMatch = part.match(/\[image\]\(([^)]+)\)/);
+                                    if (imageMatch) {
+                                      return (
+                                        <img
+                                          key={imageIndex}
+                                          src={imageMatch[1]}
+                                          alt="attachment"
+                                          className="max-w-[200px] rounded-lg mt-1"
+                                        />
+                                      );
+                                    }
+                                    return part || null;
+                                  })}
+                                </div>
+                                <span className="text-xs text-slate-muted px-1">{formatTime(message.created_at)}</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <div ref={messagesEndRef} />
+                    </div>
+
+                    {showOfferForm && isBuyer && (
+                      <div className="border-t border-navy-400/20 p-4">
+                        <TradeOfferForm
+                          onSubmit={handleSubmitOffer}
+                          onCancel={() => setShowOfferForm(false)}
+                        />
+                      </div>
+                    )}
+
+                    <div className="border-t border-navy-400/20 p-3">
+                      {attachments.length > 0 && (
+                        <div className="flex gap-2 mb-2 flex-wrap">
+                          {attachments.map((file, index) => (
+                            <div key={index} className="relative w-12 h-12 rounded-lg overflow-hidden bg-navy-700 group">
+                              <img src={URL.createObjectURL(file)} alt="" className="w-full h-full object-cover" />
+                              <button
+                                type="button"
+                                onClick={() => setAttachments((prev) => prev.filter((_, currentIndex) => currentIndex !== index))}
+                                className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-red-500 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                              >
+                                x
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <form onSubmit={handleSendMessage} className="flex items-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => attachInputRef.current?.click()}
+                          disabled={attachments.length >= 5}
+                          className="p-2 rounded-lg text-slate-muted hover:text-gold-400 hover:bg-navy-700 transition-colors disabled:opacity-40"
+                          title="Attach image"
+                        >
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13" />
+                          </svg>
+                        </button>
+                        <input ref={attachInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={handleAttachmentChange} />
+
+                        {isBuyer && post?.is_trade_open && !showOfferForm && (
+                          <button
+                            type="button"
+                            onClick={() => setShowOfferForm(true)}
+                            className="p-2 rounded-lg text-slate-muted hover:text-gold-400 hover:bg-navy-700 transition-colors"
+                            title="Submit trade offer"
+                          >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 3M21 7.5H7.5" />
+                            </svg>
+                          </button>
+                        )}
+
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={openContractModal}
+                          disabled={Boolean(transaction?.contract_signed_at)}
+                          loading={loadingState.contract}
+                          className="whitespace-nowrap"
+                        >
+                          {transaction?.contract_signed_at ? 'Contract Signed' : 'Contract'}
+                        </Button>
+
+                        <textarea
+                          value={messageText}
+                          onChange={(event) => setMessageText(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' && !event.shiftKey) {
+                              event.preventDefault();
+                              handleSendMessage(event);
+                            }
+                          }}
+                          placeholder="Type a message..."
+                          rows={1}
+                          className="flex-1 px-3 py-2 rounded-xl bg-navy-700 border border-navy-400/30 text-sm text-slate-text placeholder:text-slate-muted focus:outline-none focus:border-gold-400/60 resize-none"
+                        />
+
+                        <Button
+                          type="submit"
+                          size="sm"
+                          loading={sending}
+                          disabled={!messageText.trim() && attachments.length === 0}
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+                          </svg>
+                        </Button>
+                      </form>
+                    </div>
+                  </div>
+                </div>
+              </>
             )}
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={openContractModal}
-              disabled={Boolean(transaction?.contract_signed_at)}
-              loading={loadingState.contract}
-              className="whitespace-nowrap"
-            >
-              {transaction?.contract_signed_at ? 'Contract Signed' : 'Contract'}
-            </Button>
-
-            <textarea
-              value={messageText}
-              onChange={(event) => setMessageText(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault();
-                  handleSendMessage(event);
-                }
-              }}
-              placeholder="Type a message..."
-              rows={1}
-              className="flex-1 px-3 py-2 rounded-xl bg-navy-700 border border-navy-400/30 text-sm text-slate-text placeholder:text-slate-muted focus:outline-none focus:border-gold-400/60 resize-none"
-            />
-
-            <Button
-              type="submit"
-              size="sm"
-              loading={sending}
-              disabled={!messageText.trim() && attachments.length === 0}
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
-              </svg>
-            </Button>
-          </form>
-        </div>
+          </section>
+        )}
       </div>
 
       {contractOpen && contractData && (

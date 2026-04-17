@@ -120,12 +120,12 @@ export default function App() {
                     <Route path="/checkout" element={<CheckoutPage />} />
                     <Route path="/orders" element={<OrderListPage />} />
                     <Route path="/orders/:id" element={<OrderDetailPage />} />
-                    <Route path="/messages" element={<MessagesPage />} />
                     <Route path="/disputes" element={<DisputesPage />} />
                   </Route>
 
                   {/* Protected routes (require auth) */}
                   <Route element={<ProtectedLayout />}>
+                    <Route path="/messages" element={<MessagesPage />} />
                     <Route path="/profile" element={<ProfilePage />} />
                     <Route path="/feedback" element={<FeedbackPage />} />
                     <Route path="/trading/post/new" element={<TradingPostingPage />} />
