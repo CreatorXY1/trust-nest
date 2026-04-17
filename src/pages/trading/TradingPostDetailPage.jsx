@@ -92,7 +92,7 @@ export default function TradingPostDetailPage() {
     try {
       const result = await tradingAPI.startChat(postId);
       const conversationId = result?.conversation_id ?? result?.id;
-      navigate(`/trading/chat/${conversationId}`);
+      navigate(`/messages?conversation=${encodeURIComponent(conversationId)}`);
     } catch (err) {
       alert(err?.message ?? 'Failed to start chat.');
     } finally {

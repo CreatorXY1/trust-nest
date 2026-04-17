@@ -272,6 +272,7 @@ export const feedbackAPI = {
 export const tradingAPI = {
   listPosts: (filters = {}) => request(`/trading/posts${toQuery(filters)}`),
   getPost: (id) => request(`/trading/posts/${id}`, { auth: true }),
+  listConversations: () => request('/trading/conversations', { auth: true }),
   createPost: (data) => request('/trading/posts', { method: 'POST', body: data, auth: true }),
   updatePost: (id, data) => request(`/trading/posts/${id}`, { method: 'PUT', body: data, auth: true }),
   deletePost: (id) => request(`/trading/posts/${id}`, { method: 'DELETE', auth: true }),
