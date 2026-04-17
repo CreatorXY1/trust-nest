@@ -5,8 +5,16 @@ import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
+import Modal from '../../components/ui/Modal';
 import EscrowBadge from '../../components/buyer/EscrowBardge';
+import Spinner from '../../components/ui/Spinner';
 import { addressesAPI, ordersAPI } from '../../services/api';
+import {
+  getLocationMapEmbedUrl,
+  requestCurrentPosition,
+  resolveLocationString,
+  reverseGeocode,
+} from '../../utils/location';
 
 const SHIPPING_FEE = 0; // Free shipping for all products
 
@@ -50,10 +58,18 @@ export default function CheckoutPage() {
   const [placingOrder, setPlacingOrder] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('CARD');
   const [showAddressForm, setShowAddressForm] = useState(false);
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [locationError, setLocationError] = useState('');
+  const [detectedLocation, setDetectedLocation] = useState(null);
   const [error, setError] = useState('');
 
   const shipping = isEmpty ? 0 : SHIPPING_FEE;
   const total = subtotal + escrowFees + shipping;
+  const mapEmbedUrl = useMemo(
+    () => getLocationMapEmbedUrl(detectedLocation),
+    [detectedLocation]
+  );
 
   useEffect(() => {
     let ignore = false;
@@ -125,6 +141,46 @@ export default function CheckoutPage() {
     } catch (err) {
       setError(err.message ?? 'Failed to set default address.');
     }
+  }
+
+  async function handleShareLocation() {
+    setError('');
+    setLocationError('');
+    setDetectedLocation(null);
+    setLocationModalOpen(true);
+    setLocationLoading(true);
+
+    try {
+      const position = await requestCurrentPosition();
+      const latitude = position.coords.latitude;
+      const longitude = position.coords.longitude;
+      const details = await reverseGeocode(latitude, longitude);
+
+      setDetectedLocation({
+        latitude,
+        longitude,
+        ...details,
+      });
+    } catch (err) {
+      setLocationError(err.message ?? 'Unable to detect your current address.');
+    } finally {
+      setLocationLoading(false);
+    }
+  }
+
+  function applyDetectedLocation() {
+    if (!detectedLocation) return;
+
+    setAddressForm((prev) => ({
+      ...prev,
+      line1: detectedLocation.addressLine1 || prev.line1,
+      city: detectedLocation.city || prev.city,
+      province: detectedLocation.region || prev.province,
+      zip: detectedLocation.postcode || prev.zip,
+      country: detectedLocation.country || prev.country,
+    }));
+
+    setLocationModalOpen(false);
   }
 
   async function handlePlaceOrder() {
@@ -264,6 +320,26 @@ export default function CheckoutPage() {
 
           {showAddressForm && (
             <form onSubmit={handleAddAddress} className="space-y-3 border-t border-navy-400/20 pt-4">
+              <div className="rounded-xl border border-blue-400/25 bg-blue-500/10 px-4 py-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-slate-text">Add it manually or share your location</p>
+                    <p className="text-xs text-slate-dim mt-1">
+                      Use Share Location to auto-fill the address fields, then review house, unit, or landmark details before saving.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleShareLocation}
+                    loading={locationLoading}
+                    icon={<LocationPinIcon className="h-4 w-4" />}
+                  >
+                    Share Location
+                  </Button>
+                </div>
+              </div>
               <div className="grid gap-3 md:grid-cols-2">
                 <Input
                   label="Full Name"
@@ -362,17 +438,17 @@ export default function CheckoutPage() {
               <span className="text-slate-muted">
                 {item.quantity} x {item.name}
               </span>
-              <span>{formatInCurrency(item.price * item.quantity, item.currency)}</span>
+              <span className="text-slate-text">{formatInCurrency(item.price * item.quantity, item.currency)}</span>
             </div>
           ))}
           <div className="section-divider my-2" />
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Subtotal</span>
-            <span>{formatRaw(subtotal)}</span>
+            <span className="text-slate-text">{formatRaw(subtotal)}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Escrow fees</span>
-            <span>{formatRaw(escrowFees)}</span>
+            <span className="text-slate-text">{formatRaw(escrowFees)}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Shipping</span>
@@ -381,7 +457,7 @@ export default function CheckoutPage() {
           <div className="section-divider my-2" />
           <div className="flex items-center justify-between text-base font-semibold">
             <span>Total</span>
-            <span className="text-gold-300">{formatRaw(total)}</span>
+            <span className="text-slate-text">{formatRaw(total)}</span>
           </div>
           <p className="text-xs text-slate-dim mt-2">
             Individual item prices shown in sellers' original currencies
@@ -398,6 +474,78 @@ export default function CheckoutPage() {
           Back to cart
         </Link>
       </aside>
+
+      <Modal
+        isOpen={locationModalOpen}
+        onClose={() => setLocationModalOpen(false)}
+        title="Use Current Location"
+        size="xl"
+        backdropClassName="bg-blue-950/75"
+      >
+        <div className="space-y-4">
+          {locationLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Spinner />
+            </div>
+          ) : null}
+
+          {!locationLoading && locationError ? (
+            <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+              {locationError}
+            </div>
+          ) : null}
+
+          {!locationLoading && !locationError && detectedLocation ? (
+            <>
+              {mapEmbedUrl ? (
+                <div className="overflow-hidden rounded-xl border border-blue-400/30 bg-navy-900/70">
+                  <iframe
+                    title="Detected map"
+                    src={mapEmbedUrl}
+                    className="h-72 w-full"
+                    loading="lazy"
+                  />
+                </div>
+              ) : null}
+              <div className="rounded-lg border border-blue-400/30 bg-blue-500/10 px-3 py-3 text-sm text-blue-100 space-y-1.5">
+                <p>
+                  <span className="font-medium">Address Line 1:</span> {detectedLocation.addressLine1 || 'Unavailable'}
+                </p>
+                <p>
+                  <span className="font-medium">Location:</span> {resolveLocationString(detectedLocation) || 'Unavailable'}
+                </p>
+                <p>
+                  <span className="font-medium">ZIP:</span> {detectedLocation.postcode || 'Unavailable'}
+                </p>
+                <p>
+                  <span className="font-medium">Coordinates:</span>{' '}
+                  {Number(detectedLocation.latitude).toFixed(6)}, {Number(detectedLocation.longitude).toFixed(6)}
+                </p>
+              </div>
+              <p className="text-xs text-slate-dim">
+                We will fill the available address details automatically. Please review and adjust any house, unit, or landmark details before saving.
+              </p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="ghost" onClick={() => setLocationModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="button" onClick={applyDetectedLocation}>
+                  Use This Location
+                </Button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      </Modal>
     </div>
+  );
+}
+
+function LocationPinIcon({ className }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s7-4.35 7-11a7 7 0 1 0-14 0c0 6.65 7 11 7 11Z" />
+      <circle cx="12" cy="10" r="2.5" />
+    </svg>
   );
 }

@@ -1,3 +1,5 @@
+import { getAuthToken } from '../utils/authSession';
+
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api';
 
 function toQuery(params = {}) {
@@ -11,7 +13,7 @@ function toQuery(params = {}) {
 }
 
 function getToken() {
-  return localStorage.getItem('tn_token');
+  return getAuthToken();
 }
 
 async function request(path, options = {}) {

@@ -356,6 +356,13 @@ function requireRoles(...allowedRoles) {
     };
 }
 
+function requireBuyerAccount(req, res, next) {
+    if (String(req.user?.role ?? '').toLowerCase() !== 'buyer') {
+        return res.status(403).json({ message: 'Buyer account required for this action' });
+    }
+    return next();
+}
+
 function requireAdminRoles(...allowedAdminRoles) {
     const normalized = allowedAdminRoles.map((role) => normalizeAdminRole(role));
     return (req, res, next) => {
@@ -6487,10 +6494,10 @@ app.post('/api/reseller/messages/conversations/:id', auth, requireSellerType('re
     }
 });
 
-app.get('/api/cart', auth, (req, res) => res.json({ items: [] }));
+app.get('/api/cart', auth, requireBuyerAccount, (req, res) => res.json({ items: [] }));
 
 // ── ORDERS ────────────────────────────────────────────────
-app.get('/api/orders', auth, async (req, res) => {
+app.get('/api/orders', auth, requireBuyerAccount, async (req, res) => {
     try {
         const result = await db.query(
             `SELECT o.id, o.status, o.total, o.created_at,
@@ -6506,7 +6513,7 @@ app.get('/api/orders', auth, async (req, res) => {
     } catch { res.status(500).json({ orders: [] }); }
 });
 
-app.get('/api/orders/:id', auth, async (req, res) => {
+app.get('/api/orders/:id', auth, requireBuyerAccount, async (req, res) => {
     try {
         const [orderRes, itemsRes, trackingRes] = await Promise.all([
             db.query('SELECT * FROM orders WHERE id=$1 AND buyer_id=$2', [req.params.id, req.user.id]),
@@ -6533,7 +6540,7 @@ app.get('/api/orders/:id', auth, async (req, res) => {
     } catch { res.status(500).json({ message: 'Server error' }); }
 });
 
-app.get('/api/orders/:id/tracking-map', auth, async (req, res) => {
+app.get('/api/orders/:id/tracking-map', auth, requireBuyerAccount, async (req, res) => {
     try {
         const orderRes = await db.query(
             'SELECT id, status, shipping_address FROM orders WHERE id = $1 AND buyer_id = $2',
@@ -6598,7 +6605,7 @@ app.get('/api/orders/:id/tracking-map', auth, async (req, res) => {
     }
 });
 
-app.post('/api/orders', auth, async (req, res) => {
+app.post('/api/orders', auth, requireBuyerAccount, async (req, res) => {
     const { items, shippingAddress, paymentMethod } = req.body;
     if (!items?.length) return res.status(400).json({ message: 'Order must have at least one item' });
 
@@ -6667,7 +6674,7 @@ app.post('/api/orders', auth, async (req, res) => {
     }
 });
 
-app.post('/api/orders/:id/confirm-receipt', auth, async (req, res) => {
+app.post('/api/orders/:id/confirm-receipt', auth, requireBuyerAccount, async (req, res) => {
     const client = await db.connect();
     try {
         await client.query('BEGIN');
@@ -6696,7 +6703,7 @@ app.post('/api/orders/:id/confirm-receipt', auth, async (req, res) => {
 });
 
 // ── DISPUTES ──────────────────────────────────────────────
-app.get('/api/disputes', auth, async (req, res) => {
+app.get('/api/disputes', auth, requireBuyerAccount, async (req, res) => {
     try {
         const result = await db.query(
             `SELECT d.*, p.name AS product FROM disputes d
@@ -6712,7 +6719,7 @@ app.get('/api/disputes', auth, async (req, res) => {
     } catch { res.status(500).json({ disputes: [] }); }
 });
 
-app.post('/api/disputes', auth, async (req, res) => {
+app.post('/api/disputes', auth, requireBuyerAccount, async (req, res) => {
     const { orderId, description } = req.body;
     if (!orderId || !description)
         return res.status(400).json({ message: 'Order ID and description are required' });
@@ -6741,7 +6748,7 @@ app.post('/api/disputes', auth, async (req, res) => {
     } finally { client.release(); }
 });
 
-app.get('/api/disputes/:id', auth, async (req, res) => {
+app.get('/api/disputes/:id', auth, requireBuyerAccount, async (req, res) => {
     try {
         const result = await db.query('SELECT * FROM disputes WHERE id=$1', [req.params.id]);
         if (!result.rows.length) return res.status(404).json({ message: 'Dispute not found' });
@@ -6818,7 +6825,7 @@ app.get('/api/feedback/mine', auth, async (req, res) => {
     }
 });
 
-app.get('/api/messages/conversations', auth, async (req, res) => {
+app.get('/api/messages/conversations', auth, requireBuyerAccount, async (req, res) => {
     try {
         const result = await db.query(
             `SELECT c.id, c.product_id, c.updated_at,
@@ -6847,7 +6854,7 @@ app.get('/api/messages/conversations', auth, async (req, res) => {
     } catch { res.status(500).json({ conversations: [] }); }
 });
 
-app.post('/api/messages/conversations', auth, async (req, res) => {
+app.post('/api/messages/conversations', auth, requireBuyerAccount, async (req, res) => {
     const { sellerId, productId } = req.body;
     try {
         const exists = await db.query(
@@ -6864,7 +6871,7 @@ app.post('/api/messages/conversations', auth, async (req, res) => {
     } catch { res.status(500).json({ message: 'Server error' }); }
 });
 
-app.get('/api/messages/conversations/:id', auth, async (req, res) => {
+app.get('/api/messages/conversations/:id', auth, requireBuyerAccount, async (req, res) => {
     try {
         const access = await getConversationForUser(req.params.id, req.user.id);
         if (!access) return res.status(404).json({ message: 'Conversation not found' });
@@ -6889,7 +6896,7 @@ app.get('/api/messages/conversations/:id', auth, async (req, res) => {
     } catch { res.status(500).json({ messages: [] }); }
 });
 
-app.post('/api/messages/conversations/:id', auth, async (req, res) => {
+app.post('/api/messages/conversations/:id', auth, requireBuyerAccount, async (req, res) => {
     const content = String(req.body?.content ?? '').trim();
     if (!content) return res.status(400).json({ message: 'Message cannot be empty' });
     try {
@@ -6914,7 +6921,7 @@ app.post('/api/messages/conversations/:id', auth, async (req, res) => {
     } catch { res.status(500).json({ message: 'Failed to send message' }); }
 });
 
-app.post('/api/messages/conversations/:id/attachments', auth, async (req, res) => {
+app.post('/api/messages/conversations/:id/attachments', auth, requireBuyerAccount, async (req, res) => {
     messageAttachmentUpload.single('file')(req, res, async (err) => {
         if (err) return res.status(400).json({ message: mapMessageAttachmentError(err) });
         if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
@@ -7049,14 +7056,14 @@ app.delete('/api/messages/:id', auth, async (req, res) => {
         return res.status(500).json({ message: 'Failed to delete message' });
     }
 });
-app.get('/api/addresses', auth, async (req, res) => {
+app.get('/api/addresses', auth, requireBuyerAccount, async (req, res) => {
     try {
         const result = await db.query('SELECT * FROM addresses WHERE user_id=$1 ORDER BY is_default DESC', [req.user.id]);
         res.json({ addresses: result.rows });
     } catch { res.status(500).json({ addresses: [] }); }
 });
 
-app.post('/api/addresses', auth, async (req, res) => {
+app.post('/api/addresses', auth, requireBuyerAccount, async (req, res) => {
     const { fullName, phone, line1, line2, city, province, zip, country, isDefault } = req.body;
     try {
         if (isDefault) await db.query('UPDATE addresses SET is_default=false WHERE user_id=$1', [req.user.id]);
@@ -7069,7 +7076,7 @@ app.post('/api/addresses', auth, async (req, res) => {
     } catch { res.status(500).json({ message: 'Failed to save address' }); }
 });
 
-app.put('/api/addresses/:id', auth, async (req, res) => {
+app.put('/api/addresses/:id', auth, requireBuyerAccount, async (req, res) => {
     const { fullName, phone, line1, line2, city, province, zip, country } = req.body;
     try {
         const result = await db.query(
@@ -7080,7 +7087,7 @@ app.put('/api/addresses/:id', auth, async (req, res) => {
     } catch { res.status(500).json({ message: 'Failed to update address' }); }
 });
 
-app.delete('/api/addresses/:id', auth, async (req, res) => {
+app.delete('/api/addresses/:id', auth, requireBuyerAccount, async (req, res) => {
     try {
         await db.query('DELETE FROM addresses WHERE id=$1 AND user_id=$2', [req.params.id, req.user.id]);
         res.json({ success: true });
@@ -7088,7 +7095,7 @@ app.delete('/api/addresses/:id', auth, async (req, res) => {
 });
 
 // ── PAYMENTS (Stripe Escrow) ──────────────────────────────
-app.post('/api/payments/intent', auth, async (req, res) => {
+app.post('/api/payments/intent', auth, requireBuyerAccount, async (req, res) => {
     const { orderId } = req.body;
     try {
         const order = await db.query(
@@ -7114,7 +7121,7 @@ app.post('/api/payments/intent', auth, async (req, res) => {
     }
 });
 
-app.post('/api/payments/confirm', auth, async (req, res) => {
+app.post('/api/payments/confirm', auth, requireBuyerAccount, async (req, res) => {
     const { paymentIntentId, orderId } = req.body;
     try {
         await db.query(
@@ -7158,7 +7165,7 @@ async function uploadFile(buffer, mimetype, key) {
     return result.Location;
 }
 
-app.post('/api/orders/:id/evidence', auth, upload.single('file'), async (req, res) => {
+app.post('/api/orders/:id/evidence', auth, requireBuyerAccount, upload.single('file'), async (req, res) => {
     if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
     try {
         const order = await db.query('SELECT id FROM orders WHERE id=$1 AND buyer_id=$2', [req.params.id, req.user.id]);
@@ -7174,7 +7181,7 @@ app.post('/api/orders/:id/evidence', auth, upload.single('file'), async (req, re
     } catch (err) { console.error('[Upload]', err.message); res.status(500).json({ message: 'Upload failed' }); }
 });
 
-app.get('/api/evidence/:orderId', auth, async (req, res) => {
+app.get('/api/evidence/:orderId', auth, requireBuyerAccount, async (req, res) => {
     try {
         const files = await db.query('SELECT * FROM evidence_files WHERE order_id=$1 ORDER BY created_at DESC', [req.params.orderId]);
         res.json({ files: files.rows });
@@ -7182,7 +7189,7 @@ app.get('/api/evidence/:orderId', auth, async (req, res) => {
 });
 
 // ── QR CODE VERIFICATION ──────────────────────────────────
-app.get('/api/orders/:id/qr', auth, async (req, res) => {
+app.get('/api/orders/:id/qr', auth, requireBuyerAccount, async (req, res) => {
     try {
         const order = await db.query('SELECT id,buyer_id,status FROM orders WHERE id=$1 AND buyer_id=$2', [req.params.id, req.user.id]);
         if (!order.rows.length) return res.status(404).json({ message: 'Order not found' });
@@ -7196,7 +7203,7 @@ app.get('/api/orders/:id/qr', auth, async (req, res) => {
     } catch { res.status(500).json({ message: 'QR generation failed' }); }
 });
 
-app.post('/api/orders/verify-qr', auth, async (req, res) => {
+app.post('/api/orders/verify-qr', auth, requireBuyerAccount, async (req, res) => {
     const { qrPayload } = req.body;
     try {
         const decoded = JSON.parse(Buffer.from(qrPayload, 'base64').toString());
@@ -7220,7 +7227,7 @@ app.post('/api/orders/verify-qr', auth, async (req, res) => {
 });
 
 // PATCH addresses default
-app.patch('/api/addresses/:id/default', auth, async (req, res) => {
+app.patch('/api/addresses/:id/default', auth, requireBuyerAccount, async (req, res) => {
     try {
         await db.query('UPDATE addresses SET is_default=FALSE WHERE user_id=$1', [req.user.id]);
         await db.query('UPDATE addresses SET is_default=TRUE WHERE id=$1 AND user_id=$2', [req.params.id, req.user.id]);
@@ -8486,7 +8493,7 @@ app.post('/api/trading/payment/confirm-receipt', auth, async (req, res) => {
 });
 
 // ── REVIEWS ───────────────────────────────────────────────
-app.post('/api/orders/:orderId/review', auth, async (req, res) => {
+app.post('/api/orders/:orderId/review', auth, requireBuyerAccount, async (req, res) => {
     const { rating, body, productId } = req.body;
     if (!rating || rating < 1 || rating > 5) return res.status(400).json({ message: 'Rating must be 1–5' });
     try {
@@ -8666,4 +8673,3 @@ server.on('error', (err) => {
 });
 
 module.exports = app;
-

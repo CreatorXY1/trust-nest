@@ -3,6 +3,7 @@ import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
 import Spinner from '../../components/ui/Spinner';
 import { authAPI } from '../../services/api';
+import { setAuthToken } from '../../utils/authSession';
 
 export default function ResellerOnboardingPage() {
   const [loading, setLoading] = useState(true);
@@ -71,7 +72,7 @@ export default function ResellerOnboardingPage() {
       });
 
       if (data?.token) {
-        localStorage.setItem('tn_token', data.token);
+        setAuthToken(data.token);
       }
       setUser(data.user);
       setOnboarding(data.onboarding);

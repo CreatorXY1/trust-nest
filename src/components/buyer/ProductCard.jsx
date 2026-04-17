@@ -4,10 +4,11 @@ import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../ui/Button';
+import { getPortalHome, isBuyerUser } from '../../utils/authSession';
 
 export default function ProductCard({ product }) {
   const { addItem } = useCart();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
   const { formatAmount } = useCurrency();
   const [added, setAdded] = useState(false);
@@ -22,6 +23,10 @@ export default function ProductCard({ product }) {
     // Redirect to login if not authenticated
     if (!isAuthenticated) {
       navigate('/login', { state: { from: `/products/${product.id}` } });
+      return;
+    }
+    if (!isBuyerUser(user)) {
+      navigate(getPortalHome(user), { replace: true });
       return;
     }
     addItem(product, 1);
@@ -100,7 +105,7 @@ export default function ProductCard({ product }) {
 
           {/* Price - show seller's original price in their currency */}
           <div className="flex items-baseline gap-2 mt-auto pt-1">
-            <span className="text-base font-bold text-gold-300">
+            <span className="text-base font-bold text-slate-text">
               {new Intl.NumberFormat('en', {
                 style: 'currency',
                 currency: product.sellerCurrency || 'USD',
