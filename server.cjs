@@ -1289,8 +1289,17 @@ async function ensureTradingTables() {
           ADD COLUMN IF NOT EXISTS trading_post_id UUID REFERENCES trading_posts(id) ON DELETE SET NULL
     `);
     await db.query(`
+        ALTER TABLE conversations
+          ALTER COLUMN product_id DROP NOT NULL
+    `);
+    await db.query(`
         CREATE INDEX IF NOT EXISTS idx_conversations_trading_post_id
           ON conversations (trading_post_id) WHERE trading_post_id IS NOT NULL
+    `);
+    await db.query(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_trading_unique
+          ON conversations (buyer_id, seller_id, trading_post_id)
+          WHERE trading_post_id IS NOT NULL
     `);
 }
 

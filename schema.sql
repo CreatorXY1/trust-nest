@@ -418,7 +418,8 @@ CREATE TABLE IF NOT EXISTS conversations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   buyer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  product_id UUID REFERENCES products(id) ON DELETE CASCADE,
+  trading_post_id UUID REFERENCES trading_posts(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (buyer_id, seller_id, product_id)
@@ -432,6 +433,10 @@ FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE INDEX IF NOT EXISTS idx_conversations_buyer_id ON conversations (buyer_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_conversations_seller_id ON conversations (seller_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_conversations_product_id ON conversations (product_id);
+CREATE INDEX IF NOT EXISTS idx_conversations_trading_post_id ON conversations (trading_post_id) WHERE trading_post_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_trading_unique
+ON conversations (buyer_id, seller_id, trading_post_id)
+WHERE trading_post_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS messages (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

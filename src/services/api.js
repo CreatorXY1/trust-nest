@@ -284,8 +284,31 @@ export const tradingAPI = {
   sendChatMessage: (conversationId, content) => request(`/trading/chat/${conversationId}/message`, { method: 'POST', body: { content }, auth: true }),
   submitTradeOffer: (conversationId, offerData) => request(`/trading/chat/${conversationId}/offer`, { method: 'POST', body: offerData, auth: true }),
   respondToOffer: (conversationId, offerId, accepted) => request(`/trading/chat/${conversationId}/offer/${offerId}`, { method: 'PATCH', body: { accepted }, auth: true }),
-  initiateContract: (data) => request('/trading/contract/initiate', { method: 'POST', body: data, auth: true }),
-  respondToContract: (data) => request('/trading/contract/respond', { method: 'POST', body: data, auth: true }),
+  selectContract: (conversationId, contractType) =>
+    request(`/trading/chat/${conversationId}/contract`, {
+      method: 'POST',
+      body: { contract_type: contractType },
+      auth: true,
+    }),
+  selectInspectionBranch: (conversationId, branchId) =>
+    request(`/trading/chat/${conversationId}/inspection-branch`, {
+      method: 'POST',
+      body: { branch_id: branchId },
+      auth: true,
+    }),
+  selectPaymentMethod: (conversationId, paymentMethod) =>
+    request(`/trading/chat/${conversationId}/payment-method`, {
+      method: 'POST',
+      body: { payment_method: paymentMethod },
+      auth: true,
+    }),
+  selectFulfillmentMethod: (conversationId, fulfillmentMethod) =>
+    request(`/trading/chat/${conversationId}/fulfillment`, {
+      method: 'POST',
+      body: { fulfillment_method: fulfillmentMethod },
+      auth: true,
+    }),
+  listOrders: () => request('/trading/orders', { auth: true }),
   createPaymentIntent: (transactionId) => request('/trading/payment/intent', { method: 'POST', body: { transaction_id: transactionId }, auth: true }),
   confirmReceipt: (transactionId) => request('/trading/payment/confirm-receipt', { method: 'POST', body: { transaction_id: transactionId }, auth: true }),
   uploadPostMedia: (files) => {
