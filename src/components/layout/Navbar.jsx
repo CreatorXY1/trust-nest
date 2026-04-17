@@ -6,6 +6,7 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { CountBadge } from '../ui/Badge';
 import { initials } from '../../utils/formatters';
 import ThemeToggle from '../ui/ThemeToggle';
+import BrandLogo from './BrandLogo';
 
 export default function Navbar() {
   const { user, logout, isAuthenticated } = useAuth();
@@ -81,14 +82,16 @@ export default function Navbar() {
         <div className="flex items-center gap-4 h-16">
 
           {/* ── Logo ──────────────────────────────────────── */}
-          <Link to="/" className="flex items-center gap-2.5 flex-shrink-0 group">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center pulse-gold">
-              <ShieldIcon className="w-4.5 h-4.5 text-navy-900" />
-            </div>
-            <span className="font-display font-bold text-lg">
-              Trust<span className="gradient-gold">Nest</span>
-            </span>
-          </Link>
+          <BrandLogo
+            to="/"
+            className="flex items-center gap-2.5 flex-shrink-0 group min-w-0"
+            imageClassName="w-8 h-8 rounded-lg pulse-gold"
+            imageStyle={{
+              border: '1px solid rgba(251, 191, 36, 0.24)',
+              boxShadow: '0 0 0 1px rgba(251, 191, 36, 0.08), 0 10px 24px rgba(2, 11, 24, 0.32)',
+            }}
+            nameClassName="font-display font-bold text-lg text-slate-text"
+          />
 
           {/* ── Desktop Nav Links ──────────────────────────── */}
           <div className="hidden md:flex items-center gap-1 ml-2">
@@ -300,7 +303,6 @@ export default function Navbar() {
 }
 
 // ── Inline SVG Icons ──────────────────────────────────────
-const ShieldIcon = ({ className }) => <svg className={className} fill="currentColor" viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.25 3.75 10.15 9 11.25C17.25 21.15 21 16.25 21 11V5L12 1z" /></svg>;
 const CartIcon = ({ className }) => <svg className={className} fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>;
 const ChevronIcon = ({ className }) => <svg className={className} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>;
 const UserIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>;
