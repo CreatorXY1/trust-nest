@@ -1774,6 +1774,12 @@ function normalizeAccountType(value) {
     return 'buyer';
 }
 
+const TRADE_MARKET_AUTH_FOCUS_MESSAGE = 'Seller and reseller access is coming soon while TrustNest focuses on the trading market.';
+
+function isComingSoonPortal(portal) {
+    return ['seller', 'reseller'].includes(String(portal ?? '').trim().toLowerCase());
+}
+
 function sanitizeText(value, max = 300) {
     if (value === undefined || value === null) return null;
     const trimmed = String(value).trim();
@@ -2485,6 +2491,10 @@ async function handleGoogleUser(googleProfile, portal) {
     const { id: googleId, email, name, picture } = googleProfile;
     const normalizedEmail = normalizeEmail(email);
 
+    if (isComingSoonPortal(portal)) {
+        throw new Error(TRADE_MARKET_AUTH_FOCUS_MESSAGE);
+    }
+
     // Validate Google profile data
     if (!googleId || !email || !name) {
         throw new Error('Incomplete Google profile information received');
@@ -2820,6 +2830,18 @@ app.get('/api/auth/google', async (req, res) => {
             });
         }
 
+        if (isComingSoonPortal(portal)) {
+            const errorParams = new URLSearchParams({
+                portal,
+                error: TRADE_MARKET_AUTH_FOCUS_MESSAGE,
+                source: 'oauth_init',
+                type: 'FEATURE_UNAVAILABLE',
+                retryable: 'false',
+            });
+
+            return res.redirect(`${CLIENT_ORIGIN}/login?${errorParams.toString()}`);
+        }
+
         // Check if Google OAuth is configured
         if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
             const error = new Error('Google sign-in is not available. Please use email/password authentication or contact support.');
@@ -2917,6 +2939,10 @@ app.get('/api/auth/google/callback', async (req, res) => {
             logGoogleOAuthError('OAuth Callback - State Validation', stateError, context);
 
             throw stateError;
+        }
+
+        if (isComingSoonPortal(portal)) {
+            throw new Error(TRADE_MARKET_AUTH_FOCUS_MESSAGE);
         }
 
         // Exchange authorization code for tokens
@@ -3081,6 +3107,10 @@ app.post('/api/auth/register', async (req, res) => {
         ? null
         : (normalizedAccountType === 'reseller' ? 'reseller' : 'business');
 
+    if (normalizedAccountType !== 'buyer') {
+        return res.status(403).json({ message: TRADE_MARKET_AUTH_FOCUS_MESSAGE });
+    }
+
     if (!name || !email || !password)
         return res.status(400).json({ message: 'Name, email, and password are required' });
     if (password.length < 8)
@@ -3220,6 +3250,10 @@ app.post('/api/auth/login', async (req, res) => {
 
         const valid = await bcrypt.compare(password, user.password_hash);
         if (!valid) return res.status(401).json({ message: 'Invalid email or password' });
+
+        if (String(user.role ?? '').toLowerCase() === 'seller') {
+            return res.status(403).json({ message: TRADE_MARKET_AUTH_FOCUS_MESSAGE });
+        }
 
         const { password_hash: _, ...safe } = user;
         res.json({

@@ -1,16 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useCart } from '../../context/CartContext';
 import { useCurrency } from '../../context/CurrencyContext';
-import { CountBadge } from '../ui/Badge';
 import { initials } from '../../utils/formatters';
 import ThemeToggle from '../ui/ThemeToggle';
 import BrandLogo from './BrandLogo';
 
 export default function Navbar() {
   const { user, logout, isAuthenticated } = useAuth();
-  const { totalItems } = useCart();
   const { currencyCode, currencySymbol, availableCurrencies, setCurrencyCode } = useCurrency();
   const navigate = useNavigate();
   const location = useLocation();
@@ -20,19 +17,8 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const dropRef = useRef(null);
-  const role = String(user?.role ?? '').toLowerCase();
-  const sellerType = String(user?.seller_type ?? '').toLowerCase();
   // Currency selector hidden - only PHP is supported
   const canShowCurrencySelector = false;
-  const portalLink = (() => {
-    if (role === 'seller' && sellerType === 'reseller') {
-      return { to: '/reseller/dashboard', label: 'Reseller Portal' };
-    }
-    if (role === 'seller' || role === 'admin') {
-      return { to: '/seller/dashboard', label: 'Seller Portal' };
-    }
-    return null;
-  })();
 
   // Detect scroll for backdrop blur
   useEffect(() => {
@@ -51,21 +37,21 @@ export default function Navbar() {
   const handleSearch = (e) => {
     e.preventDefault();
     if (query.trim()) {
-      navigate(`/products?q=${encodeURIComponent(query.trim())}`);
+      navigate(`/trading?q=${encodeURIComponent(query.trim())}`);
       setQuery('');
     }
   };
 
   const navLinks = [
     { to: '/', label: 'Home' },
-    { to: '/products', label: 'Products' },
     { to: '/trading', label: 'Trading Market' },
-    { to: '/orders', label: 'My Orders' },
-    { to: '/messages', label: 'Messages' },
-    { to: '/feedback', label: 'Feedback' },
   ];
-  if (portalLink) {
-    navLinks.push(portalLink);
+  if (isAuthenticated) {
+    navLinks.push(
+      { to: '/trading/my-posts', label: 'My Posts' },
+      { to: '/messages', label: 'Messages' },
+      { to: '/feedback', label: 'Feedback' },
+    );
   }
 
   async function handleCurrencyChange(event) {
@@ -116,7 +102,7 @@ export default function Navbar() {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search products…"
+                placeholder="Search trade listings..."
                 className="w-full pl-9 pr-4 py-2 bg-navy-700 border border-navy-400/50 rounded-xl text-sm text-slate-text placeholder-slate-dim outline-none focus:border-gold-400/50 focus:ring-2 focus:ring-gold-400/10 transition-all"
               />
               <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-dim pointer-events-none" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -131,10 +117,11 @@ export default function Navbar() {
             {/* Theme Toggle */}
             <ThemeToggle />
 
-            {/* Cart */}
-            <Link to="/cart" className="relative p-2 rounded-xl text-slate-muted hover:text-slate-text hover:bg-navy-500 transition-colors">
-              <CartIcon className="w-5 h-5" />
-              <CountBadge count={totalItems} />
+            <Link
+              to={isAuthenticated ? '/trading/post/new' : '/login?portal=buyer'}
+              className="hidden sm:inline-flex rounded-xl bg-gradient-to-r from-gold-500 to-gold-300 px-4 py-2 text-sm font-semibold text-navy-900 hover:brightness-110 transition-all"
+            >
+              {isAuthenticated ? 'Post Listing' : 'Buyer Login'}
             </Link>
 
             {canShowCurrencySelector && (
@@ -207,7 +194,6 @@ export default function Navbar() {
                         { to: '/disputes', label: 'Disputes', icon: <DisputeIcon /> },
                         { to: '/messages', label: 'Messages', icon: <MsgIcon /> },
                         { to: '/feedback', label: 'Feedback', icon: <FeedbackIcon /> },
-                        ...(portalLink ? [{ to: portalLink.to, label: portalLink.label, icon: <StoreIcon /> }] : []),
                       ].map(({ to, label, icon }) => (
                         <Link key={to} to={to} onClick={() => setMenuOpen(false)}
                           className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-muted hover:text-slate-text hover:bg-navy-500 transition-colors">
@@ -228,7 +214,7 @@ export default function Navbar() {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <Link to="/login" className="px-4 py-1.5 bg-gradient-to-r from-gold-500 to-gold-300 text-navy-900 text-sm font-semibold rounded-lg hover:brightness-110 transition-all">
+                <Link to="/login?portal=buyer" className="px-4 py-1.5 bg-gradient-to-r from-gold-500 to-gold-300 text-navy-900 text-sm font-semibold rounded-lg hover:brightness-110 transition-all">
                   Login
                 </Link>
               </div>
@@ -254,7 +240,7 @@ export default function Navbar() {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search products…"
+                placeholder="Search trade listings..."
                 className="w-full pl-9 pr-4 py-2.5 bg-navy-700 border border-navy-400/40 rounded-xl text-sm text-slate-text placeholder-slate-dim outline-none focus:border-gold-400/50 transition-all"
               />
               <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-dim pointer-events-none" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -295,6 +281,13 @@ export default function Navbar() {
                 {label}
               </Link>
             ))}
+            <Link
+              to={isAuthenticated ? '/trading/post/new' : '/login?portal=buyer'}
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center px-2 py-3 text-sm font-medium border-b border-navy-400/10 text-gold-300"
+            >
+              {isAuthenticated ? 'Post Listing' : 'Buyer Login'}
+            </Link>
           </div>
         )}
       </nav>
@@ -303,13 +296,11 @@ export default function Navbar() {
 }
 
 // ── Inline SVG Icons ──────────────────────────────────────
-const CartIcon = ({ className }) => <svg className={className} fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>;
 const ChevronIcon = ({ className }) => <svg className={className} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>;
 const UserIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>;
 const OrderIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>;
 const DisputeIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>;
 const MsgIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>;
 const FeedbackIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M7 8h10M7 12h6m5 9-4-3H6a2 2 0 01-2-2V6a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2z" /></svg>;
-const StoreIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 9l1.5-4.5A2 2 0 016.4 3h11.2a2 2 0 011.9 1.5L21 9m-18 0v9a2 2 0 002 2h14a2 2 0 002-2V9M3 9h18M8 13h8" /></svg>;
 const LogoutIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>;
 const CurrencyIcon = ({ className }) => <svg className={className} fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14m5-11a4 4 0 00-4-2H9a3 3 0 000 6h6a3 3 0 010 6H11a4 4 0 01-4-2" /></svg>;

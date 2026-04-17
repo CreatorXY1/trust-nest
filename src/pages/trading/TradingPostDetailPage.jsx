@@ -86,7 +86,7 @@ export default function TradingPostDetailPage() {
 
     async function handleChat() {
         if (!isAuthenticated) {
-            navigate('/login');
+            navigate('/login?portal=buyer');
             return;
         }
         setChatLoading(true);
@@ -103,7 +103,7 @@ export default function TradingPostDetailPage() {
 
     async function handleAgreeToBuy() {
         if (!isAuthenticated) {
-            navigate('/login');
+            navigate('/login?portal=buyer');
             return;
         }
         // Build contract data from post info

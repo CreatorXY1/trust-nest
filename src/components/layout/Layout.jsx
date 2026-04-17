@@ -33,7 +33,7 @@ export function ProtectedLayout() {
   if (!isAuthenticated) {
     return (
       <Navigate
-        to="/login"
+        to="/login?portal=buyer"
         replace
         state={{ from: `${location.pathname}${location.search}` }}
       />
@@ -55,7 +55,7 @@ export function BuyerProtectedLayout() {
   if (!isAuthenticated) {
     return (
       <Navigate
-        to="/login"
+        to="/login?portal=buyer"
         replace
         state={{ from: `${location.pathname}${location.search}` }}
       />
