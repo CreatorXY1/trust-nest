@@ -116,6 +116,43 @@ function formatConversationTimestamp(dateStr) {
   });
 }
 
+function buildTradeOfferMessage(offer) {
+  if (!offer?.id) return null;
+  return {
+    id: `offer-${offer.id}`,
+    type: 'trade_offer',
+    offer,
+    created_at: offer.created_at,
+    sender_id: offer.offered_by,
+  };
+}
+
+function upsertTradeOfferMessage(messages, offer) {
+  const nextOfferMessage = buildTradeOfferMessage(offer);
+  if (!nextOfferMessage) return messages;
+
+  const nextMessages = [...(messages ?? [])];
+  const index = nextMessages.findIndex((message) => (
+    message?.type === 'trade_offer' && message?.offer?.id === offer.id
+  ));
+
+  if (index >= 0) {
+    nextMessages[index] = {
+      ...nextMessages[index],
+      ...nextOfferMessage,
+      offer: {
+        ...(nextMessages[index]?.offer ?? {}),
+        ...offer,
+      },
+    };
+  } else {
+    nextMessages.push(nextOfferMessage);
+  }
+
+  nextMessages.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  return nextMessages;
+}
+
 function AgreementActionChip({ active, disabled, onClick, children }) {
   return (
     <button
@@ -709,48 +746,58 @@ export default function TradingChatPage() {
       updateConversationPreview(activeConversationId, message?.content, message?.created_at);
     };
 
-    const handleOfferReceived = (offer) => {
-      setChatData((prev) => {
-        if (!prev) return prev;
-        const offerMessage = {
-          id: `offer-${offer.id}`,
-          type: 'trade_offer',
-          offer,
-          created_at: offer.created_at,
-          sender_id: offer.offered_by,
-        };
-        return { ...prev, messages: [...(prev.messages ?? []), offerMessage] };
-      });
-      setNotification('New trade offer received.');
-    };
-
-    const handleOfferAccepted = ({ offer }) => {
+    const handleOfferReceived = (payload) => {
+      if (payload?.conversation_id && payload.conversation_id !== activeConversationId) return;
+      const receivedOffer = payload?.offer ?? payload;
+      const isOwnOffer = String(receivedOffer?.offered_by ?? '') === String(user?.id ?? '');
       setChatData((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
-          messages: prev.messages.map((message) => (
-            message.type === 'trade_offer' && message.offer?.id === offer?.id
-              ? { ...message, offer }
-              : message
-          )),
+          messages: upsertTradeOfferMessage(prev.messages, receivedOffer),
         };
       });
+      updateConversationPreview(
+        activeConversationId,
+        `Trade offer: ${receivedOffer?.offered_item_title ?? 'Offer sent'}`,
+        receivedOffer?.created_at,
+      );
+      setNotification(isOwnOffer ? 'Trade offer sent.' : 'New trade offer received.');
+    };
+
+    const handleOfferAccepted = (payload) => {
+      if (payload?.conversation_id && payload.conversation_id !== activeConversationId) return;
+      const updatedOffer = payload?.offer ?? payload;
+      setChatData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          messages: upsertTradeOfferMessage(prev.messages, updatedOffer),
+        };
+      });
+      updateConversationPreview(
+        activeConversationId,
+        `Trade offer accepted: ${updatedOffer?.offered_item_title ?? 'Offer accepted'}`,
+        updatedOffer?.updated_at ?? updatedOffer?.created_at,
+      );
       setNotification('Trade offer accepted. The contract can now be chosen in this chat.');
     };
 
-    const handleOfferDeclined = ({ offer }) => {
+    const handleOfferDeclined = (payload) => {
+      if (payload?.conversation_id && payload.conversation_id !== activeConversationId) return;
+      const updatedOffer = payload?.offer ?? payload;
       setChatData((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
-          messages: prev.messages.map((message) => (
-            message.type === 'trade_offer' && message.offer?.id === offer?.id
-              ? { ...message, offer }
-              : message
-          )),
+          messages: upsertTradeOfferMessage(prev.messages, updatedOffer),
         };
       });
+      updateConversationPreview(
+        activeConversationId,
+        `Trade offer declined: ${updatedOffer?.offered_item_title ?? 'Offer declined'}`,
+        updatedOffer?.updated_at ?? updatedOffer?.created_at,
+      );
       setNotification('Trade offer was declined.');
     };
 
@@ -776,7 +823,7 @@ export default function TradingChatPage() {
       socket.off('trading:payment_released', handlePaymentReleased);
       socket.off('trading:payment_held', handlePaymentHeld);
     };
-  }, [activeConversationId, applyAgreementPayload, socket, updateConversationPreview]);
+  }, [activeConversationId, applyAgreementPayload, socket, updateConversationPreview, user]);
 
   function openContractModal() {
     const post = chatData?.post;
@@ -833,7 +880,20 @@ export default function TradingChatPage() {
 
   async function handleSubmitOffer(offerData) {
     if (!activeConversationId) return;
-    await tradingAPI.submitTradeOffer(activeConversationId, offerData);
+    const result = await tradingAPI.submitTradeOffer(activeConversationId, offerData);
+    const submittedOffer = result?.offer ?? result;
+    setChatData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        messages: upsertTradeOfferMessage(prev.messages, submittedOffer),
+      };
+    });
+    updateConversationPreview(
+      activeConversationId,
+      `Trade offer: ${submittedOffer?.offered_item_title ?? 'Offer sent'}`,
+      submittedOffer?.created_at,
+    );
     setShowOfferForm(false);
     setNotification('Trade offer sent.');
     await refreshConversations().catch(() => {});
@@ -841,12 +901,40 @@ export default function TradingChatPage() {
 
   async function handleAcceptOffer(offerId) {
     if (!activeConversationId) return;
-    await tradingAPI.respondToOffer(activeConversationId, offerId, true);
+    const result = await tradingAPI.respondToOffer(activeConversationId, offerId, true);
+    const updatedOffer = result?.offer ?? result;
+    setChatData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        messages: upsertTradeOfferMessage(prev.messages, updatedOffer),
+      };
+    });
+    updateConversationPreview(
+      activeConversationId,
+      `Trade offer accepted: ${updatedOffer?.offered_item_title ?? 'Offer accepted'}`,
+      updatedOffer?.updated_at ?? updatedOffer?.created_at,
+    );
+    setNotification('Trade offer accepted. The contract can now be chosen in this chat.');
   }
 
   async function handleDeclineOffer(offerId) {
     if (!activeConversationId) return;
-    await tradingAPI.respondToOffer(activeConversationId, offerId, false);
+    const result = await tradingAPI.respondToOffer(activeConversationId, offerId, false);
+    const updatedOffer = result?.offer ?? result;
+    setChatData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        messages: upsertTradeOfferMessage(prev.messages, updatedOffer),
+      };
+    });
+    updateConversationPreview(
+      activeConversationId,
+      `Trade offer declined: ${updatedOffer?.offered_item_title ?? 'Offer declined'}`,
+      updatedOffer?.updated_at ?? updatedOffer?.created_at,
+    );
+    setNotification('Trade offer was declined.');
   }
 
   async function handleContractAgree({ contract_type: contractType }) {

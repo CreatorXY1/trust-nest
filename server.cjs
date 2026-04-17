@@ -8287,6 +8287,23 @@ app.get('/api/trading/chat/:conversationId', auth, async (req, res) => {
             ' WHERE m.conversation_id = $1 ORDER BY m.created_at ASC',
             [req.params.conversationId]
         );
+        const offersResult = await db.query(
+            `SELECT id,
+                    conversation_id,
+                    transaction_id,
+                    offered_by,
+                    offered_item_title,
+                    offered_item_condition,
+                    offered_item_description,
+                    offered_item_images,
+                    status,
+                    created_at,
+                    updated_at
+               FROM trading_trade_offers
+              WHERE conversation_id = $1
+              ORDER BY created_at ASC`,
+            [req.params.conversationId]
+        );
         await db.query(
             'UPDATE messages SET is_read = true WHERE conversation_id = $1 AND sender_id != $2',
             [req.params.conversationId, req.user.id]
@@ -8302,7 +8319,20 @@ app.get('/api/trading/chat/:conversationId', auth, async (req, res) => {
         }
 
         const agreementPayload = await getTradingConversationAgreementPayload(req.params.conversationId);
-        res.json({ conversation: conv, messages: messagesResult.rows, post, ...agreementPayload });
+        const offerMessages = offersResult.rows.map((offer) => ({
+            id: `offer-${offer.id}`,
+            type: 'trade_offer',
+            offer,
+            created_at: offer.created_at,
+            sender_id: offer.offered_by,
+        }));
+        const timeline = [...messagesResult.rows, ...offerMessages].sort((a, b) => {
+            const aTime = new Date(a.created_at).getTime();
+            const bTime = new Date(b.created_at).getTime();
+            return aTime - bTime;
+        });
+
+        res.json({ conversation: conv, messages: timeline, post, ...agreementPayload });
     } catch (err) {
         console.error('[GET /api/trading/chat/:conversationId]', formatError(err));
         res.status(err.status || 500).json({ message: err.message || 'Failed to fetch chat.' });
@@ -8408,9 +8438,17 @@ app.post('/api/trading/chat/:conversationId/offer', auth, async (req, res) => {
                 offered_item_title, offered_item_condition, offered_item_description, images, 'pending']
         );
         const offer = offerResult.rows[0];
+        await db.query('UPDATE conversations SET updated_at = NOW() WHERE id = $1', [req.params.conversationId]);
 
         try {
-            io.to(`trading:user:${conv.seller_id}`).emit('trading:offer_received', { offer, conversation_id: req.params.conversationId });
+            io.to(`trading:chat:${req.params.conversationId}`).emit('trading:offer_received', {
+                offer,
+                conversation_id: req.params.conversationId,
+            });
+            io.to(`trading:user:${conv.seller_id}`).emit('trading:offer_received', {
+                offer,
+                conversation_id: req.params.conversationId,
+            });
         } catch (socketErr) {
             console.warn('[Socket] trading:offer_received emit failed:', formatError(socketErr));
         }
@@ -8456,6 +8494,7 @@ app.patch('/api/trading/chat/:conversationId/offer/:offerId', auth, async (req, 
             'UPDATE trading_trade_offers SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *',
             [newStatus, req.params.offerId]
         );
+        await db.query('UPDATE conversations SET updated_at = NOW() WHERE id = $1', [req.params.conversationId]);
 
         if (accepted) {
             // An accepted offer unlocks the contract step, but the traders still
@@ -8467,6 +8506,10 @@ app.patch('/api/trading/chat/:conversationId/offer/:offerId', auth, async (req, 
                 );
             }
             try {
+                io.to(`trading:chat:${req.params.conversationId}`).emit('trading:offer_accepted', {
+                    offer: updatedOffer.rows[0],
+                    conversation_id: req.params.conversationId,
+                });
                 io.to(`trading:user:${conv.buyer_id}`).emit('trading:offer_accepted', {
                     offer: updatedOffer.rows[0],
                     conversation_id: req.params.conversationId,
@@ -8476,6 +8519,10 @@ app.patch('/api/trading/chat/:conversationId/offer/:offerId', auth, async (req, 
             }
         } else {
             try {
+                io.to(`trading:chat:${req.params.conversationId}`).emit('trading:offer_declined', {
+                    offer: updatedOffer.rows[0],
+                    conversation_id: req.params.conversationId,
+                });
                 io.to(`trading:user:${conv.buyer_id}`).emit('trading:offer_declined', {
                     offer: updatedOffer.rows[0],
                     conversation_id: req.params.conversationId,
