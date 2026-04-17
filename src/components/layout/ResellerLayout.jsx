@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { PageLoader } from '../ui/Spinner';
 import { initials } from '../../utils/formatters';
 import ThemeToggle from '../ui/ThemeToggle';
+import BrandLogo from './BrandLogo';
 
 const resellerLinks = [
   { to: '/reseller/dashboard', label: 'Dashboard', icon: <DashIcon /> },
@@ -72,49 +73,32 @@ function ResellerShell({ children }) {
       >
         <div className="page-container">
           <div style={{ height: 64, display: 'flex', alignItems: 'center', gap: 14 }}>
-            <Link
+            <BrandLogo
               to="/reseller/dashboard"
-              style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, textDecoration: 'none' }}
-            >
-              <div
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 11,
-                  background: 'linear-gradient(135deg, #1e3a8a, #1d4ed8)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: '0 0 12px rgba(30,58,138,0.25)',
-                }}
-              >
-                <TagIcon style={{ width: 18, height: 18, color: '#eff6ff' }} />
-              </div>
-              <div>
-                <span
-                  style={{
-                    fontFamily: 'var(--font-display)',
-                    fontWeight: 800,
-                    fontSize: 17,
-                    color: '#0f172a',
-                    letterSpacing: '-0.02em',
-                  }}
-                >
-                  Trust<span className="gradient-gold">Nest</span>
-                </span>
-                <span
-                  style={{
-                    fontSize: 11,
-                    color: '#64748b',
-                    marginLeft: 6,
-                    fontWeight: 600,
-                    letterSpacing: '0.05em',
-                  }}
-                >
-                  RESELLER
-                </span>
-              </div>
-            </Link>
+              className="flex items-center flex-shrink-0"
+              style={{ gap: 10, textDecoration: 'none' }}
+              imageClassName="w-9 h-9"
+              imageStyle={{
+                borderRadius: 11,
+                border: '1px solid rgba(30, 58, 138, 0.14)',
+                boxShadow: '0 0 12px rgba(30, 58, 138, 0.18)',
+              }}
+              nameStyle={{
+                fontFamily: 'var(--font-display)',
+                fontWeight: 800,
+                fontSize: 17,
+                color: '#0f172a',
+                letterSpacing: '-0.02em',
+              }}
+              subtitle="RESELLER"
+              subtitleStyle={{
+                fontSize: 11,
+                color: '#64748b',
+                marginLeft: 6,
+                fontWeight: 600,
+                letterSpacing: '0.05em',
+              }}
+            />
 
             <nav className="hidden md:flex" style={{ alignItems: 'center', gap: 3, marginLeft: 8 }}>
               {resellerLinks.map((link) => (
@@ -350,9 +334,9 @@ export function ResellerProtectedLayout() {
 function DashIcon() {
   return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>;
 }
-function TagIcon({ style }) {
+function TagIcon() {
   return (
-    <svg style={style} width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+    <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" d="M7 7h.01M3 11l8.586-8.586A2 2 0 0113 2h7a2 2 0 012 2v7a2 2 0 01-.586 1.414L12.828 21A2 2 0 0110 21l-7-7a2 2 0 010-2.828z" />
     </svg>
   );

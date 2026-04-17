@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { PageLoader } from '../ui/Spinner';
 import { initials } from '../../utils/formatters';
 import ThemeToggle from '../ui/ThemeToggle';
+import BrandLogo from './BrandLogo';
 
 const sellerLinks = [
   { to: '/seller/dashboard', label: 'Dashboard', icon: <DashIcon /> },
@@ -72,49 +73,32 @@ function SellerShell({ children }) {
       >
         <div className="page-container">
           <div style={{ height: 64, display: 'flex', alignItems: 'center', gap: 14 }}>
-            <Link
+            <BrandLogo
               to="/seller/dashboard"
-              style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, textDecoration: 'none' }}
-            >
-              <div
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 11,
-                  background: 'linear-gradient(135deg, #1e3a8a, #1d4ed8)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: '0 0 12px rgba(30,58,138,0.25)',
-                }}
-              >
-                <ShieldIcon style={{ width: 18, height: 18, color: '#eff6ff' }} />
-              </div>
-              <div>
-                <span
-                  style={{
-                    fontFamily: 'var(--font-display)',
-                    fontWeight: 800,
-                    fontSize: 17,
-                    color: '#0f172a',
-                    letterSpacing: '-0.02em',
-                  }}
-                >
-                  Trust<span className="gradient-gold">Nest</span>
-                </span>
-                <span
-                  style={{
-                    fontSize: 11,
-                    color: '#64748b',
-                    marginLeft: 6,
-                    fontWeight: 600,
-                    letterSpacing: '0.05em',
-                  }}
-                >
-                  SELLER
-                </span>
-              </div>
-            </Link>
+              className="flex items-center flex-shrink-0"
+              style={{ gap: 10, textDecoration: 'none' }}
+              imageClassName="w-9 h-9"
+              imageStyle={{
+                borderRadius: 11,
+                border: '1px solid rgba(30, 58, 138, 0.14)',
+                boxShadow: '0 0 12px rgba(30, 58, 138, 0.18)',
+              }}
+              nameStyle={{
+                fontFamily: 'var(--font-display)',
+                fontWeight: 800,
+                fontSize: 17,
+                color: '#0f172a',
+                letterSpacing: '-0.02em',
+              }}
+              subtitle="SELLER"
+              subtitleStyle={{
+                fontSize: 11,
+                color: '#64748b',
+                marginLeft: 6,
+                fontWeight: 600,
+                letterSpacing: '0.05em',
+              }}
+            />
 
             <nav className="hidden md:flex" style={{ alignItems: 'center', gap: 3, marginLeft: 8 }}>
               {sellerLinks.map((link) => (
@@ -312,9 +296,6 @@ export function SellerProtectedLayout() {
   return <SellerShell><Outlet /></SellerShell>;
 }
 
-function ShieldIcon({ style }) {
-  return <svg style={style} fill="currentColor" viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.25 3.75 10.15 9 11.25C17.25 21.15 21 16.25 21 11V5L12 1z" /></svg>;
-}
 function DashIcon() {
   return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>;
 }

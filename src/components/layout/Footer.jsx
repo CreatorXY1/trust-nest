@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import BrandLogo from './BrandLogo';
 
 export default function Footer() {
   return (
@@ -7,14 +8,16 @@ export default function Footer() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center">
-                <svg className="w-4 h-4 text-navy-900" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12 1L3 5v6c0 5.25 3.75 10.15 9 11.25C17.25 21.15 21 16.25 21 11V5L12 1z" />
-                </svg>
-              </div>
-              <span className="font-display font-bold text-lg">Trust<span className="gradient-gold">Nest</span></span>
-            </div>
+            <BrandLogo
+              to="/"
+              className="flex items-center gap-2.5 mb-4"
+              imageClassName="w-8 h-8 rounded-lg"
+              imageStyle={{
+                border: '1px solid rgba(251, 191, 36, 0.18)',
+                boxShadow: '0 10px 24px rgba(2, 11, 24, 0.24)',
+              }}
+              nameClassName="font-display font-bold text-lg text-slate-text"
+            />
             <p className="text-sm text-slate-dim leading-relaxed">
               Every transaction, escrow-protected. Shop with complete confidence.
             </p>
