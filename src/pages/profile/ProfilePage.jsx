@@ -6,7 +6,14 @@ import Input, { Select } from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import Spinner from '../../components/ui/Spinner';
 import { addressesAPI, authAPI } from '../../services/api';
+import { setAuthToken } from '../../utils/authSession';
 import { dateTime, initials } from '../../utils/formatters';
+import {
+  getLocationMapEmbedUrl,
+  requestCurrentPosition,
+  resolveLocationString,
+  reverseGeocode,
+} from '../../utils/location';
 import {
   COUNTRIES,
   CURRENCY_OPTIONS,
@@ -286,67 +293,14 @@ export default function ProfilePage() {
     [sellerQualification]
   );
 
-  const mapEmbedUrl = useMemo(() => {
-    if (!detectedLocation?.latitude || !detectedLocation?.longitude) return '';
-    const lat = Number(detectedLocation.latitude);
-    const lon = Number(detectedLocation.longitude);
-    const latSpan = 0.03;
-    const lonSpan = 0.05;
-    const bbox = [
-      lon - lonSpan,
-      lat - latSpan,
-      lon + lonSpan,
-      lat + latSpan,
-    ]
-      .map((item) => item.toFixed(6))
-      .join('%2C');
-    return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat.toFixed(6)}%2C${lon.toFixed(6)}`;
-  }, [detectedLocation]);
+  const mapEmbedUrl = useMemo(
+    () => getLocationMapEmbedUrl(detectedLocation),
+    [detectedLocation]
+  );
 
   function normalizeDetectedCountry(countryName = '') {
     const normalized = normalizeCountryName(countryName);
     return COUNTRIES.includes(normalized) ? normalized : '';
-  }
-
-  function resolveLocationString(location) {
-    const parts = [
-      location?.city || '',
-      location?.region || '',
-      location?.country || '',
-    ].map((item) => String(item).trim()).filter(Boolean);
-    return parts.join(', ');
-  }
-
-  async function reverseGeocode(latitude, longitude) {
-    const endpoint = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}&localityLanguage=en`;
-    const response = await fetch(endpoint);
-    if (!response.ok) {
-      throw new Error('Could not retrieve location details from map service.');
-    }
-    const payload = await response.json();
-    const city = payload.city || payload.locality || payload.localityInfo?.informative?.[0]?.name || '';
-    const region = payload.principalSubdivision || payload.localityInfo?.administrative?.[0]?.name || '';
-    const country = normalizeDetectedCountry(payload.countryName || '');
-    return { city, region, country };
-  }
-
-  function requestCurrentPosition() {
-    return new Promise((resolve, reject) => {
-      if (!navigator?.geolocation) {
-        reject(new Error('Geolocation is not supported by this browser.'));
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        (position) => resolve(position),
-        (errorInfo) => {
-          if (errorInfo?.code === 1) reject(new Error('Location permission denied.'));
-          else if (errorInfo?.code === 2) reject(new Error('Location unavailable.'));
-          else if (errorInfo?.code === 3) reject(new Error('Location request timed out.'));
-          else reject(new Error('Unable to detect location.'));
-        },
-        { enableHighAccuracy: true, timeout: 14000, maximumAge: 0 }
-      );
-    });
   }
 
   async function handleShareLocation(target) {
@@ -362,7 +316,9 @@ export default function ProfilePage() {
       const longitude = position.coords.longitude;
       let details = { city: '', region: '', country: '' };
       try {
-        details = await reverseGeocode(latitude, longitude);
+        details = await reverseGeocode(latitude, longitude, {
+          normalizeCountry: normalizeDetectedCountry,
+        });
       } catch {
         details = { city: '', region: '', country: '' };
       }
@@ -592,7 +548,7 @@ export default function ProfilePage() {
       const data = await authAPI.updateSellerOnboarding(payload);
 
       if (data?.token) {
-        localStorage.setItem('tn_token', data.token);
+        setAuthToken(data.token);
       }
       setSellerQualification(data.onboarding ?? null);
       setSellerForm(createSellerForm(data.user ?? {}));

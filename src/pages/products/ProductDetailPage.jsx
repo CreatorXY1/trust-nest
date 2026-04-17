@@ -10,6 +10,7 @@ import Avatar from '../../components/ui/Avatar';
 import EscrowBadge, { TrustRow } from '../../components/buyer/EscrowBardge';
 import { date } from '../../utils/formatters';
 import { messagesAPI, productsAPI } from '../../services/api';
+import { getPortalHome, isBuyerUser } from '../../utils/authSession';
 
 function RatingStars({ rating }) {
   return (
@@ -32,7 +33,7 @@ export default function ProductDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { addItem } = useCart();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { formatAmount } = useCurrency();
 
   const [product, setProduct] = useState(null);
@@ -91,9 +92,12 @@ export default function ProductDetailPage() {
 
   function handleAddToCart() {
     if (!product || product.stock < 1) return;
-    // Redirect to login if not authenticated
     if (!isAuthenticated) {
       navigate('/login', { state: { from: `/products/${product.id}` } });
+      return;
+    }
+    if (!isBuyerUser(user)) {
+      navigate(getPortalHome(user), { replace: true });
       return;
     }
     addItem(product, quantity);
@@ -103,9 +107,12 @@ export default function ProductDetailPage() {
 
   function handleBuyNow() {
     if (!product || product.stock < 1) return;
-    // Redirect to login if not authenticated
     if (!isAuthenticated) {
       navigate('/login', { state: { from: `/products/${product.id}` } });
+      return;
+    }
+    if (!isBuyerUser(user)) {
+      navigate(getPortalHome(user), { replace: true });
       return;
     }
     addItem(product, quantity);
@@ -116,6 +123,10 @@ export default function ProductDetailPage() {
     if (!product) return;
     if (!isAuthenticated) {
       navigate('/login', { state: { from: `/products/${product.id}` } });
+      return;
+    }
+    if (!isBuyerUser(user)) {
+      navigate(getPortalHome(user), { replace: true });
       return;
     }
 
@@ -221,7 +232,7 @@ export default function ProductDetailPage() {
 
           {/* Price - show seller's original price in their currency */}
           <div className="flex items-baseline gap-3">
-            <span className="text-3xl font-bold text-gold-300">
+            <span className="text-3xl font-bold text-slate-text">
               {new Intl.NumberFormat('en', {
                 style: 'currency',
                 currency: product.sellerCurrency || 'USD',

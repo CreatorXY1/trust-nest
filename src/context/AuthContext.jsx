@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { authAPI } from '../services/api';
 import { initSocket, disconnectSocket } from '../services/socket';
+import { clearAuthToken, getAuthToken, setAuthToken } from '../utils/authSession';
 
 const AuthContext = createContext(null);
 
@@ -11,7 +12,7 @@ export function AuthProvider({ children }) {
 
   // ── Bootstrap: verify stored token ─────────────────────
   useEffect(() => {
-    const token = localStorage.getItem('tn_token');
+    const token = getAuthToken();
     if (!token) { setLoading(false); return; }
     authAPI.me()
       .then((data) => {
@@ -19,7 +20,9 @@ export function AuthProvider({ children }) {
         initSocket(token);
       })
       .catch(() => {
-        localStorage.removeItem('tn_token');
+        clearAuthToken();
+        disconnectSocket();
+        setUser(null);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -27,7 +30,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (credentials) => {
     setError(null);
     const data = await authAPI.login(credentials);
-    localStorage.setItem('tn_token', data.token);
+    setAuthToken(data.token);
     setUser(data.user);
     initSocket(data.token);
     return data.user;
@@ -36,14 +39,14 @@ export function AuthProvider({ children }) {
   const register = useCallback(async (payload) => {
     setError(null);
     const data = await authAPI.register(payload);
-    localStorage.setItem('tn_token', data.token);
+    setAuthToken(data.token);
     setUser(data.user);
     initSocket(data.token);
     return data.user;
   }, []);
 
   const logout = useCallback(() => {
-    localStorage.removeItem('tn_token');
+    clearAuthToken();
     disconnectSocket();
     setUser(null);
   }, []);
@@ -64,8 +67,8 @@ export function AuthProvider({ children }) {
   const handleGoogleCallback = useCallback(async (token) => {
     setError(null);
 
-    // Store the token in localStorage
-    localStorage.setItem('tn_token', token);
+    // Store the token in sessionStorage so auth stays scoped to this tab.
+    setAuthToken(token);
 
     // Fetch user data using the token
     const data = await authAPI.me();

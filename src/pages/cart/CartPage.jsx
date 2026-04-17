@@ -3,6 +3,7 @@ import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../../components/ui/Button';
+import { getPortalHome, isBuyerUser } from '../../utils/authSession';
 
 const SHIPPING_FEE = 0; // Free shipping for all products
 
@@ -22,7 +23,7 @@ function formatInCurrency(amount, currencyCode) {
 
 export default function CartPage() {
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { formatAmount, formatRaw } = useCurrency();
   const {
     items,
@@ -41,6 +42,10 @@ export default function CartPage() {
     if (isEmpty) return;
     if (!isAuthenticated) {
       navigate('/login', { state: { from: '/checkout' } });
+      return;
+    }
+    if (!isBuyerUser(user)) {
+      navigate(getPortalHome(user), { replace: true });
       return;
     }
     navigate('/checkout');
@@ -92,7 +97,7 @@ export default function CartPage() {
                     <p className="text-xs text-slate-dim">Variant: {item.variant.name || 'Selected option'}</p>
                   ) : null}
                 </div>
-                <p className="text-lg font-semibold text-gold-300">{formatInCurrency(item.price, item.currency)}</p>
+                <p className="text-lg font-semibold text-slate-text">{formatInCurrency(item.price, item.currency)}</p>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
@@ -152,7 +157,7 @@ export default function CartPage() {
           <div className="section-divider my-2" />
           <div className="flex items-center justify-between text-base font-semibold">
             <span>Total</span>
-            <span className="text-gold-300">{formatRaw(total)}</span>
+            <span className="text-slate-text">{formatRaw(total)}</span>
           </div>
           <p className="text-xs text-slate-dim mt-2">
             Individual item prices shown in sellers' original currencies

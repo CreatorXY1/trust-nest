@@ -5,7 +5,7 @@ import { SocketProvider } from './context/SocketContext';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { ThemeProvider } from './context/ThemeContext';
 
-import Layout, { ProtectedLayout } from './components/layout/Layout';
+import Layout, { BuyerProtectedLayout, ProtectedLayout } from './components/layout/Layout';
 import { SellerLayout, SellerProtectedLayout } from './components/layout/SellerLayout';
 import { ResellerLayout, ResellerProtectedLayout } from './components/layout/ResellerLayout';
 
@@ -80,14 +80,18 @@ export default function App() {
                     <Route path="*" element={<NotFound />} />
                   </Route>
 
-                  {/* Protected routes (require auth) */}
-                  <Route element={<ProtectedLayout />}>
+                  {/* Buyer routes (buyer account required) */}
+                  <Route element={<BuyerProtectedLayout />}>
                     <Route path="/checkout" element={<CheckoutPage />} />
                     <Route path="/orders" element={<OrderListPage />} />
                     <Route path="/orders/:id" element={<OrderDetailPage />} />
                     <Route path="/messages" element={<MessagesPage />} />
-                    <Route path="/profile" element={<ProfilePage />} />
                     <Route path="/disputes" element={<DisputesPage />} />
+                  </Route>
+
+                  {/* Protected routes (require auth) */}
+                  <Route element={<ProtectedLayout />}>
+                    <Route path="/profile" element={<ProfilePage />} />
                     <Route path="/feedback" element={<FeedbackPage />} />
                     {/* Trading Market routes */}
                     <Route path="/trading" element={<TradingMarketPage />} />

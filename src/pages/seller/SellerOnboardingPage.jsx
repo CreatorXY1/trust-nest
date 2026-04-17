@@ -3,6 +3,7 @@ import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
 import Spinner from '../../components/ui/Spinner';
 import { authAPI } from '../../services/api';
+import { setAuthToken } from '../../utils/authSession';
 
 const STEP_TITLES = [
   'Core Account Information',
@@ -94,7 +95,7 @@ export default function SellerOnboardingPage() {
       });
 
       if (data?.token) {
-        localStorage.setItem('tn_token', data.token);
+        setAuthToken(data.token);
       }
       setUser(data.user);
       setOnboarding(data.onboarding);

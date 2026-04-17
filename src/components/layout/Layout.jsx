@@ -3,6 +3,7 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import { PageLoader } from '../ui/Spinner';
 import { useAuth } from '../../context/AuthContext';
+import { getPortalHome, isBuyerUser } from '../../utils/authSession';
 
 function Shell({ children }) {
   return (
@@ -37,6 +38,31 @@ export function ProtectedLayout() {
         state={{ from: `${location.pathname}${location.search}` }}
       />
     );
+  }
+
+  return (
+    <Shell>
+      <Outlet />
+    </Shell>
+  );
+}
+
+export function BuyerProtectedLayout() {
+  const { loading, isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (loading) return <PageLoader />;
+  if (!isAuthenticated) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
+      />
+    );
+  }
+  if (!isBuyerUser(user)) {
+    return <Navigate to={getPortalHome(user)} replace />;
   }
 
   return (

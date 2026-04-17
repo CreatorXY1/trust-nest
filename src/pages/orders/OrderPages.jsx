@@ -168,7 +168,7 @@ export function OrderListPage() {
                 </div>
                 <div>
                   <p className="text-slate-dim">Total</p>
-                  <p className="font-semibold text-gold-300">{formatAmount(order.total)}</p>
+                  <p className="font-semibold text-slate-text">{formatAmount(order.total)}</p>
                 </div>
               </div>
 
@@ -578,20 +578,20 @@ export function OrderDetailPage() {
             <div className="space-y-2 text-sm">
               <div className="flex items-center justify-between">
                 <span className="text-slate-muted">Subtotal</span>
-                <span>{formatRaw(order.subtotal)}</span>
+                <span className="text-slate-text">{formatRaw(order.subtotal)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-muted">Shipping</span>
-                <span>{formatRaw(order.shipping)}</span>
+                <span className="text-slate-text">{formatRaw(order.shipping)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-muted">Escrow fee</span>
-                <span>{formatRaw(order.escrow_fee ?? order.escrowFee ?? 0)}</span>
+                <span className="text-slate-text">{formatRaw(order.escrow_fee ?? order.escrowFee ?? 0)}</span>
               </div>
               <div className="section-divider my-2" />
               <div className="flex items-center justify-between text-base font-semibold">
                 <span>Total</span>
-                <span className="text-gold-300">{formatRaw(order.total)}</span>
+                <span className="text-slate-text">{formatRaw(order.total)}</span>
               </div>
             </div>
             <p className="text-xs text-slate-dim mt-4">Placed on {dateTime(order.created_at)}</p>
