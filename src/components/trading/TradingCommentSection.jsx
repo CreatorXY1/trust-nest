@@ -203,7 +203,7 @@ export default function TradingCommentSection({ postId, sellerId, initialComment
             ) : (
                 <div className="pt-2 border-t border-navy-400/20">
                     <p className="text-sm text-slate-muted">
-                        <a href="/login?portal=buyer" className="text-gold-400 hover:text-gold-300">Sign in</a> to leave a comment.
+                        <a href="/login" className="text-gold-400 hover:text-gold-300">Sign in</a> to leave a comment.
                     </p>
                 </div>
             )}

@@ -6,7 +6,7 @@ import Spinner from '../../components/ui/Spinner';
 export default function OAuthCallbackPage() {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
-    const { handleGoogleCallback, logout } = useAuth();
+    const { handleGoogleCallback } = useAuth();
     const [error, setError] = useState(null);
     const [processing, setProcessing] = useState(true);
     const [portal, setPortal] = useState('buyer');
@@ -20,40 +20,21 @@ export default function OAuthCallbackPage() {
 
                 setPortal(portalParam);
 
-                if (portalParam === 'seller' || portalParam === 'reseller') {
-                    setError('Seller and reseller access is coming soon while TrustNest focuses on the trading market.');
-                    setProcessing(false);
-                    return;
-                }
-
-                // Handle error from backend (shouldn't normally reach here — backend redirects to /login)
                 if (errorParam) {
                     setError(decodeURIComponent(errorParam));
                     setProcessing(false);
                     return;
                 }
 
-                // Handle missing token
                 if (!token) {
                     setError('Authentication failed. No token received.');
                     setProcessing(false);
                     return;
                 }
 
-                // Process the Google authentication callback
                 const user = await handleGoogleCallback(token);
-
-                if (String(user?.role ?? '').toLowerCase() === 'seller') {
-                    logout();
-                    setError('Seller and reseller access is coming soon while TrustNest focuses on the trading market.');
-                    setProcessing(false);
-                    return;
-                }
-
-                // Redirect to appropriate portal dashboard
                 const redirectPath = getPortalDashboard(portalParam, user);
                 navigate(redirectPath, { replace: true });
-
             } catch (err) {
                 console.error('OAuth callback error:', err);
                 setError(err.message || 'Authentication failed. Please try again.');
@@ -62,13 +43,11 @@ export default function OAuthCallbackPage() {
         };
 
         processCallback();
-    }, [searchParams, navigate, handleGoogleCallback, logout]);
+    }, [searchParams, navigate, handleGoogleCallback]);
 
-    // Determine the correct dashboard based on portal and user role
-    const getPortalDashboard = (portal, user) => {
-        // If portal is specified, use it for redirection
-        if (portal) {
-            switch (portal) {
+    const getPortalDashboard = (portalName, user) => {
+        if (portalName) {
+            switch (portalName) {
                 case 'seller':
                     return '/seller/dashboard';
                 case 'reseller':
@@ -79,7 +58,6 @@ export default function OAuthCallbackPage() {
             }
         }
 
-        // Fallback: redirect based on user role
         if (user?.role === 'seller') {
             if (user.seller_type === 'reseller') {
                 return '/reseller/dashboard';
@@ -87,7 +65,6 @@ export default function OAuthCallbackPage() {
             return '/seller/dashboard';
         }
 
-        // Default to buyer homepage
         return '/';
     };
 
@@ -125,7 +102,7 @@ export default function OAuthCallbackPage() {
                         </p>
                         <div className="space-y-3">
                             <button
-                                onClick={() => navigate(`/login?portal=${portal === 'seller' || portal === 'reseller' ? 'buyer' : portal}`)}
+                                onClick={() => navigate(`/login?portal=${portal}`)}
                                 className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                             >
                                 Try Again
