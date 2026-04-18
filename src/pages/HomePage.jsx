@@ -76,16 +76,16 @@ export default function HomePage() {
             The TrustNest homepage is now centered on live trader listings.
           </h1>
           <p className="max-w-2xl text-base text-slate-muted md:text-lg">
-            We are focusing on the trading market first. Buyer product browsing is paused for now, and the future trader-friends feed will arrive once friend connections are built into the platform.
+            We are still leading with the trading market on the homepage, while buyer, seller, and reseller product services remain open. The future trader-friends feed will arrive once friend connections are built into the platform.
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">
             <Link to="/trading">
               <Button size="lg">Browse Trading Market</Button>
             </Link>
-            <Link to={isAuthenticated ? '/trading/post/new' : '/login?portal=buyer'}>
+            <Link to={isAuthenticated ? '/trading/post/new' : '/login'}>
               <Button variant="secondary" size="lg">
-                {isAuthenticated ? 'Post a Listing' : 'Sign In as Buyer'}
+                {isAuthenticated ? 'Post a Listing' : 'Sign In'}
               </Button>
             </Link>
           </div>

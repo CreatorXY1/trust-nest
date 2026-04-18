@@ -8,6 +8,7 @@ import BrandLogo from './BrandLogo';
 
 const resellerLinks = [
   { to: '/reseller/dashboard', label: 'Dashboard', icon: <DashIcon /> },
+  { to: '/products', label: 'Browse Products', icon: <StoreIcon /> },
   { to: '/reseller/products', label: 'Add Product', icon: <TagIcon /> },
   { to: '/reseller/listings', label: 'Listings', icon: <ListIcon /> },
   { to: '/reseller/orders', label: 'Orders', icon: <OrderIcon /> },
@@ -355,6 +356,9 @@ function FeedbackIcon() {
 }
 function UserIcon() {
   return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>;
+}
+function StoreIcon() {
+  return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 9l1.5-4.5A2 2 0 016.4 3h11.2a2 2 0 011.9 1.5L21 9m-18 0v9a2 2 0 002 2h14a2 2 0 002-2V9M3 9h18M8 13h8" /></svg>;
 }
 function MenuIcon({ style }) {
   return <svg style={style} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>;

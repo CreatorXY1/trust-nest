@@ -80,7 +80,7 @@ export default function TradingPostDetailPage() {
 
   async function handleChat() {
     if (!isAuthenticated) {
-      navigate('/login?portal=buyer');
+      navigate('/login');
       return;
     }
     if (user?.id && post?.seller_id && String(user.id) === String(post.seller_id)) {
