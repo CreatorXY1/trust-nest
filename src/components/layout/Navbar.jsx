@@ -1,13 +1,16 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useCart } from '../../context/CartContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import { initials } from '../../utils/formatters';
+import { CountBadge } from '../ui/Badge';
 import ThemeToggle from '../ui/ThemeToggle';
 import BrandLogo from './BrandLogo';
 
 export default function Navbar() {
   const { user, logout, isAuthenticated } = useAuth();
+  const { totalItems } = useCart();
   const { currencyCode, currencySymbol, availableCurrencies, setCurrencyCode } = useCurrency();
   const navigate = useNavigate();
   const location = useLocation();
@@ -133,10 +136,12 @@ export default function Navbar() {
             <ThemeToggle />
 
             <Link
-              to={isAuthenticated ? '/trading/post/new' : '/login'}
-              className="hidden sm:inline-flex rounded-xl bg-gradient-to-r from-gold-500 to-gold-300 px-4 py-2 text-sm font-semibold text-navy-900 hover:brightness-110 transition-all"
+              to="/cart"
+              aria-label="Open cart"
+              className="relative p-2 rounded-xl text-slate-muted hover:text-slate-text hover:bg-navy-500 transition-colors"
             >
-              {isAuthenticated ? 'Post Listing' : 'Sign In'}
+              <CartIcon className="w-5 h-5" />
+              <CountBadge count={totalItems} />
             </Link>
 
             {canShowCurrencySelector && (
@@ -297,13 +302,6 @@ export default function Navbar() {
                 {label}
               </Link>
             ))}
-            <Link
-              to={isAuthenticated ? '/trading/post/new' : '/login'}
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center px-2 py-3 text-sm font-medium border-b border-navy-400/10 text-gold-300"
-            >
-              {isAuthenticated ? 'Post Listing' : 'Sign In'}
-            </Link>
           </div>
         )}
       </nav>
@@ -312,6 +310,7 @@ export default function Navbar() {
 }
 
 // ── Inline SVG Icons ──────────────────────────────────────
+const CartIcon = ({ className }) => <svg className={className} fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>;
 const ChevronIcon = ({ className }) => <svg className={className} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>;
 const UserIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>;
 const OrderIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>;
