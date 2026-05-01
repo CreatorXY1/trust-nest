@@ -33,7 +33,7 @@ export default function Footer() {
           {/* Links */}
           {[
             { heading: 'Marketplace', links: [['/', 'Home'], ['/products', 'Browse Products'], ['/cart', 'Cart'], ['/orders', 'My Orders']] },
-            { heading: 'Account', links: [['/profile', 'My Profile'], ['/messages', 'Messages'], ['/disputes', 'Disputes'], ['/feedback', 'Feedback']] },
+            { heading: 'Account', links: [['/profile', 'My Profile'], ['/orders', 'My Orders'], ['/messages', 'Messages'], ['/disputes', 'Disputes'], ['/feedback', 'Feedback']] },
             { heading: 'Trust & Safety', links: [['#', 'How Escrow Works'], ['#', 'Buyer Protection'], ['#', 'Dispute Resolution'], ['#', 'Help Center']] },
           ].map(({ heading, links }) => (
             <div key={heading}>

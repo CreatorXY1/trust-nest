@@ -51,7 +51,7 @@ export default function Navbar() {
   const handleSearch = (e) => {
     e.preventDefault();
     if (query.trim()) {
-      navigate(`/trading?q=${encodeURIComponent(query.trim())}`);
+      navigate(`/products?q=${encodeURIComponent(query.trim())}`);
       setQuery('');
     }
   };
@@ -59,11 +59,9 @@ export default function Navbar() {
   const navLinks = [
     { to: '/', label: 'Home' },
     { to: '/products', label: 'Products' },
-    { to: '/trading', label: 'Trading Market' },
   ];
   if (isAuthenticated) {
     navLinks.push(
-      { to: '/trading/my-posts', label: 'My Posts' },
       { to: '/messages', label: 'Messages' },
       { to: '/feedback', label: 'Feedback' },
     );
@@ -120,7 +118,7 @@ export default function Navbar() {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search trade listings..."
+                placeholder="Search products..."
                 className="w-full pl-9 pr-4 py-2 bg-navy-700 border border-navy-400/50 rounded-xl text-sm text-slate-text placeholder-slate-dim outline-none focus:border-gold-400/50 focus:ring-2 focus:ring-gold-400/10 transition-all"
               />
               <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-dim pointer-events-none" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -261,7 +259,7 @@ export default function Navbar() {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search trade listings..."
+                placeholder="Search products..."
                 className="w-full pl-9 pr-4 py-2.5 bg-navy-700 border border-navy-400/40 rounded-xl text-sm text-slate-text placeholder-slate-dim outline-none focus:border-gold-400/50 transition-all"
               />
               <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-dim pointer-events-none" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">

@@ -15,17 +15,13 @@ function normalizeToken(token) {
 }
 
 export function getAuthToken() {
-  const sessionStorage = getSessionStorage();
-  const sessionToken = normalizeToken(sessionStorage?.getItem(AUTH_TOKEN_KEY));
-  if (sessionToken) return sessionToken;
-
   const legacyStorage = getLegacyStorage();
   const legacyToken = normalizeToken(legacyStorage?.getItem(AUTH_TOKEN_KEY));
-  if (!legacyToken) return '';
+  if (legacyToken) return legacyToken;
 
-  sessionStorage?.setItem(AUTH_TOKEN_KEY, legacyToken);
-  legacyStorage?.removeItem(AUTH_TOKEN_KEY);
-  return legacyToken;
+  const sessionStorage = getSessionStorage();
+  const sessionToken = normalizeToken(sessionStorage?.getItem(AUTH_TOKEN_KEY));
+  return sessionToken;
 }
 
 export function setAuthToken(token) {
@@ -39,8 +35,7 @@ export function setAuthToken(token) {
     return;
   }
 
-  sessionStorage?.setItem(AUTH_TOKEN_KEY, nextToken);
-  legacyStorage?.removeItem(AUTH_TOKEN_KEY);
+  legacyStorage?.setItem(AUTH_TOKEN_KEY, nextToken);
 }
 
 export function clearAuthToken() {
