@@ -2353,6 +2353,13 @@ function requireQualifiedSeller(req, res, next) {
     });
 }
 
+const ORDER_PAYMENT_METHODS = new Set(['CARD', 'BANK_ACCOUNT', 'E_WALLET', 'COD']);
+
+function normalizeOrderPaymentMethod(value) {
+    const normalized = String(value ?? 'CARD').trim().toUpperCase();
+    return ORDER_PAYMENT_METHODS.has(normalized) ? normalized : '';
+}
+
 function buildPasswordResetEmail({ resetUrl, expiresMinutes }) {
     const subject = 'Reset your TrustNest password';
     const text = [
@@ -7008,6 +7015,10 @@ app.get('/api/orders/:id/tracking-map', auth, requireBuyerAccount, async (req, r
 app.post('/api/orders', auth, requireBuyerAccount, async (req, res) => {
     const { items, shippingAddress, paymentMethod } = req.body;
     if (!items?.length) return res.status(400).json({ message: 'Order must have at least one item' });
+    const normalizedPaymentMethod = normalizeOrderPaymentMethod(paymentMethod);
+    if (!normalizedPaymentMethod) {
+        return res.status(400).json({ message: 'Payment method must be Card Payment, Bank Account, E-wallet, or Cash on Delivery (COD).' });
+    }
 
     const client = await db.connect();
     try {
@@ -7041,7 +7052,7 @@ app.post('/api/orders', auth, requireBuyerAccount, async (req, res) => {
         await client.query(
             `INSERT INTO orders (id, buyer_id, status, subtotal, shipping, escrow_fee, total, shipping_address, payment_method)
        VALUES ($1,$2,'PAYMENT_HELD',$3,$4,$5,$6,$7,$8)`,
-            [orderId, req.user.id, subtotal, shipping, escrowFee, total, JSON.stringify(shippingAddress), paymentMethod]
+            [orderId, req.user.id, subtotal, shipping, escrowFee, total, JSON.stringify(shippingAddress), normalizedPaymentMethod]
         );
 
         for (const item of items) {

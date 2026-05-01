@@ -32,6 +32,35 @@ function formatInCurrency(amount, currencyCode) {
   }
 }
 
+const PAYMENT_METHODS = [
+  { value: 'CARD', title: 'Card Payment', note: 'Pay with a debit or credit card.' },
+  { value: 'BANK_ACCOUNT', title: 'Bank Account', note: 'Pay from a bank account or bank transfer.' },
+  { value: 'E_WALLET', title: 'E-wallet', note: 'Pay using your preferred digital wallet.' },
+  { value: 'COD', title: 'Cash on Delivery (COD)', note: 'Pay in cash when the order is delivered.' },
+];
+
+function getItemPricing(item) {
+  const finalUnit = Number(item.price) || 0;
+  const originalUnitRaw = Number(item.originalPrice);
+  const originalUnit = Number.isFinite(originalUnitRaw) && originalUnitRaw > 0 ? originalUnitRaw : finalUnit;
+  const quantity = Number(item.quantity) || 0;
+  const discountPercent = Number(item.discountPercent) > 0 ? Number(item.discountPercent) : 0;
+  const discountAmount = Math.max((originalUnit - finalUnit) * quantity, 0);
+  const productPrice = finalUnit * quantity;
+  const escrowPercent = Number(item.escrowFeePercent) || 0;
+  const escrowFee = productPrice * (escrowPercent / 100);
+
+  return {
+    originalUnit,
+    discountPercent,
+    discountAmount,
+    productPrice,
+    escrowPercent,
+    escrowFee,
+    itemTotal: productPrice + escrowFee,
+  };
+}
+
 const EMPTY_ADDRESS = {
   fullName: '',
   phone: '',
@@ -408,10 +437,7 @@ export default function CheckoutPage() {
         <article className="glass rounded-2xl border border-navy-400/30 p-5">
           <h2 className="text-xl font-display font-semibold mb-4">Payment Method</h2>
           <div className="space-y-3">
-            {[
-              { value: 'CARD', title: 'Card Payment', note: 'Supports Stripe or mock mode in development.' },
-              { value: 'BANK_TRANSFER', title: 'Bank Transfer', note: 'Order remains escrow-held until confirmed.' },
-            ].map((option) => (
+            {PAYMENT_METHODS.map((option) => (
               <label key={option.value} className="flex items-start gap-3 rounded-xl border border-navy-400/30 bg-navy-800/50 p-4 cursor-pointer">
                 <input
                   type="radio"
@@ -433,17 +459,40 @@ export default function CheckoutPage() {
       <aside className="glass rounded-2xl border border-navy-400/30 p-5 h-fit sticky top-20 space-y-4">
         <h2 className="text-xl font-display font-semibold">Order Summary</h2>
         <div className="space-y-2 text-sm">
-          {items.map((item) => (
-            <div key={item.key} className="flex items-start justify-between gap-3">
-              <span className="text-slate-muted">
-                {item.quantity} x {item.name}
-              </span>
-              <span className="text-slate-text">{formatInCurrency(item.price * item.quantity, item.currency)}</span>
-            </div>
-          ))}
+          {items.map((item) => {
+            const pricing = getItemPricing(item);
+            return (
+              <div key={item.key} className="rounded-xl border border-navy-400/20 bg-navy-800/40 p-3 space-y-1.5">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="text-slate-muted">
+                    {item.quantity} x {item.name}
+                  </span>
+                  <span className="text-slate-text">{formatInCurrency(pricing.productPrice, item.currency)}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-dim">Original price</span>
+                  <span>{formatInCurrency(pricing.originalUnit * item.quantity, item.currency)}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-dim">Discount ({pricing.discountPercent}%)</span>
+                  <span className={pricing.discountAmount > 0 ? 'text-emerald-300' : 'text-slate-dim'}>
+                    -{formatInCurrency(pricing.discountAmount, item.currency)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-dim">Escrow fee ({pricing.escrowPercent}%)</span>
+                  <span>{formatInCurrency(pricing.escrowFee, item.currency)}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span className="text-slate-muted">Item total</span>
+                  <span className="text-slate-text">{formatInCurrency(pricing.itemTotal, item.currency)}</span>
+                </div>
+              </div>
+            );
+          })}
           <div className="section-divider my-2" />
           <div className="flex items-center justify-between">
-            <span className="text-slate-muted">Subtotal</span>
+            <span className="text-slate-muted">Product price</span>
             <span className="text-slate-text">{formatRaw(subtotal)}</span>
           </div>
           <div className="flex items-center justify-between">
