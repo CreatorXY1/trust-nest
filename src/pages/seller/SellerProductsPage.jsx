@@ -82,6 +82,19 @@ function parseTextEntries(raw = '') {
   return normalizeLines(raw).slice(0, 60);
 }
 
+function toOptionalNumber(value) {
+  if (value === '' || value === null || value === undefined) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : Number.NaN;
+}
+
+function calculateDiscountedPrice(originalPrice, discount) {
+  if (!Number.isFinite(originalPrice) || originalPrice < 0) return Number.NaN;
+  const percent = discount === null || discount === undefined ? 0 : Number(discount);
+  if (!Number.isFinite(percent) || !Number.isInteger(percent) || percent < 0 || percent > 100) return Number.NaN;
+  return Math.round(originalPrice * (100 - percent)) / 100;
+}
+
 function getSellerQualificationError(err) {
   const missing = err?.payload?.onboarding?.missing;
   if (!Array.isArray(missing) || missing.length === 0) {
@@ -97,7 +110,7 @@ function toFormProduct(p) {
     name: p.name ?? '', category: p.category ?? DEFAULT_CATEGORY,
     description: p.description ?? '',
     price: String(p.sellerPrice ?? p.price ?? ''),
-    originalPrice: p.sellerOriginalPrice == null ? '' : String(p.sellerOriginalPrice),
+    originalPrice: p.sellerOriginalPrice == null ? String(p.sellerPrice ?? p.price ?? '') : String(p.sellerOriginalPrice),
     discount: p.discount == null ? '' : String(p.discount),
     stock: String(p.stock ?? ''), escrowFee: String(p.escrowFee ?? 2.5),
     sellerCurrency: normalizeCurrencyCode(p.sellerCurrency ?? DEFAULT_CURRENCY),
@@ -199,6 +212,13 @@ export default function SellerProductsPage({ viewMode = 'form' }) {
   const imageUrls = useMemo(() => normalizeLines(form.imagesText), [form.imagesText]);
   const hasCustomCategory = Boolean(form.category && !PRODUCT_CATEGORY_OPTIONS.includes(form.category));
   const currencySymbol = useMemo(() => getCurrencySymbol(form.sellerCurrency), [form.sellerCurrency]);
+  const originalPriceValue = useMemo(() => toOptionalNumber(form.originalPrice), [form.originalPrice]);
+  const discountValue = useMemo(() => toOptionalNumber(form.discount), [form.discount]);
+  const calculatedPrice = useMemo(
+    () => calculateDiscountedPrice(originalPriceValue, discountValue ?? 0),
+    [discountValue, originalPriceValue]
+  );
+  const calculatedPriceText = Number.isFinite(calculatedPrice) ? String(calculatedPrice) : '';
 
   function handleEditProduct(product) {
     if (isListingsMode) {
@@ -275,13 +295,16 @@ export default function SellerProductsPage({ viewMode = 'form' }) {
     if (!form.name.trim()) { setError('Product name is required.'); return; }
     const specs = parseTextEntries(form.specsText);
     const variants = parseTextEntries(form.variantsText);
+    const originalPrice = toOptionalNumber(form.originalPrice);
+    const discount = toOptionalNumber(form.discount);
+    const computedPrice = calculateDiscountedPrice(originalPrice, discount ?? 0);
 
     const payload = {
       name: form.name.trim(), category: form.category.trim() || DEFAULT_CATEGORY,
       description: form.description.trim(),
-      price: Number(form.price),
-      originalPrice: form.originalPrice === '' ? null : Number(form.originalPrice),
-      discount: form.discount === '' ? null : Number(form.discount),
+      price: computedPrice,
+      originalPrice,
+      discount,
       stock: Number(form.stock), escrowFee: Number(form.escrowFee),
       sellerCurrency: normalizeCurrencyCode(form.sellerCurrency),
       images: imageUrls, specs, variants,
@@ -289,8 +312,17 @@ export default function SellerProductsPage({ viewMode = 'form' }) {
     };
 
     if (!payload.sellerCurrency) { setError('Listing currency is required.'); return; }
-    if (!Number.isFinite(payload.price) || payload.price < 0) { setError('Price must be a non-negative number.'); return; }
+    if (!Number.isFinite(payload.originalPrice) || payload.originalPrice < 0) { setError('Original price must be a non-negative number.'); return; }
+    if (payload.discount !== null && (!Number.isInteger(payload.discount) || payload.discount < 0 || payload.discount > 100)) {
+      setError('Discount must be a whole number from 0 to 100.');
+      return;
+    }
+    if (!Number.isFinite(payload.price) || payload.price < 0 || payload.price > payload.originalPrice) {
+      setError('Calculated price must be lower than or equal to the original price.');
+      return;
+    }
     if (!Number.isInteger(payload.stock) || payload.stock < 0) { setError('Stock must be a non-negative integer.'); return; }
+    if (!Number.isFinite(payload.escrowFee) || payload.escrowFee < 0) { setError('Escrow fee must be a non-negative number.'); return; }
     if (payload.images.length > MAX_PRODUCT_IMAGES) {
       setError(`You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.`);
       return;
@@ -470,12 +502,12 @@ export default function SellerProductsPage({ viewMode = 'form' }) {
                   </option>
                 ))}
               </Select>
-              <Input type="number" min="0" step="0.01" label="Price" prefix={currencySymbol} value={form.price}
-                onChange={(e) => setForm((p) => ({ ...p, price: e.target.value }))} />
               <Input type="number" min="0" step="0.01" label="Original Price" prefix={currencySymbol} value={form.originalPrice}
                 onChange={(e) => setForm((p) => ({ ...p, originalPrice: e.target.value }))} />
               <Input type="number" min="0" max="100" step="1" label="Discount %" value={form.discount}
                 onChange={(e) => setForm((p) => ({ ...p, discount: e.target.value }))} />
+              <Input type="number" min="0" step="0.01" label="Price" prefix={currencySymbol} value={calculatedPriceText}
+                readOnly className="opacity-80 cursor-not-allowed" />
               <Input type="number" min="0" step="1" label="Stock" value={form.stock}
                 onChange={(e) => setForm((p) => ({ ...p, stock: e.target.value }))} />
               <Input type="number" min="0" step="0.01" label="Escrow Fee %" value={form.escrowFee}
