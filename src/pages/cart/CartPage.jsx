@@ -21,6 +21,28 @@ function formatInCurrency(amount, currencyCode) {
   }
 }
 
+function getItemPricing(item) {
+  const finalUnit = Number(item.price) || 0;
+  const originalUnitRaw = Number(item.originalPrice);
+  const originalUnit = Number.isFinite(originalUnitRaw) && originalUnitRaw > 0 ? originalUnitRaw : finalUnit;
+  const quantity = Number(item.quantity) || 0;
+  const discountPercent = Number(item.discountPercent) > 0 ? Number(item.discountPercent) : 0;
+  const discountAmount = Math.max((originalUnit - finalUnit) * quantity, 0);
+  const productPrice = finalUnit * quantity;
+  const escrowPercent = Number(item.escrowFeePercent) || 0;
+  const escrowFee = productPrice * (escrowPercent / 100);
+
+  return {
+    originalUnit,
+    discountPercent,
+    discountAmount,
+    productPrice,
+    escrowPercent,
+    escrowFee,
+    itemTotal: productPrice + escrowFee,
+  };
+}
+
 export default function CartPage() {
   const navigate = useNavigate();
   const { isAuthenticated, user } = useAuth();
@@ -121,7 +143,7 @@ export default function CartPage() {
 
                 <div className="flex items-center gap-4">
                   <p className="text-sm text-slate-muted">
-                    Escrow fee ({item.escrowFeePercent}%): {formatInCurrency((item.price * (item.escrowFeePercent / 100)) * item.quantity, item.currency)}
+                    Escrow fee ({getItemPricing(item).escrowPercent}%): {formatInCurrency(getItemPricing(item).escrowFee, item.currency)}
                   </p>
                   <button
                     type="button"
@@ -142,8 +164,40 @@ export default function CartPage() {
 
         <div className="space-y-2 text-sm">
           {/* Note: Prices shown are in sellers' original currencies */}
+          <div className="space-y-3">
+            {items.map((item) => {
+              const pricing = getItemPricing(item);
+              return (
+                <div key={item.key} className="rounded-xl border border-navy-400/20 bg-navy-800/40 p-3 space-y-1.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-slate-muted">{item.quantity} x {item.name}</span>
+                    <span className="text-slate-text">{formatInCurrency(pricing.productPrice, item.currency)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-dim">Original price</span>
+                    <span>{formatInCurrency(pricing.originalUnit * item.quantity, item.currency)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-dim">Discount ({pricing.discountPercent}%)</span>
+                    <span className={pricing.discountAmount > 0 ? 'text-emerald-300' : 'text-slate-dim'}>
+                      -{formatInCurrency(pricing.discountAmount, item.currency)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-dim">Escrow fee ({pricing.escrowPercent}%)</span>
+                    <span>{formatInCurrency(pricing.escrowFee, item.currency)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span className="text-slate-muted">Item total</span>
+                    <span className="text-slate-text">{formatInCurrency(pricing.itemTotal, item.currency)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="section-divider my-2" />
           <div className="flex items-center justify-between">
-            <span className="text-slate-muted">Subtotal</span>
+            <span className="text-slate-muted">Product price</span>
             <span>{formatRaw(subtotal)}</span>
           </div>
           <div className="flex items-center justify-between">

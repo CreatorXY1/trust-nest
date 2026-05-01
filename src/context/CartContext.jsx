@@ -4,7 +4,7 @@ const CartContext = createContext(null);
 
 const STORAGE_KEY = 'tn_cart';
 const STORAGE_VERSION_KEY = 'tn_cart_version';
-const CURRENT_CART_VERSION = 2; // Bump version for data migration
+const CURRENT_CART_VERSION = 3; // Bump version when cart item pricing fields change
 
 const load = () => {
     try {
@@ -46,6 +46,8 @@ export function CartProvider({ children }) {
                 productId: product.id,
                 name: product.name,
                 price: parseFloat(variant?.sellerPrice ?? variant?.price ?? product.sellerPrice ?? product.price),
+                originalPrice: parseFloat(variant?.sellerOriginalPrice ?? product.sellerOriginalPrice ?? product.originalPrice ?? product.sellerPrice ?? product.price),
+                discountPercent: parseFloat(variant?.discount ?? product.discount ?? 0) || 0,
                 currency: product.sellerCurrency || 'USD',
                 image: product.images?.[0] ?? product.image ?? '',
                 sellerId: product.sellerId,
