@@ -41,7 +41,7 @@ export default function GoogleSignInButton({
         setError(null);
 
         // Validate portal parameter
-        if (!portal || !['buyer', 'seller', 'reseller'].includes(portal)) {
+        if (!portal || !['buyer', 'seller'].includes(portal)) {
             const errorMsg = 'Invalid portal selected. Please refresh the page and try again.';
             setError(errorMsg);
             if (onError) onError(errorMsg);

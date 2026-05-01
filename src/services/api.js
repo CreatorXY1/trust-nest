@@ -207,50 +207,6 @@ export const sellerAPI = {
   },
 };
 
-export const resellerAPI = {
-  dashboard: () => request('/reseller/dashboard', { auth: true }),
-
-  listProducts: () => request('/reseller/products', { auth: true }),
-  uploadProductPhotos: (files = []) => {
-    const form = new FormData();
-    files.forEach((file) => form.append('files', file));
-    return request('/reseller/products/photos', { method: 'POST', body: form, auth: true });
-  },
-  createProduct: (data) => request('/reseller/products', { method: 'POST', body: data, auth: true }),
-  updateProduct: (id, data) => request(`/reseller/products/${id}`, { method: 'PUT', body: data, auth: true }),
-  setProductActive: (id, isActive) =>
-    request(`/reseller/products/${id}/active`, { method: 'PATCH', body: { isActive }, auth: true }),
-  archiveProduct: (id) => request(`/reseller/products/${id}`, { method: 'DELETE', auth: true }),
-  restoreProduct: (id) => request(`/reseller/products/${id}/restore`, { method: 'POST', auth: true }),
-
-  listOrders: (filters = {}) => request(`/reseller/orders${toQuery(filters)}`, { auth: true }),
-  updateOrderStatus: (orderId, data) =>
-    request(`/reseller/orders/${orderId}/status`, { method: 'PATCH', body: data, auth: true }),
-
-  listConversations: () => request('/reseller/messages/conversations', { auth: true }),
-  getConversationMessages: (conversationId) =>
-    request(`/reseller/messages/conversations/${conversationId}`, { auth: true }),
-  sendConversationMessage: (conversationId, content) =>
-    request(`/reseller/messages/conversations/${conversationId}`, {
-      method: 'POST',
-      body: { content },
-      auth: true,
-    }),
-  updateConversationMessage: (messageId, content) =>
-    request(`/messages/${messageId}`, { method: 'PATCH', body: { content }, auth: true }),
-  deleteConversationMessage: (messageId) =>
-    request(`/messages/${messageId}`, { method: 'DELETE', auth: true }),
-  uploadConversationAttachment: (conversationId, file) => {
-    const form = new FormData();
-    form.append('file', file);
-    return request(`/messages/conversations/${conversationId}/attachments`, {
-      method: 'POST',
-      body: form,
-      auth: true,
-    });
-  },
-};
-
 export const addressesAPI = {
   list: () => request('/addresses', { auth: true }),
   create: (data) => request('/addresses', { method: 'POST', body: data, auth: true }),

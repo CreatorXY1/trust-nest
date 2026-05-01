@@ -10,7 +10,7 @@ import { PRODUCT_CATEGORY_GROUPS, PRODUCT_CATEGORY_OPTIONS } from '../../constan
 import { sellerAPI } from '../../services/api';
 import { currency } from '../../utils/formatters';
 
-const DEFAULT_CATEGORY = PRODUCT_CATEGORY_OPTIONS[0] ?? 'Other > Other';
+const DEFAULT_CATEGORY = PRODUCT_CATEGORY_OPTIONS[0] ?? 'Furniture';
 const DEFAULT_CURRENCY = 'PHP';
 const EMPTY_FORM = {
   name: '', category: DEFAULT_CATEGORY, description: '',

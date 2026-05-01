@@ -50,8 +50,6 @@ export default function OAuthCallbackPage() {
             switch (portalName) {
                 case 'seller':
                     return '/seller/dashboard';
-                case 'reseller':
-                    return '/reseller/dashboard';
                 case 'buyer':
                 default:
                     return '/';
@@ -59,9 +57,6 @@ export default function OAuthCallbackPage() {
         }
 
         if (user?.role === 'seller') {
-            if (user.seller_type === 'reseller') {
-                return '/reseller/dashboard';
-            }
             return '/seller/dashboard';
         }
 

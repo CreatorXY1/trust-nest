@@ -5720,7 +5720,7 @@ app.post(
 app.post('/api/seller/products', auth, requireSellerType('business'), requireQualifiedSeller, async (req, res) => {
     const name = String(req.body?.name ?? '').trim();
     const description = req.body?.description === undefined ? null : String(req.body.description).trim() || null;
-    const category = String(req.body?.category ?? 'Other > Other').trim() || 'Other > Other';
+    const category = String(req.body?.category ?? 'Furniture').trim() || 'Furniture';
     const sellerCurrency = normalizeCurrencyCode(req.body?.sellerCurrency ?? req.user?.preferred_currency ?? 'USD') || 'USD';
     const sellerPrice = toMoney(req.body?.price, Number.NaN);
     const stock = toInteger(req.body?.stock, Number.NaN);
@@ -5821,7 +5821,7 @@ app.put('/api/seller/products/:id', auth, requireSellerType('business'), require
             : (String(req.body.description).trim() || null);
         const category = req.body?.category === undefined
             ? existing.category
-            : (String(req.body.category).trim() || 'Other > Other');
+            : (String(req.body.category).trim() || 'Furniture');
         const sellerCurrency = req.body?.sellerCurrency === undefined
             ? (normalizeCurrencyCode(existing.seller_currency) || 'USD')
             : (normalizeCurrencyCode(req.body.sellerCurrency) || 'USD');

@@ -242,7 +242,7 @@ CREATE TABLE IF NOT EXISTS products (
   seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   description TEXT,
-  category TEXT NOT NULL DEFAULT 'Other > Other',
+  category TEXT NOT NULL DEFAULT 'Furniture',
   condition TEXT NOT NULL DEFAULT 'NEW' CHECK (condition IN ('NEW', 'USED')),
   condition_note TEXT,
   price NUMERIC(12,2) NOT NULL CHECK (price >= 0),

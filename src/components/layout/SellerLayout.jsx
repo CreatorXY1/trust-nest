@@ -291,7 +291,6 @@ export function SellerProtectedLayout() {
 
   if (role === 'admin') return <SellerShell><Outlet /></SellerShell>;
   if (role !== 'seller') return <Navigate to="/seller/onboarding" replace />;
-  if (sellerType === 'reseller') return <Navigate to="/reseller/dashboard" replace />;
   if (sellerType !== 'business') return <Navigate to="/seller/onboarding" replace />;
 
   return <SellerShell><Outlet /></SellerShell>;

@@ -7,7 +7,6 @@ import Input, { Select } from '../../components/ui/Input';
 const ACCOUNT_TYPES = [
   { value: 'buyer', label: 'Buyer' },
   { value: 'business_seller', label: 'Business Seller' },
-  { value: 'reseller', label: 'Reseller (Used Items)' },
 ];
 
 const BUSINESS_STEPS = [
@@ -17,14 +16,8 @@ const BUSINESS_STEPS = [
   'Payment & Payout Setup',
 ];
 
-const RESELLER_STEPS = [
-  'Core Account Information',
-  'Reseller Requirements',
-];
-
 function normalizeAccountType(value) {
   const input = String(value ?? 'buyer').trim().toLowerCase();
-  if (input === 'reseller') return 'reseller';
   if (['seller', 'business', 'business_seller', 'business-seller'].includes(input)) return 'business_seller';
   return 'buyer';
 }
@@ -55,11 +48,6 @@ export default function RegisterPage() {
     payoutMethod: '',
     payoutAccount: '',
     preferredCurrency: 'USD',
-
-    resellerType: 'Used / Pre-owned',
-    resellerAddress: '',
-    resellerCity: '',
-    resellerCountry: '',
   });
 
   const [currentStep, setCurrentStep] = useState(1);
@@ -68,8 +56,8 @@ export default function RegisterPage() {
   const [info, setInfo] = useState('');
 
   const steps = useMemo(
-    () => (form.accountType === 'business_seller' ? BUSINESS_STEPS : RESELLER_STEPS),
-    [form.accountType]
+    () => BUSINESS_STEPS,
+    []
   );
 
   const isBuyer = form.accountType === 'buyer';
@@ -152,20 +140,12 @@ export default function RegisterPage() {
         payoutMethod: form.payoutMethod || null,
         payoutAccount: form.payoutAccount || null,
         preferredCurrency: form.preferredCurrency || null,
-        resellerType: form.resellerType || null,
-        resellerAddress: form.resellerAddress || null,
-        resellerCity: form.resellerCity || null,
-        resellerCountry: form.resellerCountry || null,
       };
 
       await register(payload);
 
       if (form.accountType === 'buyer') {
         navigate('/', { replace: true });
-        return;
-      }
-      if (form.accountType === 'reseller') {
-        navigate('/reseller/onboarding', { replace: true });
         return;
       }
       navigate('/seller/onboarding', { replace: true });
@@ -178,17 +158,12 @@ export default function RegisterPage() {
 
   const title = isBuyer
     ? 'Create Buyer Account'
-    : (form.accountType === 'reseller' ? 'Register as Reseller' : 'Register as Business Seller');
+    : 'Register as Business Seller';
 
   const subtitle = isBuyer
     ? 'Minimal details required to start shopping on TrustNest.'
     : 'You can skip later steps for now, but selling remains locked until all required qualifications are completed.';
-  const loginPortal =
-    form.accountType === 'reseller'
-      ? 'reseller'
-      : form.accountType === 'business_seller'
-        ? 'seller'
-        : 'buyer';
+  const loginPortal = form.accountType === 'business_seller' ? 'seller' : 'buyer';
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -220,7 +195,7 @@ export default function RegisterPage() {
           </Select>
 
           <p className="text-xs text-slate-dim -mt-2">
-            Buyer, seller, and reseller registration are available now.
+            Buyer and business seller registration are available now.
           </p>
 
           {!isBuyer && (
@@ -362,63 +337,6 @@ export default function RegisterPage() {
             </div>
           )}
 
-          {!isBuyer && form.accountType === 'reseller' && currentStep === 2 && (
-            <div className="space-y-3">
-              <Input
-                label="Reseller Type"
-                helper="Example: Used / Pre-owned / Personal items."
-                value={form.resellerType}
-                onChange={(event) => setForm((prev) => ({ ...prev, resellerType: event.target.value }))}
-              />
-              <Input
-                label="Location / Address"
-                value={form.resellerAddress}
-                onChange={(event) => setForm((prev) => ({ ...prev, resellerAddress: event.target.value }))}
-              />
-              <div className="grid gap-3 md:grid-cols-2">
-                <Input
-                  label="City"
-                  value={form.resellerCity}
-                  onChange={(event) => setForm((prev) => ({ ...prev, resellerCity: event.target.value }))}
-                />
-                <Input
-                  label="Country"
-                  value={form.resellerCountry}
-                  onChange={(event) => setForm((prev) => ({ ...prev, resellerCountry: event.target.value }))}
-                />
-              </div>
-              <div className="grid gap-3 md:grid-cols-2">
-                <Select
-                  label="Preferred Payout Method"
-                  value={form.payoutMethod}
-                  onChange={(event) => setForm((prev) => ({ ...prev, payoutMethod: event.target.value }))}
-                >
-                  <option value="">Select payout method</option>
-                  <option value="Bank">Bank Account</option>
-                  <option value="E-wallet">E-wallet</option>
-                  <option value="PayPal">PayPal</option>
-                </Select>
-                <Input
-                  label="Payout Account Details"
-                  value={form.payoutAccount}
-                  onChange={(event) => setForm((prev) => ({ ...prev, payoutAccount: event.target.value }))}
-                />
-              </div>
-              <div className="grid gap-3 md:grid-cols-2">
-                <Input
-                  label="Government ID Number"
-                  value={form.governmentIdNumber}
-                  onChange={(event) => setForm((prev) => ({ ...prev, governmentIdNumber: event.target.value }))}
-                />
-                <Input
-                  label="Preferred Currency"
-                  value={form.preferredCurrency}
-                  onChange={(event) => setForm((prev) => ({ ...prev, preferredCurrency: event.target.value.toUpperCase() }))}
-                />
-              </div>
-            </div>
-          )}
-
           <div className="flex flex-wrap gap-2 pt-2">
             {!isBuyer && currentStep > 1 && (
               <Button type="button" variant="ghost" onClick={handlePreviousStep}>
@@ -440,7 +358,7 @@ export default function RegisterPage() {
 
             {(isBuyer || currentStep === totalSteps) && (
               <Button type="submit" loading={submitting}>
-                {isBuyer ? 'Create Buyer Account' : `Create ${form.accountType === 'reseller' ? 'Reseller' : 'Seller'} Account`}
+                {isBuyer ? 'Create Buyer Account' : 'Create Seller Account'}
               </Button>
             )}
           </div>

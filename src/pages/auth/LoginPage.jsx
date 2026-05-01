@@ -29,21 +29,12 @@ const LOGIN_PORTALS = [
     loginSubtitle: 'Access your business seller dashboard and operations tools.',
     registerHref: '/register?type=business_seller',
   },
-  {
-    value: 'reseller',
-    title: 'Reseller Portal',
-    blurb: 'List and manage pre-owned items in the reseller workspace.',
-    loginTitle: 'Reseller Sign In',
-    loginSubtitle: 'Access your reseller dashboard for used-item selling.',
-    registerHref: '/register?type=reseller',
-  },
 ];
 
 function normalizePortal(value) {
   const input = String(value ?? '').trim().toLowerCase();
   if (input === 'buyer') return 'buyer';
   if (input === 'seller') return 'seller';
-  if (input === 'reseller') return 'reseller';
   return '';
 }
 
@@ -52,14 +43,12 @@ function isPortalMatchUser(portal, user) {
   const sellerType = String(user?.seller_type ?? '').toLowerCase();
 
   if (portal === 'buyer') return role === 'buyer';
-  if (portal === 'seller') return role === 'admin' || (role === 'seller' && sellerType !== 'reseller');
-  if (portal === 'reseller') return role === 'admin' || (role === 'seller' && sellerType === 'reseller');
+  if (portal === 'seller') return role === 'admin' || role === 'seller';
   return false;
 }
 
 function getPortalHome(portal) {
   if (portal === 'seller') return '/seller/dashboard';
-  if (portal === 'reseller') return '/reseller/dashboard';
   return '/';
 }
 
@@ -68,7 +57,6 @@ function portalFromPath(path) {
   try {
     const p = String(path).split('?')[0];
     if (p.startsWith('/seller')) return 'seller';
-    if (p.startsWith('/reseller')) return 'reseller';
     return 'buyer';
   } catch (e) {
     return 'buyer';
@@ -173,9 +161,7 @@ export default function LoginPage() {
         const sellerType = user.seller_type?.toLowerCase();
         let correctPortal = 'buyer';
 
-        if (userRole === 'seller' && sellerType === 'reseller') {
-          correctPortal = 'reseller';
-        } else if (userRole === 'seller') {
+        if (userRole === 'seller') {
           correctPortal = 'seller';
         }
 
@@ -232,9 +218,9 @@ export default function LoginPage() {
       <div className="max-w-4xl mx-auto">
         <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-7">
           <h1 className="text-3xl font-display font-bold mb-2">Choose Login Portal</h1>
-          <p className="text-slate-muted mb-6">Select where you want to sign in: Buyer, Seller, or Reseller.</p>
+          <p className="text-slate-muted mb-6">Select where you want to sign in: Buyer or Seller.</p>
 
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2">
             {LOGIN_PORTALS.map((portal) => (
               <div
                 key={portal.value}
