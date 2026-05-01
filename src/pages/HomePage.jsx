@@ -1,22 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import TradingPostCard from '../components/trading/TradingPostCard';
+import ProductCard from '../components/buyer/ProductCard';
 import Button from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
-import { tradingAPI } from '../services/api';
+import { productsAPI } from '../services/api';
 
 const HIGHLIGHTS = [
   {
-    title: 'Trade-Market First',
-    body: 'TrustNest is currently centered on trader-to-trader listings, conversations, and deal discovery.',
+    title: 'Verified Local Stores',
+    body: 'Browse home essentials and tools from registered local sellers with accountable store profiles.',
   },
   {
-    title: 'Community Feed Today',
-    body: 'Until friends are added, the homepage shows the live market feed from the wider trading community.',
+    title: 'Escrow Protection',
+    body: 'Payments stay held until delivery and buyer confirmation protect both sides of the transaction.',
   },
   {
-    title: 'Friends Feed Later',
-    body: 'A trader-friends feed is planned, but it will ship after the friend system is ready.',
+    title: 'Evidence Support',
+    body: 'Upload proof when a product issue needs dispute review and admin resolution.',
   },
 ];
 
@@ -39,29 +39,29 @@ function FeedSkeleton() {
 
 export default function HomePage() {
   const { isAuthenticated } = useAuth();
-  const [posts, setPosts] = useState([]);
+  const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let ignore = false;
 
-    async function loadFeed() {
+    async function loadProducts() {
       try {
         setLoading(true);
         setError('');
-        const data = await tradingAPI.listPosts();
+        const data = await productsAPI.list({ limit: 8, sort: 'popular' });
         if (!ignore) {
-          setPosts((data?.posts ?? data ?? []).slice(0, 8));
+          setProducts((data?.products ?? data ?? []).slice(0, 8));
         }
       } catch (err) {
-        if (!ignore) setError(err.message ?? 'Failed to load the trading feed.');
+        if (!ignore) setError(err.message ?? 'Failed to load products.');
       } finally {
         if (!ignore) setLoading(false);
       }
     }
 
-    loadFeed();
+    loadProducts();
     return () => { ignore = true; };
   }, []);
 
@@ -70,28 +70,28 @@ export default function HomePage() {
       <section className="relative overflow-hidden rounded-3xl border border-navy-400/30 bg-[radial-gradient(circle_at_top_left,rgba(251,191,36,0.14),transparent_32%),linear-gradient(135deg,rgba(8,20,38,0.96),rgba(8,20,38,0.78)_52%,rgba(16,37,64,0.92))] p-6 shadow-card md:p-10">
         <div className="max-w-3xl">
           <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-400/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-gold-300">
-            Trade Market Focus
+            Secure Home Essentials
           </p>
           <h1 className="mb-4 text-3xl font-display font-bold leading-tight md:text-5xl">
-            The TrustNest homepage is now centered on live trader listings.
+            Shop home essentials from trusted local stores.
           </h1>
           <p className="max-w-2xl text-base text-slate-muted md:text-lg">
-            We are still leading with the trading market on the homepage, while buyer, seller, and reseller product services remain open. The future trader-friends feed will arrive once friend connections are built into the platform.
+            TrustNest helps buyers compare appliances, furniture, and tools while keeping payments protected through escrow, delivery tracking, and evidence-based dispute support.
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link to="/trading">
-              <Button size="lg">Browse Trading Market</Button>
+            <Link to="/products">
+              <Button size="lg">Browse Products</Button>
             </Link>
-            <Link to={isAuthenticated ? '/trading/post/new' : '/login'}>
+            <Link to={isAuthenticated ? '/orders' : '/login'}>
               <Button variant="secondary" size="lg">
-                {isAuthenticated ? 'Post a Listing' : 'Sign In'}
+                {isAuthenticated ? 'My Orders' : 'Sign In'}
               </Button>
             </Link>
           </div>
 
           <div className="mt-6 max-w-2xl rounded-2xl border border-navy-400/25 bg-navy-900/35 px-4 py-3 text-sm text-slate-muted">
-            Trader-friends posts are not filtered yet because the friend system is still pending. For now, this homepage shows the broader community trade feed.
+            Payments are held until the buyer confirms the product was received, with dispute tools available when evidence is needed.
           </div>
         </div>
 
@@ -111,11 +111,11 @@ export default function HomePage() {
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-display font-semibold">Trading Feed</h2>
-            <p className="text-sm text-slate-muted">Latest active listings from the market while friends-only feeds are still in development.</p>
+            <h2 className="text-2xl font-display font-semibold">Featured Products</h2>
+            <p className="text-sm text-slate-muted">Featured verified products available through escrow checkout.</p>
           </div>
-          <Link to="/trading" className="text-sm text-gold-300 hover:text-gold-200 transition-colors">
-            View full market
+          <Link to="/products" className="text-sm text-gold-300 hover:text-gold-200 transition-colors">
+            View all products
           </Link>
         </div>
 
@@ -127,16 +127,16 @@ export default function HomePage() {
           </div>
         )}
 
-        {!loading && !error && posts.length === 0 && (
+        {!loading && !error && products.length === 0 && (
           <div className="glass rounded-xl p-8 text-center text-slate-muted">
-            No trade listings are live yet.
+            No products are live yet.
           </div>
         )}
 
-        {!loading && !error && posts.length > 0 && (
+        {!loading && !error && products.length > 0 && (
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {posts.map((post) => (
-              <TradingPostCard key={post.id} post={post} />
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} />
             ))}
           </div>
         )}
