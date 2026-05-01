@@ -19,6 +19,17 @@ const EMPTY_FORM = {
   imagesText: '', specsText: '', variantsText: '', isActive: true,
 };
 const MAX_PRODUCT_IMAGES = 15;
+const MISSING_FIELD_LABELS = {
+  businessType: 'Business Type',
+  storeName: 'Store / Brand Name',
+  businessCity: 'Business City',
+  businessCountry: 'Business Country',
+  governmentIdOrBusinessRegistration: 'Government ID or Business Registration Number',
+  payoutMethod: 'Payout Method',
+  payoutAccount: 'Payout Account',
+  preferredCurrency: 'Preferred Currency',
+  governmentId: 'Government ID Number',
+};
 
 function normalizeCurrencyCode(value) {
   const code = String(value ?? '').trim().toUpperCase();
@@ -69,6 +80,16 @@ function toTextAreaValue(value) {
 
 function parseTextEntries(raw = '') {
   return normalizeLines(raw).slice(0, 60);
+}
+
+function getSellerQualificationError(err) {
+  const missing = err?.payload?.onboarding?.missing;
+  if (!Array.isArray(missing) || missing.length === 0) {
+    return err?.message ?? 'Failed to save product.';
+  }
+
+  const labels = missing.map((item) => MISSING_FIELD_LABELS[item] ?? item);
+  return `${err?.message ?? 'Complete seller onboarding steps before listing products.'} Missing: ${labels.join(', ')}.`;
 }
 
 function toFormProduct(p) {
@@ -288,7 +309,7 @@ export default function SellerProductsPage({ viewMode = 'form' }) {
       }
       resetForm();
     } catch (err) {
-      setError(err.message ?? 'Failed to save product.');
+      setError(getSellerQualificationError(err));
     } finally {
       setSaving(false);
     }
