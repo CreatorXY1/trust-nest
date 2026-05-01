@@ -1776,9 +1776,27 @@ function toMoney(value, fallback = 0) {
     return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function roundMoney(value) {
+    return Math.round(Number(value) * 100) / 100;
+}
+
+function calculateDiscountedSellerPrice(originalPrice, discount) {
+    const base = Number(originalPrice);
+    const percent = discount === null || discount === undefined ? 0 : Number(discount);
+    if (!Number.isFinite(base) || base < 0) return Number.NaN;
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100) return Number.NaN;
+    return roundMoney(base * (100 - percent) / 100);
+}
+
 function toInteger(value, fallback = 0) {
     const parsed = Number.parseInt(value, 10);
     return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function toDiscountPercent(value) {
+    if (value === undefined || value === null || value === '') return null;
+    const parsed = Number(value);
+    return Number.isInteger(parsed) ? parsed : Number.NaN;
 }
 
 function toBoolean(value, fallback = false) {
@@ -5722,7 +5740,6 @@ app.post('/api/seller/products', auth, requireSellerType('business'), requireQua
     const description = req.body?.description === undefined ? null : String(req.body.description).trim() || null;
     const category = String(req.body?.category ?? 'Furniture').trim() || 'Furniture';
     const sellerCurrency = normalizeCurrencyCode(req.body?.sellerCurrency ?? req.user?.preferred_currency ?? 'USD') || 'USD';
-    const sellerPrice = toMoney(req.body?.price, Number.NaN);
     const stock = toInteger(req.body?.stock, Number.NaN);
     const escrowFee = toMoney(req.body?.escrowFee, 2.5);
     const images = normalizeImageUrls(req.body?.images);
@@ -5736,23 +5753,23 @@ app.post('/api/seller/products', auth, requireSellerType('business'), requireQua
         sellerOriginalPrice = toMoney(req.body?.originalPrice, Number.NaN);
     }
 
-    let discount = null;
-    if (req.body?.discount !== undefined && req.body?.discount !== null && req.body?.discount !== '') {
-        discount = toInteger(req.body?.discount, Number.NaN);
-    }
+    const discount = toDiscountPercent(req.body?.discount);
+    const sellerPrice = calculateDiscountedSellerPrice(sellerOriginalPrice, discount);
 
     if (!name) return res.status(400).json({ message: 'Product name is required' });
-    if (!Number.isFinite(sellerPrice) || sellerPrice < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
     if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
     if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
     if (images.length > MAX_PRODUCT_IMAGES) {
         return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
     }
-    if (sellerOriginalPrice !== null && (!Number.isFinite(sellerOriginalPrice) || sellerOriginalPrice < 0)) {
-        return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+    if (!Number.isFinite(sellerOriginalPrice) || sellerOriginalPrice < 0) {
+        return res.status(400).json({ message: 'Original price is required and must be a valid non-negative number' });
     }
     if (discount !== null && (!Number.isInteger(discount) || discount < 0 || discount > 100)) {
         return res.status(400).json({ message: 'Discount must be between 0 and 100' });
+    }
+    if (!Number.isFinite(sellerPrice) || sellerPrice < 0 || sellerPrice > sellerOriginalPrice) {
+        return res.status(400).json({ message: 'Calculated price is invalid for the original price and discount' });
     }
 
     try {
@@ -5825,9 +5842,6 @@ app.put('/api/seller/products/:id', auth, requireSellerType('business'), require
         const sellerCurrency = req.body?.sellerCurrency === undefined
             ? (normalizeCurrencyCode(existing.seller_currency) || 'USD')
             : (normalizeCurrencyCode(req.body.sellerCurrency) || 'USD');
-        const sellerPrice = req.body?.price === undefined
-            ? toMoney(existing.seller_price ?? existing.price, 0)
-            : toMoney(req.body.price, Number.NaN);
         const stock = req.body?.stock === undefined ? toInteger(existing.stock, 0) : toInteger(req.body.stock, Number.NaN);
         const escrowFee = req.body?.escrowFee === undefined ? toMoney(existing.escrow_fee, 2.5) : toMoney(req.body.escrowFee, Number.NaN);
         const images = req.body?.images === undefined
@@ -5853,17 +5867,9 @@ app.put('/api/seller/products/:id', auth, requireSellerType('business'), require
             }
         }
 
-        let discount = existing.discount;
-        if (req.body?.discount !== undefined) {
-            if (req.body.discount === null || req.body.discount === '') {
-                discount = null;
-            } else {
-                discount = toInteger(req.body.discount, Number.NaN);
-            }
-        }
+        const discount = req.body?.discount === undefined ? existing.discount : toDiscountPercent(req.body.discount);
 
         if (!name) return res.status(400).json({ message: 'Product name is required' });
-        if (!Number.isFinite(sellerPrice) || sellerPrice < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
         if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
         if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
         if (images.length > MAX_PRODUCT_IMAGES) {
@@ -5871,11 +5877,15 @@ app.put('/api/seller/products/:id', auth, requireSellerType('business'), require
         }
 
         const normalizedSellerOriginalPrice = sellerOriginalPrice === null ? null : toMoney(sellerOriginalPrice, Number.NaN);
-        if (normalizedSellerOriginalPrice !== null && (!Number.isFinite(normalizedSellerOriginalPrice) || normalizedSellerOriginalPrice < 0)) {
-            return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+        if (!Number.isFinite(normalizedSellerOriginalPrice) || normalizedSellerOriginalPrice < 0) {
+            return res.status(400).json({ message: 'Original price is required and must be a valid non-negative number' });
         }
         if (discount !== null && (!Number.isInteger(discount) || discount < 0 || discount > 100)) {
             return res.status(400).json({ message: 'Discount must be between 0 and 100' });
+        }
+        const sellerPrice = calculateDiscountedSellerPrice(normalizedSellerOriginalPrice, discount);
+        if (!Number.isFinite(sellerPrice) || sellerPrice < 0 || sellerPrice > normalizedSellerOriginalPrice) {
+            return res.status(400).json({ message: 'Calculated price is invalid for the original price and discount' });
         }
 
         const ratesResult = await getBaseExchangeRates();
@@ -6357,7 +6367,6 @@ app.post('/api/reseller/products', auth, requireSellerType('reseller'), requireQ
     const description = req.body?.description === undefined ? null : String(req.body.description).trim() || null;
     const category = String(req.body?.category ?? 'Other > Other').trim() || 'Other > Other';
     const sellerCurrency = normalizeCurrencyCode(req.body?.sellerCurrency ?? req.user?.preferred_currency ?? 'USD') || 'USD';
-    const sellerPrice = toMoney(req.body?.price, Number.NaN);
     const stock = toInteger(req.body?.stock, Number.NaN);
     const escrowFee = toMoney(req.body?.escrowFee, 2.5);
     const images = normalizeImageUrls(req.body?.images);
@@ -6371,24 +6380,24 @@ app.post('/api/reseller/products', auth, requireSellerType('reseller'), requireQ
         sellerOriginalPrice = toMoney(req.body?.originalPrice, Number.NaN);
     }
 
-    let discount = null;
-    if (req.body?.discount !== undefined && req.body?.discount !== null && req.body?.discount !== '') {
-        discount = toInteger(req.body?.discount, Number.NaN);
-    }
+    const discount = toDiscountPercent(req.body?.discount);
+    const sellerPrice = calculateDiscountedSellerPrice(sellerOriginalPrice, discount);
 
     if (!name) return res.status(400).json({ message: 'Product name is required' });
     if (!conditionNote) return res.status(400).json({ message: 'Condition is required for reseller listings' });
-    if (!Number.isFinite(sellerPrice) || sellerPrice < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
     if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
     if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
     if (images.length > MAX_PRODUCT_IMAGES) {
         return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
     }
-    if (sellerOriginalPrice !== null && (!Number.isFinite(sellerOriginalPrice) || sellerOriginalPrice < 0)) {
-        return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+    if (!Number.isFinite(sellerOriginalPrice) || sellerOriginalPrice < 0) {
+        return res.status(400).json({ message: 'Original price is required and must be a valid non-negative number' });
     }
     if (discount !== null && (!Number.isInteger(discount) || discount < 0 || discount > 100)) {
         return res.status(400).json({ message: 'Discount must be between 0 and 100' });
+    }
+    if (!Number.isFinite(sellerPrice) || sellerPrice < 0 || sellerPrice > sellerOriginalPrice) {
+        return res.status(400).json({ message: 'Calculated price is invalid for the original price and discount' });
     }
 
     try {
@@ -6461,9 +6470,6 @@ app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requi
         const sellerCurrency = req.body?.sellerCurrency === undefined
             ? (normalizeCurrencyCode(existing.seller_currency) || 'USD')
             : (normalizeCurrencyCode(req.body.sellerCurrency) || 'USD');
-        const sellerPrice = req.body?.price === undefined
-            ? toMoney(existing.seller_price ?? existing.price, 0)
-            : toMoney(req.body.price, Number.NaN);
         const stock = req.body?.stock === undefined ? toInteger(existing.stock, 0) : toInteger(req.body.stock, Number.NaN);
         const escrowFee = req.body?.escrowFee === undefined ? toMoney(existing.escrow_fee, 2.5) : toMoney(req.body.escrowFee, Number.NaN);
         const images = req.body?.images === undefined
@@ -6489,18 +6495,10 @@ app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requi
             }
         }
 
-        let discount = existing.discount;
-        if (req.body?.discount !== undefined) {
-            if (req.body.discount === null || req.body.discount === '') {
-                discount = null;
-            } else {
-                discount = toInteger(req.body.discount, Number.NaN);
-            }
-        }
+        const discount = req.body?.discount === undefined ? existing.discount : toDiscountPercent(req.body.discount);
 
         if (!name) return res.status(400).json({ message: 'Product name is required' });
         if (!conditionNote) return res.status(400).json({ message: 'Condition is required for reseller listings' });
-        if (!Number.isFinite(sellerPrice) || sellerPrice < 0) return res.status(400).json({ message: 'Price must be a valid non-negative number' });
         if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
         if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
         if (images.length > MAX_PRODUCT_IMAGES) {
@@ -6508,11 +6506,15 @@ app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requi
         }
 
         const normalizedSellerOriginalPrice = sellerOriginalPrice === null ? null : toMoney(sellerOriginalPrice, Number.NaN);
-        if (normalizedSellerOriginalPrice !== null && (!Number.isFinite(normalizedSellerOriginalPrice) || normalizedSellerOriginalPrice < 0)) {
-            return res.status(400).json({ message: 'Original price must be a valid non-negative number' });
+        if (!Number.isFinite(normalizedSellerOriginalPrice) || normalizedSellerOriginalPrice < 0) {
+            return res.status(400).json({ message: 'Original price is required and must be a valid non-negative number' });
         }
         if (discount !== null && (!Number.isInteger(discount) || discount < 0 || discount > 100)) {
             return res.status(400).json({ message: 'Discount must be between 0 and 100' });
+        }
+        const sellerPrice = calculateDiscountedSellerPrice(normalizedSellerOriginalPrice, discount);
+        if (!Number.isFinite(sellerPrice) || sellerPrice < 0 || sellerPrice > normalizedSellerOriginalPrice) {
+            return res.status(400).json({ message: 'Calculated price is invalid for the original price and discount' });
         }
 
         const ratesResult = await getBaseExchangeRates();
