@@ -14,13 +14,12 @@ const FEEDBACK_CATEGORIES = [
   'Performance',
   'Feature Request',
   'Security / Trust',
-  'Seller / Reseller Workflow',
+  'Seller Workflow',
   'Buyer Experience',
 ];
 
 function roleLabel(roleRaw) {
   const role = String(roleRaw ?? '').toLowerCase();
-  if (role === 'reseller') return 'Reseller';
   if (role === 'seller') return 'Seller';
   if (role === 'admin') return 'Admin';
   return 'Buyer';
@@ -42,25 +41,18 @@ export default function FeedbackPage() {
 
   const portalRole = useMemo(() => {
     const role = String(user?.role ?? '').toLowerCase();
-    if (role === 'seller') {
-      return String(user?.seller_type ?? '').toLowerCase() === 'reseller' ? 'reseller' : 'seller';
-    }
+    if (role === 'seller') return 'seller';
     return role || 'buyer';
   }, [user]);
 
   const backLink = portalRole === 'seller'
     ? '/seller/dashboard'
-    : portalRole === 'reseller'
-      ? '/reseller/dashboard'
-      : '/';
+    : '/';
   const isSellerRoute = location.pathname.startsWith('/seller/');
-  const isResellerRoute = location.pathname.startsWith('/reseller/');
-  const showBackToPortalButton = !isSellerRoute && !isResellerRoute;
+  const showBackToPortalButton = !isSellerRoute;
   const titleClassName = isSellerRoute
     ? 'seller-portal-page-title'
-    : isResellerRoute
-      ? 'reseller-portal-page-title'
-      : 'text-3xl font-display font-bold';
+    : 'text-3xl font-display font-bold';
 
   useEffect(() => {
     let ignore = false;
@@ -117,7 +109,7 @@ export default function FeedbackPage() {
         <div>
           <h1 className={titleClassName}>Feedback</h1>
           <p className="text-slate-muted">
-            Share ideas and suggestions to improve TrustNest for buyers, sellers, and resellers.
+            Share ideas and suggestions to improve TrustNest for buyers and sellers.
           </p>
         </div>
         {showBackToPortalButton ? (

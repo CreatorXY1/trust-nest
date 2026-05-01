@@ -7,7 +7,6 @@ import { ThemeProvider } from './context/ThemeContext';
 
 import Layout, { BuyerProtectedLayout, ProtectedLayout } from './components/layout/Layout';
 import { SellerLayout, SellerProtectedLayout } from './components/layout/SellerLayout';
-import { ResellerLayout, ResellerProtectedLayout } from './components/layout/ResellerLayout';
 
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/auth/LoginPage';
@@ -31,13 +30,6 @@ import SellerListingsPage from './pages/seller/SellerListingsPage';
 import SellerOrdersPage from './pages/seller/SellerOrdersPage';
 import SellerMessagesPage from './pages/seller/SellerMessagesPage';
 import SellerProfilePage from './pages/seller/SellerProfilePage';
-import ResellerOnboardingPage from './pages/reseller/ResellerOnboardingPage';
-import ResellerDashboardPage from './pages/reseller/ResellerDashboardPage';
-import ResellerProductsPage from './pages/reseller/ResellerProductsPage';
-import ResellerListingsPage from './pages/reseller/ResellerListingsPage';
-import ResellerOrdersPage from './pages/reseller/ResellerOrdersPage';
-import ResellerMessagesPage from './pages/reseller/ResellerMessagesPage';
-import ResellerProfilePage from './pages/reseller/ResellerProfilePage';
 
 function NotFound() {
   return (
@@ -105,23 +97,6 @@ export default function App() {
                     <Route path="/seller/messages" element={<SellerMessagesPage />} />
                     <Route path="/seller/profile" element={<SellerProfilePage />} />
                     <Route path="/seller/feedback" element={<FeedbackPage />} />
-                  </Route>
-
-                  {/* Reseller onboarding (auth required) */}
-                  <Route element={<ResellerLayout />}>
-                    <Route path="/reseller/onboarding" element={<ResellerOnboardingPage />} />
-                  </Route>
-
-                  {/* Reseller portal (reseller/admin role required) */}
-                  <Route element={<ResellerProtectedLayout />}>
-                    <Route path="/reseller" element={<Navigate to="/reseller/dashboard" replace />} />
-                    <Route path="/reseller/dashboard" element={<ResellerDashboardPage />} />
-                    <Route path="/reseller/products" element={<ResellerProductsPage />} />
-                    <Route path="/reseller/listings" element={<ResellerListingsPage />} />
-                    <Route path="/reseller/orders" element={<ResellerOrdersPage />} />
-                    <Route path="/reseller/messages" element={<ResellerMessagesPage />} />
-                    <Route path="/reseller/profile" element={<ResellerProfilePage />} />
-                    <Route path="/reseller/feedback" element={<FeedbackPage />} />
                   </Route>
                 </Routes>
               </SocketProvider>

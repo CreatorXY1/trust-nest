@@ -45,16 +45,13 @@ export function clearAuthToken() {
 
 export function getUserPortal(user) {
   const role = String(user?.role ?? '').toLowerCase();
-  const sellerType = String(user?.seller_type ?? '').toLowerCase();
 
-  if (role === 'seller' && sellerType === 'reseller') return 'reseller';
   if (role === 'seller' || role === 'admin') return 'seller';
   return 'buyer';
 }
 
 export function getPortalHome(user) {
   const portal = getUserPortal(user);
-  if (portal === 'reseller') return '/reseller/dashboard';
   if (portal === 'seller') return '/seller/dashboard';
   return '/';
 }

@@ -116,10 +116,6 @@ function createSellerForm(source = {}) {
     payoutMethod: source.payout_method ?? '',
     payoutAccount: source.payout_account ?? '',
     preferredCurrency: String(source.preferred_currency ?? 'USD').toUpperCase(),
-    resellerType: source.reseller_type ?? 'Used / Pre-owned',
-    resellerAddress: source.reseller_address ?? '',
-    resellerCity: source.reseller_city ?? '',
-    resellerCountry: normalizeCountryName(source.reseller_country ?? ''),
   };
 }
 
@@ -132,9 +128,6 @@ const MISSING_FIELD_LABELS = {
   payoutMethod: 'Payout Method',
   payoutAccount: 'Payout Account',
   preferredCurrency: 'Preferred Currency',
-  resellerType: 'Reseller Type',
-  resellerCity: 'City',
-  resellerCountry: 'Country',
   governmentId: 'Government ID Number',
 };
 
@@ -143,12 +136,9 @@ export default function ProfilePage() {
   const navigate = useNavigate();
   const { user, updateUser, refreshUser, logout } = useAuth();
   const isSellerRoute = location.pathname.startsWith('/seller/');
-  const isResellerRoute = location.pathname.startsWith('/reseller/');
   const titleClassName = isSellerRoute
     ? 'seller-portal-page-title'
-    : isResellerRoute
-      ? 'reseller-portal-page-title'
-      : 'text-3xl font-display font-bold';
+    : 'text-3xl font-display font-bold';
 
   const [profileForm, setProfileForm] = useState({
     phone: user?.phone ?? '',
@@ -177,10 +167,8 @@ export default function ProfilePage() {
   });
   const [passwordSaving, setPasswordSaving] = useState(false);
 
-  const sellerType = String(user?.seller_type ?? '').toLowerCase();
-  const isBusinessSeller = String(user?.role ?? '').toLowerCase() === 'seller' && sellerType === 'business';
-  const isReseller = String(user?.role ?? '').toLowerCase() === 'seller' && sellerType === 'reseller';
-  const showSellerQualification = isBusinessSeller || isReseller;
+  const isBusinessSeller = String(user?.role ?? '').toLowerCase() === 'seller';
+  const showSellerQualification = isBusinessSeller;
 
   const [sellerForm, setSellerForm] = useState(() => createSellerForm(user ?? {}));
   const [sellerQualification, setSellerQualification] = useState(null);
@@ -357,13 +345,6 @@ export default function ProfilePage() {
         businessCountry: detectedLocation.country || prev.businessCountry,
         preferredCurrency: detectedLocation.currency || prev.preferredCurrency,
       }));
-    } else if (locationTarget === 'reseller') {
-      setSellerForm((prev) => ({
-        ...prev,
-        resellerCity: detectedLocation.city || prev.resellerCity,
-        resellerCountry: detectedLocation.country || prev.resellerCountry,
-        preferredCurrency: detectedLocation.currency || prev.preferredCurrency,
-      }));
     } else if (locationTarget === 'address') {
       setAddressForm((prev) => ({
         ...prev,
@@ -518,32 +499,20 @@ export default function ProfilePage() {
       setError('');
       setSuccess('');
 
-      const payload = isReseller
-        ? {
-            accountType: 'reseller',
-            resellerType: sellerForm.resellerType,
-            resellerAddress: sellerForm.resellerAddress,
-            resellerCity: sellerForm.resellerCity,
-            resellerCountry: sellerForm.resellerCountry,
-            governmentIdNumber: sellerForm.governmentIdNumber,
-            payoutMethod: sellerForm.payoutMethod,
-            payoutAccount: sellerForm.payoutAccount,
-            preferredCurrency: sellerForm.preferredCurrency,
-          }
-        : {
-            accountType: 'business_seller',
-            businessType: sellerForm.businessType,
-            storeName: sellerForm.storeName,
-            businessAddress: sellerForm.businessAddress,
-            businessCity: sellerForm.businessCity,
-            businessCountry: sellerForm.businessCountry,
-            governmentIdNumber: sellerForm.governmentIdNumber,
-            businessRegistrationNumber: sellerForm.businessRegistrationNumber,
-            taxIdentificationNumber: sellerForm.taxIdentificationNumber,
-            payoutMethod: sellerForm.payoutMethod,
-            payoutAccount: sellerForm.payoutAccount,
-            preferredCurrency: sellerForm.preferredCurrency,
-          };
+      const payload = {
+        accountType: 'business_seller',
+        businessType: sellerForm.businessType,
+        storeName: sellerForm.storeName,
+        businessAddress: sellerForm.businessAddress,
+        businessCity: sellerForm.businessCity,
+        businessCountry: sellerForm.businessCountry,
+        governmentIdNumber: sellerForm.governmentIdNumber,
+        businessRegistrationNumber: sellerForm.businessRegistrationNumber,
+        taxIdentificationNumber: sellerForm.taxIdentificationNumber,
+        payoutMethod: sellerForm.payoutMethod,
+        payoutAccount: sellerForm.payoutAccount,
+        preferredCurrency: sellerForm.preferredCurrency,
+      };
 
       const data = await authAPI.updateSellerOnboarding(payload);
 
@@ -922,7 +891,7 @@ export default function ProfilePage() {
           {showSellerQualification && (
             <article className="glass rounded-2xl border border-navy-400/30 p-5">
               <h2 className="text-xl font-display font-semibold mb-2">
-                {isReseller ? 'Reseller Qualification Requirements' : 'Seller Qualification Requirements'}
+                Seller Qualification Requirements
               </h2>
               <p className="text-sm text-slate-muted mb-4">
                 Complete skipped onboarding requirements here. Selling stays locked until all required fields are completed.
@@ -948,79 +917,7 @@ export default function ProfilePage() {
                 </div>
               ) : (
                 <form onSubmit={handleSaveSellerQualification} className="space-y-4">
-                  {isReseller ? (
-                    <>
-                      <h3 className="font-display font-semibold">Step 2: Reseller Requirements</h3>
-                      <Input
-                        label="Reseller Type"
-                        helper="Example: Used / Pre-owned / Personal items."
-                        value={sellerForm.resellerType}
-                        onChange={(event) => setSellerForm((prev) => ({ ...prev, resellerType: event.target.value }))}
-                      />
-                      <Input
-                        label="Location / Address"
-                        value={sellerForm.resellerAddress}
-                        onChange={(event) => setSellerForm((prev) => ({ ...prev, resellerAddress: event.target.value }))}
-                      />
-                      <Input
-                        label="City"
-                        value={sellerForm.resellerCity}
-                        onChange={(event) => setSellerForm((prev) => ({ ...prev, resellerCity: event.target.value }))}
-                      />
-                      <CountrySelectWithLocation
-                        label="Country"
-                        value={sellerForm.resellerCountry}
-                        onChange={(event) => {
-                          const selectedCountry = normalizeCountryName(event.target.value);
-                          const nextCurrency = getCurrencyForCountry(selectedCountry);
-                          setSellerForm((prev) => ({
-                            ...prev,
-                            resellerCountry: selectedCountry,
-                            preferredCurrency: nextCurrency || prev.preferredCurrency,
-                          }));
-                        }}
-                        onShareLocation={() => handleShareLocation('reseller')}
-                        helper="Country picker with automatic location detection."
-                      />
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <Input
-                          label="Government ID Number"
-                          value={sellerForm.governmentIdNumber}
-                          onChange={(event) => setSellerForm((prev) => ({ ...prev, governmentIdNumber: event.target.value }))}
-                        />
-                        <Select
-                          label="Preferred Currency"
-                          value={sellerForm.preferredCurrency}
-                          onChange={(event) => setSellerForm((prev) => ({ ...prev, preferredCurrency: event.target.value.toUpperCase() }))}
-                        >
-                          <option value="">Select currency</option>
-                          {CURRENCY_OPTIONS.map((currency) => (
-                            <option key={currency.code} value={currency.code}>
-                              {currency.code} - {currency.name}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <Select
-                          label="Preferred Payout Method"
-                          value={sellerForm.payoutMethod}
-                          onChange={(event) => setSellerForm((prev) => ({ ...prev, payoutMethod: event.target.value }))}
-                        >
-                          <option value="">Select method</option>
-                          <option value="Bank">Bank Account</option>
-                          <option value="E-wallet">E-wallet</option>
-                          <option value="PayPal">PayPal</option>
-                        </Select>
-                        <Input
-                          label="Payout Account Details"
-                          value={sellerForm.payoutAccount}
-                          onChange={(event) => setSellerForm((prev) => ({ ...prev, payoutAccount: event.target.value }))}
-                        />
-                      </div>
-                    </>
-                  ) : (
-                    <>
+                  <>
                       <h3 className="font-display font-semibold">Step 2: Business Details</h3>
                       <div className="grid gap-3 md:grid-cols-2">
                         <Select
@@ -1113,8 +1010,7 @@ export default function ProfilePage() {
                         value={sellerForm.payoutAccount}
                         onChange={(event) => setSellerForm((prev) => ({ ...prev, payoutAccount: event.target.value }))}
                       />
-                    </>
-                  )}
+                  </>
 
                   <Button type="submit" loading={sellerQualificationSaving}>
                     Save Qualification Requirements
