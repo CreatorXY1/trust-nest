@@ -1,21 +1,21 @@
 export const SELLER_COMPANIES = [
   {
-    slug: 'aurum-tech',
-    name: 'Aurum Tech Supply',
-    category: 'Electronics and smart devices',
-    blurb: 'Consumer gadgets, accessories, and connected home essentials.',
+    slug: 'mandaue-foam',
+    name: 'Mandaue Foam',
+    category: 'Furniture and home essentials',
+    blurb: 'Furniture, mattresses, decor, and practical home living products.',
   },
   {
-    slug: 'harbor-home',
-    name: 'Harbor Home Goods',
-    category: 'Home, kitchen, and lifestyle',
-    blurb: 'Everyday home products, decor, and practical kitchen finds.',
+    slug: 'soworthy-marketing-corporation',
+    name: 'Soworthy Marketing Corporation',
+    category: 'Marketing and retail products',
+    blurb: 'Company-approved goods and retail products for online selling.',
   },
   {
-    slug: 'summit-outfitters',
-    name: 'Summit Outfitters',
-    category: 'Outdoor and travel gear',
-    blurb: 'Durable apparel, travel accessories, and adventure-ready gear.',
+    slug: 'fiesta-appliance-buhangin',
+    name: 'Fiesta Appliance Buhangin',
+    category: 'Appliances and electronics',
+    blurb: 'Home appliances, electronics, and branch-supported product listings.',
   },
 ];
 
