@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
+import { SELLER_COMPANIES, getSellerCompany, normalizeSellerCompany } from '../../constants/sellerCompanies';
 
 const ACCOUNT_TYPES = [
   { value: 'buyer', label: 'Buyer' },
@@ -28,9 +29,13 @@ export default function RegisterPage() {
   const { register } = useAuth();
 
   const initialType = normalizeAccountType(searchParams.get('type'));
+  const initialCompany = initialType === 'business_seller'
+    ? normalizeSellerCompany(searchParams.get('company'))
+    : '';
 
   const [form, setForm] = useState({
     accountType: initialType,
+    companySlug: initialCompany,
     name: '',
     email: '',
     phone: '',
@@ -61,14 +66,31 @@ export default function RegisterPage() {
   );
 
   const isBuyer = form.accountType === 'buyer';
+  const selectedCompany = getSellerCompany(form.companySlug);
   const totalSteps = isBuyer ? 1 : steps.length;
 
   function resetStepWhenTypeChanges(nextType) {
     const normalized = normalizeAccountType(nextType);
-    setForm((prev) => ({ ...prev, accountType: normalized }));
+    setForm((prev) => ({
+      ...prev,
+      accountType: normalized,
+      companySlug: normalized === 'buyer' ? '' : prev.companySlug,
+    }));
     setCurrentStep(1);
     setError('');
     setInfo('');
+    navigate(normalized === 'buyer' ? '/register?type=buyer' : '/register?type=business_seller', { replace: true });
+  }
+
+  function chooseCompany(companySlug) {
+    setForm((prev) => ({ ...prev, accountType: 'business_seller', companySlug }));
+    setCurrentStep(1);
+    setError('');
+    setInfo('');
+    navigate(
+      companySlug ? `/register?type=business_seller&company=${companySlug}` : '/register?type=business_seller',
+      { replace: true }
+    );
   }
 
   function validateCore() {
@@ -140,6 +162,8 @@ export default function RegisterPage() {
         payoutMethod: form.payoutMethod || null,
         payoutAccount: form.payoutAccount || null,
         preferredCurrency: form.preferredCurrency || null,
+        sellerCompanySlug: selectedCompany?.slug ?? null,
+        sellerCompanyName: selectedCompany?.name ?? null,
       };
 
       await register(payload);
@@ -158,12 +182,71 @@ export default function RegisterPage() {
 
   const title = isBuyer
     ? 'Create Buyer Account'
-    : 'Register as Business Seller';
+    : selectedCompany
+      ? `Register for ${selectedCompany.name}`
+      : 'Register as Company Seller';
 
   const subtitle = isBuyer
     ? 'Minimal details required to start shopping on TrustNest.'
-    : 'You can skip later steps for now, but selling remains locked until all required qualifications are completed.';
+    : selectedCompany
+      ? 'Use the same seller registration steps after confirming the company where you are employed.'
+      : 'Choose the company where you are employed before creating a seller account.';
   const loginPortal = form.accountType === 'business_seller' ? 'seller' : 'buyer';
+  const loginHref = selectedCompany
+    ? `/login?portal=${loginPortal}&company=${selectedCompany.slug}`
+    : `/login?portal=${loginPortal}`;
+
+  if (!isBuyer && !selectedCompany) {
+    return (
+      <div className="max-w-4xl mx-auto">
+        <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-7">
+          <h1 className="text-3xl font-display font-bold mb-2">Choose Company</h1>
+          <p className="text-slate-muted mb-6">
+            Select the company you are employed with to continue seller registration.
+          </p>
+
+          <Select
+            label="Account Type"
+            value={form.accountType}
+            onChange={(event) => resetStepWhenTypeChanges(event.target.value)}
+            wrapClass="mb-5"
+          >
+            {ACCOUNT_TYPES.map((item) => (
+              <option key={item.value} value={item.value}>{item.label}</option>
+            ))}
+          </Select>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            {SELLER_COMPANIES.map((company) => (
+              <div
+                key={company.slug}
+                className="rounded-xl border border-navy-400/30 bg-navy-800/40 p-4 transition-colors"
+              >
+                <p className="font-display font-semibold text-lg mb-1">{company.name}</p>
+                <p className="text-xs uppercase tracking-wide text-slate-dim mb-3">{company.category}</p>
+                <p className="text-sm text-slate-muted">{company.blurb}</p>
+
+                <button
+                  type="button"
+                  onClick={() => chooseCompany(company.slug)}
+                  className="mt-4 inline-flex items-center rounded-lg bg-gradient-to-r from-gold-500 to-gold-300 px-4 py-2 text-sm font-semibold text-navy-900 hover:brightness-110 transition-all"
+                >
+                  Continue
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <p className="text-sm text-slate-muted mt-5 text-center">
+            Already have an account?{' '}
+            <Link to="/login?portal=seller" className="text-gold-300 hover:text-gold-200">
+              Sign in
+            </Link>
+          </p>
+        </article>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -197,6 +280,22 @@ export default function RegisterPage() {
           <p className="text-xs text-slate-dim -mt-2">
             Buyer and business seller registration are available now.
           </p>
+
+          {selectedCompany && (
+            <div className="rounded-xl border border-navy-400/30 bg-navy-800/50 px-4 py-3">
+              <p className="text-xs uppercase tracking-wide text-slate-dim">Confirmed company</p>
+              <div className="mt-1 flex items-center justify-between gap-3">
+                <p className="font-medium">{selectedCompany.name}</p>
+                <button
+                  type="button"
+                  onClick={() => chooseCompany('')}
+                  className="text-xs text-gold-300 hover:text-gold-200"
+                >
+                  Change company
+                </button>
+              </div>
+            </div>
+          )}
 
           {!isBuyer && (
             <div className="rounded-xl border border-navy-400/30 bg-navy-800/50 px-4 py-3">
@@ -366,7 +465,7 @@ export default function RegisterPage() {
 
         <p className="text-sm text-slate-muted mt-5 text-center">
           Already have an account?{' '}
-          <Link to={`/login?portal=${loginPortal}`} className="text-gold-300 hover:text-gold-200">
+          <Link to={loginHref} className="text-gold-300 hover:text-gold-200">
             Sign in
           </Link>
         </p>

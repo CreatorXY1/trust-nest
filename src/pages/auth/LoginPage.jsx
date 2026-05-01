@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
+import { SELLER_COMPANIES, getSellerCompany, normalizeSellerCompany } from '../../constants/sellerCompanies';
 import {
   getErrorDisplayInfo,
   getErrorSeverityClasses,
@@ -23,10 +24,10 @@ const LOGIN_PORTALS = [
   },
   {
     value: 'seller',
-    title: 'Seller Portal',
-    blurb: 'Manage your business store, listings, and fulfillment.',
-    loginTitle: 'Seller Sign In',
-    loginSubtitle: 'Access your business seller dashboard and operations tools.',
+    title: 'Company Seller Portal',
+    blurb: 'Confirm your company, then manage listings and fulfillment.',
+    loginTitle: 'Company Seller Sign In',
+    loginSubtitle: 'Choose your employer before accessing seller operations.',
     registerHref: '/register?type=business_seller',
   },
 ];
@@ -128,8 +129,22 @@ export default function LoginPage() {
     [selectedPortal]
   );
 
+  const selectedCompanySlug = useMemo(
+    () => normalizeSellerCompany(searchParams.get('company')),
+    [searchParams]
+  );
+
+  const selectedCompany = useMemo(
+    () => getSellerCompany(selectedCompanySlug),
+    [selectedCompanySlug]
+  );
+
   function choosePortal(portal) {
     navigate(`/login?portal=${portal}`, { replace: true, state: location.state });
+  }
+
+  function chooseCompany(companySlug) {
+    navigate(`/login?portal=seller&company=${companySlug}`, { replace: true, state: location.state });
   }
 
   async function handleSubmit(event) {
@@ -250,16 +265,77 @@ export default function LoginPage() {
     );
   }
 
+  if (selectedPortal === 'seller' && !selectedCompany) {
+    return (
+      <div className="max-w-4xl mx-auto">
+        <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-7">
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <h1 className="text-3xl font-display font-bold">Choose Company</h1>
+            <Link to="/login" className="text-xs text-gold-300 hover:text-gold-200">
+              Change portal
+            </Link>
+          </div>
+          <p className="text-slate-muted mb-6">
+            Select the company you are employed with to continue to its seller login portal.
+          </p>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            {SELLER_COMPANIES.map((company) => (
+              <div
+                key={company.slug}
+                className="rounded-xl border border-navy-400/30 bg-navy-800/40 p-4 transition-colors"
+              >
+                <p className="font-display font-semibold text-lg mb-1">{company.name}</p>
+                <p className="text-xs uppercase tracking-wide text-slate-dim mb-3">{company.category}</p>
+                <p className="text-sm text-slate-muted">{company.blurb}</p>
+
+                <button
+                  type="button"
+                  onClick={() => chooseCompany(company.slug)}
+                  className="mt-4 inline-flex items-center rounded-lg bg-gradient-to-r from-gold-500 to-gold-300 px-4 py-2 text-sm font-semibold text-navy-900 hover:brightness-110 transition-all"
+                >
+                  Continue
+                </button>
+              </div>
+            ))}
+          </div>
+        </article>
+      </div>
+    );
+  }
+
+  const sellerRegisterHref = selectedCompany
+    ? `${selectedPortalConfig.registerHref}&company=${selectedCompany.slug}`
+    : selectedPortalConfig.registerHref;
+  const loginTitle = selectedCompany
+    ? `${selectedCompany.name} Seller Sign In`
+    : selectedPortalConfig.loginTitle;
+  const loginSubtitle = selectedCompany
+    ? `Use your Google or TrustNest account to access the ${selectedCompany.name} seller portal.`
+    : selectedPortalConfig.loginSubtitle;
+
   return (
     <div className="max-w-md mx-auto">
       <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-7">
         <div className="flex items-center justify-between gap-3 mb-2">
-          <h1 className="text-3xl font-display font-bold">{selectedPortalConfig.loginTitle}</h1>
+          <h1 className="text-3xl font-display font-bold">{loginTitle}</h1>
           <Link to="/login" className="text-xs text-gold-300 hover:text-gold-200">
             Change portal
           </Link>
         </div>
-        <p className="text-slate-muted mb-6">{selectedPortalConfig.loginSubtitle}</p>
+        <p className="text-slate-muted mb-6">{loginSubtitle}</p>
+
+        {selectedCompany && (
+          <div className="mb-5 rounded-xl border border-navy-400/30 bg-navy-800/50 px-4 py-3">
+            <p className="text-xs uppercase tracking-wide text-slate-dim">Confirmed company</p>
+            <div className="mt-1 flex items-center justify-between gap-3">
+              <p className="font-medium">{selectedCompany.name}</p>
+              <Link to="/login?portal=seller" className="text-xs text-gold-300 hover:text-gold-200">
+                Change company
+              </Link>
+            </div>
+          </div>
+        )}
 
         {error && (
           <div className="space-y-3 mb-4">
@@ -367,7 +443,7 @@ export default function LoginPage() {
 
         <p className="text-sm text-slate-muted mt-5 text-center">
           New to TrustNest?{' '}
-          <Link to={selectedPortalConfig.registerHref} className="text-gold-300 hover:text-gold-200">
+          <Link to={sellerRegisterHref} className="text-gold-300 hover:text-gold-200">
             Create an account
           </Link>
         </p>
