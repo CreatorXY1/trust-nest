@@ -9,6 +9,7 @@ TrustNest Admin System (Desktop Application)
 from __future__ import annotations
 
 import colorsys
+import importlib
 import json
 import os
 import sys
@@ -16,14 +17,15 @@ import tkinter as tk
 import re
 from datetime import datetime
 from tkinter import messagebox, ttk
+from typing import Literal
 from urllib import error, parse, request
 
 # Load environment variables
 try:
-    from dotenv import load_dotenv
+    load_dotenv = getattr(importlib.import_module("dotenv"), "load_dotenv")
     load_dotenv()
 except ImportError:
-    # dotenv not installed, that's okay - os.getenv will still work from system env vars
+    # dotenv is optional; os.getenv still reads system environment variables.
     pass
 
 # IT Department master password (provided by project owner)
@@ -154,6 +156,9 @@ class ApiClient:
     def overview(self) -> dict:
         return self._call("GET", "/admin/overview")
 
+    def product_category_summary(self) -> dict:
+        return self._call("GET", "/admin/product-category/summary")
+
     def list_orders(self, status: str = "", query: str = "", limit: int = 150) -> dict:
         params = []
         if status and status != "ALL":
@@ -204,6 +209,20 @@ class ApiClient:
     def set_user_verified(self, user_id: str, is_verified: bool) -> dict:
         return self._call(
             "PATCH", f"/admin/users/{user_id}/verify", {"isVerified": is_verified}
+        )
+
+    def set_seller_approval(
+        self, seller_id: str, is_verified: bool, can_sell: bool, note: str = ""
+    ) -> dict:
+        return self._call(
+            "PATCH", f"/admin/sellers/{seller_id}/approval",
+            {"isVerified": is_verified, "canSell": can_sell, "note": note},
+        )
+
+    def create_seller_action(self, seller_id: str, action_type: str, note: str) -> dict:
+        return self._call(
+            "POST", f"/admin/sellers/{seller_id}/actions",
+            {"actionType": action_type, "note": note},
         )
 
     def list_admin_members(self) -> dict:
@@ -264,6 +283,49 @@ def format_dt(value: str | None) -> str:
         return dt.strftime("%Y-%m-%d %H:%M")
     except Exception:
         return str(value)
+
+
+ADMIN_DEPARTMENT_LABELS = {
+    "PRODUCT_AND_CATEGORY_MANAGEMENT": "Product & Category Management",
+    "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS": "Seller Management & Vendor Relations",
+    "BUYER_SUPPORT_AND_CUSTOMER_SERVICE": "Buyer Support & Customer Service",
+    "TECHNOLOGY_AND_DEVELOPMENT": "Technology & Development",
+    "PAYMENTS_AND_FINANCE": "Payments & Finance",
+    "LOGISTICS_AND_FULFILLMENT": "Logistics & Fulfillment",
+    "MARKETING_AND_GROWTH": "Marketing & Growth",
+    "LEGAL_AND_COMPLIANCE": "Legal & Compliance",
+}
+
+
+def normalize_admin_department(value: str | None, fallback: str = "TECHNOLOGY_AND_DEVELOPMENT") -> str:
+    raw = str(value or "").strip().upper()
+    if not raw:
+        return fallback
+    raw = raw.replace("&", "AND")
+    raw = re.sub(r"[\s\-/]+", "_", raw)
+    raw = re.sub(r"_+", "_", raw).strip("_")
+    aliases = {
+        "IT": "TECHNOLOGY_AND_DEVELOPMENT",
+        "INFORMATION_TECHNOLOGY": "TECHNOLOGY_AND_DEVELOPMENT",
+        "FINANCE": "PAYMENTS_AND_FINANCE",
+        "PAYMENTS": "PAYMENTS_AND_FINANCE",
+        "SUPPORT": "BUYER_SUPPORT_AND_CUSTOMER_SERVICE",
+        "CUSTOMER_SUPPORT": "BUYER_SUPPORT_AND_CUSTOMER_SERVICE",
+        "CUSTOMER_SERVICE": "BUYER_SUPPORT_AND_CUSTOMER_SERVICE",
+        "COMPLIANCE": "LEGAL_AND_COMPLIANCE",
+        "RISK_AND_COMPLIANCE": "LEGAL_AND_COMPLIANCE",
+        "DISPUTE": "BUYER_SUPPORT_AND_CUSTOMER_SERVICE",
+        "DISPUTES": "BUYER_SUPPORT_AND_CUSTOMER_SERVICE",
+    }
+    raw = aliases.get(raw, raw)
+    if raw in ADMIN_DEPARTMENT_LABELS:
+        return raw
+    return fallback
+
+
+def admin_department_label(value: str | None) -> str:
+    dept = normalize_admin_department(value)
+    return ADMIN_DEPARTMENT_LABELS.get(dept, dept.replace("_", " ").title())
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -392,6 +454,107 @@ class AdminSystemApp(tk.Tk):
         "Legal & Compliance",
     ]
     INVITE_STATUS_OPTIONS = ["active", "used", "expired", "revoked", "all"]
+    DEPARTMENT_PROFILES = {
+        "PRODUCT_AND_CATEGORY_MANAGEMENT": {
+            "title": "Product & Category Management",
+            "purpose": (
+                "Manage product and category data with accuracy, consistency, "
+                "trust, and easy marketplace navigation."
+            ),
+            "objectives": [
+                (
+                    "Define Categories",
+                    [
+                        "Review broad categories and subcategories.",
+                        "Identify overloaded or empty categories.",
+                        "Recommend category path improvements.",
+                    ],
+                ),
+                (
+                    "Standardize Listings",
+                    [
+                        "Check title, description, price, images, stock, seller info, category, and condition.",
+                        "Flag incomplete entries for seller correction.",
+                        "Enforce PHP currency, consistent capitalization, and clear units.",
+                    ],
+                ),
+                (
+                    "Monitor Duplicates / Misleading Listings",
+                    [
+                        "Review suspiciously similar titles, images, and descriptions.",
+                        "Mark entries for admin review.",
+                        "Hide only when trust or accuracy is at risk.",
+                        "Escalate fraud or misleading cases to the dispute or trust workflow.",
+                    ],
+                ),
+                (
+                    "Optimize Discovery",
+                    [
+                        "Review filters: category, price range, brand, and condition.",
+                        "Improve keywords and product metadata.",
+                        "Recommend related categories and products.",
+                    ],
+                ),
+                (
+                    "Generate Reports",
+                    [
+                        "Show category health summary.",
+                        "Highlight incomplete listings, duplicate candidates, and dispute escalations.",
+                        "Recommend navigation and trust improvements.",
+                    ],
+                ),
+            ],
+        },
+        "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS": {
+            "title": "Seller Management & Vendor Relations",
+            "purpose": (
+                "Ensure that sellers are legitimate, well-supported, and "
+                "compliant while maintaining trust between buyers and sellers."
+            ),
+            "objectives": [
+                (
+                    "Onboarding Verification",
+                    [
+                        "Register new sellers and review their seller type, contact details, and account status.",
+                        "Verify seller legitimacy through submitted documents or background checks.",
+                        "Approve legitimate sellers for listing by using the Users tab verification controls.",
+                    ],
+                ),
+                (
+                    "Training & Guidelines",
+                    [
+                        "Provide sellers with clear instructions for product listings, pricing, and marketplace standards.",
+                        "Guide sellers on accurate product details, fair pricing, and compliant selling practices.",
+                        "Reinforce listing quality expectations before products reach buyers.",
+                    ],
+                ),
+                (
+                    "Dispute Handling",
+                    [
+                        "Use the Disputes tab to mediate buyer and seller conflicts fairly.",
+                        "Document resolution notes clearly to protect buyer trust and seller accountability.",
+                        "Escalate serious fraud, policy, or compliance concerns to the appropriate admin workflow.",
+                    ],
+                ),
+                (
+                    "Performance Monitoring",
+                    [
+                        "Track seller activity, verification status, ratings, and policy compliance signals.",
+                        "Identify sellers who need warnings, coaching, or further review.",
+                        "Protect marketplace integrity when repeated violations or trust risks appear.",
+                    ],
+                ),
+                (
+                    "Relationship Building",
+                    [
+                        "Maintain clear communication channels with sellers for support and feedback.",
+                        "Help sellers improve listing quality, fulfillment behavior, and buyer satisfaction.",
+                        "Build a trusted seller ecosystem where buyers feel secure and sellers can succeed.",
+                    ],
+                ),
+            ],
+        },
+    }
 
     def __init__(self) -> None:
         super().__init__()
@@ -403,11 +566,60 @@ class AdminSystemApp(tk.Tk):
 
         self.api = ApiClient()
         self.current_user: dict | None = None
+        self.current_department_code: str = "TECHNOLOGY_AND_DEVELOPMENT"
+        self.metric_vars: dict[str, tk.StringVar] = {}
+        self.product_metric_vars: dict[str, tk.StringVar] = {}
         self.orders_by_id:         dict[str, dict] = {}
         self.disputes_by_id:       dict[str, dict] = {}
         self.users_by_id:          dict[str, dict] = {}
         self.admin_members_by_id:  dict[str, dict] = {}
         self.invites_by_id:        dict[str, dict] = {}
+        self.product_category_summary: dict = {}
+        self.dashboard_tab: tk.Frame | None = None
+        self.department_dashboard_tab: tk.Frame | None = None
+        self.product_category_dashboard_tab: tk.Frame | None = None
+        self.orders_tab: tk.Frame | None = None
+        self.disputes_tab: tk.Frame | None = None
+        self.users_tab: tk.Frame | None = None
+        self.admin_team_tab: tk.Frame | None = None
+        self.recent_orders_list: tk.Listbox | None = None
+        self.recent_disputes_list: tk.Listbox | None = None
+        self.product_category_list: tk.Listbox | None = None
+        self.product_recent_list: tk.Listbox | None = None
+        self.product_category_error_var: tk.StringVar | None = None
+        self.seller_onboarding_tree: ttk.Treeview | None = None
+        self.seller_performance_tree: ttk.Treeview | None = None
+        self.seller_actions_list: tk.Listbox | None = None
+        self.orders_tree: ttk.Treeview | None = None
+        self.disputes_tree: ttk.Treeview | None = None
+        self.users_tree: ttk.Treeview | None = None
+        self.admin_members_tree: ttk.Treeview | None = None
+        self.admin_invites_tree: ttk.Treeview | None = None
+        self.orders_filter_status = tk.StringVar(value="ALL")
+        self.orders_filter_query = tk.StringVar(value="")
+        self.selected_order_var = tk.StringVar(value="No order selected")
+        self.order_update_status = tk.StringVar(value="PROCESSING")
+        self.order_update_note = tk.StringVar()
+        self.disputes_filter_status = tk.StringVar(value="ALL")
+        self.selected_dispute_var = tk.StringVar(value="No dispute selected")
+        self.dispute_update_status = tk.StringVar(value="IN_REVIEW")
+        self.dispute_update_order_status = tk.StringVar(value="")
+        self.dispute_update_note = tk.StringVar()
+        self.users_filter_role = tk.StringVar(value="ALL")
+        self.users_filter_seller_type = tk.StringVar(value="ALL")
+        self.users_filter_query = tk.StringVar(value="")
+        self.users_include_deleted = tk.BooleanVar(value=False)
+        self.selected_user_var = tk.StringVar(value="No user selected")
+        self.selected_seller_var = tk.StringVar(value="No seller selected")
+        self.seller_action_note_var = tk.StringVar()
+        self.invite_status_filter_var = tk.StringVar(value="active")
+        self.selected_invite_var = tk.StringVar(value="No invite selected")
+        self.generated_invite_code_var = tk.StringVar(
+            value="No access code generated.")
+        self.create_invite_email_var = tk.StringVar()
+        self.create_invite_department_var = tk.StringVar()
+        self.create_invite_role_var = tk.StringVar()
+        self.create_invite_hours_var = tk.StringVar(value="168")
         self.register_window:      tk.Toplevel | None = None
 
         self._setup_styles()
@@ -676,10 +888,12 @@ class AdminSystemApp(tk.Tk):
             return
 
         self.current_user = user
+        self.current_department_code = normalize_admin_department(
+            user.get("admin_department"))
         admin_role = str(user.get("admin_role")
                          or "ACCESS_CONTROL_ADMIN").upper()
         self._set_status(
-            f"Signed in as {user.get('name', user.get('email', 'admin'))} ({admin_role})")
+            f"Signed in as {user.get('name', user.get('email', 'admin'))} ({admin_role} - {admin_department_label(self.current_department_code)})")
         # Hide IT Dept button when admin is logged in
         if hasattr(self, 'it_fab') and self.it_fab:
             self.it_fab.place_forget()
@@ -858,15 +1072,18 @@ class AdminSystemApp(tk.Tk):
                             "Please sign in to the admin system first, then open the IT Department panel."
                         )
                     else:
-                        messagebox.showerror("Error", f"Failed to generate access code: {msg}")
+                        messagebox.showerror(
+                            "Error", f"Failed to generate access code: {msg}")
                     return
 
             access_code = payload.get('accessCode', '')
             employee_id = payload.get('assignedEmployeeId', '')
             if access_code:
                 self.it_last_access_code_var.set(access_code)
-                self.it_last_employee_id_var.set(employee_id if employee_id else "(Not generated)")
-                self._set_status(f"IT: Generated access code for {dept} (valid 7 days, saved to server)")
+                self.it_last_employee_id_var.set(
+                    employee_id if employee_id else "(Not generated)")
+                self._set_status(
+                    f"IT: Generated access code for {dept} (valid 7 days, saved to server)")
                 messagebox.showinfo(
                     "Code Generated Successfully",
                     f"✓ Access Code: {access_code}\n✓ Employee ID: {employee_id or '(Not generated)'}\n✓ Department: {dept}\n\nCode is saved to the server. Share securely with the employee. Expires in 7 days."
@@ -1111,21 +1328,25 @@ class AdminSystemApp(tk.Tk):
             return
 
         self.current_user = user
+        self.current_department_code = normalize_admin_department(
+            user.get("admin_department"))
         self._close_admin_registration_window()
         admin_role = str(user.get("admin_role")
                          or "ACCESS_CONTROL_ADMIN").upper()
         self._set_status(
-            f"Admin registered: {user.get('email')} ({admin_role})")
+            f"Admin registered: {user.get('email')} ({admin_role} - {admin_department_label(self.current_department_code)})")
         self._build_main_ui()
 
     def _logout(self) -> None:
         self.api.token = None
         self.current_user = None
+        self.current_department_code = "TECHNOLOGY_AND_DEVELOPMENT"
         self.orders_by_id.clear()
         self.disputes_by_id.clear()
         self.users_by_id.clear()
         self.admin_members_by_id.clear()
         self.invites_by_id.clear()
+        self.product_category_summary.clear()
         self._close_admin_registration_window()
         self._build_login()
         self._set_status("Signed out")
@@ -1134,10 +1355,98 @@ class AdminSystemApp(tk.Tk):
             self.it_fab.place(relx=1.0, rely=1.0, x=-22, y=-56, anchor="se")
 
     # ── MAIN UI ─────────────────────────────────────────────────────────────
+    def _current_admin_role(self) -> str:
+        if not self.current_user:
+            return "ACCESS_CONTROL_ADMIN"
+        return str(self.current_user.get("admin_role") or "ACCESS_CONTROL_ADMIN").upper()
+
+    def _current_department(self) -> str:
+        if self.current_user:
+            self.current_department_code = normalize_admin_department(
+                self.current_user.get("admin_department"))
+        return self.current_department_code
+
+    def _has_full_admin_control(self) -> bool:
+        return (
+            self._current_department() == "TECHNOLOGY_AND_DEVELOPMENT"
+            and self._current_admin_role() == "ACCESS_CONTROL_ADMIN"
+        )
+
+    def _department_profile(self) -> dict:
+        dept = self._current_department()
+        profile = self.DEPARTMENT_PROFILES.get(dept)
+        if profile:
+            return profile
+        title = ADMIN_DEPARTMENT_LABELS.get(dept, admin_department_label(dept))
+        return {
+            "title": title,
+            "purpose": (
+                "Use this department dashboard for assigned objectives, "
+                "daily checks, and TrustNest admin coordination."
+            ),
+            "objectives": [
+                (
+                    "Department Process",
+                    [
+                        "Review assigned department activity.",
+                        "Use relevant shared tabs for customer, seller, order, or dispute checks.",
+                        "Coordinate with Technology & Development for access-control changes.",
+                    ],
+                )
+            ],
+        }
+
+    def _visible_department_tabs(self) -> set[str]:
+        if self._has_full_admin_control():
+            return {"platform_dashboard", "orders", "disputes", "users", "admin_team"}
+
+        dept = self._current_department()
+        if dept == "PRODUCT_AND_CATEGORY_MANAGEMENT":
+            return {"department_dashboard", "users", "disputes"}
+        if dept == "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS":
+            return {"department_dashboard", "users", "disputes"}
+        if dept == "BUYER_SUPPORT_AND_CUSTOMER_SERVICE":
+            return {"department_dashboard", "orders", "disputes", "users"}
+        if dept == "PAYMENTS_AND_FINANCE":
+            return {"department_dashboard", "orders"}
+        if dept == "LOGISTICS_AND_FULFILLMENT":
+            return {"department_dashboard", "orders", "disputes"}
+        if dept == "LEGAL_AND_COMPLIANCE":
+            return {"department_dashboard", "disputes", "users"}
+        if dept == "MARKETING_AND_GROWTH":
+            return {"department_dashboard", "users"}
+        return {"department_dashboard"}
+
+    def _reset_view_refs(self) -> None:
+        self.metric_vars = {}
+        self.product_metric_vars = {}
+        self.dashboard_tab = None
+        self.department_dashboard_tab = None
+        self.product_category_dashboard_tab = None
+        self.orders_tab = None
+        self.disputes_tab = None
+        self.users_tab = None
+        self.admin_team_tab = None
+        self.recent_orders_list = None
+        self.recent_disputes_list = None
+        self.product_category_list = None
+        self.product_recent_list = None
+        self.product_category_error_var = None
+        self.seller_onboarding_tree = None
+        self.seller_performance_tree = None
+        self.seller_actions_list = None
+        self.orders_tree = None
+        self.disputes_tree = None
+        self.users_tree = None
+        self.admin_members_tree = None
+        self.admin_invites_tree = None
+
     def _build_main_ui(self) -> None:
         self._clear_container()
+        self._reset_view_refs()
         self.main_frame = tk.Frame(self.container, bg=T.BG)
         self.main_frame.pack(fill="both", expand=True)
+        dept_label = admin_department_label(self._current_department())
 
         # Top header bar
         topbar = tk.Frame(self.main_frame, bg=T.BG2,
@@ -1148,7 +1457,7 @@ class AdminSystemApp(tk.Tk):
                  font=("Segoe UI", 14)).pack(side="left", padx=(14, 6), pady=8)
         tk.Label(topbar, text="TrustNest  ", bg=T.BG2,
                  fg=T.ACCENT, font=T.F_HEAD).pack(side="left", pady=8)
-        tk.Label(topbar, text="Admin Control Center", bg=T.BG2,
+        tk.Label(topbar, text=f"Admin Control Center | {dept_label}", bg=T.BG2,
                  fg=T.TEXT2, font=T.F_UI).pack(side="left", pady=8)
 
         btn_row = tk.Frame(topbar, bg=T.BG2)
@@ -1162,11 +1471,19 @@ class AdminSystemApp(tk.Tk):
         self.notebook = ttk.Notebook(self.main_frame)
         self.notebook.pack(fill="both", expand=True, padx=4, pady=4)
 
-        self._build_dashboard_tab()
-        self._build_orders_tab()
-        self._build_disputes_tab()
-        self._build_users_tab()
-        self._build_admin_team_tab()
+        visible_tabs = self._visible_department_tabs()
+        if "platform_dashboard" in visible_tabs:
+            self._build_dashboard_tab()
+        else:
+            self._build_department_dashboard_tab()
+        if "orders" in visible_tabs:
+            self._build_orders_tab()
+        if "disputes" in visible_tabs:
+            self._build_disputes_tab()
+        if "users" in visible_tabs:
+            self._build_users_tab()
+        if "admin_team" in visible_tabs:
+            self._build_admin_team_tab()
         self._refresh_all()
 
     # ── DASHBOARD TAB ───────────────────────────────────────────────────────
@@ -1225,10 +1542,11 @@ class AdminSystemApp(tk.Tk):
         lists_outer = tk.Frame(tab, bg=T.BG2, padx=14, pady=4)
         lists_outer.pack(fill="both", expand=True)
 
-        for side, title, attr in [
+        recent_list_specs: tuple[tuple[Literal["left", "right"], str, str], ...] = (
             ("left",  "Recent Orders",   "recent_orders_list"),
             ("right", "Recent Disputes", "recent_disputes_list"),
-        ]:
+        )
+        for side, title, attr in recent_list_specs:
             box = tk.Frame(lists_outer, bg=T.BG2)
             box.pack(side=side, fill="both", expand=True,
                      padx=(0 if side == "left" else 8,
@@ -1251,6 +1569,430 @@ class AdminSystemApp(tk.Tk):
             setattr(self, attr, lb)
 
     # ── ORDERS TAB ─────────────────────────────────────────────────────────
+    def _build_department_dashboard_tab(self) -> None:
+        if self._current_department() == "PRODUCT_AND_CATEGORY_MANAGEMENT":
+            self._build_product_category_dashboard_tab()
+            return
+        if self._current_department() == "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS":
+            self._build_seller_management_dashboard_tab()
+            return
+
+        profile = self._department_profile()
+        tab = tk.Frame(self.notebook, bg=T.BG2, padx=14, pady=14)
+        self.notebook.add(tab, text="  Dashboard  ")
+        self.department_dashboard_tab = tab
+
+        header = _card(tab)
+        header.pack(fill="x", pady=(0, 12))
+        header_inner = tk.Frame(header, bg=T.BG3, padx=16, pady=14)
+        header_inner.pack(fill="x")
+        tk.Label(header_inner, text=profile["title"], bg=T.BG3,
+                 fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+        tk.Label(header_inner, text=profile["purpose"], bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI, wraplength=980,
+                 justify="left").pack(anchor="w", pady=(4, 0))
+        tk.Label(header_inner,
+                 text=f"Signed in role: {self._current_admin_role()}",
+                 bg=T.BG3, fg=T.TEXT3, font=T.F_SMALL).pack(anchor="w", pady=(6, 0))
+
+        body = tk.Frame(tab, bg=T.BG2)
+        body.pack(fill="both", expand=True)
+        _section_label(body, "Department Activities").pack(
+            fill="x", pady=(0, 8))
+        for title, steps in profile.get("objectives", []):
+            card = _card(body)
+            card.pack(fill="x", pady=(0, 8))
+            inner = tk.Frame(card, bg=T.BG3, padx=14, pady=10)
+            inner.pack(fill="x")
+            tk.Label(inner, text=title, bg=T.BG3, fg=T.TEXT,
+                     font=T.F_HEAD).pack(anchor="w")
+            for step in steps:
+                tk.Label(inner, text=f"Review - {step}", bg=T.BG3,
+                         fg=T.TEXT2, font=T.F_UI, wraplength=1040,
+                         justify="left").pack(anchor="w", pady=(3, 0))
+            action = self._seller_department_action(title)
+            if action:
+                action_text, action_command = action
+                action_row = tk.Frame(inner, bg=T.BG3)
+                action_row.pack(fill="x", pady=(8, 0))
+                _btn(action_row, action_text, action_command,
+                     accent=True, small=True).pack(anchor="w")
+
+    def _seller_department_action(self, title: str):
+        if self._current_department() != "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS":
+            return None
+        actions = {
+            "Onboarding Verification": ("Onboard Sellers", self._open_seller_users_view),
+            "Training & Guidelines": ("Train Sellers", self._open_seller_users_view),
+            "Dispute Handling": ("Handle Disputes", self._open_seller_disputes_view),
+            "Performance Monitoring": ("Monitor Sellers", self._open_seller_users_view),
+            "Relationship Building": ("Support Sellers", self._open_seller_users_view),
+        }
+        return actions.get(title)
+
+    def _open_seller_users_view(self) -> None:
+        if self.users_tab is None:
+            messagebox.showwarning(
+                "Unavailable", "Users are not available for this department.")
+            return
+        self.notebook.select(self.users_tab)
+        self.users_filter_role.set("seller")
+        self.users_filter_seller_type.set("ALL")
+        self.users_include_deleted.set(False)
+        self.refresh_users()
+
+    def _open_seller_disputes_view(self) -> None:
+        if self.disputes_tab is None:
+            messagebox.showwarning(
+                "Unavailable", "Disputes are not available for this department.")
+            return
+        self.notebook.select(self.disputes_tab)
+        self.disputes_filter_status.set("ALL")
+        self.refresh_disputes()
+
+    def _build_seller_management_dashboard_tab(self) -> None:
+        tab = tk.Frame(self.notebook, bg=T.BG2, padx=12, pady=12)
+        self.notebook.add(tab, text="  Seller Management  ")
+        self.department_dashboard_tab = tab
+
+        header = _card(tab)
+        header.pack(fill="x", pady=(0, 10))
+        header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
+        header_inner.pack(fill="x")
+        tk.Label(header_inner, text="Seller Management & Vendor Relations",
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+        tk.Label(
+            header_inner,
+            text="Process seller onboarding, training, disputes, performance, warnings, penalties, and support follow-ups.",
+            bg=T.BG3, fg=T.TEXT2, font=T.F_UI, wraplength=1120,
+            justify="left",
+        ).pack(anchor="w", pady=(4, 0))
+
+        split = tk.Frame(tab, bg=T.BG2)
+        split.pack(fill="both", expand=True)
+
+        left = tk.Frame(split, bg=T.BG2)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 6))
+        right = tk.Frame(split, bg=T.BG2)
+        right.pack(side="right", fill="both", expand=True, padx=(6, 0))
+
+        _section_label(left, "Onboarding & Verification Queue").pack(
+            fill="x", pady=(0, 6))
+        onboarding_wrap, onboarding_tree = _dark_tree(
+            left,
+            columns=("id", "name", "type", "proof", "missing", "verified", "listing"),
+            headings_cfg=[
+                ("id", "Seller ID", 150),
+                ("name", "Seller", 170),
+                ("type", "Type", 90),
+                ("proof", "Proof", 90),
+                ("missing", "Missing", 160),
+                ("verified", "Verified", 80),
+                ("listing", "Can List", 80),
+            ],
+            height=9,
+        )
+        self.seller_onboarding_tree = onboarding_tree
+        onboarding_wrap.pack(fill="both", expand=True)
+        onboarding_tree.bind("<<TreeviewSelect>>", self._on_select_seller)
+
+        verify_actions = _card(left)
+        verify_actions.pack(fill="x", pady=(8, 10))
+        verify_inner = tk.Frame(verify_actions, bg=T.BG3, padx=10, pady=8)
+        verify_inner.pack(fill="x")
+        self.selected_seller_var = tk.StringVar(value="No seller selected")
+        tk.Label(verify_inner, textvariable=self.selected_seller_var,
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_MONO).pack(anchor="w", pady=(0, 6))
+        row = tk.Frame(verify_inner, bg=T.BG3)
+        row.pack(fill="x")
+        _btn(row, "Approve For Listing", self.approve_selected_seller,
+             accent=True, small=True).pack(side="left", padx=(0, 8))
+        _btn(row, "Send Back For Review", self.send_selected_seller_back,
+             danger=True, small=True).pack(side="left", padx=(0, 8))
+        _btn(row, "Refresh Sellers", self.refresh_seller_management,
+             small=True).pack(side="left")
+
+        _section_label(left, "Training, Warnings, Penalties & Support").pack(
+            fill="x", pady=(0, 6))
+        action_card = _card(left)
+        action_card.pack(fill="x")
+        action_inner = tk.Frame(action_card, bg=T.BG3, padx=10, pady=8)
+        action_inner.pack(fill="x")
+        tk.Label(action_inner, text="Action Note", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(anchor="w")
+        self.seller_action_note_var = tk.StringVar()
+        _entry(action_inner, self.seller_action_note_var,
+               width=80).pack(fill="x", pady=(4, 8))
+        action_row = tk.Frame(action_inner, bg=T.BG3)
+        action_row.pack(fill="x")
+        _btn(action_row, "Record Training", lambda: self.record_seller_action("TRAINING_PROVIDED"),
+             accent=True, small=True).pack(side="left", padx=(0, 6))
+        _btn(action_row, "Support Note", lambda: self.record_seller_action("SUPPORT_NOTE"),
+             small=True).pack(side="left", padx=(0, 6))
+        _btn(action_row, "Issue Warning", lambda: self.record_seller_action("WARNING_ISSUED"),
+             small=True).pack(side="left", padx=(0, 6))
+        _btn(action_row, "Apply Penalty", lambda: self.record_seller_action("PENALTY_APPLIED"),
+             danger=True, small=True).pack(side="left")
+
+        _section_label(right, "Performance Monitoring").pack(
+            fill="x", pady=(0, 6))
+        performance_wrap, performance_tree = _dark_tree(
+            right,
+            columns=("id", "name", "type", "verified", "listing", "rating", "orders", "risk"),
+            headings_cfg=[
+                ("id", "Seller ID", 130),
+                ("name", "Seller", 150),
+                ("type", "Type", 80),
+                ("verified", "Verified", 75),
+                ("listing", "Can List", 75),
+                ("rating", "Rating", 65),
+                ("orders", "Orders", 65),
+                ("risk", "Review Signal", 130),
+            ],
+            height=12,
+        )
+        self.seller_performance_tree = performance_tree
+        performance_wrap.pack(fill="both", expand=True)
+        performance_tree.bind("<<TreeviewSelect>>", self._on_select_seller)
+
+        _section_label(right, "Dispute & Relationship Work").pack(
+            fill="x", pady=(10, 6))
+        relation_card = _card(right)
+        relation_card.pack(fill="x")
+        relation_inner = tk.Frame(relation_card, bg=T.BG3, padx=10, pady=8)
+        relation_inner.pack(fill="x")
+        _btn(relation_inner, "Open Dispute Mediation", self._open_seller_disputes_view,
+             accent=True, small=True).pack(side="left", padx=(0, 8))
+        _btn(relation_inner, "Open Seller Records", self._open_seller_users_view,
+             small=True).pack(side="left")
+
+        _section_label(right, "Session Action Log").pack(fill="x", pady=(10, 6))
+        log_card = _card(right)
+        log_card.pack(fill="both", expand=True)
+        log_inner = tk.Frame(log_card, bg=T.BG3, padx=8, pady=8)
+        log_inner.pack(fill="both", expand=True)
+        self.seller_actions_list = _listbox(log_inner, height=7)
+        self.seller_actions_list.pack(fill="both", expand=True)
+
+    def _seller_row_values(self, item: dict) -> tuple[tuple, tuple]:
+        rating = float(item.get("avgRating") or 0)
+        orders = int(item.get("totalOrders") or 0)
+        verified = "Yes" if item.get("isVerified") else "No"
+        can_list = "Yes" if item.get("sellerCanSell") else "No"
+        proof_parts = []
+        if item.get("hasGovernmentId"):
+            proof_parts.append("ID")
+        if item.get("hasBusinessRegistration"):
+            proof_parts.append("Reg")
+        proof = "/".join(proof_parts) if proof_parts else "Missing"
+        missing_items = item.get("onboardingMissing") or []
+        missing = ", ".join(missing_items[:2])
+        if len(missing_items) > 2:
+            missing = f"{missing}, +{len(missing_items) - 2}"
+        if not missing:
+            missing = "-"
+        if not item.get("isVerified") or not item.get("sellerCanSell"):
+            risk = "Onboarding review"
+        elif rating and rating < 3:
+            risk = "Low rating"
+        elif orders == 0:
+            risk = "New seller"
+        else:
+            risk = "Good standing"
+        onboarding_values = (
+            item["id"], item.get("name") or "", item.get("sellerType") or "-",
+            proof, missing, verified, can_list,
+        )
+        performance_values = (
+            item["id"], item.get("name") or "", item.get("sellerType") or "-",
+            verified, can_list, f"{rating:.1f}", orders, risk,
+        )
+        return onboarding_values, performance_values
+
+    def refresh_seller_management(self) -> None:
+        if self.seller_onboarding_tree is None or self.seller_performance_tree is None:
+            return
+        try:
+            data = self.api.list_users(role="seller", seller_type="ALL", limit=300)
+        except Exception as exc:
+            messagebox.showerror("Seller Management Error", str(exc))
+            return
+        sellers = data.get("users", [])
+        self.users_by_id = {item["id"]: item for item in sellers}
+
+        for tree in (self.seller_onboarding_tree, self.seller_performance_tree):
+            for row_id in tree.get_children():
+                tree.delete(row_id)
+
+        for item in sellers:
+            onboarding_values, performance_values = self._seller_row_values(item)
+            if not item.get("isVerified") or not item.get("sellerCanSell"):
+                self.seller_onboarding_tree.insert("", tk.END, iid=f"onboard-{item['id']}",
+                                                   values=onboarding_values)
+            self.seller_performance_tree.insert("", tk.END, iid=f"perf-{item['id']}",
+                                                values=performance_values)
+
+    def _selected_seller_id(self) -> str | None:
+        for tree in (self.seller_onboarding_tree, self.seller_performance_tree):
+            if tree is None:
+                continue
+            selected = tree.selection()
+            if selected:
+                return str(selected[0]).split("-", 1)[-1]
+        return None
+
+    def _on_select_seller(self, _event=None) -> None:
+        seller_id = self._selected_seller_id()
+        if not seller_id:
+            self.selected_seller_var.set("No seller selected")
+            return
+        item = self.users_by_id.get(seller_id, {})
+        self.selected_seller_var.set(
+            f"{item.get('name')} ({item.get('email')}) | "
+            f"Verified: {'Yes' if item.get('isVerified') else 'No'} | "
+            f"Can list: {'Yes' if item.get('sellerCanSell') else 'No'}"
+        )
+
+    def approve_selected_seller(self) -> None:
+        seller_id = self._selected_seller_id()
+        if not seller_id:
+            messagebox.showwarning("No Selection", "Please select a seller first.")
+            return
+        note = self.seller_action_note_var.get().strip() or "Seller approved for listing."
+        try:
+            self.api.set_seller_approval(seller_id, True, True, note)
+            self._log_seller_action("Approved seller for listing.")
+            self.refresh_seller_management()
+            self.refresh_users()
+        except Exception as exc:
+            messagebox.showerror("Approval Failed", str(exc))
+
+    def send_selected_seller_back(self) -> None:
+        seller_id = self._selected_seller_id()
+        if not seller_id:
+            messagebox.showwarning("No Selection", "Please select a seller first.")
+            return
+        note = self.seller_action_note_var.get().strip() or "Seller sent back for verification review."
+        try:
+            self.api.set_seller_approval(seller_id, False, False, note)
+            self._log_seller_action("Seller sent back for verification review.")
+            self.refresh_seller_management()
+            self.refresh_users()
+        except Exception as exc:
+            messagebox.showerror("Review Update Failed", str(exc))
+
+    def record_seller_action(self, action_type: str) -> None:
+        seller_id = self._selected_seller_id()
+        if not seller_id:
+            messagebox.showwarning("No Selection", "Please select a seller first.")
+            return
+        note = self.seller_action_note_var.get().strip()
+        if not note:
+            messagebox.showwarning("Missing Note", "Please enter an action note first.")
+            return
+        try:
+            self.api.create_seller_action(seller_id, action_type, note)
+            self._log_seller_action(f"{action_type.replace('_', ' ').title()}: {note}")
+            self.seller_action_note_var.set("")
+            self.refresh_seller_management()
+            self.refresh_users()
+        except Exception as exc:
+            messagebox.showerror("Seller Action Failed", str(exc))
+
+    def _log_seller_action(self, text: str) -> None:
+        self._set_status(text)
+        if self.seller_actions_list is not None:
+            self.seller_actions_list.insert(0, f"{format_dt(datetime.utcnow().isoformat())} | {text}")
+
+    def _build_product_category_dashboard_tab(self) -> None:
+        profile = self._department_profile()
+        tab = tk.Frame(self.notebook, bg=T.BG2, padx=14, pady=14)
+        self.notebook.add(tab, text="  Product & Category  ")
+        self.product_category_dashboard_tab = tab
+
+        header = _card(tab)
+        header.pack(fill="x", pady=(0, 12))
+        header_inner = tk.Frame(header, bg=T.BG3, padx=16, pady=14)
+        header_inner.pack(fill="x")
+        tk.Label(header_inner, text=profile["title"], bg=T.BG3,
+                 fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+        tk.Label(header_inner, text=profile["purpose"], bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI, wraplength=980,
+                 justify="left").pack(anchor="w", pady=(4, 0))
+        self.product_category_error_var = tk.StringVar(value="")
+        tk.Label(header_inner, textvariable=self.product_category_error_var,
+                 bg=T.BG3, fg=T.WARNING, font=T.F_SMALL).pack(anchor="w", pady=(6, 0))
+
+        self.product_metric_vars = {
+            "totalProducts": tk.StringVar(value="-"),
+            "activeProducts": tk.StringVar(value="-"),
+            "incompleteProducts": tk.StringVar(value="-"),
+            "lowStockProducts": tk.StringVar(value="-"),
+            "hiddenOrArchivedProducts": tk.StringVar(value="-"),
+            "recentlyCreatedProducts": tk.StringVar(value="-"),
+        }
+        metric_defs = [
+            ("Total Products", "totalProducts", T.ACCENT),
+            ("Active Products", "activeProducts", T.SUCCESS),
+            ("Incomplete", "incompleteProducts", T.WARNING),
+            ("Low Stock", "lowStockProducts", T.WARNING),
+            ("Hidden / Archived", "hiddenOrArchivedProducts", T.DANGER),
+            ("New This Week", "recentlyCreatedProducts", T.ACCENT2),
+        ]
+
+        metrics = tk.Frame(tab, bg=T.BG2)
+        metrics.pack(fill="x", pady=(0, 12))
+        for i, (label, key, color) in enumerate(metric_defs):
+            card = _card(metrics)
+            card.grid(row=0, column=i, sticky="nsew", padx=4)
+            inner = tk.Frame(card, bg=T.BG3, padx=12, pady=10)
+            inner.pack(fill="both", expand=True)
+            tk.Label(inner, text=label, bg=T.BG3, fg=T.TEXT2,
+                     font=T.F_SMALL).pack(anchor="w")
+            tk.Label(inner, textvariable=self.product_metric_vars[key],
+                     bg=T.BG3, fg=color, font=T.F_METRIC).pack(anchor="w")
+            metrics.columnconfigure(i, weight=1)
+
+        body = tk.Frame(tab, bg=T.BG2)
+        body.pack(fill="both", expand=True)
+
+        left = tk.Frame(body, bg=T.BG2)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 8))
+        right = tk.Frame(body, bg=T.BG2, width=390)
+        right.pack(side="right", fill="both", padx=(8, 0))
+
+        _section_label(left, "Structured Activity Checklist").pack(
+            fill="x", pady=(0, 8))
+        for title, steps in profile.get("objectives", []):
+            card = _card(left)
+            card.pack(fill="x", pady=(0, 7))
+            inner = tk.Frame(card, bg=T.BG3, padx=12, pady=8)
+            inner.pack(fill="x")
+            tk.Label(inner, text=title, bg=T.BG3, fg=T.TEXT,
+                     font=T.F_HEAD).pack(anchor="w")
+            for step in steps:
+                tk.Label(inner, text=f"Review - {step}", bg=T.BG3,
+                         fg=T.TEXT2, font=T.F_SMALL, wraplength=680,
+                         justify="left").pack(anchor="w", pady=(3, 0))
+
+        _section_label(right, "Category Health").pack(fill="x", pady=(0, 8))
+        cat_card = _card(right)
+        cat_card.pack(fill="both", expand=True, pady=(0, 10))
+        cat_inner = tk.Frame(cat_card, bg=T.BG3, padx=8, pady=8)
+        cat_inner.pack(fill="both", expand=True)
+        product_category_list = _listbox(cat_inner, height=9)
+        self.product_category_list = product_category_list
+        product_category_list.pack(fill="both", expand=True)
+
+        _section_label(right, "Recent Listings").pack(fill="x", pady=(0, 8))
+        recent_card = _card(right)
+        recent_card.pack(fill="both", expand=True)
+        recent_inner = tk.Frame(recent_card, bg=T.BG3, padx=8, pady=8)
+        recent_inner.pack(fill="both", expand=True)
+        product_recent_list = _listbox(recent_inner, height=9)
+        self.product_recent_list = product_recent_list
+        product_recent_list.pack(fill="both", expand=True)
+
     def _build_orders_tab(self) -> None:
         tab = tk.Frame(self.notebook, bg=T.BG2, padx=10, pady=10)
         self.notebook.add(tab, text="  Orders  ")
@@ -1276,20 +2018,21 @@ class AdminSystemApp(tk.Tk):
              small=True).pack(side="left", padx=(8, 0))
 
         # Tree
-        tree_wrap, self.orders_tree = _dark_tree(tab,
-                                                 columns=(
-                                                     "id", "status", "buyer", "total", "items", "sellers", "created"),
-                                                 headings_cfg=[
-                                                     ("id",      "Order ID", 180),
-                                                     ("status",  "Status",   140),
-                                                     ("buyer",   "Buyer",    190),
-                                                     ("total",   "Total",    100),
-                                                     ("items",   "Items",     70),
-                                                     ("sellers", "Sellers",   80),
-                                                     ("created", "Created",  150),
-                                                 ], height=16)
+        tree_wrap, orders_tree = _dark_tree(tab,
+                                            columns=(
+                                                "id", "status", "buyer", "total", "items", "sellers", "created"),
+                                            headings_cfg=[
+                                                ("id",      "Order ID", 180),
+                                                ("status",  "Status",   140),
+                                                ("buyer",   "Buyer",    190),
+                                                ("total",   "Total",    100),
+                                                ("items",   "Items",     70),
+                                                ("sellers", "Sellers",   80),
+                                                ("created", "Created",  150),
+                                            ], height=16)
+        self.orders_tree = orders_tree
         tree_wrap.pack(fill="both", expand=True)
-        self.orders_tree.bind("<<TreeviewSelect>>", self._on_select_order)
+        orders_tree.bind("<<TreeviewSelect>>", self._on_select_order)
 
         # Action panel
         action = _card(tab)
@@ -1337,24 +2080,25 @@ class AdminSystemApp(tk.Tk):
         _btn(ctrl, "⟳ Refresh", self.refresh_disputes,
              small=True).pack(side="left", padx=(8, 0))
 
-        tree_wrap, self.disputes_tree = _dark_tree(tab,
-                                                   columns=(
-                                                       "id", "order", "status", "buyer", "sellers", "created"),
-                                                   headings_cfg=[
-                                                       ("id",      "Dispute ID", 170),
-                                                       ("order",
-                                                        "Order ID",   170),
-                                                       ("status",
-                                                        "Status",     120),
-                                                       ("buyer",
-                                                        "Buyer",      170),
-                                                       ("sellers",
-                                                        "Sellers",    250),
-                                                       ("created",
-                                                        "Created",    150),
-                                                   ], height=16)
+        tree_wrap, disputes_tree = _dark_tree(tab,
+                                              columns=(
+                                                  "id", "order", "status", "buyer", "sellers", "created"),
+                                              headings_cfg=[
+                                                  ("id",      "Dispute ID", 170),
+                                                  ("order",
+                                                   "Order ID",   170),
+                                                  ("status",
+                                                   "Status",     120),
+                                                  ("buyer",
+                                                   "Buyer",      170),
+                                                  ("sellers",
+                                                   "Sellers",    250),
+                                                  ("created",
+                                                   "Created",    150),
+                                              ], height=16)
+        self.disputes_tree = disputes_tree
         tree_wrap.pack(fill="both", expand=True)
-        self.disputes_tree.bind("<<TreeviewSelect>>", self._on_select_dispute)
+        disputes_tree.bind("<<TreeviewSelect>>", self._on_select_dispute)
 
         action = _card(tab)
         action.pack(fill="x", pady=(10, 0))
@@ -1420,29 +2164,36 @@ class AdminSystemApp(tk.Tk):
         _btn(ctrl, "⟳ Refresh", self.refresh_users,
              small=True).pack(side="left", padx=(10, 0))
 
-        tree_wrap, self.users_tree = _dark_tree(tab,
-                                                columns=("id", "name", "email", "role", "seller_type",
-                                                         "verified", "deletion", "created"),
-                                                headings_cfg=[
-                                                    ("id",
-                                                     "User ID",     160),
-                                                    ("name",
-                                                     "Name",        160),
-                                                    ("email",
-                                                     "Email",       210),
-                                                    ("role",
-                                                     "Role",         90),
-                                                    ("seller_type",
-                                                     "Seller Type",  90),
-                                                    ("verified",
-                                                     "Verified",     80),
-                                                    ("deletion",
-                                                     "Deletion",    210),
-                                                    ("created",
-                                                     "Created",     140),
-                                                ], height=16)
+        tree_wrap, users_tree = _dark_tree(tab,
+                                           columns=("id", "name", "email", "role", "seller_type",
+                                                    "verified", "listing", "rating", "orders", "deletion", "created"),
+                                           headings_cfg=[
+                                               ("id",
+                                                "User ID",     160),
+                                               ("name",
+                                                "Name",        160),
+                                               ("email",
+                                                "Email",       210),
+                                               ("role",
+                                                "Role",         90),
+                                               ("seller_type",
+                                                "Seller Type",  90),
+                                               ("verified",
+                                                "Verified",     80),
+                                               ("listing",
+                                                "Can List",     80),
+                                               ("rating",
+                                                "Rating",       70),
+                                               ("orders",
+                                                "Orders",       70),
+                                               ("deletion",
+                                                "Deletion",    210),
+                                               ("created",
+                                                "Created",     140),
+                                           ], height=16)
+        self.users_tree = users_tree
         tree_wrap.pack(fill="both", expand=True)
-        self.users_tree.bind("<<TreeviewSelect>>", self._on_select_user)
+        users_tree.bind("<<TreeviewSelect>>", self._on_select_user)
 
         action = _card(tab)
         action.pack(fill="x", pady=(10, 0))
@@ -1481,25 +2232,26 @@ class AdminSystemApp(tk.Tk):
         _section_label(members_box, "Admin Members").pack(
             fill="x", pady=(0, 6))
 
-        tree_wrap, self.admin_members_tree = _dark_tree(members_box,
-                                                        columns=(
-                                                            "id", "name", "email", "role", "emp_id", "dept", "joined"),
-                                                        headings_cfg=[
-                                                            ("id",
-                                                             "Admin ID",  130),
-                                                            ("name",
-                                                             "Name",      140),
-                                                            ("email",
-                                                             "Email",     170),
-                                                            ("role",
-                                                             "Role",      100),
-                                                            ("emp_id",
-                                                             "Emp ID",     90),
-                                                            ("dept",
-                                                             "Dept",      100),
-                                                            ("joined",
-                                                             "Joined",    120),
-                                                        ], height=14)
+        tree_wrap, admin_members_tree = _dark_tree(members_box,
+                                                   columns=(
+                                                       "id", "name", "email", "role", "emp_id", "dept", "joined"),
+                                                   headings_cfg=[
+                                                       ("id",
+                                                        "Admin ID",  130),
+                                                       ("name",
+                                                        "Name",      140),
+                                                       ("email",
+                                                        "Email",     170),
+                                                       ("role",
+                                                        "Role",      100),
+                                                       ("emp_id",
+                                                        "Emp ID",     90),
+                                                       ("dept",
+                                                        "Dept",      100),
+                                                       ("joined",
+                                                        "Joined",    120),
+                                                   ], height=14)
+        self.admin_members_tree = admin_members_tree
         tree_wrap.pack(fill="both", expand=True)
 
         _btn(members_box, "⟳ Refresh Members",
@@ -1522,27 +2274,28 @@ class AdminSystemApp(tk.Tk):
         _btn(inv_ctrl, "⟳ Refresh Invites", self.refresh_admin_invites, small=True
              ).pack(side="left")
 
-        tree_wrap2, self.admin_invites_tree = _dark_tree(invites_box,
-                                                         columns=(
-                                                             "id", "email", "department", "role", "status", "expires", "created"),
-                                                         headings_cfg=[
-                                                             ("id",
-                                                              "Invite ID", 130),
-                                                             ("email",
-                                                              "Email",     180),
-                                                             ("department",
-                                                              "Dept",      110),
-                                                             ("role",
-                                                              "Role",      100),
-                                                             ("status",
-                                                              "Status",     90),
-                                                             ("expires",
-                                                              "Expires",   130),
-                                                             ("created",
-                                                              "Created",   130),
-                                                         ], height=9)
+        tree_wrap2, admin_invites_tree = _dark_tree(invites_box,
+                                                    columns=(
+                                                        "id", "email", "department", "role", "status", "expires", "created"),
+                                                    headings_cfg=[
+                                                        ("id",
+                                                         "Invite ID", 130),
+                                                        ("email",
+                                                         "Email",     180),
+                                                        ("department",
+                                                         "Dept",      110),
+                                                        ("role",
+                                                         "Role",      100),
+                                                        ("status",
+                                                         "Status",     90),
+                                                        ("expires",
+                                                         "Expires",   130),
+                                                        ("created",
+                                                         "Created",   130),
+                                                    ], height=9)
+        self.admin_invites_tree = admin_invites_tree
         tree_wrap2.pack(fill="both", expand=True)
-        self.admin_invites_tree.bind(
+        admin_invites_tree.bind(
             "<<TreeviewSelect>>", self._on_select_invite)
 
         # Create invite panel
@@ -1618,10 +2371,14 @@ class AdminSystemApp(tk.Tk):
         return "Active"
 
     def refresh_admin_team(self) -> None:
+        if self.admin_members_tree is None or self.admin_invites_tree is None:
+            return
         self.refresh_admin_members()
         self.refresh_admin_invites()
 
     def refresh_admin_members(self) -> None:
+        if self.admin_members_tree is None:
+            return
         try:
             payload = self.api.list_admin_members()
         except Exception as exc:
@@ -1639,6 +2396,8 @@ class AdminSystemApp(tk.Tk):
             ))
 
     def refresh_admin_invites(self) -> None:
+        if self.admin_invites_tree is None:
+            return
         try:
             payload = self.api.list_admin_invites(
                 status=self.invite_status_filter_var.get(), limit=200
@@ -1660,6 +2419,9 @@ class AdminSystemApp(tk.Tk):
             ))
 
     def _on_select_invite(self, _event=None) -> None:
+        if self.admin_invites_tree is None:
+            self.selected_invite_var.set("No invite selected")
+            return
         selected = self.admin_invites_tree.selection()
         if not selected:
             self.selected_invite_var.set("No invite selected")
@@ -1672,6 +2434,10 @@ class AdminSystemApp(tk.Tk):
         )
 
     def create_admin_invite(self) -> None:
+        if self.admin_invites_tree is None:
+            messagebox.showwarning(
+                "Unavailable", "Admin Team tools are not available for this department.")
+            return
         email = self.create_invite_email_var.get().strip()
         department = self.create_invite_department_var.get().strip().upper()
         role = self.create_invite_role_var.get().strip().upper()
@@ -1705,6 +2471,10 @@ class AdminSystemApp(tk.Tk):
             messagebox.showerror("Create Invite Failed", str(exc))
 
     def revoke_selected_invite(self) -> None:
+        if self.admin_invites_tree is None:
+            messagebox.showwarning(
+                "Unavailable", "Admin Team tools are not available for this department.")
+            return
         selected = self.admin_invites_tree.selection()
         if not selected:
             messagebox.showwarning(
@@ -1719,13 +2489,68 @@ class AdminSystemApp(tk.Tk):
             messagebox.showerror("Revoke Invite Failed", str(exc))
 
     def _refresh_all(self) -> None:
-        self.refresh_overview()
-        self.refresh_orders()
-        self.refresh_disputes()
-        self.refresh_users()
-        self.refresh_admin_team()
+        if self.metric_vars:
+            self.refresh_overview()
+        if self.product_metric_vars:
+            self.refresh_product_category_summary()
+        if self.seller_onboarding_tree is not None and self.seller_performance_tree is not None:
+            self.refresh_seller_management()
+        if self.orders_tree is not None:
+            self.refresh_orders()
+        if self.disputes_tree is not None:
+            self.refresh_disputes()
+        if self.users_tree is not None:
+            self.refresh_users()
+        if self.admin_members_tree is not None and self.admin_invites_tree is not None:
+            self.refresh_admin_team()
+
+    def refresh_product_category_summary(self) -> None:
+        try:
+            data = self.api.product_category_summary()
+        except Exception as exc:
+            if self.product_category_error_var is not None:
+                self.product_category_error_var.set(
+                    f"Summary unavailable: {str(exc)}")
+            return
+
+        self.product_category_summary = data
+        if self.product_category_error_var is not None:
+            self.product_category_error_var.set("")
+
+        metrics = data.get("metrics", {})
+        for key, var in self.product_metric_vars.items():
+            var.set(str(metrics.get(key, 0)))
+
+        if self.product_category_list is not None:
+            self.product_category_list.delete(0, tk.END)
+            categories = data.get("categories", [])
+            if categories:
+                for row in categories:
+                    self.product_category_list.insert(
+                        tk.END,
+                        f"{row.get('category') or 'Uncategorized'}  |  {row.get('count', 0)} product(s)",
+                    )
+            else:
+                self.product_category_list.insert(
+                    tk.END, "No category activity found.")
+
+        if self.product_recent_list is not None:
+            self.product_recent_list.delete(0, tk.END)
+            recent = data.get("recentProducts", [])
+            if recent:
+                for row in recent:
+                    active = "Active" if row.get("isActive") else "Hidden"
+                    self.product_recent_list.insert(
+                        tk.END,
+                        f"{row.get('name') or 'Untitled'}  |  {row.get('category') or 'Uncategorized'}  |  {active}",
+                    )
+            else:
+                self.product_recent_list.insert(
+                    tk.END, "No recent listings found.")
 
     def refresh_overview(self) -> None:
+        if self.recent_orders_list is None or self.recent_disputes_list is None:
+            return
         try:
             data = self.api.overview()
         except Exception as exc:
@@ -1750,6 +2575,8 @@ class AdminSystemApp(tk.Tk):
             )
 
     def refresh_orders(self) -> None:
+        if self.orders_tree is None:
+            return
         try:
             data = self.api.list_orders(
                 status=self.orders_filter_status.get(),
@@ -1771,6 +2598,8 @@ class AdminSystemApp(tk.Tk):
             ))
 
     def refresh_disputes(self) -> None:
+        if self.disputes_tree is None:
+            return
         try:
             data = self.api.list_disputes(
                 status=self.disputes_filter_status.get(), limit=180)
@@ -1789,6 +2618,8 @@ class AdminSystemApp(tk.Tk):
             ))
 
     def refresh_users(self) -> None:
+        if self.users_tree is None:
+            return
         try:
             data = self.api.list_users(
                 role=self.users_filter_role.get(),
@@ -1814,10 +2645,16 @@ class AdminSystemApp(tk.Tk):
                 item["id"], item["name"], item["email"], item["role"],
                 item.get("sellerType") or "-",
                 "Yes" if item.get("isVerified") else "No",
+                "Yes" if item.get("sellerCanSell") else "No",
+                f"{float(item.get('avgRating') or 0):.1f}",
+                int(item.get("totalOrders") or 0),
                 del_text, format_dt(item.get("createdAt")),
             ))
 
     def _on_select_order(self, _event=None) -> None:
+        if self.orders_tree is None:
+            self.selected_order_var.set("No order selected")
+            return
         selected = self.orders_tree.selection()
         if not selected:
             self.selected_order_var.set("No order selected")
@@ -1831,6 +2668,10 @@ class AdminSystemApp(tk.Tk):
             self.order_update_status.set(data["status"])
 
     def update_selected_order(self) -> None:
+        if self.orders_tree is None:
+            messagebox.showwarning(
+                "Unavailable", "Orders are not available for this department.")
+            return
         selected = self.orders_tree.selection()
         if not selected:
             messagebox.showwarning(
@@ -1848,6 +2689,9 @@ class AdminSystemApp(tk.Tk):
             messagebox.showerror("Update Failed", str(exc))
 
     def _on_select_dispute(self, _event=None) -> None:
+        if self.disputes_tree is None:
+            self.selected_dispute_var.set("No dispute selected")
+            return
         selected = self.disputes_tree.selection()
         if not selected:
             self.selected_dispute_var.set("No dispute selected")
@@ -1862,6 +2706,10 @@ class AdminSystemApp(tk.Tk):
         self.dispute_update_note.set(data.get("resolutionNote") or "")
 
     def update_selected_dispute(self) -> None:
+        if self.disputes_tree is None:
+            messagebox.showwarning(
+                "Unavailable", "Disputes are not available for this department.")
+            return
         selected = self.disputes_tree.selection()
         if not selected:
             messagebox.showwarning(
@@ -1882,6 +2730,9 @@ class AdminSystemApp(tk.Tk):
             messagebox.showerror("Update Failed", str(exc))
 
     def _on_select_user(self, _event=None) -> None:
+        if self.users_tree is None:
+            self.selected_user_var.set("No user selected")
+            return
         selected = self.users_tree.selection()
         if not selected:
             self.selected_user_var.set("No user selected")
@@ -1895,6 +2746,10 @@ class AdminSystemApp(tk.Tk):
         )
 
     def _set_selected_user_verified(self, value: bool) -> None:
+        if self.users_tree is None:
+            messagebox.showwarning(
+                "Unavailable", "Users are not available for this department.")
+            return
         selected = self.users_tree.selection()
         if not selected:
             messagebox.showwarning(

@@ -203,6 +203,30 @@ CREATE INDEX IF NOT EXISTS idx_admin_invites_email ON admin_invites (email);
 CREATE INDEX IF NOT EXISTS idx_admin_invites_active ON admin_invites (email, expires_at)
   WHERE used_at IS NULL AND revoked_at IS NULL;
 
+-- ============================================================
+--  Seller Management Actions
+-- ============================================================
+CREATE TABLE IF NOT EXISTS admin_seller_actions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  admin_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  action_type TEXT NOT NULL CHECK (
+    action_type IN (
+      'TRAINING_PROVIDED',
+      'SUPPORT_NOTE',
+      'WARNING_ISSUED',
+      'PENALTY_APPLIED',
+      'APPROVED_FOR_LISTING',
+      'SENT_BACK_FOR_REVIEW'
+    )
+  ),
+  note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_seller_actions_seller_created
+  ON admin_seller_actions (seller_id, created_at DESC);
+
 
 
 

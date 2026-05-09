@@ -952,6 +952,28 @@ async function ensureAdminSystemTables() {
       ON admin_invites (email, expires_at)
       WHERE used_at IS NULL AND revoked_at IS NULL
   `);
+
+    await db.query(`
+    CREATE TABLE IF NOT EXISTS admin_seller_actions (
+      id UUID PRIMARY KEY,
+      seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      admin_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      action_type TEXT NOT NULL CHECK (action_type IN (
+        'TRAINING_PROVIDED',
+        'SUPPORT_NOTE',
+        'WARNING_ISSUED',
+        'PENALTY_APPLIED',
+        'APPROVED_FOR_LISTING',
+        'SENT_BACK_FOR_REVIEW'
+      )),
+      note TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+    await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_admin_seller_actions_seller_created
+      ON admin_seller_actions (seller_id, created_at DESC)
+  `);
     await db.query(`
     ALTER TABLE admin_invites
       ADD COLUMN IF NOT EXISTS invite_department TEXT
@@ -4612,6 +4634,112 @@ app.get('/api/admin/overview', auth, requireRoles('admin'), async (req, res) => 
     }
 });
 
+app.get('/api/admin/product-category/summary', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        const [metricsRes, categoriesRes, recentRes] = await Promise.all([
+            db.query(
+                `SELECT
+            (SELECT COUNT(*)::int
+               FROM products
+              WHERE is_active = TRUE
+                AND archived_at IS NULL
+                AND purged_at IS NULL) AS active_products,
+            (SELECT COUNT(*)::int
+               FROM products
+              WHERE purged_at IS NULL
+                AND archived_at IS NULL
+                AND (
+                  description IS NULL OR trim(description) = ''
+                  OR category IS NULL OR trim(category) = ''
+                  OR COALESCE(cardinality(images), 0) = 0
+                )) AS incomplete_products,
+            (SELECT COUNT(*)::int
+               FROM products
+              WHERE is_active = TRUE
+                AND archived_at IS NULL
+                AND purged_at IS NULL
+                AND stock > 0
+                AND stock <= 5) AS low_stock_products,
+            (SELECT COUNT(*)::int
+               FROM products
+              WHERE purged_at IS NULL
+                AND (
+                  is_active = FALSE
+                  OR archived_at IS NOT NULL
+                )) AS hidden_or_archived_products,
+            (SELECT COUNT(*)::int
+               FROM products
+              WHERE created_at >= NOW() - INTERVAL '7 days'
+                AND purged_at IS NULL) AS recently_created_products,
+            (SELECT COUNT(*)::int
+               FROM products
+              WHERE purged_at IS NULL) AS total_products`
+            ),
+            db.query(
+                `SELECT
+            COALESCE(NULLIF(trim(category), ''), 'Uncategorized') AS category,
+            COUNT(*)::int AS count
+           FROM products
+          WHERE purged_at IS NULL
+            AND archived_at IS NULL
+          GROUP BY COALESCE(NULLIF(trim(category), ''), 'Uncategorized')
+          ORDER BY count DESC, category ASC
+          LIMIT 12`
+            ),
+            db.query(
+                `SELECT
+            p.id,
+            p.name,
+            p.category,
+            p.stock,
+            p.is_active,
+            p.created_at,
+            CASE
+              WHEN u.seller_can_sell = TRUE
+               AND u.seller_type = 'business'
+               AND u.store_name IS NOT NULL
+               AND trim(u.store_name) != ''
+              THEN u.store_name
+              ELSE u.name
+            END AS seller_name
+           FROM products p
+           JOIN users u ON u.id = p.seller_id
+          WHERE p.purged_at IS NULL
+          ORDER BY p.created_at DESC
+          LIMIT 10`
+            ),
+        ]);
+
+        const metrics = metricsRes.rows[0] ?? {};
+        return res.json({
+            metrics: {
+                activeProducts: parseInt(metrics.active_products ?? 0, 10),
+                incompleteProducts: parseInt(metrics.incomplete_products ?? 0, 10),
+                lowStockProducts: parseInt(metrics.low_stock_products ?? 0, 10),
+                hiddenOrArchivedProducts: parseInt(metrics.hidden_or_archived_products ?? 0, 10),
+                recentlyCreatedProducts: parseInt(metrics.recently_created_products ?? 0, 10),
+                totalProducts: parseInt(metrics.total_products ?? 0, 10),
+            },
+            categories: categoriesRes.rows.map((row) => ({
+                category: row.category,
+                count: parseInt(row.count ?? 0, 10),
+            })),
+            recentProducts: recentRes.rows.map((row) => ({
+                id: row.id,
+                name: row.name,
+                category: row.category,
+                stock: parseInt(row.stock ?? 0, 10),
+                isActive: Boolean(row.is_active),
+                sellerName: row.seller_name,
+                createdAt: row.created_at,
+            })),
+        });
+    } catch (err) {
+        console.error('[AdminProductCategorySummary]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load product category summary' });
+    }
+});
+
 // ── PRODUCTS ──────────────────────────────────────────────
 app.get('/api/admin/orders', auth, requireRoles('admin'), async (req, res) => {
     const status = String(req.query?.status ?? '').trim().toUpperCase();
@@ -5086,6 +5214,20 @@ app.get('/api/admin/users', auth, requireRoles('admin'), async (req, res) => {
           u.admin_role,
           u.seller_type,
           u.is_verified,
+          u.seller_can_sell,
+          u.seller_onboarding_completed,
+          u.business_type,
+          u.store_name,
+          u.business_city,
+          u.business_country,
+          u.government_id_number,
+          u.business_registration_number,
+          u.payout_method,
+          u.payout_account,
+          u.preferred_currency,
+          u.reseller_type,
+          u.reseller_city,
+          u.reseller_country,
           u.total_orders,
           u.avg_rating,
           u.created_at,
@@ -5099,26 +5241,165 @@ app.get('/api/admin/users', auth, requireRoles('admin'), async (req, res) => {
         );
 
         return res.json({
-            users: result.rows.map((row) => ({
-                id: row.id,
-                name: row.name,
-                email: row.email,
-                role: row.role,
-                adminRole: row.admin_role,
-                sellerType: row.seller_type,
-                isVerified: Boolean(row.is_verified),
-                totalOrders: parseInt(row.total_orders ?? 0, 10),
-                avgRating: parseFloat(row.avg_rating ?? 0),
-                createdAt: row.created_at,
-                deletionScheduledFor: row.deletion_scheduled_for,
-                deletedAt: row.deleted_at,
-            })),
+            users: result.rows.map((row) => {
+                const qualification = evaluateSellerQualification(row);
+                return {
+                    id: row.id,
+                    name: row.name,
+                    email: row.email,
+                    role: row.role,
+                    adminRole: row.admin_role,
+                    sellerType: row.seller_type,
+                    isVerified: Boolean(row.is_verified),
+                    sellerCanSell: Boolean(row.seller_can_sell),
+                    sellerOnboardingCompleted: Boolean(row.seller_onboarding_completed),
+                    hasGovernmentId: Boolean(sanitizeText(row.government_id_number)),
+                    hasBusinessRegistration: Boolean(sanitizeText(row.business_registration_number)),
+                    onboardingMissing: qualification.missing,
+                    totalOrders: parseInt(row.total_orders ?? 0, 10),
+                    avgRating: parseFloat(row.avg_rating ?? 0),
+                    createdAt: row.created_at,
+                    deletionScheduledFor: row.deletion_scheduled_for,
+                    deletedAt: row.deleted_at,
+                };
+            }),
         });
     } catch (err) {
         console.error('[AdminUsersList]', formatError(err));
         return res.status(500).json({ message: 'Failed to load admin users' });
     }
 });
+
+app.patch(
+    '/api/admin/sellers/:id/approval',
+    auth,
+    requireRoles('admin'),
+    requireAdminRoles(
+        'ACCESS_CONTROL_ADMIN',
+        'SELLER_VERIFICATION_SPECIALIST',
+        'TRUST_AND_SAFETY_ANALYST',
+        'COMPLIANCE_AUDITOR'
+    ),
+    async (req, res) => {
+        const isVerified = toBoolean(req.body?.isVerified, false);
+        const canSell = toBoolean(req.body?.canSell, false);
+        const note = sanitizeText(req.body?.note, 1000);
+        const actionType = canSell && isVerified ? 'APPROVED_FOR_LISTING' : 'SENT_BACK_FOR_REVIEW';
+        const client = await db.connect();
+        try {
+            await client.query('BEGIN');
+            const result = await client.query(
+                `UPDATE users
+                    SET is_verified = $2,
+                        seller_can_sell = $3,
+                        seller_onboarding_completed = CASE WHEN $3 THEN TRUE ELSE seller_onboarding_completed END,
+                        updated_at = NOW()
+                  WHERE id = $1
+                    AND role = 'seller'
+                  RETURNING id, name, email, role, seller_type, is_verified, seller_can_sell, seller_onboarding_completed`,
+                [req.params.id, isVerified, canSell]
+            );
+            if (!result.rows.length) {
+                await client.query('ROLLBACK');
+                return res.status(404).json({ message: 'Seller not found' });
+            }
+            await client.query(
+                `INSERT INTO admin_seller_actions (id, seller_id, admin_id, action_type, note)
+                 VALUES ($1, $2, $3, $4, $5)`,
+                [uuid(), req.params.id, req.user.id, actionType, note || null]
+            );
+            await client.query('COMMIT');
+            const row = result.rows[0];
+            return res.json({
+                seller: {
+                    id: row.id,
+                    name: row.name,
+                    email: row.email,
+                    role: row.role,
+                    sellerType: row.seller_type,
+                    isVerified: Boolean(row.is_verified),
+                    sellerCanSell: Boolean(row.seller_can_sell),
+                    sellerOnboardingCompleted: Boolean(row.seller_onboarding_completed),
+                },
+            });
+        } catch (err) {
+            await client.query('ROLLBACK').catch(() => { });
+            console.error('[AdminSellerApproval]', formatError(err));
+            return res.status(500).json({ message: 'Failed to update seller approval' });
+        } finally {
+            client.release();
+        }
+    }
+);
+
+app.post(
+    '/api/admin/sellers/:id/actions',
+    auth,
+    requireRoles('admin'),
+    requireAdminRoles(
+        'ACCESS_CONTROL_ADMIN',
+        'SELLER_VERIFICATION_SPECIALIST',
+        'TRUST_AND_SAFETY_ANALYST',
+        'CUSTOMER_SUPPORT_SPECIALIST',
+        'COMPLIANCE_AUDITOR'
+    ),
+    async (req, res) => {
+        const actionType = String(req.body?.actionType ?? '').trim().toUpperCase();
+        const note = sanitizeText(req.body?.note, 1000);
+        const allowed = new Set(['TRAINING_PROVIDED', 'SUPPORT_NOTE', 'WARNING_ISSUED', 'PENALTY_APPLIED']);
+        if (!allowed.has(actionType)) {
+            return res.status(400).json({ message: 'Invalid seller action type' });
+        }
+        if (!note) {
+            return res.status(400).json({ message: 'Action note is required' });
+        }
+        const client = await db.connect();
+        try {
+            await client.query('BEGIN');
+            const seller = await client.query(
+                `SELECT id FROM users WHERE id = $1 AND role = 'seller' LIMIT 1`,
+                [req.params.id]
+            );
+            if (!seller.rows.length) {
+                await client.query('ROLLBACK');
+                return res.status(404).json({ message: 'Seller not found' });
+            }
+            const result = await client.query(
+                `INSERT INTO admin_seller_actions (id, seller_id, admin_id, action_type, note)
+                 VALUES ($1, $2, $3, $4, $5)
+                 RETURNING id, seller_id, action_type, note, created_at`,
+                [uuid(), req.params.id, req.user.id, actionType, note]
+            );
+            if (actionType === 'PENALTY_APPLIED') {
+                await client.query(
+                    `UPDATE users
+                        SET is_verified = FALSE,
+                            seller_can_sell = FALSE,
+                            updated_at = NOW()
+                      WHERE id = $1`,
+                    [req.params.id]
+                );
+            }
+            await client.query('COMMIT');
+            const row = result.rows[0];
+            return res.status(201).json({
+                action: {
+                    id: row.id,
+                    sellerId: row.seller_id,
+                    actionType: row.action_type,
+                    note: row.note,
+                    createdAt: row.created_at,
+                },
+            });
+        } catch (err) {
+            await client.query('ROLLBACK').catch(() => { });
+            console.error('[AdminSellerAction]', formatError(err));
+            return res.status(500).json({ message: 'Failed to record seller action' });
+        } finally {
+            client.release();
+        }
+    }
+);
 
 app.patch(
     '/api/admin/users/:id/verify',
