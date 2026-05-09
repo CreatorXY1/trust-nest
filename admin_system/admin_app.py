@@ -104,6 +104,11 @@ class ApiClient:
                     message = payload_json.get("message", message)
                 except json.JSONDecodeError:
                     message = raw.strip()[:220]
+                    # Detect HTML error pages (common 404/500 from Express/Nginx)
+                    if "<!DOCTYPE" in raw.upper() or "<HTML" in raw.upper():
+                        message = f"Endpoint Not Found (404): The server does not have a route for {method} {path}. Please verify the API version."
+                    else:
+                        message = raw.strip()[:220]
             raise RuntimeError(message) from exc
         except error.URLError as exc:
             raise RuntimeError(f"Connection failed: {exc.reason}") from exc
@@ -167,7 +172,7 @@ class ApiClient:
             params.append(f"category={parse.quote(category)}")
         if query:
             params.append(f"q={parse.quote(query)}")
-        return self._call("GET", f"/admin/products?{'&'.join(params)}")
+        return self._call("GET", f"/admin/product-category/products?{'&'.join(params)}")
 
     def update_product_review(
         self,
@@ -178,7 +183,7 @@ class ApiClient:
     ) -> dict:
         return self._call(
             "PATCH",
-            f"/admin/products/{product_id}/review",
+            f"/admin/product-category/products/{product_id}/review",
             {"isActive": is_active, "reviewNote": note, "flags": flags or []},
         )
 
@@ -2024,6 +2029,12 @@ class AdminSystemApp(tk.Tk):
                  fg=T.TEXT2, font=T.F_UI).pack(side="left")
         _combo(filter_row, self.product_filter_category, [
                "ALL"] + self.ADMIN_DEPARTMENT_OPTIONS, width=25).pack(side="left", padx=8)
+
+        # Fixed: Using hardcoded common categories until dynamically populated from summary data
+        product_categories = ["Furniture", "Appliances",
+                              "Kitchenware", "Bedding", "Lighting", "Storage", "Decor"]
+        _combo(filter_row, self.product_filter_category, [
+               "ALL"] + product_categories, width=25).pack(side="left", padx=8)
         _btn(filter_row, "⟳ Refresh Queue",
              self.refresh_product_review_queue, small=True).pack(side="left")
 
