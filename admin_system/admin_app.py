@@ -159,6 +159,29 @@ class ApiClient:
     def product_category_summary(self) -> dict:
         return self._call("GET", "/admin/product-category/summary")
 
+    def list_products(self, category: str = "", status: str = "active", query: str = "", limit: int = 150) -> dict:
+        params = [f"limit={limit}"]
+        if status and status != "ALL":
+            params.append(f"status={status.lower()}")
+        if category and category != "ALL":
+            params.append(f"category={parse.quote(category)}")
+        if query:
+            params.append(f"q={parse.quote(query)}")
+        return self._call("GET", f"/admin/products?{'&'.join(params)}")
+
+    def update_product_review(
+        self,
+        product_id: str,
+        is_active: bool,
+        note: str,
+        flags: list[str] | None = None,
+    ) -> dict:
+        return self._call(
+            "PATCH",
+            f"/admin/products/{product_id}/review",
+            {"isActive": is_active, "reviewNote": note, "flags": flags or []},
+        )
+
     def list_orders(self, status: str = "", query: str = "", limit: int = 150) -> dict:
         params = []
         if status and status != "ALL":
@@ -600,6 +623,7 @@ class AdminSystemApp(tk.Tk):
         self.product_category_list: tk.Listbox | None = None
         self.product_recent_list: tk.Listbox | None = None
         self.product_category_error_var: tk.StringVar | None = None
+        self.product_review_tree: ttk.Treeview | None = None
         self.seller_onboarding_tree: ttk.Treeview | None = None
         self.seller_performance_tree: ttk.Treeview | None = None
         self.seller_actions_list: tk.Listbox | None = None
@@ -623,6 +647,10 @@ class AdminSystemApp(tk.Tk):
         self.users_filter_query = tk.StringVar(value="")
         self.users_include_deleted = tk.BooleanVar(value=False)
         self.selected_user_var = tk.StringVar(value="No user selected")
+        self.product_filter_category = tk.StringVar(value="ALL")
+        self.selected_product_var = tk.StringVar(value="No product selected")
+        self.product_review_note_var = tk.StringVar()
+        self.product_review_flag_var = tk.StringVar(value="STANDARD")
         self.selected_seller_var = tk.StringVar(value="No seller selected")
         self.seller_action_note_var = tk.StringVar()
         self.invite_status_filter_var = tk.StringVar(value="active")
@@ -1443,6 +1471,7 @@ class AdminSystemApp(tk.Tk):
         self.product_category_list = None
         self.product_recent_list = None
         self.product_category_error_var = None
+        self.product_review_tree = None
         self.seller_onboarding_tree = None
         self.seller_performance_tree = None
         self.seller_actions_list = None
@@ -1691,7 +1720,8 @@ class AdminSystemApp(tk.Tk):
             fill="x", pady=(0, 6))
         onboarding_wrap, onboarding_tree = _dark_tree(
             left,
-            columns=("id", "name", "type", "proof", "missing", "verified", "listing"),
+            columns=("id", "name", "type", "proof",
+                     "missing", "verified", "listing"),
             headings_cfg=[
                 ("id", "Seller ID", 150),
                 ("name", "Seller", 170),
@@ -1749,7 +1779,8 @@ class AdminSystemApp(tk.Tk):
             fill="x", pady=(0, 6))
         performance_wrap, performance_tree = _dark_tree(
             right,
-            columns=("id", "name", "type", "verified", "listing", "rating", "orders", "risk"),
+            columns=("id", "name", "type", "verified",
+                     "listing", "rating", "orders", "risk"),
             headings_cfg=[
                 ("id", "Seller ID", 130),
                 ("name", "Seller", 150),
@@ -1777,7 +1808,8 @@ class AdminSystemApp(tk.Tk):
         _btn(relation_inner, "Open Seller Records", self._open_seller_users_view,
              small=True).pack(side="left")
 
-        _section_label(right, "Session Action Log").pack(fill="x", pady=(10, 6))
+        _section_label(right, "Session Action Log").pack(
+            fill="x", pady=(10, 6))
         log_card = _card(right)
         log_card.pack(fill="both", expand=True)
         log_inner = tk.Frame(log_card, bg=T.BG3, padx=8, pady=8)
@@ -1824,7 +1856,8 @@ class AdminSystemApp(tk.Tk):
         if self.seller_onboarding_tree is None or self.seller_performance_tree is None:
             return
         try:
-            data = self.api.list_users(role="seller", seller_type="ALL", limit=300)
+            data = self.api.list_users(
+                role="seller", seller_type="ALL", limit=300)
         except Exception as exc:
             messagebox.showerror("Seller Management Error", str(exc))
             return
@@ -1836,7 +1869,8 @@ class AdminSystemApp(tk.Tk):
                 tree.delete(row_id)
 
         for item in sellers:
-            onboarding_values, performance_values = self._seller_row_values(item)
+            onboarding_values, performance_values = self._seller_row_values(
+                item)
             if not item.get("isVerified") or not item.get("sellerCanSell"):
                 self.seller_onboarding_tree.insert("", tk.END, iid=f"onboard-{item['id']}",
                                                    values=onboarding_values)
@@ -1867,7 +1901,8 @@ class AdminSystemApp(tk.Tk):
     def approve_selected_seller(self) -> None:
         seller_id = self._selected_seller_id()
         if not seller_id:
-            messagebox.showwarning("No Selection", "Please select a seller first.")
+            messagebox.showwarning(
+                "No Selection", "Please select a seller first.")
             return
         note = self.seller_action_note_var.get().strip() or "Seller approved for listing."
         try:
@@ -1881,12 +1916,15 @@ class AdminSystemApp(tk.Tk):
     def send_selected_seller_back(self) -> None:
         seller_id = self._selected_seller_id()
         if not seller_id:
-            messagebox.showwarning("No Selection", "Please select a seller first.")
+            messagebox.showwarning(
+                "No Selection", "Please select a seller first.")
             return
-        note = self.seller_action_note_var.get().strip() or "Seller sent back for verification review."
+        note = self.seller_action_note_var.get().strip(
+        ) or "Seller sent back for verification review."
         try:
             self.api.set_seller_approval(seller_id, False, False, note)
-            self._log_seller_action("Seller sent back for verification review.")
+            self._log_seller_action(
+                "Seller sent back for verification review.")
             self.refresh_seller_management()
             self.refresh_users()
         except Exception as exc:
@@ -1895,15 +1933,18 @@ class AdminSystemApp(tk.Tk):
     def record_seller_action(self, action_type: str) -> None:
         seller_id = self._selected_seller_id()
         if not seller_id:
-            messagebox.showwarning("No Selection", "Please select a seller first.")
+            messagebox.showwarning(
+                "No Selection", "Please select a seller first.")
             return
         note = self.seller_action_note_var.get().strip()
         if not note:
-            messagebox.showwarning("Missing Note", "Please enter an action note first.")
+            messagebox.showwarning(
+                "Missing Note", "Please enter an action note first.")
             return
         try:
             self.api.create_seller_action(seller_id, action_type, note)
-            self._log_seller_action(f"{action_type.replace('_', ' ').title()}: {note}")
+            self._log_seller_action(
+                f"{action_type.replace('_', ' ').title()}: {note}")
             self.seller_action_note_var.set("")
             self.refresh_seller_management()
             self.refresh_users()
@@ -1913,7 +1954,8 @@ class AdminSystemApp(tk.Tk):
     def _log_seller_action(self, text: str) -> None:
         self._set_status(text)
         if self.seller_actions_list is not None:
-            self.seller_actions_list.insert(0, f"{format_dt(datetime.utcnow().isoformat())} | {text}")
+            self.seller_actions_list.insert(
+                0, f"{format_dt(datetime.utcnow().isoformat())} | {text}")
 
     def _build_product_category_dashboard_tab(self) -> None:
         profile = self._department_profile()
@@ -1972,20 +2014,71 @@ class AdminSystemApp(tk.Tk):
         right = tk.Frame(body, bg=T.BG2, width=390)
         right.pack(side="right", fill="both", padx=(8, 0))
 
-        _section_label(left, "Structured Activity Checklist").pack(
+        # Product Review Queue (Center)
+        _section_label(left, "Product Review & Standardization Queue").pack(
             fill="x", pady=(0, 8))
-        for title, steps in profile.get("objectives", []):
-            card = _card(left)
-            card.pack(fill="x", pady=(0, 7))
-            inner = tk.Frame(card, bg=T.BG3, padx=12, pady=8)
-            inner.pack(fill="x")
-            tk.Label(inner, text=title, bg=T.BG3, fg=T.TEXT,
-                     font=T.F_HEAD).pack(anchor="w")
-            for step in steps:
-                tk.Label(inner, text=f"Review - {step}", bg=T.BG3,
-                         fg=T.TEXT2, font=T.F_SMALL, wraplength=680,
-                         justify="left").pack(anchor="w", pady=(3, 0))
 
+        filter_row = tk.Frame(left, bg=T.BG2)
+        filter_row.pack(fill="x", pady=(0, 8))
+        tk.Label(filter_row, text="Category Filter:", bg=T.BG2,
+                 fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _combo(filter_row, self.product_filter_category, [
+               "ALL"] + self.ADMIN_DEPARTMENT_OPTIONS, width=25).pack(side="left", padx=8)
+        _btn(filter_row, "⟳ Refresh Queue",
+             self.refresh_product_review_queue, small=True).pack(side="left")
+
+        tree_wrap, product_tree = _dark_tree(
+            left,
+            columns=("id", "name", "seller", "price", "stock",
+                     "category", "condition", "status"),
+            headings_cfg=[
+                ("id", "ID", 100),
+                ("name", "Product Name", 220),
+                ("seller", "Seller", 150),
+                ("price", "Price (PHP)", 90),
+                ("stock", "Stock", 60),
+                ("category", "Category", 130),
+                ("condition", "Condition", 100),
+                ("status", "Status", 80),
+            ],
+            height=12
+        )
+        self.product_review_tree = product_tree
+        tree_wrap.pack(fill="both", expand=True)
+        product_tree.bind("<<TreeviewSelect>>", self._on_select_product_review)
+
+        # Action Panel
+        action_card = _card(left)
+        action_card.pack(fill="x", pady=(10, 0))
+        action_inner = tk.Frame(action_card, bg=T.BG3, padx=14, pady=10)
+        action_inner.pack(fill="x")
+
+        self.selected_product_var = tk.StringVar(value="No product selected")
+        tk.Label(action_inner, textvariable=self.selected_product_var,
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_MONO).pack(anchor="w", pady=(0, 8))
+
+        input_row = tk.Frame(action_inner, bg=T.BG3)
+        input_row.pack(fill="x")
+
+        tk.Label(input_row, text="Action Flag", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _combo(input_row, self.product_review_flag_var, [
+               "STANDARD", "INCOMPLETE", "DUPLICATE", "MISLEADING", "PROMOTED"], width=15).pack(side="left", padx=8)
+
+        tk.Label(input_row, text="Admin Note", bg=T.BG3, fg=T.TEXT2,
+                 font=T.F_UI).pack(side="left", padx=(10, 0))
+        _entry(input_row, self.product_review_note_var, width=45).pack(
+            side="left", padx=8, fill="x", expand=True)
+
+        btn_row = tk.Frame(action_inner, bg=T.BG3)
+        btn_row.pack(fill="x", pady=(10, 0))
+
+        _btn(btn_row, "Approve & Standardize", lambda: self.submit_product_review(
+            True), accent=True, small=True).pack(side="left", padx=(0, 8))
+        _btn(btn_row, "Flag / Hide Listing", lambda: self.submit_product_review(False),
+             danger=True, small=True).pack(side="left")
+
+        # Summary and health (Right)
         _section_label(right, "Category Health").pack(fill="x", pady=(0, 8))
         cat_card = _card(right)
         cat_card.pack(fill="both", expand=True, pady=(0, 10))
@@ -2003,6 +2096,93 @@ class AdminSystemApp(tk.Tk):
         product_recent_list = _listbox(recent_inner, height=9)
         self.product_recent_list = product_recent_list
         product_recent_list.pack(fill="both", expand=True)
+
+    def refresh_product_review_queue(self) -> None:
+        if self.product_review_tree is None:
+            return
+        try:
+            category = self.product_filter_category.get()
+            data = self.api.list_products(
+                category=category, status="active", limit=150)
+            products = data.get("products", [])
+
+            for row_id in self.product_review_tree.get_children():
+                self.product_review_tree.delete(row_id)
+
+            for p in products:
+                self.product_review_tree.insert("", tk.END, iid=p["id"], values=(
+                    p["id"][:8],
+                    p.get("name", "Untitled"),
+                    p.get("sellerName", "Unknown"),
+                    f"{p.get('price', 0):.2f}",
+                    p.get("stock", 0),
+                    p.get("category", "General"),
+                    p.get("condition", "Used"),
+                    "Active" if p.get("isActive") else "Hidden"
+                ))
+            self._set_status(
+                f"Refreshed product review queue ({len(products)} items)")
+        except Exception as exc:
+            messagebox.showerror("Product Load Error", str(exc))
+
+    def _on_select_product_review(self, _event=None) -> None:
+        tree = self.product_review_tree
+        if tree is None:
+            self.selected_product_var.set("No product selected")
+            return
+
+        selected = tree.selection()
+
+        if not selected:
+            self.selected_product_var.set("No product selected")
+            return
+
+        pid = selected[0]
+
+        # In a real app, we'd fetch full detail here. For now, we use the tree row.
+        vals = tree.item(pid, "values")
+        self.selected_product_var.set(
+            f"Selected: {vals[1]} (ID: {pid[:8]}) | Category: {vals[5]}")
+        self.product_review_note_var.set("")
+
+    def submit_product_review(self, approve: bool) -> None:
+        tree = self.product_review_tree
+        if tree is None:
+            messagebox.showwarning(
+                "Unavailable", "Product review is not available.")
+            return
+
+        selected = tree.selection()
+        if not selected:
+            messagebox.showwarning(
+                "No Selection", "Please select a product to review.")
+            return
+
+        pid = selected[0]
+        note = self.product_review_note_var.get().strip()
+        flag = self.product_review_flag_var.get()
+
+        if not note and not approve:
+            messagebox.showwarning(
+                "Missing Note", "Please provide a reason/note when flagging a listing.")
+            return
+
+        try:
+            # Standardize logic: approve makes it active, flag/hide makes it inactive
+            self.api.update_product_review(
+                product_id=pid,
+                is_active=approve,
+                note=note or (
+                    "Listing standardized." if approve else "Administrative flag."),
+                flags=[flag] if flag != "STANDARD" else []
+            )
+            action = "standardized" if approve else "flagged/hidden"
+            self._set_status(f"Product {pid[:8]} {action}")
+            self.refresh_product_review_queue()
+            self.refresh_product_category_summary()
+            self.product_review_note_var.set("")
+        except Exception as exc:
+            messagebox.showerror("Review Failed", str(exc))
 
     def _build_orders_tab(self) -> None:
         tab = tk.Frame(self.notebook, bg=T.BG2, padx=10, pady=10)
@@ -2504,6 +2684,8 @@ class AdminSystemApp(tk.Tk):
             self.refresh_overview()
         if self.product_metric_vars:
             self.refresh_product_category_summary()
+        if self.product_review_tree is not None:
+            self.refresh_product_review_queue()
         if self.seller_onboarding_tree is not None and self.seller_performance_tree is not None:
             self.refresh_seller_management()
         if self.orders_tree is not None:
