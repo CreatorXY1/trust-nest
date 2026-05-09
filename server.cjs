@@ -899,6 +899,17 @@ async function ensureUserProfileColumns() {
         UPDATE users
              SET admin_department = CASE
                  WHEN admin_department IS NULL OR trim(admin_department) = '' THEN 'TECHNOLOGY_AND_DEVELOPMENT'
+                 WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN (
+                    'PRODUCT_AND_CATEGORY_MANAGEMENT',
+                    'SELLER_MANAGEMENT_AND_VENDOR_RELATIONS',
+                    'BUYER_SUPPORT_AND_CUSTOMER_SERVICE',
+                    'TECHNOLOGY_AND_DEVELOPMENT',
+                    'PAYMENTS_AND_FINANCE',
+                    'LOGISTICS_AND_FULFILLMENT',
+                    'MARKETING_AND_GROWTH',
+                    'LEGAL_AND_COMPLIANCE'
+                 )
+                    THEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_'))
                  WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('INFORMATION_TECHNOLOGY', 'IT', 'OPERATIONS')
                      THEN 'TECHNOLOGY_AND_DEVELOPMENT'
                  WHEN upper(replace(replace(trim(admin_department), '&', 'AND'), ' ', '_')) IN ('FINANCE', 'PAYMENTS')
@@ -1030,6 +1041,17 @@ async function ensureAdminSystemTables() {
         UPDATE admin_invites
              SET invite_department = CASE
                  WHEN invite_department IS NULL OR trim(invite_department) = '' THEN 'TECHNOLOGY_AND_DEVELOPMENT'
+                 WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN (
+                    'PRODUCT_AND_CATEGORY_MANAGEMENT',
+                    'SELLER_MANAGEMENT_AND_VENDOR_RELATIONS',
+                    'BUYER_SUPPORT_AND_CUSTOMER_SERVICE',
+                    'TECHNOLOGY_AND_DEVELOPMENT',
+                    'PAYMENTS_AND_FINANCE',
+                    'LOGISTICS_AND_FULFILLMENT',
+                    'MARKETING_AND_GROWTH',
+                    'LEGAL_AND_COMPLIANCE'
+                 )
+                    THEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_'))
                  WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('INFORMATION_TECHNOLOGY', 'IT', 'OPERATIONS')
                      THEN 'TECHNOLOGY_AND_DEVELOPMENT'
                  WHEN upper(replace(replace(trim(invite_department), '&', 'AND'), ' ', '_')) IN ('FINANCE', 'PAYMENTS')
@@ -1089,6 +1111,25 @@ async function ensureAdminSystemTables() {
     // Make created_by nullable so IT can generate codes without an admin account
     await db.query(`
         ALTER TABLE admin_codes ALTER COLUMN created_by DROP NOT NULL
+    `);
+    await db.query(`
+        UPDATE users u
+           SET admin_department = c.code_department
+          FROM admin_codes c
+         WHERE u.role = 'admin'
+           AND u.admin_department = 'TECHNOLOGY_AND_DEVELOPMENT'
+           AND c.used_by = u.id
+           AND c.code_department IN (
+              'PRODUCT_AND_CATEGORY_MANAGEMENT',
+              'SELLER_MANAGEMENT_AND_VENDOR_RELATIONS',
+              'BUYER_SUPPORT_AND_CUSTOMER_SERVICE',
+              'TECHNOLOGY_AND_DEVELOPMENT',
+              'PAYMENTS_AND_FINANCE',
+              'LOGISTICS_AND_FULFILLMENT',
+              'MARKETING_AND_GROWTH',
+              'LEGAL_AND_COMPLIANCE'
+           )
+           AND c.code_department <> 'TECHNOLOGY_AND_DEVELOPMENT'
     `);
     await db.query(`
     ALTER TABLE admin_invites

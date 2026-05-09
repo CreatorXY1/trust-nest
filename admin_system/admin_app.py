@@ -328,6 +328,19 @@ def admin_department_label(value: str | None) -> str:
     return ADMIN_DEPARTMENT_LABELS.get(dept, dept.replace("_", " ").title())
 
 
+def admin_department_from_user(user: dict | None, fallback: str = "TECHNOLOGY_AND_DEVELOPMENT") -> str:
+    if not user:
+        return fallback
+    value = (
+        user.get("admin_department")
+        or user.get("adminDepartment")
+        or user.get("department")
+        or user.get("invite_department")
+        or user.get("inviteDepartment")
+    )
+    return normalize_admin_department(value, fallback)
+
+
 # ── Helpers ──────────────────────────────────────────────────────────────────
 def _styled_scrolled_frame(parent):
     """Return (outer_frame, inner_canvas, scrollbar) with dark styling."""
@@ -888,8 +901,7 @@ class AdminSystemApp(tk.Tk):
             return
 
         self.current_user = user
-        self.current_department_code = normalize_admin_department(
-            user.get("admin_department"))
+        self.current_department_code = admin_department_from_user(user)
         admin_role = str(user.get("admin_role")
                          or "ACCESS_CONTROL_ADMIN").upper()
         self._set_status(
@@ -1328,8 +1340,7 @@ class AdminSystemApp(tk.Tk):
             return
 
         self.current_user = user
-        self.current_department_code = normalize_admin_department(
-            user.get("admin_department"))
+        self.current_department_code = admin_department_from_user(user)
         self._close_admin_registration_window()
         admin_role = str(user.get("admin_role")
                          or "ACCESS_CONTROL_ADMIN").upper()
@@ -1362,8 +1373,8 @@ class AdminSystemApp(tk.Tk):
 
     def _current_department(self) -> str:
         if self.current_user:
-            self.current_department_code = normalize_admin_department(
-                self.current_user.get("admin_department"))
+            self.current_department_code = admin_department_from_user(
+                self.current_user, self.current_department_code)
         return self.current_department_code
 
     def _has_full_admin_control(self) -> bool:
@@ -1659,11 +1670,11 @@ class AdminSystemApp(tk.Tk):
         header.pack(fill="x", pady=(0, 10))
         header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
         header_inner.pack(fill="x")
-        tk.Label(header_inner, text="Seller Management & Vendor Relations",
+        tk.Label(header_inner, text="Pre-Owned Seller Management",
                  bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
         tk.Label(
             header_inner,
-            text="Process seller onboarding, training, disputes, performance, warnings, penalties, and support follow-ups.",
+            text="Manage Seller Management & Vendor Relations work: seller verification, listing approval, training, dispute mediation, performance review, warnings, penalties, and support follow-ups.",
             bg=T.BG3, fg=T.TEXT2, font=T.F_UI, wraplength=1120,
             justify="left",
         ).pack(anchor="w", pady=(4, 0))
