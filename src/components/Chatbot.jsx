@@ -2,8 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 
 // ─── Config ────────────────────────────────────────────────────────────────
 const API_URL =
-    import.meta.env?.VITE_CHATBOT_API_URL ||
-    'https://shampoo-breeches-ladybug.ngrok-free.dev/chatbot';
+    import.meta.env.VITE_CHATBOT_API_URL;
 
 const QUICK_CHIPS = [
     'How does escrow work?',
