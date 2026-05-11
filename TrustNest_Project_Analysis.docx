@@ -1,0 +1,61 @@
+# TrustNest Project Analysis
+
+## Concepts
+TrustNest implements a **secure multi-role e-commerce and P2P trading marketplace** with escrow protection as the core trust mechanism. Key concepts include:
+
+- **Escrow System**: 2.5% fee holds buyer payments until seller confirms delivery/handover, preventing fraud.
+- **Role-Based Portals**: Distinct UIs/workflows for buyers (shopping), sellers (business/reseller onboarding → 4-step verification → dashboard/orders/products), and admins (granular controls).
+- **P2P Trading Market**: Decentralized posts/offers/contracts/chat for direct trades beyond traditional listings.
+- **Invite-Only Admin Hierarchy**: 9 roles (e.g., ACCESS_CONTROL_ADMIN, ESCROW_RELEASE_OFFICER, DISPUTE_RESOLUTION_SPECIALIST) across 8 departments (e.g., PRODUCT_AND_CATEGORY_MANAGEMENT, LEGAL_AND_COMPLIANCE), using expiring access codes/invites (default 168 hours TTL).
+- **Deletion Queues**: Soft-delete with scheduled purging for GDPR/privacy compliance.
+- **Real-Time Features**: Socket.io for trading chat, order tracking locations, unread messages.
+
+## Objectives
+- Provide **trustworthy online transactions** via escrow, verification, and dispute resolution.
+- Enable **scalable seller onboarding** (business vs. reseller types with KYC fields like govt ID, tax ID, payout details).
+- Facilitate **P2P trading** alongside catalog shopping (posts, comments, offers, contracts).
+- Deliver **enterprise-grade admin ops** with metrics, monitoring, team management, without exposing superuser risks (no direct DB access; API-only).
+
+## Mission
+Build a **safe, verifiable marketplace** where buyers/sellers can transact confidently, backed by automated escrow, real-time communication, and specialized admin intervention—prioritizing security (JWT/CSRF, role validation, bcrypt) over rapid feature growth.
+
+## Vision
+Become the **go-to secure platform** for emerging markets (e.g., Philippines via default country/shipping), supporting multi-currency, Google OAuth, Stripe, AWS S3 uploads, with free-tier deployments (Render + Neon PostgreSQL) scaling to high-volume global trading.
+
+## Goals
+- **Short-term**: Achieve full local/prod deployment (npm run dev), admin onboarding, end-to-end seller flow (onboarding → list → sell → escrow).
+- **Medium-term**: 100% test coverage (Vitest unit/integration/property/visual), productionize with Render blueprint.
+- **Long-term**: Expand to logistics integration, advanced analytics, compliance audits.
+
+## Target Audience
+- **Buyers**: Everyday consumers seeking protected purchases (cart/checkout/disputes).
+- **Sellers/Resellers**: Businesses (store_name, business_address, tax ID) and individuals (birthdate, reseller_address) needing verified storefronts.
+- **Admins**: Company employees (restricted by ADMIN_COMPANY_EMAIL_DOMAIN), segmented by department/role for payments, disputes, compliance, etc.
+- **Geographic Focus**: Global with emphasis on Philippines (default in schema.sql addresses).
+
+## Software Used
+
+| Component          | Technologies                                                                 |
+|--------------------|------------------------------------------------------------------------------|
+| **Frontend**       | React 19 + Vite 7 + Tailwind CSS 4 + React Router 7; UI primitives (Button/Input/Modal); Contexts (Auth/Cart/Currency/Socket/Theme); TusUploader for resumable uploads. |
+| **Backend**        | Node/Express 5 (server.cjs); PostgreSQL (schema.sql with triggers/indexes); Socket.io 4 (real-time); JWT/bcrypt; Stripe 17 (payments); AWS SDK (S3 evidence); multer/pdfkit/uuid/ioredis/pg. |
+| **Admin**          | Python 3 + Tkinter desktop app (PyInstaller .exe build); dark-themed GUI with RGB border animation. |
+| **Auth**           | Password + Google OAuth (CSRF-protected, portal-parametrized redirects).     |
+| **Dev/Testing**    | Vitest 4 (unit/integration/property/visual); ESLint 9; fast-check property testing; MSW mocks. |
+| **Deployment**     | Render (render.yaml blueprint) + Neon PostgreSQL (free tier); concurrent dev (npm run dev). |
+
+## Hardware Used
+**Minimal Requirements** (cross-platform Windows/Mac/Linux):
+
+- **Development**: Standard laptop/desktop (8GB RAM+ for Vite/Node/PostgreSQL dev stack; Python 3 for admin app).
+- **Runtime**:
+
+| Tier                    | Specs                                      |
+|-------------------------|--------------------------------------------|
+| **Local Dev**           | CPU: 2-core; RAM: 4GB; Disk: 5GB (node_modules + build). PostgreSQL local/Neon. |
+| **Production (Render Free)** | Serverless (cold starts <1min); Persistent Neon DB (512MB free). |
+| **Admin Desktop**       | Windows exe (PyInstaller onefile); no special hardware (runs on any modern PC). |
+
+- **No GPU/specialized hardware** needed; cloud-hosted (Render/Neon/AWS S3/Stripe) for scalability.
+
+*Document generated from project files: README.md, package.json, schema.sql, admin_app.py. Open in Microsoft Word or compatible viewer.*

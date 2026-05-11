@@ -7,6 +7,7 @@ import { ThemeProvider } from './context/ThemeContext';
 
 import Layout, { BuyerProtectedLayout, ProtectedLayout } from './components/layout/Layout';
 import { SellerLayout, SellerProtectedLayout } from './components/layout/SellerLayout';
+import Chatbot from './components/Chatbot';
 
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/auth/LoginPage';
@@ -99,6 +100,7 @@ export default function App() {
                     <Route path="/seller/feedback" element={<FeedbackPage />} />
                   </Route>
                 </Routes>
+                <Chatbot />
               </SocketProvider>
             </CartProvider>
           </CurrencyProvider>
