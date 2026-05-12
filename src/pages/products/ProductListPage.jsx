@@ -149,7 +149,7 @@ export default function ProductListPage() {
 
   return (
     <div className="space-y-6 w-full min-w-0">
-      <div className="glass rounded-2xl border border-navy-400/30 p-4 md:p-5 flex flex-col gap-2 w-full min-w-0">
+      <div className="glass rounded-2xl p-4 md:p-5 flex flex-col gap-2 w-full min-w-0">
         <h1 className="text-3xl font-display font-bold">Browse Products</h1>
         <p className="text-slate-muted">
           Compare verified listings and check out safely with escrow protection.
@@ -169,15 +169,14 @@ export default function ProductListPage() {
 
       <div className="grid gap-5 lg:grid-cols-[280px_1fr] w-full min-w-0">
         <aside className={`${mobileFiltersOpen ? 'block' : 'hidden'} lg:block min-w-0`}>
-          <div className="glass rounded-2xl border border-navy-400/30 p-4 lg:sticky lg:top-20 space-y-4">
+          <div className="glass rounded-2xl p-4 lg:sticky lg:top-20 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-text">All Categories</h2>
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-navy-950">All Categories</h2>
               <button
                 type="button"
                 onClick={() => selectCategory('')}
-                className={`text-xs transition-colors ${
-                  !filters.category ? 'text-gold-300' : 'text-slate-dim hover:text-slate-text'
-                }`}
+                className={`text-xs transition-colors ${!filters.category ? 'text-gold-500' : 'text-gray-400 hover:text-navy-950'
+                  }`}
               >
                 Clear
               </button>
@@ -186,11 +185,10 @@ export default function ProductListPage() {
             <button
               type="button"
               onClick={() => selectCategory('')}
-              className={`w-full text-left rounded-lg px-3 py-2 text-sm border transition-colors ${
-                !filters.category
-                  ? 'bg-gold-400/10 border-gold-400/40 text-gold-300'
-                  : 'bg-navy-700/50 border-navy-400/30 text-slate-muted hover:text-slate-text'
-              }`}
+              className={`w-full text-left rounded-lg px-3 py-2 text-sm border transition-colors ${!filters.category
+                  ? 'bg-gold-100 border-gold-400/40 text-gold-600'
+                  : 'bg-gray-50 border-gray-200 text-gray-600 hover:text-navy-950'
+                }`}
             >
               All Categories
             </button>
@@ -199,7 +197,7 @@ export default function ProductListPage() {
               <button
                 type="button"
                 onClick={() => selectCategory(filters.category)}
-                className="w-full text-left rounded-lg px-3 py-2 text-sm border bg-gold-400/10 border-gold-400/40 text-gold-300"
+                className="w-full text-left rounded-lg px-3 py-2 text-sm border bg-gold-100 border-gold-400/40 text-gold-600"
               >
                 {filters.category}
               </button>
@@ -209,17 +207,17 @@ export default function ProductListPage() {
               {PRODUCT_CATEGORY_GROUPS.map((group) => {
                 const open = expandedGroups[group.label];
                 return (
-                  <div key={group.label} className="rounded-lg border border-navy-400/20 overflow-hidden">
+                  <div key={group.label} className="rounded-lg border border-gray-200 overflow-hidden">
                     <button
                       type="button"
                       onClick={() => toggleGroup(group.label)}
-                      className="w-full px-3 py-2 flex items-center justify-between text-sm bg-navy-800/50 hover:bg-navy-700/60 transition-colors"
+                      className="w-full px-3 py-2 flex items-center justify-between text-sm bg-gray-50 hover:bg-gray-100 transition-colors"
                     >
-                      <span className="font-medium text-slate-text">{group.label}</span>
+                      <span className="font-medium text-navy-950">{group.label}</span>
                       <span className="text-slate-dim">{open ? '−' : '+'}</span>
                     </button>
                     {open && (
-                      <div className="px-2 py-2 space-y-1 bg-navy-900/40">
+                      <div className="px-2 py-2 space-y-1 bg-white">
                         {group.options.map((category) => {
                           const selected = filters.category === category;
                           return (
@@ -227,11 +225,10 @@ export default function ProductListPage() {
                               key={category}
                               type="button"
                               onClick={() => selectCategory(category)}
-                              className={`w-full text-left rounded-md px-2.5 py-1.5 text-xs transition-colors ${
-                                selected
-                                  ? 'bg-gold-400/15 text-gold-300'
-                                  : 'text-slate-muted hover:bg-navy-700/60 hover:text-slate-text'
-                              }`}
+                              className={`w-full text-left rounded-md px-2.5 py-1.5 text-xs transition-colors ${selected
+                                  ? 'bg-gold-100 text-gold-600'
+                                  : 'text-gray-600 hover:bg-gray-100 hover:text-navy-950'
+                                }`}
                             >
                               {toSubcategoryLabel(category)}
                             </button>
@@ -244,7 +241,7 @@ export default function ProductListPage() {
               })}
             </div>
 
-            <div className="pt-1 border-t border-navy-400/20 space-y-3">
+            <div className="pt-1 border-t border-gray-200 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-dim">Search Filter</p>
               <Input
                 type="number"
@@ -276,7 +273,7 @@ export default function ProductListPage() {
         </aside>
 
         <main className="space-y-4 w-full min-w-0">
-          <section className="glass rounded-2xl border border-navy-400/30 p-4 md:p-5 space-y-3 w-full min-w-0">
+          <section className="glass rounded-2xl p-4 md:p-5 space-y-3 w-full min-w-0">
             <form onSubmit={handleSearchSubmit} className="grid gap-3 sm:grid-cols-[1fr_auto]">
               <Input
                 value={searchDraft}
@@ -303,8 +300,7 @@ export default function ProductListPage() {
                   <button
                     type="button"
                     onClick={() => selectCategory('')}
-                    className="text-xs text-gold-300 hover:text-gold-200 transition-colors"
-                  >
+                    className="text-xs text-orange-500 hover:text-orange-600 transition-colors">
                     Category: {toSubcategoryLabel(filters.category)} (Clear)
                   </button>
                 </div>
@@ -322,7 +318,7 @@ export default function ProductListPage() {
           {loading && <CardLoader count={8} />}
 
           {!loading && error && (
-            <div className="glass rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
+            <div className="glass rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
               {error}
             </div>
           )}
@@ -355,7 +351,7 @@ export default function ProductListPage() {
                     Previous
                   </Button>
 
-                  <span className="text-sm text-slate-muted px-3 py-1.5 bg-navy-600/60 rounded-lg">
+                  <span className="text-sm text-gray-500 px-3 py-1.5 bg-gray-100 rounded-lg">
                     Page {filters.page} of {totalPages}
                   </span>
 

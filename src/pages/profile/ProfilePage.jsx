@@ -60,7 +60,7 @@ function LocationButton({ onClick, disabled }) {
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-blue-400/30 bg-blue-500/10 px-3 py-2 text-xs font-medium text-blue-200 transition-colors hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-70"
+      className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-70"
     >
       <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s7-4.35 7-11a7 7 0 1 0-14 0c0 6.65 7 11 7 11Z" />
@@ -702,11 +702,10 @@ export default function ProfilePage() {
 
       {(error || success) && (
         <div
-          className={`rounded-xl px-4 py-3 text-sm border ${
-            error
-              ? 'border-red-500/30 bg-red-500/10 text-red-300'
-              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-          }`}
+          className={`rounded-xl px-4 py-3 text-sm border ${error
+            ? 'border-red-200 bg-red-50 text-red-600'
+            : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+            }`}
         >
           {error || success}
         </div>
@@ -714,13 +713,13 @@ export default function ProfilePage() {
 
       <section className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="space-y-5">
-          <article className="glass rounded-2xl border border-navy-400/30 p-5">
+          <article className="glass rounded-2xl p-5">
             <h2 className="text-xl font-display font-semibold mb-4">Account Information</h2>
             <form onSubmit={handleSaveProfile} className="space-y-3">
-              <div className="rounded-xl border border-navy-400/25 bg-navy-800/50 p-3">
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
                 <p className="text-sm font-medium mb-3">Profile Picture</p>
                 <div className="flex flex-wrap items-center gap-3">
-                  <div className="h-16 w-16 rounded-xl border border-navy-400/35 bg-navy-700/70 overflow-hidden flex items-center justify-center text-sm font-semibold text-gold-300">
+                  <div className="h-16 w-16 rounded-xl border border-gray-200 bg-gray-100 overflow-hidden flex items-center justify-center text-sm font-semibold text-gold-500">
                     {user?.avatar_url ? (
                       <img src={user.avatar_url} alt={user?.name ?? 'Profile'} className="h-full w-full object-cover" />
                     ) : (
@@ -772,7 +771,7 @@ export default function ProfilePage() {
             </form>
           </article>
 
-          <article className="glass rounded-2xl border border-navy-400/30 p-5">
+          <article className="glass rounded-2xl p-5">
             <h2 className="text-xl font-display font-semibold mb-4">Change Password</h2>
             <form onSubmit={handleChangePassword} className="space-y-3">
               <Input
@@ -800,7 +799,7 @@ export default function ProfilePage() {
             </form>
           </article>
 
-          <article className="glass rounded-2xl border border-navy-400/30 p-5">
+          <article className="glass rounded-2xl p-5">
             <h2 className="text-xl font-display font-semibold mb-4">Personal Information</h2>
             <form onSubmit={handleSavePersonalInfo} className="space-y-3">
               <Input
@@ -889,7 +888,7 @@ export default function ProfilePage() {
           </article>
 
           {showSellerQualification && (
-            <article className="glass rounded-2xl border border-navy-400/30 p-5">
+            <article className="glass rounded-2xl p-5">
               <h2 className="text-xl font-display font-semibold mb-2">
                 Seller Qualification Requirements
               </h2>
@@ -897,7 +896,7 @@ export default function ProfilePage() {
                 Complete skipped onboarding requirements here. Selling stays locked until all required fields are completed.
               </p>
 
-              <div className="rounded-xl border border-navy-400/30 bg-navy-800/40 px-4 py-3 mb-4">
+              <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 mb-4">
                 <p className="text-xs uppercase tracking-wide text-slate-dim">Qualification Status</p>
                 <p className="font-medium mt-1">
                   {sellerQualification?.canSell
@@ -918,98 +917,98 @@ export default function ProfilePage() {
               ) : (
                 <form onSubmit={handleSaveSellerQualification} className="space-y-4">
                   <>
-                      <h3 className="font-display font-semibold">Step 2: Business Details</h3>
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <Select
-                          label="Business Type"
-                          value={sellerForm.businessType}
-                          onChange={(event) => setSellerForm((prev) => ({ ...prev, businessType: event.target.value }))}
-                        >
-                          <option value="">Select</option>
-                          <option value="individual">Individual</option>
-                          <option value="company">Company</option>
-                        </Select>
-                        <Input
-                          label="Store / Brand Name"
-                          value={sellerForm.storeName}
-                          onChange={(event) => setSellerForm((prev) => ({ ...prev, storeName: event.target.value }))}
-                        />
-                      </div>
+                    <h3 className="font-display font-semibold">Step 2: Business Details</h3>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <Select
+                        label="Business Type"
+                        value={sellerForm.businessType}
+                        onChange={(event) => setSellerForm((prev) => ({ ...prev, businessType: event.target.value }))}
+                      >
+                        <option value="">Select</option>
+                        <option value="individual">Individual</option>
+                        <option value="company">Company</option>
+                      </Select>
                       <Input
-                        label="Business Address"
-                        value={sellerForm.businessAddress}
-                        onChange={(event) => setSellerForm((prev) => ({ ...prev, businessAddress: event.target.value }))}
+                        label="Store / Brand Name"
+                        value={sellerForm.storeName}
+                        onChange={(event) => setSellerForm((prev) => ({ ...prev, storeName: event.target.value }))}
                       />
-                      <Input
-                        label="Business City"
-                        value={sellerForm.businessCity}
-                        onChange={(event) => setSellerForm((prev) => ({ ...prev, businessCity: event.target.value }))}
-                      />
-                      <CountrySelectWithLocation
-                        label="Business Country"
-                        value={sellerForm.businessCountry}
-                        onChange={(event) => {
-                          const selectedCountry = normalizeCountryName(event.target.value);
-                          const nextCurrency = getCurrencyForCountry(selectedCountry);
-                          setSellerForm((prev) => ({
-                            ...prev,
-                            businessCountry: selectedCountry,
-                            preferredCurrency: nextCurrency || prev.preferredCurrency,
-                          }));
-                        }}
-                        onShareLocation={() => handleShareLocation('business')}
-                        helper="Country picker with automatic location detection."
-                      />
+                    </div>
+                    <Input
+                      label="Business Address"
+                      value={sellerForm.businessAddress}
+                      onChange={(event) => setSellerForm((prev) => ({ ...prev, businessAddress: event.target.value }))}
+                    />
+                    <Input
+                      label="Business City"
+                      value={sellerForm.businessCity}
+                      onChange={(event) => setSellerForm((prev) => ({ ...prev, businessCity: event.target.value }))}
+                    />
+                    <CountrySelectWithLocation
+                      label="Business Country"
+                      value={sellerForm.businessCountry}
+                      onChange={(event) => {
+                        const selectedCountry = normalizeCountryName(event.target.value);
+                        const nextCurrency = getCurrencyForCountry(selectedCountry);
+                        setSellerForm((prev) => ({
+                          ...prev,
+                          businessCountry: selectedCountry,
+                          preferredCurrency: nextCurrency || prev.preferredCurrency,
+                        }));
+                      }}
+                      onShareLocation={() => handleShareLocation('business')}
+                      helper="Country picker with automatic location detection."
+                    />
 
-                      <h3 className="font-display font-semibold pt-1">Step 3: Verification & Compliance</h3>
-                      <Input
-                        label="Government-issued ID Number"
-                        value={sellerForm.governmentIdNumber}
-                        onChange={(event) => setSellerForm((prev) => ({ ...prev, governmentIdNumber: event.target.value }))}
-                      />
-                      <Input
-                        label="Business Registration Number"
-                        value={sellerForm.businessRegistrationNumber}
-                        onChange={(event) => setSellerForm((prev) => ({ ...prev, businessRegistrationNumber: event.target.value }))}
-                      />
-                      <Input
-                        label="Tax Identification Number (TIN)"
-                        helper="If applicable in your region."
-                        value={sellerForm.taxIdentificationNumber}
-                        onChange={(event) => setSellerForm((prev) => ({ ...prev, taxIdentificationNumber: event.target.value }))}
-                      />
+                    <h3 className="font-display font-semibold pt-1">Step 3: Verification & Compliance</h3>
+                    <Input
+                      label="Government-issued ID Number"
+                      value={sellerForm.governmentIdNumber}
+                      onChange={(event) => setSellerForm((prev) => ({ ...prev, governmentIdNumber: event.target.value }))}
+                    />
+                    <Input
+                      label="Business Registration Number"
+                      value={sellerForm.businessRegistrationNumber}
+                      onChange={(event) => setSellerForm((prev) => ({ ...prev, businessRegistrationNumber: event.target.value }))}
+                    />
+                    <Input
+                      label="Tax Identification Number (TIN)"
+                      helper="If applicable in your region."
+                      value={sellerForm.taxIdentificationNumber}
+                      onChange={(event) => setSellerForm((prev) => ({ ...prev, taxIdentificationNumber: event.target.value }))}
+                    />
 
-                      <h3 className="font-display font-semibold pt-1">Step 4: Payment & Payout Setup</h3>
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <Select
-                          label="Payout Method"
-                          value={sellerForm.payoutMethod}
-                          onChange={(event) => setSellerForm((prev) => ({ ...prev, payoutMethod: event.target.value }))}
-                        >
-                          <option value="">Select method</option>
-                          <option value="Bank">Bank Account</option>
-                          <option value="PayPal">PayPal</option>
-                          <option value="Stripe">Stripe</option>
-                          <option value="E-wallet">E-wallet</option>
-                        </Select>
-                        <Select
-                          label="Preferred Currency"
-                          value={sellerForm.preferredCurrency}
-                          onChange={(event) => setSellerForm((prev) => ({ ...prev, preferredCurrency: event.target.value.toUpperCase() }))}
-                        >
-                          <option value="">Select currency</option>
-                          {CURRENCY_OPTIONS.map((currency) => (
-                            <option key={currency.code} value={currency.code}>
-                              {currency.code} - {currency.name}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                      <Input
-                        label="Payout Account Details"
-                        value={sellerForm.payoutAccount}
-                        onChange={(event) => setSellerForm((prev) => ({ ...prev, payoutAccount: event.target.value }))}
-                      />
+                    <h3 className="font-display font-semibold pt-1">Step 4: Payment & Payout Setup</h3>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <Select
+                        label="Payout Method"
+                        value={sellerForm.payoutMethod}
+                        onChange={(event) => setSellerForm((prev) => ({ ...prev, payoutMethod: event.target.value }))}
+                      >
+                        <option value="">Select method</option>
+                        <option value="Bank">Bank Account</option>
+                        <option value="PayPal">PayPal</option>
+                        <option value="Stripe">Stripe</option>
+                        <option value="E-wallet">E-wallet</option>
+                      </Select>
+                      <Select
+                        label="Preferred Currency"
+                        value={sellerForm.preferredCurrency}
+                        onChange={(event) => setSellerForm((prev) => ({ ...prev, preferredCurrency: event.target.value.toUpperCase() }))}
+                      >
+                        <option value="">Select currency</option>
+                        {CURRENCY_OPTIONS.map((currency) => (
+                          <option key={currency.code} value={currency.code}>
+                            {currency.code} - {currency.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <Input
+                      label="Payout Account Details"
+                      value={sellerForm.payoutAccount}
+                      onChange={(event) => setSellerForm((prev) => ({ ...prev, payoutAccount: event.target.value }))}
+                    />
                   </>
 
                   <Button type="submit" loading={sellerQualificationSaving}>
@@ -1020,7 +1019,7 @@ export default function ProfilePage() {
             </article>
           )}
 
-          <article className="glass rounded-2xl border border-navy-400/30 p-5">
+          <article className="glass rounded-2xl p-5">
             <h2 className="text-xl font-display font-semibold mb-4">
               {editingAddressId ? 'Edit Address' : 'Add New Address'}
             </h2>
@@ -1101,9 +1100,9 @@ export default function ProfilePage() {
         </div>
 
         <aside className="space-y-5">
-          <article className="glass rounded-2xl border border-navy-400/30 p-5">
+          <article className="glass rounded-2xl p-5">
             <h2 className="text-xl font-display font-semibold mb-3">Account Snapshot</h2>
-            <div className="h-20 w-20 rounded-2xl border border-navy-400/35 bg-navy-700/70 overflow-hidden flex items-center justify-center text-lg font-semibold text-gold-300 mb-3">
+            <div className="h-20 w-20 rounded-2xl border border-gray-200 bg-gray-100 overflow-hidden flex items-center justify-center text-lg font-semibold text-gold-500 mb-3">
               {user?.avatar_url ? (
                 <img src={user.avatar_url} alt={user?.name ?? 'Profile'} className="h-full w-full object-cover" />
               ) : (
@@ -1124,19 +1123,19 @@ export default function ProfilePage() {
             </Button>
           </article>
 
-          <article className="glass rounded-2xl border border-red-500/30 p-5">
-            <h2 className="text-xl font-display font-semibold mb-2 text-red-200">Delete Account</h2>
+          <article className="glass rounded-2xl border border-red-200 p-5">
+            <h2 className="text-xl font-display font-semibold mb-2 text-red-600">Delete Account</h2>
             <p className="text-sm text-slate-muted mb-3">
               Request account deletion. You can recover your account within 30 days.
             </p>
 
             {deletionStatus.deletedAt ? (
-              <p className="text-sm text-red-300">
+              <p className="text-sm text-red-600">
                 This account has already been permanently deleted.
               </p>
             ) : deletionStatus.pending ? (
               <div className="space-y-3">
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
                   <p>Deletion requested: {deletionStatus.requestedAt ? dateTime(deletionStatus.requestedAt) : 'N/A'}</p>
                   <p>Permanent deletion date: {deletionStatus.scheduledFor ? dateTime(deletionStatus.scheduledFor) : 'N/A'}</p>
                 </div>
@@ -1183,7 +1182,7 @@ export default function ProfilePage() {
             )}
           </article>
 
-          <article className="glass rounded-2xl border border-navy-400/30 p-5">
+          <article className="glass rounded-2xl p-5">
             <h2 className="text-xl font-display font-semibold mb-3">Saved Addresses</h2>
             {addressesLoading ? (
               <div className="py-6 flex justify-center">
@@ -1194,14 +1193,14 @@ export default function ProfilePage() {
             ) : (
               <div className="space-y-3">
                 {addresses.map((address) => (
-                  <div key={address.id} className="rounded-lg border border-navy-400/20 bg-navy-800/50 p-3">
+                  <div key={address.id} className="rounded-lg border border-gray-200 bg-gray-50 p-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="text-sm font-medium">{address.full_name}</p>
                         <p className="text-xs text-slate-dim">{address.phone}</p>
                       </div>
                       {address.is_default ? (
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700">
                           Default
                         </span>
                       ) : (
@@ -1222,14 +1221,14 @@ export default function ProfilePage() {
                     <div className="flex gap-3 mt-3">
                       <button
                         type="button"
-                        className="text-xs text-gold-300 hover:text-gold-200"
+                        className="text-xs text-gold-500 hover:text-gold-600"
                         onClick={() => startEditAddress(address)}
                       >
                         Edit
                       </button>
                       <button
                         type="button"
-                        className="text-xs text-red-300 hover:text-red-200"
+                        className="text-xs text-red-500 hover:text-red-600"
                         onClick={() => handleDeleteAddress(address.id)}
                       >
                         Delete
@@ -1258,7 +1257,7 @@ export default function ProfilePage() {
           ) : null}
 
           {!locationLoading && locationError ? (
-            <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600">
               {locationError}
             </div>
           ) : null}
@@ -1266,7 +1265,7 @@ export default function ProfilePage() {
           {!locationLoading && !locationError && detectedLocation ? (
             <>
               {mapEmbedUrl ? (
-                <div className="overflow-hidden rounded-xl border border-blue-400/30 bg-navy-900/70">
+                <div className="overflow-hidden rounded-xl border border-blue-200 bg-gray-50">
                   <iframe
                     title="Detected map"
                     src={mapEmbedUrl}
@@ -1275,7 +1274,7 @@ export default function ProfilePage() {
                   />
                 </div>
               ) : null}
-              <div className="rounded-lg border border-blue-400/30 bg-blue-500/10 px-3 py-2 text-sm text-blue-100">
+              <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700">
                 <p>
                   <span className="font-medium">Country:</span> {detectedLocation.country || 'Unavailable'}
                 </p>

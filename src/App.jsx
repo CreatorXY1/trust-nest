@@ -38,7 +38,7 @@ function NotFound() {
       <div className="text-8xl font-bold font-display gradient-gold mb-4">404</div>
       <h2 className="text-2xl font-bold font-display mb-3">Page not found</h2>
       <p className="text-slate-muted mb-8">The page you're looking for doesn't exist or has been moved.</p>
-      <a href="/" className="px-6 py-3 bg-gradient-to-r from-gold-500 to-gold-300 text-navy-900 font-semibold rounded-xl hover:brightness-110 transition-all">
+      <a href="/" className="px-6 py-3 bg-gold-400 text-white font-semibold rounded-xl hover:bg-gold-500 transition-all">
         Go Home
       </a>
     </div>

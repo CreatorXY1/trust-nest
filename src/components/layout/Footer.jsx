@@ -3,7 +3,7 @@ import BrandLogo from './BrandLogo';
 
 export default function Footer() {
   return (
-    <footer className="border-t border-navy-400/20 mt-auto">
+    <footer className="border-t border-gray-200 mt-auto bg-gray-50">
       <div className="page-container py-12">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
           {/* Brand */}
@@ -13,17 +13,17 @@ export default function Footer() {
               className="flex items-center gap-2.5 mb-4"
               imageClassName="w-8 h-8 rounded-lg"
               imageStyle={{
-                border: '1px solid rgba(251, 191, 36, 0.18)',
-                boxShadow: '0 10px 24px rgba(2, 11, 24, 0.24)',
+                border: '1px solid #e3e6e6',
+                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.06)',
               }}
-              nameClassName="font-display font-bold text-lg text-slate-text"
+              nameClassName="font-display font-bold text-lg text-navy-950"
             />
-            <p className="text-sm text-slate-dim leading-relaxed">
+            <p className="text-sm text-gray-500 leading-relaxed">
               Every transaction, escrow-protected. Shop with complete confidence.
             </p>
             <div className="flex gap-3 mt-4">
               {['facebook', 'twitter', 'instagram'].map((s) => (
-                <a key={s} href="#" className="w-8 h-8 rounded-lg bg-navy-500 flex items-center justify-center text-slate-dim hover:text-gold-400 hover:bg-navy-400 transition-colors">
+                <a key={s} href="#" className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 hover:text-gold-400 hover:bg-gray-200 transition-colors">
                   <span className="text-xs font-bold">{s[0].toUpperCase()}</span>
                 </a>
               ))}
@@ -37,11 +37,11 @@ export default function Footer() {
             { heading: 'Trust & Safety', links: [['#', 'How Escrow Works'], ['#', 'Buyer Protection'], ['#', 'Dispute Resolution'], ['#', 'Help Center']] },
           ].map(({ heading, links }) => (
             <div key={heading}>
-              <h4 className="text-sm font-semibold text-slate-text mb-4 font-display">{heading}</h4>
+              <h4 className="text-sm font-semibold text-navy-950 mb-4 font-display">{heading}</h4>
               <ul className="space-y-2.5">
                 {links.map(([to, label]) => (
                   <li key={label}>
-                    <Link to={to} className="text-sm text-slate-dim hover:text-gold-300 transition-colors">{label}</Link>
+                    <Link to={to} className="text-sm text-gray-500 hover:text-gold-400 transition-colors">{label}</Link>
                   </li>
                 ))}
               </ul>
@@ -51,7 +51,7 @@ export default function Footer() {
 
         <div className="section-divider" />
 
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-dim">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-400">
           <p>© {new Date().getFullYear()} TrustNest. All rights reserved.</p>
           <div className="flex items-center gap-1.5">
             <svg className="w-3.5 h-3.5 text-emerald-400" fill="currentColor" viewBox="0 0 24 24">

@@ -3,7 +3,7 @@ export default function Spinner({ size = 'md', className = '' }) {
   return (
     <span
       className={`
-        inline-block rounded-full border-navy-300 border-t-gold-400
+        inline-block rounded-full border-gray-200 border-t-gold-400
         animate-spin
         ${sizes[size] ?? sizes.md}
         ${className}
@@ -14,7 +14,7 @@ export default function Spinner({ size = 'md', className = '' }) {
 
 export function PageLoader() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-navy-900">
+    <div className="min-h-screen flex items-center justify-center bg-white">
       <div className="flex flex-col items-center gap-4">
         <div className="relative">
           <Spinner size="lg" />

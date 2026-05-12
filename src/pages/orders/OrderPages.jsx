@@ -113,8 +113,8 @@ export function OrderListPage() {
             key={status}
             type="button"
             className={`px-3 py-1.5 text-sm rounded-lg border transition-colors ${statusFilter === status
-              ? 'border-gold-400/60 bg-gold-400/10 text-gold-300'
-              : 'border-navy-400/30 bg-navy-700/60 text-slate-muted hover:text-slate-text'
+              ? 'border-gold-400 bg-gold-100 text-gold-600'
+              : 'border-gray-200 bg-gray-50 text-gray-600 hover:text-navy-950'
               }`}
             onClick={() => setStatusFilter(status)}
           >
@@ -130,13 +130,13 @@ export function OrderListPage() {
       )}
 
       {!loading && error && (
-        <div className="glass rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
+        <div className="glass rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
           {error}
         </div>
       )}
 
       {!loading && !error && filteredOrders.length === 0 && (
-        <div className="glass rounded-2xl border border-navy-400/30 p-8 text-center">
+        <div className="glass rounded-2xl p-8 text-center">
           <h2 className="text-xl font-display font-semibold mb-2">No orders yet</h2>
           <p className="text-slate-muted mb-5">Your purchases will appear here after checkout.</p>
           <Link to="/products">
@@ -148,7 +148,7 @@ export function OrderListPage() {
       {!loading && !error && filteredOrders.length > 0 && (
         <div className="space-y-3">
           {filteredOrders.map((order) => (
-            <article key={order.id} className="glass rounded-2xl border border-navy-400/30 p-4 md:p-5">
+            <article key={order.id} className="glass rounded-2xl p-4 md:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs text-slate-dim">Order ID</p>
@@ -384,8 +384,8 @@ export function OrderDetailPage() {
 
   if (error && !order) {
     return (
-      <div className="glass rounded-2xl border border-red-500/30 bg-red-500/10 p-6">
-        <p className="text-red-300">{error}</p>
+      <div className="glass rounded-2xl border border-red-200 bg-red-50 p-6">
+        <p className="text-red-600">{error}</p>
         <div className="mt-4">
           <Link to="/orders">
             <Button variant="secondary">Back to Orders</Button>
@@ -406,25 +406,25 @@ export function OrderDetailPage() {
       </div>
 
       {(location.state?.newOrder || feedback) && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
           {feedback || 'Order placed successfully. Payment is now secured in escrow.'}
         </div>
       )}
 
       {error && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
           {error}
         </div>
       )}
 
       <section className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="space-y-5">
-          <article className="glass rounded-2xl border border-navy-400/30 p-5">
+          <article className="glass rounded-2xl p-5">
             <h2 className="text-xl font-display font-semibold mb-4">Items</h2>
             <div className="space-y-3">
               {(order.items ?? []).map((item) => (
-                <div key={item.id} className="rounded-xl border border-navy-400/20 bg-navy-800/50 p-4 flex gap-3">
-                  <div className="w-16 h-16 rounded-lg overflow-hidden bg-navy-700 flex-shrink-0">
+                <div key={item.id} className="rounded-xl border border-gray-200 bg-gray-50 p-4 flex gap-3">
+                  <div className="w-16 h-16 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0">
                     {item.images?.[0] ? (
                       <img src={item.images[0]} alt={item.name} className="w-full h-full object-cover" />
                     ) : null}
@@ -441,7 +441,7 @@ export function OrderDetailPage() {
             </div>
           </article>
 
-          <article className="glass rounded-2xl border border-navy-400/30 p-5">
+          <article className="glass rounded-2xl p-5">
             <h2 className="text-xl font-display font-semibold mb-4">Tracking Timeline</h2>
             <div className="space-y-3">
               {TRACKING_STEPS.map((step, index) => {
@@ -451,9 +451,9 @@ export function OrderDetailPage() {
 
                 return (
                   <div key={step} className="flex items-start gap-3">
-                    <div className={`mt-1 w-2.5 h-2.5 rounded-full ${isComplete ? 'bg-gold-400' : 'bg-navy-300'}`} />
+                    <div className={`mt-1 w-2.5 h-2.5 rounded-full ${isComplete ? 'bg-gold-400' : 'bg-gray-200'}`} />
                     <div>
-                      <p className={`text-sm font-medium ${isActive ? 'text-gold-300' : 'text-slate-text'}`}>
+                      <p className={`text-sm font-medium ${isActive ? 'text-gold-500' : 'text-navy-950'}`}>
                         {stepStatus.label}
                       </p>
                       <p className="text-xs text-slate-dim">{step.replaceAll('_', ' ')}</p>
@@ -467,7 +467,7 @@ export function OrderDetailPage() {
 
             <div className="space-y-3">
               {(order.tracking ?? []).map((entry) => (
-                <div key={entry.id} className="rounded-lg border border-navy-400/20 bg-navy-800/50 px-3 py-2">
+                <div key={entry.id} className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-medium">{getOrderStatus(entry.status).label}</p>
                     <p className="text-xs text-slate-dim">{dateTime(entry.created_at)}</p>
@@ -486,14 +486,14 @@ export function OrderDetailPage() {
                   type="button"
                   onClick={loadTrackingMap}
                   disabled={trackingMapLoading}
-                  className="text-xs px-2.5 py-1.5 rounded-lg border border-navy-400/30 bg-navy-700/60 text-slate-muted hover:text-slate-text disabled:opacity-60"
+                  className="text-xs px-2.5 py-1.5 rounded-lg border border-gray-200 bg-gray-50 text-gray-600 hover:text-navy-950 disabled:opacity-60"
                 >
                   {trackingMapLoading ? 'Refreshing...' : 'Refresh Map'}
                 </button>
               </div>
 
               {trackingMapEmbedUrl ? (
-                <div className="overflow-hidden rounded-xl border border-navy-400/30 bg-navy-900/70">
+                <div className="overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
                   <iframe
                     title="Delivery tracking map"
                     src={trackingMapEmbedUrl}
@@ -502,13 +502,13 @@ export function OrderDetailPage() {
                   />
                 </div>
               ) : (
-                <div className="rounded-xl border border-navy-400/20 bg-navy-800/50 p-4 text-sm text-slate-muted">
+                <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-slate-muted">
                   Map location will appear once tracking points are available.
                 </div>
               )}
 
               {latestTrackingPoint ? (
-                <div className="rounded-xl border border-navy-400/20 bg-navy-800/50 p-3 text-xs text-slate-dim space-y-1">
+                <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-slate-dim space-y-1">
                   <p><span className="text-slate-muted">Latest:</span> {latestTrackingPoint.label || latestTrackingPoint.status}</p>
                   <p><span className="text-slate-muted">Status:</span> {getOrderStatus(latestTrackingPoint.status).label}</p>
                   <p><span className="text-slate-muted">Coordinates:</span> {Number(latestTrackingPoint.latitude).toFixed(6)}, {Number(latestTrackingPoint.longitude).toFixed(6)}</p>
@@ -518,7 +518,7 @@ export function OrderDetailPage() {
             </div>
           </article>
 
-          <article className="glass rounded-2xl border border-navy-400/30 p-5">
+          <article className="glass rounded-2xl p-5">
             <h2 className="text-xl font-display font-semibold mb-4">Evidence Upload</h2>
             <div className="flex flex-wrap items-center gap-3 mb-4">
               <label className="inline-flex items-center gap-2">
@@ -541,7 +541,7 @@ export function OrderDetailPage() {
                     href={file.file_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="block rounded-lg border border-navy-400/20 bg-navy-800/50 p-3 hover:border-gold-400/40"
+                    className="block rounded-lg border border-gray-200 bg-gray-50 p-3 hover:border-gold-400"
                   >
                     <p className="text-sm font-medium">{file.file_type === 'video' ? 'Video Evidence' : 'Image Evidence'}</p>
                     <p className="text-xs text-slate-dim">{date(file.created_at)}</p>
@@ -553,7 +553,7 @@ export function OrderDetailPage() {
         </div>
 
         <aside className="space-y-5">
-          <article className="glass rounded-2xl border border-navy-400/30 p-5">
+          <article className="glass rounded-2xl p-5">
             <h2 className="text-xl font-display font-semibold mb-4">Summary</h2>
             <div className="space-y-2 text-sm">
               <div className="flex items-center justify-between">
@@ -577,7 +577,7 @@ export function OrderDetailPage() {
             <p className="text-xs text-slate-dim mt-4">Placed on {dateTime(order.created_at)}</p>
           </article>
 
-          <article className="glass rounded-2xl border border-navy-400/30 p-5 space-y-3">
+          <article className="glass rounded-2xl p-5 space-y-3">
             <h2 className="text-xl font-display font-semibold">Actions</h2>
             {canConfirmReceipt && (
               <div className="space-y-2">
@@ -604,7 +604,7 @@ export function OrderDetailPage() {
           </article>
 
           {order.status === 'COMPLETED' && (
-            <article className="glass rounded-2xl border border-navy-400/30 p-5">
+            <article className="glass rounded-2xl p-5">
               <h2 className="text-xl font-display font-semibold mb-3">Leave a Review</h2>
               <form onSubmit={handleSubmitReview} className="space-y-3">
                 <label className="text-sm text-slate-muted block">
@@ -644,7 +644,7 @@ export function OrderDetailPage() {
           )}
 
           {shippingAddress && (
-            <article className="glass rounded-2xl border border-navy-400/30 p-5">
+            <article className="glass rounded-2xl p-5">
               <h2 className="text-xl font-display font-semibold mb-3">Shipping Address</h2>
               <p className="text-sm">{shippingAddress.fullName || shippingAddress.full_name}</p>
               <p className="text-sm text-slate-muted">{shippingAddress.phone}</p>

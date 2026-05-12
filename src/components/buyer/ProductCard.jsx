@@ -38,7 +38,7 @@ export default function ProductCard({ product }) {
     <Link to={`/products/${product.id}`} className="group block">
       <div className="product-card glass rounded-xl overflow-hidden h-full flex flex-col">
         {/* Image */}
-        <div className="relative aspect-square overflow-hidden bg-navy-700">
+        <div className="relative aspect-square overflow-hidden bg-gray-100">
           {!imgError && product.image ? (
             <img
               src={product.image}
@@ -59,7 +59,7 @@ export default function ProductCard({ product }) {
           )}
 
           {/* Escrow badge */}
-          <span className="absolute top-2 right-2 trust-badge text-[10px] bg-navy-800/90">
+          <span className="absolute top-2 right-2 trust-badge text-[10px]">
             <ShieldMiniIcon />
             Escrow
           </span>
@@ -72,7 +72,7 @@ export default function ProductCard({ product }) {
                 w-full py-2 rounded-lg text-xs font-semibold transition-all duration-200
                 ${added
                   ? 'bg-emerald-500 text-white'
-                  : 'bg-gold-400 text-navy-900 hover:bg-gold-300'}
+                  : 'bg-orange-400 text-white hover:bg-orange-500'}
               `}
             >
               {added ? '✓ Added to Cart' : '+ Add to Cart'}
@@ -85,13 +85,13 @@ export default function ProductCard({ product }) {
           {/* Seller */}
           <p className="text-[11px] text-slate-dim truncate">{product.sellerName}</p>
           {product.condition === 'USED' && (
-            <p className="text-[11px] text-orange-300 truncate">
+            <p className="text-[11px] text-orange-500 truncate">
               {product.conditionNote ? `Used - ${product.conditionNote}` : 'Used item'}
             </p>
           )}
 
           {/* Name */}
-          <h3 className="text-sm font-semibold font-display text-slate-text leading-snug line-clamp-2 flex-1">
+          <h3 className="text-sm font-semibold font-display text-navy-950 leading-snug line-clamp-2 flex-1">
             {product.name}
           </h3>
 
@@ -105,7 +105,7 @@ export default function ProductCard({ product }) {
 
           {/* Price - show seller's original price in their currency */}
           <div className="flex items-baseline gap-2 mt-auto pt-1">
-            <span className="text-base font-bold text-slate-text">
+            <span className="text-base font-bold text-navy-950">
               {new Intl.NumberFormat('en', {
                 style: 'currency',
                 currency: product.sellerCurrency || 'USD',
@@ -142,7 +142,7 @@ function Stars({ rating }) {
   return (
     <div className="flex gap-0.5">
       {[1, 2, 3, 4, 5].map((n) => (
-        <svg key={n} className={`w-3 h-3 ${n <= Math.round(rating) ? 'text-gold-400' : 'text-navy-300'}`}
+        <svg key={n} className={`w-3 h-3 ${n <= Math.round(rating) ? 'text-gold-400' : 'text-gray-200'}`}
           fill="currentColor" viewBox="0 0 20 20">
           <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.96a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.37 2.448a1 1 0 00-.364 1.118l1.287 3.96c.3.921-.755 1.688-1.54 1.118l-3.37-2.448a1 1 0 00-1.175 0l-3.37 2.448c-.784.57-1.838-.197-1.539-1.118l1.287-3.96a1 1 0 00-.364-1.118L2.05 9.387c-.783-.57-.38-1.81.588-1.81h4.162a1 1 0 00.95-.69l1.286-3.96z" />
         </svg>
@@ -152,11 +152,11 @@ function Stars({ rating }) {
 }
 
 function PlaceholderImage({ name }) {
-  const colors = ['#162033', '#1c2b40', '#243550', '#2f4465'];
+  const colors = ['#f5f5f5', '#e3e6e6', '#d5d9d9', '#c7d2dd'];
   const color = colors[(name?.charCodeAt(0) ?? 0) % colors.length];
   return (
     <div className="w-full h-full flex items-center justify-center" style={{ background: color }}>
-      <span className="text-3xl font-display font-bold text-navy-300 opacity-40 uppercase">
+      <span className="text-3xl font-display font-bold text-gray-400 opacity-60 uppercase">
         {name?.[0] ?? '?'}
       </span>
     </div>

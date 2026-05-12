@@ -257,7 +257,7 @@ export default function CheckoutPage() {
 
   if (isEmpty) {
     return (
-      <div className="glass rounded-2xl border border-navy-400/30 p-8 text-center max-w-2xl mx-auto">
+      <div className="glass rounded-2xl p-8 text-center max-w-2xl mx-auto">
         <h1 className="text-3xl font-display font-bold mb-2">Checkout is ready</h1>
         <p className="text-slate-muted mb-6">Add items to your cart before placing an order.</p>
         <Link to="/products">
@@ -276,12 +276,12 @@ export default function CheckoutPage() {
         </div>
 
         {error && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
             {error}
           </div>
         )}
 
-        <article className="glass rounded-2xl border border-navy-400/30 p-5 space-y-4">
+        <article className="glass rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-display font-semibold">Shipping Address</h2>
             <Button type="button" variant="ghost" size="sm" onClick={() => setShowAddressForm((v) => !v)}>
@@ -303,7 +303,7 @@ export default function CheckoutPage() {
                 return (
                   <label
                     key={address.id}
-                    className={`block rounded-xl border p-4 cursor-pointer transition-colors ${isSelected ? 'border-gold-400/60 bg-gold-400/10' : 'border-navy-400/30 bg-navy-800/50'
+                    className={`block rounded-xl border p-4 cursor-pointer transition-colors ${isSelected ? 'border-gold-400 bg-gold-100' : 'border-gray-200 bg-gray-50'
                       }`}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -327,7 +327,7 @@ export default function CheckoutPage() {
                       </div>
                       <div className="flex flex-col gap-2">
                         {isDefault ? (
-                          <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                             Default
                           </span>
                         ) : (
@@ -348,8 +348,8 @@ export default function CheckoutPage() {
           )}
 
           {showAddressForm && (
-            <form onSubmit={handleAddAddress} className="space-y-3 border-t border-navy-400/20 pt-4">
-              <div className="rounded-xl border border-blue-400/25 bg-blue-500/10 px-4 py-3">
+            <form onSubmit={handleAddAddress} className="space-y-3 border-t border-gray-200 pt-4">
+              <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="text-sm font-medium text-slate-text">Add it manually or share your location</p>
@@ -434,11 +434,11 @@ export default function CheckoutPage() {
           )}
         </article>
 
-        <article className="glass rounded-2xl border border-navy-400/30 p-5">
+        <article className="glass rounded-2xl p-5">
           <h2 className="text-xl font-display font-semibold mb-4">Payment Method</h2>
           <div className="space-y-3">
             {PAYMENT_METHODS.map((option) => (
-              <label key={option.value} className="flex items-start gap-3 rounded-xl border border-navy-400/30 bg-navy-800/50 p-4 cursor-pointer">
+              <label key={option.value} className="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-4 cursor-pointer">
                 <input
                   type="radio"
                   name="paymentMethod"
@@ -456,13 +456,13 @@ export default function CheckoutPage() {
         </article>
       </section>
 
-      <aside className="glass rounded-2xl border border-navy-400/30 p-5 h-fit sticky top-20 space-y-4">
+      <aside className="glass rounded-2xl p-5 h-fit sticky top-20 space-y-4">
         <h2 className="text-xl font-display font-semibold">Order Summary</h2>
         <div className="space-y-2 text-sm">
           {items.map((item) => {
             const pricing = getItemPricing(item);
             return (
-              <div key={item.key} className="rounded-xl border border-navy-400/20 bg-navy-800/40 p-3 space-y-1.5">
+              <div key={item.key} className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-1.5">
                 <div className="flex items-start justify-between gap-3">
                   <span className="text-slate-muted">
                     {item.quantity} x {item.name}
@@ -475,7 +475,7 @@ export default function CheckoutPage() {
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-dim">Discount ({pricing.discountPercent}%)</span>
-                  <span className={pricing.discountAmount > 0 ? 'text-emerald-300' : 'text-slate-dim'}>
+                  <span className={pricing.discountAmount > 0 ? 'text-emerald-600' : 'text-slate-dim'}>
                     -{formatInCurrency(pricing.discountAmount, item.currency)}
                   </span>
                 </div>
@@ -539,7 +539,7 @@ export default function CheckoutPage() {
           ) : null}
 
           {!locationLoading && locationError ? (
-            <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600">
               {locationError}
             </div>
           ) : null}
@@ -547,7 +547,7 @@ export default function CheckoutPage() {
           {!locationLoading && !locationError && detectedLocation ? (
             <>
               {mapEmbedUrl ? (
-                <div className="overflow-hidden rounded-xl border border-blue-400/30 bg-navy-900/70">
+                <div className="overflow-hidden rounded-xl border border-blue-200 bg-gray-50">
                   <iframe
                     title="Detected map"
                     src={mapEmbedUrl}
@@ -556,7 +556,7 @@ export default function CheckoutPage() {
                   />
                 </div>
               ) : null}
-              <div className="rounded-lg border border-blue-400/30 bg-blue-500/10 px-3 py-3 text-sm text-blue-100 space-y-1.5">
+              <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-3 text-sm text-blue-700 space-y-1.5">
                 <p>
                   <span className="font-medium">Address Line 1:</span> {detectedLocation.addressLine1 || 'Unavailable'}
                 </p>

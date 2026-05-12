@@ -2,10 +2,10 @@ import { Link } from 'react-router-dom';
 import Button from './Button';
 
 const ACTION_VARIANTS = {
-  primary: 'bg-gradient-to-r from-gold-500 to-gold-300 text-navy-900 shadow-md hover:brightness-110',
-  secondary: 'border border-navy-300 bg-navy-500 text-slate-text hover:bg-navy-400',
-  ghost: 'bg-transparent text-slate-muted hover:bg-navy-500 hover:text-slate-text',
-  outline: 'border border-gold-400/50 bg-transparent text-gold-300 hover:bg-gold-400/10',
+  primary: 'bg-gold-400 text-white shadow-md hover:bg-gold-500',
+  secondary: 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50',
+  ghost: 'bg-transparent text-slate-muted hover:bg-gray-100 hover:text-slate-text',
+  outline: 'border border-gold-400 bg-transparent text-gold-500 hover:bg-gold-100',
 };
 
 function ActionButton({ action }) {
@@ -46,15 +46,15 @@ export default function ComingSoonPanel({
   secondaryAction = null,
 }) {
   return (
-    <article className="glass rounded-3xl border border-navy-400/30 p-6 md:p-8 shadow-card">
-      <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-gold-400/30 bg-gold-400/10 text-gold-300">
+    <article className="glass rounded-3xl border border-gray-200 p-6 md:p-8 shadow-card">
+      <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-gold-400/30 bg-gold-100 text-gold-500">
         <svg className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2.5" />
           <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
       </div>
 
-      <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-gold-400/25 bg-gold-400/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-gold-300">
+      <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-gold-600">
         {eyebrow}
       </p>
 
@@ -67,7 +67,7 @@ export default function ComingSoonPanel({
       </p>
 
       {note && (
-        <div className="mt-5 rounded-2xl border border-navy-400/20 bg-navy-800/50 px-4 py-3 text-sm text-slate-muted">
+        <div className="mt-5 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-slate-muted">
           {note}
         </div>
       )}

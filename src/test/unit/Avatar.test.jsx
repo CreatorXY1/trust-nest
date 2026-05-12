@@ -146,13 +146,13 @@ describe('Avatar Component', () => {
         it('should apply border styling', () => {
             const { container } = render(<Avatar alt="John Doe" />);
             const avatar = container.firstChild;
-            expect(avatar).toHaveClass('border-2', 'border-navy-400/30');
+            expect(avatar).toHaveClass('border-2', 'border-gray-200');
         });
 
         it('should apply gradient background', () => {
             const { container } = render(<Avatar alt="John Doe" />);
             const avatar = container.firstChild;
-            expect(avatar).toHaveClass('bg-gradient-to-br', 'from-navy-600', 'to-navy-700');
+            expect(avatar).toHaveClass('bg-gradient-to-br', 'from-gray-100', 'to-gray-200');
         });
 
         it('should apply custom className', () => {

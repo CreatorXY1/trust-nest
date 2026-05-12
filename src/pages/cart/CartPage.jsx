@@ -75,7 +75,7 @@ export default function CartPage() {
 
   if (isEmpty) {
     return (
-      <div className="glass rounded-2xl border border-navy-400/30 p-8 text-center max-w-2xl mx-auto">
+      <div className="glass rounded-2xl p-8 text-center max-w-2xl mx-auto">
         <h1 className="text-3xl font-display font-bold mb-2">Your cart is empty</h1>
         <p className="text-slate-muted mb-6">
           Add products first, then continue to escrow-secured checkout.
@@ -100,9 +100,9 @@ export default function CartPage() {
         {items.map((item) => (
           <article
             key={item.key}
-            className="glass rounded-2xl border border-navy-400/30 p-4 md:p-5 flex gap-4"
+            className="glass rounded-2xl p-4 md:p-5 flex gap-4"
           >
-            <div className="w-20 h-20 md:w-24 md:h-24 rounded-lg overflow-hidden bg-navy-700 flex-shrink-0">
+            <div className="w-20 h-20 md:w-24 md:h-24 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0">
               {item.image ? (
                 <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
               ) : (
@@ -123,10 +123,10 @@ export default function CartPage() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
-                <div className="inline-flex items-center rounded-lg border border-navy-400/30 overflow-hidden">
+                <div className="inline-flex items-center rounded-lg border border-gray-200 overflow-hidden">
                   <button
                     type="button"
-                    className="px-3 py-1.5 text-slate-muted hover:text-slate-text hover:bg-navy-500"
+                    className="px-3 py-1.5 text-gray-500 hover:text-navy-950 hover:bg-gray-100"
                     onClick={() => updateQty(item.key, item.quantity - 1)}
                   >
                     -
@@ -134,7 +134,7 @@ export default function CartPage() {
                   <span className="px-3 py-1.5 text-sm min-w-[40px] text-center">{item.quantity}</span>
                   <button
                     type="button"
-                    className="px-3 py-1.5 text-slate-muted hover:text-slate-text hover:bg-navy-500"
+                    className="px-3 py-1.5 text-gray-500 hover:text-navy-950 hover:bg-gray-100"
                     onClick={() => updateQty(item.key, item.quantity + 1)}
                   >
                     +
@@ -147,7 +147,7 @@ export default function CartPage() {
                   </p>
                   <button
                     type="button"
-                    className="text-sm text-red-300 hover:text-red-200"
+                    className="text-sm text-red-500 hover:text-red-600"
                     onClick={() => removeItem(item.key)}
                   >
                     Remove
@@ -159,7 +159,7 @@ export default function CartPage() {
         ))}
       </section>
 
-      <aside className="glass rounded-2xl border border-navy-400/30 p-5 h-fit sticky top-20 space-y-4">
+      <aside className="glass rounded-2xl p-5 h-fit sticky top-20 space-y-4">
         <h2 className="text-xl font-display font-semibold">Order Summary</h2>
 
         <div className="space-y-2 text-sm">
@@ -168,7 +168,7 @@ export default function CartPage() {
             {items.map((item) => {
               const pricing = getItemPricing(item);
               return (
-                <div key={item.key} className="rounded-xl border border-navy-400/20 bg-navy-800/40 p-3 space-y-1.5">
+                <div key={item.key} className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-1.5">
                   <div className="flex items-start justify-between gap-3">
                     <span className="text-slate-muted">{item.quantity} x {item.name}</span>
                     <span className="text-slate-text">{formatInCurrency(pricing.productPrice, item.currency)}</span>
@@ -179,7 +179,7 @@ export default function CartPage() {
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-dim">Discount ({pricing.discountPercent}%)</span>
-                    <span className={pricing.discountAmount > 0 ? 'text-emerald-300' : 'text-slate-dim'}>
+                    <span className={pricing.discountAmount > 0 ? 'text-emerald-600' : 'text-slate-dim'}>
                       -{formatInCurrency(pricing.discountAmount, item.currency)}
                     </span>
                   </div>

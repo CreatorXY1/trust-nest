@@ -2,17 +2,17 @@
 // colors: gold | green | blue | red | orange | gray | purple
 
 const colorMap = {
-  gold:   'bg-gold-400/10 text-gold-300 border-gold-400/30',
-  green:  'bg-emerald-400/10 text-emerald-400 border-emerald-400/30',
-  blue:   'bg-blue-400/10 text-blue-400 border-blue-400/30',
-  red:    'bg-red-400/10 text-red-400 border-red-400/30',
-  orange: 'bg-orange-400/10 text-orange-400 border-orange-400/30',
-  gray:   'bg-slate-600/30 text-slate-muted border-slate-600/30',
-  purple: 'bg-purple-400/10 text-purple-400 border-purple-400/30',
-  indigo: 'bg-indigo-400/10 text-indigo-400 border-indigo-400/30',
-  sky:    'bg-sky-400/10 text-sky-400 border-sky-400/30',
-  teal:   'bg-teal-400/10 text-teal-400 border-teal-400/30',
-  yellow: 'bg-yellow-400/10 text-yellow-400 border-yellow-400/30',
+  gold: 'bg-gold-100 text-gold-600 border-gold-400/30',
+  green: 'bg-emerald-50 text-emerald-700 border-emerald-300/40',
+  blue: 'bg-blue-50 text-blue-700 border-blue-300/40',
+  red: 'bg-red-50 text-red-700 border-red-300/40',
+  orange: 'bg-orange-50 text-orange-700 border-orange-300/40',
+  gray: 'bg-gray-100 text-gray-600 border-gray-300/50',
+  purple: 'bg-purple-50 text-purple-700 border-purple-300/40',
+  indigo: 'bg-indigo-50 text-indigo-700 border-indigo-300/40',
+  sky: 'bg-sky-50 text-sky-700 border-sky-300/40',
+  teal: 'bg-teal-50 text-teal-700 border-teal-300/40',
+  yellow: 'bg-yellow-50 text-yellow-700 border-yellow-300/40',
 };
 
 export default function Badge({ children, color = 'gray', className = '', dot = false }) {
@@ -37,7 +37,7 @@ export default function Badge({ children, color = 'gray', className = '', dot = 
 export function CountBadge({ count }) {
   if (!count) return null;
   return (
-    <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-gold-400 text-navy-900 text-[10px] font-bold leading-none">
+    <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-gold-400 text-white text-[10px] font-bold leading-none">
       {count > 99 ? '99+' : count}
     </span>
   );

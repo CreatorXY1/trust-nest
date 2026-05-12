@@ -66,7 +66,7 @@ function MessagePayloadBody({ payload }) {
         {payload.text ? <p className="text-sm whitespace-pre-wrap break-words">{payload.text}</p> : null}
         {payload.fileUrl ? (
           <a href={payload.fileUrl} target="_blank" rel="noreferrer" className="block">
-            <img src={payload.fileUrl} alt={payload.fileName || 'Photo'} className="max-h-56 rounded-lg border border-navy-400/30 object-cover" loading="lazy" />
+            <img src={payload.fileUrl} alt={payload.fileName || 'Photo'} className="max-h-56 rounded-lg border border-gray-200 object-cover" loading="lazy" />
           </a>
         ) : null}
         <p className="text-[11px] text-slate-dim">{payload.fileName || 'Photo'} {payload.size ? `- ${formatFileSize(payload.size)}` : ''}</p>
@@ -77,7 +77,7 @@ function MessagePayloadBody({ payload }) {
     return (
       <div className="space-y-1">
         {payload.text ? <p className="text-sm whitespace-pre-wrap break-words">{payload.text}</p> : null}
-        <a href={payload.fileUrl} target="_blank" rel="noreferrer" className="text-sm text-gold-300 hover:text-gold-200 underline break-all">
+        <a href={payload.fileUrl} target="_blank" rel="noreferrer" className="text-sm text-orange-500 hover:text-orange-600 underline break-all">
           {payload.fileName || 'Open attachment'}
         </a>
         <p className="text-[11px] text-slate-dim">{payload.mimeType || 'File'} {payload.size ? `- ${formatFileSize(payload.size)}` : ''}</p>
@@ -90,7 +90,7 @@ function MessagePayloadBody({ payload }) {
     return (
       <div className="space-y-1">
         <p className="text-sm">{payload.label || 'Shared location'}</p>
-        {mapLink ? <a href={mapLink} target="_blank" rel="noreferrer" className="text-sm text-gold-300 hover:text-gold-200 underline">Open in map</a> : null}
+        {mapLink ? <a href={mapLink} target="_blank" rel="noreferrer" className="text-sm text-orange-500 hover:text-orange-600 underline">Open in map</a> : null}
       </div>
     );
   }
@@ -537,15 +537,15 @@ export default function PortalMessagesPage({
   return (
     <div className="grid gap-4 lg:grid-cols-[320px_1fr] min-h-[72vh] pb-6">
       {showConversationList ? (
-        <aside className="glass rounded-2xl border border-navy-400/30 overflow-hidden min-w-0 min-h-[70vh]">
-          <div className="px-4 py-3 border-b border-navy-400/20">
+        <aside className="glass rounded-2xl border border-gray-200 overflow-hidden min-w-0 min-h-[70vh]">
+          <div className="px-4 py-3 border-b border-gray-200">
             <h1 className="text-xl font-display font-semibold">{conversationTitle}</h1>
             <p className="text-xs text-slate-dim mt-1">{connected ? 'Live updates connected' : 'Offline mode'}</p>
           </div>
           {loadingConversations ? (
             <div className="p-6 flex justify-center"><Spinner /></div>
           ) : conversationError ? (
-            <div className="m-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{conversationError}</div>
+            <div className="m-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">{conversationError}</div>
           ) : conversations.length === 0 ? (
             <div className="p-4 text-sm text-slate-muted">{emptyConversationsText}</div>
           ) : (
@@ -558,7 +558,7 @@ export default function PortalMessagesPage({
                     key={conversation.id}
                     type="button"
                     onClick={() => selectConversation(conversation.id)}
-                    className={`w-full text-left px-4 py-3 border-b border-navy-400/10 transition-colors ${isActive ? 'bg-gold-400/10' : 'hover:bg-navy-500/50'}`}
+                    className={`w-full text-left px-4 py-3 border-b border-gray-100 transition-colors ${isActive ? 'bg-orange-50' : 'hover:bg-gray-50'}`}
                   >
                     <div className="flex items-center gap-3">
                       <Avatar
@@ -585,14 +585,14 @@ export default function PortalMessagesPage({
       ) : null}
 
       {showChatPanel ? (
-        <section className="glass rounded-2xl border border-navy-400/30 flex flex-col overflow-hidden min-w-0 min-h-[70vh]">
+        <section className="glass rounded-2xl border border-gray-200 flex flex-col overflow-hidden min-w-0 min-h-[70vh]">
           {!activeConversation ? (
             <div className="flex-1 flex items-center justify-center p-8 text-center text-slate-muted">{emptySelectionText}</div>
           ) : (
             <>
-              <header className="px-4 py-3 border-b border-navy-400/20">
+              <header className="px-4 py-3 border-b border-gray-200">
                 {isMobile ? (
-                  <button type="button" onClick={handleBackToConversations} className="inline-flex items-center gap-2 text-xs text-gold-300 hover:text-gold-200 mb-2">
+                  <button type="button" onClick={handleBackToConversations} className="inline-flex items-center gap-2 text-xs text-orange-500 hover:text-orange-600 mb-2">
                     Back to Conversations
                   </button>
                 ) : null}
@@ -629,7 +629,7 @@ export default function PortalMessagesPage({
                               <div className="space-y-2">
                                 <textarea value={editDraft} onChange={(event) => setEditDraft(event.target.value)} rows={3} className="form-input w-full resize-y min-h-[72px]" placeholder="Edit your message..." />
                                 <div className="flex items-center justify-end gap-2">
-                                  <button type="button" onClick={cancelEditMessage} className="px-2.5 py-1.5 rounded-md border border-navy-400/40 text-xs text-slate-muted hover:text-slate-text hover:bg-navy-700" disabled={updatingMessageId === message.id}>Cancel</button>
+                                  <button type="button" onClick={cancelEditMessage} className="px-2.5 py-1.5 rounded-md border border-gray-200 text-xs text-slate-muted hover:text-slate-text hover:bg-gray-100" disabled={updatingMessageId === message.id}>Cancel</button>
                                   <Button type="button" size="sm" loading={updatingMessageId === message.id} onClick={handleSaveEditedMessage} disabled={!editDraft.trim()}>Save</Button>
                                 </div>
                               </div>
@@ -645,7 +645,7 @@ export default function PortalMessagesPage({
                             {!isEditing && mine && (canEdit || canDelete) ? (
                               <div className="mt-1.5 flex items-center justify-end gap-2">
                                 {canEdit ? <button type="button" onClick={() => startEditMessage(message)} className="text-[11px] text-slate-dim hover:text-slate-text underline underline-offset-2">Edit</button> : null}
-                                {canDelete ? <button type="button" onClick={() => handleDeleteMessage(message)} className="text-[11px] text-red-300 hover:text-red-200 underline underline-offset-2" disabled={updatingMessageId === message.id}>{updatingMessageId === message.id ? 'Deleting...' : 'Delete'}</button> : null}
+                                {canDelete ? <button type="button" onClick={() => handleDeleteMessage(message)} className="text-[11px] text-red-500 hover:text-red-600 underline underline-offset-2" disabled={updatingMessageId === message.id}>{updatingMessageId === message.id ? 'Deleting...' : 'Delete'}</button> : null}
                               </div>
                             ) : null}
                           </div>
@@ -667,24 +667,24 @@ export default function PortalMessagesPage({
               </div>
 
               {messageError ? (
-                <div className="px-4 py-2 text-sm text-red-300 border-t border-red-500/20 bg-red-500/10">{messageError}</div>
+                <div className="px-4 py-2 text-sm text-red-600 border-t border-red-200 bg-red-50">{messageError}</div>
               ) : null}
 
-              <form onSubmit={handleSendMessage} className="p-4 border-t border-navy-400/20">
+              <form onSubmit={handleSendMessage} className="p-4 border-t border-gray-200">
                 <p className="text-[11px] text-slate-dim mb-2">You can edit or delete your own sent messages within 7 minutes.</p>
                 <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => handleAttachmentSelected(event, 'image')} />
                 <input ref={fileInputRef} type="file" className="hidden" onChange={(event) => handleAttachmentSelected(event, 'file')} />
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" onClick={() => imageInputRef.current?.click()} disabled={!activeConversationId || sending} className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-navy-400/40 text-xs text-slate-muted hover:text-slate-text hover:bg-navy-700 disabled:opacity-50" title="Add photo">Photo</button>
-                  <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!activeConversationId || sending} className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-navy-400/40 text-xs text-slate-muted hover:text-slate-text hover:bg-navy-700 disabled:opacity-50" title="Add file">File</button>
-                  <button type="button" onClick={handleShareLocation} disabled={!activeConversationId || sending || locationLoading} className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-navy-400/40 text-xs text-slate-muted hover:text-slate-text hover:bg-navy-700 disabled:opacity-50" title="Share location">{locationLoading ? 'Locating...' : 'Location'}</button>
+                  <button type="button" onClick={() => imageInputRef.current?.click()} disabled={!activeConversationId || sending} className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-gray-200 text-xs text-slate-muted hover:text-slate-text hover:bg-gray-100 disabled:opacity-50" title="Add photo">Photo</button>
+                  <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!activeConversationId || sending} className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-gray-200 text-xs text-slate-muted hover:text-slate-text hover:bg-gray-100 disabled:opacity-50" title="Add file">File</button>
+                  <button type="button" onClick={handleShareLocation} disabled={!activeConversationId || sending || locationLoading} className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-gray-200 text-xs text-slate-muted hover:text-slate-text hover:bg-gray-100 disabled:opacity-50" title="Share location">{locationLoading ? 'Locating...' : 'Location'}</button>
                 </div>
 
                 <div className="mt-2 flex items-center gap-2">
                   <div ref={emojiContainerRef} className="relative flex-1 min-w-0">
                     <input ref={draftInputRef} type="text" value={draft} onChange={handleDraftChange} placeholder={sendPlaceholder} className="form-input pr-11" />
-                    <button type="button" onClick={() => setEmojiOpen((prev) => !prev)} disabled={!activeConversationId || sending} className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-md border border-navy-400/30 text-slate-muted hover:text-slate-text hover:bg-navy-700 disabled:opacity-50 inline-flex items-center justify-center" title={`Emoji (${CHAT_EMOJI_COUNT})`}>
+                    <button type="button" onClick={() => setEmojiOpen((prev) => !prev)} disabled={!activeConversationId || sending} className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-md border border-gray-200 text-slate-muted hover:text-slate-text hover:bg-gray-100 disabled:opacity-50 inline-flex items-center justify-center" title={`Emoji (${CHAT_EMOJI_COUNT})`}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                         <circle cx="12" cy="12" r="9" />
                         <path d="M8 14s1.5 2 4 2 4-2 4-2" />
@@ -693,12 +693,12 @@ export default function PortalMessagesPage({
                       </svg>
                     </button>
                     {!isMobile && emojiOpen ? (
-                      <div className="absolute bottom-12 right-0 z-30 w-[360px] max-w-[calc(100vw-2rem)] rounded-xl border border-navy-400/40 bg-navy-900/95 shadow-xl overflow-hidden">
-                        <div className="px-3 py-2 border-b border-navy-400/30 flex items-center justify-between text-xs text-slate-muted"><span>Emoji Library</span><span>{CHAT_EMOJI_COUNT} emojis</span></div>
+                      <div className="absolute bottom-12 right-0 z-30 w-[360px] max-w-[calc(100vw-2rem)] rounded-xl border border-gray-200 bg-white shadow-xl overflow-hidden">
+                        <div className="px-3 py-2 border-b border-gray-200 flex items-center justify-between text-xs text-slate-muted"><span>Emoji Library</span><span>{CHAT_EMOJI_COUNT} emojis</span></div>
                         <div className="h-[280px] overflow-y-auto p-2">
                           <div className="grid grid-cols-9 gap-1">
                             {CHAT_EMOJIS.map((emoji) => (
-                              <button key={emoji} type="button" onClick={() => appendEmoji(emoji)} className="h-8 w-8 rounded-md text-lg leading-none hover:bg-navy-700" title={`Insert ${emoji}`}>{emoji}</button>
+                              <button key={emoji} type="button" onClick={() => appendEmoji(emoji)} className="h-8 w-8 rounded-md text-lg leading-none hover:bg-gray-100" title={`Insert ${emoji}`}>{emoji}</button>
                             ))}
                           </div>
                         </div>
@@ -715,18 +715,18 @@ export default function PortalMessagesPage({
 
       {isMobile && emojiOpen ? (
         <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-end" onClick={() => setEmojiOpen(false)}>
-          <div className="w-full h-[52vh] max-h-[430px] rounded-t-2xl border-t border-x border-navy-400/40 bg-navy-900/98 flex flex-col" onClick={(event) => event.stopPropagation()}>
-            <div className="px-4 py-3 border-b border-navy-400/30 flex items-center justify-between">
+          <div className="w-full h-[52vh] max-h-[430px] rounded-t-2xl border-t border-x border-gray-200 bg-white flex flex-col" onClick={(event) => event.stopPropagation()}>
+            <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium">Emoji Library</p>
                 <p className="text-xs text-slate-dim">{CHAT_EMOJI_COUNT} emojis available</p>
               </div>
-              <button type="button" onClick={() => setEmojiOpen(false)} className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-navy-400/35 text-slate-muted hover:text-slate-text hover:bg-navy-700">X</button>
+              <button type="button" onClick={() => setEmojiOpen(false)} className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-gray-200 text-slate-muted hover:text-slate-text hover:bg-gray-100">X</button>
             </div>
             <div className="flex-1 overflow-y-auto p-3">
               <div className="grid grid-cols-8 gap-1.5">
                 {CHAT_EMOJIS.map((emoji) => (
-                  <button key={emoji} type="button" onClick={() => appendEmoji(emoji)} className="h-9 w-9 rounded-md text-xl leading-none hover:bg-navy-700" title={`Insert ${emoji}`}>{emoji}</button>
+                  <button key={emoji} type="button" onClick={() => appendEmoji(emoji)} className="h-9 w-9 rounded-md text-xl leading-none hover:bg-gray-100" title={`Insert ${emoji}`}>{emoji}</button>
                 ))}
               </div>
             </div>

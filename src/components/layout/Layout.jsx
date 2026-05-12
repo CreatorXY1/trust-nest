@@ -7,7 +7,7 @@ import { getPortalHome, isBuyerUser } from '../../utils/authSession';
 
 function Shell({ children }) {
   return (
-    <div className="buyer-shell min-h-screen flex flex-col bg-[radial-gradient(circle_at_top,#132541_0%,#060f1e_45%,#020b18_100%)]">
+    <div className="buyer-shell min-h-screen flex flex-col bg-white">
       <Navbar />
       <main className="flex-1 py-6">
         <div className="page-container">{children}</div>
