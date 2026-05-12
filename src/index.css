@@ -943,6 +943,10 @@ button {
   color: #a2b1c3;
 }
 
+[data-theme="dark"] .buyer-shell header nav a.bg-gold-400 {
+  color: #fff;
+}
+
 [data-theme="dark"] .buyer-shell header input[type="search"] {
   background: #232f3e;
   border-color: rgba(55, 71, 90, 0.5);

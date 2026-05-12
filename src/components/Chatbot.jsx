@@ -160,9 +160,6 @@ function ChatPanel({ onClose }) {
                         Online · Escrow specialist
                     </p>
                 </div>
-                <button className="tn-icon-btn" onClick={handleClose} aria-label="Minimize chat">
-                    <MinimizeIcon />
-                </button>
                 <button className="tn-icon-btn" onClick={handleClose} aria-label="Close chat">
                     <CloseIcon />
                 </button>
