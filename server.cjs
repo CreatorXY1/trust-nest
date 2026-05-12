@@ -58,6 +58,7 @@ if (process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) {
 // Redis
 if (process.env.REDIS_URL) {
     const IORedis = require('ioredis');
+    const redisUrl = process.env.REDIS_URL.trim();
     let usingMemoryRedis = false;
     const useMemoryRedis = (message) => {
         if (usingMemoryRedis) return;
@@ -66,17 +67,21 @@ if (process.env.REDIS_URL) {
         console.warn(`[Redis] ⚠ ${message} — using in-memory fallback`);
     };
 
-    redis = new IORedis(process.env.REDIS_URL, {
+    if (!/^rediss?:\/\//i.test(redisUrl)) {
+        useMemoryRedis('REDIS_URL must start with redis:// or rediss://');
+    } else {
+        redis = new IORedis(redisUrl, {
         lazyConnect: true,
         connectTimeout: 5000,
         maxRetriesPerRequest: 1,
         retryStrategy: () => null,
-    });
-    redis.on('error', (err) => useMemoryRedis(err?.code || err?.message || 'Could not connect'));
-    redis.connect()
-        .then(() => console.log('[Redis] ✓ Connected'))
-        .catch((err) => useMemoryRedis(err?.code || err?.message || 'Could not connect'));
-    console.log('[Redis] ✓ Connecting...');
+        });
+        redis.on('error', (err) => useMemoryRedis(err?.code || err?.message || 'Could not connect'));
+        redis.connect()
+            .then(() => console.log('[Redis] ✓ Connected'))
+            .catch((err) => useMemoryRedis(err?.code || err?.message || 'Could not connect'));
+        console.log('[Redis] ✓ Connecting...');
+    }
 } else {
     // In-memory fallback for development
     redis = createMemoryRedisFallback();
