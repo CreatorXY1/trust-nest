@@ -24,15 +24,15 @@ export default function ThemeToggle({ className = '' }) {
         flexShrink: 0,
         ...(isDark
           ? {
-              borderColor: 'rgba(55, 75, 110, 0.5)',
-              background: 'rgba(22, 32, 51, 0.6)',
-              color: '#f4b942',
-            }
+            borderColor: 'rgba(55, 71, 90, 0.5)',
+            background: 'rgba(35, 47, 62, 0.6)',
+            color: '#ff9900',
+          }
           : {
-              borderColor: 'rgba(148, 163, 184, 0.4)',
-              background: '#ffffff',
-              color: '#1e3a8a',
-            }),
+            borderColor: '#d5d9d9',
+            background: '#ffffff',
+            color: '#565959',
+          }),
       }}
     >
       {isDark ? (

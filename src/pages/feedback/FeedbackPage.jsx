@@ -121,18 +121,17 @@ export default function FeedbackPage() {
 
       {(error || success) && (
         <div
-          className={`rounded-xl border px-4 py-3 text-sm ${
-            error
-              ? 'border-red-500/30 bg-red-500/10 text-red-300'
-              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-          }`}
+          className={`rounded-xl border px-4 py-3 text-sm ${error
+              ? 'border-red-200 bg-red-50 text-red-600'
+              : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+            }`}
         >
           {error || success}
         </div>
       )}
 
       <section className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
-        <article className="glass rounded-2xl border border-navy-400/30 p-5">
+        <article className="glass rounded-2xl p-5">
           <h2 className="text-xl font-display font-semibold mb-4">Send New Feedback</h2>
           <form onSubmit={handleSubmit} className="space-y-3">
             <Input
@@ -165,7 +164,7 @@ export default function FeedbackPage() {
           </form>
         </article>
 
-        <article className="glass rounded-2xl border border-navy-400/30 p-5">
+        <article className="glass rounded-2xl p-5">
           <h2 className="text-xl font-display font-semibold mb-4">Your Feedback History</h2>
 
           {loading ? (
@@ -177,14 +176,14 @@ export default function FeedbackPage() {
           ) : (
             <div className="space-y-3 max-h-[480px] overflow-auto pr-1">
               {feedbackItems.map((entry) => (
-                <div key={entry.id} className="rounded-xl border border-navy-400/25 bg-navy-800/50 p-3">
+                <div key={entry.id} className="rounded-xl border border-gray-200 bg-gray-50 p-3">
                   <div className="flex flex-wrap items-center gap-2 justify-between mb-1">
                     <p className="text-sm font-semibold">{entry.title}</p>
-                    <span className="text-[11px] rounded-full border border-navy-400/35 bg-navy-700/70 px-2 py-0.5 text-slate-dim">
+                    <span className="text-[11px] rounded-full border border-gray-200 bg-gray-100 px-2 py-0.5 text-slate-dim">
                       {String(entry.status ?? 'open').toUpperCase()}
                     </span>
                   </div>
-                  <p className="text-xs text-gold-300">{entry.category || 'General'}</p>
+                  <p className="text-xs text-gold-500">{entry.category || 'General'}</p>
                   <p className="text-sm text-slate-muted mt-2 whitespace-pre-wrap break-words">{entry.message}</p>
                   <p className="text-[11px] text-slate-dim mt-2">{dateTime(entry.createdAt || entry.created_at)}</p>
                 </div>

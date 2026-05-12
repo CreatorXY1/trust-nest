@@ -199,7 +199,7 @@ export default function RegisterPage() {
   if (!isBuyer && !selectedCompany) {
     return (
       <div className="max-w-4xl mx-auto">
-        <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-7">
+        <article className="glass rounded-2xl p-6 md:p-7">
           <h1 className="text-3xl font-display font-bold mb-2">Choose Company</h1>
           <p className="text-slate-muted mb-6">
             Select the company you are employed with to continue seller registration.
@@ -220,8 +220,7 @@ export default function RegisterPage() {
             {SELLER_COMPANIES.map((company) => (
               <div
                 key={company.slug}
-                className="rounded-xl border border-navy-400/30 bg-navy-800/40 p-4 transition-colors"
-              >
+                className="rounded-xl border border-gray-200 bg-gray-50 p-4 transition-colors">
                 <p className="font-display font-semibold text-lg mb-1">{company.name}</p>
                 <p className="text-xs uppercase tracking-wide text-slate-dim mb-3">{company.category}</p>
                 <p className="text-sm text-slate-muted">{company.blurb}</p>
@@ -229,7 +228,7 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   onClick={() => chooseCompany(company.slug)}
-                  className="mt-4 inline-flex items-center rounded-lg bg-gradient-to-r from-gold-500 to-gold-300 px-4 py-2 text-sm font-semibold text-navy-900 hover:brightness-110 transition-all"
+                  className="mt-4 inline-flex items-center rounded-lg bg-orange-400 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-500 transition-all"
                 >
                   Continue
                 </button>
@@ -239,7 +238,7 @@ export default function RegisterPage() {
 
           <p className="text-sm text-slate-muted mt-5 text-center">
             Already have an account?{' '}
-            <Link to="/login?portal=seller" className="text-gold-300 hover:text-gold-200">
+            <Link to="/login?portal=seller" className="text-gold-500 hover:text-gold-600">
               Sign in
             </Link>
           </p>
@@ -250,17 +249,16 @@ export default function RegisterPage() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-7">
+      <article className="glass rounded-2xl p-6 md:p-7">
         <h1 className="text-3xl font-display font-bold mb-2">{title}</h1>
         <p className="text-slate-muted mb-6">{subtitle}</p>
 
         {(error || info) && (
           <div
-            className={`rounded-lg px-3 py-2 text-sm mb-4 border ${
-              error
-                ? 'border-red-500/30 bg-red-500/10 text-red-300'
-                : 'border-blue-500/30 bg-blue-500/10 text-blue-200'
-            }`}
+            className={`rounded-lg px-3 py-2 text-sm mb-4 border ${error
+                ? 'border-red-200 bg-red-50 text-red-600'
+                : 'border-blue-200 bg-blue-50 text-blue-700'
+              }`}
           >
             {error || info}
           </div>
@@ -282,14 +280,14 @@ export default function RegisterPage() {
           </p>
 
           {selectedCompany && (
-            <div className="rounded-xl border border-navy-400/30 bg-navy-800/50 px-4 py-3">
+            <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
               <p className="text-xs uppercase tracking-wide text-slate-dim">Confirmed company</p>
               <div className="mt-1 flex items-center justify-between gap-3">
                 <p className="font-medium">{selectedCompany.name}</p>
                 <button
                   type="button"
                   onClick={() => chooseCompany('')}
-                  className="text-xs text-gold-300 hover:text-gold-200"
+                  className="text-xs text-gold-500 hover:text-gold-600"
                 >
                   Change company
                 </button>
@@ -298,7 +296,7 @@ export default function RegisterPage() {
           )}
 
           {!isBuyer && (
-            <div className="rounded-xl border border-navy-400/30 bg-navy-800/50 px-4 py-3">
+            <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
               <p className="text-xs uppercase tracking-wide text-slate-dim">Step {currentStep} of {totalSteps}</p>
               <p className="font-medium mt-1">{steps[currentStep - 1]}</p>
             </div>
@@ -465,7 +463,7 @@ export default function RegisterPage() {
 
         <p className="text-sm text-slate-muted mt-5 text-center">
           Already have an account?{' '}
-          <Link to={loginHref} className="text-gold-300 hover:text-gold-200">
+          <Link to={loginHref} className="text-gold-500 hover:text-gold-600">
             Sign in
           </Link>
         </p>

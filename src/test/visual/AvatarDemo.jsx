@@ -3,7 +3,7 @@ import Avatar from '../../components/ui/Avatar';
 // Visual demo component for Avatar - not a test, just for manual verification
 export default function AvatarDemo() {
     return (
-        <div className="p-8 space-y-8 bg-navy-900 min-h-screen">
+        <div className="p-8 space-y-8 bg-gray-50 min-h-screen">
             <h1 className="text-2xl font-bold text-slate-text">Avatar Component Demo</h1>
 
             {/* Size Variants */}

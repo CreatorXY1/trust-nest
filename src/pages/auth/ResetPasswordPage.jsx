@@ -59,30 +59,30 @@ export default function ResetPasswordPage() {
 
   return (
     <div className="max-w-md mx-auto">
-      <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-7">
+      <article className="glass rounded-2xl p-6 md:p-7">
         <h1 className="text-3xl font-display font-bold mb-2">Reset Password</h1>
         <p className="text-slate-muted mb-6">
           Set a new password for your TrustNest account.
         </p>
 
-        <div className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-sm text-blue-200 mb-4">
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700 mb-4">
           Security reminder: this reset link expires in 10 minutes and can only be used once.
         </div>
 
         {!token && (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300 mb-4">
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600 mb-4">
             Invalid reset link. Please request a new one.
           </div>
         )}
 
         {error && (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300 mb-4">
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600 mb-4">
             {error}
           </div>
         )}
 
         {success && (
-          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300 mb-4">
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 mb-4">
             {success}
           </div>
         )}
@@ -110,7 +110,7 @@ export default function ResetPasswordPage() {
         </form>
 
         <p className="text-sm text-slate-muted mt-5 text-center">
-          <Link to="/login" className="text-gold-300 hover:text-gold-200">
+          <Link to="/login" className="text-gold-500 hover:text-gold-600">
             Back to sign in
           </Link>
         </p>

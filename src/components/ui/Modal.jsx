@@ -13,7 +13,7 @@ export default function Modal({
 
   useEffect(() => {
     if (isOpen) document.body.style.overflow = 'hidden';
-    else        document.body.style.overflow = '';
+    else document.body.style.overflow = '';
     return () => { document.body.style.overflow = ''; };
   }, [isOpen]);
 
@@ -29,14 +29,14 @@ export default function Modal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
-        className={`absolute inset-0 bg-navy-950/80 backdrop-blur-sm ${backdropClassName}`}
+        className={`absolute inset-0 bg-black/40 backdrop-blur-sm ${backdropClassName}`}
         onClick={onClose}
       />
       {/* Panel */}
       <div
         className={`
           relative w-full glass rounded-2xl overflow-hidden
-          shadow-[0_8px_48px_rgba(0,0,0,0.6)]
+          shadow-[0_8px_32px_rgba(0,0,0,0.15)]
           animate-bounce-in
           ${sizes[size] ?? sizes.md}
           ${className}
@@ -45,11 +45,11 @@ export default function Modal({
       >
         {/* Header */}
         {title && (
-          <div className="flex items-center justify-between px-6 py-4 border-b border-navy-400/30">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
             <h3 className="text-lg font-semibold font-display">{title}</h3>
             <button
               onClick={onClose}
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-muted hover:text-slate-text hover:bg-navy-400 transition-colors"
+              className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -70,16 +70,15 @@ export function ConfirmDialog({ isOpen, onClose, onConfirm, title, message, conf
     <Modal isOpen={isOpen} onClose={onClose} title={title} size="sm">
       <p className="text-slate-muted mb-6">{message}</p>
       <div className="flex gap-3 justify-end">
-        <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm text-slate-muted hover:text-slate-text hover:bg-navy-400 transition-colors">
+        <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors">
           Cancel
         </button>
         <button
           onClick={() => { onConfirm?.(); onClose?.(); }}
-          className={`px-5 py-2 rounded-lg text-sm font-medium transition-colors ${
-            danger
+          className={`px-5 py-2 rounded-lg text-sm font-medium transition-colors ${danger
               ? 'bg-red-500 hover:bg-red-600 text-white'
-              : 'bg-gold-400 hover:bg-gold-300 text-navy-900'
-          }`}
+              : 'bg-gold-400 hover:bg-gold-500 text-white'
+            }`}
         >
           {confirmLabel}
         </button>

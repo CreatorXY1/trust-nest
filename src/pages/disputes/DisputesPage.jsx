@@ -9,7 +9,7 @@ import { dateTime, DISPUTE_STATUS } from '../../utils/formatters';
 function DisputeStatusBadge({ status }) {
   const meta = DISPUTE_STATUS[status] ?? { label: status, color: 'text-slate-muted' };
   return (
-    <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full bg-navy-700/80 border border-navy-400/30 ${meta.color}`}>
+    <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full bg-gray-100 border border-gray-200 ${meta.color}`}>
       {meta.label}
     </span>
   );
@@ -96,17 +96,16 @@ export default function DisputesPage() {
 
       {(error || success) && (
         <div
-          className={`rounded-xl border px-4 py-3 text-sm ${
-            error
-              ? 'border-red-500/30 bg-red-500/10 text-red-300'
-              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-          }`}
+          className={`rounded-xl border px-4 py-3 text-sm ${error
+              ? 'border-red-200 bg-red-50 text-red-600'
+              : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+            }`}
         >
           {error || success}
         </div>
       )}
 
-      <section className="glass rounded-2xl border border-navy-400/30 p-5">
+      <section className="glass rounded-2xl p-5">
         <h2 className="text-xl font-display font-semibold mb-4">Open a New Dispute</h2>
         <form onSubmit={handleSubmit} className="space-y-3">
           <Select
@@ -142,12 +141,12 @@ export default function DisputesPage() {
             <Spinner size="lg" />
           </div>
         ) : disputes.length === 0 ? (
-          <div className="glass rounded-xl border border-navy-400/30 p-6 text-sm text-slate-muted">
+          <div className="glass rounded-xl p-6 text-sm text-slate-muted">
             No disputes submitted yet.
           </div>
         ) : (
           disputes.map((dispute) => (
-            <article key={dispute.id} className="glass rounded-xl border border-navy-400/30 p-4 space-y-3">
+            <article key={dispute.id} className="glass rounded-xl p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-xs text-slate-dim">Dispute ID</p>

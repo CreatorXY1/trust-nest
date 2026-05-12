@@ -38,7 +38,7 @@ function SellerShell({ children }) {
           width: 420,
           height: 420,
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(30,58,138,0.14) 0%, transparent 70%)',
+          background: 'radial-gradient(circle, rgba(255,153,0,0.06) 0%, transparent 70%)',
           filter: 'blur(56px)',
           pointerEvents: 'none',
           zIndex: 0,
@@ -53,7 +53,7 @@ function SellerShell({ children }) {
           width: 360,
           height: 360,
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(148,163,184,0.22) 0%, transparent 70%)',
+          background: 'radial-gradient(circle, rgba(0,0,0,0.03) 0%, transparent 70%)',
           filter: 'blur(44px)',
           pointerEvents: 'none',
           zIndex: 0,
@@ -68,8 +68,8 @@ function SellerShell({ children }) {
           background: 'rgba(255, 255, 255, 0.95)',
           backdropFilter: 'blur(18px)',
           WebkitBackdropFilter: 'blur(18px)',
-          borderBottom: '1px solid rgba(148,163,184,0.35)',
-          boxShadow: '0 1px 0 rgba(148,163,184,0.2)',
+          borderBottom: '1px solid #e3e6e6',
+          boxShadow: '0 1px 0 rgba(0,0,0,0.04)',
         }}
       >
         <div className="page-container">
@@ -81,8 +81,8 @@ function SellerShell({ children }) {
               imageClassName="w-9 h-9"
               imageStyle={{
                 borderRadius: 11,
-                border: '1px solid rgba(30, 58, 138, 0.14)',
-                boxShadow: '0 0 12px rgba(30, 58, 138, 0.18)',
+                border: '1px solid #e3e6e6',
+                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.06)',
               }}
               nameStyle={{
                 fontFamily: 'var(--font-display)',
@@ -94,7 +94,7 @@ function SellerShell({ children }) {
               subtitle="SELLER"
               subtitleStyle={{
                 fontSize: 11,
-                color: '#64748b',
+                color: '#888c8c',
                 marginLeft: 6,
                 fontWeight: 600,
                 letterSpacing: '0.05em',
@@ -116,9 +116,9 @@ function SellerShell({ children }) {
                     fontWeight: 600,
                     textDecoration: 'none',
                     transition: 'all 0.15s ease',
-                    color: isActive ? '#1e3a8a' : '#1f2937',
-                    background: isActive ? 'rgba(30,58,138,0.1)' : 'transparent',
-                    border: `1px solid ${isActive ? 'rgba(30,58,138,0.25)' : 'transparent'}`,
+                    color: isActive ? '#c45500' : '#0f1111',
+                    background: isActive ? 'rgba(255,153,0,0.08)' : 'transparent',
+                    border: `1px solid ${isActive ? 'rgba(255,153,0,0.25)' : 'transparent'}`,
                   })}
                 >
                   <span style={{ opacity: 0.9 }}>{link.icon}</span>
@@ -152,14 +152,14 @@ function SellerShell({ children }) {
                   width: 34,
                   height: 34,
                   borderRadius: 10,
-                  background: 'rgba(30,58,138,0.1)',
-                  border: '1px solid rgba(30,58,138,0.22)',
+                  background: 'rgba(255,153,0,0.08)',
+                  border: '1px solid rgba(255,153,0,0.22)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   fontSize: 12,
                   fontWeight: 700,
-                  color: '#1e3a8a',
+                  color: '#c45500',
                   overflow: 'hidden',
                 }}
               >
@@ -182,9 +182,9 @@ function SellerShell({ children }) {
                   padding: 8,
                   borderRadius: 8,
                   cursor: 'pointer',
-                  border: '1px solid rgba(148,163,184,0.45)',
+                  border: '1px solid #d5d9d9',
                   background: '#ffffff',
-                  color: '#1f2937',
+                  color: '#0f1111',
                 }}
               >
                 <MenuIcon style={{ width: 18, height: 18 }} />
@@ -195,7 +195,7 @@ function SellerShell({ children }) {
           {mobileOpen ? (
             <div
               className="md:hidden animate-fade-in"
-              style={{ borderTop: '1px solid rgba(148,163,184,0.3)', paddingBlock: 10, paddingBottom: 14 }}
+              style={{ borderTop: '1px solid #e3e6e6', paddingBlock: 10, paddingBottom: 14 }}
             >
               {sellerLinks.map((link) => (
                 <NavLink
@@ -211,9 +211,9 @@ function SellerShell({ children }) {
                     fontSize: 14,
                     fontWeight: 600,
                     textDecoration: 'none',
-                    color: isActive ? '#1e3a8a' : '#1f2937',
-                    background: isActive ? 'rgba(30,58,138,0.1)' : 'transparent',
-                    borderBottom: '1px solid rgba(226,232,240,0.9)',
+                    color: isActive ? '#c45500' : '#0f1111',
+                    background: isActive ? 'rgba(255,153,0,0.08)' : 'transparent',
+                    borderBottom: '1px solid #e3e6e6',
                   })}
                 >
                   {link.icon}
@@ -253,9 +253,9 @@ function SellerShell({ children }) {
 
       <footer
         style={{
-          borderTop: '1px solid rgba(148,163,184,0.3)',
+          borderTop: '1px solid #e3e6e6',
           padding: '14px 0',
-          background: 'rgba(255,255,255,0.82)',
+          background: 'rgba(255,255,255,0.95)',
           backdropFilter: 'blur(8px)',
           position: 'relative',
           zIndex: 1,
@@ -265,8 +265,8 @@ function SellerShell({ children }) {
           className="page-container"
           style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}
         >
-          <span style={{ fontSize: 12, color: '#64748b' }}>TrustNest Seller Portal</span>
-          <span style={{ fontSize: 12, color: '#64748b' }}>Escrow-protected | Real-time | Verified</span>
+          <span style={{ fontSize: 12, color: '#888c8c' }}>TrustNest Seller Portal</span>
+          <span style={{ fontSize: 12, color: '#888c8c' }}>Escrow-protected | Real-time | Verified</span>
         </div>
       </footer>
     </div>

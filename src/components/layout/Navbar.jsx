@@ -74,7 +74,7 @@ export default function Navbar() {
   return (
     <header className={`
       sticky top-0 z-40 transition-all duration-200
-      ${scrolled ? 'bg-navy-900/95 backdrop-blur-xl shadow-[0_1px_0_rgba(55,75,110,0.3)]' : 'bg-navy-900'}
+      ${scrolled ? 'bg-white/95 backdrop-blur-xl shadow-[0_1px_0_rgba(0,0,0,0.08)]' : 'bg-white'}
     `}>
       <nav className="page-container">
         <div className="flex items-center gap-4 h-16">
@@ -85,10 +85,10 @@ export default function Navbar() {
             className="flex items-center gap-2.5 flex-shrink-0 group min-w-0"
             imageClassName="w-8 h-8 rounded-lg pulse-gold"
             imageStyle={{
-              border: '1px solid rgba(251, 191, 36, 0.24)',
-              boxShadow: '0 0 0 1px rgba(251, 191, 36, 0.08), 0 10px 24px rgba(2, 11, 24, 0.32)',
+              border: '1px solid #e3e6e6',
+              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.06)',
             }}
-            nameClassName="font-display font-bold text-lg text-slate-text"
+            nameClassName="font-display font-bold text-lg text-navy-950"
           />
 
           {/* ── Desktop Nav Links ──────────────────────────── */}
@@ -98,8 +98,8 @@ export default function Navbar() {
                 key={to}
                 to={to}
                 className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${location.pathname === to
-                  ? 'text-gold-300 bg-gold-400/10'
-                  : 'text-slate-muted hover:text-slate-text hover:bg-navy-500'
+                  ? 'text-gold-500 bg-gold-100'
+                  : 'text-gray-600 hover:text-navy-950 hover:bg-gray-100'
                   }`}
               >
                 {label}
@@ -115,7 +115,7 @@ export default function Navbar() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search products..."
-                className="w-full pl-9 pr-4 py-2 bg-navy-700 border border-navy-400/50 rounded-xl text-sm text-slate-text placeholder-slate-dim outline-none focus:border-gold-400/50 focus:ring-2 focus:ring-gold-400/10 transition-all"
+                className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-300 rounded-xl text-sm text-navy-950 placeholder-gray-400 outline-none focus:border-gold-400 focus:ring-2 focus:ring-gold-400/15 transition-all"
               />
               <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-dim pointer-events-none" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" strokeLinecap="round" />
@@ -132,7 +132,7 @@ export default function Navbar() {
             <Link
               to="/cart"
               aria-label="Open cart"
-              className="relative p-2 rounded-xl text-slate-muted hover:text-slate-text hover:bg-navy-500 transition-colors"
+              className="relative p-2 rounded-xl text-gray-500 hover:text-navy-950 hover:bg-gray-100 transition-colors"
             >
               <CartIcon className="w-5 h-5" />
               <CountBadge count={totalItems} />
@@ -140,7 +140,7 @@ export default function Navbar() {
 
             {canShowCurrencySelector && (
               <>
-                <label className="relative hidden sm:flex items-center rounded-xl border border-navy-400/40 bg-navy-700/80 text-slate-muted hover:text-slate-text pr-2">
+                <label className="relative hidden sm:flex items-center rounded-xl border border-gray-300 bg-gray-50 text-gray-600 hover:text-navy-950 pr-2">
                   <CurrencyIcon className="w-3.5 h-3.5 ml-2 mr-1 pointer-events-none" />
                   <select
                     aria-label="Select display currency"
@@ -149,7 +149,7 @@ export default function Navbar() {
                     onChange={handleCurrencyChange}
                   >
                     {availableCurrencies.map((entry) => (
-                      <option key={entry.code} value={entry.code} className="text-slate-text bg-navy-800">
+                      <option key={entry.code} value={entry.code} className="text-navy-950 bg-white">
                         {entry.code}
                       </option>
                     ))}
@@ -157,7 +157,7 @@ export default function Navbar() {
                   <ChevronIcon className="w-3 h-3 text-slate-dim pointer-events-none" />
                 </label>
 
-                <label className="sm:hidden relative inline-flex items-center justify-center w-9 h-9 rounded-xl border border-navy-400/40 bg-navy-700/80 text-slate-muted hover:text-slate-text cursor-pointer">
+                <label className="sm:hidden relative inline-flex items-center justify-center w-9 h-9 rounded-xl border border-gray-300 bg-gray-50 text-gray-600 hover:text-navy-950 cursor-pointer">
                   <CurrencyIcon className="w-4 h-4 pointer-events-none" />
                   <select
                     aria-label="Select display currency"
@@ -180,26 +180,26 @@ export default function Navbar() {
               <div ref={dropRef} className="relative">
                 <button
                   onClick={() => setMenuOpen(!menuOpen)}
-                  className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-xl hover:bg-navy-500 transition-colors"
+                  className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-xl hover:bg-gray-100 transition-colors"
                 >
-                  <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-navy-300 to-navy-500 flex items-center justify-center text-xs font-bold text-gold-300 overflow-hidden">
+                  <div className="w-7 h-7 rounded-lg bg-gold-100 flex items-center justify-center text-xs font-bold text-gold-600 overflow-hidden">
                     {user?.avatar_url ? (
                       <img src={user.avatar_url} alt={user?.name ?? 'Profile'} className="w-full h-full object-cover" />
                     ) : (
                       initials(user?.name)
                     )}
                   </div>
-                  <span className="hidden md:block text-sm font-medium text-slate-text max-w-[100px] truncate">
+                  <span className="hidden md:block text-sm font-medium text-navy-950 max-w-[100px] truncate">
                     {user?.name?.split(' ')[0]}
                   </span>
                   <ChevronIcon className={`w-3.5 h-3.5 text-slate-dim transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
                 </button>
 
                 {menuOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-52 glass rounded-xl shadow-modal border border-navy-400/30 overflow-hidden animate-fade-in">
-                    <div className="px-4 py-3 border-b border-navy-400/20">
-                      <p className="text-sm font-semibold text-slate-text truncate">{user?.name}</p>
-                      <p className="text-xs text-slate-dim truncate">{user?.email}</p>
+                  <div className="absolute right-0 top-full mt-2 w-52 glass rounded-xl shadow-modal overflow-hidden animate-fade-in">
+                    <div className="px-4 py-3 border-b border-gray-200">
+                      <p className="text-sm font-semibold text-navy-950 truncate">{user?.name}</p>
+                      <p className="text-xs text-gray-400 truncate">{user?.email}</p>
                     </div>
                     <div className="py-1">
                       {[
@@ -211,15 +211,15 @@ export default function Navbar() {
                         ...(portalLink ? [{ to: portalLink.to, label: portalLink.label, icon: <StoreIcon /> }] : []),
                       ].map(({ to, label, icon }) => (
                         <Link key={to} to={to} onClick={() => setMenuOpen(false)}
-                          className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-muted hover:text-slate-text hover:bg-navy-500 transition-colors">
+                          className="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-600 hover:text-navy-950 hover:bg-gray-50 transition-colors">
                           <span className="text-slate-dim">{icon}</span>{label}
                         </Link>
                       ))}
                     </div>
-                    <div className="py-1 border-t border-navy-400/20">
+                    <div className="py-1 border-t border-gray-200">
                       <button
                         onClick={() => { logout(); setMenuOpen(false); navigate('/'); }}
-                        className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-red-400 hover:bg-red-400/10 transition-colors"
+                        className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-red-500 hover:bg-red-50 transition-colors"
                       >
                         <LogoutIcon /> Sign Out
                       </button>
@@ -229,7 +229,7 @@ export default function Navbar() {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <Link to="/login" className="px-4 py-1.5 bg-gradient-to-r from-gold-500 to-gold-300 text-navy-900 text-sm font-semibold rounded-lg hover:brightness-110 transition-all">
+                <Link to="/login" className="px-4 py-1.5 bg-gold-400 text-white text-sm font-semibold rounded-lg hover:bg-gold-500 transition-all">
                   Login
                 </Link>
               </div>
@@ -237,7 +237,7 @@ export default function Navbar() {
 
             {/* Mobile hamburger */}
             <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2 rounded-xl text-slate-muted hover:text-slate-text hover:bg-navy-500 transition-colors">
+              className="md:hidden p-2 rounded-xl text-gray-500 hover:text-navy-950 hover:bg-gray-100 transition-colors">
               <div className="w-5 h-4 flex flex-col justify-between">
                 <span className={`h-0.5 bg-current rounded transition-all ${mobileMenuOpen ? 'rotate-45 translate-y-[7px]' : ''}`} />
                 <span className={`h-0.5 bg-current rounded transition-all ${mobileMenuOpen ? 'opacity-0' : ''}`} />
@@ -256,7 +256,7 @@ export default function Navbar() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search products..."
-                className="w-full pl-9 pr-4 py-2.5 bg-navy-700 border border-navy-400/40 rounded-xl text-sm text-slate-text placeholder-slate-dim outline-none focus:border-gold-400/50 transition-all"
+                className="w-full pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-300 rounded-xl text-sm text-navy-950 placeholder-gray-400 outline-none focus:border-gold-400 transition-all"
               />
               <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-dim pointer-events-none" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" strokeLinecap="round" />
@@ -267,9 +267,9 @@ export default function Navbar() {
 
         {/* ── Mobile Nav Menu ───────────────────────────────── */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-navy-400/20 pb-4 animate-fade-in">
+          <div className="md:hidden border-t border-gray-200 pb-4 animate-fade-in">
             {canShowCurrencySelector && (
-              <div className="px-2 py-3 border-b border-navy-400/10">
+              <div className="px-2 py-3 border-b border-gray-100">
                 <label className="flex items-center gap-2 text-xs text-slate-dim mb-2">
                   <CurrencyIcon className="w-3.5 h-3.5" />
                   Currency
@@ -290,7 +290,7 @@ export default function Navbar() {
             )}
             {navLinks.map(({ to, label }) => (
               <Link key={to} to={to} onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center px-2 py-3 text-sm font-medium border-b border-navy-400/10 transition-colors ${location.pathname === to ? 'text-gold-300' : 'text-slate-muted hover:text-slate-text'
+                className={`flex items-center px-2 py-3 text-sm font-medium border-b border-gray-100 transition-colors ${location.pathname === to ? 'text-gold-500' : 'text-gray-600 hover:text-navy-950'
                   }`}
               >
                 {label}

@@ -18,7 +18,7 @@ function RatingStars({ rating }) {
       {[1, 2, 3, 4, 5].map((value) => (
         <svg
           key={value}
-          className={`w-4 h-4 ${value <= Math.round(rating) ? 'text-gold-400' : 'text-navy-300'}`}
+          className={`w-4 h-4 ${value <= Math.round(rating) ? 'text-gold-400' : 'text-gray-200'}`}
           fill="currentColor"
           viewBox="0 0 20 20"
         >
@@ -154,9 +154,9 @@ export default function ProductDetailPage() {
 
   if (error || !product) {
     return (
-      <div className="glass rounded-2xl border border-red-500/30 bg-red-500/10 p-6">
+      <div className="glass rounded-2xl border border-red-200 bg-red-50 p-6">
         <h1 className="text-xl font-display font-semibold mb-2">Product unavailable</h1>
-        <p className="text-red-300 text-sm mb-4">{error || 'Product not found.'}</p>
+        <p className="text-red-600 text-sm mb-4">{error || 'Product not found.'}</p>
         <Link to="/products">
           <Button variant="secondary">Back to Products</Button>
         </Link>
@@ -172,14 +172,14 @@ export default function ProductDetailPage() {
   return (
     <div className="space-y-8 pb-6">
       <div className="text-sm text-slate-dim">
-        <Link to="/products" className="hover:text-gold-300 transition-colors">Products</Link>
+        <Link to="/products" className="hover:text-gold-500 transition-colors">Products</Link>
         <span className="mx-2">/</span>
         <span className="text-slate-muted">{product.name}</span>
       </div>
 
       <section className="grid gap-6 lg:grid-cols-[1fr_1fr]">
         <div className="space-y-3">
-          <div className="glass rounded-2xl overflow-hidden border border-navy-400/30">
+          <div className="glass rounded-2xl overflow-hidden">
             {selectedImage ? (
               <img
                 src={selectedImage}
@@ -187,7 +187,7 @@ export default function ProductDetailPage() {
                 className="w-full aspect-square object-cover"
               />
             ) : (
-              <div className="w-full aspect-square bg-navy-700 flex items-center justify-center text-slate-dim">
+              <div className="w-full aspect-square bg-gray-100 flex items-center justify-center text-gray-400">
                 No image available
               </div>
             )}
@@ -200,7 +200,7 @@ export default function ProductDetailPage() {
                   key={image}
                   type="button"
                   onClick={() => setSelectedImage(image)}
-                  className={`rounded-lg overflow-hidden border ${image === selectedImage ? 'border-gold-400' : 'border-navy-400/30'
+                  className={`rounded-lg overflow-hidden border ${image === selectedImage ? 'border-gold-400' : 'border-gray-200'
                     }`}
                 >
                   <img src={image} alt={product.name} className="w-full aspect-square object-cover" />
@@ -232,7 +232,7 @@ export default function ProductDetailPage() {
 
           {/* Price - show seller's original price in their currency */}
           <div className="flex items-baseline gap-3">
-            <span className="text-3xl font-bold text-slate-text">
+            <span className="text-3xl font-bold text-navy-950">
               {new Intl.NumberFormat('en', {
                 style: 'currency',
                 currency: product.sellerCurrency || 'USD',
@@ -256,12 +256,12 @@ export default function ProductDetailPage() {
             {product.description || 'No additional description provided by the seller.'}
           </p>
 
-          <div className="glass rounded-xl border border-navy-400/30 p-4 space-y-3">
+          <div className="glass rounded-xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-sm text-slate-muted">Sold by</p>
               <button
                 type="button"
-                className="text-sm text-gold-300 hover:text-gold-200 transition-colors"
+                className="text-sm text-gold-500 hover:text-gold-600 transition-colors"
                 onClick={handleMessageSeller}
                 disabled={startingChat}
               >
@@ -291,7 +291,7 @@ export default function ProductDetailPage() {
             {product.stock > 0 ? (
               <span className="text-xs text-slate-dim">{product.stock} in stock</span>
             ) : (
-              <span className="text-xs text-red-300">Out of stock</span>
+              <span className="text-xs text-red-500">Out of stock</span>
             )}
           </div>
 
@@ -308,11 +308,11 @@ export default function ProductDetailPage() {
       </section>
 
       {specs.length > 0 && (
-        <section className="glass rounded-2xl border border-navy-400/30 p-5">
+        <section className="glass rounded-2xl p-5">
           <h2 className="text-xl font-display font-semibold mb-4">Specifications</h2>
           <dl className="grid gap-3 md:grid-cols-2">
             {specs.map((spec) => (
-              <div key={`${spec.key}-${spec.value}`} className="rounded-lg bg-navy-800/60 border border-navy-400/20 p-3">
+              <div key={`${spec.key}-${spec.value}`} className="rounded-lg bg-gray-50 border border-gray-200 p-3">
                 <dt className="text-xs uppercase tracking-wide text-slate-dim">{spec.key}</dt>
                 <dd className="text-sm text-slate-text mt-1">{spec.value}</dd>
               </div>
@@ -321,14 +321,14 @@ export default function ProductDetailPage() {
         </section>
       )}
 
-      <section className="glass rounded-2xl border border-navy-400/30 p-5">
+      <section className="glass rounded-2xl p-5">
         <h2 className="text-xl font-display font-semibold mb-4">Recent Reviews</h2>
         {reviews.length === 0 ? (
           <p className="text-sm text-slate-muted">No reviews yet for this product.</p>
         ) : (
           <div className="space-y-4">
             {reviews.map((review) => (
-              <article key={review.id} className="rounded-xl border border-navy-400/20 bg-navy-800/50 p-4">
+              <article key={review.id} className="rounded-xl border border-gray-200 bg-gray-50 p-4">
                 <div className="flex items-start gap-3">
                   <Avatar
                     src={review.avatar_url}

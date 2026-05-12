@@ -3,11 +3,11 @@
 // sizes:    sm | md | lg
 
 const variants = {
-  primary:   'bg-gradient-to-r from-gold-500 to-gold-300 text-navy-900 font-semibold shadow-md hover:brightness-110 active:scale-95',
-  secondary: 'bg-navy-500 text-slate-text border border-navy-300 hover:bg-navy-400 active:scale-95',
-  ghost:     'bg-transparent text-slate-muted hover:text-slate-text hover:bg-navy-500 active:scale-95',
-  danger:    'bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 active:scale-95',
-  outline:   'bg-transparent text-gold-300 border border-gold-400/50 hover:bg-gold-400/10 active:scale-95',
+  primary: 'bg-gold-400 text-white font-semibold shadow-sm hover:bg-gold-500 active:scale-95',
+  secondary: 'bg-white text-navy-950 border border-gray-300 hover:bg-gray-50 active:scale-95',
+  ghost: 'bg-transparent text-slate-muted hover:text-slate-text hover:bg-gray-100 active:scale-95',
+  danger: 'bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 active:scale-95',
+  outline: 'bg-transparent text-gold-500 border border-gold-400 hover:bg-gold-100 active:scale-95',
 };
 
 const sizes = {

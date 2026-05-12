@@ -231,7 +231,7 @@ export default function LoginPage() {
   if (!selectedPortalConfig) {
     return (
       <div className="max-w-4xl mx-auto">
-        <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-7">
+        <article className="glass rounded-2xl p-6 md:p-7">
           <h1 className="text-3xl font-display font-bold mb-2">Choose Login Portal</h1>
           <p className="text-slate-muted mb-6">Select where you want to sign in: Buyer or Seller.</p>
 
@@ -239,7 +239,7 @@ export default function LoginPage() {
             {LOGIN_PORTALS.map((portal) => (
               <div
                 key={portal.value}
-                className="rounded-xl border border-navy-400/30 bg-navy-800/40 p-4 transition-colors"
+                className="rounded-xl border border-gray-200 bg-gray-50 p-4 transition-colors"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -252,7 +252,7 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={() => choosePortal(portal.value)}
-                    className="inline-flex items-center rounded-lg bg-gradient-to-r from-gold-500 to-gold-300 px-4 py-2 text-sm font-semibold text-navy-900 hover:brightness-110 transition-all"
+                    className="inline-flex items-center rounded-lg bg-gold-400 px-4 py-2 text-sm font-semibold text-white hover:bg-gold-500 transition-all"
                   >
                     Continue
                   </button>
@@ -268,10 +268,10 @@ export default function LoginPage() {
   if (selectedPortal === 'seller' && !selectedCompany) {
     return (
       <div className="max-w-4xl mx-auto">
-        <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-7">
+        <article className="glass rounded-2xl p-6 md:p-7">
           <div className="flex items-center justify-between gap-3 mb-2">
             <h1 className="text-3xl font-display font-bold">Choose Company</h1>
-            <Link to="/login" className="text-xs text-gold-300 hover:text-gold-200">
+            <Link to="/login" className="text-xs text-gold-500 hover:text-gold-600">
               Change portal
             </Link>
           </div>
@@ -283,7 +283,7 @@ export default function LoginPage() {
             {SELLER_COMPANIES.map((company) => (
               <div
                 key={company.slug}
-                className="rounded-xl border border-navy-400/30 bg-navy-800/40 p-4 transition-colors"
+                className="rounded-xl border border-gray-200 bg-gray-50 p-4 transition-colors"
               >
                 <p className="font-display font-semibold text-lg mb-1">{company.name}</p>
                 <p className="text-xs uppercase tracking-wide text-slate-dim mb-3">{company.category}</p>
@@ -292,7 +292,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => chooseCompany(company.slug)}
-                  className="mt-4 inline-flex items-center rounded-lg bg-gradient-to-r from-gold-500 to-gold-300 px-4 py-2 text-sm font-semibold text-navy-900 hover:brightness-110 transition-all"
+                  className="mt-4 inline-flex items-center rounded-lg bg-gold-400 px-4 py-2 text-sm font-semibold text-white hover:bg-gold-500 transition-all"
                 >
                   Continue
                 </button>
@@ -316,21 +316,21 @@ export default function LoginPage() {
 
   return (
     <div className="max-w-md mx-auto">
-      <article className="glass rounded-2xl border border-navy-400/30 p-6 md:p-7">
+      <article className="glass rounded-2xl p-6 md:p-7">
         <div className="flex items-center justify-between gap-3 mb-2">
           <h1 className="text-3xl font-display font-bold">{loginTitle}</h1>
-          <Link to="/login" className="text-xs text-gold-300 hover:text-gold-200">
+          <Link to="/login" className="text-xs text-gold-500 hover:text-gold-600">
             Change portal
           </Link>
         </div>
         <p className="text-slate-muted mb-6">{loginSubtitle}</p>
 
         {selectedCompany && (
-          <div className="mb-5 rounded-xl border border-navy-400/30 bg-navy-800/50 px-4 py-3">
+          <div className="mb-5 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
             <p className="text-xs uppercase tracking-wide text-slate-dim">Confirmed company</p>
             <div className="mt-1 flex items-center justify-between gap-3">
               <p className="font-medium">{selectedCompany.name}</p>
-              <Link to="/login?portal=seller" className="text-xs text-gold-300 hover:text-gold-200">
+              <Link to="/login?portal=seller" className="text-xs text-gold-500 hover:text-gold-600">
                 Change company
               </Link>
             </div>
@@ -417,7 +417,7 @@ export default function LoginPage() {
             onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
           />
           <div className="text-right -mt-1">
-            <Link to="/forgot-password" className="text-xs text-gold-300 hover:text-gold-200">
+            <Link to="/forgot-password" className="text-xs text-gold-500 hover:text-gold-600">
               Forgot password?
             </Link>
           </div>
@@ -428,10 +428,10 @@ export default function LoginPage() {
 
         <div className="relative my-6">
           <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-navy-400/30"></div>
+            <div className="w-full border-t border-gray-200"></div>
           </div>
           <div className="relative flex justify-center text-sm">
-            <span className="px-3 bg-navy-800/40 text-slate-muted">or</span>
+            <span className="px-3 bg-white text-gray-400">or</span>
           </div>
         </div>
 
@@ -443,7 +443,7 @@ export default function LoginPage() {
 
         <p className="text-sm text-slate-muted mt-5 text-center">
           New to TrustNest?{' '}
-          <Link to={sellerRegisterHref} className="text-gold-300 hover:text-gold-200">
+          <Link to={sellerRegisterHref} className="text-gold-500 hover:text-gold-600">
             Create an account
           </Link>
         </p>

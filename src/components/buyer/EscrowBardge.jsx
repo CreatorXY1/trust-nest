@@ -11,14 +11,14 @@ export default function EscrowBadge({ size = 'sm', className = '' }) {
   return (
     <div className={`
       flex items-start gap-3 p-4 rounded-xl
-      bg-emerald-500/8 border border-emerald-500/20
+      bg-emerald-50 border border-emerald-200
       ${className}
     `}>
-      <div className="w-10 h-10 rounded-lg bg-emerald-500/15 flex items-center justify-center flex-shrink-0 mt-0.5">
-        <ShieldIcon className="w-5 h-5 text-emerald-400" />
+      <div className="w-10 h-10 rounded-lg bg-emerald-100 flex items-center justify-center flex-shrink-0 mt-0.5">
+        <ShieldIcon className="w-5 h-5 text-emerald-500" />
       </div>
       <div>
-        <p className="text-sm font-semibold text-emerald-400 mb-0.5">Escrow Protected Transaction</p>
+        <p className="text-sm font-semibold text-emerald-600 mb-0.5">Escrow Protected Transaction</p>
         <p className="text-xs text-slate-muted leading-relaxed">
           Your payment is held securely until you confirm receipt and verify the product condition. Funds are only released to the seller after your approval.
         </p>

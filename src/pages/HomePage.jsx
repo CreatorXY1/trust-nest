@@ -24,12 +24,12 @@ function FeedSkeleton() {
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
       {Array.from({ length: 8 }).map((_, index) => (
-        <div key={index} className="glass overflow-hidden rounded-xl border border-navy-400/20 animate-pulse">
-          <div className="aspect-[4/3] bg-navy-700" />
+        <div key={index} className="glass overflow-hidden rounded-xl border border-gray-200 animate-pulse">
+          <div className="aspect-[4/3] bg-gray-100" />
           <div className="space-y-2 p-3">
-            <div className="h-4 w-3/4 rounded bg-navy-600" />
-            <div className="h-4 w-1/2 rounded bg-navy-600" />
-            <div className="h-10 rounded-lg bg-navy-700/80" />
+            <div className="h-4 w-3/4 rounded bg-gray-200" />
+            <div className="h-4 w-1/2 rounded bg-gray-200" />
+            <div className="h-10 rounded-lg bg-gray-200" />
           </div>
         </div>
       ))}
@@ -67,9 +67,9 @@ export default function HomePage() {
 
   return (
     <div className="space-y-12 pb-8">
-      <section className="relative overflow-hidden rounded-3xl border border-navy-400/30 bg-[radial-gradient(circle_at_top_left,rgba(251,191,36,0.14),transparent_32%),linear-gradient(135deg,rgba(8,20,38,0.96),rgba(8,20,38,0.78)_52%,rgba(16,37,64,0.92))] p-6 shadow-card md:p-10">
+      <section className="relative overflow-hidden rounded-3xl border border-gray-200 bg-gradient-to-br from-white via-gray-50 to-white p-6 shadow-card md:p-10">
         <div className="max-w-3xl">
-          <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-400/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-gold-300">
+          <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-gold-600">
             Secure Home Essentials
           </p>
           <h1 className="mb-4 text-3xl font-display font-bold leading-tight md:text-5xl">
@@ -90,18 +90,18 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="mt-6 max-w-2xl rounded-2xl border border-navy-400/25 bg-navy-900/35 px-4 py-3 text-sm text-slate-muted">
+          <div className="mt-6 max-w-2xl rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-500">
             Payments are held until the buyer confirms the product was received, with dispute tools available when evidence is needed.
           </div>
         </div>
 
-        <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-gold-400/20 blur-3xl" />
-        <div className="pointer-events-none absolute -left-24 -bottom-24 h-60 w-60 rounded-full bg-cyan-500/15 blur-3xl" />
+        <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-gold-400/10 blur-3xl" />
+        <div className="pointer-events-none absolute -left-24 -bottom-24 h-60 w-60 rounded-full bg-info/10 blur-3xl" />
       </section>
 
       <section className="grid gap-4 md:grid-cols-3">
         {HIGHLIGHTS.map((item) => (
-          <article key={item.title} className="glass rounded-2xl border border-navy-400/30 p-5">
+          <article key={item.title} className="glass rounded-2xl p-5">
             <h2 className="mb-2 text-lg font-display font-semibold">{item.title}</h2>
             <p className="text-sm text-slate-muted">{item.body}</p>
           </article>
@@ -114,7 +114,7 @@ export default function HomePage() {
             <h2 className="text-2xl font-display font-semibold">Featured Products</h2>
             <p className="text-sm text-slate-muted">Featured verified products available through escrow checkout.</p>
           </div>
-          <Link to="/products" className="text-sm text-gold-300 hover:text-gold-200 transition-colors">
+          <Link to="/products" className="text-sm text-gold-500 hover:text-gold-600 transition-colors">
             View all products
           </Link>
         </div>
@@ -122,7 +122,7 @@ export default function HomePage() {
         {loading && <FeedSkeleton />}
 
         {!loading && error && (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
             {error}
           </div>
         )}
