@@ -1,4 +1,4 @@
-FROM node:18
+FROM node:20-slim
 
 # Accept build-time arguments for Vite
 # These must match the names in your Render Dashboard Environment Variables
