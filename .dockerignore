@@ -1,0 +1,8 @@
+--- /dev/null
++++ c:\Users\Jeffrey Autentico\trust-nest\.dockerignore
+@@ -0,0 +1,5 @@
++node_modules
++dist
++.env
++.git
++.github
