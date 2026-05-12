@@ -3,9 +3,9 @@ import BrandLogo from './BrandLogo';
 
 export default function Footer() {
   return (
-    <footer className="border-t border-gray-200 mt-auto bg-gray-50">
-      <div className="page-container py-12">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
+    <footer className="mt-auto border-t border-gray-200 bg-gray-50 pt-12 pb-8 md:pt-16 md:pb-12">
+      <div className="page-container">
+        <div className="grid grid-cols-2 gap-x-8 gap-y-10 md:grid-cols-4">
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
             <BrandLogo
@@ -49,15 +49,15 @@ export default function Footer() {
           ))}
         </div>
 
-        <div className="section-divider" />
+        <div className="section-divider mt-8 mb-6 md:mt-10 md:mb-8" />
 
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-400">
-          <p>© {new Date().getFullYear()} TrustNest. All rights reserved.</p>
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left text-xs leading-relaxed text-gray-400">
+          <p>&copy; {new Date().getFullYear()} TrustNest. All rights reserved.</p>
           <div className="flex items-center gap-1.5">
-            <svg className="w-3.5 h-3.5 text-emerald-400" fill="currentColor" viewBox="0 0 24 24">
+            <svg className="w-3.5 h-3.5 shrink-0 text-emerald-400" fill="currentColor" viewBox="0 0 24 24">
               <path d="M12 1L3 5v6c0 5.25 3.75 10.15 9 11.25C17.25 21.15 21 16.25 21 11V5L12 1zm-1 13l-3-3 1.41-1.41L11 11.17l4.59-4.58L17 8l-6 6z" />
             </svg>
-            <span>Escrow-secured payments · Verified sellers · Admin oversight</span>
+            <span>Escrow-secured payments &middot; Verified sellers &middot; Admin oversight</span>
           </div>
         </div>
       </div>

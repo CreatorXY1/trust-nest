@@ -67,7 +67,7 @@ export default function HomePage() {
 
   return (
     <div className="space-y-12 pb-8">
-      <section className="relative overflow-hidden rounded-3xl border border-gray-200 bg-gradient-to-br from-white via-gray-50 to-white p-6 shadow-card md:p-10">
+      <section className="home-hero relative overflow-hidden rounded-3xl border border-gray-200 bg-gradient-to-br from-white via-gray-50 to-white p-6 shadow-card md:p-10">
         <div className="max-w-3xl">
           <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-gold-600">
             Secure Home Essentials
@@ -90,7 +90,7 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="mt-6 max-w-2xl rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-500">
+          <div className="home-hero-infobox mt-6 max-w-2xl rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-500">
             Payments are held until the buyer confirms the product was received, with dispute tools available when evidence is needed.
           </div>
         </div>
