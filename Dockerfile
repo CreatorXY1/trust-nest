@@ -1,4 +1,4 @@
-FROM node:20-slim
+FROM node:20-slim AS build
 
 # Accept build-time arguments for Vite
 # These must match the names in your Render Dashboard Environment Variables
@@ -15,10 +15,19 @@ WORKDIR /app
 # Copy only dependency files first to leverage Docker layer caching
 COPY package.json package-lock.json ./
 RUN npm install --include=dev
-
 COPY . .
-
 RUN npm run build
+
+# Production Stage
+FROM node:20-slim
+WORKDIR /app
+ENV NODE_ENV=production
+
+# Copy only what is needed to run the server
+COPY --from=build /app/package*.json ./
+RUN npm install --omit=dev
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/server.cjs ./
 
 EXPOSE 3000
 CMD ["node", "server.cjs"]
