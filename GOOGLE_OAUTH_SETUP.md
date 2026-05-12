@@ -67,12 +67,12 @@ Update your `.env` file with the credentials from Step 4:
 # Google OAuth Configuration
 GOOGLE_CLIENT_ID=119525369742-fkp8k0391udem8h262sos0auni4u8afk.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=REDACTED_GOOGLE_OAUTH_CLIENT_SECRET
-SERVER_URL=https://trustnest-589r.onrender.com/  # Update for production
+SERVER_URL=https://trust-nest.onrender.com  # Update for production
 ```
 
 For production, update `SERVER_URL` to your actual domain:
 ```bash
-SERVER_URL=https://trustnest-589r.onrender.com/
+SERVER_URL=https://trust-nest.onrender.com
 ```
 
 ## Step 6: Verify Configuration
