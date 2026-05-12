@@ -33,9 +33,12 @@ if not API_KEY:
     raise ValueError(
         "GOOGLE_API_KEY environment variable is not set. Chatbot cannot function.")
 
-# Configure Google Generative AI
+# Configure Google Generative AI with System Instructions
 genai.configure(api_key=API_KEY)
-model = genai.GenerativeModel('gemini-2.0-flash')
+model = genai.GenerativeModel(
+    model_name='gemini-2.0-flash',
+    system_instruction="You are the TrustNest AI assistant. Respond naturally and helpfully."
+)
 
 app = Flask(__name__)
 
@@ -43,8 +46,6 @@ app = Flask(__name__)
 # In production, replace 'http://localhost:5173' with your actual frontend domain
 CLIENT_ORIGIN = os.environ.get('CLIENT_ORIGIN', 'http://localhost:5173')
 CORS(app, resources={r"/*": {"origins": CLIENT_ORIGIN}})
-
-SYSTEM_PROMPT = "You are the TrustNest AI assistant. Respond naturally and helpfully."
 
 
 @app.route('/', methods=['GET'])
@@ -68,7 +69,7 @@ def chatbot():
         return jsonify({'reply': 'Message cannot be empty.'}), 400
 
     try:
-        response = model.generate_content(f"{SYSTEM_PROMPT}\nUser: {user_msg}")
+        response = model.generate_content(user_msg)
         return jsonify({'reply': response.text})
     except ResourceExhausted:
         return jsonify({'reply': "Quota reached. Please try again in 60 seconds."}), 429
