@@ -311,7 +311,6 @@ button {
 .section-divider {
   height: 1px;
   background: linear-gradient(90deg, transparent, #e3e6e6, transparent);
-  margin: 2rem 0;
 }
 
 /* ========== FORM STYLES ========== */
@@ -1529,4 +1528,33 @@ button {
 /* ── Avatar gradient override ── */
 [data-theme="dark"] .bg-gradient-to-br.from-gray-100.to-gray-200 {
   background-image: linear-gradient(to bottom right, #37475a, #485769) !important;
+}
+
+/* ── Hero section intro card (HomePage) ── */
+[data-theme="dark"] .home-hero {
+  background-image: linear-gradient(to bottom right, #1a1a2e, #232f3e, #1a1a2e) !important;
+  border-color: rgba(55, 71, 90, 0.5) !important;
+}
+
+[data-theme="dark"] .home-hero h1 {
+  color: #e3e6e6 !important;
+}
+
+/* ── Hero info box dark override ── */
+[data-theme="dark"] .home-hero-infobox {
+  background-color: rgba(35, 47, 62, 0.7) !important;
+  border-color: rgba(55, 71, 90, 0.5) !important;
+  color: #a2b1c3 !important;
+}
+
+/* ── Secondary Button dark override (buyer pages) ── */
+[data-theme="dark"] button.bg-white {
+  background-color: #232f3e !important;
+  color: #e3e6e6 !important;
+  border-color: rgba(55, 71, 90, 0.6) !important;
+}
+
+[data-theme="dark"] button.bg-white:hover {
+  background-color: #2a3549 !important;
+  border-color: rgba(55, 71, 90, 0.8) !important;
 }
