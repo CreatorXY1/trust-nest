@@ -164,6 +164,9 @@ class ApiClient:
     def product_category_summary(self) -> dict:
         return self._call("GET", "/admin/product-category/summary")
 
+    def buyer_support_summary(self) -> dict:
+        return self._call("GET", "/admin/buyer-support/summary")
+
     def list_products(self, category: str = "", status: str = "active", query: str = "", limit: int = 150) -> dict:
         params = [f"limit={limit}"]
         if status and status != "ALL":
@@ -595,6 +598,55 @@ class AdminSystemApp(tk.Tk):
                 ),
             ],
         },
+        "BUYER_SUPPORT_AND_CUSTOMER_SERVICE": {
+            "title": "Buyer Support & Customer Service",
+            "purpose": (
+                "Support buyers with clear answers, fair complaint handling, "
+                "return/refund coordination, empathetic updates, and feedback-driven improvements."
+            ),
+            "objectives": [
+                (
+                    "Inquiry Handling",
+                    [
+                        "Review buyer questions from disputes, conversations, feedback, email, or tickets.",
+                        "Check order details, payment status, product information, and seller context.",
+                        "Respond clearly or escalate to Finance, Seller Management, Logistics, or Product teams.",
+                    ],
+                ),
+                (
+                    "Returns & Refunds Management",
+                    [
+                        "Verify return/refund eligibility, return window, item condition, and buyer evidence.",
+                        "Coordinate seller approval or rejection with clear documentation.",
+                        "Confirm return/evidence before refunding escrow or offering alternative resolution.",
+                    ],
+                ),
+                (
+                    "Complaint Resolution",
+                    [
+                        "Collect photos, receipts, tracking details, and conversation context.",
+                        "Mediate buyer-seller communication and record outcome in the case history.",
+                        "Resolve with refund, replacement, partial refund, or escalation when needed.",
+                    ],
+                ),
+                (
+                    "Trust Building & Empathetic Support",
+                    [
+                        "Acknowledge buyer frustration and provide reassuring next steps.",
+                        "Follow response-time standards and provide proactive order or dispute updates.",
+                        "Recommend goodwill gestures for affected buyers when appropriate.",
+                    ],
+                ),
+                (
+                    "Feedback Collection",
+                    [
+                        "Prompt buyers to rate support experience after resolution.",
+                        "Review common issue patterns in feedback and disputes.",
+                        "Share insights with Seller Management and Product teams to improve marketplace policy.",
+                    ],
+                ),
+            ],
+        },
     }
 
     def __init__(self) -> None:
@@ -610,12 +662,14 @@ class AdminSystemApp(tk.Tk):
         self.current_department_code: str = "TECHNOLOGY_AND_DEVELOPMENT"
         self.metric_vars: dict[str, tk.StringVar] = {}
         self.product_metric_vars: dict[str, tk.StringVar] = {}
+        self.buyer_support_metric_vars: dict[str, tk.StringVar] = {}
         self.orders_by_id:         dict[str, dict] = {}
         self.disputes_by_id:       dict[str, dict] = {}
         self.users_by_id:          dict[str, dict] = {}
         self.admin_members_by_id:  dict[str, dict] = {}
         self.invites_by_id:        dict[str, dict] = {}
         self.product_category_summary: dict = {}
+        self.buyer_support_summary_data: dict = {}
         self.dashboard_tab: tk.Frame | None = None
         self.department_dashboard_tab: tk.Frame | None = None
         self.product_category_dashboard_tab: tk.Frame | None = None
@@ -632,6 +686,10 @@ class AdminSystemApp(tk.Tk):
         self.seller_onboarding_tree: ttk.Treeview | None = None
         self.seller_performance_tree: ttk.Treeview | None = None
         self.seller_actions_list: tk.Listbox | None = None
+        self.buyer_inquiries_tree: ttk.Treeview | None = None
+        self.buyer_returns_tree: ttk.Treeview | None = None
+        self.buyer_feedback_list: tk.Listbox | None = None
+        self.buyer_support_error_var: tk.StringVar | None = None
         self.orders_tree: ttk.Treeview | None = None
         self.disputes_tree: ttk.Treeview | None = None
         self.users_tree: ttk.Treeview | None = None
@@ -1391,6 +1449,7 @@ class AdminSystemApp(tk.Tk):
         self.admin_members_by_id.clear()
         self.invites_by_id.clear()
         self.product_category_summary.clear()
+        self.buyer_support_summary_data.clear()
         self._close_admin_registration_window()
         self._build_login()
         self._set_status("Signed out")
@@ -1464,6 +1523,7 @@ class AdminSystemApp(tk.Tk):
     def _reset_view_refs(self) -> None:
         self.metric_vars = {}
         self.product_metric_vars = {}
+        self.buyer_support_metric_vars = {}
         self.dashboard_tab = None
         self.department_dashboard_tab = None
         self.product_category_dashboard_tab = None
@@ -1480,6 +1540,10 @@ class AdminSystemApp(tk.Tk):
         self.seller_onboarding_tree = None
         self.seller_performance_tree = None
         self.seller_actions_list = None
+        self.buyer_inquiries_tree = None
+        self.buyer_returns_tree = None
+        self.buyer_feedback_list = None
+        self.buyer_support_error_var = None
         self.orders_tree = None
         self.disputes_tree = None
         self.users_tree = None
@@ -1620,6 +1684,9 @@ class AdminSystemApp(tk.Tk):
             return
         if self._current_department() == "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS":
             self._build_seller_management_dashboard_tab()
+            return
+        if self._current_department() == "BUYER_SUPPORT_AND_CUSTOMER_SERVICE":
+            self._build_buyer_support_dashboard_tab()
             return
 
         profile = self._department_profile()
@@ -1961,6 +2028,201 @@ class AdminSystemApp(tk.Tk):
         if self.seller_actions_list is not None:
             self.seller_actions_list.insert(
                 0, f"{format_dt(datetime.utcnow().isoformat())} | {text}")
+
+    def _build_buyer_support_dashboard_tab(self) -> None:
+        profile = self._department_profile()
+        tab = tk.Frame(self.notebook, bg=T.BG2, padx=12, pady=12)
+        self.notebook.add(tab, text="  Buyer Support  ")
+        self.department_dashboard_tab = tab
+
+        header = _card(tab)
+        header.pack(fill="x", pady=(0, 10))
+        header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
+        header_inner.pack(fill="x")
+        tk.Label(header_inner, text=profile["title"],
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+        tk.Label(header_inner, text=profile["purpose"],
+                 bg=T.BG3, fg=T.TEXT2, font=T.F_UI, wraplength=1120,
+                 justify="left").pack(anchor="w", pady=(4, 0))
+        self.buyer_support_error_var = tk.StringVar(value="")
+        tk.Label(header_inner, textvariable=self.buyer_support_error_var,
+                 bg=T.BG3, fg=T.WARNING, font=T.F_SMALL).pack(anchor="w", pady=(6, 0))
+
+        self.buyer_support_metric_vars = {
+            "activeBuyers": tk.StringVar(value="-"),
+            "openInquiries": tk.StringVar(value="-"),
+            "returnRefundCases": tk.StringVar(value="-"),
+            "activeBuyerOrders": tk.StringVar(value="-"),
+            "openBuyerFeedback": tk.StringVar(value="-"),
+            "resolved30Days": tk.StringVar(value="-"),
+        }
+        metric_defs = [
+            ("Active Buyers", "activeBuyers", T.ACCENT),
+            ("Open Inquiries", "openInquiries", T.WARNING),
+            ("Returns / Refunds", "returnRefundCases", T.DANGER),
+            ("Active Orders", "activeBuyerOrders", T.ACCENT2),
+            ("Open Feedback", "openBuyerFeedback", T.WARNING),
+            ("Resolved 30 Days", "resolved30Days", T.SUCCESS),
+        ]
+
+        metrics = tk.Frame(tab, bg=T.BG2)
+        metrics.pack(fill="x", pady=(0, 10))
+        for i, (label, key, color) in enumerate(metric_defs):
+            card = _card(metrics)
+            card.grid(row=0, column=i, sticky="nsew", padx=4)
+            inner = tk.Frame(card, bg=T.BG3, padx=10, pady=8)
+            inner.pack(fill="both", expand=True)
+            tk.Label(inner, text=label, bg=T.BG3, fg=T.TEXT2,
+                     font=T.F_SMALL).pack(anchor="w")
+            tk.Label(inner, textvariable=self.buyer_support_metric_vars[key],
+                     bg=T.BG3, fg=color, font=T.F_METRIC).pack(anchor="w")
+            metrics.columnconfigure(i, weight=1)
+
+        body = tk.Frame(tab, bg=T.BG2)
+        body.pack(fill="both", expand=True)
+        left = tk.Frame(body, bg=T.BG2)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 6))
+        right = tk.Frame(body, bg=T.BG2)
+        right.pack(side="right", fill="both", expand=True, padx=(6, 0))
+
+        _section_label(left, "Inquiry Handling Queue").pack(fill="x", pady=(0, 6))
+        inquiries_wrap, inquiries_tree = _dark_tree(
+            left,
+            columns=("id", "order", "buyer", "status", "created"),
+            headings_cfg=[
+                ("id", "Case ID", 130),
+                ("order", "Order", 150),
+                ("buyer", "Buyer", 180),
+                ("status", "Status", 100),
+                ("created", "Created", 130),
+            ],
+            height=8,
+        )
+        self.buyer_inquiries_tree = inquiries_tree
+        inquiries_wrap.pack(fill="both", expand=True)
+
+        inquiry_actions = tk.Frame(left, bg=T.BG2)
+        inquiry_actions.pack(fill="x", pady=(6, 10))
+        _btn(inquiry_actions, "Open Disputes", self._open_buyer_disputes_view,
+             accent=True, small=True).pack(side="left", padx=(0, 8))
+        _btn(inquiry_actions, "Open Orders", self._open_buyer_orders_view,
+             small=True).pack(side="left", padx=(0, 8))
+        _btn(inquiry_actions, "Refresh Support", self.refresh_buyer_support,
+             small=True).pack(side="left")
+
+        _section_label(left, "Returns & Refunds Queue").pack(fill="x", pady=(0, 6))
+        returns_wrap, returns_tree = _dark_tree(
+            left,
+            columns=("id", "buyer", "status", "items", "total"),
+            headings_cfg=[
+                ("id", "Order ID", 150),
+                ("buyer", "Buyer", 180),
+                ("status", "Status", 120),
+                ("items", "Items", 60),
+                ("total", "Total", 90),
+            ],
+            height=8,
+        )
+        self.buyer_returns_tree = returns_tree
+        returns_wrap.pack(fill="both", expand=True)
+
+        _section_label(right, "Support Process Checklist").pack(fill="x", pady=(0, 6))
+        for title, steps in profile.get("objectives", []):
+            card = _card(right)
+            card.pack(fill="x", pady=(0, 6))
+            inner = tk.Frame(card, bg=T.BG3, padx=10, pady=8)
+            inner.pack(fill="x")
+            tk.Label(inner, text=title, bg=T.BG3, fg=T.TEXT,
+                     font=T.F_HEAD).pack(anchor="w")
+            for step in steps:
+                tk.Label(inner, text=f"Support - {step}", bg=T.BG3,
+                         fg=T.TEXT2, font=T.F_SMALL, wraplength=500,
+                         justify="left").pack(anchor="w", pady=(2, 0))
+
+        _section_label(right, "Buyer Feedback Signals").pack(fill="x", pady=(4, 6))
+        feedback_card = _card(right)
+        feedback_card.pack(fill="both", expand=True)
+        feedback_inner = tk.Frame(feedback_card, bg=T.BG3, padx=8, pady=8)
+        feedback_inner.pack(fill="both", expand=True)
+        buyer_feedback_list = _listbox(feedback_inner, height=8)
+        self.buyer_feedback_list = buyer_feedback_list
+        buyer_feedback_list.pack(fill="both", expand=True)
+
+    def _open_buyer_orders_view(self) -> None:
+        if self.orders_tab is None:
+            messagebox.showwarning(
+                "Unavailable", "Orders are not available for this department.")
+            return
+        self.notebook.select(self.orders_tab)
+        self.orders_filter_status.set("ALL")
+        self.refresh_orders()
+
+    def _open_buyer_disputes_view(self) -> None:
+        if self.disputes_tab is None:
+            messagebox.showwarning(
+                "Unavailable", "Disputes are not available for this department.")
+            return
+        self.notebook.select(self.disputes_tab)
+        self.disputes_filter_status.set("ALL")
+        self.refresh_disputes()
+
+    def refresh_buyer_support(self) -> None:
+        if self.buyer_inquiries_tree is None or self.buyer_returns_tree is None:
+            return
+        try:
+            data = self.api.buyer_support_summary()
+        except Exception as exc:
+            if self.buyer_support_error_var is not None:
+                self.buyer_support_error_var.set(
+                    f"Buyer support summary unavailable: {str(exc)}")
+            return
+
+        self.buyer_support_summary_data = data
+        if self.buyer_support_error_var is not None:
+            self.buyer_support_error_var.set("")
+
+        metrics = data.get("metrics", {})
+        for key, var in self.buyer_support_metric_vars.items():
+            var.set(str(metrics.get(key, 0)))
+
+        for row_id in self.buyer_inquiries_tree.get_children():
+            self.buyer_inquiries_tree.delete(row_id)
+        for item in data.get("inquiries", []):
+            case_id = item.get("id") or "-"
+            self.buyer_inquiries_tree.insert("", tk.END, iid=case_id, values=(
+                case_id,
+                item.get("orderId") or "-",
+                item.get("buyerName") or "Unknown",
+                item.get("status") or "-",
+                format_dt(item.get("createdAt")),
+            ))
+
+        for row_id in self.buyer_returns_tree.get_children():
+            self.buyer_returns_tree.delete(row_id)
+        for item in data.get("returns", []):
+            order_id = item.get("id") or "-"
+            self.buyer_returns_tree.insert("", tk.END, iid=order_id, values=(
+                order_id,
+                item.get("buyerName") or "Unknown",
+                item.get("status") or "-",
+                item.get("itemCount", 0),
+                f"{item.get('total', 0):.2f}",
+            ))
+
+        if self.buyer_feedback_list is not None:
+            self.buyer_feedback_list.delete(0, tk.END)
+            feedback = data.get("feedback", [])
+            if feedback:
+                for item in feedback:
+                    self.buyer_feedback_list.insert(
+                        tk.END,
+                        f"{item.get('title') or 'Feedback'} | {item.get('category') or 'General'} | {item.get('status') or '-'}",
+                    )
+            else:
+                self.buyer_feedback_list.insert(
+                    tk.END, "No buyer feedback signals found.")
+
+        self._set_status("Buyer support dashboard refreshed")
 
     def _build_product_category_dashboard_tab(self) -> None:
         profile = self._department_profile()
@@ -2699,6 +2961,8 @@ class AdminSystemApp(tk.Tk):
             self.refresh_product_review_queue()
         if self.seller_onboarding_tree is not None and self.seller_performance_tree is not None:
             self.refresh_seller_management()
+        if self.buyer_inquiries_tree is not None and self.buyer_returns_tree is not None:
+            self.refresh_buyer_support()
         if self.orders_tree is not None:
             self.refresh_orders()
         if self.disputes_tree is not None:
