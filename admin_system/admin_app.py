@@ -167,6 +167,9 @@ class ApiClient:
     def buyer_support_summary(self) -> dict:
         return self._call("GET", "/admin/buyer-support/summary")
 
+    def payments_finance_summary(self) -> dict:
+        return self._call("GET", "/admin/payments-finance/summary")
+
     def list_products(self, category: str = "", status: str = "active", query: str = "", limit: int = 150) -> dict:
         params = [f"limit={limit}"]
         if status and status != "ALL":
@@ -673,6 +676,7 @@ class AdminSystemApp(tk.Tk):
         self.metric_vars: dict[str, tk.StringVar] = {}
         self.product_metric_vars: dict[str, tk.StringVar] = {}
         self.buyer_support_metric_vars: dict[str, tk.StringVar] = {}
+        self.finance_metric_vars: dict[str, tk.StringVar] = {}
         self.orders_by_id:         dict[str, dict] = {}
         self.disputes_by_id:       dict[str, dict] = {}
         self.users_by_id:          dict[str, dict] = {}
@@ -681,6 +685,8 @@ class AdminSystemApp(tk.Tk):
         self.product_category_summary: dict = {}
         self.buyer_support_summary_data: dict = {}
         self.buyer_support_cases_by_id: dict[str, dict] = {}
+        self.payments_finance_summary_data: dict = {}
+        self.finance_orders_by_id: dict[str, dict] = {}
         self.dashboard_tab: tk.Frame | None = None
         self.department_dashboard_tab: tk.Frame | None = None
         self.product_category_dashboard_tab: tk.Frame | None = None
@@ -704,6 +710,11 @@ class AdminSystemApp(tk.Tk):
         self.buyer_feedback_tree: ttk.Treeview | None = None
         self.buyer_support_action_log: tk.Listbox | None = None
         self.buyer_support_error_var: tk.StringVar | None = None
+        self.finance_escrow_tree: ttk.Treeview | None = None
+        self.finance_payout_tree: ttk.Treeview | None = None
+        self.finance_risk_tree: ttk.Treeview | None = None
+        self.finance_report_list: tk.Listbox | None = None
+        self.finance_error_var: tk.StringVar | None = None
         self.orders_tree: ttk.Treeview | None = None
         self.disputes_tree: ttk.Treeview | None = None
         self.users_tree: ttk.Treeview | None = None
@@ -739,6 +750,9 @@ class AdminSystemApp(tk.Tk):
         self.buyer_case_order_status_update_var = tk.StringVar(value="")
         self.buyer_case_note_var = tk.StringVar()
         self.buyer_case_escalation_var = tk.StringVar(value="Seller Management")
+        self.selected_finance_order_var = tk.StringVar(value="No finance order selected")
+        self.finance_order_status_var = tk.StringVar(value="COMPLETED")
+        self.finance_order_note_var = tk.StringVar()
         self.invite_status_filter_var = tk.StringVar(value="active")
         self.selected_invite_var = tk.StringVar(value="No invite selected")
         self.generated_invite_code_var = tk.StringVar(
@@ -1474,6 +1488,8 @@ class AdminSystemApp(tk.Tk):
         self.product_category_summary.clear()
         self.buyer_support_summary_data.clear()
         self.buyer_support_cases_by_id.clear()
+        self.payments_finance_summary_data.clear()
+        self.finance_orders_by_id.clear()
         self._close_admin_registration_window()
         self._build_login()
         self._set_status("Signed out")
@@ -1564,6 +1580,7 @@ class AdminSystemApp(tk.Tk):
         self.metric_vars = {}
         self.product_metric_vars = {}
         self.buyer_support_metric_vars = {}
+        self.finance_metric_vars = {}
         self.dashboard_tab = None
         self.department_dashboard_tab = None
         self.product_category_dashboard_tab = None
@@ -1587,6 +1604,11 @@ class AdminSystemApp(tk.Tk):
         self.buyer_feedback_tree = None
         self.buyer_support_action_log = None
         self.buyer_support_error_var = None
+        self.finance_escrow_tree = None
+        self.finance_payout_tree = None
+        self.finance_risk_tree = None
+        self.finance_report_list = None
+        self.finance_error_var = None
         self.orders_tree = None
         self.disputes_tree = None
         self.users_tree = None
@@ -1730,6 +1752,9 @@ class AdminSystemApp(tk.Tk):
             return
         if self._current_department() == "BUYER_SUPPORT_AND_CUSTOMER_SERVICE":
             self._build_buyer_support_dashboard_tab()
+            return
+        if self._current_department() == "PAYMENTS_AND_FINANCE":
+            self._build_payments_finance_dashboard_tab()
             return
 
         profile = self._department_profile()
@@ -2604,6 +2629,287 @@ class AdminSystemApp(tk.Tk):
 
         self._set_status("Buyer support dashboard refreshed")
 
+    def _build_payments_finance_dashboard_tab(self) -> None:
+        tab = tk.Frame(self.notebook, bg=T.BG2, padx=12, pady=12)
+        self.notebook.add(tab, text="  Payments & Finance  ")
+        self.department_dashboard_tab = tab
+
+        header = _card(tab)
+        header.pack(fill="x", pady=(0, 10))
+        header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
+        header_inner.pack(fill="x")
+        tk.Label(header_inner, text="Payments & Finance",
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+        tk.Label(
+            header_inner,
+            text="Monitor escrow, seller payout readiness, refund/payment exceptions, and finance reporting without replacing Stripe processing.",
+            bg=T.BG3, fg=T.TEXT2, font=T.F_UI, wraplength=1120,
+            justify="left",
+        ).pack(anchor="w", pady=(4, 0))
+        self.finance_error_var = tk.StringVar(value="")
+        tk.Label(header_inner, textvariable=self.finance_error_var,
+                 bg=T.BG3, fg=T.WARNING, font=T.F_SMALL).pack(anchor="w", pady=(6, 0))
+
+        self.finance_metric_vars = {
+            "escrowHeldOrders": tk.StringVar(value="-"),
+            "completedOrders": tk.StringVar(value="-"),
+            "refundedOrders": tk.StringVar(value="-"),
+            "disputedFunds": tk.StringVar(value="-"),
+            "paymentExceptions": tk.StringVar(value="-"),
+            "payoutReadySellers": tk.StringVar(value="-"),
+            "financeVolume": tk.StringVar(value="-"),
+        }
+        metric_defs = [
+            ("Escrow Held", "escrowHeldOrders", T.WARNING),
+            ("Released", "completedOrders", T.SUCCESS),
+            ("Refunded", "refundedOrders", T.DANGER),
+            ("Disputed Funds", "disputedFunds", T.WARNING),
+            ("Exceptions", "paymentExceptions", T.DANGER),
+            ("Payout Ready", "payoutReadySellers", T.ACCENT),
+            ("Finance Volume", "financeVolume", T.ACCENT2),
+        ]
+
+        metrics = tk.Frame(tab, bg=T.BG2)
+        metrics.pack(fill="x", pady=(0, 10))
+        for i, (label, key, color) in enumerate(metric_defs):
+            card = _card(metrics)
+            card.grid(row=0, column=i, sticky="nsew", padx=3)
+            inner = tk.Frame(card, bg=T.BG3, padx=9, pady=8)
+            inner.pack(fill="both", expand=True)
+            tk.Label(inner, text=label, bg=T.BG3, fg=T.TEXT2,
+                     font=T.F_SMALL).pack(anchor="w")
+            tk.Label(inner, textvariable=self.finance_metric_vars[key],
+                     bg=T.BG3, fg=color, font=T.F_HEAD).pack(anchor="w")
+            metrics.columnconfigure(i, weight=1)
+
+        body = tk.Frame(tab, bg=T.BG2)
+        body.pack(fill="both", expand=True)
+        left = tk.Frame(body, bg=T.BG2)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 6))
+        right = tk.Frame(body, bg=T.BG2, width=430)
+        right.pack(side="right", fill="both", padx=(6, 0))
+
+        _section_label(left, "Escrow & Payment Review Queue").pack(fill="x", pady=(0, 6))
+        escrow_wrap, escrow_tree = _dark_tree(
+            left,
+            columns=("id", "status", "buyer", "payment", "intent", "total", "fee", "updated"),
+            headings_cfg=[
+                ("id", "Order ID", 145),
+                ("status", "Status", 110),
+                ("buyer", "Buyer", 155),
+                ("payment", "Method", 95),
+                ("intent", "Intent", 95),
+                ("total", "Total", 95),
+                ("fee", "Escrow Fee", 85),
+                ("updated", "Updated", 125),
+            ],
+            height=12,
+        )
+        self.finance_escrow_tree = escrow_tree
+        escrow_wrap.pack(fill="both", expand=True)
+        escrow_tree.bind("<<TreeviewSelect>>", self._on_select_finance_order)
+
+        action_card = _card(left)
+        action_card.pack(fill="x", pady=(8, 10))
+        action_inner = tk.Frame(action_card, bg=T.BG3, padx=10, pady=8)
+        action_inner.pack(fill="x")
+        tk.Label(action_inner, textvariable=self.selected_finance_order_var,
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_MONO, wraplength=900,
+                 justify="left").pack(anchor="w", pady=(0, 8))
+        action_row = tk.Frame(action_inner, bg=T.BG3)
+        action_row.pack(fill="x")
+        tk.Label(action_row, text="Finance Status", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _combo(action_row, self.finance_order_status_var,
+               ["PAYMENT_HELD", "COMPLETED", "REFUNDED", "CANCELLED"],
+               width=16).pack(side="left", padx=(6, 12))
+        tk.Label(action_row, text="Note", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _entry(action_row, self.finance_order_note_var, width=42).pack(
+            side="left", padx=(6, 10), fill="x", expand=True)
+        _btn(action_row, "Apply", self.update_selected_finance_order,
+             accent=True, small=True).pack(side="left", padx=(0, 6))
+        _btn(action_row, "Open Order", self.open_selected_finance_order,
+             small=True).pack(side="left", padx=(0, 6))
+        _btn(action_row, "Refresh Finance", self.refresh_payments_finance,
+             small=True).pack(side="left")
+
+        _section_label(left, "Payout Readiness Queue").pack(fill="x", pady=(0, 6))
+        payout_wrap, payout_tree = _dark_tree(
+            left,
+            columns=("seller", "orders", "gross", "method", "account", "tax", "status"),
+            headings_cfg=[
+                ("seller", "Seller", 180),
+                ("orders", "Orders", 60),
+                ("gross", "Seller Net", 100),
+                ("method", "Method", 100),
+                ("account", "Account", 100),
+                ("tax", "Tax ID", 80),
+                ("status", "Readiness", 130),
+            ],
+            height=7,
+        )
+        self.finance_payout_tree = payout_tree
+        payout_wrap.pack(fill="both", expand=True)
+
+        _section_label(right, "Risk Review Signals").pack(fill="x", pady=(0, 6))
+        risk_wrap, risk_tree = _dark_tree(
+            right,
+            columns=("type", "order", "status", "amount"),
+            headings_cfg=[
+                ("type", "Signal", 155),
+                ("order", "Order", 125),
+                ("status", "Status", 90),
+                ("amount", "Amount", 90),
+            ],
+            height=10,
+        )
+        self.finance_risk_tree = risk_tree
+        risk_wrap.pack(fill="both", expand=True, pady=(0, 10))
+
+        _section_label(right, "Finance Reporting").pack(fill="x", pady=(0, 6))
+        report_card = _card(right)
+        report_card.pack(fill="both", expand=True)
+        report_inner = tk.Frame(report_card, bg=T.BG3, padx=8, pady=8)
+        report_inner.pack(fill="both", expand=True)
+        self.finance_report_list = _listbox(report_inner, height=9)
+        self.finance_report_list.pack(fill="both", expand=True)
+
+    def _on_select_finance_order(self, _event=None) -> None:
+        if self.finance_escrow_tree is None:
+            self.selected_finance_order_var.set("No finance order selected")
+            return
+        selected = self.finance_escrow_tree.selection()
+        if not selected:
+            self.selected_finance_order_var.set("No finance order selected")
+            return
+        order_id = selected[0]
+        item = self.finance_orders_by_id.get(order_id, {})
+        self.selected_finance_order_var.set(
+            f"{order_id} | Status: {item.get('status') or '-'} | Buyer: {item.get('buyerName') or 'Unknown'} "
+            f"| Payment: {item.get('paymentMethod') or '-'} | Total: {format_php(item.get('total'))}"
+        )
+        if item.get("status") in ("PAYMENT_HELD", "COMPLETED", "REFUNDED", "CANCELLED"):
+            self.finance_order_status_var.set(item["status"])
+
+    def update_selected_finance_order(self) -> None:
+        if self.finance_escrow_tree is None:
+            messagebox.showwarning("Unavailable", "Payments & Finance is not available.")
+            return
+        selected = self.finance_escrow_tree.selection()
+        if not selected:
+            messagebox.showwarning("No Selection", "Please select an escrow order first.")
+            return
+        order_id = selected[0]
+        status = self.finance_order_status_var.get().strip()
+        note = self.finance_order_note_var.get().strip() or "Finance reviewed payment status."
+        try:
+            self.api.update_order_status(order_id, status, note)
+            self._set_status(f"Finance updated {order_id} to {status}")
+            self.finance_order_note_var.set("")
+            self.refresh_payments_finance()
+            self.refresh_orders()
+        except Exception as exc:
+            messagebox.showerror("Finance Update Failed", str(exc))
+
+    def open_selected_finance_order(self) -> None:
+        if self.finance_escrow_tree is None:
+            return
+        selected = self.finance_escrow_tree.selection()
+        if not selected:
+            messagebox.showwarning("No Selection", "Please select an escrow order first.")
+            return
+        if self.orders_tab is None:
+            messagebox.showwarning("Unavailable", "Orders are not available for this department.")
+            return
+        order_id = selected[0]
+        self.notebook.select(self.orders_tab)
+        self.orders_filter_status.set("ALL")
+        self.orders_filter_query.set(order_id)
+        self.refresh_orders()
+
+    def refresh_payments_finance(self) -> None:
+        if self.finance_escrow_tree is None:
+            return
+        try:
+            data = self.api.payments_finance_summary()
+        except Exception as exc:
+            if self.finance_error_var is not None:
+                self.finance_error_var.set(f"Finance summary unavailable: {str(exc)}")
+            return
+
+        self.payments_finance_summary_data = data
+        if self.finance_error_var is not None:
+            self.finance_error_var.set("")
+
+        metrics = data.get("metrics", {})
+        for key, var in self.finance_metric_vars.items():
+            value = metrics.get(key, 0)
+            if key in ("disputedFunds", "financeVolume"):
+                var.set(format_php(value))
+            else:
+                var.set(str(value))
+
+        self.finance_orders_by_id = {}
+        for row_id in self.finance_escrow_tree.get_children():
+            self.finance_escrow_tree.delete(row_id)
+        for item in data.get("escrowOrders", []):
+            order_id = item.get("id") or "-"
+            self.finance_orders_by_id[order_id] = item
+            self.finance_escrow_tree.insert("", tk.END, iid=order_id, values=(
+                order_id,
+                item.get("status") or "-",
+                item.get("buyerName") or "Unknown",
+                item.get("paymentMethod") or "-",
+                item.get("paymentIntentId") or "Missing",
+                format_php(item.get("total")),
+                format_php(item.get("escrowFee")),
+                format_dt(item.get("updatedAt")),
+            ))
+
+        if self.finance_payout_tree is not None:
+            for row_id in self.finance_payout_tree.get_children():
+                self.finance_payout_tree.delete(row_id)
+            for item in data.get("payoutReadiness", []):
+                seller_id = item.get("sellerId") or item.get("sellerName") or "-"
+                self.finance_payout_tree.insert("", tk.END, iid=seller_id, values=(
+                    item.get("sellerName") or "Unknown",
+                    item.get("completedOrders", 0),
+                    format_php(item.get("sellerNetAmount")),
+                    item.get("payoutMethod") or "Missing",
+                    "Ready" if item.get("hasPayoutAccount") else "Missing",
+                    "Ready" if item.get("hasTaxId") else "Missing",
+                    item.get("readiness") or "-",
+                ))
+
+        if self.finance_risk_tree is not None:
+            for row_id in self.finance_risk_tree.get_children():
+                self.finance_risk_tree.delete(row_id)
+            for index, item in enumerate(data.get("riskSignals", [])):
+                self.finance_risk_tree.insert("", tk.END, iid=f"risk-{index}", values=(
+                    item.get("type") or "Review",
+                    item.get("orderId") or "-",
+                    item.get("status") or "-",
+                    format_php(item.get("amount")),
+                ))
+
+        if self.finance_report_list is not None:
+            self.finance_report_list.delete(0, tk.END)
+            reporting = data.get("reporting", {})
+            rows = [
+                ("Subtotal", reporting.get("subtotal")),
+                ("Escrow Fees", reporting.get("escrowFees")),
+                ("Shipping", reporting.get("shipping")),
+                ("Total Volume", reporting.get("totalVolume")),
+                ("Pending Release", reporting.get("pendingRelease")),
+                ("Refunded Volume", reporting.get("refundedVolume")),
+                ("Disputed Volume", reporting.get("disputedVolume")),
+            ]
+            for label, value in rows:
+                self.finance_report_list.insert(tk.END, f"{label}: {format_php(value)}")
+
+        self._set_status("Payments & Finance dashboard refreshed")
+
     def _build_product_category_dashboard_tab(self) -> None:
         profile = self._department_profile()
         tab = tk.Frame(self.notebook, bg=T.BG2, padx=14, pady=14)
@@ -3352,6 +3658,8 @@ class AdminSystemApp(tk.Tk):
             self.refresh_seller_management()
         if self.buyer_support_cases_tree is not None:
             self.refresh_buyer_support()
+        if self.finance_escrow_tree is not None:
+            self.refresh_payments_finance()
         if self.orders_tree is not None:
             self.refresh_orders()
         if self.disputes_tree is not None:
