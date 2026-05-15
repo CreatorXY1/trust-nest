@@ -4806,6 +4806,128 @@ app.get('/api/admin/product-category/summary', auth, requireRoles('admin'), asyn
     }
 });
 
+app.get('/api/admin/product-category/products', auth, requireRoles('admin'), async (req, res) => {
+    const status = String(req.query?.status ?? 'active').trim().toLowerCase();
+    const category = String(req.query?.category ?? '').trim();
+    const q = String(req.query?.q ?? '').trim();
+    const requestedLimit = toInteger(req.query?.limit, 150);
+    const limit = Math.min(Math.max(requestedLimit, 1), 250);
+    const where = ['p.purged_at IS NULL'];
+    const params = [];
+    let idx = 1;
+
+    if (status === 'active') {
+        where.push('p.is_active = TRUE');
+        where.push('p.archived_at IS NULL');
+    } else if (status === 'hidden' || status === 'inactive') {
+        where.push('(p.is_active = FALSE OR p.archived_at IS NOT NULL)');
+    } else if (status === 'archived') {
+        where.push('p.archived_at IS NOT NULL');
+    }
+
+    if (category && category.toUpperCase() !== 'ALL') {
+        where.push(`p.category = $${idx}`);
+        params.push(category);
+        idx += 1;
+    }
+
+    if (q) {
+        where.push(`(p.name ILIKE $${idx} OR p.description ILIKE $${idx} OR u.name ILIKE $${idx} OR u.email ILIKE $${idx})`);
+        params.push(`%${q}%`);
+        idx += 1;
+    }
+
+    try {
+        const result = await db.query(
+            `SELECT
+          p.id,
+          p.name,
+          p.description,
+          p.category,
+          p.condition,
+          p.condition_note,
+          p.price,
+          p.seller_price,
+          p.seller_currency,
+          p.stock,
+          p.images,
+          p.is_active,
+          p.archived_at,
+          p.created_at,
+          CASE
+            WHEN u.seller_can_sell = TRUE
+             AND u.seller_type = 'business'
+             AND u.store_name IS NOT NULL
+             AND trim(u.store_name) != ''
+            THEN u.store_name
+            ELSE u.name
+          END AS seller_name,
+          u.email AS seller_email
+       FROM products p
+       JOIN users u ON u.id = p.seller_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY p.updated_at DESC, p.created_at DESC
+      LIMIT $${idx}`,
+            [...params, limit]
+        );
+
+        return res.json({
+            products: result.rows.map((row) => ({
+                id: row.id,
+                name: row.name,
+                description: row.description,
+                sellerName: row.seller_name,
+                sellerEmail: row.seller_email,
+                price: parseFloat(row.seller_price ?? row.price ?? 0),
+                currency: row.seller_currency ?? 'PHP',
+                stock: parseInt(row.stock ?? 0, 10),
+                category: row.category,
+                condition: row.condition ?? 'NEW',
+                conditionNote: row.condition_note ?? null,
+                imageCount: Array.isArray(row.images) ? row.images.length : 0,
+                isActive: Boolean(row.is_active) && !row.archived_at,
+                isArchived: Boolean(row.archived_at),
+                createdAt: row.created_at,
+            })),
+        });
+    } catch (err) {
+        console.error('[AdminProductCategoryProducts]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load product review queue' });
+    }
+});
+
+app.patch('/api/admin/product-category/products/:id/review', auth, requireRoles('admin'), async (req, res) => {
+    const isActive = toBoolean(req.body?.isActive, true);
+
+    try {
+        const result = await db.query(
+            `UPDATE products
+          SET is_active = $1,
+              updated_at = NOW()
+        WHERE id = $2
+          AND purged_at IS NULL
+        RETURNING *`,
+            [isActive, req.params.id]
+        );
+
+        if (!result.rows.length) {
+            return res.status(404).json({ message: 'Product not found' });
+        }
+
+        return res.json({
+            product: normalizeSellerProduct(result.rows[0]),
+            review: {
+                isActive,
+                note: sanitizeText(req.body?.reviewNote, 500),
+                flags: Array.isArray(req.body?.flags) ? req.body.flags.map(String) : [],
+            },
+        });
+    } catch (err) {
+        console.error('[AdminProductCategoryProductReview]', formatError(err));
+        return res.status(500).json({ message: 'Failed to update product review status' });
+    }
+});
+
 // ── PRODUCTS ──────────────────────────────────────────────
 app.get('/api/admin/orders', auth, requireRoles('admin'), async (req, res) => {
     const status = String(req.query?.status ?? '').trim().toUpperCase();
