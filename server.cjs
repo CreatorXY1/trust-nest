@@ -4700,6 +4700,121 @@ app.get('/api/admin/overview', auth, requireRoles('admin'), async (req, res) => 
     }
 });
 
+app.get('/api/admin/buyer-support/summary', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        const [metricsRes, inquiriesRes, returnsRes, feedbackRes] = await Promise.all([
+            db.query(
+                `SELECT
+            (SELECT COUNT(*)::int
+               FROM disputes
+              WHERE status IN ('OPEN','IN_REVIEW')) AS open_inquiries,
+            (SELECT COUNT(*)::int
+               FROM orders
+              WHERE status IN ('DISPUTED','CANCELLED','REFUNDED')) AS return_refund_cases,
+            (SELECT COUNT(*)::int
+               FROM orders
+              WHERE status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY','DISPUTED')) AS active_buyer_orders,
+            (SELECT COUNT(*)::int
+               FROM feedback_entries
+              WHERE role = 'buyer'
+                AND status = 'open') AS open_buyer_feedback,
+            (SELECT COUNT(*)::int
+               FROM disputes
+              WHERE status = 'RESOLVED'
+                AND updated_at >= NOW() - INTERVAL '30 days') AS resolved_30_days,
+            (SELECT COUNT(*)::int
+               FROM users
+              WHERE role = 'buyer'
+                AND deleted_at IS NULL) AS active_buyers`
+            ),
+            db.query(
+                `SELECT
+            d.id,
+            d.order_id,
+            d.status,
+            d.description,
+            d.created_at,
+            b.name AS buyer_name,
+            b.email AS buyer_email
+           FROM disputes d
+           JOIN users b ON b.id = d.buyer_id
+          WHERE d.status IN ('OPEN','IN_REVIEW')
+          ORDER BY d.created_at DESC
+          LIMIT 10`
+            ),
+            db.query(
+                `SELECT
+            o.id,
+            o.status,
+            o.total,
+            o.created_at,
+            b.name AS buyer_name,
+            b.email AS buyer_email,
+            COUNT(oi.id)::int AS item_count
+           FROM orders o
+           JOIN users b ON b.id = o.buyer_id
+           LEFT JOIN order_items oi ON oi.order_id = o.id
+          WHERE o.status IN ('DISPUTED','CANCELLED','REFUNDED','DELIVERED')
+          GROUP BY o.id, b.name, b.email
+          ORDER BY o.updated_at DESC, o.created_at DESC
+          LIMIT 10`
+            ),
+            db.query(
+                `SELECT
+            id,
+            title,
+            category,
+            status,
+            created_at
+           FROM feedback_entries
+          WHERE role = 'buyer'
+          ORDER BY created_at DESC
+          LIMIT 10`
+            ),
+        ]);
+
+        const metrics = metricsRes.rows[0] ?? {};
+        return res.json({
+            metrics: {
+                openInquiries: parseInt(metrics.open_inquiries ?? 0, 10),
+                returnRefundCases: parseInt(metrics.return_refund_cases ?? 0, 10),
+                activeBuyerOrders: parseInt(metrics.active_buyer_orders ?? 0, 10),
+                openBuyerFeedback: parseInt(metrics.open_buyer_feedback ?? 0, 10),
+                resolved30Days: parseInt(metrics.resolved_30_days ?? 0, 10),
+                activeBuyers: parseInt(metrics.active_buyers ?? 0, 10),
+            },
+            inquiries: inquiriesRes.rows.map((row) => ({
+                id: row.id,
+                orderId: row.order_id,
+                status: row.status,
+                description: row.description,
+                buyerName: row.buyer_name,
+                buyerEmail: row.buyer_email,
+                createdAt: row.created_at,
+            })),
+            returns: returnsRes.rows.map((row) => ({
+                id: row.id,
+                status: row.status,
+                total: parseFloat(row.total ?? 0),
+                buyerName: row.buyer_name,
+                buyerEmail: row.buyer_email,
+                itemCount: parseInt(row.item_count ?? 0, 10),
+                createdAt: row.created_at,
+            })),
+            feedback: feedbackRes.rows.map((row) => ({
+                id: row.id,
+                title: row.title,
+                category: row.category,
+                status: row.status,
+                createdAt: row.created_at,
+            })),
+        });
+    } catch (err) {
+        console.error('[AdminBuyerSupportSummary]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load buyer support summary' });
+    }
+});
+
 app.get('/api/admin/product-category/summary', auth, requireRoles('admin'), async (req, res) => {
     try {
         const [metricsRes, categoriesRes, recentRes] = await Promise.all([
