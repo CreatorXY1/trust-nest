@@ -1608,9 +1608,9 @@ class AdminSystemApp(tk.Tk):
         if dept == "BUYER_SUPPORT_AND_CUSTOMER_SERVICE":
             return {"department_dashboard", "orders", "disputes", "users"}
         if dept == "PAYMENTS_AND_FINANCE":
-            return {"department_dashboard", "orders"}
+            return {"department_dashboard", "orders", "disputes", "users"}
         if dept == "LOGISTICS_AND_FULFILLMENT":
-            return {"department_dashboard", "orders", "disputes"}
+            return {"department_dashboard", "orders", "disputes", "users"}
         if dept == "LEGAL_AND_COMPLIANCE":
             return {"department_dashboard", "disputes", "users"}
         if dept == "MARKETING_AND_GROWTH":
@@ -1624,6 +1624,16 @@ class AdminSystemApp(tk.Tk):
         if dept == "BUYER_SUPPORT_AND_CUSTOMER_SERVICE":
             return "buyer"
         return None
+
+    def _department_user_role_values(self) -> list[str]:
+        dept = self._current_department()
+        if dept in ("PRODUCT_AND_CATEGORY_MANAGEMENT", "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS"):
+            return ["seller"]
+        if dept == "BUYER_SUPPORT_AND_CUSTOMER_SERVICE":
+            return ["buyer"]
+        if dept in ("PAYMENTS_AND_FINANCE", "LOGISTICS_AND_FULFILLMENT"):
+            return ["ALL", "buyer", "seller"]
+        return self.USER_ROLE_OPTIONS
 
     def _department_users_tab_label(self) -> str:
         role_scope = self._department_user_role_scope()
@@ -3602,7 +3612,7 @@ class AdminSystemApp(tk.Tk):
     # ── USERS TAB ───────────────────────────────────────────────────────────
     def _build_users_tab(self) -> None:
         role_scope = self._department_user_role_scope()
-        role_values = [role_scope] if role_scope else self.USER_ROLE_OPTIONS
+        role_values = self._department_user_role_values()
         seller_type_values = self.SELLER_TYPE_OPTIONS if role_scope != "buyer" else [
             "ALL"]
 
@@ -4130,10 +4140,14 @@ class AdminSystemApp(tk.Tk):
         except Exception as exc:
             messagebox.showerror("Users Error", str(exc))
             return
-        self.users_by_id = {item["id"]: item for item in data.get("users", [])}
+        users = data.get("users", [])
+        if self._current_department() in ("PAYMENTS_AND_FINANCE", "LOGISTICS_AND_FULFILLMENT"):
+            users = [item for item in users if str(
+                item.get("role") or "").lower() in ("buyer", "seller")]
+        self.users_by_id = {item["id"]: item for item in users}
         for r in self.users_tree.get_children():
             self.users_tree.delete(r)
-        for item in data.get("users", []):
+        for item in users:
             if item.get("deletedAt"):
                 del_text = f"Deleted {format_dt(item['deletedAt'])}"
             elif item.get("deletionScheduledFor"):
