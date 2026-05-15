@@ -71,10 +71,10 @@ if (process.env.REDIS_URL) {
         useMemoryRedis('REDIS_URL must start with redis:// or rediss://');
     } else {
         redis = new IORedis(redisUrl, {
-        lazyConnect: true,
-        connectTimeout: 5000,
-        maxRetriesPerRequest: 1,
-        retryStrategy: () => null,
+            lazyConnect: true,
+            connectTimeout: 5000,
+            maxRetriesPerRequest: 1,
+            retryStrategy: () => null,
         });
         redis.on('error', (err) => useMemoryRedis(err?.code || err?.message || 'Could not connect'));
         redis.connect()
@@ -5379,6 +5379,11 @@ app.get('/api/admin/orders', auth, requireRoles('admin'), async (req, res) => {
           o.total,
           o.created_at,
           o.updated_at,
+          o.courier_partner,
+          o.courier_tracking_id,
+          o.courier_label_url,
+          o.pickup_requested_at,
+          o.estimated_delivery_date,
           b.id AS buyer_id,
           b.name AS buyer_name,
           b.email AS buyer_email,
@@ -5390,7 +5395,7 @@ app.get('/api/admin/orders', auth, requireRoles('admin'), async (req, res) => {
        JOIN order_items oi ON oi.order_id = o.id
        LEFT JOIN users s ON s.id = oi.seller_id
        ${whereClause}
-       GROUP BY o.id, b.id, b.name, b.email
+       GROUP BY o.id, o.courier_partner, o.courier_tracking_id, o.courier_label_url, o.pickup_requested_at, o.estimated_delivery_date, b.id, b.name, b.email
        ORDER BY o.created_at DESC
        LIMIT $${idx}`,
             [...params, limit]
@@ -5409,6 +5414,11 @@ app.get('/api/admin/orders', auth, requireRoles('admin'), async (req, res) => {
                 itemCount: parseInt(row.item_count ?? 0, 10),
                 sellerCount: parseInt(row.seller_count ?? 0, 10),
                 sellerNames: row.seller_names,
+                courierPartner: row.courier_partner || null,
+                courierTrackingId: row.courier_tracking_id || null,
+                courierLabelUrl: row.courier_label_url || null,
+                pickupRequestedAt: row.pickup_requested_at,
+                estimatedDeliveryDate: row.estimated_delivery_date,
             })),
         });
     } catch (err) {
@@ -5472,6 +5482,167 @@ app.patch(
         }
     }
 );
+
+app.get('/api/admin/logistics/summary', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        const countsResult = await db.query(
+            `SELECT
+              SUM((status IN ('CONFIRMED','PROCESSING'))::int) AS awaiting_pickup,
+              SUM((status IN ('SHIPPED','OUT_FOR_DELIVERY'))::int) AS in_transit,
+              SUM((status = 'DELIVERED')::int) AS delivered,
+              SUM((status = 'HANDOVER_VERIFIED')::int) AS handover_verified,
+              SUM((status IN ('DISPUTED','CANCELLED','REFUNDED'))::int) AS exception_orders
+             FROM orders`
+        );
+
+        const lowStockResult = await db.query(
+            `SELECT COUNT(*)::int AS low_stock_products
+             FROM products
+             WHERE stock < 10
+               AND is_active = TRUE`
+        );
+
+        const recentResult = await db.query(
+            `SELECT
+              o.id,
+              o.status,
+              o.created_at,
+              o.courier_partner,
+              o.courier_tracking_id,
+              b.name AS buyer_name,
+              COALESCE(string_agg(DISTINCT s.name, ', '), '') AS seller_names
+             FROM orders o
+             JOIN users b ON b.id = o.buyer_id
+             JOIN order_items oi ON oi.order_id = o.id
+             LEFT JOIN users s ON s.id = oi.seller_id
+             WHERE o.status IN ('PROCESSING','SHIPPED','OUT_FOR_DELIVERY','DELIVERED','HANDOVER_VERIFIED','DISPUTED','CANCELLED','REFUNDED')
+             GROUP BY o.id, o.status, o.created_at, o.courier_partner, o.courier_tracking_id, b.name
+             ORDER BY o.created_at DESC
+             LIMIT 12`
+        );
+
+        return res.json({
+            metrics: {
+                awaitingPickup: countsResult.rows[0]?.awaiting_pickup ?? 0,
+                inTransit: countsResult.rows[0]?.in_transit ?? 0,
+                delivered: countsResult.rows[0]?.delivered ?? 0,
+                handoverVerified: countsResult.rows[0]?.handover_verified ?? 0,
+                exceptionOrders: countsResult.rows[0]?.exception_orders ?? 0,
+                lowStockProducts: lowStockResult.rows[0]?.low_stock_products ?? 0,
+            },
+            recentOrders: recentResult.rows.map((row) => ({
+                id: row.id,
+                status: row.status,
+                createdAt: row.created_at,
+                buyerName: row.buyer_name,
+                sellerNames: row.seller_names,
+                courierPartner: row.courier_partner || null,
+                courierTrackingId: row.courier_tracking_id || null,
+            })),
+        });
+    } catch (err) {
+        console.error('[AdminLogisticsSummary]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load logistics summary' });
+    }
+});
+
+app.post('/api/admin/orders/:id/logistics', auth, requireRoles('admin'), async (req, res) => {
+    const action = String(req.body?.action ?? '').trim().toLowerCase();
+    const courierPartner = String(req.body?.courierPartner ?? 'TrustNest Logistics').trim();
+    const trackingId = String(req.body?.trackingId ?? '').trim() || null;
+
+    if (!['pickup_request', 'shipping_label'].includes(action)) {
+        return res.status(400).json({ message: 'Unsupported logistics action' });
+    }
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const orderRes = await client.query(
+            `SELECT status, courier_tracking_id FROM orders WHERE id = $1 FOR UPDATE`,
+            [req.params.id]
+        );
+        if (!orderRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
+        }
+
+        const order = orderRes.rows[0];
+        const currentStatus = String(order.status ?? '').trim().toUpperCase();
+        const generatedTrackingId = trackingId || order.courier_tracking_id || `TN-${uuid().slice(0, 8).toUpperCase()}`;
+        const labelUrl = `https://trustnest-589r.onrender.com/labels/${req.params.id}.pdf`;
+        const estimatedDeliveryDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+
+        let newStatus = currentStatus;
+        let note = '';
+        const updates = [];
+        const params = [];
+        let idx = 1;
+
+        if (action === 'pickup_request') {
+            if (['PENDING', 'PAYMENT_HELD', 'CONFIRMED', 'PROCESSING'].includes(currentStatus)) {
+                newStatus = 'SHIPPED';
+            }
+            note = `Pickup requested with ${courierPartner}. Tracking: ${generatedTrackingId}`;
+            updates.push(`courier_partner = $${idx++}`);
+            params.push(courierPartner);
+            updates.push(`courier_tracking_id = $${idx++}`);
+            params.push(generatedTrackingId);
+            updates.push(`pickup_requested_at = NOW()`);
+            updates.push(`estimated_delivery_date = NOW() + INTERVAL '3 days'`);
+        } else if (action === 'shipping_label') {
+            if (['PENDING', 'PAYMENT_HELD', 'CONFIRMED', 'PROCESSING', 'SHIPPED'].includes(currentStatus)) {
+                newStatus = 'OUT_FOR_DELIVERY';
+            }
+            note = `Shipping label created. Label URL assigned. Tracking: ${generatedTrackingId}`;
+            updates.push(`courier_partner = $${idx++}`);
+            params.push(courierPartner);
+            updates.push(`courier_tracking_id = $${idx++}`);
+            params.push(generatedTrackingId);
+            updates.push(`courier_label_url = $${idx++}`);
+            params.push(labelUrl);
+            updates.push(`estimated_delivery_date = NOW() + INTERVAL '3 days'`);
+        }
+
+        if (newStatus !== currentStatus) {
+            updates.push(`status = $${idx++}`);
+            params.push(newStatus);
+        }
+        updates.push(`updated_at = NOW()`);
+        params.push(req.params.id);
+
+        await client.query(
+            `UPDATE orders SET ${updates.join(', ')} WHERE id = $${idx}`,
+            params
+        );
+
+        await appendOrderTrackingEvent(client, {
+            orderId: req.params.id,
+            status: newStatus,
+            note,
+        });
+
+        await client.query('COMMIT');
+        io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status: newStatus });
+
+        return res.json({
+            success: true,
+            logistics: {
+                courierPartner,
+                courierTrackingId: generatedTrackingId,
+                courierLabelUrl: action === 'shipping_label' ? labelUrl : null,
+                estimatedDeliveryDate,
+            },
+            status: newStatus,
+        });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[AdminOrderLogistics]', formatError(err));
+        return res.status(500).json({ message: 'Failed to update logistics metadata' });
+    } finally {
+        client.release();
+    }
+});
 
 // Generate a standalone access code (IT/Operations use). Returns plaintext once.
 app.post(
