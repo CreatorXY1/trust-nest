@@ -4619,6 +4619,8 @@ const ADMIN_ORDER_STATUSES = new Set([
     'REFUNDED',
 ]);
 
+const FINANCE_ORDER_STATUSES = new Set(['PAYMENT_HELD', 'COMPLETED', 'REFUNDED', 'CANCELLED']);
+
 const ADMIN_DISPUTE_STATUSES = new Set(['OPEN', 'IN_REVIEW', 'RESOLVED', 'CLOSED']);
 
 app.get('/api/admin/overview', auth, requireRoles('admin'), async (req, res) => {
@@ -4697,6 +4699,205 @@ app.get('/api/admin/overview', auth, requireRoles('admin'), async (req, res) => 
     } catch (err) {
         console.error('[AdminOverview]', formatError(err));
         return res.status(500).json({ message: 'Failed to load admin overview' });
+    }
+});
+
+app.get('/api/admin/payments-finance/summary', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        const [metricsRes, escrowRes, payoutRes, riskRes, reportingRes] = await Promise.all([
+            db.query(
+                `SELECT
+            (SELECT COUNT(*)::int
+               FROM orders
+              WHERE status = 'PAYMENT_HELD') AS escrow_held_orders,
+            (SELECT COUNT(*)::int
+               FROM orders
+              WHERE status = 'COMPLETED') AS completed_orders,
+            (SELECT COUNT(*)::int
+               FROM orders
+              WHERE status = 'REFUNDED') AS refunded_orders,
+            (SELECT COALESCE(SUM(total), 0)::numeric(14,2)
+               FROM orders
+              WHERE status = 'DISPUTED') AS disputed_funds,
+            (SELECT COUNT(*)::int
+               FROM orders
+              WHERE status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','DISPUTED','COMPLETED')
+                AND COALESCE(payment_method, '') <> 'COD'
+                AND COALESCE(payment_intent_id, '') = '') AS payment_exceptions,
+            (SELECT COUNT(*)::int
+               FROM (
+                 SELECT oi.seller_id
+                   FROM orders o
+                   JOIN order_items oi ON oi.order_id = o.id
+                   JOIN users s ON s.id = oi.seller_id
+                  WHERE o.status = 'COMPLETED'
+                  GROUP BY oi.seller_id, s.payout_method, s.payout_account, s.tax_identification_number
+                 HAVING COALESCE(SUM(oi.quantity * oi.price), 0) > 0
+                    AND COALESCE(s.payout_method, '') <> ''
+                    AND COALESCE(s.payout_account, '') <> ''
+                    AND COALESCE(s.tax_identification_number, '') <> ''
+               ) payout_ready) AS payout_ready_sellers,
+            (SELECT COALESCE(SUM(total), 0)::numeric(14,2)
+               FROM orders
+              WHERE status IN ('PAYMENT_HELD','COMPLETED','REFUNDED','DISPUTED')) AS finance_volume`
+            ),
+            db.query(
+                `SELECT
+            o.id,
+            o.status,
+            o.subtotal,
+            o.shipping,
+            o.escrow_fee,
+            o.total,
+            o.payment_method,
+            o.payment_intent_id,
+            o.created_at,
+            o.updated_at,
+            b.name AS buyer_name,
+            b.email AS buyer_email,
+            COUNT(oi.id)::int AS item_count,
+            COUNT(DISTINCT oi.seller_id)::int AS seller_count,
+            COALESCE(string_agg(DISTINCT s.name, ', '), '') AS seller_names
+           FROM orders o
+           JOIN users b ON b.id = o.buyer_id
+           LEFT JOIN order_items oi ON oi.order_id = o.id
+           LEFT JOIN users s ON s.id = oi.seller_id
+          WHERE o.status IN ('PAYMENT_HELD','DISPUTED','REFUNDED','COMPLETED')
+          GROUP BY o.id, b.name, b.email
+          ORDER BY o.updated_at DESC, o.created_at DESC
+          LIMIT 40`
+            ),
+            db.query(
+                `SELECT
+            s.id AS seller_id,
+            s.name AS seller_name,
+            s.email AS seller_email,
+            s.payout_method,
+            s.payout_account,
+            s.tax_identification_number,
+            COUNT(DISTINCT o.id)::int AS completed_orders,
+            COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2) AS seller_net_amount
+           FROM orders o
+           JOIN order_items oi ON oi.order_id = o.id
+           JOIN users s ON s.id = oi.seller_id
+          WHERE o.status = 'COMPLETED'
+          GROUP BY s.id, s.name, s.email, s.payout_method, s.payout_account, s.tax_identification_number
+          HAVING COALESCE(SUM(oi.quantity * oi.price), 0) > 0
+          ORDER BY seller_net_amount DESC
+          LIMIT 40`
+            ),
+            db.query(
+                `SELECT
+            o.id,
+            o.status,
+            o.total,
+            o.payment_method,
+            o.payment_intent_id,
+            o.updated_at,
+            b.name AS buyer_name
+           FROM orders o
+           JOIN users b ON b.id = o.buyer_id
+          WHERE o.status IN ('DISPUTED','REFUNDED','CANCELLED')
+             OR o.total >= 50000
+             OR (
+               o.status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','COMPLETED')
+               AND COALESCE(o.payment_method, '') <> 'COD'
+               AND COALESCE(o.payment_intent_id, '') = ''
+             )
+          ORDER BY o.updated_at DESC, o.created_at DESC
+          LIMIT 40`
+            ),
+            db.query(
+                `SELECT
+            COALESCE(SUM(subtotal), 0)::numeric(14,2) AS subtotal,
+            COALESCE(SUM(escrow_fee), 0)::numeric(14,2) AS escrow_fees,
+            COALESCE(SUM(shipping), 0)::numeric(14,2) AS shipping,
+            COALESCE(SUM(total), 0)::numeric(14,2) AS total_volume,
+            COALESCE(SUM(CASE WHEN status = 'PAYMENT_HELD' THEN total ELSE 0 END), 0)::numeric(14,2) AS pending_release,
+            COALESCE(SUM(CASE WHEN status = 'REFUNDED' THEN total ELSE 0 END), 0)::numeric(14,2) AS refunded_volume,
+            COALESCE(SUM(CASE WHEN status = 'DISPUTED' THEN total ELSE 0 END), 0)::numeric(14,2) AS disputed_volume
+           FROM orders
+          WHERE status IN ('PAYMENT_HELD','COMPLETED','REFUNDED','DISPUTED')`
+            ),
+        ]);
+
+        const metrics = metricsRes.rows[0] ?? {};
+        const reporting = reportingRes.rows[0] ?? {};
+        const riskType = (row) => {
+            if (row.status === 'DISPUTED') return 'Disputed funds';
+            if (row.status === 'REFUNDED') return 'Refund review';
+            if (row.status === 'CANCELLED') return 'Cancelled order';
+            if (row.payment_method !== 'COD' && !row.payment_intent_id) return 'Missing payment intent';
+            if (parseFloat(row.total ?? 0) >= 50000) return 'High value order';
+            return 'Finance review';
+        };
+
+        return res.json({
+            metrics: {
+                escrowHeldOrders: parseInt(metrics.escrow_held_orders ?? 0, 10),
+                completedOrders: parseInt(metrics.completed_orders ?? 0, 10),
+                refundedOrders: parseInt(metrics.refunded_orders ?? 0, 10),
+                disputedFunds: parseFloat(metrics.disputed_funds ?? 0),
+                paymentExceptions: parseInt(metrics.payment_exceptions ?? 0, 10),
+                payoutReadySellers: parseInt(metrics.payout_ready_sellers ?? 0, 10),
+                financeVolume: parseFloat(metrics.finance_volume ?? 0),
+            },
+            escrowOrders: escrowRes.rows.map((row) => ({
+                id: row.id,
+                status: row.status,
+                subtotal: parseFloat(row.subtotal ?? 0),
+                shipping: parseFloat(row.shipping ?? 0),
+                escrowFee: parseFloat(row.escrow_fee ?? 0),
+                total: parseFloat(row.total ?? 0),
+                paymentMethod: row.payment_method,
+                paymentIntentId: row.payment_intent_id,
+                buyerName: row.buyer_name,
+                buyerEmail: row.buyer_email,
+                sellerNames: row.seller_names,
+                itemCount: parseInt(row.item_count ?? 0, 10),
+                sellerCount: parseInt(row.seller_count ?? 0, 10),
+                createdAt: row.created_at,
+                updatedAt: row.updated_at,
+            })),
+            payoutReadiness: payoutRes.rows.map((row) => {
+                const hasPayoutAccount = Boolean(row.payout_account);
+                const hasPayoutMethod = Boolean(row.payout_method);
+                const hasTaxId = Boolean(row.tax_identification_number);
+                return {
+                    sellerId: row.seller_id,
+                    sellerName: row.seller_name,
+                    sellerEmail: row.seller_email,
+                    completedOrders: parseInt(row.completed_orders ?? 0, 10),
+                    sellerNetAmount: parseFloat(row.seller_net_amount ?? 0),
+                    payoutMethod: row.payout_method,
+                    hasPayoutAccount,
+                    hasTaxId,
+                    readiness: hasPayoutAccount && hasPayoutMethod && hasTaxId ? 'Ready for payout' : 'Missing payout/tax info',
+                };
+            }),
+            riskSignals: riskRes.rows.map((row) => ({
+                type: riskType(row),
+                orderId: row.id,
+                status: row.status,
+                amount: parseFloat(row.total ?? 0),
+                paymentMethod: row.payment_method,
+                paymentIntentId: row.payment_intent_id,
+                buyerName: row.buyer_name,
+                updatedAt: row.updated_at,
+            })),
+            reporting: {
+                subtotal: parseFloat(reporting.subtotal ?? 0),
+                escrowFees: parseFloat(reporting.escrow_fees ?? 0),
+                shipping: parseFloat(reporting.shipping ?? 0),
+                totalVolume: parseFloat(reporting.total_volume ?? 0),
+                pendingRelease: parseFloat(reporting.pending_release ?? 0),
+                refundedVolume: parseFloat(reporting.refunded_volume ?? 0),
+                disputedVolume: parseFloat(reporting.disputed_volume ?? 0),
+            },
+        });
+    } catch (err) {
+        console.error('[AdminPaymentsFinanceSummary]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load payments finance summary' });
     }
 });
 
@@ -5222,6 +5423,7 @@ app.patch(
     requireRoles('admin'),
     requireAdminRoles(
         'ACCESS_CONTROL_ADMIN',
+        'PAYMENT_SETTLEMENT_OFFICER',
         'ESCROW_RELEASE_OFFICER',
         'DISPUTE_RESOLUTION_SPECIALIST',
         'TRUST_AND_SAFETY_ANALYST',
@@ -5233,6 +5435,13 @@ app.patch(
 
         if (!ADMIN_ORDER_STATUSES.has(status)) {
             return res.status(400).json({ message: 'Unsupported order status for admin update' });
+        }
+        const adminRole = ensureAdminRole(req.user);
+        if (
+            ['PAYMENT_SETTLEMENT_OFFICER', 'ESCROW_RELEASE_OFFICER'].includes(adminRole)
+            && !FINANCE_ORDER_STATUSES.has(status)
+        ) {
+            return res.status(403).json({ message: 'Finance admins can only apply approved finance order statuses.' });
         }
 
         const client = await db.connect();
