@@ -335,6 +335,12 @@ CREATE TABLE IF NOT EXISTS orders (
   shipping_address JSONB NOT NULL,
   payment_method TEXT NOT NULL DEFAULT 'CARD',
   payment_intent_id TEXT,
+  courier_partner TEXT,
+  courier_tracking_id TEXT,
+  courier_label_url TEXT,
+  pickup_requested_at TIMESTAMPTZ,
+  estimated_delivery_date TIMESTAMPTZ,
+  delivery_proof_url TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

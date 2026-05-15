@@ -209,6 +209,21 @@ class ApiClient:
             {"status": status, "note": note}
         )
 
+    def logistics_summary(self) -> dict:
+        return self._call("GET", "/admin/logistics/summary")
+
+    def update_order_logistics(
+        self,
+        order_id: str,
+        action: str,
+        courier_partner: str = "TrustNest Logistics",
+        tracking_id: str | None = None,
+    ) -> dict:
+        payload = {"action": action, "courierPartner": courier_partner}
+        if tracking_id:
+            payload["trackingId"] = tracking_id
+        return self._call("POST", f"/admin/orders/{order_id}/logistics", payload)
+
     def list_disputes(self, status: str = "", limit: int = 150) -> dict:
         params = []
         if status and status != "ALL":
@@ -660,6 +675,39 @@ class AdminSystemApp(tk.Tk):
                 ),
             ],
         },
+        "LOGISTICS_AND_FULFILLMENT": {
+            "title": "Logistics & Fulfillment",
+            "purpose": (
+                "Ensure faster order handovers, manage courier dispatch and labels, "
+                "and keep shipments moving from pickup through delivery confirmation."
+            ),
+            "objectives": [
+                (
+                    "Fulfillment Coordination",
+                    [
+                        "Track active shipments and pickup assignments for logistics orders.",
+                        "Verify courier partner assignments, tracking IDs, and delivery progress.",
+                        "Update orders with shipping labels and proof of delivery when available.",
+                    ],
+                ),
+                (
+                    "Inventory Alignment",
+                    [
+                        "Monitor low stock alerts for high-priority logistics SKUs.",
+                        "Flag inventory shortages before orders are processed.",
+                        "Coordinate stock updates with product and seller teams.",
+                    ],
+                ),
+                (
+                    "Exception Management",
+                    [
+                        "Spot orders that require manual handling, dispute intervention, or rerouting.",
+                        "Move exception orders to dispute and buyer support when needed.",
+                        "Capture delivery exceptions and escalate to the right admin team.",
+                    ],
+                ),
+            ],
+        },
     }
 
     def __init__(self) -> None:
@@ -687,6 +735,12 @@ class AdminSystemApp(tk.Tk):
         self.buyer_support_cases_by_id: dict[str, dict] = {}
         self.payments_finance_summary_data: dict = {}
         self.finance_orders_by_id: dict[str, dict] = {}
+        self.logistics_metric_vars: dict[str, tk.StringVar] = {}
+        self.logistics_orders_by_id: dict[str, dict] = {}
+        self.logistics_orders_tree: ttk.Treeview | None = None
+        self.selected_logistics_order_var: tk.StringVar = tk.StringVar(
+            value="No logistics order selected")
+        self.logistics_dashboard_error_var: tk.StringVar | None = None
         self.dashboard_tab: tk.Frame | None = None
         self.department_dashboard_tab: tk.Frame | None = None
         self.product_category_dashboard_tab: tk.Frame | None = None
@@ -745,12 +799,15 @@ class AdminSystemApp(tk.Tk):
         self.buyer_case_status_filter = tk.StringVar(value="ALL")
         self.buyer_order_status_filter = tk.StringVar(value="ALL")
         self.buyer_case_query_var = tk.StringVar()
-        self.selected_buyer_case_var = tk.StringVar(value="No buyer case selected")
+        self.selected_buyer_case_var = tk.StringVar(
+            value="No buyer case selected")
         self.buyer_case_status_update_var = tk.StringVar(value="IN_REVIEW")
         self.buyer_case_order_status_update_var = tk.StringVar(value="")
         self.buyer_case_note_var = tk.StringVar()
-        self.buyer_case_escalation_var = tk.StringVar(value="Seller Management")
-        self.selected_finance_order_var = tk.StringVar(value="No finance order selected")
+        self.buyer_case_escalation_var = tk.StringVar(
+            value="Seller Management")
+        self.selected_finance_order_var = tk.StringVar(
+            value="No finance order selected")
         self.finance_order_status_var = tk.StringVar(value="COMPLETED")
         self.finance_order_note_var = tk.StringVar()
         self.invite_status_filter_var = tk.StringVar(value="active")
@@ -1614,6 +1671,8 @@ class AdminSystemApp(tk.Tk):
         self.users_tree = None
         self.admin_members_tree = None
         self.admin_invites_tree = None
+        self.logistics_orders_tree = None
+        self.logistics_dashboard_error_var = None
 
     def _build_main_ui(self) -> None:
         self._clear_container()
@@ -1755,6 +1814,9 @@ class AdminSystemApp(tk.Tk):
             return
         if self._current_department() == "PAYMENTS_AND_FINANCE":
             self._build_payments_finance_dashboard_tab()
+            return
+        if self._current_department() == "LOGISTICS_AND_FULFILLMENT":
+            self._build_logistics_dashboard_tab()
             return
 
         profile = self._department_profile()
@@ -2160,7 +2222,8 @@ class AdminSystemApp(tk.Tk):
         tk.Label(filter_inner, text="Status", bg=T.BG3,
                  fg=T.TEXT2, font=T.F_UI).pack(side="left")
         _combo(filter_inner, self.buyer_case_status_filter,
-               ["ALL"] + self.DISPUTE_STATUS_OPTIONS + self.ORDER_STATUS_OPTIONS + ["open", "reviewed", "closed"],
+               ["ALL"] + self.DISPUTE_STATUS_OPTIONS +
+               self.ORDER_STATUS_OPTIONS + ["open", "reviewed", "closed"],
                width=18).pack(side="left", padx=(6, 12))
         tk.Label(filter_inner, text="Order", bg=T.BG3,
                  fg=T.TEXT2, font=T.F_UI).pack(side="left")
@@ -2182,10 +2245,12 @@ class AdminSystemApp(tk.Tk):
         right = tk.Frame(body, bg=T.BG2, width=420)
         right.pack(side="right", fill="both", padx=(6, 0))
 
-        _section_label(left, "Buyer Support Case Queue").pack(fill="x", pady=(0, 6))
+        _section_label(left, "Buyer Support Case Queue").pack(
+            fill="x", pady=(0, 6))
         cases_wrap, cases_tree = _dark_tree(
             left,
-            columns=("type", "id", "buyer", "order", "issue", "status", "age", "escalation"),
+            columns=("type", "id", "buyer", "order",
+                     "issue", "status", "age", "escalation"),
             headings_cfg=[
                 ("type", "Type", 105),
                 ("id", "Case ID", 145),
@@ -2223,7 +2288,8 @@ class AdminSystemApp(tk.Tk):
         tk.Label(row1, text="Escalate To", bg=T.BG3,
                  fg=T.TEXT2, font=T.F_UI).pack(side="left")
         _combo(row1, self.buyer_case_escalation_var,
-               ["Seller Management", "Payments & Finance", "Logistics", "Product & Category", "Legal & Compliance"],
+               ["Seller Management", "Payments & Finance", "Logistics",
+                   "Product & Category", "Legal & Compliance"],
                width=20).pack(side="left", padx=(6, 0))
 
         row2 = tk.Frame(action_inner, bg=T.BG3)
@@ -2265,7 +2331,8 @@ class AdminSystemApp(tk.Tk):
                      fg=T.TEXT2, font=T.F_SMALL, wraplength=380,
                      justify="left").pack(anchor="w", pady=(0, 3))
 
-        _section_label(right, "Buyer Feedback Signals").pack(fill="x", pady=(0, 6))
+        _section_label(right, "Buyer Feedback Signals").pack(
+            fill="x", pady=(0, 6))
         feedback_wrap, feedback_tree = _dark_tree(
             right,
             columns=("title", "category", "status"),
@@ -2305,9 +2372,117 @@ class AdminSystemApp(tk.Tk):
         self.disputes_filter_status.set("ALL")
         self.refresh_disputes()
 
+    def _open_logistics_orders_view(self) -> None:
+        if self.orders_tab is None:
+            messagebox.showwarning(
+                "Unavailable", "Orders are not available for this department.")
+            return
+        self.notebook.select(self.orders_tab)
+        self.orders_filter_status.set("ALL")
+        self.refresh_orders()
+
+    def _open_logistics_disputes_view(self) -> None:
+        if self.disputes_tab is None:
+            messagebox.showwarning(
+                "Unavailable", "Disputes are not available for this department.")
+            return
+        self.notebook.select(self.disputes_tab)
+        self.disputes_filter_status.set("ALL")
+        self.refresh_disputes()
+
+    def _selected_logistics_order_id(self) -> str | None:
+        if self.logistics_orders_tree is None:
+            return None
+        selected = self.logistics_orders_tree.selection()
+        return selected[0] if selected else None
+
+    def _on_select_logistics_order(self, _event=None) -> None:
+        order_id = self._selected_logistics_order_id()
+        if not order_id:
+            self.selected_logistics_order_var.set(
+                "No logistics order selected")
+            return
+        order = self.logistics_orders_by_id.get(order_id, {})
+        self.selected_logistics_order_var.set(
+            f"{order_id} | Status: {order.get('status') or '-'} | "
+            f"Courier: {order.get('courierPartner') or 'Unassigned'} | "
+            f"Tracking: {order.get('courierTrackingId') or 'Pending'}"
+        )
+
+    def refresh_logistics_dashboard(self) -> None:
+        if self.logistics_orders_tree is None:
+            return
+        try:
+            data = self.api.logistics_summary()
+        except Exception as exc:
+            if self.logistics_dashboard_error_var is not None:
+                self.logistics_dashboard_error_var.set(
+                    f"Logistics summary unavailable: {str(exc)}"
+                )
+            return
+
+        if self.logistics_dashboard_error_var is not None:
+            self.logistics_dashboard_error_var.set("")
+
+        metrics = data.get("metrics", {})
+        for key, var in self.logistics_metric_vars.items():
+            var.set(str(metrics.get(key, 0)))
+
+        self.logistics_orders_by_id = {}
+        for row_id in self.logistics_orders_tree.get_children():
+            self.logistics_orders_tree.delete(row_id)
+
+        for item in data.get("recentOrders", []):
+            order_id = item.get("id") or "-"
+            self.logistics_orders_by_id[order_id] = item
+            self.logistics_orders_tree.insert("", tk.END, iid=order_id, values=(
+                order_id,
+                item.get("status") or "-",
+                item.get("buyerName") or "Unknown",
+                item.get("sellerNames") or "-",
+                item.get("courierPartner") or "-",
+                item.get("courierTrackingId") or "-",
+                format_dt(item.get("createdAt")),
+            ))
+
+        if not data.get("recentOrders"):
+            self.selected_logistics_order_var.set(
+                "No active logistics orders available.")
+
+        self._set_status("Logistics dashboard refreshed")
+
+    def generate_pickup_request(self) -> None:
+        order_id = self._selected_logistics_order_id()
+        if not order_id:
+            messagebox.showwarning(
+                "No Selection", "Please select a logistics order first.")
+            return
+        try:
+            self.api.update_order_logistics(order_id, "pickup_request")
+            self._set_status(f"Pickup requested for {order_id}")
+            self.refresh_logistics_dashboard()
+            self.refresh_orders()
+        except Exception as exc:
+            messagebox.showerror("Pickup Request Failed", str(exc))
+
+    def create_shipping_label(self) -> None:
+        order_id = self._selected_logistics_order_id()
+        if not order_id:
+            messagebox.showwarning(
+                "No Selection", "Please select a logistics order first.")
+            return
+        try:
+            self.api.update_order_logistics(order_id, "shipping_label")
+            self._set_status(f"Shipping label generated for {order_id}")
+            self.refresh_logistics_dashboard()
+            self.refresh_orders()
+        except Exception as exc:
+            messagebox.showerror("Shipping Label Failed", str(exc))
+
     def _buyer_case_key(self, item: dict) -> str:
         case_type = str(item.get("caseType") or "Case").replace("/", "_")
-        case_id = str(item.get("id") or item.get("orderId") or item.get("feedbackId") or "unknown")
+        case_id = str(item.get("id") or item.get("orderId")
+                      or item.get("feedbackId") or "unknown")
         return item.get("caseKey") or f"{case_type}:{case_id}"
 
     def _support_case_age(self, value: str | None) -> str:
@@ -2315,7 +2490,8 @@ class AdminSystemApp(tk.Tk):
             return "-"
         try:
             created = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-            now = datetime.now(created.tzinfo) if created.tzinfo else datetime.utcnow()
+            now = datetime.now(
+                created.tzinfo) if created.tzinfo else datetime.utcnow()
             days = max((now - created).days, 0)
             if days == 0:
                 return "Today"
@@ -2401,7 +2577,8 @@ class AdminSystemApp(tk.Tk):
         if status_filter != "ALL" and status != status_filter.upper():
             return False
         order_filter = self.buyer_order_status_filter.get()
-        order_status = str(item.get("orderStatus") or item.get("status") or "").upper()
+        order_status = str(item.get("orderStatus")
+                           or item.get("status") or "").upper()
         if order_filter != "ALL" and order_status != order_filter.upper():
             return False
         query = self.buyer_case_query_var.get().strip().lower()
@@ -2439,7 +2616,8 @@ class AdminSystemApp(tk.Tk):
                 item.get("escalationTarget") or "Review",
             ))
         if not visible_cases:
-            self.selected_buyer_case_var.set("No buyer cases match the current filters.")
+            self.selected_buyer_case_var.set(
+                "No buyer cases match the current filters.")
 
     def _selected_buyer_case_key(self) -> str | None:
         if self.buyer_support_cases_tree is None:
@@ -2483,18 +2661,22 @@ class AdminSystemApp(tk.Tk):
     def mark_selected_buyer_case_in_review(self) -> None:
         item = self._selected_buyer_case()
         if not item:
-            messagebox.showwarning("No Selection", "Please select a buyer support case first.")
+            messagebox.showwarning(
+                "No Selection", "Please select a buyer support case first.")
             return
-        note = self.buyer_case_note_var.get().strip() or "Buyer support marked case in review."
+        note = self.buyer_case_note_var.get().strip(
+        ) or "Buyer support marked case in review."
         try:
             if item.get("disputeId"):
                 self.api.update_dispute(item["disputeId"], "IN_REVIEW", note)
             elif item.get("orderId"):
                 self.api.update_order_status(item["orderId"], "DISPUTED", note)
             else:
-                self._log_buyer_support_action(f"Marked feedback case in review: {item.get('id')}")
+                self._log_buyer_support_action(
+                    f"Marked feedback case in review: {item.get('id')}")
                 return
-            self._log_buyer_support_action(f"Marked in review: {item.get('id')}")
+            self._log_buyer_support_action(
+                f"Marked in review: {item.get('id')}")
             self.refresh_buyer_support()
             self.refresh_disputes()
             self.refresh_orders()
@@ -2504,11 +2686,13 @@ class AdminSystemApp(tk.Tk):
     def resolve_selected_buyer_case(self) -> None:
         item = self._selected_buyer_case()
         if not item:
-            messagebox.showwarning("No Selection", "Please select a buyer support case first.")
+            messagebox.showwarning(
+                "No Selection", "Please select a buyer support case first.")
             return
         note = self.buyer_case_note_var.get().strip()
         if not note:
-            messagebox.showwarning("Missing Note", "Please enter a support note before resolving.")
+            messagebox.showwarning(
+                "Missing Note", "Please enter a support note before resolving.")
             return
         dispute_status = self.buyer_case_status_update_var.get().strip() or "RESOLVED"
         if dispute_status not in ("RESOLVED", "CLOSED"):
@@ -2516,15 +2700,20 @@ class AdminSystemApp(tk.Tk):
         order_status = self.buyer_case_order_status_update_var.get().strip()
         try:
             if item.get("disputeId"):
-                self.api.update_dispute(item["disputeId"], dispute_status, note, order_status)
+                self.api.update_dispute(
+                    item["disputeId"], dispute_status, note, order_status)
             elif item.get("orderId"):
-                next_status = order_status or str(item.get("orderStatus") or item.get("status") or "COMPLETED")
-                self.api.update_order_status(item["orderId"], next_status, note)
+                next_status = order_status or str(
+                    item.get("orderStatus") or item.get("status") or "COMPLETED")
+                self.api.update_order_status(
+                    item["orderId"], next_status, note)
             else:
-                self._log_buyer_support_action(f"Resolved feedback signal: {item.get('id')}")
+                self._log_buyer_support_action(
+                    f"Resolved feedback signal: {item.get('id')}")
                 self.buyer_case_note_var.set("")
                 return
-            self._log_buyer_support_action(f"Resolved buyer case: {item.get('id')}")
+            self._log_buyer_support_action(
+                f"Resolved buyer case: {item.get('id')}")
             self.buyer_case_note_var.set("")
             self.refresh_buyer_support()
             self.refresh_disputes()
@@ -2535,7 +2724,8 @@ class AdminSystemApp(tk.Tk):
     def escalate_selected_buyer_case(self) -> None:
         item = self._selected_buyer_case()
         if not item:
-            messagebox.showwarning("No Selection", "Please select a buyer support case first.")
+            messagebox.showwarning(
+                "No Selection", "Please select a buyer support case first.")
             return
         target = self.buyer_case_escalation_var.get().strip() or "Seller Management"
         note = self.buyer_case_note_var.get().strip() or "Escalated from Buyer Support."
@@ -2545,10 +2735,12 @@ class AdminSystemApp(tk.Tk):
     def open_selected_buyer_case_order(self) -> None:
         item = self._selected_buyer_case()
         if not item or not item.get("orderId"):
-            messagebox.showwarning("No Order", "Selected case has no linked order.")
+            messagebox.showwarning(
+                "No Order", "Selected case has no linked order.")
             return
         if self.orders_tab is None:
-            messagebox.showwarning("Unavailable", "Orders are not available for this department.")
+            messagebox.showwarning(
+                "Unavailable", "Orders are not available for this department.")
             return
         self.notebook.select(self.orders_tab)
         self.orders_filter_status.set("ALL")
@@ -2558,10 +2750,12 @@ class AdminSystemApp(tk.Tk):
     def open_selected_buyer_case_dispute(self) -> None:
         item = self._selected_buyer_case()
         if not item or not item.get("disputeId"):
-            messagebox.showwarning("No Dispute", "Selected case has no linked dispute.")
+            messagebox.showwarning(
+                "No Dispute", "Selected case has no linked dispute.")
             return
         if self.disputes_tab is None:
-            messagebox.showwarning("Unavailable", "Disputes are not available for this department.")
+            messagebox.showwarning(
+                "Unavailable", "Disputes are not available for this department.")
             return
         self.notebook.select(self.disputes_tab)
         self.disputes_filter_status.set("ALL")
@@ -2576,15 +2770,18 @@ class AdminSystemApp(tk.Tk):
     def open_selected_buyer_record(self) -> None:
         item = self._selected_buyer_case()
         if not item:
-            messagebox.showwarning("No Selection", "Please select a buyer support case first.")
+            messagebox.showwarning(
+                "No Selection", "Please select a buyer support case first.")
             return
         if self.users_tab is None:
-            messagebox.showwarning("Unavailable", "Users are not available for this department.")
+            messagebox.showwarning(
+                "Unavailable", "Users are not available for this department.")
             return
         self.notebook.select(self.users_tab)
         self.users_filter_role.set("buyer")
         self.users_filter_seller_type.set("ALL")
-        self.users_filter_query.set(item.get("buyerEmail") or item.get("buyerName") or "")
+        self.users_filter_query.set(
+            item.get("buyerEmail") or item.get("buyerName") or "")
         self.users_include_deleted.set(False)
         self.refresh_users()
 
@@ -2617,11 +2814,13 @@ class AdminSystemApp(tk.Tk):
             feedback = data.get("feedback", [])
             if feedback:
                 for item in feedback:
-                    feedback_id = item.get("id") or f"feedback-{len(self.buyer_feedback_tree.get_children())}"
+                    feedback_id = item.get(
+                        "id") or f"feedback-{len(self.buyer_feedback_tree.get_children())}"
                     self.buyer_feedback_tree.insert(
                         "", tk.END, iid=feedback_id,
                         values=(
-                            item.get("title") or item.get("message") or "Buyer feedback",
+                            item.get("title") or item.get(
+                                "message") or "Buyer feedback",
                             item.get("category") or "General",
                             item.get("status") or "-",
                         ),
@@ -2689,10 +2888,12 @@ class AdminSystemApp(tk.Tk):
         right = tk.Frame(body, bg=T.BG2, width=430)
         right.pack(side="right", fill="both", padx=(6, 0))
 
-        _section_label(left, "Escrow & Payment Review Queue").pack(fill="x", pady=(0, 6))
+        _section_label(left, "Escrow & Payment Review Queue").pack(
+            fill="x", pady=(0, 6))
         escrow_wrap, escrow_tree = _dark_tree(
             left,
-            columns=("id", "status", "buyer", "payment", "intent", "total", "fee", "updated"),
+            columns=("id", "status", "buyer", "payment",
+                     "intent", "total", "fee", "updated"),
             headings_cfg=[
                 ("id", "Order ID", 145),
                 ("status", "Status", 110),
@@ -2734,10 +2935,12 @@ class AdminSystemApp(tk.Tk):
         _btn(action_row, "Refresh Finance", self.refresh_payments_finance,
              small=True).pack(side="left")
 
-        _section_label(left, "Payout Readiness Queue").pack(fill="x", pady=(0, 6))
+        _section_label(left, "Payout Readiness Queue").pack(
+            fill="x", pady=(0, 6))
         payout_wrap, payout_tree = _dark_tree(
             left,
-            columns=("seller", "orders", "gross", "method", "account", "tax", "status"),
+            columns=("seller", "orders", "gross",
+                     "method", "account", "tax", "status"),
             headings_cfg=[
                 ("seller", "Seller", 180),
                 ("orders", "Orders", 60),
@@ -2752,7 +2955,8 @@ class AdminSystemApp(tk.Tk):
         self.finance_payout_tree = payout_tree
         payout_wrap.pack(fill="both", expand=True)
 
-        _section_label(right, "Risk Review Signals").pack(fill="x", pady=(0, 6))
+        _section_label(right, "Risk Review Signals").pack(
+            fill="x", pady=(0, 6))
         risk_wrap, risk_tree = _dark_tree(
             right,
             columns=("type", "order", "status", "amount"),
@@ -2794,11 +2998,13 @@ class AdminSystemApp(tk.Tk):
 
     def update_selected_finance_order(self) -> None:
         if self.finance_escrow_tree is None:
-            messagebox.showwarning("Unavailable", "Payments & Finance is not available.")
+            messagebox.showwarning(
+                "Unavailable", "Payments & Finance is not available.")
             return
         selected = self.finance_escrow_tree.selection()
         if not selected:
-            messagebox.showwarning("No Selection", "Please select an escrow order first.")
+            messagebox.showwarning(
+                "No Selection", "Please select an escrow order first.")
             return
         order_id = selected[0]
         status = self.finance_order_status_var.get().strip()
@@ -2817,10 +3023,12 @@ class AdminSystemApp(tk.Tk):
             return
         selected = self.finance_escrow_tree.selection()
         if not selected:
-            messagebox.showwarning("No Selection", "Please select an escrow order first.")
+            messagebox.showwarning(
+                "No Selection", "Please select an escrow order first.")
             return
         if self.orders_tab is None:
-            messagebox.showwarning("Unavailable", "Orders are not available for this department.")
+            messagebox.showwarning(
+                "Unavailable", "Orders are not available for this department.")
             return
         order_id = selected[0]
         self.notebook.select(self.orders_tab)
@@ -2835,7 +3043,8 @@ class AdminSystemApp(tk.Tk):
             data = self.api.payments_finance_summary()
         except Exception as exc:
             if self.finance_error_var is not None:
-                self.finance_error_var.set(f"Finance summary unavailable: {str(exc)}")
+                self.finance_error_var.set(
+                    f"Finance summary unavailable: {str(exc)}")
             return
 
         self.payments_finance_summary_data = data
@@ -2871,7 +3080,8 @@ class AdminSystemApp(tk.Tk):
             for row_id in self.finance_payout_tree.get_children():
                 self.finance_payout_tree.delete(row_id)
             for item in data.get("payoutReadiness", []):
-                seller_id = item.get("sellerId") or item.get("sellerName") or "-"
+                seller_id = item.get("sellerId") or item.get(
+                    "sellerName") or "-"
                 self.finance_payout_tree.insert("", tk.END, iid=seller_id, values=(
                     item.get("sellerName") or "Unknown",
                     item.get("completedOrders", 0),
@@ -2906,9 +3116,113 @@ class AdminSystemApp(tk.Tk):
                 ("Disputed Volume", reporting.get("disputedVolume")),
             ]
             for label, value in rows:
-                self.finance_report_list.insert(tk.END, f"{label}: {format_php(value)}")
+                self.finance_report_list.insert(
+                    tk.END, f"{label}: {format_php(value)}")
 
         self._set_status("Payments & Finance dashboard refreshed")
+
+    def _build_logistics_dashboard_tab(self) -> None:
+        tab = tk.Frame(self.notebook, bg=T.BG2, padx=12, pady=12)
+        self.notebook.add(tab, text="  Logistics & Fulfillment  ")
+        self.department_dashboard_tab = tab
+
+        header = _card(tab)
+        header.pack(fill="x", pady=(0, 10))
+        header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
+        header_inner.pack(fill="x")
+        tk.Label(header_inner, text="Logistics & Fulfillment",
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+        tk.Label(
+            header_inner,
+            text=(
+                "Track shipment progress, coordinate courier pickups, generate shipping labels, "
+                "and maintain inventory signals for the logistics order queue."
+            ),
+            bg=T.BG3, fg=T.TEXT2, font=T.F_UI, wraplength=1120,
+            justify="left",
+        ).pack(anchor="w", pady=(4, 0))
+        self.logistics_dashboard_error_var = tk.StringVar(value="")
+        tk.Label(header_inner, textvariable=self.logistics_dashboard_error_var,
+                 bg=T.BG3, fg=T.WARNING, font=T.F_SMALL).pack(anchor="w", pady=(6, 0))
+
+        self.logistics_metric_vars = {
+            "awaitingPickup": tk.StringVar(value="-"),
+            "inTransit": tk.StringVar(value="-"),
+            "delivered": tk.StringVar(value="-"),
+            "handoverVerified": tk.StringVar(value="-"),
+            "exceptionOrders": tk.StringVar(value="-"),
+            "lowStockProducts": tk.StringVar(value="-"),
+        }
+        metric_defs = [
+            ("Awaiting Pickup", "awaitingPickup", T.WARNING),
+            ("In Transit", "inTransit", T.ACCENT),
+            ("Delivered", "delivered", T.SUCCESS),
+            ("Handover Verified", "handoverVerified", T.ACCENT2),
+            ("Exceptions", "exceptionOrders", T.DANGER),
+            ("Low Stock SKUs", "lowStockProducts", T.WARNING),
+        ]
+
+        metrics = tk.Frame(tab, bg=T.BG2)
+        metrics.pack(fill="x", pady=(0, 10))
+        for i, (label, key, color) in enumerate(metric_defs):
+            card = _card(metrics)
+            card.grid(row=0, column=i, sticky="nsew", padx=3)
+            inner = tk.Frame(card, bg=T.BG3, padx=10, pady=8)
+            inner.pack(fill="both", expand=True)
+            tk.Label(inner, text=label, bg=T.BG3, fg=T.TEXT2,
+                     font=T.F_SMALL).pack(anchor="w")
+            tk.Label(inner, textvariable=self.logistics_metric_vars[key],
+                     bg=T.BG3, fg=color, font=T.F_METRIC).pack(anchor="w")
+            metrics.columnconfigure(i, weight=1)
+
+        body = tk.Frame(tab, bg=T.BG2)
+        body.pack(fill="both", expand=True)
+        left = tk.Frame(body, bg=T.BG2)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 6))
+        right = tk.Frame(body, bg=T.BG2, width=420)
+        right.pack(side="right", fill="both", padx=(6, 0))
+
+        _section_label(left, "Logistics Work Queue").pack(
+            fill="x", pady=(0, 6))
+        queue_wrap, queue_tree = _dark_tree(
+            left,
+            columns=("id", "status", "buyer", "sellers",
+                     "courier", "tracking", "created"),
+            headings_cfg=[
+                ("id", "Order ID", 130),
+                ("status", "Status", 110),
+                ("buyer", "Buyer", 140),
+                ("sellers", "Sellers", 140),
+                ("courier", "Courier", 120),
+                ("tracking", "Tracking", 120),
+                ("created", "Created", 120),
+            ],
+            height=12,
+        )
+        self.logistics_orders_tree = queue_tree
+        queue_wrap.pack(fill="both", expand=True)
+        queue_tree.bind("<<TreeviewSelect>>", self._on_select_logistics_order)
+
+        action_card = _card(right)
+        action_card.pack(fill="x", pady=(0, 10))
+        action_inner = tk.Frame(action_card, bg=T.BG3, padx=10, pady=10)
+        action_inner.pack(fill="x")
+        tk.Label(action_inner, textvariable=self.selected_logistics_order_var,
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_MONO, wraplength=400,
+                 justify="left").pack(anchor="w", pady=(0, 10))
+        _btn(action_inner, "Refresh Logistics", self.refresh_logistics_dashboard,
+             accent=True, small=True).pack(anchor="w", pady=(0, 6))
+        _btn(action_inner, "Open Orders Queue", self._open_logistics_orders_view,
+             small=True).pack(anchor="w", pady=(0, 6))
+        _btn(action_inner, "Open Dispute Pipeline", self._open_logistics_disputes_view,
+             small=True).pack(anchor="w", pady=(0, 6))
+
+        row = tk.Frame(action_inner, bg=T.BG3)
+        row.pack(fill="x", pady=(8, 0))
+        _btn(row, "Request Pickup", self.generate_pickup_request,
+             accent=True, small=True).pack(side="left", padx=(0, 8))
+        _btn(row, "Create Shipping Label", self.create_shipping_label,
+             small=True).pack(side="left")
 
     def _build_product_category_dashboard_tab(self) -> None:
         profile = self._department_profile()
@@ -3170,15 +3484,17 @@ class AdminSystemApp(tk.Tk):
         # Tree
         tree_wrap, orders_tree = _dark_tree(tab,
                                             columns=(
-                                                "id", "status", "buyer", "total", "items", "sellers", "created"),
+                                                "id", "status", "buyer", "courier", "tracking", "total", "items", "sellers", "created"),
                                             headings_cfg=[
-                                                ("id",      "Order ID", 180),
-                                                ("status",  "Status",   140),
-                                                ("buyer",   "Buyer",    190),
-                                                ("total",   "Total",    100),
-                                                ("items",   "Items",     70),
-                                                ("sellers", "Sellers",   80),
-                                                ("created", "Created",  150),
+                                                ("id",      "Order ID", 140),
+                                                ("status",  "Status",   110),
+                                                ("buyer",   "Buyer",    150),
+                                                ("courier", "Courier",  120),
+                                                ("tracking", "Tracking", 130),
+                                                ("total",   "Total",    90),
+                                                ("items",   "Items",     60),
+                                                ("sellers", "Sellers",   70),
+                                                ("created", "Created",  130),
                                             ], height=16)
         self.orders_tree = orders_tree
         tree_wrap.pack(fill="both", expand=True)
@@ -3287,10 +3603,12 @@ class AdminSystemApp(tk.Tk):
     def _build_users_tab(self) -> None:
         role_scope = self._department_user_role_scope()
         role_values = [role_scope] if role_scope else self.USER_ROLE_OPTIONS
-        seller_type_values = self.SELLER_TYPE_OPTIONS if role_scope != "buyer" else ["ALL"]
+        seller_type_values = self.SELLER_TYPE_OPTIONS if role_scope != "buyer" else [
+            "ALL"]
 
         tab = tk.Frame(self.notebook, bg=T.BG2, padx=10, pady=10)
-        self.notebook.add(tab, text=f"  {self._department_users_tab_label()}  ")
+        self.notebook.add(
+            tab, text=f"  {self._department_users_tab_label()}  ")
         self.users_tab = tab
 
         ctrl = tk.Frame(tab, bg=T.BG2)
@@ -3303,7 +3621,8 @@ class AdminSystemApp(tk.Tk):
 
         tk.Label(ctrl, text="Role", bg=T.BG2, fg=T.TEXT2,
                  font=T.F_UI).pack(side="left")
-        role_combo = _combo(ctrl, self.users_filter_role, role_values, width=12)
+        role_combo = _combo(ctrl, self.users_filter_role,
+                            role_values, width=12)
         if role_scope:
             role_combo.configure(state="disabled")
         role_combo.pack(side="left", padx=(6, 12))
@@ -3662,6 +3981,8 @@ class AdminSystemApp(tk.Tk):
             self.refresh_payments_finance()
         if self.orders_tree is not None:
             self.refresh_orders()
+        if self.logistics_orders_tree is not None:
+            self.refresh_logistics_dashboard()
         if self.disputes_tree is not None:
             self.refresh_disputes()
         if self.users_tree is not None:
@@ -3758,6 +4079,8 @@ class AdminSystemApp(tk.Tk):
         for item in data.get("orders", []):
             self.orders_tree.insert("", tk.END, iid=item["id"], values=(
                 item["id"], item["status"], item["buyerName"],
+                item.get("courierPartner") or "-",
+                item.get("courierTrackingId") or "-",
                 f"{item['total']:.2f}", item["itemCount"],
                 item["sellerCount"], format_dt(item["createdAt"]),
             ))
