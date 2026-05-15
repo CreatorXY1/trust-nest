@@ -1529,7 +1529,7 @@ class AdminSystemApp(tk.Tk):
 
         dept = self._current_department()
         if dept == "PRODUCT_AND_CATEGORY_MANAGEMENT":
-            return {"department_dashboard", "users", "disputes"}
+            return {"department_dashboard", "users"}
         if dept == "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS":
             return {"department_dashboard", "users", "disputes"}
         if dept == "BUYER_SUPPORT_AND_CUSTOMER_SERVICE":
@@ -1543,6 +1543,22 @@ class AdminSystemApp(tk.Tk):
         if dept == "MARKETING_AND_GROWTH":
             return {"department_dashboard", "users"}
         return {"department_dashboard"}
+
+    def _department_user_role_scope(self) -> str | None:
+        dept = self._current_department()
+        if dept in ("PRODUCT_AND_CATEGORY_MANAGEMENT", "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS"):
+            return "seller"
+        if dept == "BUYER_SUPPORT_AND_CUSTOMER_SERVICE":
+            return "buyer"
+        return None
+
+    def _department_users_tab_label(self) -> str:
+        role_scope = self._department_user_role_scope()
+        if role_scope == "seller":
+            return "Sellers"
+        if role_scope == "buyer":
+            return "Buyers"
+        return "Users"
 
     def _reset_view_refs(self) -> None:
         self.metric_vars = {}
@@ -2963,26 +2979,35 @@ class AdminSystemApp(tk.Tk):
 
     # ── USERS TAB ───────────────────────────────────────────────────────────
     def _build_users_tab(self) -> None:
+        role_scope = self._department_user_role_scope()
+        role_values = [role_scope] if role_scope else self.USER_ROLE_OPTIONS
+        seller_type_values = self.SELLER_TYPE_OPTIONS if role_scope != "buyer" else ["ALL"]
+
         tab = tk.Frame(self.notebook, bg=T.BG2, padx=10, pady=10)
-        self.notebook.add(tab, text="  Users  ")
+        self.notebook.add(tab, text=f"  {self._department_users_tab_label()}  ")
         self.users_tab = tab
 
         ctrl = tk.Frame(tab, bg=T.BG2)
         ctrl.pack(fill="x", pady=(0, 10))
 
-        self.users_filter_role = tk.StringVar(value="ALL")
+        self.users_filter_role = tk.StringVar(value=role_scope or "ALL")
         self.users_filter_seller_type = tk.StringVar(value="ALL")
         self.users_filter_query = tk.StringVar(value="")
         self.users_include_deleted = tk.BooleanVar(value=False)
 
         tk.Label(ctrl, text="Role", bg=T.BG2, fg=T.TEXT2,
                  font=T.F_UI).pack(side="left")
-        _combo(ctrl, self.users_filter_role, self.USER_ROLE_OPTIONS, width=12
-               ).pack(side="left", padx=(6, 12))
+        role_combo = _combo(ctrl, self.users_filter_role, role_values, width=12)
+        if role_scope:
+            role_combo.configure(state="disabled")
+        role_combo.pack(side="left", padx=(6, 12))
         tk.Label(ctrl, text="Seller Type", bg=T.BG2,
                  fg=T.TEXT2, font=T.F_UI).pack(side="left")
-        _combo(ctrl, self.users_filter_seller_type, self.SELLER_TYPE_OPTIONS, width=12
-               ).pack(side="left", padx=(6, 12))
+        seller_type_combo = _combo(
+            ctrl, self.users_filter_seller_type, seller_type_values, width=12)
+        if role_scope == "buyer":
+            seller_type_combo.configure(state="disabled")
+        seller_type_combo.pack(side="left", padx=(6, 12))
         tk.Label(ctrl, text="Search", bg=T.BG2,
                  fg=T.TEXT2, font=T.F_UI).pack(side="left")
         _entry(ctrl, self.users_filter_query,
@@ -3452,10 +3477,21 @@ class AdminSystemApp(tk.Tk):
     def refresh_users(self) -> None:
         if self.users_tree is None:
             return
+        role_scope = self._department_user_role_scope()
+        role_filter = role_scope or self.users_filter_role.get()
+        seller_type_filter = (
+            self.users_filter_seller_type.get()
+            if role_filter == "seller"
+            else "ALL"
+        )
+        if role_scope:
+            self.users_filter_role.set(role_scope)
+        if role_filter != "seller":
+            self.users_filter_seller_type.set("ALL")
         try:
             data = self.api.list_users(
-                role=self.users_filter_role.get(),
-                seller_type=self.users_filter_seller_type.get(),
+                role=role_filter,
+                seller_type=seller_type_filter,
                 query=self.users_filter_query.get().strip(),
                 include_deleted=self.users_include_deleted.get(),
                 limit=250,
