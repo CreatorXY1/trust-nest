@@ -316,6 +316,13 @@ def format_dt(value: str | None) -> str:
         return str(value)
 
 
+def format_php(value) -> str:
+    try:
+        return f"PHP {float(value or 0):,.2f}"
+    except (TypeError, ValueError):
+        return "PHP 0.00"
+
+
 ADMIN_DEPARTMENT_LABELS = {
     "PRODUCT_AND_CATEGORY_MANAGEMENT": "Product & Category Management",
     "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS": "Seller Management & Vendor Relations",
@@ -343,6 +350,9 @@ def normalize_admin_department(value: str | None, fallback: str = "TECHNOLOGY_AN
         "SUPPORT": "BUYER_SUPPORT_AND_CUSTOMER_SERVICE",
         "CUSTOMER_SUPPORT": "BUYER_SUPPORT_AND_CUSTOMER_SERVICE",
         "CUSTOMER_SERVICE": "BUYER_SUPPORT_AND_CUSTOMER_SERVICE",
+        "BUYER_SUPPORT_CUSTOMER_SERVICE": "BUYER_SUPPORT_AND_CUSTOMER_SERVICE",
+        "BUYER_AND_CUSTOMER_SUPPORT": "BUYER_SUPPORT_AND_CUSTOMER_SERVICE",
+        "BUYER_SERVICE": "BUYER_SUPPORT_AND_CUSTOMER_SERVICE",
         "COMPLIANCE": "LEGAL_AND_COMPLIANCE",
         "RISK_AND_COMPLIANCE": "LEGAL_AND_COMPLIANCE",
         "DISPUTE": "BUYER_SUPPORT_AND_CUSTOMER_SERVICE",
@@ -670,6 +680,7 @@ class AdminSystemApp(tk.Tk):
         self.invites_by_id:        dict[str, dict] = {}
         self.product_category_summary: dict = {}
         self.buyer_support_summary_data: dict = {}
+        self.buyer_support_cases_by_id: dict[str, dict] = {}
         self.dashboard_tab: tk.Frame | None = None
         self.department_dashboard_tab: tk.Frame | None = None
         self.product_category_dashboard_tab: tk.Frame | None = None
@@ -686,9 +697,12 @@ class AdminSystemApp(tk.Tk):
         self.seller_onboarding_tree: ttk.Treeview | None = None
         self.seller_performance_tree: ttk.Treeview | None = None
         self.seller_actions_list: tk.Listbox | None = None
+        self.buyer_support_cases_tree: ttk.Treeview | None = None
         self.buyer_inquiries_tree: ttk.Treeview | None = None
         self.buyer_returns_tree: ttk.Treeview | None = None
         self.buyer_feedback_list: tk.Listbox | None = None
+        self.buyer_feedback_tree: ttk.Treeview | None = None
+        self.buyer_support_action_log: tk.Listbox | None = None
         self.buyer_support_error_var: tk.StringVar | None = None
         self.orders_tree: ttk.Treeview | None = None
         self.disputes_tree: ttk.Treeview | None = None
@@ -716,6 +730,15 @@ class AdminSystemApp(tk.Tk):
         self.product_review_flag_var = tk.StringVar(value="STANDARD")
         self.selected_seller_var = tk.StringVar(value="No seller selected")
         self.seller_action_note_var = tk.StringVar()
+        self.buyer_case_type_filter = tk.StringVar(value="ALL")
+        self.buyer_case_status_filter = tk.StringVar(value="ALL")
+        self.buyer_order_status_filter = tk.StringVar(value="ALL")
+        self.buyer_case_query_var = tk.StringVar()
+        self.selected_buyer_case_var = tk.StringVar(value="No buyer case selected")
+        self.buyer_case_status_update_var = tk.StringVar(value="IN_REVIEW")
+        self.buyer_case_order_status_update_var = tk.StringVar(value="")
+        self.buyer_case_note_var = tk.StringVar()
+        self.buyer_case_escalation_var = tk.StringVar(value="Seller Management")
         self.invite_status_filter_var = tk.StringVar(value="active")
         self.selected_invite_var = tk.StringVar(value="No invite selected")
         self.generated_invite_code_var = tk.StringVar(
@@ -1450,6 +1473,7 @@ class AdminSystemApp(tk.Tk):
         self.invites_by_id.clear()
         self.product_category_summary.clear()
         self.buyer_support_summary_data.clear()
+        self.buyer_support_cases_by_id.clear()
         self._close_admin_registration_window()
         self._build_login()
         self._set_status("Signed out")
@@ -1540,9 +1564,12 @@ class AdminSystemApp(tk.Tk):
         self.seller_onboarding_tree = None
         self.seller_performance_tree = None
         self.seller_actions_list = None
+        self.buyer_support_cases_tree = None
         self.buyer_inquiries_tree = None
         self.buyer_returns_tree = None
         self.buyer_feedback_list = None
+        self.buyer_feedback_tree = None
+        self.buyer_support_action_log = None
         self.buyer_support_error_var = None
         self.orders_tree = None
         self.disputes_tree = None
@@ -2030,7 +2057,6 @@ class AdminSystemApp(tk.Tk):
                 0, f"{format_dt(datetime.utcnow().isoformat())} | {text}")
 
     def _build_buyer_support_dashboard_tab(self) -> None:
-        profile = self._department_profile()
         tab = tk.Frame(self.notebook, bg=T.BG2, padx=12, pady=12)
         self.notebook.add(tab, text="  Buyer Support  ")
         self.department_dashboard_tab = tab
@@ -2039,29 +2065,32 @@ class AdminSystemApp(tk.Tk):
         header.pack(fill="x", pady=(0, 10))
         header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
         header_inner.pack(fill="x")
-        tk.Label(header_inner, text=profile["title"],
+        tk.Label(header_inner, text="Buyer Support & Customer Service",
                  bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
-        tk.Label(header_inner, text=profile["purpose"],
-                 bg=T.BG3, fg=T.TEXT2, font=T.F_UI, wraplength=1120,
-                 justify="left").pack(anchor="w", pady=(4, 0))
+        tk.Label(
+            header_inner,
+            text="Handle buyer inquiries, returns, complaints, escalations, and feedback with fast, fair support decisions.",
+            bg=T.BG3, fg=T.TEXT2, font=T.F_UI, wraplength=1120,
+            justify="left",
+        ).pack(anchor="w", pady=(4, 0))
         self.buyer_support_error_var = tk.StringVar(value="")
         tk.Label(header_inner, textvariable=self.buyer_support_error_var,
                  bg=T.BG3, fg=T.WARNING, font=T.F_SMALL).pack(anchor="w", pady=(6, 0))
 
         self.buyer_support_metric_vars = {
-            "activeBuyers": tk.StringVar(value="-"),
             "openInquiries": tk.StringVar(value="-"),
-            "returnRefundCases": tk.StringVar(value="-"),
             "activeBuyerOrders": tk.StringVar(value="-"),
+            "returnRefundCases": tk.StringVar(value="-"),
+            "openComplaints": tk.StringVar(value="-"),
             "openBuyerFeedback": tk.StringVar(value="-"),
             "resolved30Days": tk.StringVar(value="-"),
         }
         metric_defs = [
-            ("Active Buyers", "activeBuyers", T.ACCENT),
             ("Open Inquiries", "openInquiries", T.WARNING),
+            ("Active Orders", "activeBuyerOrders", T.ACCENT),
             ("Returns / Refunds", "returnRefundCases", T.DANGER),
-            ("Active Orders", "activeBuyerOrders", T.ACCENT2),
-            ("Open Feedback", "openBuyerFeedback", T.WARNING),
+            ("Open Complaints", "openComplaints", T.WARNING),
+            ("Buyer Feedback", "openBuyerFeedback", T.ACCENT2),
             ("Resolved 30 Days", "resolved30Days", T.SUCCESS),
         ]
 
@@ -2078,75 +2107,144 @@ class AdminSystemApp(tk.Tk):
                      bg=T.BG3, fg=color, font=T.F_METRIC).pack(anchor="w")
             metrics.columnconfigure(i, weight=1)
 
+        filter_card = _card(tab)
+        filter_card.pack(fill="x", pady=(0, 10))
+        filter_inner = tk.Frame(filter_card, bg=T.BG3, padx=10, pady=8)
+        filter_inner.pack(fill="x")
+        tk.Label(filter_inner, text="Case Type", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _combo(filter_inner, self.buyer_case_type_filter,
+               ["ALL", "Inquiry", "Return/Refund", "Complaint", "Feedback"],
+               width=16).pack(side="left", padx=(6, 12))
+        tk.Label(filter_inner, text="Status", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _combo(filter_inner, self.buyer_case_status_filter,
+               ["ALL"] + self.DISPUTE_STATUS_OPTIONS + self.ORDER_STATUS_OPTIONS + ["open", "reviewed", "closed"],
+               width=18).pack(side="left", padx=(6, 12))
+        tk.Label(filter_inner, text="Order", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _combo(filter_inner, self.buyer_order_status_filter,
+               ["ALL"] + self.ORDER_STATUS_OPTIONS, width=18).pack(side="left", padx=(6, 12))
+        tk.Label(filter_inner, text="Search", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _entry(filter_inner, self.buyer_case_query_var,
+               width=24).pack(side="left", padx=(6, 12))
+        _btn(filter_inner, "Apply Filters", self._render_buyer_support_cases,
+             accent=True, small=True).pack(side="left", padx=(0, 8))
+        _btn(filter_inner, "Refresh Support", self.refresh_buyer_support,
+             small=True).pack(side="left")
+
         body = tk.Frame(tab, bg=T.BG2)
         body.pack(fill="both", expand=True)
         left = tk.Frame(body, bg=T.BG2)
         left.pack(side="left", fill="both", expand=True, padx=(0, 6))
-        right = tk.Frame(body, bg=T.BG2)
-        right.pack(side="right", fill="both", expand=True, padx=(6, 0))
+        right = tk.Frame(body, bg=T.BG2, width=420)
+        right.pack(side="right", fill="both", padx=(6, 0))
 
-        _section_label(left, "Inquiry Handling Queue").pack(fill="x", pady=(0, 6))
-        inquiries_wrap, inquiries_tree = _dark_tree(
+        _section_label(left, "Buyer Support Case Queue").pack(fill="x", pady=(0, 6))
+        cases_wrap, cases_tree = _dark_tree(
             left,
-            columns=("id", "order", "buyer", "status", "created"),
+            columns=("type", "id", "buyer", "order", "issue", "status", "age", "escalation"),
             headings_cfg=[
-                ("id", "Case ID", 130),
-                ("order", "Order", 150),
-                ("buyer", "Buyer", 180),
-                ("status", "Status", 100),
-                ("created", "Created", 130),
+                ("type", "Type", 105),
+                ("id", "Case ID", 145),
+                ("buyer", "Buyer", 155),
+                ("order", "Order", 135),
+                ("issue", "Issue", 190),
+                ("status", "Status", 105),
+                ("age", "Age", 80),
+                ("escalation", "Escalation", 135),
             ],
-            height=8,
+            height=13,
         )
-        self.buyer_inquiries_tree = inquiries_tree
-        inquiries_wrap.pack(fill="both", expand=True)
+        self.buyer_support_cases_tree = cases_tree
+        cases_wrap.pack(fill="both", expand=True)
+        cases_tree.bind("<<TreeviewSelect>>", self._on_select_buyer_case)
 
-        inquiry_actions = tk.Frame(left, bg=T.BG2)
-        inquiry_actions.pack(fill="x", pady=(6, 10))
-        _btn(inquiry_actions, "Open Disputes", self._open_buyer_disputes_view,
-             accent=True, small=True).pack(side="left", padx=(0, 8))
-        _btn(inquiry_actions, "Open Orders", self._open_buyer_orders_view,
-             small=True).pack(side="left", padx=(0, 8))
-        _btn(inquiry_actions, "Refresh Support", self.refresh_buyer_support,
+        action_card = _card(left)
+        action_card.pack(fill="x", pady=(10, 0))
+        action_inner = tk.Frame(action_card, bg=T.BG3, padx=10, pady=8)
+        action_inner.pack(fill="x")
+        tk.Label(action_inner, textvariable=self.selected_buyer_case_var,
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_MONO, wraplength=980,
+                 justify="left").pack(anchor="w", pady=(0, 8))
+
+        row1 = tk.Frame(action_inner, bg=T.BG3)
+        row1.pack(fill="x")
+        tk.Label(row1, text="Case Status", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _combo(row1, self.buyer_case_status_update_var,
+               self.DISPUTE_STATUS_OPTIONS, width=14).pack(side="left", padx=(6, 12))
+        tk.Label(row1, text="Order Status", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _combo(row1, self.buyer_case_order_status_update_var,
+               [""] + self.ORDER_STATUS_OPTIONS, width=19).pack(side="left", padx=(6, 12))
+        tk.Label(row1, text="Escalate To", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _combo(row1, self.buyer_case_escalation_var,
+               ["Seller Management", "Payments & Finance", "Logistics", "Product & Category", "Legal & Compliance"],
+               width=20).pack(side="left", padx=(6, 0))
+
+        row2 = tk.Frame(action_inner, bg=T.BG3)
+        row2.pack(fill="x", pady=(8, 0))
+        tk.Label(row2, text="Support Note", bg=T.BG3,
+                 fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _entry(row2, self.buyer_case_note_var, width=56).pack(
+            side="left", padx=(6, 10), fill="x", expand=True)
+        _btn(row2, "Mark In Review", self.mark_selected_buyer_case_in_review,
+             accent=True, small=True).pack(side="left", padx=(0, 6))
+        _btn(row2, "Resolve", self.resolve_selected_buyer_case,
+             small=True).pack(side="left", padx=(0, 6))
+        _btn(row2, "Escalate", self.escalate_selected_buyer_case,
+             danger=True, small=True).pack(side="left")
+
+        row3 = tk.Frame(action_inner, bg=T.BG3)
+        row3.pack(fill="x", pady=(8, 0))
+        _btn(row3, "Open Order", self.open_selected_buyer_case_order,
+             small=True).pack(side="left", padx=(0, 6))
+        _btn(row3, "Open Dispute", self.open_selected_buyer_case_dispute,
+             small=True).pack(side="left", padx=(0, 6))
+        _btn(row3, "Open Buyer Record", self.open_selected_buyer_record,
              small=True).pack(side="left")
 
-        _section_label(left, "Returns & Refunds Queue").pack(fill="x", pady=(0, 6))
-        returns_wrap, returns_tree = _dark_tree(
-            left,
-            columns=("id", "buyer", "status", "items", "total"),
+        _section_label(right, "Response Standards").pack(fill="x", pady=(0, 6))
+        standards = [
+            ("Inquiry", "Check order, payment, product, and seller context before replying."),
+            ("Return", "Verify window, condition, evidence, and seller response."),
+            ("Complaint", "Collect proof, mediate fairly, document the outcome."),
+            ("Trust", "Acknowledge frustration and provide the next update clearly."),
+            ("Feedback", "Tag recurring issues for Seller and Product teams."),
+        ]
+        standards_card = _card(right)
+        standards_card.pack(fill="x", pady=(0, 10))
+        standards_inner = tk.Frame(standards_card, bg=T.BG3, padx=10, pady=8)
+        standards_inner.pack(fill="x")
+        for label, text in standards:
+            tk.Label(standards_inner, text=f"{label}: {text}", bg=T.BG3,
+                     fg=T.TEXT2, font=T.F_SMALL, wraplength=380,
+                     justify="left").pack(anchor="w", pady=(0, 3))
+
+        _section_label(right, "Buyer Feedback Signals").pack(fill="x", pady=(0, 6))
+        feedback_wrap, feedback_tree = _dark_tree(
+            right,
+            columns=("title", "category", "status"),
             headings_cfg=[
-                ("id", "Order ID", 150),
-                ("buyer", "Buyer", 180),
-                ("status", "Status", 120),
-                ("items", "Items", 60),
-                ("total", "Total", 90),
+                ("title", "Signal", 185),
+                ("category", "Category", 105),
+                ("status", "Status", 80),
             ],
-            height=8,
+            height=7,
         )
-        self.buyer_returns_tree = returns_tree
-        returns_wrap.pack(fill="both", expand=True)
+        self.buyer_feedback_tree = feedback_tree
+        feedback_wrap.pack(fill="both", expand=True, pady=(0, 10))
 
-        _section_label(right, "Support Process Checklist").pack(fill="x", pady=(0, 6))
-        for title, steps in profile.get("objectives", []):
-            card = _card(right)
-            card.pack(fill="x", pady=(0, 6))
-            inner = tk.Frame(card, bg=T.BG3, padx=10, pady=8)
-            inner.pack(fill="x")
-            tk.Label(inner, text=title, bg=T.BG3, fg=T.TEXT,
-                     font=T.F_HEAD).pack(anchor="w")
-            for step in steps:
-                tk.Label(inner, text=f"Support - {step}", bg=T.BG3,
-                         fg=T.TEXT2, font=T.F_SMALL, wraplength=500,
-                         justify="left").pack(anchor="w", pady=(2, 0))
-
-        _section_label(right, "Buyer Feedback Signals").pack(fill="x", pady=(4, 6))
-        feedback_card = _card(right)
-        feedback_card.pack(fill="both", expand=True)
-        feedback_inner = tk.Frame(feedback_card, bg=T.BG3, padx=8, pady=8)
-        feedback_inner.pack(fill="both", expand=True)
-        buyer_feedback_list = _listbox(feedback_inner, height=8)
-        self.buyer_feedback_list = buyer_feedback_list
-        buyer_feedback_list.pack(fill="both", expand=True)
+        _section_label(right, "Session Action Log").pack(fill="x", pady=(0, 6))
+        log_card = _card(right)
+        log_card.pack(fill="both", expand=True)
+        log_inner = tk.Frame(log_card, bg=T.BG3, padx=8, pady=8)
+        log_inner.pack(fill="both", expand=True)
+        self.buyer_support_action_log = _listbox(log_inner, height=6)
+        self.buyer_support_action_log.pack(fill="both", expand=True)
 
     def _open_buyer_orders_view(self) -> None:
         if self.orders_tab is None:
@@ -2166,8 +2264,291 @@ class AdminSystemApp(tk.Tk):
         self.disputes_filter_status.set("ALL")
         self.refresh_disputes()
 
+    def _buyer_case_key(self, item: dict) -> str:
+        case_type = str(item.get("caseType") or "Case").replace("/", "_")
+        case_id = str(item.get("id") or item.get("orderId") or item.get("feedbackId") or "unknown")
+        return item.get("caseKey") or f"{case_type}:{case_id}"
+
+    def _support_case_age(self, value: str | None) -> str:
+        if not value:
+            return "-"
+        try:
+            created = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            now = datetime.now(created.tzinfo) if created.tzinfo else datetime.utcnow()
+            days = max((now - created).days, 0)
+            if days == 0:
+                return "Today"
+            if days == 1:
+                return "1 day"
+            return f"{days} days"
+        except Exception:
+            return "-"
+
+    def _normalized_buyer_support_cases(self, data: dict) -> list[dict]:
+        cases = data.get("cases")
+        if cases:
+            return list(cases)
+
+        normalized: list[dict] = []
+        for item in data.get("inquiries", []):
+            normalized.append({
+                "caseType": "Complaint",
+                "id": item.get("id"),
+                "disputeId": item.get("id"),
+                "orderId": item.get("orderId"),
+                "buyerName": item.get("buyerName"),
+                "buyerEmail": item.get("buyerEmail"),
+                "sellerNames": item.get("sellerNames") or "",
+                "issueType": "Buyer dispute",
+                "status": item.get("status"),
+                "description": item.get("description"),
+                "createdAt": item.get("createdAt"),
+                "updatedAt": item.get("updatedAt"),
+                "escalationTarget": "Seller Management",
+            })
+        for item in data.get("returns", []):
+            status = item.get("status") or "-"
+            issue = "Return/refund review"
+            if status in ("DELIVERED", "HANDOVER_VERIFIED"):
+                issue = "Return window watch"
+            normalized.append({
+                "caseType": "Return/Refund",
+                "id": item.get("id"),
+                "orderId": item.get("id"),
+                "buyerName": item.get("buyerName"),
+                "buyerEmail": item.get("buyerEmail"),
+                "sellerNames": item.get("sellerNames") or "",
+                "issueType": issue,
+                "status": status,
+                "orderStatus": status,
+                "description": f"{item.get('itemCount', 0)} item(s), {format_php(item.get('total'))}",
+                "createdAt": item.get("createdAt"),
+                "updatedAt": item.get("updatedAt"),
+                "escalationTarget": "Payments & Finance" if status == "REFUNDED" else "Seller Management",
+            })
+        for item in data.get("feedback", []):
+            signal = " ".join(str(item.get(key) or "") for key in (
+                "category", "title", "message"
+            )).lower()
+            if any(term in signal for term in ("complaint", "wrong", "late", "refund")):
+                case_type = "Complaint"
+            elif any(term in signal for term in ("question", "inquiry", "support")):
+                case_type = "Inquiry"
+            else:
+                case_type = "Feedback"
+            normalized.append({
+                "caseType": case_type,
+                "id": item.get("id"),
+                "feedbackId": item.get("id"),
+                "buyerName": item.get("buyerName") or "Buyer feedback",
+                "buyerEmail": item.get("buyerEmail"),
+                "issueType": item.get("category") or "Feedback",
+                "status": item.get("status") or "-",
+                "description": item.get("title") or item.get("message") or "Buyer feedback signal",
+                "createdAt": item.get("createdAt"),
+                "updatedAt": item.get("updatedAt"),
+                "escalationTarget": "Product & Category",
+            })
+        return normalized
+
+    def _buyer_case_matches_filters(self, item: dict) -> bool:
+        case_type = self.buyer_case_type_filter.get()
+        if case_type != "ALL" and item.get("caseType") != case_type:
+            return False
+        status_filter = self.buyer_case_status_filter.get()
+        status = str(item.get("status") or "").upper()
+        if status_filter != "ALL" and status != status_filter.upper():
+            return False
+        order_filter = self.buyer_order_status_filter.get()
+        order_status = str(item.get("orderStatus") or item.get("status") or "").upper()
+        if order_filter != "ALL" and order_status != order_filter.upper():
+            return False
+        query = self.buyer_case_query_var.get().strip().lower()
+        if query:
+            haystack = " ".join(str(item.get(key) or "") for key in (
+                "id", "orderId", "buyerName", "buyerEmail", "sellerNames",
+                "issueType", "status", "description"
+            )).lower()
+            if query not in haystack:
+                return False
+        return True
+
+    def _render_buyer_support_cases(self) -> None:
+        if self.buyer_support_cases_tree is None:
+            return
+        self.buyer_support_cases_by_id = {}
+        for row_id in self.buyer_support_cases_tree.get_children():
+            self.buyer_support_cases_tree.delete(row_id)
+
+        visible_cases = [
+            item for item in self.buyer_support_summary_data.get("caseList", [])
+            if self._buyer_case_matches_filters(item)
+        ]
+        for item in visible_cases:
+            key = self._buyer_case_key(item)
+            self.buyer_support_cases_by_id[key] = item
+            self.buyer_support_cases_tree.insert("", tk.END, iid=key, values=(
+                item.get("caseType") or "Case",
+                item.get("id") or "-",
+                item.get("buyerName") or "Unknown",
+                item.get("orderId") or "-",
+                item.get("issueType") or "-",
+                item.get("status") or "-",
+                self._support_case_age(item.get("createdAt")),
+                item.get("escalationTarget") or "Review",
+            ))
+        if not visible_cases:
+            self.selected_buyer_case_var.set("No buyer cases match the current filters.")
+
+    def _selected_buyer_case_key(self) -> str | None:
+        if self.buyer_support_cases_tree is None:
+            return None
+        selected = self.buyer_support_cases_tree.selection()
+        return selected[0] if selected else None
+
+    def _selected_buyer_case(self) -> dict | None:
+        key = self._selected_buyer_case_key()
+        if not key:
+            return None
+        return self.buyer_support_cases_by_id.get(key)
+
+    def _on_select_buyer_case(self, _event=None) -> None:
+        item = self._selected_buyer_case()
+        if not item:
+            self.selected_buyer_case_var.set("No buyer case selected")
+            return
+        status = str(item.get("status") or "")
+        if status in self.DISPUTE_STATUS_OPTIONS:
+            self.buyer_case_status_update_var.set(status)
+        order_status = str(item.get("orderStatus") or "")
+        if order_status in self.ORDER_STATUS_OPTIONS:
+            self.buyer_case_order_status_update_var.set(order_status)
+        else:
+            self.buyer_case_order_status_update_var.set("")
+        target = item.get("escalationTarget") or "Seller Management"
+        self.buyer_case_escalation_var.set(target)
+        self.selected_buyer_case_var.set(
+            f"{item.get('caseType')} | {item.get('id')} | Buyer: {item.get('buyerName') or 'Unknown'} "
+            f"| Order: {item.get('orderId') or '-'} | Status: {item.get('status') or '-'} "
+            f"| Issue: {item.get('description') or item.get('issueType') or '-'}"
+        )
+
+    def _log_buyer_support_action(self, text: str) -> None:
+        self._set_status(text)
+        if self.buyer_support_action_log is not None:
+            self.buyer_support_action_log.insert(
+                0, f"{format_dt(datetime.utcnow().isoformat())} | {text}")
+
+    def mark_selected_buyer_case_in_review(self) -> None:
+        item = self._selected_buyer_case()
+        if not item:
+            messagebox.showwarning("No Selection", "Please select a buyer support case first.")
+            return
+        note = self.buyer_case_note_var.get().strip() or "Buyer support marked case in review."
+        try:
+            if item.get("disputeId"):
+                self.api.update_dispute(item["disputeId"], "IN_REVIEW", note)
+            elif item.get("orderId"):
+                self.api.update_order_status(item["orderId"], "DISPUTED", note)
+            else:
+                self._log_buyer_support_action(f"Marked feedback case in review: {item.get('id')}")
+                return
+            self._log_buyer_support_action(f"Marked in review: {item.get('id')}")
+            self.refresh_buyer_support()
+            self.refresh_disputes()
+            self.refresh_orders()
+        except Exception as exc:
+            messagebox.showerror("Buyer Support Update Failed", str(exc))
+
+    def resolve_selected_buyer_case(self) -> None:
+        item = self._selected_buyer_case()
+        if not item:
+            messagebox.showwarning("No Selection", "Please select a buyer support case first.")
+            return
+        note = self.buyer_case_note_var.get().strip()
+        if not note:
+            messagebox.showwarning("Missing Note", "Please enter a support note before resolving.")
+            return
+        dispute_status = self.buyer_case_status_update_var.get().strip() or "RESOLVED"
+        if dispute_status not in ("RESOLVED", "CLOSED"):
+            dispute_status = "RESOLVED"
+        order_status = self.buyer_case_order_status_update_var.get().strip()
+        try:
+            if item.get("disputeId"):
+                self.api.update_dispute(item["disputeId"], dispute_status, note, order_status)
+            elif item.get("orderId"):
+                next_status = order_status or str(item.get("orderStatus") or item.get("status") or "COMPLETED")
+                self.api.update_order_status(item["orderId"], next_status, note)
+            else:
+                self._log_buyer_support_action(f"Resolved feedback signal: {item.get('id')}")
+                self.buyer_case_note_var.set("")
+                return
+            self._log_buyer_support_action(f"Resolved buyer case: {item.get('id')}")
+            self.buyer_case_note_var.set("")
+            self.refresh_buyer_support()
+            self.refresh_disputes()
+            self.refresh_orders()
+        except Exception as exc:
+            messagebox.showerror("Buyer Support Resolve Failed", str(exc))
+
+    def escalate_selected_buyer_case(self) -> None:
+        item = self._selected_buyer_case()
+        if not item:
+            messagebox.showwarning("No Selection", "Please select a buyer support case first.")
+            return
+        target = self.buyer_case_escalation_var.get().strip() or "Seller Management"
+        note = self.buyer_case_note_var.get().strip() or "Escalated from Buyer Support."
+        self._log_buyer_support_action(
+            f"Escalated {item.get('id')} to {target}: {note}")
+
+    def open_selected_buyer_case_order(self) -> None:
+        item = self._selected_buyer_case()
+        if not item or not item.get("orderId"):
+            messagebox.showwarning("No Order", "Selected case has no linked order.")
+            return
+        if self.orders_tab is None:
+            messagebox.showwarning("Unavailable", "Orders are not available for this department.")
+            return
+        self.notebook.select(self.orders_tab)
+        self.orders_filter_status.set("ALL")
+        self.orders_filter_query.set(str(item.get("orderId")))
+        self.refresh_orders()
+
+    def open_selected_buyer_case_dispute(self) -> None:
+        item = self._selected_buyer_case()
+        if not item or not item.get("disputeId"):
+            messagebox.showwarning("No Dispute", "Selected case has no linked dispute.")
+            return
+        if self.disputes_tab is None:
+            messagebox.showwarning("Unavailable", "Disputes are not available for this department.")
+            return
+        self.notebook.select(self.disputes_tab)
+        self.disputes_filter_status.set("ALL")
+        self.refresh_disputes()
+        if self.disputes_tree is not None:
+            dispute_id = str(item.get("disputeId"))
+            if dispute_id in self.disputes_tree.get_children():
+                self.disputes_tree.selection_set(dispute_id)
+                self.disputes_tree.see(dispute_id)
+                self._on_select_dispute()
+
+    def open_selected_buyer_record(self) -> None:
+        item = self._selected_buyer_case()
+        if not item:
+            messagebox.showwarning("No Selection", "Please select a buyer support case first.")
+            return
+        if self.users_tab is None:
+            messagebox.showwarning("Unavailable", "Users are not available for this department.")
+            return
+        self.notebook.select(self.users_tab)
+        self.users_filter_role.set("buyer")
+        self.users_filter_seller_type.set("ALL")
+        self.users_filter_query.set(item.get("buyerEmail") or item.get("buyerName") or "")
+        self.users_include_deleted.set(False)
+        self.refresh_users()
+
     def refresh_buyer_support(self) -> None:
-        if self.buyer_inquiries_tree is None or self.buyer_returns_tree is None:
+        if self.buyer_support_cases_tree is None:
             return
         try:
             data = self.api.buyer_support_summary()
@@ -2177,7 +2558,8 @@ class AdminSystemApp(tk.Tk):
                     f"Buyer support summary unavailable: {str(exc)}")
             return
 
-        self.buyer_support_summary_data = data
+        case_list = self._normalized_buyer_support_cases(data)
+        self.buyer_support_summary_data = {**data, "caseList": case_list}
         if self.buyer_support_error_var is not None:
             self.buyer_support_error_var.set("")
 
@@ -2185,42 +2567,24 @@ class AdminSystemApp(tk.Tk):
         for key, var in self.buyer_support_metric_vars.items():
             var.set(str(metrics.get(key, 0)))
 
-        for row_id in self.buyer_inquiries_tree.get_children():
-            self.buyer_inquiries_tree.delete(row_id)
-        for item in data.get("inquiries", []):
-            case_id = item.get("id") or "-"
-            self.buyer_inquiries_tree.insert("", tk.END, iid=case_id, values=(
-                case_id,
-                item.get("orderId") or "-",
-                item.get("buyerName") or "Unknown",
-                item.get("status") or "-",
-                format_dt(item.get("createdAt")),
-            ))
+        self.buyer_support_cases_by_id = {}
+        self._render_buyer_support_cases()
 
-        for row_id in self.buyer_returns_tree.get_children():
-            self.buyer_returns_tree.delete(row_id)
-        for item in data.get("returns", []):
-            order_id = item.get("id") or "-"
-            self.buyer_returns_tree.insert("", tk.END, iid=order_id, values=(
-                order_id,
-                item.get("buyerName") or "Unknown",
-                item.get("status") or "-",
-                item.get("itemCount", 0),
-                f"{item.get('total', 0):.2f}",
-            ))
-
-        if self.buyer_feedback_list is not None:
-            self.buyer_feedback_list.delete(0, tk.END)
+        if self.buyer_feedback_tree is not None:
+            for row_id in self.buyer_feedback_tree.get_children():
+                self.buyer_feedback_tree.delete(row_id)
             feedback = data.get("feedback", [])
             if feedback:
                 for item in feedback:
-                    self.buyer_feedback_list.insert(
-                        tk.END,
-                        f"{item.get('title') or 'Feedback'} | {item.get('category') or 'General'} | {item.get('status') or '-'}",
+                    feedback_id = item.get("id") or f"feedback-{len(self.buyer_feedback_tree.get_children())}"
+                    self.buyer_feedback_tree.insert(
+                        "", tk.END, iid=feedback_id,
+                        values=(
+                            item.get("title") or item.get("message") or "Buyer feedback",
+                            item.get("category") or "General",
+                            item.get("status") or "-",
+                        ),
                     )
-            else:
-                self.buyer_feedback_list.insert(
-                    tk.END, "No buyer feedback signals found.")
 
         self._set_status("Buyer support dashboard refreshed")
 
@@ -2961,7 +3325,7 @@ class AdminSystemApp(tk.Tk):
             self.refresh_product_review_queue()
         if self.seller_onboarding_tree is not None and self.seller_performance_tree is not None:
             self.refresh_seller_management()
-        if self.buyer_inquiries_tree is not None and self.buyer_returns_tree is not None:
+        if self.buyer_support_cases_tree is not None:
             self.refresh_buyer_support()
         if self.orders_tree is not None:
             self.refresh_orders()
