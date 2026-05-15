@@ -1757,6 +1757,8 @@ class AdminSystemApp(tk.Tk):
             return ["buyer"]
         if dept in ("PAYMENTS_AND_FINANCE", "LOGISTICS_AND_FULFILLMENT"):
             return ["ALL", "buyer", "seller"]
+        if dept in ("MARKETING_AND_GROWTH", "LEGAL_AND_COMPLIANCE"):
+            return ["buyer", "seller"]
         return self.USER_ROLE_OPTIONS
 
     def _department_users_tab_label(self) -> str:
@@ -4691,7 +4693,10 @@ class AdminSystemApp(tk.Tk):
             messagebox.showerror("Users Error", str(exc))
             return
         users = data.get("users", [])
-        if self._current_department() in ("PAYMENTS_AND_FINANCE", "LOGISTICS_AND_FULFILLMENT"):
+        if self._current_department() in (
+            "PAYMENTS_AND_FINANCE", "LOGISTICS_AND_FULFILLMENT",
+            "MARKETING_AND_GROWTH", "LEGAL_AND_COMPLIANCE",
+        ):
             users = [item for item in users if str(
                 item.get("role") or "").lower() in ("buyer", "seller")]
         self.users_by_id = {item["id"]: item for item in users}
