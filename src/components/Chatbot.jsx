@@ -1,265 +1,271 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { TRUSTNEST_LOGO_PATH } from './layout/BrandLogo';
 
 // ─── Config ────────────────────────────────────────────────────────────────
 const API_URL =
-    import.meta.env.VITE_CHATBOT_API_URL;
+  import.meta.env.VITE_CHATBOT_API_URL;
 
 const QUICK_CHIPS = [
-    'How does escrow work?',
-    'Track my order',
-    'File a dispute',
-    'Seller onboarding',
+  'How does escrow work?',
+  'Track my order',
+  'File a dispute',
+  'Seller onboarding',
 ];
 
 const INITIAL_MESSAGE = {
-    text: "Hello! I'm the Trust-Nest assistant. I can help you with escrow, orders, disputes, and more.",
-    sender: 'bot',
-    time: new Date(),
+  text: "Hello! I'm the Trust-Nest assistant. I can help you with escrow, orders, disputes, and more.",
+  sender: 'bot',
+  time: new Date(),
 };
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 function formatTime(date) {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 // ─── Icons ─────────────────────────────────────────────────────────────────
-function ShieldIcon({ size = 22, color = '#fff' }) {
-    return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
-            stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-            aria-hidden="true">
-            <path d="M12 2L3 7v6c0 5.25 3.75 10.15 9 11.25C17.25 23.15 21 18.25 21 13V7L12 2z" />
-            <path d="M9 12l2 2 4-4" />
-        </svg>
-    );
+function LogoIcon({ size = 22, alt = 'TrustNest logo' }) {
+  return (
+    <img
+      src={TRUSTNEST_LOGO_PATH}
+      alt={alt}
+      width={size}
+      height={size}
+      style={{
+        display: 'block',
+        objectFit: 'cover',
+        borderRadius: '50%',
+      }}
+    />
+  );
 }
 
 function SendIcon() {
-    return (
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
-            stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
-            aria-hidden="true">
-            <line x1="22" y1="2" x2="11" y2="13" />
-            <polygon points="22 2 15 22 11 13 2 9 22 2" />
-        </svg>
-    );
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+      stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
+      aria-hidden="true">
+      <line x1="22" y1="2" x2="11" y2="13" />
+      <polygon points="22 2 15 22 11 13 2 9 22 2" />
+    </svg>
+  );
 }
 
 function MinimizeIcon() {
-    return (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-            <line x1="5" y1="12" x2="19" y2="12" />
-        </svg>
-    );
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  );
 }
 
 function CloseIcon() {
-    return (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-    );
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  );
 }
 
 // ─── Typing indicator ──────────────────────────────────────────────────────
 function TypingIndicator() {
-    return (
-        <div className="tn-msg tn-msg--bot">
-            <div className="tn-bubble tn-bubble--bot tn-bubble--typing">
-                <span className="tn-dot" style={{ '--i': 0 }} />
-                <span className="tn-dot" style={{ '--i': 1 }} />
-                <span className="tn-dot" style={{ '--i': 2 }} />
-            </div>
-        </div>
-    );
+  return (
+    <div className="tn-msg tn-msg--bot">
+      <div className="tn-bubble tn-bubble--bot tn-bubble--typing">
+        <span className="tn-dot" style={{ '--i': 0 }} />
+        <span className="tn-dot" style={{ '--i': 1 }} />
+        <span className="tn-dot" style={{ '--i': 2 }} />
+      </div>
+    </div>
+  );
 }
 
 // ─── Chat panel ────────────────────────────────────────────────────────────
 function ChatPanel({ onClose }) {
-    const [messages, setMessages] = useState([INITIAL_MESSAGE]);
-    const [input, setInput] = useState('');
-    const [isLoading, setIsLoading] = useState(false);
-    const [showChips, setShowChips] = useState(true);
-    const [closing, setClosing] = useState(false);
+  const [messages, setMessages] = useState([INITIAL_MESSAGE]);
+  const [input, setInput] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [showChips, setShowChips] = useState(true);
+  const [closing, setClosing] = useState(false);
 
-    const endRef = useRef(null);
-    const inputRef = useRef(null);
+  const endRef = useRef(null);
+  const inputRef = useRef(null);
 
-    useEffect(() => {
-        endRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, [messages, isLoading]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isLoading]);
 
-    useEffect(() => {
-        inputRef.current?.focus();
-    }, []);
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
 
-    const handleClose = useCallback(() => {
-        setClosing(true);
-        setTimeout(onClose, 200);
-    }, [onClose]);
+  const handleClose = useCallback(() => {
+    setClosing(true);
+    setTimeout(onClose, 200);
+  }, [onClose]);
 
-    const send = useCallback(async (overrideText) => {
-        const text = overrideText ?? input.trim();
-        if (!text || isLoading) return;
+  const send = useCallback(async (overrideText) => {
+    const text = overrideText ?? input.trim();
+    if (!text || isLoading) return;
 
-        setInput('');
-        setShowChips(false);
-        setMessages(prev => [...prev, { text, sender: 'user', time: new Date() }]);
-        setIsLoading(true);
+    setInput('');
+    setShowChips(false);
+    setMessages(prev => [...prev, { text, sender: 'user', time: new Date() }]);
+    setIsLoading(true);
 
-        try {
-            const res = await fetch(API_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: text }),
-            });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            setMessages(prev => [...prev, { text: data.reply, sender: 'bot', time: new Date() }]);
-        } catch (err) {
-            console.error('[TrustNest Chatbot]', err);
-            setMessages(prev => [
-                ...prev,
-                {
-                    text: "I'm having trouble reaching the Trust-Nest server right now. Please try again shortly.",
-                    sender: 'bot',
-                    time: new Date(),
-                },
-            ]);
-        } finally {
-            setIsLoading(false);
-        }
-    }, [input, isLoading]);
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setMessages(prev => [...prev, { text: data.reply, sender: 'bot', time: new Date() }]);
+    } catch (err) {
+      console.error('[TrustNest Chatbot]', err);
+      setMessages(prev => [
+        ...prev,
+        {
+          text: "I'm having trouble reaching the Trust-Nest server right now. Please try again shortly.",
+          sender: 'bot',
+          time: new Date(),
+        },
+      ]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [input, isLoading]);
 
-    const handleKeyDown = useCallback((e) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            send();
-        }
-    }, [send]);
+  const handleKeyDown = useCallback((e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    }
+  }, [send]);
 
-    return (
-        <div
-            className={`tn-panel${closing ? ' tn-panel--closing' : ''}`}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Trust-Nest Support Chat"
-        >
-            {/* Header */}
-            <div className="tn-header">
-                <div className="tn-header__avatar">
-                    <ShieldIcon size={20} color="#fff" />
-                </div>
-                <div className="tn-header__info">
-                    <p className="tn-header__name">Trust-Nest Support</p>
-                    <p className="tn-header__status">
-                        <span className="tn-status-dot" aria-hidden="true" />
-                        Online · Escrow specialist
-                    </p>
-                </div>
-                <button className="tn-icon-btn" onClick={handleClose} aria-label="Close chat">
-                    <CloseIcon />
-                </button>
-            </div>
-
-            {/* Messages */}
-            <div className="tn-messages" role="log" aria-live="polite" aria-label="Chat messages">
-                {messages.map((m, i) => (
-                    <div key={i} className={`tn-msg tn-msg--${m.sender}`}>
-                        <div className={`tn-bubble tn-bubble--${m.sender}`}>{m.text}</div>
-                        <time className="tn-time" dateTime={m.time.toISOString()}>{formatTime(m.time)}</time>
-                    </div>
-                ))}
-                {isLoading && <TypingIndicator />}
-                <div ref={endRef} aria-hidden="true" />
-            </div>
-
-            {/* Quick-reply chips */}
-            {showChips && (
-                <div className="tn-chips" role="group" aria-label="Quick questions">
-                    {QUICK_CHIPS.map((chip, i) => (
-                        <button
-                            key={chip}
-                            className="tn-chip"
-                            style={{ '--chip-i': i }}
-                            onClick={() => send(chip)}
-                            disabled={isLoading}
-                        >
-                            {chip}
-                        </button>
-                    ))}
-                </div>
-            )}
-
-            {/* Input bar */}
-            <div className="tn-inputbar">
-                <input
-                    ref={inputRef}
-                    type="text"
-                    className="tn-input"
-                    placeholder="Ask a question…"
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    disabled={isLoading}
-                    aria-label="Chat message"
-                    maxLength={500}
-                />
-                <button
-                    className="tn-send-btn"
-                    onClick={() => send()}
-                    disabled={isLoading || !input.trim()}
-                    aria-label="Send message"
-                >
-                    <SendIcon />
-                </button>
-            </div>
-
-            {/* Footer */}
-            <p className="tn-footer">Secured by <strong>Trust-Nest</strong> escrow technology</p>
+  return (
+    <div
+      className={`tn-panel${closing ? ' tn-panel--closing' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Trust-Nest Support Chat"
+    >
+      {/* Header */}
+      <div className="tn-header">
+        <div className="tn-header__avatar">
+          <LogoIcon size={20} alt="TrustNest" />
         </div>
-    );
+        <div className="tn-header__info">
+          <p className="tn-header__name">Trust-Nest Support</p>
+          <p className="tn-header__status">
+            <span className="tn-status-dot" aria-hidden="true" />
+            Online · Escrow specialist
+          </p>
+        </div>
+        <button className="tn-icon-btn" onClick={handleClose} aria-label="Close chat">
+          <CloseIcon />
+        </button>
+      </div>
+
+      {/* Messages */}
+      <div className="tn-messages" role="log" aria-live="polite" aria-label="Chat messages">
+        {messages.map((m, i) => (
+          <div key={i} className={`tn-msg tn-msg--${m.sender}`}>
+            <div className={`tn-bubble tn-bubble--${m.sender}`}>{m.text}</div>
+            <time className="tn-time" dateTime={m.time.toISOString()}>{formatTime(m.time)}</time>
+          </div>
+        ))}
+        {isLoading && <TypingIndicator />}
+        <div ref={endRef} aria-hidden="true" />
+      </div>
+
+      {/* Quick-reply chips */}
+      {showChips && (
+        <div className="tn-chips" role="group" aria-label="Quick questions">
+          {QUICK_CHIPS.map((chip, i) => (
+            <button
+              key={chip}
+              className="tn-chip"
+              style={{ '--chip-i': i }}
+              onClick={() => send(chip)}
+              disabled={isLoading}
+            >
+              {chip}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Input bar */}
+      <div className="tn-inputbar">
+        <input
+          ref={inputRef}
+          type="text"
+          className="tn-input"
+          placeholder="Ask a question…"
+          value={input}
+          onChange={e => setInput(e.target.value)}
+          onKeyDown={handleKeyDown}
+          disabled={isLoading}
+          aria-label="Chat message"
+          maxLength={500}
+        />
+        <button
+          className="tn-send-btn"
+          onClick={() => send()}
+          disabled={isLoading || !input.trim()}
+          aria-label="Send message"
+        >
+          <SendIcon />
+        </button>
+      </div>
+
+      {/* Footer */}
+      <p className="tn-footer">Secured by <strong>Trust-Nest</strong> escrow technology</p>
+    </div>
+  );
 }
 
 // ─── FAB (floating action button) ─────────────────────────────────────────
 function ChatFAB({ onClick, unread }) {
-    return (
-        <button className="tn-fab" onClick={onClick} aria-label="Open Trust-Nest support chat">
-            <span className="tn-fab__ring" aria-hidden="true" />
-            <ShieldIcon size={26} color="#fff" />
-            {unread > 0 && (
-                <span className="tn-badge" aria-label={`${unread} unread message`}>{unread}</span>
-            )}
-        </button>
-    );
+  return (
+    <button className="tn-fab" onClick={onClick} aria-label="Open Trust-Nest support chat">
+      <span className="tn-fab__ring" aria-hidden="true" />
+      <LogoIcon size={26} alt="TrustNest" />
+      {unread > 0 && (
+        <span className="tn-badge" aria-label={`${unread} unread message`}>{unread}</span>
+      )}
+    </button>
+  );
 }
 
 // ─── Root component (exported) ─────────────────────────────────────────────
 const Chatbot = () => {
-    const [open, setOpen] = useState(false);
-    const [unread, setUnread] = useState(1);
+  const [open, setOpen] = useState(false);
+  const [unread, setUnread] = useState(1);
 
-    const handleOpen = useCallback(() => {
-        setOpen(true);
-        setUnread(0);
-    }, []);
+  const handleOpen = useCallback(() => {
+    setOpen(true);
+    setUnread(0);
+  }, []);
 
-    return (
-        <>
-            {/* Scoped styles — avoids polluting global CSS */}
-            <style>{STYLES}</style>
+  return (
+    <>
+      {/* Scoped styles — avoids polluting global CSS */}
+      <style>{STYLES}</style>
 
-            <div className="tn-root" aria-label="Trust-Nest chat widget">
-                {open
-                    ? <ChatPanel onClose={() => setOpen(false)} />
-                    : <ChatFAB onClick={handleOpen} unread={unread} />
-                }
-            </div>
-        </>
-    );
+      <div className="tn-root" aria-label="Trust-Nest chat widget">
+        {open
+          ? <ChatPanel onClose={() => setOpen(false)} />
+          : <ChatFAB onClick={handleOpen} unread={unread} />
+        }
+      </div>
+    </>
+  );
 };
 
 export default Chatbot;
