@@ -4707,13 +4707,32 @@ app.get('/api/admin/buyer-support/summary', auth, requireRoles('admin'), async (
                 `SELECT
             (SELECT COUNT(*)::int
                FROM disputes
-              WHERE status IN ('OPEN','IN_REVIEW')) AS open_inquiries,
+              WHERE status IN ('OPEN','IN_REVIEW'))
+            +
+            (SELECT COUNT(*)::int
+               FROM feedback_entries
+              WHERE role = 'buyer'
+                AND status = 'open'
+                AND (
+                  LOWER(CONCAT(COALESCE(category, ''), ' ', title, ' ', message)) LIKE '%question%'
+                  OR LOWER(CONCAT(COALESCE(category, ''), ' ', title, ' ', message)) LIKE '%inquiry%'
+                  OR LOWER(CONCAT(COALESCE(category, ''), ' ', title, ' ', message)) LIKE '%support%'
+                )) AS open_inquiries,
             (SELECT COUNT(*)::int
                FROM orders
               WHERE status IN ('DISPUTED','CANCELLED','REFUNDED')) AS return_refund_cases,
             (SELECT COUNT(*)::int
                FROM orders
               WHERE status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY','DISPUTED')) AS active_buyer_orders,
+            ((SELECT COUNT(*)::int
+                FROM disputes
+               WHERE status IN ('OPEN','IN_REVIEW'))
+             +
+             (SELECT COUNT(*)::int
+                FROM feedback_entries
+               WHERE role = 'buyer'
+                 AND status = 'open'
+                 AND LOWER(COALESCE(category, title, '')) LIKE '%complaint%')) AS open_complaints,
             (SELECT COUNT(*)::int
                FROM feedback_entries
               WHERE role = 'buyer'
@@ -4734,13 +4753,18 @@ app.get('/api/admin/buyer-support/summary', auth, requireRoles('admin'), async (
             d.status,
             d.description,
             d.created_at,
+            d.updated_at,
             b.name AS buyer_name,
-            b.email AS buyer_email
+            b.email AS buyer_email,
+            COALESCE(string_agg(DISTINCT s.name, ', '), '') AS seller_names
            FROM disputes d
            JOIN users b ON b.id = d.buyer_id
+           LEFT JOIN order_items oi ON oi.order_id = d.order_id
+           LEFT JOIN users s ON s.id = oi.seller_id
           WHERE d.status IN ('OPEN','IN_REVIEW')
+          GROUP BY d.id, b.name, b.email
           ORDER BY d.created_at DESC
-          LIMIT 10`
+          LIMIT 25`
             ),
             db.query(
                 `SELECT
@@ -4748,66 +4772,146 @@ app.get('/api/admin/buyer-support/summary', auth, requireRoles('admin'), async (
             o.status,
             o.total,
             o.created_at,
+            o.updated_at,
             b.name AS buyer_name,
             b.email AS buyer_email,
-            COUNT(oi.id)::int AS item_count
+            COUNT(oi.id)::int AS item_count,
+            COALESCE(string_agg(DISTINCT s.name, ', '), '') AS seller_names
            FROM orders o
            JOIN users b ON b.id = o.buyer_id
            LEFT JOIN order_items oi ON oi.order_id = o.id
+           LEFT JOIN users s ON s.id = oi.seller_id
           WHERE o.status IN ('DISPUTED','CANCELLED','REFUNDED','DELIVERED')
           GROUP BY o.id, b.name, b.email
           ORDER BY o.updated_at DESC, o.created_at DESC
-          LIMIT 10`
+          LIMIT 25`
             ),
             db.query(
                 `SELECT
-            id,
-            title,
-            category,
-            status,
-            created_at
-           FROM feedback_entries
-          WHERE role = 'buyer'
-          ORDER BY created_at DESC
-          LIMIT 10`
+            f.id,
+            f.title,
+            f.category,
+            f.message,
+            f.status,
+            f.created_at,
+            f.updated_at,
+            u.name AS buyer_name,
+            u.email AS buyer_email
+           FROM feedback_entries f
+           JOIN users u ON u.id = f.user_id
+          WHERE f.role = 'buyer'
+          ORDER BY f.created_at DESC
+          LIMIT 25`
             ),
         ]);
 
         const metrics = metricsRes.rows[0] ?? {};
+        const inquiries = inquiriesRes.rows.map((row) => ({
+            id: row.id,
+            orderId: row.order_id,
+            status: row.status,
+            description: row.description,
+            buyerName: row.buyer_name,
+            buyerEmail: row.buyer_email,
+            sellerNames: row.seller_names,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+        }));
+        const returns = returnsRes.rows.map((row) => ({
+            id: row.id,
+            status: row.status,
+            total: parseFloat(row.total ?? 0),
+            buyerName: row.buyer_name,
+            buyerEmail: row.buyer_email,
+            sellerNames: row.seller_names,
+            itemCount: parseInt(row.item_count ?? 0, 10),
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+        }));
+        const feedback = feedbackRes.rows.map((row) => ({
+            id: row.id,
+            title: row.title,
+            category: row.category,
+            message: row.message,
+            status: row.status,
+            buyerName: row.buyer_name,
+            buyerEmail: row.buyer_email,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+        }));
+        const feedbackCaseType = (row) => {
+            const signal = `${row.category || ''} ${row.title || ''} ${row.message || ''}`.toLowerCase();
+            if (signal.includes('complaint') || signal.includes('wrong') || signal.includes('late') || signal.includes('refund')) {
+                return 'Complaint';
+            }
+            if (signal.includes('question') || signal.includes('inquiry') || signal.includes('support')) {
+                return 'Inquiry';
+            }
+            return 'Feedback';
+        };
+        const cases = [
+            ...inquiries.map((row) => ({
+                caseKey: `dispute:${row.id}`,
+                caseType: 'Complaint',
+                id: row.id,
+                disputeId: row.id,
+                orderId: row.orderId,
+                buyerName: row.buyerName,
+                buyerEmail: row.buyerEmail,
+                sellerNames: row.sellerNames,
+                issueType: 'Buyer dispute',
+                status: row.status,
+                description: row.description,
+                createdAt: row.createdAt,
+                updatedAt: row.updatedAt,
+                escalationTarget: row.sellerNames ? 'Seller Management' : 'Legal & Compliance',
+            })),
+            ...returns.map((row) => ({
+                caseKey: `order:${row.id}`,
+                caseType: 'Return/Refund',
+                id: row.id,
+                orderId: row.id,
+                buyerName: row.buyerName,
+                buyerEmail: row.buyerEmail,
+                sellerNames: row.sellerNames,
+                issueType: row.status === 'DELIVERED' ? 'Return window watch' : 'Return/refund review',
+                status: row.status,
+                orderStatus: row.status,
+                description: `${row.itemCount} item(s), PHP ${row.total.toFixed(2)}`,
+                createdAt: row.createdAt,
+                updatedAt: row.updatedAt,
+                escalationTarget: row.status === 'REFUNDED' ? 'Payments & Finance' : 'Seller Management',
+            })),
+            ...feedback.map((row) => ({
+                caseKey: `feedback:${row.id}`,
+                caseType: feedbackCaseType(row),
+                id: row.id,
+                feedbackId: row.id,
+                buyerName: row.buyerName,
+                buyerEmail: row.buyerEmail,
+                issueType: row.category || 'Feedback',
+                status: row.status,
+                description: row.title || row.message,
+                createdAt: row.createdAt,
+                updatedAt: row.updatedAt,
+                escalationTarget: 'Product & Category',
+            })),
+        ];
+
         return res.json({
             metrics: {
                 openInquiries: parseInt(metrics.open_inquiries ?? 0, 10),
                 returnRefundCases: parseInt(metrics.return_refund_cases ?? 0, 10),
                 activeBuyerOrders: parseInt(metrics.active_buyer_orders ?? 0, 10),
+                openComplaints: parseInt(metrics.open_complaints ?? 0, 10),
                 openBuyerFeedback: parseInt(metrics.open_buyer_feedback ?? 0, 10),
                 resolved30Days: parseInt(metrics.resolved_30_days ?? 0, 10),
                 activeBuyers: parseInt(metrics.active_buyers ?? 0, 10),
             },
-            inquiries: inquiriesRes.rows.map((row) => ({
-                id: row.id,
-                orderId: row.order_id,
-                status: row.status,
-                description: row.description,
-                buyerName: row.buyer_name,
-                buyerEmail: row.buyer_email,
-                createdAt: row.created_at,
-            })),
-            returns: returnsRes.rows.map((row) => ({
-                id: row.id,
-                status: row.status,
-                total: parseFloat(row.total ?? 0),
-                buyerName: row.buyer_name,
-                buyerEmail: row.buyer_email,
-                itemCount: parseInt(row.item_count ?? 0, 10),
-                createdAt: row.created_at,
-            })),
-            feedback: feedbackRes.rows.map((row) => ({
-                id: row.id,
-                title: row.title,
-                category: row.category,
-                status: row.status,
-                createdAt: row.created_at,
-            })),
+            cases,
+            inquiries,
+            returns,
+            feedback,
         });
     } catch (err) {
         console.error('[AdminBuyerSupportSummary]', formatError(err));
