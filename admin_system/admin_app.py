@@ -708,6 +708,115 @@ class AdminSystemApp(tk.Tk):
                 ),
             ],
         },
+        "MARKETING_AND_GROWTH": {
+            "title": "Marketing & Growth",
+            "purpose": (
+                "Drive buyer and seller acquisition through campaigns, promotions, "
+                "content, and growth analytics while strengthening TrustNest brand trust."
+            ),
+            "objectives": [
+                (
+                    "Advertising Campaigns",
+                    [
+                        "Plan campaigns across social media, SEO, and email channels.",
+                        "Create ad creatives such as banners, videos, and copywriting.",
+                        "Set targeting parameters for location, demographics, and interests.",
+                        "Launch campaigns and monitor performance metrics.",
+                        "Adjust campaigns based on analytics and conversion results.",
+                    ],
+                ),
+                (
+                    "Promotions, Discounts & Loyalty Programs",
+                    [
+                        "Design seasonal promotions, discount codes, and bundle offers.",
+                        "Manage loyalty programs, points systems, cashback, and referrals.",
+                        "Track redemption rates and buyer engagement metrics.",
+                        "Share promotion performance with Finance and Product teams.",
+                    ],
+                ),
+                (
+                    "Buyer & Seller Acquisition",
+                    [
+                        "Run seller recruitment drives with targeted outreach and incentives.",
+                        "Attract buyers using welcome discounts, vouchers, and referrals.",
+                        "Monitor acquisition KPIs such as sign-ups and first-time purchases.",
+                        "Collaborate with product teams on demand-driven category growth.",
+                    ],
+                ),
+                (
+                    "Brand Awareness & Trust Building",
+                    [
+                        "Publish content marketing, blogs, tutorials, and product guides.",
+                        "Engage communities on social platforms and promote verified sellers.",
+                        "Highlight success stories to build credibility and trust.",
+                        "Use sentiment insights to improve marketplace reputation.",
+                    ],
+                ),
+                (
+                    "Analytics & Continuous Improvement",
+                    [
+                        "Collect campaign data across traffic, conversions, and retention.",
+                        "Generate monthly growth reports for management review.",
+                        "Identify trends in categories, buyers, and seller performance.",
+                        "Recommend adjustments to Product and Seller teams.",
+                    ],
+                ),
+            ],
+        },
+        "LEGAL_AND_COMPLIANCE": {
+            "title": "Legal & Compliance",
+            "purpose": (
+                "Protect TrustNest with strong agreements, privacy safeguards, "
+                "and compliance oversight across disputes, policies, and risk."
+            ),
+            "objectives": [
+                (
+                    "Drafting & Enforcing Agreements",
+                    [
+                        "Create terms of service and seller agreements with clear duties and penalties.",
+                        "Include escrow, dispute resolution, and suspension clauses.",
+                        "Ensure agreement acceptance before sellers can list products.",
+                        "Monitor compliance and enforce penalties for violations.",
+                    ],
+                ),
+                (
+                    "Consumer Protection Compliance",
+                    [
+                        "Review marketplace policies against local and international laws.",
+                        "Ensure refund, warranty, and return policies meet legal standards.",
+                        "Audit seller listings to prevent misleading or fraudulent claims.",
+                        "Update policies to reflect regulatory changes.",
+                    ],
+                ),
+                (
+                    "Data Privacy & Security",
+                    [
+                        "Implement data protection controls for buyer and seller information.",
+                        "Limit access to sensitive data to authorized personnel only.",
+                        "Conduct regular security checks and compliance audits.",
+                        "Align storage and processing with applicable privacy laws.",
+                    ],
+                ),
+                (
+                    "Dispute Resolution Oversight",
+                    [
+                        "Review escalated disputes for legal and policy compliance.",
+                        "Provide legal justification for refund or payout decisions.",
+                        "Handle high-value or complex cases with documentation.",
+                        "Coordinate resolutions beyond customer service scope.",
+                    ],
+                ),
+                (
+                    "Risk & Compliance Monitoring",
+                    [
+                        "Track compliance violations and maintain a legal risk register.",
+                        "Work with Finance and Seller Management on enforcement actions.",
+                        "Report compliance status regularly to management.",
+                        "Monitor regulatory changes that affect platform operations.",
+                    ],
+                ),
+            ],
+        },
     }
 
     def __init__(self) -> None:
