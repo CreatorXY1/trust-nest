@@ -526,6 +526,21 @@ class AdminSystemApp(tk.Tk):
         "Legal & Compliance",
     ]
     INVITE_STATUS_OPTIONS = ["active", "used", "expired", "revoked", "all"]
+
+    marketing_error_var: tk.StringVar | None
+    marketing_selected_var: tk.StringVar | None
+    marketing_metric_vars: dict[str, tk.StringVar]
+    marketing_items_by_id: dict[str, dict]
+    marketing_campaigns_tree: ttk.Treeview | None
+    marketing_report_list: tk.Listbox | None
+
+    legal_error_var: tk.StringVar | None
+    legal_selected_var: tk.StringVar | None
+    legal_metric_vars: dict[str, tk.StringVar]
+    legal_items_by_id: dict[str, dict]
+    legal_compliance_tree: ttk.Treeview | None
+    legal_report_list: tk.Listbox | None
+
     DEPARTMENT_PROFILES = {
         "PRODUCT_AND_CATEGORY_MANAGEMENT": {
             "title": "Product & Category Management",
@@ -1792,6 +1807,18 @@ class AdminSystemApp(tk.Tk):
         self.admin_invites_tree = None
         self.logistics_orders_tree = None
         self.logistics_dashboard_error_var = None
+        self.marketing_campaigns_tree = None
+        self.marketing_report_list = None
+        self.marketing_error_var = None
+        self.marketing_selected_var = None
+        self.marketing_items_by_id = {}
+        self.marketing_metric_vars = {}
+        self.legal_compliance_tree = None
+        self.legal_report_list = None
+        self.legal_error_var = None
+        self.legal_selected_var = None
+        self.legal_items_by_id = {}
+        self.legal_metric_vars = {}
 
     def _build_main_ui(self) -> None:
         self._clear_container()
@@ -1936,6 +1963,12 @@ class AdminSystemApp(tk.Tk):
             return
         if self._current_department() == "LOGISTICS_AND_FULFILLMENT":
             self._build_logistics_dashboard_tab()
+            return
+        if self._current_department() == "MARKETING_AND_GROWTH":
+            self._build_marketing_dashboard_tab()
+            return
+        if self._current_department() == "LEGAL_AND_COMPLIANCE":
+            self._build_legal_dashboard_tab()
             return
 
         profile = self._department_profile()
@@ -2509,6 +2542,42 @@ class AdminSystemApp(tk.Tk):
         self.disputes_filter_status.set("ALL")
         self.refresh_disputes()
 
+    def _open_marketing_users_view(self) -> None:
+        if self.users_tab is None:
+            messagebox.showwarning(
+                "Unavailable", "Users are not available for this department.")
+            return
+        self.notebook.select(self.users_tab)
+        self.users_filter_query.set("")
+        self.refresh_users()
+
+    def _open_marketing_orders_view(self) -> None:
+        if self.orders_tab is None:
+            messagebox.showwarning(
+                "Unavailable", "Orders are not available for this department.")
+            return
+        self.notebook.select(self.orders_tab)
+        self.orders_filter_status.set("ALL")
+        self.refresh_orders()
+
+    def _open_legal_disputes_view(self) -> None:
+        if self.disputes_tab is None:
+            messagebox.showwarning(
+                "Unavailable", "Disputes are not available for this department.")
+            return
+        self.notebook.select(self.disputes_tab)
+        self.disputes_filter_status.set("ALL")
+        self.refresh_disputes()
+
+    def _open_legal_users_view(self) -> None:
+        if self.users_tab is None:
+            messagebox.showwarning(
+                "Unavailable", "Users are not available for this department.")
+            return
+        self.notebook.select(self.users_tab)
+        self.users_filter_query.set("")
+        self.refresh_users()
+
     def _selected_logistics_order_id(self) -> str | None:
         if self.logistics_orders_tree is None:
             return None
@@ -2569,6 +2638,168 @@ class AdminSystemApp(tk.Tk):
                 "No active logistics orders available.")
 
         self._set_status("Logistics dashboard refreshed")
+
+    def _on_select_marketing_item(self, _event=None) -> None:
+        if self.marketing_selected_var is None:
+            return
+        if self.marketing_campaigns_tree is None:
+            self.marketing_selected_var.set("No marketing item selected")
+            return
+        selected = self.marketing_campaigns_tree.selection()
+        if not selected:
+            self.marketing_selected_var.set("No marketing item selected")
+            return
+        item_id = selected[0]
+        item = self.marketing_items_by_id.get(item_id, {})
+        self.marketing_selected_var.set(
+            f"{item_id} | Status: {item.get('status') or '-'} | "
+            f"Buyer: {item.get('buyerName') or 'Unknown'} | "
+            f"Campaign: {item.get('campaign') or 'General'}"
+        )
+
+    def _on_select_legal_item(self, _event=None) -> None:
+        if self.legal_selected_var is None:
+            return
+        if self.legal_compliance_tree is None:
+            self.legal_selected_var.set("No compliance case selected")
+            return
+        selected = self.legal_compliance_tree.selection()
+        if not selected:
+            self.legal_selected_var.set("No compliance case selected")
+            return
+        item_id = selected[0]
+        item = self.legal_items_by_id.get(item_id, {})
+        self.legal_selected_var.set(
+            f"{item_id} | Status: {item.get('status') or '-'} | "
+            f"Type: {item.get('caseType') or item.get('type') or 'Dispute'}"
+        )
+
+    def refresh_marketing_dashboard(self) -> None:
+        if self.marketing_campaigns_tree is None:
+            return
+        try:
+            orders_data = self.api.list_orders(status="ALL", limit=120)
+            users_data = self.api.list_users(role="ALL", limit=120)
+        except Exception as exc:
+            if self.marketing_error_var is not None:
+                self.marketing_error_var.set(
+                    f"Marketing dashboard unavailable: {str(exc)}")
+            return
+
+        if self.marketing_error_var is not None:
+            self.marketing_error_var.set("")
+
+        orders = orders_data.get("orders", [])
+        users = users_data.get("users", [])
+        buyers = [u for u in users if str(
+            u.get("role") or "").lower() == "buyer"]
+        sellers = [u for u in users if str(
+            u.get("role") or "").lower() == "seller"]
+        conv_orders = [o for o in orders if str(
+            o.get("status") or "").upper() in ("COMPLETED", "DELIVERED")]
+        returning = [u for u in buyers if u.get("totalOrders", 0) > 1]
+
+        self.marketing_metric_vars["activeCampaigns"].set(str(len(orders)))
+        self.marketing_metric_vars["newBuyers"].set(str(len(buyers)))
+        self.marketing_metric_vars["newSellers"].set(str(len(sellers)))
+        self.marketing_metric_vars["conversionOrders"].set(
+            str(len(conv_orders)))
+        self.marketing_metric_vars["returningBuyers"].set(str(len(returning)))
+
+        self.marketing_items_by_id = {}
+        for row_id in self.marketing_campaigns_tree.get_children():
+            self.marketing_campaigns_tree.delete(row_id)
+        for item in orders[:80]:
+            order_id = item.get("id") or "-"
+            self.marketing_items_by_id[order_id] = item
+            self.marketing_campaigns_tree.insert("", tk.END, iid=order_id, values=(
+                order_id,
+                item.get("status") or "-",
+                item.get("buyerName") or "Unknown",
+                item.get("sellerNames") or "-",
+                format_php(item.get("total")) if item.get(
+                    "total") is not None else "-",
+                item.get("campaignName") or item.get("buyerName") or "General",
+                format_dt(item.get("createdAt")),
+            ))
+
+        if self.marketing_report_list is not None:
+            self.marketing_report_list.delete(0, tk.END)
+            if not users and not orders:
+                self.marketing_report_list.insert(
+                    tk.END, "No marketing signals available.")
+            else:
+                self.marketing_report_list.insert(
+                    tk.END, f"Total buyers: {len(buyers)}")
+                self.marketing_report_list.insert(
+                    tk.END, f"Total sellers: {len(sellers)}")
+                self.marketing_report_list.insert(
+                    tk.END, f"Completed orders: {len(conv_orders)}")
+                self.marketing_report_list.insert(
+                    tk.END, "Review top performing campaigns in Orders tab.")
+
+        self._set_status("Marketing dashboard refreshed")
+
+    def refresh_legal_dashboard(self) -> None:
+        if self.legal_compliance_tree is None:
+            return
+        try:
+            disputes_data = self.api.list_disputes(status="ALL", limit=120)
+            users_data = self.api.list_users(role="ALL", limit=120)
+        except Exception as exc:
+            if self.legal_error_var is not None:
+                self.legal_error_var.set(
+                    f"Legal dashboard unavailable: {str(exc)}")
+            return
+
+        if self.legal_error_var is not None:
+            self.legal_error_var.set("")
+
+        disputes = disputes_data.get("disputes", [])
+        users = users_data.get("users", [])
+        policy_flags = [d for d in disputes if str(
+            d.get("status") or "").upper() in ("IN_REVIEW", "OPEN")]
+        privacy_flags = [u for u in users if u.get("isVerified") is False and str(
+            u.get("role") or "").lower() == "buyer"]
+        escalations = [d for d in disputes if str(
+            d.get("status") or "").upper() == "IN_REVIEW"]
+
+        self.legal_metric_vars["openDisputes"].set(str(len(disputes)))
+        self.legal_metric_vars["policyViolations"].set(str(len(policy_flags)))
+        self.legal_metric_vars["privacyIncidents"].set(str(len(privacy_flags)))
+        self.legal_metric_vars["escalations"].set(str(len(escalations)))
+        self.legal_metric_vars["reviewedUsers"].set(
+            str(len([u for u in users if u.get("isVerified") is not None])))
+
+        self.legal_items_by_id = {}
+        for row_id in self.legal_compliance_tree.get_children():
+            self.legal_compliance_tree.delete(row_id)
+        for item in disputes[:80]:
+            dispute_id = item.get("id") or item.get("disputeId") or "-"
+            self.legal_items_by_id[dispute_id] = item
+            self.legal_compliance_tree.insert("", tk.END, iid=dispute_id, values=(
+                dispute_id,
+                item.get("status") or "-",
+                item.get("caseType") or item.get("type") or "Dispute",
+                item.get("buyerName") or item.get("userName") or "Unknown",
+                item.get("orderId") or "-",
+                format_dt(item.get("updatedAt") or item.get("createdAt")),
+            ))
+
+        if self.legal_report_list is not None:
+            self.legal_report_list.delete(0, tk.END)
+            if not disputes:
+                self.legal_report_list.insert(
+                    tk.END, "No compliance alerts available.")
+            else:
+                self.legal_report_list.insert(
+                    tk.END, f"Policy review queue: {len(policy_flags)} items")
+                self.legal_report_list.insert(
+                    tk.END, f"Escalations in review: {len(escalations)}")
+                self.legal_report_list.insert(
+                    tk.END, "Use Disputes tab to investigate evidence and negotiate resolutions.")
+
+        self._set_status("Legal dashboard refreshed")
 
     def generate_pickup_request(self) -> None:
         order_id = self._selected_logistics_order_id()
@@ -3097,6 +3328,216 @@ class AdminSystemApp(tk.Tk):
         report_inner.pack(fill="both", expand=True)
         self.finance_report_list = _listbox(report_inner, height=9)
         self.finance_report_list.pack(fill="both", expand=True)
+
+    def _build_marketing_dashboard_tab(self) -> None:
+        tab = tk.Frame(self.notebook, bg=T.BG2, padx=12, pady=12)
+        self.notebook.add(tab, text="  Marketing & Growth  ")
+        self.department_dashboard_tab = tab
+
+        header = _card(tab)
+        header.pack(fill="x", pady=(0, 10))
+        header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
+        header_inner.pack(fill="x")
+        tk.Label(header_inner, text="Marketing & Growth",
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+        tk.Label(
+            header_inner,
+            text=(
+                "Coordinate campaigns, monitor buyer/seller acquisition, "
+                "and turn growth signals into action with clear marketing workflows."
+            ),
+            bg=T.BG3, fg=T.TEXT2, font=T.F_UI, wraplength=1120,
+            justify="left",
+        ).pack(anchor="w", pady=(4, 0))
+        self.marketing_error_var = tk.StringVar(value="")
+        tk.Label(header_inner, textvariable=self.marketing_error_var,
+                 bg=T.BG3, fg=T.WARNING, font=T.F_SMALL).pack(anchor="w", pady=(6, 0))
+
+        self.marketing_metric_vars = {
+            "activeCampaigns": tk.StringVar(value="-"),
+            "newBuyers": tk.StringVar(value="-"),
+            "newSellers": tk.StringVar(value="-"),
+            "conversionOrders": tk.StringVar(value="-"),
+            "returningBuyers": tk.StringVar(value="-"),
+        }
+        metric_defs = [
+            ("Active Campaigns", "activeCampaigns", T.ACCENT),
+            ("New Buyers", "newBuyers", T.SUCCESS),
+            ("New Sellers", "newSellers", T.SUCCESS),
+            ("Conversions", "conversionOrders", T.WARNING),
+            ("Returning Buyers", "returningBuyers", T.ACCENT2),
+        ]
+
+        metrics = tk.Frame(tab, bg=T.BG2)
+        metrics.pack(fill="x", pady=(0, 10))
+        for i, (label, key, color) in enumerate(metric_defs):
+            card = _card(metrics)
+            card.grid(row=0, column=i, sticky="nsew", padx=3)
+            inner = tk.Frame(card, bg=T.BG3, padx=10, pady=8)
+            inner.pack(fill="both", expand=True)
+            tk.Label(inner, text=label, bg=T.BG3, fg=T.TEXT2,
+                     font=T.F_SMALL).pack(anchor="w")
+            tk.Label(inner, textvariable=self.marketing_metric_vars[key],
+                     bg=T.BG3, fg=color, font=T.F_METRIC).pack(anchor="w")
+            metrics.columnconfigure(i, weight=1)
+
+        body = tk.Frame(tab, bg=T.BG2)
+        body.pack(fill="both", expand=True)
+        left = tk.Frame(body, bg=T.BG2)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 6))
+        right = tk.Frame(body, bg=T.BG2, width=420)
+        right.pack(side="right", fill="both", padx=(6, 0))
+
+        _section_label(left, "Growth Queue").pack(fill="x", pady=(0, 6))
+        queue_wrap, marketing_tree = _dark_tree(
+            left,
+            columns=("id", "status", "buyer", "seller",
+                     "total", "campaign", "created"),
+            headings_cfg=[
+                ("id", "Order ID", 120),
+                ("status", "Status", 100),
+                ("buyer", "Buyer", 140),
+                ("seller", "Seller", 140),
+                ("total", "Total", 90),
+                ("campaign", "Campaign", 140),
+                ("created", "Created", 120),
+            ],
+            height=12,
+        )
+        self.marketing_campaigns_tree = marketing_tree
+        self.marketing_items_by_id = {}
+        queue_wrap.pack(fill="both", expand=True)
+        marketing_tree.bind("<<TreeviewSelect>>",
+                            self._on_select_marketing_item)
+
+        action_card = _card(right)
+        action_card.pack(fill="x", pady=(0, 10))
+        action_inner = tk.Frame(action_card, bg=T.BG3, padx=10, pady=10)
+        action_inner.pack(fill="x")
+        self.marketing_selected_var = tk.StringVar(
+            value="No marketing item selected")
+        tk.Label(action_inner, textvariable=self.marketing_selected_var,
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_MONO, wraplength=400,
+                 justify="left").pack(anchor="w", pady=(0, 10))
+        _btn(action_inner, "Refresh Marketing", self.refresh_marketing_dashboard,
+             accent=True, small=True).pack(fill="x", pady=(0, 6))
+        _btn(action_inner, "Open Users", self._open_marketing_users_view,
+             small=True).pack(fill="x", pady=(0, 6))
+        _btn(action_inner, "Open Orders", self._open_marketing_orders_view,
+             small=True).pack(fill="x", pady=(0, 6))
+
+        _section_label(right, "Acquisition Signals").pack(
+            fill="x", pady=(10, 6))
+        signal_card = _card(right)
+        signal_card.pack(fill="both", expand=True)
+        signal_inner = tk.Frame(signal_card, bg=T.BG3, padx=10, pady=10)
+        signal_inner.pack(fill="both", expand=True)
+        self.marketing_report_list = _listbox(signal_inner, height=10)
+        self.marketing_report_list.pack(fill="both", expand=True)
+
+    def _build_legal_dashboard_tab(self) -> None:
+        tab = tk.Frame(self.notebook, bg=T.BG2, padx=12, pady=12)
+        self.notebook.add(tab, text="  Legal & Compliance  ")
+        self.department_dashboard_tab = tab
+
+        header = _card(tab)
+        header.pack(fill="x", pady=(0, 10))
+        header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
+        header_inner.pack(fill="x")
+        tk.Label(header_inner, text="Legal & Compliance",
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+        tk.Label(
+            header_inner,
+            text=(
+                "Monitor compliance cases, audit violations, review policy risks, "
+                "and handle escalated disputes with a legal workflow dashboard."
+            ),
+            bg=T.BG3, fg=T.TEXT2, font=T.F_UI, wraplength=1120,
+            justify="left",
+        ).pack(anchor="w", pady=(4, 0))
+        self.legal_error_var = tk.StringVar(value="")
+        tk.Label(header_inner, textvariable=self.legal_error_var,
+                 bg=T.BG3, fg=T.WARNING, font=T.F_SMALL).pack(anchor="w", pady=(6, 0))
+
+        self.legal_metric_vars = {
+            "openDisputes": tk.StringVar(value="-"),
+            "policyViolations": tk.StringVar(value="-"),
+            "privacyIncidents": tk.StringVar(value="-"),
+            "escalations": tk.StringVar(value="-"),
+            "reviewedUsers": tk.StringVar(value="-"),
+        }
+        metric_defs = [
+            ("Open Disputes", "openDisputes", T.WARNING),
+            ("Policy Violations", "policyViolations", T.DANGER),
+            ("Privacy Incidents", "privacyIncidents", T.ACCENT),
+            ("Escalations", "escalations", T.DANGER),
+            ("Reviewed Users", "reviewedUsers", T.ACCENT2),
+        ]
+
+        metrics = tk.Frame(tab, bg=T.BG2)
+        metrics.pack(fill="x", pady=(0, 10))
+        for i, (label, key, color) in enumerate(metric_defs):
+            card = _card(metrics)
+            card.grid(row=0, column=i, sticky="nsew", padx=3)
+            inner = tk.Frame(card, bg=T.BG3, padx=10, pady=8)
+            inner.pack(fill="both", expand=True)
+            tk.Label(inner, text=label, bg=T.BG3, fg=T.TEXT2,
+                     font=T.F_SMALL).pack(anchor="w")
+            tk.Label(inner, textvariable=self.legal_metric_vars[key],
+                     bg=T.BG3, fg=color, font=T.F_METRIC).pack(anchor="w")
+            metrics.columnconfigure(i, weight=1)
+
+        body = tk.Frame(tab, bg=T.BG2)
+        body.pack(fill="both", expand=True)
+        left = tk.Frame(body, bg=T.BG2)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 6))
+        right = tk.Frame(body, bg=T.BG2, width=420)
+        right.pack(side="right", fill="both", padx=(6, 0))
+
+        _section_label(left, "Compliance Case Queue").pack(
+            fill="x", pady=(0, 6))
+        queue_wrap, legal_tree = _dark_tree(
+            left,
+            columns=("id", "status", "type", "user", "order", "updated"),
+            headings_cfg=[
+                ("id", "Dispute ID", 110),
+                ("status", "Status", 110),
+                ("type", "Type", 140),
+                ("user", "User", 130),
+                ("order", "Order", 110),
+                ("updated", "Updated", 120),
+            ],
+            height=12,
+        )
+        self.legal_compliance_tree = legal_tree
+        self.legal_items_by_id = {}
+        queue_wrap.pack(fill="both", expand=True)
+        legal_tree.bind("<<TreeviewSelect>>", self._on_select_legal_item)
+
+        action_card = _card(right)
+        action_card.pack(fill="x", pady=(0, 10))
+        action_inner = tk.Frame(action_card, bg=T.BG3, padx=10, pady=10)
+        action_inner.pack(fill="x")
+        self.legal_selected_var = tk.StringVar(
+            value="No compliance case selected")
+        tk.Label(action_inner, textvariable=self.legal_selected_var,
+                 bg=T.BG3, fg=T.ACCENT, font=T.F_MONO, wraplength=400,
+                 justify="left").pack(anchor="w", pady=(0, 10))
+        _btn(action_inner, "Refresh Legal", self.refresh_legal_dashboard,
+             accent=True, small=True).pack(fill="x", pady=(0, 6))
+        _btn(action_inner, "Open Disputes", self._open_legal_disputes_view,
+             small=True).pack(fill="x", pady=(0, 6))
+        _btn(action_inner, "Open Users", self._open_legal_users_view,
+             small=True).pack(fill="x", pady=(0, 6))
+
+        _section_label(right, "Risk & Policy Alerts").pack(
+            fill="x", pady=(10, 6))
+        alert_card = _card(right)
+        alert_card.pack(fill="both", expand=True)
+        alert_inner = tk.Frame(alert_card, bg=T.BG3, padx=10, pady=10)
+        alert_inner.pack(fill="both", expand=True)
+        self.legal_report_list = _listbox(alert_inner, height=10)
+        self.legal_report_list.pack(fill="both", expand=True)
 
     def _on_select_finance_order(self, _event=None) -> None:
         if self.finance_escrow_tree is None:
