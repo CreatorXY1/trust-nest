@@ -11,12 +11,14 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import queue
 import sys
+import threading
 import tkinter as tk
 import re
 from datetime import datetime
 from tkinter import messagebox, ttk
-from typing import Literal
+from typing import Callable, Literal
 from urllib import error, parse, request
 
 # Load environment variables
@@ -34,23 +36,23 @@ IT_DEPT_PASSWORD = "0927975484309241923660"
 # ── Colour palette ─────────────────────────────────────────────────────────
 class T:
     # Base surfaces — deep slate authority palette (no RGB, no neon)
-    BG = "#0d1117"   # deepest background (window fill)
-    BG2 = "#161c2a"   # panels, topbar, tabs
-    BG3 = "#1c2338"   # cards, frames
-    BG4 = "#222b42"   # inputs, listboxes, comboboxes
+    BG     = "#0d1117"   # deepest background (window fill)
+    BG2    = "#161c2a"   # panels, topbar, tabs
+    BG3    = "#1c2338"   # cards, frames
+    BG4    = "#222b42"   # inputs, listboxes, comboboxes
     BORDER = "#2c3a56"   # subtle dividers and outlines
 
     # Accent — institutional blue (authoritative, not neon)
-    ACCENT = "#4f7ef5"   # primary blue — links, active tabs, highlights
+    ACCENT  = "#4f7ef5"   # primary blue — links, active tabs, highlights
     ACCENT2 = "#1e4fcf"   # deeper blue — button fills, header strips
 
     # Semantic colours — desaturated, professional
     SUCCESS = "#3dbf7e"   # muted green — verified, completed, ok
     WARNING = "#d4883a"   # muted amber — pending, caution
-    DANGER = "#c94545"   # muted red — dispute, error, danger
+    DANGER  = "#c94545"   # muted red — dispute, error, danger
 
     # Text hierarchy
-    TEXT = "#cdd6e8"   # primary text
+    TEXT  = "#cdd6e8"   # primary text
     TEXT2 = "#7b90b2"   # muted / labels / secondary
     TEXT3 = "#3d5070"   # very muted — hints, placeholders
 
@@ -61,13 +63,13 @@ class T:
     HDR_FG = "#7b90b2"   # treeview heading text
 
     # Fonts — consistent, readable hierarchy
-    F_UI = ("Segoe UI", 9)
-    F_BOLD = ("Segoe UI", 9, "bold")
+    F_UI    = ("Segoe UI", 9)
+    F_BOLD  = ("Segoe UI", 9, "bold")
     F_TITLE = ("Segoe UI", 15, "bold")
-    F_HEAD = ("Segoe UI", 10, "bold")
-    F_MONO = ("Consolas", 9)
+    F_HEAD  = ("Segoe UI", 10, "bold")
+    F_MONO  = ("Consolas", 9)
     F_METRIC = ("Segoe UI", 20, "bold")
-    F_SMALL = ("Segoe UI", 8)
+    F_SMALL  = ("Segoe UI", 8)
 
 
 # ── API client (unchanged logic) ─────────────────────────────────────────────
@@ -500,9 +502,9 @@ def _btn(parent, text, command, accent=False, danger=False, small=False):
     else:
         bg, fg, abg = T.BG4, T.TEXT, T.BORDER
 
-    font = T.F_SMALL if small else T.F_BOLD
-    padx = 10 if small else 16
-    pady = 4 if small else 6
+    font  = T.F_SMALL if small else T.F_BOLD
+    padx  = 10 if small else 16
+    pady  = 4  if small else 6
 
     b = tk.Button(
         parent, text=text, command=command,
@@ -522,6 +524,127 @@ def _listbox(parent, height=12):
         height=height,
     )
     return lb
+
+
+# ── Loading overlay ──────────────────────────────────────────────────────────
+class LoadingOverlay(tk.Toplevel):
+    """
+    A frameless modal window that blocks all interaction while a background
+    task runs.  Shows a pulsing dot‑spinner and a status message.
+    Automatically repositions itself to stay centred over the parent window.
+    """
+    _DOTS = ("⬤  ○  ○", "○  ⬤  ○", "○  ○  ⬤", "○  ⬤  ○")
+
+    def __init__(self, parent: tk.Tk | tk.Toplevel, message: str = "Please wait…") -> None:
+        super().__init__(parent)
+        self._parent     = parent
+        self._message    = message
+        self._dot_index  = 0
+        self._after_id: str | None = None
+        self._destroyed  = False
+
+        # ── Frameless, always‑on‑top, translucent ────────────────────────────
+        self.overrideredirect(True)
+        self.attributes("-topmost", True)
+        try:
+            self.attributes("-alpha", 0.97)
+        except Exception:
+            pass
+
+        # ── Layout ───────────────────────────────────────────────────────────
+        self.configure(bg=T.BG2)
+
+        outer = tk.Frame(self, bg=T.BG2,
+                         highlightthickness=1,
+                         highlightbackground=T.BORDER)
+        outer.pack(fill="both", expand=True)
+
+        # Top accent strip
+        tk.Frame(outer, bg=T.ACCENT2, height=3).pack(fill="x")
+
+        body = tk.Frame(outer, bg=T.BG2, padx=40, pady=28)
+        body.pack(fill="both", expand=True)
+
+        # Spinner dots
+        self._dot_var = tk.StringVar(value=self._DOTS[0])
+        tk.Label(body, textvariable=self._dot_var,
+                 bg=T.BG2, fg=T.ACCENT, font=("Segoe UI", 14)).pack()
+
+        # Message
+        self._msg_var = tk.StringVar(value=message)
+        tk.Label(body, textvariable=self._msg_var,
+                 bg=T.BG2, fg=T.TEXT, font=T.F_BOLD,
+                 wraplength=320, justify="center").pack(pady=(10, 4))
+
+        # Sub‑label
+        self._sub_var = tk.StringVar(value="Communicating with server…")
+        tk.Label(body, textvariable=self._sub_var,
+                 bg=T.BG2, fg=T.TEXT2, font=T.F_SMALL,
+                 wraplength=320, justify="center").pack()
+
+        # Bottom hint
+        tk.Label(outer, text="Please do not close the window",
+                 bg=T.BG2, fg=T.TEXT3, font=T.F_SMALL,
+                 pady=8).pack()
+
+        self._position()
+        self._parent.bind("<Configure>", self._on_parent_move, add="+")
+        self.grab_set()          # block all other events
+        self._animate()
+
+    # ── Helpers ──────────────────────────────────────────────────────────────
+    def set_sub(self, text: str) -> None:
+        """Update the secondary status label (call from main thread only)."""
+        if not self._destroyed:
+            self._sub_var.set(text)
+
+    def _position(self) -> None:
+        if self._destroyed:
+            return
+        try:
+            pw = self._parent.winfo_width()
+            ph = self._parent.winfo_height()
+            px = self._parent.winfo_rootx()
+            py = self._parent.winfo_rooty()
+            w, h = 380, 180
+            x = px + (pw - w) // 2
+            y = py + (ph - h) // 2
+            self.geometry(f"{w}x{h}+{x}+{y}")
+        except Exception:
+            pass
+
+    def _on_parent_move(self, _event=None) -> None:
+        self._position()
+
+    def _animate(self) -> None:
+        if self._destroyed:
+            return
+        self._dot_var.set(self._DOTS[self._dot_index % len(self._DOTS)])
+        self._dot_index += 1
+        self._after_id = self.after(320, self._animate)
+
+    def close(self) -> None:
+        """Dismiss the overlay safely (idempotent)."""
+        if self._destroyed:
+            return
+        self._destroyed = True
+        try:
+            self._parent.unbind("<Configure>")
+        except Exception:
+            pass
+        if self._after_id:
+            try:
+                self.after_cancel(self._after_id)
+            except Exception:
+                pass
+        try:
+            self.grab_release()
+        except Exception:
+            pass
+        try:
+            self.destroy()
+        except Exception:
+            pass
 
 
 # ── Main application ─────────────────────────────────────────────────────────
@@ -1067,8 +1190,7 @@ class AdminSystemApp(tk.Tk):
         # Global baseline — match neutral palette
         style.configure(".", background=T.BG2, foreground=T.TEXT, font=T.F_UI)
         style.configure("TFrame", background=T.BG2)
-        style.configure("TLabel", background=T.BG2,
-                        foreground=T.TEXT, font=T.F_UI)
+        style.configure("TLabel", background=T.BG2, foreground=T.TEXT, font=T.F_UI)
         style.configure("TLabelframe",
                         background=T.BG2, borderwidth=1,
                         relief="solid", bordercolor=T.BORDER)
@@ -1137,6 +1259,65 @@ class AdminSystemApp(tk.Tk):
     def _set_status(self, text: str) -> None:
         self.status_var.set(text)
 
+    def _show_async_error(self, title: str, exc: Exception) -> None:
+        messagebox.showerror(title, str(exc))
+
+    # ── Async task runner ────────────────────────────────────────────────────
+    def _run_async(
+        self,
+        task: Callable,
+        *,
+        message: str = "Please wait…",
+        sub: str = "Communicating with server…",
+        on_done: Callable | None = None,
+        on_error: Callable[[Exception], None] | None = None,
+        parent: tk.Tk | tk.Toplevel | None = None,
+    ) -> None:
+        """
+        Run *task* in a background thread while showing a LoadingOverlay.
+
+        Parameters
+        ----------
+        task      : zero‑arg callable → result (runs in thread)
+        message   : primary label shown on the overlay
+        sub       : secondary label shown on the overlay
+        on_done   : called on the main thread with the task's return value
+        on_error  : called on the main thread with the exception (default: messagebox)
+        parent    : window to attach the overlay to (defaults to self)
+        """
+        owner   = parent or self
+        overlay = LoadingOverlay(owner, message)
+        overlay.set_sub(sub)
+        result_q: queue.Queue = queue.Queue()
+
+        def _worker() -> None:
+            try:
+                result_q.put(("ok", task()))
+            except Exception as exc:
+                result_q.put(("err", exc))
+
+        def _poll() -> None:
+            try:
+                kind, value = result_q.get_nowait()
+            except queue.Empty:
+                self.after(60, _poll)
+                return
+            overlay.close()
+            if kind == "ok":
+                if on_done:
+                    try:
+                        on_done(value)
+                    except Exception as exc:
+                        messagebox.showerror("Unexpected Error", str(exc))
+            else:
+                if on_error:
+                    on_error(value)
+                else:
+                    messagebox.showerror("Error", str(value))
+
+        threading.Thread(target=_worker, daemon=True).start()
+        self.after(60, _poll)
+
     def _clear_container(self) -> None:
         for widget in self.container.winfo_children():
             widget.destroy()
@@ -1181,9 +1362,9 @@ class AdminSystemApp(tk.Tk):
         body = tk.Frame(card, bg=T.BG3, padx=28, pady=22)
         body.pack(fill="x")
 
-        self.base_url_var = tk.StringVar(value=self.api.base_url)
-        self.email_var = tk.StringVar()
-        self.password_var = tk.StringVar()
+        self.base_url_var  = tk.StringVar(value=self.api.base_url)
+        self.email_var     = tk.StringVar()
+        self.password_var  = tk.StringVar()
 
         fields = [
             ("API Endpoint",  self.base_url_var,  False),
@@ -1226,7 +1407,6 @@ class AdminSystemApp(tk.Tk):
                 "Missing Fields", "Please enter admin email and password.")
             return
 
-        # Use custom URL if provided, otherwise use SERVER_URL from env or production server
         custom_url = self.base_url_var.get().strip()
         if not custom_url:
             base_url = os.getenv(
@@ -1235,30 +1415,38 @@ class AdminSystemApp(tk.Tk):
             if not custom_url.endswith("/api"):
                 custom_url = f"{custom_url}/api"
         self.api.set_base_url(custom_url)
-        try:
-            user = self.api.login(email=email, password=password)
-        except Exception as exc:
-            messagebox.showerror("Login Failed", str(exc))
+
+        def _task():
+            return self.api.login(email=email, password=password)
+
+        def _done(user):
+            role = str(user.get("role", "")).lower()
+            if role != "admin":
+                self.api.token = None
+                messagebox.showerror(
+                    "Access Denied", "This account is not an admin account.")
+                return
+            self.current_user = user
+            self.current_department_code = admin_department_from_user(user)
+            admin_role = str(user.get("admin_role") or "ACCESS_CONTROL_ADMIN").upper()
+            self._set_status(
+                f"Signed in as {user.get('name', user.get('email', 'admin'))} "
+                f"({admin_role} - {admin_department_label(self.current_department_code)})")
+            if hasattr(self, "it_fab") and self.it_fab:
+                self.it_fab.place_forget()
+            self._build_main_ui()
+
+        def _err(exc):
             self._set_status("Login failed")
-            return
+            messagebox.showerror("Login Failed", str(exc))
 
-        role = str(user.get("role", "")).lower()
-        if role != "admin":
-            self.api.token = None
-            messagebox.showerror(
-                "Access Denied", "This account is not an admin account.")
-            return
-
-        self.current_user = user
-        self.current_department_code = admin_department_from_user(user)
-        admin_role = str(user.get("admin_role")
-                         or "ACCESS_CONTROL_ADMIN").upper()
-        self._set_status(
-            f"Signed in as {user.get('name', user.get('email', 'admin'))} ({admin_role} - {admin_department_label(self.current_department_code)})")
-        # Hide IT Dept button when admin is logged in
-        if hasattr(self, 'it_fab') and self.it_fab:
-            self.it_fab.place_forget()
-        self._build_main_ui()
+        self._run_async(
+            _task,
+            message="Signing in…",
+            sub="Verifying credentials with server…",
+            on_done=_done,
+            on_error=_err,
+        )
 
     # ── ADMIN REGISTRATION WINDOW ───────────────────────────────────────────
     def _close_admin_registration_window(self) -> None:
@@ -1304,35 +1492,42 @@ class AdminSystemApp(tk.Tk):
             self, 'it_login_window', None)), small=True).pack(side="right")
 
     def _it_login_submit(self) -> None:
-        # Local IT password unlock: open IT generators without requiring admin sign-in
-        pwd = getattr(self, 'it_password_var', tk.StringVar()).get().strip()
+        pwd = getattr(self, "it_password_var", tk.StringVar()).get().strip()
         if not pwd:
-            messagebox.showwarning(
-                "Missing Password", "Please enter the IT password.")
+            messagebox.showwarning("Missing Password", "Please enter the IT password.")
             return
         if pwd != IT_DEPT_PASSWORD:
             messagebox.showerror("Access Denied", "Invalid IT password.")
             return
 
-        # If not already signed in, attempt silent auto-login with IT service account
-        if self.api.token is None:
+        win = self.it_login_window
+
+        def _task():
             it_email = os.getenv("IT_SERVICE_EMAIL", "").strip()
-            it_pass = os.getenv("IT_SERVICE_PASSWORD", "").strip()
-            if it_email and it_pass:
+            it_pass  = os.getenv("IT_SERVICE_PASSWORD", "").strip()
+            if self.api.token is None and it_email and it_pass:
                 try:
                     self.api.login(email=it_email, password=it_pass)
                 except Exception:
-                    pass  # Silent — panel still opens, generate will use IT-password endpoint
+                    pass
+            return None
 
-        # success: mark unlocked and open panel
-        self.it_unlocked = True
-        if self.it_login_window is not None:
-            try:
-                self.it_login_window.destroy()
-            except Exception:
-                pass
-        self.it_login_window = None
-        self._open_it_panel()
+        def _done(_):
+            self.it_unlocked = True
+            if win is not None:
+                try:
+                    win.destroy()
+                except Exception:
+                    pass
+            self.it_login_window = None
+            self._open_it_panel()
+
+        self._run_async(
+            _task,
+            message="Unlocking IT Department…",
+            sub="Authenticating IT credentials…",
+            on_done=_done,
+        )
 
     def _open_it_panel(self) -> None:
         if self.it_panel_window is not None and self.it_panel_window.winfo_exists():
@@ -1398,65 +1593,70 @@ class AdminSystemApp(tk.Tk):
             self, 'it_panel_window', None)), small=True).pack(anchor="e", pady=(10, 0))
 
     def _generate_access_code(self) -> None:
-        # Department must be selected
-        dept = self.it_department_var.get() if hasattr(self, 'it_department_var') else ''
+        dept = self.it_department_var.get() if hasattr(self, "it_department_var") else ""
         if not dept:
-            messagebox.showwarning("Missing Department",
-                                   "Please select a department first.")
+            messagebox.showwarning("Missing Department", "Please select a department first.")
             return
 
-        try:
+        panel = self.it_panel_window
+
+        def _task():
             if self.api.token is not None:
-                # Signed in (either manually or via IT auto-login): use authenticated endpoint
-                payload = self.api.generate_admin_code(
+                return self.api.generate_admin_code(
                     admin_role="ACCESS_CONTROL_ADMIN",
                     department=dept,
                     expires_hours=168,
-                    generate_employee_id=True
+                    generate_employee_id=True,
                 )
             else:
-                # Not signed in: use the IT-password endpoint (persists to server)
-                try:
-                    payload = self.api.generate_admin_code_it(
-                        it_password=IT_DEPT_PASSWORD,
-                        department=dept,
-                        admin_role="ACCESS_CONTROL_ADMIN",
-                        expires_hours=168,
-                        generate_employee_id=True
-                    )
-                except RuntimeError as e:
-                    msg = str(e)
-                    if "Cannot POST" in msg or "404" in msg or "<!DOCTYPE" in msg.upper():
-                        messagebox.showerror(
-                            "Server Not Updated",
-                            "The server does not support IT-password code generation yet.\n\n"
-                            "Please sign in to the admin system first, then open the IT Department panel."
-                        )
-                    else:
-                        messagebox.showerror(
-                            "Error", f"Failed to generate access code: {msg}")
-                    return
+                return self.api.generate_admin_code_it(
+                    it_password=IT_DEPT_PASSWORD,
+                    department=dept,
+                    admin_role="ACCESS_CONTROL_ADMIN",
+                    expires_hours=168,
+                    generate_employee_id=True,
+                )
 
-            access_code = payload.get('accessCode', '')
-            employee_id = payload.get('assignedEmployeeId', '')
+        def _done(payload):
+            access_code = payload.get("accessCode", "")
+            employee_id = payload.get("assignedEmployeeId", "")
             if access_code:
                 self.it_last_access_code_var.set(access_code)
-                self.it_last_employee_id_var.set(
-                    employee_id if employee_id else "(Not generated)")
+                self.it_last_employee_id_var.set(employee_id or "(Not generated)")
                 self._set_status(
                     f"IT: Generated access code for {dept} (valid 7 days, saved to server)")
                 messagebox.showinfo(
                     "Code Generated Successfully",
-                    f"✓ Access Code: {access_code}\n✓ Employee ID: {employee_id or '(Not generated)'}\n✓ Department: {dept}\n\nCode is saved to the server. Share securely with the employee. Expires in 7 days."
+                    f"✓ Access Code: {access_code}\n"
+                    f"✓ Employee ID: {employee_id or '(Not generated)'}\n"
+                    f"✓ Department: {dept}\n\n"
+                    f"Code is saved to the server. Share securely. Expires in 7 days.",
                 )
             else:
                 messagebox.showerror(
-                    "Code Generation Failed", "No access code was returned from the server.")
-        except Exception as exc:
-            messagebox.showerror(
-                "Error", f"Failed to generate access code: {str(exc)}")
-            return
+                    "Code Generation Failed",
+                    "No access code was returned from the server.",
+                )
 
+        def _err(exc):
+            msg = str(exc)
+            if "Cannot POST" in msg or "404" in msg or "<!DOCTYPE" in msg.upper():
+                messagebox.showerror(
+                    "Server Not Updated",
+                    "The server does not support IT-password code generation yet.\n\n"
+                    "Please sign in first, then open the IT Department panel.",
+                )
+            else:
+                messagebox.showerror("Error", f"Failed to generate access code: {msg}")
+
+        self._run_async(
+            _task,
+            message="Generating Access Code…",
+            sub="Requesting a new code from the server…",
+            on_done=_done,
+            on_error=_err,
+            parent=panel or self,
+        )
     def _generate_employee_id(self) -> None:
         # Employee ID is now generated by the backend when creating an access code
         # with generateEmployeeId=true. This method is kept for UI compatibility.
@@ -1676,47 +1876,70 @@ class AdminSystemApp(tk.Tk):
             (os.getenv("SERVER_URL", "https://trustnest-589r.onrender.com").rstrip("/") +
              ("" if os.getenv("SERVER_URL", "").endswith("/api") else "/api"))
         )
-        try:
-            user = self.api.register_admin_with_invite(
+
+        reg_win = self.register_window
+
+        def _task():
+            return self.api.register_admin_with_invite(
                 name=name, email=email, password=password,
                 employee_id=employee_id, department=department,
                 invite_code=invite_code,
                 birthdate=birthdate, age=age_int, sex=sex, full_address=full_address,
             )
-        except Exception as exc:
-            messagebox.showerror("Registration Failed", str(exc))
-            self._set_status("Admin access registration failed")
-            return
 
-        self.current_user = user
-        self.current_department_code = admin_department_from_user(user)
-        self._close_admin_registration_window()
-        admin_role = str(user.get("admin_role")
-                         or "ACCESS_CONTROL_ADMIN").upper()
-        self._set_status(
-            f"Admin registered: {user.get('email')} ({admin_role} - {admin_department_label(self.current_department_code)})")
-        self._build_main_ui()
+        def _done(user):
+            self.current_user = user
+            self.current_department_code = admin_department_from_user(user)
+            self._close_admin_registration_window()
+            admin_role = str(user.get("admin_role") or "ACCESS_CONTROL_ADMIN").upper()
+            self._set_status(
+                f"Admin registered: {user.get('email')} "
+                f"({admin_role} - {admin_department_label(self.current_department_code)})")
+            self._build_main_ui()
+
+        def _err(exc):
+            self._set_status("Admin access registration failed")
+            messagebox.showerror("Registration Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message="Registering Admin Account…",
+            sub="Verifying access code and submitting registration…",
+            on_done=_done,
+            on_error=_err,
+            parent=reg_win or self,
+        )
 
     def _logout(self) -> None:
-        self.api.token = None
-        self.current_user = None
-        self.current_department_code = "TECHNOLOGY_AND_DEVELOPMENT"
-        self.orders_by_id.clear()
-        self.disputes_by_id.clear()
-        self.users_by_id.clear()
-        self.admin_members_by_id.clear()
-        self.invites_by_id.clear()
-        self.product_category_summary.clear()
-        self.buyer_support_summary_data.clear()
-        self.buyer_support_cases_by_id.clear()
-        self.payments_finance_summary_data.clear()
-        self.finance_orders_by_id.clear()
-        self._close_admin_registration_window()
-        self._build_login()
-        self._set_status("Signed out")
-        # Show IT Dept button again when logged out
-        if hasattr(self, 'it_fab') and self.it_fab:
-            self.it_fab.place(relx=1.0, rely=1.0, x=-22, y=-56, anchor="se")
+        def _task():
+            return None   # no network call needed; just a brief pause for UX
+
+        def _done(_):
+            self.api.token = None
+            self.current_user = None
+            self.current_department_code = "TECHNOLOGY_AND_DEVELOPMENT"
+            self.orders_by_id.clear()
+            self.disputes_by_id.clear()
+            self.users_by_id.clear()
+            self.admin_members_by_id.clear()
+            self.invites_by_id.clear()
+            self.product_category_summary.clear()
+            self.buyer_support_summary_data.clear()
+            self.buyer_support_cases_by_id.clear()
+            self.payments_finance_summary_data.clear()
+            self.finance_orders_by_id.clear()
+            self._close_admin_registration_window()
+            self._build_login()
+            self._set_status("Signed out")
+            if hasattr(self, "it_fab") and self.it_fab:
+                self.it_fab.place(relx=1.0, rely=1.0, x=-22, y=-56, anchor="se")
+
+        self._run_async(
+            _task,
+            message="Signing Out…",
+            sub="Clearing session data…",
+            on_done=_done,
+        )
 
     # ── MAIN UI ─────────────────────────────────────────────────────────────
     def _current_admin_role(self) -> str:
@@ -1868,7 +2091,7 @@ class AdminSystemApp(tk.Tk):
         self.main_frame = tk.Frame(self.container, bg=T.BG)
         self.main_frame.pack(fill="both", expand=True)
         dept_label = admin_department_label(self._current_department())
-        user_name = (self.current_user or {}).get("name", "Admin")
+        user_name  = (self.current_user or {}).get("name", "Admin")
         user_email = (self.current_user or {}).get("email", "")
         admin_role = self._current_admin_role()
 
@@ -2339,55 +2562,76 @@ class AdminSystemApp(tk.Tk):
     def approve_selected_seller(self) -> None:
         seller_id = self._selected_seller_id()
         if not seller_id:
-            messagebox.showwarning(
-                "No Selection", "Please select a seller first.")
+            messagebox.showwarning("No Selection", "Please select a seller first.")
             return
         note = self.seller_action_note_var.get().strip() or "Seller approved for listing."
-        try:
-            self.api.set_seller_approval(seller_id, True, True, note)
+
+        def _task():
+            return self.api.set_seller_approval(seller_id, True, True, note)
+
+        def _done(_):
             self._log_seller_action("Approved seller for listing.")
             self.refresh_seller_management()
             self.refresh_users()
-        except Exception as exc:
-            messagebox.showerror("Approval Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message="Approving Seller…",
+            sub="Updating seller listing approval status…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Approval Failed", e),
+        )
 
     def send_selected_seller_back(self) -> None:
         seller_id = self._selected_seller_id()
         if not seller_id:
-            messagebox.showwarning(
-                "No Selection", "Please select a seller first.")
+            messagebox.showwarning("No Selection", "Please select a seller first.")
             return
-        note = self.seller_action_note_var.get().strip(
-        ) or "Seller sent back for verification review."
-        try:
-            self.api.set_seller_approval(seller_id, False, False, note)
-            self._log_seller_action(
-                "Seller sent back for verification review.")
+        note = self.seller_action_note_var.get().strip() or "Seller sent back for verification review."
+
+        def _task():
+            return self.api.set_seller_approval(seller_id, False, False, note)
+
+        def _done(_):
+            self._log_seller_action("Seller sent back for verification review.")
             self.refresh_seller_management()
             self.refresh_users()
-        except Exception as exc:
-            messagebox.showerror("Review Update Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message="Sending Back for Review…",
+            sub="Updating seller verification status…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Review Update Failed", e),
+        )
 
     def record_seller_action(self, action_type: str) -> None:
         seller_id = self._selected_seller_id()
         if not seller_id:
-            messagebox.showwarning(
-                "No Selection", "Please select a seller first.")
+            messagebox.showwarning("No Selection", "Please select a seller first.")
             return
         note = self.seller_action_note_var.get().strip()
         if not note:
-            messagebox.showwarning(
-                "Missing Note", "Please enter an action note first.")
+            messagebox.showwarning("Missing Note", "Please enter an action note first.")
             return
-        try:
-            self.api.create_seller_action(seller_id, action_type, note)
-            self._log_seller_action(
-                f"{action_type.replace('_', ' ').title()}: {note}")
+        label = action_type.replace("_", " ").title()
+
+        def _task():
+            return self.api.create_seller_action(seller_id, action_type, note)
+
+        def _done(_):
+            self._log_seller_action(f"{label}: {note}")
             self.seller_action_note_var.set("")
             self.refresh_seller_management()
             self.refresh_users()
-        except Exception as exc:
-            messagebox.showerror("Seller Action Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message=f"Recording {label}…",
+            sub=f"Saving seller action to server…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Seller Action Failed", e),
+        )
 
     def _log_seller_action(self, text: str) -> None:
         self._set_status(text)
@@ -2888,30 +3132,46 @@ class AdminSystemApp(tk.Tk):
     def generate_pickup_request(self) -> None:
         order_id = self._selected_logistics_order_id()
         if not order_id:
-            messagebox.showwarning(
-                "No Selection", "Please select a logistics order first.")
+            messagebox.showwarning("No Selection", "Please select a logistics order first.")
             return
-        try:
-            self.api.update_order_logistics(order_id, "pickup_request")
+
+        def _task():
+            return self.api.update_order_logistics(order_id, "pickup_request")
+
+        def _done(_):
             self._set_status(f"Pickup requested for {order_id}")
             self.refresh_logistics_dashboard()
             self.refresh_orders()
-        except Exception as exc:
-            messagebox.showerror("Pickup Request Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message="Requesting Pickup…",
+            sub=f"Dispatching pickup request for order {order_id}…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Pickup Request Failed", e),
+        )
 
     def create_shipping_label(self) -> None:
         order_id = self._selected_logistics_order_id()
         if not order_id:
-            messagebox.showwarning(
-                "No Selection", "Please select a logistics order first.")
+            messagebox.showwarning("No Selection", "Please select a logistics order first.")
             return
-        try:
-            self.api.update_order_logistics(order_id, "shipping_label")
+
+        def _task():
+            return self.api.update_order_logistics(order_id, "shipping_label")
+
+        def _done(_):
             self._set_status(f"Shipping label generated for {order_id}")
             self.refresh_logistics_dashboard()
             self.refresh_orders()
-        except Exception as exc:
-            messagebox.showerror("Shipping Label Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message="Generating Shipping Label…",
+            sub=f"Creating label for order {order_id}…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Shipping Label Failed", e),
+        )
 
     def _buyer_case_key(self, item: dict) -> str:
         case_type = str(item.get("caseType") or "Case").replace("/", "_")
@@ -3095,65 +3355,78 @@ class AdminSystemApp(tk.Tk):
     def mark_selected_buyer_case_in_review(self) -> None:
         item = self._selected_buyer_case()
         if not item:
-            messagebox.showwarning(
-                "No Selection", "Please select a buyer support case first.")
+            messagebox.showwarning("No Selection", "Please select a buyer support case first.")
             return
-        note = self.buyer_case_note_var.get().strip(
-        ) or "Buyer support marked case in review."
-        try:
-            if item.get("disputeId"):
-                self.api.update_dispute(item["disputeId"], "IN_REVIEW", note)
-            elif item.get("orderId"):
-                self.api.update_order_status(item["orderId"], "DISPUTED", note)
-            else:
-                self._log_buyer_support_action(
-                    f"Marked feedback case in review: {item.get('id')}")
+        note = self.buyer_case_note_var.get().strip() or "Buyer support marked case in review."
+        dispute_id = item.get("disputeId")
+        order_id   = item.get("orderId")
+
+        def _task():
+            if dispute_id:
+                return self.api.update_dispute(dispute_id, "IN_REVIEW", note)
+            elif order_id:
+                return self.api.update_order_status(order_id, "DISPUTED", note)
+            return None   # feedback-only case — no API call needed
+
+        def _done(result):
+            if result is None:
+                self._log_buyer_support_action(f"Marked feedback case in review: {item.get('id')}")
                 return
-            self._log_buyer_support_action(
-                f"Marked in review: {item.get('id')}")
+            self._log_buyer_support_action(f"Marked in review: {item.get('id')}")
             self.refresh_buyer_support()
             self.refresh_disputes()
             self.refresh_orders()
-        except Exception as exc:
-            messagebox.showerror("Buyer Support Update Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message="Marking Case In Review…",
+            sub="Updating buyer support case status…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Buyer Support Update Failed", e),
+        )
 
     def resolve_selected_buyer_case(self) -> None:
         item = self._selected_buyer_case()
         if not item:
-            messagebox.showwarning(
-                "No Selection", "Please select a buyer support case first.")
+            messagebox.showwarning("No Selection", "Please select a buyer support case first.")
             return
         note = self.buyer_case_note_var.get().strip()
         if not note:
-            messagebox.showwarning(
-                "Missing Note", "Please enter a support note before resolving.")
+            messagebox.showwarning("Missing Note", "Please enter a support note before resolving.")
             return
         dispute_status = self.buyer_case_status_update_var.get().strip() or "RESOLVED"
         if dispute_status not in ("RESOLVED", "CLOSED"):
             dispute_status = "RESOLVED"
         order_status = self.buyer_case_order_status_update_var.get().strip()
-        try:
-            if item.get("disputeId"):
-                self.api.update_dispute(
-                    item["disputeId"], dispute_status, note, order_status)
-            elif item.get("orderId"):
+        dispute_id   = item.get("disputeId")
+        order_id     = item.get("orderId")
+
+        def _task():
+            if dispute_id:
+                return self.api.update_dispute(dispute_id, dispute_status, note, order_status)
+            elif order_id:
                 next_status = order_status or str(
                     item.get("orderStatus") or item.get("status") or "COMPLETED")
-                self.api.update_order_status(
-                    item["orderId"], next_status, note)
+                return self.api.update_order_status(order_id, next_status, note)
+            return None   # feedback-only case
+
+        def _done(result):
+            if result is None:
+                self._log_buyer_support_action(f"Resolved feedback signal: {item.get('id')}")
             else:
-                self._log_buyer_support_action(
-                    f"Resolved feedback signal: {item.get('id')}")
-                self.buyer_case_note_var.set("")
-                return
-            self._log_buyer_support_action(
-                f"Resolved buyer case: {item.get('id')}")
+                self._log_buyer_support_action(f"Resolved buyer case: {item.get('id')}")
+                self.refresh_buyer_support()
+                self.refresh_disputes()
+                self.refresh_orders()
             self.buyer_case_note_var.set("")
-            self.refresh_buyer_support()
-            self.refresh_disputes()
-            self.refresh_orders()
-        except Exception as exc:
-            messagebox.showerror("Buyer Support Resolve Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message="Submitting Resolution…",
+            sub="Sending buyer support resolution to server…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Buyer Support Resolve Failed", e),
+        )
 
     def escalate_selected_buyer_case(self) -> None:
         item = self._selected_buyer_case()
@@ -3642,25 +3915,32 @@ class AdminSystemApp(tk.Tk):
 
     def update_selected_finance_order(self) -> None:
         if self.finance_escrow_tree is None:
-            messagebox.showwarning(
-                "Unavailable", "Payments & Finance is not available.")
+            messagebox.showwarning("Unavailable", "Payments & Finance is not available.")
             return
         selected = self.finance_escrow_tree.selection()
         if not selected:
-            messagebox.showwarning(
-                "No Selection", "Please select an escrow order first.")
+            messagebox.showwarning("No Selection", "Please select an escrow order first.")
             return
         order_id = selected[0]
-        status = self.finance_order_status_var.get().strip()
-        note = self.finance_order_note_var.get().strip() or "Finance reviewed payment status."
-        try:
-            self.api.update_order_status(order_id, status, note)
+        status   = self.finance_order_status_var.get().strip()
+        note     = self.finance_order_note_var.get().strip() or "Finance reviewed payment status."
+
+        def _task():
+            return self.api.update_order_status(order_id, status, note)
+
+        def _done(_):
             self._set_status(f"Finance updated {order_id} to {status}")
             self.finance_order_note_var.set("")
             self.refresh_payments_finance()
             self.refresh_orders()
-        except Exception as exc:
-            messagebox.showerror("Finance Update Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message="Processing Finance Update…",
+            sub=f"Updating escrow order {order_id} to {status}…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Finance Update Failed", e),
+        )
 
     def open_selected_finance_order(self) -> None:
         if self.finance_escrow_tree is None:
@@ -4084,22 +4364,30 @@ class AdminSystemApp(tk.Tk):
                 "Missing Note", "Please provide a reason/note when flagging a listing.")
             return
 
-        try:
-            # Standardize logic: approve makes it active, flag/hide makes it inactive
-            self.api.update_product_review(
+        action_label = "Standardizing" if approve else "Flagging"
+
+        def _task():
+            return self.api.update_product_review(
                 product_id=pid,
                 is_active=approve,
-                note=note or (
-                    "Listing standardized." if approve else "Administrative flag."),
-                flags=[flag] if flag != "STANDARD" else []
+                note=note or ("Listing standardized." if approve else "Administrative flag."),
+                flags=[flag] if flag != "STANDARD" else [],
             )
+
+        def _done(_):
             action = "standardized" if approve else "flagged/hidden"
             self._set_status(f"Product {pid[:8]} {action}")
             self.refresh_product_review_queue()
             self.refresh_product_category_summary()
             self.product_review_note_var.set("")
-        except Exception as exc:
-            messagebox.showerror("Review Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message=f"{action_label} Listing…",
+            sub=f"Submitting review decision for product {pid[:8]}…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Review Failed", e),
+        )
 
     def _build_orders_tab(self) -> None:
         tab = tk.Frame(self.notebook, bg=T.BG2, padx=10, pady=10)
@@ -4557,82 +4845,100 @@ class AdminSystemApp(tk.Tk):
 
     def create_admin_invite(self) -> None:
         if self.admin_invites_tree is None:
-            messagebox.showwarning(
-                "Unavailable", "Admin Team tools are not available for this department.")
+            messagebox.showwarning("Unavailable", "Admin Team tools are not available for this department.")
             return
-        email = self.create_invite_email_var.get().strip()
+        email      = self.create_invite_email_var.get().strip()
         department = self.create_invite_department_var.get().strip().upper()
-        role = self.create_invite_role_var.get().strip().upper()
-        hours_raw = self.create_invite_hours_var.get().strip()
+        role       = self.create_invite_role_var.get().strip().upper()
+        hours_raw  = self.create_invite_hours_var.get().strip()
         try:
             hours = int(hours_raw)
         except ValueError:
-            messagebox.showwarning(
-                "Invalid Hours", "Expires (hours) must be a number.")
+            messagebox.showwarning("Invalid Hours", "Expires (hours) must be a number.")
             return
         if not email:
-            messagebox.showwarning(
-                "Missing Email", "Please enter employee company email.")
+            messagebox.showwarning("Missing Email", "Please enter employee company email.")
             return
-        try:
-            payload = self.api.create_admin_invite(
+
+        def _task():
+            return self.api.create_admin_invite(
                 email=email, department=department, admin_role=role, expires_hours=hours)
-            invite_code = payload.get("inviteCode") or payload.get(
-                "accessCode") or "(not returned)"
-            assigned_id = payload.get("assignedEmployeeId") or payload.get(
-                "assignedEmployeeId") or None
+
+        def _done(payload):
+            invite_code  = payload.get("inviteCode") or payload.get("accessCode") or "(not returned)"
+            assigned_id  = payload.get("assignedEmployeeId") or None
             if assigned_id:
                 self.generated_invite_code_var.set(
                     f"Access Code (share securely): {invite_code}  |  Employee ID: {assigned_id}")
             else:
-                self.generated_invite_code_var.set(
-                    f"Access Code (share securely): {invite_code}")
+                self.generated_invite_code_var.set(f"Access Code (share securely): {invite_code}")
             self._set_status("Admin access created")
             self.refresh_admin_invites()
-        except Exception as exc:
-            messagebox.showerror("Create Invite Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message="Creating Invitation…",
+            sub=f"Sending invite to {email}…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Create Invite Failed", e),
+        )
 
     def revoke_selected_invite(self) -> None:
         if self.admin_invites_tree is None:
-            messagebox.showwarning(
-                "Unavailable", "Admin Team tools are not available for this department.")
+            messagebox.showwarning("Unavailable", "Admin Team tools are not available for this department.")
             return
         selected = self.admin_invites_tree.selection()
         if not selected:
-            messagebox.showwarning(
-                "No Selection", "Please select an invite first.")
+            messagebox.showwarning("No Selection", "Please select an invite first.")
             return
         invite_id = selected[0]
-        try:
-            self.api.revoke_admin_invite(invite_id)
+
+        def _task():
+            return self.api.revoke_admin_invite(invite_id)
+
+        def _done(_):
             self._set_status(f"Invite revoked: {invite_id}")
             self.refresh_admin_invites()
-        except Exception as exc:
-            messagebox.showerror("Revoke Invite Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message="Revoking Invitation…",
+            sub=f"Invalidating invite {invite_id}…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Revoke Invite Failed", e),
+        )
 
     def _refresh_all(self) -> None:
-        if self.metric_vars:
-            self.refresh_overview()
-        if self.product_metric_vars:
-            self.refresh_product_category_summary()
-        if self.product_review_tree is not None:
-            self.refresh_product_review_queue()
-        if self.seller_onboarding_tree is not None and self.seller_performance_tree is not None:
-            self.refresh_seller_management()
-        if self.buyer_support_cases_tree is not None:
-            self.refresh_buyer_support()
-        if self.finance_escrow_tree is not None:
-            self.refresh_payments_finance()
-        if self.orders_tree is not None:
-            self.refresh_orders()
-        if self.logistics_orders_tree is not None:
-            self.refresh_logistics_dashboard()
-        if self.disputes_tree is not None:
-            self.refresh_disputes()
-        if self.users_tree is not None:
-            self.refresh_users()
-        if self.admin_members_tree is not None and self.admin_invites_tree is not None:
-            self.refresh_admin_team()
+        def _task():
+            if self.metric_vars:
+                self.after(0, self.refresh_overview)
+            if self.product_metric_vars:
+                self.after(0, self.refresh_product_category_summary)
+            if self.product_review_tree is not None:
+                self.after(0, self.refresh_product_review_queue)
+            if self.seller_onboarding_tree is not None and self.seller_performance_tree is not None:
+                self.after(0, self.refresh_seller_management)
+            if self.buyer_support_cases_tree is not None:
+                self.after(0, self.refresh_buyer_support)
+            if self.finance_escrow_tree is not None:
+                self.after(0, self.refresh_payments_finance)
+            if self.orders_tree is not None:
+                self.after(0, self.refresh_orders)
+            if self.logistics_orders_tree is not None:
+                self.after(0, self.refresh_logistics_dashboard)
+            if self.disputes_tree is not None:
+                self.after(0, self.refresh_disputes)
+            if self.users_tree is not None:
+                self.after(0, self.refresh_users)
+            if self.admin_members_tree is not None and self.admin_invites_tree is not None:
+                self.after(0, self.refresh_admin_team)
+            return None
+
+        self._run_async(
+            _task,
+            message="Refreshing Data…",
+            sub="Loading latest records from server…",
+        )
 
     def refresh_product_category_summary(self) -> None:
         try:
@@ -4819,24 +5125,31 @@ class AdminSystemApp(tk.Tk):
 
     def update_selected_order(self) -> None:
         if self.orders_tree is None:
-            messagebox.showwarning(
-                "Unavailable", "Orders are not available for this department.")
+            messagebox.showwarning("Unavailable", "Orders are not available for this department.")
             return
         selected = self.orders_tree.selection()
         if not selected:
-            messagebox.showwarning(
-                "No Selection", "Please select an order first.")
+            messagebox.showwarning("No Selection", "Please select an order first.")
             return
         order_id = selected[0]
         status = self.order_update_status.get().strip()
-        note = self.order_update_note.get().strip()
-        try:
-            self.api.update_order_status(order_id, status, note)
+        note   = self.order_update_note.get().strip()
+
+        def _task():
+            return self.api.update_order_status(order_id, status, note)
+
+        def _done(_):
             self._set_status(f"Order {order_id} updated to {status}")
             self.refresh_orders()
             self.refresh_overview()
-        except Exception as exc:
-            messagebox.showerror("Update Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message="Updating Order…",
+            sub=f"Setting status to {status}…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Update Failed", e),
+        )
 
     def _on_select_dispute(self, _event=None) -> None:
         if self.disputes_tree is None:
@@ -4857,27 +5170,33 @@ class AdminSystemApp(tk.Tk):
 
     def update_selected_dispute(self) -> None:
         if self.disputes_tree is None:
-            messagebox.showwarning(
-                "Unavailable", "Disputes are not available for this department.")
+            messagebox.showwarning("Unavailable", "Disputes are not available for this department.")
             return
         selected = self.disputes_tree.selection()
         if not selected:
-            messagebox.showwarning(
-                "No Selection", "Please select a dispute first.")
+            messagebox.showwarning("No Selection", "Please select a dispute first.")
             return
-        dispute_id = selected[0]
-        status = self.dispute_update_status.get().strip()
-        resolution = self.dispute_update_note.get().strip()
+        dispute_id   = selected[0]
+        status       = self.dispute_update_status.get().strip()
+        resolution   = self.dispute_update_note.get().strip()
         order_status = self.dispute_update_order_status.get().strip()
-        try:
-            self.api.update_dispute(
-                dispute_id, status, resolution, order_status)
+
+        def _task():
+            return self.api.update_dispute(dispute_id, status, resolution, order_status)
+
+        def _done(_):
             self._set_status(f"Dispute {dispute_id} updated to {status}")
             self.refresh_disputes()
             self.refresh_orders()
             self.refresh_overview()
-        except Exception as exc:
-            messagebox.showerror("Update Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message="Submitting Dispute Resolution…",
+            sub=f"Updating dispute status to {status}…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Update Failed", e),
+        )
 
     def _on_select_user(self, _event=None) -> None:
         if self.users_tree is None:
@@ -4897,22 +5216,29 @@ class AdminSystemApp(tk.Tk):
 
     def _set_selected_user_verified(self, value: bool) -> None:
         if self.users_tree is None:
-            messagebox.showwarning(
-                "Unavailable", "Users are not available for this department.")
+            messagebox.showwarning("Unavailable", "Users are not available for this department.")
             return
         selected = self.users_tree.selection()
         if not selected:
-            messagebox.showwarning(
-                "No Selection", "Please select a user first.")
+            messagebox.showwarning("No Selection", "Please select a user first.")
             return
-        uid = selected[0]
-        try:
-            self.api.set_user_verified(uid, value)
-            self._set_status(
-                f"User verification updated ({'verified' if value else 'unverified'})")
+        uid   = selected[0]
+        label = "verified" if value else "unverified"
+
+        def _task():
+            return self.api.set_user_verified(uid, value)
+
+        def _done(_):
+            self._set_status(f"User verification updated ({label})")
             self.refresh_users()
-        except Exception as exc:
-            messagebox.showerror("Verification Update Failed", str(exc))
+
+        self._run_async(
+            _task,
+            message=f"{'Verifying' if value else 'Unverifying'} Account…",
+            sub=f"Updating verification status for user {uid}…",
+            on_done=_done,
+            on_error=lambda e: self._show_async_error("Verification Update Failed", e),
+        )
 
 
 # ── Entry point ──────────────────────────────────────────────────────────────
