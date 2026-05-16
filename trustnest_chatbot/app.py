@@ -1,44 +1,37 @@
 """
 TrustNest Chatbot Backend
 
-This module provides a Flask-based API for the TrustNest AI assistant,
-integrating with Google's Gemini generative AI models.
+This module provides a Flask-based API for the TrustNest support assistant.
 """
 
 import os
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-import google.generativeai as genai
-from google.api_core.exceptions import ResourceExhausted, GoogleAPIError
-from dotenv import load_dotenv  # Added for local development
-import importlib
+from dotenv import load_dotenv
 
 # Load environment variables from .env file for local development
 # This line should be at the very top to ensure env vars are loaded before use
 load_dotenv()
 
-# --- Environment Setup ---
-# Prioritize environment variables (Render/Local .env)
-API_KEY = os.environ.get('GOOGLE_API_KEY')
+GOOGLE_API_KEY = os.environ.get('GOOGLE_API_KEY')
+gemini_model = None
+gemini_resource_exhausted_error = None
+gemini_google_api_error = None
 
-if not API_KEY:
-    # Fallback: Attempt to load from google.colab.userdata dynamically
+if GOOGLE_API_KEY:
     try:
-        colab_userdata = importlib.import_module("google.colab.userdata")
-        API_KEY = colab_userdata.get('GOOGLE_API_KEY')
-    except (ImportError, ModuleNotFoundError):
-        pass
+        import google.generativeai as genai
+        from google.api_core.exceptions import GoogleAPIError, ResourceExhausted
 
-if not API_KEY:
-    raise ValueError(
-        "GOOGLE_API_KEY environment variable is not set. Chatbot cannot function.")
-
-# Configure Google Generative AI with System Instructions
-genai.configure(api_key=API_KEY)
-model = genai.GenerativeModel(
-    model_name='gemini-2.0-flash',
-    system_instruction="You are the TrustNest AI assistant. Respond naturally and helpfully."
-)
+        genai.configure(api_key=GOOGLE_API_KEY)
+        gemini_model = genai.GenerativeModel(
+            model_name='gemini-2.0-flash',
+            system_instruction="You are the TrustNest AI assistant. Respond naturally and helpfully."
+        )
+        gemini_resource_exhausted_error = ResourceExhausted
+        gemini_google_api_error = GoogleAPIError
+    except Exception as exc:
+        print(f"[Chatbot] Gemini disabled: {exc}")
 
 app = Flask(__name__)
 
@@ -55,7 +48,7 @@ FALLBACK_RESPONSES = {
     "track": "To track your order, go to your 'Purchase History' in your dashboard and click on the 'Track Order' button next to your recent purchase.",
     "dispute": "If there is an issue with your order, you can file a dispute through the 'Order Details' page. Our team will review the evidence from both parties.",
     "seller": "To become a seller, click on 'Become a Seller' in the navigation bar. You will need to complete the onboarding process and verify your identity.",
-    "hello": "Hello! I am the TrustNest Auto-Responder. How can I help you today?",
+    "hello": "Hello! I am the TrustNest Auto-Rddesponder. How can I help you today?",
     "hi": "Hi there! Welcome to TrustNest. What can I assist you with?",
     "shipping": "Shipping times vary by seller. You can find estimated delivery dates on the product page or by messaging the seller directly.",
     "payment": "We support various payment methods including credit cards, bank transfers, and crypto-payments, all secured by our escrow system.",
@@ -77,11 +70,11 @@ FALLBACK_RESPONSES = {
     # --- Account & Profile ---
     "signup": "Click 'Sign Up' and provide your email, password, and verification details.",
     "login": "Log in using your registered email and password.",
-    "forgot_password": "Click 'Forgot Password' on the login page to reset your password.",
-    "profile_update": "Update your profile info under 'Account Settings'.",
-    "address_update": "Add or edit delivery addresses in your profile settings.",
+    "forgot password": "Click 'Forgot Password' on the login page to reset your password.",
+    "profile update": "Update your profile info under 'Account Settings'.",
+    "address update": "Add or edit delivery addresses in your profile settings.",
     "notifications": "Manage your notification preferences in 'Account Settings'.",
-    "delete_account": "To delete your account, contact support@trustnest.com.",
+    "delete account": "To delete your account, contact support@trustnest.com.",
     "security": "We use two-factor authentication to secure your account.",
     "verification": "Identity verification is required for sellers and optional for buyers.",
     "privacy": "Your data is protected under our Privacy Policy.",
@@ -91,93 +84,93 @@ FALLBACK_RESPONSES = {
     "maya": "Maya payments are supported and secured by escrow.",
     "paymongo": "PayMongo integration allows safe local payments.",
     "credit_card": "We accept Visa, MasterCard, and other major credit cards.",
-    "bank_transfer": "Bank transfers are supported. Details are provided at checkout.",
+    "bank transfer": "Bank transfers are supported. Details are provided at checkout.",
     "crypto": "We support crypto payments via escrow for added flexibility.",
-    "payment_failed": "If payment fails, retry or contact your bank for assistance.",
-    "payment_methods": "Available payment methods are listed at checkout.",
+    "payment failed": "If payment fails, retry or contact your bank for assistance.",
+    "payment methods": "Available payment methods are listed at checkout.",
     "installments": "Some sellers offer installment plans. Check product details.",
-    "escrow_release": "Funds are released only after buyer confirmation or verified delivery.",
+    "escrow release": "Funds are released only after buyer confirmation or verified delivery.",
 
     # --- Shipping & Delivery ---
-    "shipping_fee": "Shipping fees depend on seller and location. Check product page.",
-    "free_shipping": "Some sellers offer free shipping. Look for the 'Free Shipping' badge.",
-    "delivery_tracking": "Track deliveries via your dashboard under 'Purchase History'.",
+    "shipping fee": "Shipping fees depend on seller and location. Check product page.",
+    "free shipping": "Some sellers offer free shipping. Look for the 'Free Shipping' badge.",
+    "delivery tracking": "Track deliveries via your dashboard under 'Purchase History'.",
     "courier": "We partner with trusted couriers for safe delivery.",
-    "international_shipping": "Currently, TrustNest supports domestic shipping only.",
-    "branch_pickup": "Pickup is available at select branches. Check product details.",
-    "delivery_delay": "Delays may occur due to courier issues. Contact seller for updates.",
-    "lost_package": "If your package is lost, file a dispute in 'Order Details'.",
-    "delivery_confirmation": "Confirm delivery by clicking 'Received' in your dashboard.",
-    "delivery_proof": "Sellers must upload proof of shipment to complete delivery.",
+    "international shipping": "Currently, TrustNest supports domestic shipping only.",
+    "branch pickup": "Pickup is available at select branches. Check product details.",
+    "delivery delay": "Delays may occur due to courier issues. Contact seller for updates.",
+    "lost package": "If your package is lost, file a dispute in 'Order Details'.",
+    "delivery confirmation": "Confirm delivery by clicking 'Received' in your dashboard.",
+    "delivery proof": "Sellers must upload proof of shipment to complete delivery.",
 
     # --- Disputes & Refunds ---
-    "open_dispute": "Open disputes via 'Order Details'. Provide photos or videos as evidence.",
-    "refund_policy": "Refunds are processed if disputes favor buyers or sellers cancel orders.",
-    "refund_time": "Refunds are usually processed within 5–7 business days.",
-    "partial_refund": "Partial refunds may be granted depending on dispute resolution.",
+    "open dispute": "Open disputes via 'Order Details'. Provide photos or videos as evidence.",
+    "refund policy": "Refunds are processed if disputes favor buyers or sellers cancel orders.",
+    "refund time": "Refunds are usually processed within 5–7 business days.",
+    "partial refund": "Partial refunds may be granted depending on dispute resolution.",
     "evidence": "Upload timestamped photos or unboxing videos for disputes.",
     "fraud": "Report fraudulent sellers via the dispute system.",
-    "return_item": "Returns depend on seller policy. Check product page.",
-    "refund_status": "Track refund status in your dashboard under 'Refunds'.",
-    "buyer_protection": "TrustNest escrow ensures buyer protection until delivery confirmation.",
-    "seller_protection": "Sellers are protected by requiring buyer confirmation before funds release.",
+    "return item": "Returns depend on seller policy. Check product page.",
+    "refund status": "Track refund status in your dashboard under 'Refunds'.",
+    "buyer protection": "TrustNest escrow ensures buyer protection until delivery confirmation.",
+    "seller protection": "Sellers are protected by requiring buyer confirmation before funds release.",
 
     # --- Sellers & Listings ---
-    "seller_signup": "Click 'Become a Seller' and complete onboarding.",
-    "seller_verification": "Upload valid ID and business documents for verification.",
-    "list_product": "List products via 'Seller Dashboard' → 'Add Product'.",
-    "product_images": "Upload clear product images to attract buyers.",
-    "product_description": "Provide accurate descriptions to avoid disputes.",
+    "seller signup": "Click 'Become a Seller' and complete onboarding.",
+    "seller verification": "Upload valid ID and business documents for verification.",
+    "list product": "List products via 'Seller Dashboard' → 'Add Product'.",
+    "product images": "Upload clear product images to attract buyers.",
+    "product description": "Provide accurate descriptions to avoid disputes.",
     "pricing": "Set competitive prices. Escrow ensures safe transactions.",
     "inventory": "Manage inventory in your Seller Dashboard.",
-    "duplicate_listing": "Duplicate listings are flagged and removed automatically.",
-    "seller_fee": "TrustNest charges a small transaction fee per sale.",
-    "seller_support": "Seller support is available at seller@trustnest.com.",
+    "duplicate listing": "Duplicate listings are flagged and removed automatically.",
+    "seller fee": "TrustNest charges a small transaction fee per sale.",
+    "seller support": "Seller support is available at seller@trustnest.com.",
 
     # --- Security & Trust ---
-    "trustnest_meaning": "TrustNest means a safe 'nest' for trusted transactions.",
-    "escrow_security": "Escrow prevents fraud by holding funds until delivery.",
-    "verified_seller": "Verified sellers display a badge on their profile.",
-    "scam_protection": "Our dispute system protects against scams.",
-    "secure_checkout": "All checkouts are encrypted and secured.",
-    "buyer_reviews": "Buyers can leave reviews after confirmed delivery.",
-    "seller_reviews": "Sellers can rate buyers for transparency.",
-    "fraud_alerts": "Suspicious activity triggers fraud alerts.",
-    "account_protection": "Enable two-factor authentication for extra security.",
-    "trust_badge": "Trust badges show sellers who meet high standards.",
+    "trustnest meaning": "TrustNest means a safe 'nest' for trusted transactions.",
+    "escrow security": "Escrow prevents fraud by holding funds until delivery.",
+    "verified seller": "Verified sellers display a badge on their profile.",
+    "scam protection": "Our dispute system protects against scams.",
+    "secure checkout": "All checkouts are encrypted and secured.",
+    "buyer reviews": "Buyers can leave reviews after confirmed delivery.",
+    "seller reviews": "Sellers can rate buyers for transparency.",
+    "fraud alerts": "Suspicious activity triggers fraud alerts.",
+    "account protection": "Enable two-factor authentication for extra security.",
+    "trust badge": "Trust badges show sellers who meet high standards.",
 
     # --- Admin & System ---
-    "admin_contact": "Admins can be reached at admin@trustnest.com.",
-    "system_update": "System updates are announced in your dashboard.",
+    "admin contact": "Admins can be reached at admin@trustnest.com.",
+    "system update": "System updates are announced in your dashboard.",
     "maintenance": "Scheduled maintenance is posted on the homepage.",
-    "report_bug": "Report bugs via 'Feedback Page'.",
+    "report bug": "Report bugs via 'Feedback Page'.",
     "feedback": "Submit feedback through the 'Feedback Page'.",
     "analytics": "Sellers can view analytics in their dashboard.",
     "reports": "Admins generate reports on disputes and listings.",
-    "category_management": "Categories are managed by the admin system.",
-    "search_filters": "Filters help buyers find products faster.",
+    "category management": "Categories are managed by the admin system.",
+    "search filters": "Filters help buyers find products faster.",
     "optimization": "We optimize listings for better discovery.",
 
     # --- Community & Support ---
     "community": "Join the TrustNest community forum for tips and support.",
     "faq": "Visit our FAQ page for common questions.",
-    "support_chat": "Live chat support is available during business hours.",
-    "email_support": "Email support@trustnest.com for help.",
-    "phone_support": "Call our hotline at +63-900-123-4567.",
-    "social_media": "Follow TrustNest on Facebook and Instagram.",
+    "support chat": "Live chat support is available during business hours.",
+    "email support": "Email support@trustnest.com for help.",
+    "phone support": "Call our hotline at +63-900-123-4567.",
+    "social media": "Follow TrustNest on Facebook and Instagram.",
     "partnerships": "We partner with local retailers for branch pickup.",
-    "loyalty_program": "Earn points with every purchase through our loyalty program.",
+    "loyalty program": "Earn points with every purchase through our loyalty program.",
     "promotions": "Check the homepage for current promotions.",
     "newsletter": "Subscribe to our newsletter for updates.",
 
     # --- Extras & User Experience ---
     "discounts": "Discount codes can be applied at checkout.",
-    "gift_cards": "TrustNest gift cards are available for purchase.",
+    "gift cards": "TrustNest gift cards are available for purchase.",
     "recommendations": "We recommend products based on your browsing history.",
-    "related_products": "See related products on each product page.",
-    "popular_items": "Popular items are highlighted on the homepage.",
-    "new_arrivals": "Check 'New Arrivals' for the latest products.",
-    "best_sellers": "Best sellers are featured in each category."
+    "related products": "See related products on each product page.",
+    "popular items": "Popular items are highlighted on the homepage.",
+    "new arrivals": "Check 'New Arrivals' for the latest products.",
+    "best sellers": "Best sellers are featured in each category."
 }
 
 
@@ -206,6 +199,27 @@ def get_auto_reply(message):
     return "The TrustNest AI is currently under high load. For general questions, please check our FAQ or contact support@trustnest.com."
 
 
+def get_chatbot_reply(message):
+    """
+    Uses Gemini when configured, otherwise falls back to TrustNest auto-replies.
+    """
+    if gemini_model is None:
+        return get_auto_reply(message)
+
+    try:
+        response = gemini_model.generate_content(message)
+        return response.text
+    except Exception as exc:
+        if gemini_resource_exhausted_error and isinstance(exc, gemini_resource_exhausted_error):
+            return get_auto_reply(message)
+        if gemini_google_api_error and isinstance(exc, gemini_google_api_error):
+            print(f"[Chatbot] Google API error: {exc}")
+            return "An error occurred with the AI service."
+
+        print(f"[Chatbot] Unexpected Gemini error: {exc}")
+        return get_auto_reply(message)
+
+
 @app.route('/', methods=['GET'])
 def home():
     """
@@ -226,23 +240,10 @@ def chatbot():
     if not user_msg:
         return jsonify({'reply': 'Message cannot be empty.'}), 400
 
-    try:
-        response = model.generate_content(user_msg)
-        return jsonify({'reply': response.text})
-    except ResourceExhausted:
-        # Fallback to Auto-Reply when Gemini quota is reached
-        return jsonify({'reply': get_auto_reply(user_msg)}), 200
-    except GoogleAPIError as e:
-        # Catch other specific Google API errors
-        print(f"Google API Error: {e}")
-        return jsonify({'reply': "An error occurred with the AI service."}), 500
-    except RuntimeError as e:
-        # General error fallback for unexpected issues
-        print(f"Unexpected error: {e}")
-        return jsonify({'reply': "Internal Server Error"}), 500
+    return jsonify({'reply': get_chatbot_reply(user_msg)}), 200
 
 
 if __name__ == '__main__':
-    # Use port assigned by the hosting service
-    port = int(os.environ.get('PORT', 5000))
+    # CHATBOT_PORT keeps local Flask separate from the main TrustNest API.
+    port = int(os.environ.get('CHATBOT_PORT') or os.environ.get('PORT', 5000))
     app.run(host='0.0.0.0', port=port)
