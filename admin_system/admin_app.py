@@ -3,12 +3,11 @@
 TrustNest Admin System (Desktop Application)
 - Built with Python + Tkinter (no external UI framework)
 - Connects to existing TrustNest backend API
-- UI redesigned: dark security theme + animated RGB border
+- UI: Professional administration theme — neutral, authoritative palette
 """
 
 from __future__ import annotations
 
-import colorsys
 import importlib
 import json
 import os
@@ -34,31 +33,40 @@ IT_DEPT_PASSWORD = "0927975484309241923660"
 
 # ── Colour palette ─────────────────────────────────────────────────────────
 class T:
-    BG = "#080c18"   # deepest background (window fill)
-    BG2 = "#0b1020"   # panels, tabs
-    BG3 = "#111827"   # cards, frames
-    BG4 = "#1a2235"   # inputs, listboxes
-    BORDER = "#1e3050"   # subtle dividers
-    ACCENT = "#00c8ff"   # cyan accent / highlights
-    ACCENT2 = "#0060e0"   # deeper blue
-    SUCCESS = "#00e676"   # green
-    WARNING = "#ffc400"   # amber
-    DANGER = "#ff3d6e"   # red
-    TEXT = "#dde6f0"   # primary text
-    TEXT2 = "#7a8ca8"   # muted / labels
-    TEXT3 = "#3a4a62"   # very muted
-    SEL_BG = "#0a3060"   # treeview selection bg
-    SEL_FG = "#00c8ff"   # treeview selection fg
-    HDR_BG = "#0d1830"   # treeview header bg
-    HDR_FG = "#00c8ff"   # treeview header fg
+    # Base surfaces — deep slate authority palette (no RGB, no neon)
+    BG = "#0d1117"   # deepest background (window fill)
+    BG2 = "#161c2a"   # panels, topbar, tabs
+    BG3 = "#1c2338"   # cards, frames
+    BG4 = "#222b42"   # inputs, listboxes, comboboxes
+    BORDER = "#2c3a56"   # subtle dividers and outlines
 
-    # Fonts
+    # Accent — institutional blue (authoritative, not neon)
+    ACCENT = "#4f7ef5"   # primary blue — links, active tabs, highlights
+    ACCENT2 = "#1e4fcf"   # deeper blue — button fills, header strips
+
+    # Semantic colours — desaturated, professional
+    SUCCESS = "#3dbf7e"   # muted green — verified, completed, ok
+    WARNING = "#d4883a"   # muted amber — pending, caution
+    DANGER = "#c94545"   # muted red — dispute, error, danger
+
+    # Text hierarchy
+    TEXT = "#cdd6e8"   # primary text
+    TEXT2 = "#7b90b2"   # muted / labels / secondary
+    TEXT3 = "#3d5070"   # very muted — hints, placeholders
+
+    # Treeview / selection
+    SEL_BG = "#1a3060"   # treeview row selection background
+    SEL_FG = "#a0bef5"   # treeview row selection foreground
+    HDR_BG = "#131929"   # treeview heading background
+    HDR_FG = "#7b90b2"   # treeview heading text
+
+    # Fonts — consistent, readable hierarchy
     F_UI = ("Segoe UI", 9)
     F_BOLD = ("Segoe UI", 9, "bold")
-    F_TITLE = ("Segoe UI", 17, "bold")
-    F_HEAD = ("Segoe UI", 11, "bold")
+    F_TITLE = ("Segoe UI", 15, "bold")
+    F_HEAD = ("Segoe UI", 10, "bold")
     F_MONO = ("Consolas", 9)
-    F_METRIC = ("Segoe UI", 22, "bold")
+    F_METRIC = ("Segoe UI", 20, "bold")
     F_SMALL = ("Segoe UI", 8)
 
 
@@ -431,66 +439,88 @@ def _dark_tree(parent, columns, headings_cfg, height=15):
 
 
 def _section_label(parent, text):
-    """A subtle section divider / group header label."""
-    lbl = tk.Label(parent, text=f"  {text.upper()}  ",
-                   bg=T.BG3, fg=T.ACCENT, font=T.F_SMALL,
-                   padx=8, pady=4, anchor="w")
+    """A clean section divider / group header label."""
+    lbl = tk.Label(
+        parent, text=f"  {text.upper()}  ",
+        bg=T.BG2, fg=T.TEXT2, font=T.F_SMALL,
+        padx=6, pady=3, anchor="w",
+    )
     return lbl
 
 
 def _card(parent, **kw):
-    """A styled card frame."""
-    return tk.Frame(parent, bg=T.BG3,
-                    highlightthickness=1, highlightbackground=T.BORDER, **kw)
+    """A styled card frame with a subtle border."""
+    return tk.Frame(
+        parent, bg=T.BG3,
+        highlightthickness=1, highlightbackground=T.BORDER,
+        **kw,
+    )
 
 
 def _label(parent, text="", textvariable=None, muted=False, **kw):
     fg = T.TEXT2 if muted else T.TEXT
     if textvariable:
-        return tk.Label(parent, textvariable=textvariable,
-                        bg=kw.pop("bg", T.BG3), fg=fg, font=T.F_UI, **kw)
-    return tk.Label(parent, text=text, bg=kw.pop("bg", T.BG3),
-                    fg=fg, font=T.F_UI, **kw)
+        return tk.Label(
+            parent, textvariable=textvariable,
+            bg=kw.pop("bg", T.BG3), fg=fg, font=T.F_UI, **kw,
+        )
+    return tk.Label(
+        parent, text=text, bg=kw.pop("bg", T.BG3),
+        fg=fg, font=T.F_UI, **kw,
+    )
 
 
 def _entry(parent, textvariable, show=None, width=30, **kw):
-    e = tk.Entry(parent, textvariable=textvariable,
-                 bg=T.BG4, fg=T.TEXT, insertbackground=T.ACCENT,
-                 relief="flat", font=T.F_UI, width=width,
-                 highlightthickness=1, highlightbackground=T.BORDER,
-                 highlightcolor=T.ACCENT, bd=0, **kw)
+    e = tk.Entry(
+        parent, textvariable=textvariable,
+        bg=T.BG4, fg=T.TEXT, insertbackground=T.ACCENT,
+        relief="flat", font=T.F_UI, width=width,
+        highlightthickness=1, highlightbackground=T.BORDER,
+        highlightcolor=T.ACCENT, bd=0, **kw,
+    )
     if show:
         e.configure(show=show)
     return e
 
 
 def _combo(parent, textvariable, values, width=18, **kw):
-    cb = ttk.Combobox(parent, textvariable=textvariable,
-                      values=values, width=width, state="readonly", **kw)
+    cb = ttk.Combobox(
+        parent, textvariable=textvariable,
+        values=values, width=width, state="readonly", **kw,
+    )
     return cb
 
 
 def _btn(parent, text, command, accent=False, danger=False, small=False):
-    fg = T.BG if accent else (T.BG if danger else T.TEXT)
-    bg = T.ACCENT if accent else (T.DANGER if danger else T.BG4)
-    abg = "#00a0d0" if accent else ("#cc2050" if danger else T.BORDER)
-    font = T.F_SMALL if small else T.F_BOLD
+    """Professional button — no neon colours."""
+    if accent:
+        bg, fg, abg = T.ACCENT2, "#ffffff", "#1840a8"
+    elif danger:
+        bg, fg, abg = "#7a2020", "#f0b0b0", "#5a1818"
+    else:
+        bg, fg, abg = T.BG4, T.TEXT, T.BORDER
 
-    b = tk.Button(parent, text=text, command=command,
-                  bg=bg, fg=fg, activebackground=abg, activeforeground=fg,
-                  font=font, relief="flat", cursor="hand2",
-                  padx=14 if not small else 8,
-                  pady=5 if not small else 3,
-                  bd=0)
+    font = T.F_SMALL if small else T.F_BOLD
+    padx = 10 if small else 16
+    pady = 4 if small else 6
+
+    b = tk.Button(
+        parent, text=text, command=command,
+        bg=bg, fg=fg, activebackground=abg, activeforeground=fg,
+        font=font, relief="flat", cursor="hand2",
+        padx=padx, pady=pady, bd=0,
+    )
     return b
 
 
 def _listbox(parent, height=12):
-    lb = tk.Listbox(parent, bg=T.BG4, fg=T.TEXT,
-                    selectbackground=T.SEL_BG, selectforeground=T.SEL_FG,
-                    font=T.F_MONO, relief="flat", bd=0,
-                    highlightthickness=0, activestyle="none",
-                    height=height)
+    lb = tk.Listbox(
+        parent, bg=T.BG4, fg=T.TEXT,
+        selectbackground=T.SEL_BG, selectforeground=T.SEL_FG,
+        font=T.F_MONO, relief="flat", bd=0,
+        highlightthickness=0, activestyle="none",
+        height=height,
+    )
     return lb
 
 
@@ -946,39 +976,42 @@ class AdminSystemApp(tk.Tk):
 
         self._setup_styles()
 
-        # ── Animated RGB border canvas (sits behind everything) ─────────────
-        self._border_hue = 0.0
-        self._border_canvas = tk.Canvas(
-            self, highlightthickness=0, bd=0, bg=T.BG)
-        self._border_canvas.place(x=0, y=0, relwidth=1, relheight=1)
-        self._border_rect = self._border_canvas.create_rectangle(
-            2, 2, 1276, 776, outline="#ff0000", width=3, fill=""
-        )
-        self._border_canvas.bind("<Configure>", self._on_border_resize)
-        self._animate_border()
+        # ── Static accent strip (replaces animated RGB border) ──────────────
+        # A single 2px top accent line — clean, authoritative, no animation.
+        accent_strip = tk.Frame(self, bg=T.ACCENT2, height=2)
+        accent_strip.pack(side="top", fill="x")
 
-        # ── Content sits above the border canvas ────────────────────────────
+        # ── Content area ────────────────────────────────────────────────────
         self.outer = tk.Frame(self, bg=T.BG)
-        self.outer.place(x=5, y=5, relwidth=1, relheight=1,
-                         width=-10, height=-10)
+        self.outer.pack(fill="both", expand=True)
 
         # Status bar at the very bottom
         self.status_var = tk.StringVar(
-            value=f"●  Ready  |  theme: {self._active_theme}"
+            value="Ready"
         )
-        status_bar = tk.Frame(self.outer, bg=T.BG2,
-                              highlightthickness=1, highlightbackground=T.BORDER)
+        status_bar = tk.Frame(
+            self.outer, bg=T.BG2,
+            highlightthickness=1, highlightbackground=T.BORDER,
+        )
         status_bar.pack(side="bottom", fill="x")
+
+        # Status indicator dot + text
+        dot_canvas = tk.Canvas(
+            status_bar, width=8, height=8,
+            bg=T.BG2, highlightthickness=0,
+        )
+        dot_canvas.pack(side="left", padx=(12, 4), pady=6)
+        dot_canvas.create_oval(1, 1, 7, 7, fill=T.SUCCESS, outline="")
+
         tk.Label(status_bar, textvariable=self.status_var,
-                 bg=T.BG2, fg=T.ACCENT, font=T.F_MONO,
-                 padx=12, pady=5, anchor="w").pack(side="left")
-        # IT Department quick access button (bottom-right in status bar)
+                 bg=T.BG2, fg=T.TEXT2, font=T.F_MONO,
+                 padx=0, pady=5, anchor="w").pack(side="left")
+
+        # IT Department quick access button
         try:
-            # Make the button visually prominent so it's easy to spot
             _btn(status_bar, "IT Dept", self._open_it_login,
                  accent=True, small=True).pack(side="right", padx=8, pady=4)
         except Exception:
-            # In case _btn isn't available yet during init, ignore
             pass
 
         # Floating IT Dept button anchored bottom-right (more visible)
@@ -1021,60 +1054,63 @@ class AdminSystemApp(tk.Tk):
         available = tuple(style.theme_names())
         preferred = ("clam", "alt", "default", "classic",
                      "xpnative", "winnative", "vista")
-        selected = next((name for name in preferred if name in available),
-                        style.theme_use())
+        selected = next(
+            (name for name in preferred if name in available),
+            style.theme_use(),
+        )
         try:
             style.theme_use(selected)
         except Exception:
             pass
         self._active_theme = style.theme_use()
 
-        # Global ttk baseline to avoid native light defaults on some Windows setups.
+        # Global baseline — match neutral palette
         style.configure(".", background=T.BG2, foreground=T.TEXT, font=T.F_UI)
         style.configure("TFrame", background=T.BG2)
         style.configure("TLabel", background=T.BG2,
                         foreground=T.TEXT, font=T.F_UI)
-        style.configure("TLabelframe", background=T.BG2, borderwidth=1,
+        style.configure("TLabelframe",
+                        background=T.BG2, borderwidth=1,
                         relief="solid", bordercolor=T.BORDER)
-        style.configure("TLabelframe.Label", background=T.BG2,
-                        foreground=T.TEXT2, font=T.F_SMALL)
+        style.configure("TLabelframe.Label",
+                        background=T.BG2, foreground=T.TEXT2, font=T.F_SMALL)
 
-        # Notebook
+        # Notebook — clean tab strip, no neon
         style.configure("TNotebook",
-                        background=T.BG2, borderwidth=0, tabmargins=0)
+                        background=T.BG2, borderwidth=0, tabmargins=[0, 0, 0, 0])
         style.configure("TNotebook.Tab",
                         background=T.BG3, foreground=T.TEXT2,
-                        font=T.F_BOLD, padding=(16, 6),
+                        font=T.F_BOLD, padding=[14, 6],
                         borderwidth=0)
         style.map("TNotebook.Tab",
-                  background=[("selected", T.BG), ("active", T.BG4)],
+                  background=[("selected", T.BG2), ("active", T.BG4)],
                   foreground=[("selected", T.ACCENT), ("active", T.TEXT)])
 
         # Combobox
         style.configure("TCombobox",
                         fieldbackground=T.BG4, background=T.BG4,
-                        foreground=T.TEXT, arrowcolor=T.ACCENT,
+                        foreground=T.TEXT, arrowcolor=T.TEXT2,
                         selectbackground=T.SEL_BG, selectforeground=T.SEL_FG,
                         borderwidth=1, relief="flat")
         style.map("TCombobox",
                   fieldbackground=[("readonly", T.BG4)],
                   selectbackground=[("readonly", T.BG4)],
                   selectforeground=[("readonly", T.TEXT)])
-        self.option_add("*TCombobox*Listbox.background", T.BG4)
-        self.option_add("*TCombobox*Listbox.foreground", T.TEXT)
+        self.option_add("*TCombobox*Listbox.background",       T.BG4)
+        self.option_add("*TCombobox*Listbox.foreground",       T.TEXT)
         self.option_add("*TCombobox*Listbox.selectBackground", T.SEL_BG)
         self.option_add("*TCombobox*Listbox.selectForeground", T.SEL_FG)
-        self.option_add("*TCombobox*Listbox.font", T.F_UI)
+        self.option_add("*TCombobox*Listbox.font",             T.F_UI)
 
-        # Treeview
+        # Treeview — compact, authority-aligned
         style.configure("Treeview",
                         background=T.BG4, foreground=T.TEXT,
                         fieldbackground=T.BG4,
-                        rowheight=24, borderwidth=0, font=T.F_MONO)
+                        rowheight=22, borderwidth=0, font=T.F_MONO)
         style.configure("Treeview.Heading",
                         background=T.HDR_BG, foreground=T.HDR_FG,
                         font=T.F_BOLD, relief="flat", borderwidth=0,
-                        padding=(6, 5))
+                        padding=[6, 4])
         style.map("Treeview",
                   background=[("selected", T.SEL_BG)],
                   foreground=[("selected", T.SEL_FG)])
@@ -1089,7 +1125,7 @@ class AdminSystemApp(tk.Tk):
                   background=[("active", T.BG2)],
                   foreground=[("active", T.ACCENT)])
 
-        # Scrollbar
+        # Scrollbar — slim, neutral
         style.configure("Vertical.TScrollbar",
                         background=T.BG4, troughcolor=T.BG3,
                         arrowcolor=T.TEXT2, borderwidth=0)
@@ -1097,21 +1133,9 @@ class AdminSystemApp(tk.Tk):
                         background=T.BG4, troughcolor=T.BG3,
                         arrowcolor=T.TEXT2, borderwidth=0)
 
-    # ── RGB border animation ────────────────────────────────────────────────
-    def _on_border_resize(self, event) -> None:
-        w, h = event.width, event.height
-        self._border_canvas.coords(self._border_rect, 2, 2, w - 2, h - 2)
-
-    def _animate_border(self) -> None:
-        self._border_hue = (self._border_hue + 0.0025) % 1.0
-        r, g, b = colorsys.hsv_to_rgb(self._border_hue, 1.0, 1.0)
-        hex_col = f"#{int(r*255):02x}{int(g*255):02x}{int(b*255):02x}"
-        self._border_canvas.itemconfigure(self._border_rect, outline=hex_col)
-        self.after(16, self._animate_border)
-
     # ── Utils ───────────────────────────────────────────────────────────────
     def _set_status(self, text: str) -> None:
-        self.status_var.set(f"●  {text}  |  theme: {self._active_theme}")
+        self.status_var.set(text)
 
     def _clear_container(self) -> None:
         for widget in self.container.winfo_children():
@@ -1121,28 +1145,40 @@ class AdminSystemApp(tk.Tk):
     def _build_login(self) -> None:
         self._clear_container()
 
-        # Full-screen dark bg
         bg = tk.Frame(self.container, bg=T.BG)
         bg.pack(fill="both", expand=True)
 
-        # Centered login card
-        card = _card(bg, padx=0, pady=0)
-        card.place(relx=0.5, rely=0.5, anchor="center", width=500)
+        # ── Centered login card ──────────────────────────────────────────────
+        card = tk.Frame(
+            bg, bg=T.BG3,
+            highlightthickness=1, highlightbackground=T.BORDER,
+        )
+        card.place(relx=0.5, rely=0.5, anchor="center", width=480)
 
-        # Header strip
-        header = tk.Frame(card, bg=T.ACCENT2, padx=28, pady=18)
+        # Header strip — institutional blue, no emoji clutter
+        header = tk.Frame(card, bg=T.ACCENT2, padx=28, pady=16)
         header.pack(fill="x")
 
-        # Lock icon (ASCII art substitute)
-        tk.Label(header, text="🔐", bg=T.ACCENT2, fg=T.TEXT,
-                 font=("Segoe UI", 28)).pack(anchor="w")
-        tk.Label(header, text="TrustNest Admin System",
-                 bg=T.ACCENT2, fg="white", font=T.F_TITLE).pack(anchor="w")
-        tk.Label(header,
-                 text="Secure administration portal",
-                 bg=T.ACCENT2, fg="#a0c8f0", font=T.F_UI).pack(anchor="w", pady=(2, 0))
+        # App wordmark row
+        wordmark = tk.Frame(header, bg=T.ACCENT2)
+        wordmark.pack(anchor="w")
+        logo_box = tk.Frame(wordmark, bg="#ffffff", width=28, height=28)
+        logo_box.pack(side="left", padx=(0, 10))
+        logo_box.pack_propagate(False)
+        tk.Label(logo_box, text="T", bg="#ffffff",
+                 fg=T.ACCENT2, font=("Segoe UI", 13, "bold")).pack(
+            expand=True)
+        tk.Label(wordmark, text="TrustNest Admin System",
+                 bg=T.ACCENT2, fg="#ffffff", font=T.F_TITLE).pack(
+            side="left")
 
-        body = tk.Frame(card, bg=T.BG3, padx=28, pady=24)
+        tk.Label(header,
+                 text="Administration Control System — Authorized Personnel Only",
+                 bg=T.ACCENT2, fg="#98b8e0", font=T.F_SMALL).pack(
+            anchor="w", pady=(6, 0))
+
+        # Body
+        body = tk.Frame(card, bg=T.BG3, padx=28, pady=22)
         body.pack(fill="x")
 
         self.base_url_var = tk.StringVar(value=self.api.base_url)
@@ -1150,33 +1186,37 @@ class AdminSystemApp(tk.Tk):
         self.password_var = tk.StringVar()
 
         fields = [
-            ("API Endpoint", self.base_url_var, False),
-            ("Admin Email",  self.email_var,    False),
-            ("Password",     self.password_var, True),
+            ("API Endpoint",  self.base_url_var,  False),
+            ("Admin Email",   self.email_var,      False),
+            ("Password",      self.password_var,   True),
         ]
         for i, (label, var, hidden) in enumerate(fields):
             tk.Label(body, text=label, bg=T.BG3,
-                     fg=T.TEXT2, font=T.F_SMALL,
-                     anchor="w").grid(row=i*2, column=0, sticky="ew",
-                                      pady=(0 if i > 0 else 0, 2))
+                     fg=T.TEXT2, font=T.F_SMALL, anchor="w",
+                     ).grid(row=i * 2, column=0, sticky="ew",
+                            pady=(0 if i > 0 else 0, 2))
             e = _entry(body, var, show="●" if hidden else None, width=44)
-            e.grid(row=i*2+1, column=0, sticky="ew", pady=(0, 12))
+            e.grid(row=i * 2 + 1, column=0, sticky="ew", pady=(0, 10))
         body.columnconfigure(0, weight=1)
 
         # Buttons
         btn_frame = tk.Frame(card, bg=T.BG3, padx=28, pady=4)
         btn_frame.pack(fill="x")
-        _btn(btn_frame, "  Sign In  ", self._login,
-             accent=True).pack(fill="x", pady=(0, 10))
-        _btn(btn_frame, "  Register Admin (Access Code)  ",
+        _btn(btn_frame, "Sign In", self._login,
+             accent=True).pack(fill="x", pady=(0, 8))
+        _btn(btn_frame, "Register Admin with Access Code",
              self._open_admin_registration_window).pack(fill="x")
 
+        # Footer
         footer = tk.Frame(card, bg=T.BG2, padx=28, pady=10)
         footer.pack(fill="x")
-        tk.Label(footer,
-                 text="Employee admins are onboarded using access codes from Technology & Development access control.",
-                 bg=T.BG2, fg=T.TEXT3, font=T.F_SMALL,
-                 wraplength=440, justify="left").pack(anchor="w")
+        tk.Label(
+            footer,
+            text="Employee admins are onboarded using access codes issued by "
+                 "Technology & Development.",
+            bg=T.BG2, fg=T.TEXT3, font=T.F_SMALL,
+            wraplength=420, justify="left",
+        ).pack(anchor="w")
 
     def _login(self) -> None:
         email = self.email_var.get().strip()
@@ -1248,7 +1288,7 @@ class AdminSystemApp(tk.Tk):
         frame.pack(fill="both", expand=True)
 
         tk.Label(frame, text="IT Department Login",
-                 bg=T.BG2, fg=T.ACCENT, font=T.F_HEAD).pack(anchor="w")
+                 bg=T.BG2, fg=T.TEXT, font=T.F_HEAD).pack(anchor="w")
         tk.Label(frame, text="Enter IT password to access code generators.",
                  bg=T.BG2, fg=T.TEXT2, font=T.F_UI).pack(anchor="w", pady=(0, 8))
 
@@ -1312,7 +1352,7 @@ class AdminSystemApp(tk.Tk):
         root.pack(fill="both", expand=True)
 
         tk.Label(root, text="IT Department — Code Generators",
-                 bg=T.BG2, fg=T.ACCENT, font=T.F_HEAD).pack(anchor="w")
+                 bg=T.BG2, fg=T.TEXT, font=T.F_HEAD).pack(anchor="w")
         tk.Label(root, text="Generate Access Codes (10 digits) and Employee IDs (6 digits).",
                  bg=T.BG2, fg=T.TEXT2, font=T.F_UI).pack(anchor="w", pady=(0, 8))
 
@@ -1828,29 +1868,67 @@ class AdminSystemApp(tk.Tk):
         self.main_frame = tk.Frame(self.container, bg=T.BG)
         self.main_frame.pack(fill="both", expand=True)
         dept_label = admin_department_label(self._current_department())
+        user_name = (self.current_user or {}).get("name", "Admin")
+        user_email = (self.current_user or {}).get("email", "")
+        admin_role = self._current_admin_role()
 
-        # Top header bar
-        topbar = tk.Frame(self.main_frame, bg=T.BG2,
-                          highlightthickness=1, highlightbackground=T.BORDER)
-        topbar.pack(fill="x", pady=(0, 2))
+        # ── Top header bar ───────────────────────────────────────────────────
+        topbar = tk.Frame(
+            self.main_frame, bg=T.BG2,
+            highlightthickness=1, highlightbackground=T.BORDER,
+        )
+        topbar.pack(fill="x")
 
-        tk.Label(topbar, text="🛡", bg=T.BG2, fg=T.ACCENT,
-                 font=("Segoe UI", 14)).pack(side="left", padx=(14, 6), pady=8)
-        tk.Label(topbar, text="TrustNest  ", bg=T.BG2,
-                 fg=T.ACCENT, font=T.F_HEAD).pack(side="left", pady=8)
-        tk.Label(topbar, text=f"Admin Control Center | {dept_label}", bg=T.BG2,
-                 fg=T.TEXT2, font=T.F_UI).pack(side="left", pady=8)
+        # Left — wordmark + department badge
+        left = tk.Frame(topbar, bg=T.BG2)
+        left.pack(side="left", padx=(12, 0), pady=8)
 
-        btn_row = tk.Frame(topbar, bg=T.BG2)
-        btn_row.pack(side="right", padx=12, pady=6)
-        _btn(btn_row, "⟳  Refresh All", self._refresh_all, accent=True, small=True
-             ).pack(side="left", padx=(0, 8))
-        _btn(btn_row, "Sign Out", self._logout,
-             danger=True, small=True).pack(side="left")
+        # Logo box
+        logo_box = tk.Frame(left, bg=T.ACCENT2, width=24, height=24)
+        logo_box.pack(side="left", padx=(0, 8))
+        logo_box.pack_propagate(False)
+        tk.Label(logo_box, text="T", bg=T.ACCENT2,
+                 fg="#ffffff", font=("Segoe UI", 10, "bold")).pack(expand=True)
 
-        # Notebook
+        tk.Label(left, text="TrustNest",
+                 bg=T.BG2, fg=T.TEXT, font=T.F_BOLD).pack(side="left")
+        tk.Label(left, text="  Admin Control Center",
+                 bg=T.BG2, fg=T.TEXT2, font=T.F_UI).pack(side="left")
+
+        # Department badge
+        sep = tk.Frame(left, bg=T.BORDER, width=1, height=18)
+        sep.pack(side="left", padx=12)
+        badge_bg = tk.Frame(
+            left, bg=T.BG4,
+            highlightthickness=1, highlightbackground=T.BORDER,
+        )
+        badge_bg.pack(side="left")
+        tk.Label(badge_bg, text=f"  {dept_label}  ",
+                 bg=T.BG4, fg=T.ACCENT, font=T.F_SMALL,
+                 pady=3).pack()
+
+        # Right — user identity + actions
+        right = tk.Frame(topbar, bg=T.BG2)
+        right.pack(side="right", padx=12, pady=6)
+
+        _btn(right, "Sign Out", self._logout,
+             danger=True, small=True).pack(side="right", padx=(6, 0))
+        _btn(right, "Refresh All", self._refresh_all,
+             accent=True, small=True).pack(side="right", padx=(0, 4))
+
+        # User info block
+        info_sep = tk.Frame(right, bg=T.BORDER, width=1, height=22)
+        info_sep.pack(side="right", padx=10)
+        info = tk.Frame(right, bg=T.BG2)
+        info.pack(side="right")
+        tk.Label(info, text=user_name,
+                 bg=T.BG2, fg=T.TEXT, font=T.F_BOLD, anchor="e").pack(anchor="e")
+        tk.Label(info, text=f"{admin_role}",
+                 bg=T.BG2, fg=T.TEXT2, font=T.F_SMALL, anchor="e").pack(anchor="e")
+
+        # ── Notebook ─────────────────────────────────────────────────────────
         self.notebook = ttk.Notebook(self.main_frame)
-        self.notebook.pack(fill="both", expand=True, padx=4, pady=4)
+        self.notebook.pack(fill="both", expand=True, padx=4, pady=(2, 4))
 
         visible_tabs = self._visible_department_tabs()
         if "platform_dashboard" in visible_tabs:
@@ -1885,14 +1963,14 @@ class AdminSystemApp(tk.Tk):
         }
 
         metric_defs = [
-            ("👤 Buyers",               "buyers",                 T.ACCENT),
-            ("🏢 Business Sellers",      "businessSellers",        T.ACCENT),
-            ("🔁 Resellers",             "resellers",              T.ACCENT),
-            ("🛡 Admins",               "admins",                 T.SUCCESS),
-            ("📦 Total Orders",          "totalOrders",            T.ACCENT2),
-            ("⚡ Active Orders",         "activeOrders",           T.WARNING),
-            ("⚠ Open Disputes",         "openDisputes",           T.DANGER),
-            ("🗑 Pending Deletions",     "pendingAccountDeletions", T.TEXT2),
+            ("Buyers",              "buyers",                  T.ACCENT),
+            ("Business Sellers",    "businessSellers",         T.ACCENT),
+            ("Resellers",           "resellers",               T.ACCENT),
+            ("Admins",              "admins",                  T.SUCCESS),
+            ("Total Orders",        "totalOrders",             T.TEXT),
+            ("Active Orders",       "activeOrders",            T.WARNING),
+            ("Open Disputes",       "openDisputes",            T.DANGER),
+            ("Pending Deletions",   "pendingAccountDeletions", T.TEXT2),
         ]
 
         # Metrics grid
@@ -1983,29 +2061,33 @@ class AdminSystemApp(tk.Tk):
         header_inner = tk.Frame(header, bg=T.BG3, padx=16, pady=14)
         header_inner.pack(fill="x")
         tk.Label(header_inner, text=profile["title"], bg=T.BG3,
-                 fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+                 fg=T.TEXT, font=T.F_TITLE).pack(anchor="w")
         tk.Label(header_inner, text=profile["purpose"], bg=T.BG3,
                  fg=T.TEXT2, font=T.F_UI, wraplength=980,
                  justify="left").pack(anchor="w", pady=(4, 0))
         tk.Label(header_inner,
-                 text=f"Signed in role: {self._current_admin_role()}",
+                 text=f"Role: {self._current_admin_role()}",
                  bg=T.BG3, fg=T.TEXT3, font=T.F_SMALL).pack(anchor="w", pady=(6, 0))
 
         body = tk.Frame(tab, bg=T.BG2)
         body.pack(fill="both", expand=True)
-        _section_label(body, "Department Activities").pack(
+        _section_label(body, "Department Objectives").pack(
             fill="x", pady=(0, 8))
         for title, steps in profile.get("objectives", []):
             card = _card(body)
-            card.pack(fill="x", pady=(0, 8))
+            card.pack(fill="x", pady=(0, 6))
             inner = tk.Frame(card, bg=T.BG3, padx=14, pady=10)
             inner.pack(fill="x")
             tk.Label(inner, text=title, bg=T.BG3, fg=T.TEXT,
-                     font=T.F_HEAD).pack(anchor="w")
+                     font=T.F_BOLD).pack(anchor="w")
             for step in steps:
-                tk.Label(inner, text=f"Review - {step}", bg=T.BG3,
+                step_row = tk.Frame(inner, bg=T.BG3)
+                step_row.pack(fill="x", pady=(3, 0))
+                tk.Label(step_row, text="→", bg=T.BG3,
+                         fg=T.ACCENT, font=T.F_SMALL).pack(side="left", padx=(0, 6))
+                tk.Label(step_row, text=step, bg=T.BG3,
                          fg=T.TEXT2, font=T.F_UI, wraplength=1040,
-                         justify="left").pack(anchor="w", pady=(3, 0))
+                         justify="left").pack(side="left", anchor="w")
             action = self._seller_department_action(title)
             if action:
                 action_text, action_command = action
@@ -2055,11 +2137,11 @@ class AdminSystemApp(tk.Tk):
         header.pack(fill="x", pady=(0, 10))
         header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
         header_inner.pack(fill="x")
-        tk.Label(header_inner, text="Pre-Owned Seller Management",
-                 bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+        tk.Label(header_inner, text="Seller Management & Vendor Relations",
+                 bg=T.BG3, fg=T.TEXT, font=T.F_TITLE).pack(anchor="w")
         tk.Label(
             header_inner,
-            text="Manage Seller Management & Vendor Relations work: seller verification, listing approval, training, dispute mediation, performance review, warnings, penalties, and support follow-ups.",
+            text="Manage seller verification, listing approval, training, dispute mediation, performance review, warnings, penalties, and support follow-ups.",
             bg=T.BG3, fg=T.TEXT2, font=T.F_UI, wraplength=1120,
             justify="left",
         ).pack(anchor="w", pady=(4, 0))
@@ -2323,7 +2405,7 @@ class AdminSystemApp(tk.Tk):
         header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
         header_inner.pack(fill="x")
         tk.Label(header_inner, text="Buyer Support & Customer Service",
-                 bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+                 bg=T.BG3, fg=T.TEXT, font=T.F_TITLE).pack(anchor="w")
         tk.Label(
             header_inner,
             text="Handle buyer inquiries, returns, complaints, escalations, and feedback with fast, fair support decisions.",
@@ -3190,7 +3272,7 @@ class AdminSystemApp(tk.Tk):
         header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
         header_inner.pack(fill="x")
         tk.Label(header_inner, text="Payments & Finance",
-                 bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+                 bg=T.BG3, fg=T.TEXT, font=T.F_TITLE).pack(anchor="w")
         tk.Label(
             header_inner,
             text="Monitor escrow, seller payout readiness, refund/payment exceptions, and finance reporting without replacing Stripe processing.",
@@ -3341,7 +3423,7 @@ class AdminSystemApp(tk.Tk):
         header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
         header_inner.pack(fill="x")
         tk.Label(header_inner, text="Marketing & Growth",
-                 bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+                 bg=T.BG3, fg=T.TEXT, font=T.F_TITLE).pack(anchor="w")
         tk.Label(
             header_inner,
             text=(
@@ -3447,7 +3529,7 @@ class AdminSystemApp(tk.Tk):
         header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
         header_inner.pack(fill="x")
         tk.Label(header_inner, text="Legal & Compliance",
-                 bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+                 bg=T.BG3, fg=T.TEXT, font=T.F_TITLE).pack(anchor="w")
         tk.Label(
             header_inner,
             text=(
@@ -3693,7 +3775,7 @@ class AdminSystemApp(tk.Tk):
         header_inner = tk.Frame(header, bg=T.BG3, padx=14, pady=10)
         header_inner.pack(fill="x")
         tk.Label(header_inner, text="Logistics & Fulfillment",
-                 bg=T.BG3, fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+                 bg=T.BG3, fg=T.TEXT, font=T.F_TITLE).pack(anchor="w")
         tk.Label(
             header_inner,
             text=(
@@ -3797,7 +3879,7 @@ class AdminSystemApp(tk.Tk):
         header_inner = tk.Frame(header, bg=T.BG3, padx=16, pady=14)
         header_inner.pack(fill="x")
         tk.Label(header_inner, text=profile["title"], bg=T.BG3,
-                 fg=T.ACCENT, font=T.F_TITLE).pack(anchor="w")
+                 fg=T.TEXT, font=T.F_TITLE).pack(anchor="w")
         tk.Label(header_inner, text=profile["purpose"], bg=T.BG3,
                  fg=T.TEXT2, font=T.F_UI, wraplength=980,
                  justify="left").pack(anchor="w", pady=(4, 0))
