@@ -452,7 +452,7 @@ def _dark_tree(parent, columns, headings_cfg, height=15):
     hsb.configure(command=tv.xview)
     for key, title, width in headings_cfg:
         tv.heading(key, text=title)
-        tv.column(key, width=width, anchor="w", minwidth=40, stretch=False)
+        tv.column(key, width=width, anchor="w", minwidth=40)
     tv.pack(side="left", fill="both", expand=True)
     return wrap, tv
 
@@ -694,6 +694,10 @@ class AdminSystemApp(tk.Tk):
         "Logistics & Fulfillment",
         "Marketing & Growth",
         "Legal & Compliance",
+    ]
+    ACCESS_CODE_DEPARTMENT_OPTIONS = [
+        department for department in ADMIN_DEPARTMENT_OPTIONS
+        if department != "Technology & Development"
     ]
     INVITE_STATUS_OPTIONS = ["active", "used", "expired", "revoked", "all"]
 
@@ -1149,27 +1153,12 @@ class AdminSystemApp(tk.Tk):
                  padx=0, pady=5, anchor="w").pack(side="left")
 
         self.it_status_button: tk.Button | None = None
-        self.it_fab: tk.Button | None = None
 
         # IT Department quick access button
         try:
             self.it_status_button = _btn(status_bar, "IT Dept", self._open_it_login,
                                          accent=True, small=True)
             self.it_status_button.pack(side="right", padx=8, pady=4)
-        except Exception:
-            pass
-
-        # Floating IT Dept button anchored bottom-right (more visible)
-        try:
-            self.it_fab = _btn(self.outer, "IT Dept", self._open_it_login,
-                               accent=True, small=False)
-            # Place near the bottom-right corner above the status bar
-            # relx=1.0/rely=1.0 anchors to outer's bottom-right; x/y offsets pull it inward
-            self.it_fab.place(relx=1.0, rely=1.0, x=-22, y=-56, anchor="se")
-            try:
-                self.it_fab.lift()
-            except Exception:
-                pass
         except Exception:
             pass
 
@@ -1184,8 +1173,7 @@ class AdminSystemApp(tk.Tk):
         self.it_unlocked: bool = False
         # Department selector for IT generators
         self.it_department_var = tk.StringVar(
-            value=self.ADMIN_DEPARTMENT_OPTIONS[3] if len(
-                self.ADMIN_DEPARTMENT_OPTIONS) > 3 else self.ADMIN_DEPARTMENT_OPTIONS[0]
+            value=self.ACCESS_CODE_DEPARTMENT_OPTIONS[0]
         )
 
         self.container = tk.Frame(self.outer, bg=T.BG)
@@ -1435,22 +1423,11 @@ class AdminSystemApp(tk.Tk):
                 self.it_status_button.pack(side="right", padx=8, pady=4)
         except Exception:
             pass
-        try:
-            if self.it_fab is not None:
-                self.it_fab.place(relx=1.0, rely=1.0, x=-22, y=-56, anchor="se")
-                self.it_fab.lift()
-        except Exception:
-            pass
 
     def _hide_it_access_buttons(self) -> None:
         try:
             if self.it_status_button is not None:
                 self.it_status_button.pack_forget()
-        except Exception:
-            pass
-        try:
-            if self.it_fab is not None:
-                self.it_fab.place_forget()
         except Exception:
             pass
 
@@ -1690,7 +1667,7 @@ class AdminSystemApp(tk.Tk):
         dept_row = tk.Frame(root, bg=T.BG2)
         dept_row.pack(fill="x", pady=(0, 8))
         self.it_department_combo = _combo(
-            dept_row, self.it_department_var, self.ADMIN_DEPARTMENT_OPTIONS, width=48)
+            dept_row, self.it_department_var, self.ACCESS_CODE_DEPARTMENT_OPTIONS, width=48)
         self.it_department_combo.pack(side="left", fill="x", expand=True)
 
         # Access code generator
@@ -1862,7 +1839,7 @@ class AdminSystemApp(tk.Tk):
         self.invite_confirm_password_var = tk.StringVar()
         self.invite_employee_id_var = tk.StringVar()
         self.invite_department_var = tk.StringVar(
-            value=self.ADMIN_DEPARTMENT_OPTIONS[0])
+            value=self.ACCESS_CODE_DEPARTMENT_OPTIONS[0])
         self.invite_code_var = tk.StringVar()
         self.invite_birthdate_var = tk.StringVar()
         self.invite_age_var = tk.StringVar()
@@ -1895,7 +1872,7 @@ class AdminSystemApp(tk.Tk):
                  fg=T.TEXT2, font=T.F_UI
                  ).grid(row=row, column=0, sticky="w", pady=5, padx=(0, 12))
         self.invite_department_combo = _combo(
-            form, self.invite_department_var, self.ADMIN_DEPARTMENT_OPTIONS, width=38
+            form, self.invite_department_var, self.ACCESS_CODE_DEPARTMENT_OPTIONS, width=38
         )
         self.invite_department_combo.grid(
             row=row, column=1, sticky="ew", pady=5)
@@ -4863,7 +4840,7 @@ class AdminSystemApp(tk.Tk):
 
         self.create_invite_email_var = tk.StringVar()
         self.create_invite_department_var = tk.StringVar(
-            value="Technology & Development")
+            value=self.ACCESS_CODE_DEPARTMENT_OPTIONS[0])
         self.create_invite_role_var = tk.StringVar()
         self.create_invite_hours_var = tk.StringVar(value="168")
         self.generated_invite_code_var = tk.StringVar(
@@ -4879,7 +4856,7 @@ class AdminSystemApp(tk.Tk):
         tk.Label(row1, text="Department", bg=T.BG3, fg=T.TEXT2,
                  font=T.F_UI).pack(side="left")
         self.create_invite_department_combo = _combo(
-            row1, self.create_invite_department_var, self.ADMIN_DEPARTMENT_OPTIONS, width=13
+            row1, self.create_invite_department_var, self.ACCESS_CODE_DEPARTMENT_OPTIONS, width=13
         )
         self.create_invite_department_combo.pack(side="left", padx=(6, 12))
         tk.Label(row1, text="Role", bg=T.BG3, fg=T.TEXT2,
