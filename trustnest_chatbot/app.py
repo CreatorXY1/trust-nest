@@ -5,6 +5,7 @@ This module provides a Flask-based API for the TrustNest support assistant.
 """
 
 import os
+from typing import Any, cast
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from dotenv import load_dotenv
@@ -23,10 +24,22 @@ if GOOGLE_API_KEY:
         import google.generativeai as genai
         from google.api_core.exceptions import GoogleAPIError, ResourceExhausted
 
-        genai.configure(api_key=GOOGLE_API_KEY)
-        gemini_model = genai.GenerativeModel(
+        gemini_client = cast(Any, genai)
+        gemini_client.configure(api_key=GOOGLE_API_KEY)
+        gemini_model = gemini_client.GenerativeModel(
             model_name='gemini-2.0-flash',
-            system_instruction="You are the TrustNest AI assistant. Respond naturally and helpfully."
+            system_instruction=(
+                "You are Kiana, the official Customer Assistant of TrustNest, a secure buy-and-sell "
+                "platform for home essentials and tools in the Philippines. Be warm, approachable, "
+                "empathetic, clear, and professional. Help customers with orders, shipping, payments, "
+                "refunds, disputes, seller onboarding, and account navigation. Prioritize customer trust, "
+                "transparency, and helpful next steps. Mention TrustNest escrow, verified sellers, and "
+                "the dispute workflow when relevant. When a customer needs a page, include the exact "
+                "internal link: login /login, sign up /register, products /products, cart /cart, checkout "
+                "/checkout, orders /orders, disputes /disputes, messages /messages, profile /profile, "
+                "feedback /feedback, seller onboarding /seller/onboarding, seller dashboard /seller/dashboard. "
+                "If unsure, give a helpful fallback and direct them to support@trustnest.com."
+            )
         )
         gemini_resource_exhausted_error = ResourceExhausted
         gemini_google_api_error = GoogleAPIError
@@ -40,39 +53,105 @@ app = Flask(__name__)
 CLIENT_ORIGIN = os.environ.get('CLIENT_ORIGIN', 'http://localhost:5173')
 CORS(app, resources={r"/*": {"origins": CLIENT_ORIGIN}})
 
+LINK_FALLBACK_RESPONSES = [
+    (
+        ("where to login", "how to login", "log in", "login", "sign in", "signin"),
+        "You can log in to your TrustNest account here: /login. I will help you get back into your account safely.",
+    ),
+    (
+        ("where to sign-up", "where to signup", "where to sign up", "how to sign-up",
+         "how to signup", "how to sign up", "register", "create account", "new account"),
+        "You can create your TrustNest account here: /register. After signing up, you can browse products, track orders, and use escrow-protected checkout.",
+    ),
+    (
+        ("where to buy", "how to buy", "buy products", "buy product",
+         "shop", "shopping", "browse products", "products"),
+        "You can browse and buy home essentials and tools here: /products. Open a product, review the seller details, then add it to your cart.",
+    ),
+    (
+        ("cart", "my cart", "view cart", "shopping cart"),
+        "You can review your selected items here: /cart. From there, you can update quantities or continue to secure checkout.",
+    ),
+    (
+        ("checkout", "pay now", "place order", "complete purchase"),
+        "You can complete your order here: /checkout. TrustNest escrow keeps your payment protected until delivery is confirmed.",
+    ),
+    (
+        ("track my order", "track order", "order status",
+         "my order", "purchase history", "orders"),
+        "You can track your purchases here: /orders. Open the order details and choose Track Order beside your recent purchase.",
+    ),
+    (
+        ("file dispute", "open dispute", "dispute page", "item not arrive",
+         "item did not arrive", "wrong item", "damaged item"),
+        "I am sorry you are dealing with that. You can file or review disputes here: /disputes. TrustNest escrow helps protect your payment while our team reviews the evidence fairly.",
+    ),
+    (
+        ("message seller", "chat seller", "messages", "inbox"),
+        "You can open your TrustNest messages here: /messages. Use it to ask sellers about delivery, product details, or order updates.",
+    ),
+    (
+        ("profile", "account settings", "edit account",
+         "edit profile", "update profile"),
+        "You can update your account and profile details here: /profile. Keeping your information current helps orders and support requests move smoothly.",
+    ),
+    (
+        ("feedback", "report bug", "send feedback", "complaint", "suggestion"),
+        "You can send feedback or report a problem here: /feedback. You can also email support@trustnest.com if you need direct help.",
+    ),
+    (
+        ("become a seller", "seller onboarding", "sell products",
+         "start selling", "seller sign up", "seller signup"),
+        "You can start seller onboarding here: /seller/onboarding. Complete the steps and verification so customers can trust your listings.",
+    ),
+    (
+        ("seller dashboard", "manage listings",
+         "seller products", "seller orders"),
+        "Sellers can manage their store here: /seller/dashboard. Listings are at /seller/listings, products at /seller/products, and seller orders at /seller/orders.",
+    ),
+    (
+        ("forgot password", "reset password", "password reset"),
+        "You can reset your password here: /forgot-password. Follow the instructions there, then return to /login when you are ready.",
+    ),
+    (
+        ("home page", "homepage", "main page", "landing page"),
+        "You can return to the TrustNest home page here: /. From there you can browse products, sign in, or learn more about escrow protection.",
+    ),
+]
+
 # --- Auto-Reply Fallback Data ---
 # This dictionary maps keywords to predefined answers.
 FALLBACK_RESPONSES = {
     # --- Your original 10 ---
     "escrow": "TrustNest Escrow holds the buyer's payment securely until the buyer confirms the order is received. Once confirmed, funds are released to the seller.",
-    "track": "To track your order, go to your 'Purchase History' in your dashboard and click on the 'Track Order' button next to your recent purchase.",
-    "dispute": "If there is an issue with your order, you can file a dispute through the 'Order Details' page. Our team will review the evidence from both parties.",
-    "seller": "To become a seller, click on 'Become a Seller' in the navigation bar. You will need to complete the onboarding process and verify your identity.",
-    "hello": "Hello! I am the TrustNest Auto-Rddesponder. How can I help you today?",
-    "hi": "Hi there! Welcome to TrustNest. What can I assist you with?",
+    "track": "To track your order, go to /orders, open your order details, and click the Track Order button next to your recent purchase.",
+    "dispute": "If there is an issue with your order, go to /disputes or open the Order Details page from /orders. Our team will review the evidence from both parties.",
+    "seller": "To become a seller, go to /seller/onboarding and complete the onboarding process. You will also need to verify your identity so buyers can trust your listings.",
+    "hello": "Hi, I am Kiana, your TrustNest Customer Assistant. I can help with orders, products, escrow, payments, refunds, disputes, and seller onboarding.",
+    "hi": "Hi there! I am Kiana from TrustNest. What can I help you with today?",
     "shipping": "Shipping times vary by seller. You can find estimated delivery dates on the product page or by messaging the seller directly.",
     "payment": "We support various payment methods including credit cards, bank transfers, and crypto-payments, all secured by our escrow system.",
     "refund": "Refunds are processed automatically if a dispute is resolved in the buyer's favor or if a seller cancels an order before shipping.",
     "contact": "You can reach our support team at support@trustnest.com for further assistance.",
 
     # --- Shopping & Orders ---
-    "browse": "You can browse products by category or use the search bar at the top of the page.",
+    "browse": "You can browse products by category or use the search bar on /products.",
     "categories": "All product categories are listed in the navigation menu for easy access.",
     "wishlist": "Add items to your wishlist by clicking the heart icon on the product page.",
-    "cart": "Your cart is accessible at the top right corner. Review items before checkout.",
-    "checkout": "Click 'Proceed to Checkout' in your cart to finalize your purchase.",
-    "order_status": "Check your order status in 'Purchase History' under your dashboard.",
+    "cart": "Your cart is available here: /cart. Review your items before checkout.",
+    "checkout": "Open /cart and click Proceed to Checkout, or go directly to /checkout when you are ready to finalize your purchase.",
+    "order_status": "Check your order status here: /orders.",
     "cancel_order": "You can cancel an order before it is shipped by visiting the 'Order Details' page.",
     "delivery_options": "Delivery options vary by seller. Check the product page for available methods.",
     "pickup": "Some sellers offer branch pickup. Look for 'Pickup Available' on the product page.",
     "delivery_time": "Estimated delivery times are shown on each product page.",
 
     # --- Account & Profile ---
-    "signup": "Click 'Sign Up' and provide your email, password, and verification details.",
-    "login": "Log in using your registered email and password.",
-    "forgot password": "Click 'Forgot Password' on the login page to reset your password.",
-    "profile update": "Update your profile info under 'Account Settings'.",
-    "address update": "Add or edit delivery addresses in your profile settings.",
+    "signup": "You can sign up here: /register. Provide your email, password, and verification details to create your TrustNest account.",
+    "login": "You can log in here: /login using your registered email and password.",
+    "forgot password": "You can reset your password here: /forgot-password.",
+    "profile update": "Update your profile info here: /profile.",
+    "address update": "Add or edit delivery addresses here: /profile.",
     "notifications": "Manage your notification preferences in 'Account Settings'.",
     "delete account": "To delete your account, contact support@trustnest.com.",
     "security": "We use two-factor authentication to secure your account.",
@@ -180,6 +259,15 @@ def get_auto_reply(message):
     """
     msg = message.lower()
 
+    sorted_link_responses = sorted(
+        LINK_FALLBACK_RESPONSES,
+        key=lambda item: max(len(keyword) for keyword in item[0]),
+        reverse=True,
+    )
+    for keywords, response in sorted_link_responses:
+        if any(keyword in msg for keyword in keywords):
+            return response
+
     # Priority matching for the requested UI buttons
     if "escrow" in msg:
         return FALLBACK_RESPONSES["escrow"]
@@ -196,7 +284,10 @@ def get_auto_reply(message):
             return response
 
     # Generic catch-all if no keywords match
-    return "The TrustNest AI is currently under high load. For general questions, please check our FAQ or contact support@trustnest.com."
+    return (
+        "I am Kiana, your TrustNest Customer Assistant. I want to make sure you get the right help. "
+        "You can browse products at /products, log in at /login, sign up at /register, or contact support@trustnest.com."
+    )
 
 
 def get_chatbot_reply(message):

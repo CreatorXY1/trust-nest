@@ -1,19 +1,19 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { TRUSTNEST_LOGO_PATH } from './layout/BrandLogo';
+import kianaAvatarUrl from '../../trustnest_chatbot/CS profile picture.ico';
 
 // ─── Config ────────────────────────────────────────────────────────────────
 const API_URL =
   import.meta.env.VITE_CHATBOT_API_URL;
 
 const QUICK_CHIPS = [
-  'How does escrow work?',
+  'Where to login?',
+  'Where to sign up?',
+  'Where to buy products?',
   'Track my order',
-  'File a dispute',
-  'Seller onboarding',
 ];
 
 const INITIAL_MESSAGE = {
-  text: "Hello! I'm the Trust-Nest assistant. I can help you with escrow, orders, disputes, and more.",
+  text: "Hi, I'm Kiana, your TrustNest Customer Assistant. I can help with products, login, sign-up, orders, escrow, payments, refunds, disputes, and seller onboarding.",
   sender: 'bot',
   time: new Date(),
 };
@@ -24,13 +24,14 @@ function formatTime(date) {
 }
 
 // ─── Icons ─────────────────────────────────────────────────────────────────
-function LogoIcon({ size = 22, alt = 'TrustNest logo' }) {
+function KianaAvatar({ size = 30, className = '', alt = 'Kiana, TrustNest Customer Assistant' }) {
   return (
     <img
-      src={TRUSTNEST_LOGO_PATH}
+      src={kianaAvatarUrl}
       alt={alt}
       width={size}
       height={size}
+      className={`tn-avatar ${className}`.trim()}
       style={{
         display: 'block',
         objectFit: 'cover',
@@ -40,6 +41,48 @@ function LogoIcon({ size = 22, alt = 'TrustNest logo' }) {
   );
 }
 
+function UserAvatar() {
+  return (
+    <div className="tn-avatar tn-avatar--user" aria-hidden="true">
+      U
+    </div>
+  );
+}
+
+const LINK_PATTERN = /(https?:\/\/[^\s]+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\/[A-Za-z0-9/_-]*)/gi;
+
+function renderMessageText(text) {
+  return text.split(LINK_PATTERN).map((part, index) => {
+    if (!part) return null;
+
+    if (part.includes('@') && !part.startsWith('/')) {
+      return (
+        <a key={`${part}-${index}`} className="tn-link" href={`mailto:${part}`}>
+          {part}
+        </a>
+      );
+    }
+
+    if (part.startsWith('/')) {
+      return (
+        <a key={`${part}-${index}`} className="tn-link" href={part}>
+          {part}
+        </a>
+      );
+    }
+
+    if (/^https?:\/\//i.test(part)) {
+      return (
+        <a key={`${part}-${index}`} className="tn-link" href={part} target="_blank" rel="noreferrer">
+          {part}
+        </a>
+      );
+    }
+
+    return part;
+  });
+}
+
 function SendIcon() {
   return (
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
@@ -47,15 +90,6 @@ function SendIcon() {
       aria-hidden="true">
       <line x1="22" y1="2" x2="11" y2="13" />
       <polygon points="22 2 15 22 11 13 2 9 22 2" />
-    </svg>
-  );
-}
-
-function MinimizeIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-      <line x1="5" y1="12" x2="19" y2="12" />
     </svg>
   );
 }
@@ -74,10 +108,16 @@ function CloseIcon() {
 function TypingIndicator() {
   return (
     <div className="tn-msg tn-msg--bot">
-      <div className="tn-bubble tn-bubble--bot tn-bubble--typing">
-        <span className="tn-dot" style={{ '--i': 0 }} />
-        <span className="tn-dot" style={{ '--i': 1 }} />
-        <span className="tn-dot" style={{ '--i': 2 }} />
+      <div className="tn-msg__row">
+        <KianaAvatar size={28} />
+        <div className="tn-msg__content">
+          <span className="tn-msg__name">Kiana</span>
+          <div className="tn-bubble tn-bubble--bot tn-bubble--typing">
+            <span className="tn-dot" style={{ '--i': 0 }} />
+            <span className="tn-dot" style={{ '--i': 1 }} />
+            <span className="tn-dot" style={{ '--i': 2 }} />
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -130,7 +170,7 @@ function ChatPanel({ onClose }) {
       setMessages(prev => [
         ...prev,
         {
-          text: "I'm having trouble reaching the Trust-Nest server right now. Please try again shortly.",
+          text: "I'm having trouble reaching TrustNest right now. Please try again shortly, or email support@trustnest.com.",
           sender: 'bot',
           time: new Date(),
         },
@@ -152,18 +192,18 @@ function ChatPanel({ onClose }) {
       className={`tn-panel${closing ? ' tn-panel--closing' : ''}`}
       role="dialog"
       aria-modal="true"
-      aria-label="Trust-Nest Support Chat"
+      aria-label="Kiana Customer Assistant Chat"
     >
       {/* Header */}
       <div className="tn-header">
         <div className="tn-header__avatar">
-          <LogoIcon size={20} alt="TrustNest" />
+          <KianaAvatar size={34} />
         </div>
         <div className="tn-header__info">
-          <p className="tn-header__name">Trust-Nest Support</p>
+          <p className="tn-header__name">Kiana</p>
           <p className="tn-header__status">
             <span className="tn-status-dot" aria-hidden="true" />
-            Online · Escrow specialist
+            Online Customer Assistant
           </p>
         </div>
         <button className="tn-icon-btn" onClick={handleClose} aria-label="Close chat">
@@ -175,8 +215,15 @@ function ChatPanel({ onClose }) {
       <div className="tn-messages" role="log" aria-live="polite" aria-label="Chat messages">
         {messages.map((m, i) => (
           <div key={i} className={`tn-msg tn-msg--${m.sender}`}>
-            <div className={`tn-bubble tn-bubble--${m.sender}`}>{m.text}</div>
-            <time className="tn-time" dateTime={m.time.toISOString()}>{formatTime(m.time)}</time>
+            <div className="tn-msg__row">
+              {m.sender === 'bot' && <KianaAvatar size={28} />}
+              <div className="tn-msg__content">
+                <span className="tn-msg__name">{m.sender === 'bot' ? 'Kiana' : 'You'}</span>
+                <div className={`tn-bubble tn-bubble--${m.sender}`}>{renderMessageText(m.text)}</div>
+                <time className="tn-time" dateTime={m.time.toISOString()}>{formatTime(m.time)}</time>
+              </div>
+              {m.sender === 'user' && <UserAvatar />}
+            </div>
           </div>
         ))}
         {isLoading && <TypingIndicator />}
@@ -206,7 +253,7 @@ function ChatPanel({ onClose }) {
           ref={inputRef}
           type="text"
           className="tn-input"
-          placeholder="Ask a question…"
+          placeholder="Ask Kiana a question..."
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -225,7 +272,7 @@ function ChatPanel({ onClose }) {
       </div>
 
       {/* Footer */}
-      <p className="tn-footer">Secured by <strong>Trust-Nest</strong> escrow technology</p>
+      <p className="tn-footer">Secured by <strong>TrustNest</strong> escrow technology</p>
     </div>
   );
 }
@@ -233,9 +280,9 @@ function ChatPanel({ onClose }) {
 // ─── FAB (floating action button) ─────────────────────────────────────────
 function ChatFAB({ onClick, unread }) {
   return (
-    <button className="tn-fab" onClick={onClick} aria-label="Open Trust-Nest support chat">
+    <button className="tn-fab" onClick={onClick} aria-label="Open Kiana customer assistant chat">
       <span className="tn-fab__ring" aria-hidden="true" />
-      <LogoIcon size={26} alt="TrustNest" />
+      <KianaAvatar size={46} alt="Open Kiana customer assistant chat" />
       {unread > 0 && (
         <span className="tn-badge" aria-label={`${unread} unread message`}>{unread}</span>
       )}
@@ -258,7 +305,7 @@ const Chatbot = () => {
       {/* Scoped styles — avoids polluting global CSS */}
       <style>{STYLES}</style>
 
-      <div className="tn-root" aria-label="Trust-Nest chat widget">
+      <div className="tn-root" aria-label="Kiana customer assistant chat widget">
         {open
           ? <ChatPanel onClose={() => setOpen(false)} />
           : <ChatFAB onClick={handleOpen} unread={unread} />
@@ -328,6 +375,29 @@ const STYLES = /* css */ `
   }
   .tn-fab:hover { transform: scale(1.07); box-shadow: 0 6px 28px rgba(255, 153, 0, 0.45); }
   .tn-fab:active { transform: scale(0.96); }
+
+  .tn-avatar {
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(15, 17, 17, 0.12);
+  }
+  .tn-avatar--user {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #232f3e;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    border-color: #37475a;
+  }
+  .tn-fab .tn-avatar {
+    border: 2px solid #fff;
+  }
 
   .tn-fab__ring {
     position: absolute;
@@ -439,13 +509,35 @@ const STYLES = /* css */ `
   .tn-msg { display: flex; flex-direction: column; animation: tn-msg-in 0.22s ease both; }
   .tn-msg--user { align-items: flex-end; }
   .tn-msg--bot  { align-items: flex-start; }
+  .tn-msg__row {
+    width: 100%;
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .tn-msg--user .tn-msg__row { justify-content: flex-end; }
+  .tn-msg__content {
+    max-width: calc(100% - 40px);
+    display: flex;
+    flex-direction: column;
+  }
+  .tn-msg--bot .tn-msg__content { align-items: flex-start; }
+  .tn-msg--user .tn-msg__content { align-items: flex-end; }
+  .tn-msg__name {
+    margin: 0 4px 3px;
+    color: #697386;
+    font-size: 10.5px;
+    font-weight: 700;
+  }
 
   .tn-bubble {
     padding: 10px 14px;
     border-radius: 18px;
     font-size: 13.5px;
     line-height: 1.5;
-    max-width: 82%;
+    max-width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .tn-bubble--user {
     background: linear-gradient(135deg, #ff9900 0%, #e68a00 100%);
@@ -475,6 +567,14 @@ const STYLES = /* css */ `
   }
 
   .tn-time { font-size: 10.5px; color: #a0a8bc; margin-top: 4px; padding: 0 4px; }
+
+  .tn-link {
+    color: #b45309;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .tn-link:hover { color: #92400e; }
 
   /* Quick chips */
   .tn-chips {
@@ -582,6 +682,16 @@ const STYLES = /* css */ `
     color: #e3e6e6;
     border-color: rgba(55, 71, 90, 0.5);
   }
+  [data-theme="dark"] .tn-msg__name { color: #9aa7ba; }
+  [data-theme="dark"] .tn-avatar--user {
+    background: #ff9900;
+    color: #1a1a2e;
+    border-color: #ffad33;
+  }
+  [data-theme="dark"] .tn-link {
+    color: #ffad33;
+  }
+  [data-theme="dark"] .tn-link:hover { color: #ffeacc; }
   [data-theme="dark"] .tn-dot { background: #7d8fa3; }
   [data-theme="dark"] .tn-time { color: #7d8fa3; }
   [data-theme="dark"] .tn-chips { background: #131921; }
