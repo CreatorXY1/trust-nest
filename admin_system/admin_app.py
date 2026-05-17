@@ -430,13 +430,19 @@ def _dark_tree(parent, columns, headings_cfg, height=15):
                        troughcolor=T.BG3, activebackground=T.ACCENT,
                        highlightthickness=0, bd=0, width=8)
     vsb.pack(side="right", fill="y")
+    hsb = tk.Scrollbar(wrap, orient="horizontal", bg=T.BG4,
+                       troughcolor=T.BG3, activebackground=T.ACCENT,
+                       highlightthickness=0, bd=0, width=8)
+    hsb.pack(side="bottom", fill="x")
 
     tv = ttk.Treeview(wrap, columns=columns, show="headings",
-                      height=height, yscrollcommand=vsb.set)
+                      height=height, yscrollcommand=vsb.set,
+                      xscrollcommand=hsb.set)
     vsb.configure(command=tv.yview)
+    hsb.configure(command=tv.xview)
     for key, title, width in headings_cfg:
         tv.heading(key, text=title)
-        tv.column(key, width=width, anchor="w", minwidth=40)
+        tv.column(key, width=width, anchor="w", minwidth=40, stretch=False)
     tv.pack(side="left", fill="both", expand=True)
     return wrap, tv
 
