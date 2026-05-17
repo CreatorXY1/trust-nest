@@ -1131,10 +1131,14 @@ class AdminSystemApp(tk.Tk):
                  bg=T.BG2, fg=T.TEXT2, font=T.F_MONO,
                  padx=0, pady=5, anchor="w").pack(side="left")
 
+        self.it_status_button: tk.Button | None = None
+        self.it_fab: tk.Button | None = None
+
         # IT Department quick access button
         try:
-            _btn(status_bar, "IT Dept", self._open_it_login,
-                 accent=True, small=True).pack(side="right", padx=8, pady=4)
+            self.it_status_button = _btn(status_bar, "IT Dept", self._open_it_login,
+                                         accent=True, small=True)
+            self.it_status_button.pack(side="right", padx=8, pady=4)
         except Exception:
             pass
 
@@ -1232,7 +1236,9 @@ class AdminSystemApp(tk.Tk):
                         rowheight=22, borderwidth=0, font=T.F_MONO)
         style.configure("Treeview.Heading",
                         background=T.HDR_BG, foreground=T.HDR_FG,
-                        font=T.F_BOLD, relief="flat", borderwidth=0,
+                        font=T.F_BOLD, relief="solid", borderwidth=1,
+                        bordercolor=T.TEXT2, lightcolor=T.TEXT2,
+                        darkcolor=T.BORDER,
                         padding=[6, 4])
         style.map("Treeview",
                   background=[("selected", T.SEL_BG)],
@@ -1344,9 +1350,35 @@ class AdminSystemApp(tk.Tk):
         for widget in self.container.winfo_children():
             widget.destroy()
 
+    def _show_it_access_buttons(self) -> None:
+        try:
+            if self.it_status_button is not None:
+                self.it_status_button.pack(side="right", padx=8, pady=4)
+        except Exception:
+            pass
+        try:
+            if self.it_fab is not None:
+                self.it_fab.place(relx=1.0, rely=1.0, x=-22, y=-56, anchor="se")
+                self.it_fab.lift()
+        except Exception:
+            pass
+
+    def _hide_it_access_buttons(self) -> None:
+        try:
+            if self.it_status_button is not None:
+                self.it_status_button.pack_forget()
+        except Exception:
+            pass
+        try:
+            if self.it_fab is not None:
+                self.it_fab.place_forget()
+        except Exception:
+            pass
+
     # ── LOGIN SCREEN ────────────────────────────────────────────────────────
     def _build_login(self) -> None:
         self._clear_container()
+        self._show_it_access_buttons()
 
         bg = tk.Frame(self.container, bg=T.BG)
         bg.pack(fill="both", expand=True)
@@ -1453,8 +1485,6 @@ class AdminSystemApp(tk.Tk):
             self._set_status(
                 f"Signed in as {user.get('name', user.get('email', 'admin'))} "
                 f"({admin_role} - {admin_department_label(self.current_department_code)})")
-            if hasattr(self, "it_fab") and self.it_fab:
-                self.it_fab.place_forget()
             self._build_main_ui()
 
         def _err(exc):
@@ -1704,6 +1734,7 @@ class AdminSystemApp(tk.Tk):
                 "Copy Failed", "Could not copy to clipboard.")
 
     def _open_admin_registration_window(self) -> None:
+        self._show_it_access_buttons()
         if self.register_window is not None and self.register_window.winfo_exists():
             self.register_window.lift()
             self.register_window.focus_force()
@@ -1955,8 +1986,6 @@ class AdminSystemApp(tk.Tk):
             self._close_admin_registration_window()
             self._build_login()
             self._set_status("Signed out")
-            if hasattr(self, "it_fab") and self.it_fab:
-                self.it_fab.place(relx=1.0, rely=1.0, x=-22, y=-56, anchor="se")
 
         self._run_async(
             _task,
@@ -2111,6 +2140,7 @@ class AdminSystemApp(tk.Tk):
         self.legal_metric_vars = {}
 
     def _build_main_ui(self) -> None:
+        self._hide_it_access_buttons()
         self._clear_container()
         self._reset_view_refs()
         self.main_frame = tk.Frame(self.container, bg=T.BG)
