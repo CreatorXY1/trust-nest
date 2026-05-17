@@ -283,16 +283,16 @@ export default function LoginPage() {
             {SELLER_COMPANIES.map((company) => (
               <div
                 key={company.slug}
-                className="rounded-xl border border-gray-200 bg-gray-50 p-4 transition-colors"
+                className="flex h-full flex-col rounded-xl border border-gray-200 bg-gray-50 p-4 transition-colors"
               >
-                <p className="font-display font-semibold text-lg mb-1">{company.name}</p>
-                <p className="text-xs uppercase tracking-wide text-slate-dim mb-3">{company.category}</p>
-                <p className="text-sm text-slate-muted">{company.blurb}</p>
+                <p className="font-display font-semibold text-lg leading-snug md:min-h-[3.25rem]">{company.name}</p>
+                <p className="text-xs uppercase tracking-wide text-slate-dim mb-3 md:min-h-[2rem]">{company.category}</p>
+                <p className="text-sm text-slate-muted mb-5">{company.blurb}</p>
 
                 <button
                   type="button"
                   onClick={() => chooseCompany(company.slug)}
-                  className="mt-4 inline-flex items-center rounded-lg bg-gold-400 px-4 py-2 text-sm font-semibold text-white hover:bg-gold-500 transition-all"
+                  className="mt-auto inline-flex w-fit items-center rounded-lg bg-gold-400 px-4 py-2 text-sm font-semibold text-white hover:bg-gold-500 transition-all"
                 >
                   Continue
                 </button>
