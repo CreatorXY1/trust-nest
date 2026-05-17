@@ -16,6 +16,7 @@ import sys
 import threading
 import tkinter as tk
 import re
+import time
 from datetime import datetime
 from tkinter import messagebox, ttk
 from typing import Callable, Literal
@@ -1272,6 +1273,8 @@ class AdminSystemApp(tk.Tk):
         on_done: Callable | None = None,
         on_error: Callable[[Exception], None] | None = None,
         parent: tk.Tk | tk.Toplevel | None = None,
+        close_before_done: bool = True,
+        min_visible_ms: int = 350,
     ) -> None:
         """
         Run *task* in a background thread while showing a LoadingOverlay.
@@ -1284,11 +1287,16 @@ class AdminSystemApp(tk.Tk):
         on_done   : called on the main thread with the task's return value
         on_error  : called on the main thread with the exception (default: messagebox)
         parent    : window to attach the overlay to (defaults to self)
+        close_before_done : when False, keep the overlay visible while on_done
+                            performs synchronous follow-up UI refreshes
+        min_visible_ms : minimum time to keep the overlay visible, avoiding
+                         flicker on very fast local operations
         """
         owner   = parent or self
         overlay = LoadingOverlay(owner, message)
         overlay.set_sub(sub)
         result_q: queue.Queue = queue.Queue()
+        started_at = time.perf_counter()
 
         def _worker() -> None:
             try:
@@ -1296,24 +1304,38 @@ class AdminSystemApp(tk.Tk):
             except Exception as exc:
                 result_q.put(("err", exc))
 
+        def _handle_result(kind, value) -> None:
+            if kind == "ok":
+                if close_before_done:
+                    overlay.close()
+                try:
+                    if on_done:
+                        on_done(value)
+                except Exception as exc:
+                    overlay.close()
+                    messagebox.showerror("Unexpected Error", str(exc))
+                finally:
+                    if not close_before_done:
+                        overlay.close()
+            else:
+                overlay.close()
+                if on_error:
+                    on_error(value)
+                else:
+                    messagebox.showerror("Error", str(value))
+
         def _poll() -> None:
             try:
                 kind, value = result_q.get_nowait()
             except queue.Empty:
                 self.after(60, _poll)
                 return
-            overlay.close()
-            if kind == "ok":
-                if on_done:
-                    try:
-                        on_done(value)
-                    except Exception as exc:
-                        messagebox.showerror("Unexpected Error", str(exc))
+            elapsed_ms = int((time.perf_counter() - started_at) * 1000)
+            remaining_ms = max(0, min_visible_ms - elapsed_ms)
+            if remaining_ms:
+                self.after(remaining_ms, lambda: _handle_result(kind, value))
             else:
-                if on_error:
-                    on_error(value)
-                else:
-                    messagebox.showerror("Error", str(value))
+                _handle_result(kind, value)
 
         threading.Thread(target=_worker, daemon=True).start()
         self.after(60, _poll)
@@ -1417,15 +1439,14 @@ class AdminSystemApp(tk.Tk):
         self.api.set_base_url(custom_url)
 
         def _task():
-            return self.api.login(email=email, password=password)
-
-        def _done(user):
+            user = self.api.login(email=email, password=password)
             role = str(user.get("role", "")).lower()
             if role != "admin":
                 self.api.token = None
-                messagebox.showerror(
-                    "Access Denied", "This account is not an admin account.")
-                return
+                raise RuntimeError("This account is not an admin account.")
+            return user
+
+        def _done(user):
             self.current_user = user
             self.current_department_code = admin_department_from_user(user)
             admin_role = str(user.get("admin_role") or "ACCESS_CONTROL_ADMIN").upper()
@@ -1446,6 +1467,7 @@ class AdminSystemApp(tk.Tk):
             sub="Verifying credentials with server…",
             on_done=_done,
             on_error=_err,
+            close_before_done=False,
         )
 
     # ── ADMIN REGISTRATION WINDOW ───────────────────────────────────────────
@@ -1527,6 +1549,7 @@ class AdminSystemApp(tk.Tk):
             message="Unlocking IT Department…",
             sub="Authenticating IT credentials…",
             on_done=_done,
+            close_before_done=False,
         )
 
     def _open_it_panel(self) -> None:
@@ -1908,6 +1931,7 @@ class AdminSystemApp(tk.Tk):
             on_done=_done,
             on_error=_err,
             parent=reg_win or self,
+            close_before_done=False,
         )
 
     def _logout(self) -> None:
@@ -1936,9 +1960,10 @@ class AdminSystemApp(tk.Tk):
 
         self._run_async(
             _task,
-            message="Signing Out…",
-            sub="Clearing session data…",
+            message="Signing Out...",
+            sub="Clearing session data...",
             on_done=_done,
+            close_before_done=False,
         )
 
     # ── MAIN UI ─────────────────────────────────────────────────────────────
@@ -2580,6 +2605,7 @@ class AdminSystemApp(tk.Tk):
             sub="Updating seller listing approval status…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Approval Failed", e),
+            close_before_done=False,
         )
 
     def send_selected_seller_back(self) -> None:
@@ -2603,6 +2629,7 @@ class AdminSystemApp(tk.Tk):
             sub="Updating seller verification status…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Review Update Failed", e),
+            close_before_done=False,
         )
 
     def record_seller_action(self, action_type: str) -> None:
@@ -2631,6 +2658,7 @@ class AdminSystemApp(tk.Tk):
             sub=f"Saving seller action to server…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Seller Action Failed", e),
+            close_before_done=False,
         )
 
     def _log_seller_action(self, text: str) -> None:
@@ -3149,6 +3177,7 @@ class AdminSystemApp(tk.Tk):
             sub=f"Dispatching pickup request for order {order_id}…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Pickup Request Failed", e),
+            close_before_done=False,
         )
 
     def create_shipping_label(self) -> None:
@@ -3171,6 +3200,7 @@ class AdminSystemApp(tk.Tk):
             sub=f"Creating label for order {order_id}…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Shipping Label Failed", e),
+            close_before_done=False,
         )
 
     def _buyer_case_key(self, item: dict) -> str:
@@ -3383,6 +3413,7 @@ class AdminSystemApp(tk.Tk):
             sub="Updating buyer support case status…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Buyer Support Update Failed", e),
+            close_before_done=False,
         )
 
     def resolve_selected_buyer_case(self) -> None:
@@ -3426,6 +3457,7 @@ class AdminSystemApp(tk.Tk):
             sub="Sending buyer support resolution to server…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Buyer Support Resolve Failed", e),
+            close_before_done=False,
         )
 
     def escalate_selected_buyer_case(self) -> None:
@@ -3940,6 +3972,7 @@ class AdminSystemApp(tk.Tk):
             sub=f"Updating escrow order {order_id} to {status}…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Finance Update Failed", e),
+            close_before_done=False,
         )
 
     def open_selected_finance_order(self) -> None:
@@ -4387,6 +4420,7 @@ class AdminSystemApp(tk.Tk):
             sub=f"Submitting review decision for product {pid[:8]}…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Review Failed", e),
+            close_before_done=False,
         )
 
     def _build_orders_tab(self) -> None:
@@ -4881,6 +4915,7 @@ class AdminSystemApp(tk.Tk):
             sub=f"Sending invite to {email}…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Create Invite Failed", e),
+            close_before_done=False,
         )
 
     def revoke_selected_invite(self) -> None:
@@ -4906,38 +4941,43 @@ class AdminSystemApp(tk.Tk):
             sub=f"Invalidating invite {invite_id}…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Revoke Invite Failed", e),
+            close_before_done=False,
         )
 
     def _refresh_all(self) -> None:
         def _task():
-            if self.metric_vars:
-                self.after(0, self.refresh_overview)
-            if self.product_metric_vars:
-                self.after(0, self.refresh_product_category_summary)
-            if self.product_review_tree is not None:
-                self.after(0, self.refresh_product_review_queue)
-            if self.seller_onboarding_tree is not None and self.seller_performance_tree is not None:
-                self.after(0, self.refresh_seller_management)
-            if self.buyer_support_cases_tree is not None:
-                self.after(0, self.refresh_buyer_support)
-            if self.finance_escrow_tree is not None:
-                self.after(0, self.refresh_payments_finance)
-            if self.orders_tree is not None:
-                self.after(0, self.refresh_orders)
-            if self.logistics_orders_tree is not None:
-                self.after(0, self.refresh_logistics_dashboard)
-            if self.disputes_tree is not None:
-                self.after(0, self.refresh_disputes)
-            if self.users_tree is not None:
-                self.after(0, self.refresh_users)
-            if self.admin_members_tree is not None and self.admin_invites_tree is not None:
-                self.after(0, self.refresh_admin_team)
             return None
+
+        def _done(_):
+            if self.metric_vars:
+                self.refresh_overview()
+            if self.product_metric_vars:
+                self.refresh_product_category_summary()
+            if self.product_review_tree is not None:
+                self.refresh_product_review_queue()
+            if self.seller_onboarding_tree is not None and self.seller_performance_tree is not None:
+                self.refresh_seller_management()
+            if self.buyer_support_cases_tree is not None:
+                self.refresh_buyer_support()
+            if self.finance_escrow_tree is not None:
+                self.refresh_payments_finance()
+            if self.orders_tree is not None:
+                self.refresh_orders()
+            if self.logistics_orders_tree is not None:
+                self.refresh_logistics_dashboard()
+            if self.disputes_tree is not None:
+                self.refresh_disputes()
+            if self.users_tree is not None:
+                self.refresh_users()
+            if self.admin_members_tree is not None and self.admin_invites_tree is not None:
+                self.refresh_admin_team()
 
         self._run_async(
             _task,
             message="Refreshing Data…",
             sub="Loading latest records from server…",
+            on_done=_done,
+            close_before_done=False,
         )
 
     def refresh_product_category_summary(self) -> None:
@@ -5149,6 +5189,7 @@ class AdminSystemApp(tk.Tk):
             sub=f"Setting status to {status}…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Update Failed", e),
+            close_before_done=False,
         )
 
     def _on_select_dispute(self, _event=None) -> None:
@@ -5196,6 +5237,7 @@ class AdminSystemApp(tk.Tk):
             sub=f"Updating dispute status to {status}…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Update Failed", e),
+            close_before_done=False,
         )
 
     def _on_select_user(self, _event=None) -> None:
@@ -5238,6 +5280,7 @@ class AdminSystemApp(tk.Tk):
             sub=f"Updating verification status for user {uid}…",
             on_done=_done,
             on_error=lambda e: self._show_async_error("Verification Update Failed", e),
+            close_before_done=False,
         )
 
 
