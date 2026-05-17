@@ -18,6 +18,7 @@ import tkinter as tk
 import re
 import time
 from datetime import datetime
+from pathlib import Path
 from tkinter import messagebox, ttk
 from typing import Callable, Literal
 from urllib import error, parse, request
@@ -32,6 +33,15 @@ except ImportError:
 
 # IT Department master password (provided by project owner)
 IT_DEPT_PASSWORD = "0927975484309241923660"
+
+
+def _admin_session_path() -> Path:
+    root = (
+        os.getenv("APPDATA")
+        or os.getenv("LOCALAPPDATA")
+        or str(Path.home())
+    )
+    return Path(root) / "TrustNestAdminSystem" / "admin_session.json"
 
 
 # ── Colour palette ─────────────────────────────────────────────────────────
@@ -1000,6 +1010,7 @@ class AdminSystemApp(tk.Tk):
         self.geometry("1280x780")
         self.minsize(1100, 680)
         self.configure(bg=T.BG)
+        self.protocol("WM_DELETE_WINDOW", self._on_window_close)
         self._active_theme = "unknown"
 
         self.api = ApiClient()
@@ -1180,7 +1191,8 @@ class AdminSystemApp(tk.Tk):
         self.container = tk.Frame(self.outer, bg=T.BG)
         self.container.pack(fill="both", expand=True)
 
-        self._build_login()
+        if not self._restore_saved_session():
+            self._build_login()
 
     # ── ttk Style setup ─────────────────────────────────────────────────────
     def _setup_styles(self) -> None:
@@ -1356,6 +1368,67 @@ class AdminSystemApp(tk.Tk):
         for widget in self.container.winfo_children():
             widget.destroy()
 
+    def _save_current_session(self) -> None:
+        if not self.current_user or not self.api.token:
+            return
+        payload = {
+            "token": self.api.token,
+            "user": self.current_user,
+            "baseUrl": self.api.base_url,
+            "department": self.current_department_code,
+            "savedAt": datetime.utcnow().isoformat(),
+        }
+        try:
+            path = _admin_session_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
+    def _clear_saved_session(self) -> None:
+        try:
+            path = _admin_session_path()
+            if path.exists():
+                path.unlink()
+        except Exception:
+            pass
+
+    def _restore_saved_session(self) -> bool:
+        try:
+            path = _admin_session_path()
+            if not path.exists():
+                return False
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            token = str(payload.get("token") or "").strip()
+            user = payload.get("user") if isinstance(payload.get("user"), dict) else None
+            if not token or not user:
+                self._clear_saved_session()
+                return False
+            if str(user.get("role", "")).lower() != "admin":
+                self._clear_saved_session()
+                return False
+
+            base_url = str(payload.get("baseUrl") or self.api.base_url).strip()
+            if base_url:
+                self.api.set_base_url(base_url)
+            self.api.token = token
+            self.current_user = user
+            self.current_department_code = admin_department_from_user(
+                user,
+                str(payload.get("department") or "TECHNOLOGY_AND_DEVELOPMENT"),
+            )
+            self._set_status(
+                f"Session restored for {user.get('name', user.get('email', 'admin'))}")
+            self._build_main_ui()
+            return True
+        except Exception:
+            self._clear_saved_session()
+            return False
+
+    def _on_window_close(self) -> None:
+        self._save_current_session()
+        self.destroy()
+
     def _show_it_access_buttons(self) -> None:
         try:
             if self.it_status_button is not None:
@@ -1491,6 +1564,7 @@ class AdminSystemApp(tk.Tk):
             self._set_status(
                 f"Signed in as {user.get('name', user.get('email', 'admin'))} "
                 f"({admin_role} - {admin_department_label(self.current_department_code)})")
+            self._save_current_session()
             self._build_main_ui()
 
         def _err(exc):
@@ -1955,6 +2029,7 @@ class AdminSystemApp(tk.Tk):
             self._set_status(
                 f"Admin registered: {user.get('email')} "
                 f"({admin_role} - {admin_department_label(self.current_department_code)})")
+            self._save_current_session()
             self._build_main_ui()
 
         def _err(exc):
@@ -1978,6 +2053,7 @@ class AdminSystemApp(tk.Tk):
         def _done(_):
             self.api.token = None
             self.current_user = None
+            self._clear_saved_session()
             self.current_department_code = "TECHNOLOGY_AND_DEVELOPMENT"
             self.orders_by_id.clear()
             self.disputes_by_id.clear()
