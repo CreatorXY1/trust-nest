@@ -5,12 +5,21 @@ import kianaAvatarUrl from '../assets/kiana-avatar.ico';
 const API_URL =
   import.meta.env.VITE_CHATBOT_API_URL;
 
-const QUICK_CHIPS = [
+const FAQ_QUESTIONS = [
   'Where to login?',
   'Where to sign up?',
   'Where to buy products?',
   'Track my order',
+  'How does escrow work?',
+  'File a dispute',
+  'Seller onboarding',
+  'Where is my cart?',
+  'How to checkout?',
+  'How do refunds work?',
+  'How to message a seller?',
+  'How to update my profile?',
 ];
+const INITIAL_QUICK_CHIPS = FAQ_QUESTIONS.slice(0, 4);
 
 const INITIAL_MESSAGE = {
   text: "Hi, I'm Kiana, your TrustNest Customer Assistant. I can help with products, login, sign-up, orders, escrow, payments, refunds, disputes, and seller onboarding.",
@@ -83,6 +92,21 @@ function renderMessageText(text) {
   });
 }
 
+function getReplacementFaqIndex(startIndex, visibleChips, usedChipIndex) {
+  const visibleAfterClick = visibleChips.filter((_, index) => index !== usedChipIndex);
+
+  for (let offset = 0; offset < FAQ_QUESTIONS.length; offset += 1) {
+    const candidateIndex = (startIndex + offset) % FAQ_QUESTIONS.length;
+    const candidate = FAQ_QUESTIONS[candidateIndex];
+
+    if (!visibleAfterClick.includes(candidate)) {
+      return candidateIndex;
+    }
+  }
+
+  return startIndex % FAQ_QUESTIONS.length;
+}
+
 function SendIcon() {
   return (
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
@@ -128,7 +152,10 @@ function ChatPanel({ onClose }) {
   const [messages, setMessages] = useState([INITIAL_MESSAGE]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [showChips, setShowChips] = useState(true);
+  const [faqState, setFaqState] = useState({
+    visibleChips: INITIAL_QUICK_CHIPS,
+    nextIndex: INITIAL_QUICK_CHIPS.length,
+  });
   const [closing, setClosing] = useState(false);
 
   const endRef = useRef(null);
@@ -147,12 +174,26 @@ function ChatPanel({ onClose }) {
     setTimeout(onClose, 200);
   }, [onClose]);
 
-  const send = useCallback(async (overrideText) => {
+  const rotateFaqChip = useCallback((chipIndex) => {
+    if (typeof chipIndex !== 'number') return;
+
+    setFaqState(prev => {
+      const replacementIndex = getReplacementFaqIndex(prev.nextIndex, prev.visibleChips, chipIndex);
+      const updated = [...prev.visibleChips];
+      updated[chipIndex] = FAQ_QUESTIONS[replacementIndex];
+      return {
+        visibleChips: updated,
+        nextIndex: (replacementIndex + 1) % FAQ_QUESTIONS.length,
+      };
+    });
+  }, []);
+
+  const send = useCallback(async (overrideText, chipIndex) => {
     const text = overrideText ?? input.trim();
     if (!text || isLoading) return;
 
     setInput('');
-    setShowChips(false);
+    rotateFaqChip(chipIndex);
     setMessages(prev => [...prev, { text, sender: 'user', time: new Date() }]);
     setIsLoading(true);
 
@@ -178,7 +219,7 @@ function ChatPanel({ onClose }) {
     } finally {
       setIsLoading(false);
     }
-  }, [input, isLoading]);
+  }, [input, isLoading, rotateFaqChip]);
 
   const handleKeyDown = useCallback((e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -231,21 +272,19 @@ function ChatPanel({ onClose }) {
       </div>
 
       {/* Quick-reply chips */}
-      {showChips && (
-        <div className="tn-chips" role="group" aria-label="Quick questions">
-          {QUICK_CHIPS.map((chip, i) => (
-            <button
-              key={chip}
-              className="tn-chip"
-              style={{ '--chip-i': i }}
-              onClick={() => send(chip)}
-              disabled={isLoading}
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="tn-chips" role="group" aria-label="Quick questions">
+        {faqState.visibleChips.map((chip, i) => (
+          <button
+            key={`${chip}-${i}`}
+            className="tn-chip"
+            style={{ '--chip-i': i }}
+            onClick={() => send(chip, i)}
+            disabled={isLoading}
+          >
+            {chip}
+          </button>
+        ))}
+      </div>
 
       {/* Input bar */}
       <div className="tn-inputbar">
