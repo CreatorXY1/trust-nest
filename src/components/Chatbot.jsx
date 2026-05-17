@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import kianaAvatarUrl from '../../trustnest_chatbot/CS profile picture.ico';
+import kianaAvatarUrl from '../assets/kiana-avatar.ico';
 
 // ─── Config ────────────────────────────────────────────────────────────────
 const API_URL =
