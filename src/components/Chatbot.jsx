@@ -61,7 +61,155 @@ function UserAvatar() {
   );
 }
 
-const LINK_PATTERN = /(https?:\/\/[^\s]+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\/[A-Za-z0-9/_-]*)/gi;
+const LINK_PATTERN = /(https?:\/\/[^\s]+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\/[A-Za-z0-9/_-]*(?:\?[^\s.,!?)]*)?)/gi;
+const SELLER_ROUTES = new Set([
+  '/seller/onboarding',
+  '/seller/dashboard',
+  '/seller/listings',
+  '/seller/products',
+  '/seller/orders',
+  '/seller/messages',
+  '/seller/profile',
+  '/seller/feedback',
+]);
+const AUTH_REQUIRED_ROUTES = new Set([
+  '/checkout',
+  '/orders',
+  '/disputes',
+  '/messages',
+  '/profile',
+  '/feedback',
+  ...SELLER_ROUTES,
+]);
+
+function getUserRole(user) {
+  return String(user?.role ?? '').toLowerCase();
+}
+
+function isSellerUser(user) {
+  const role = getUserRole(user);
+  return role === 'seller' || role === 'admin';
+}
+
+function getAccountProfilePath(user) {
+  return isSellerUser(user) ? '/seller/profile' : '/profile';
+}
+
+function getRoutePath(link) {
+  try {
+    return new URL(link, 'http://trustnest.local').pathname;
+  } catch (e) {
+    return link;
+  }
+}
+
+function getRoleAwareLink(part, { isAuthenticated = false, user = null } = {}) {
+  const path = getRoutePath(part);
+
+  if (!isAuthenticated) {
+    if (AUTH_REQUIRED_ROUTES.has(path)) {
+      return {
+        href: SELLER_ROUTES.has(path) ? '/login?portal=seller' : '/login',
+        label: SELLER_ROUTES.has(path) ? 'seller login' : 'log in first',
+      };
+    }
+    return { href: part, label: part };
+  }
+
+  if (path === '/login' || path === '/register') {
+    return {
+      href: getPortalHome(user),
+      label: 'your TrustNest account',
+    };
+  }
+
+  if (path === '/seller/onboarding') {
+    if (isSellerUser(user)) return { href: part, label: part };
+    return {
+      href: getAccountProfilePath(user),
+      label: 'your buyer profile',
+    };
+  }
+
+  if (SELLER_ROUTES.has(path) && !isSellerUser(user)) {
+    return {
+      href: getPortalHome(user),
+      label: 'your buyer home',
+    };
+  }
+
+  if (isSellerUser(user)) {
+    if (path === '/orders') return { href: '/seller/orders', label: '/seller/orders' };
+    if (path === '/messages') return { href: '/seller/messages', label: '/seller/messages' };
+    if (path === '/profile') return { href: '/seller/profile', label: '/seller/profile' };
+    if (path === '/feedback') return { href: '/seller/feedback', label: '/seller/feedback' };
+  }
+
+  return { href: part, label: part };
+}
+
+function includesAny(text, keywords) {
+  const normalized = text.toLowerCase();
+  return keywords.some((keyword) => normalized.includes(keyword));
+}
+
+function getRoleAwareLocalReply(message, { isAuthenticated = false, user = null } = {}) {
+  const sellerOnboardingIntent = includesAny(message, [
+    'seller onboarding',
+    'become a seller',
+    'start selling',
+    'sell products',
+    'seller sign up',
+    'seller signup',
+  ]);
+  const signupIntent = includesAny(message, [
+    'where to sign up',
+    'where to signup',
+    'where to sign-up',
+    'how to sign up',
+    'how to signup',
+    'how to sign-up',
+    'register',
+    'create account',
+    'new account',
+  ]);
+  const restrictedBuyerIntent = includesAny(message, [
+    'track my order',
+    'track order',
+    'order status',
+    'my order',
+    'orders',
+    'file a dispute',
+    'open dispute',
+    'dispute page',
+    'checkout',
+    'message seller',
+    'messages',
+    'inbox',
+    'update my profile',
+    'profile',
+  ]);
+
+  if (sellerOnboardingIntent) {
+    if (!isAuthenticated) {
+      return 'Seller onboarding requires a seller account. Create one here: /register?type=business_seller, or log in to your seller account here: /login?portal=seller.';
+    }
+    if (isSellerUser(user)) {
+      return 'You can continue seller onboarding here: /seller/onboarding. If your store is already active, open your seller dashboard here: /seller/dashboard.';
+    }
+    return 'You are signed in as a buyer, so seller onboarding is not available for this account. You can manage your buyer profile here: /profile.';
+  }
+
+  if (signupIntent && isAuthenticated) {
+    return `You are already signed in. You can continue from your TrustNest account here: ${getPortalHome(user)}.`;
+  }
+
+  if (restrictedBuyerIntent && !isAuthenticated) {
+    return 'That page needs a signed-in TrustNest account first. Please log in here: /login, then Kiana can point you to the right account page.';
+  }
+
+  return null;
+}
 
 function renderMessageText(text, { isAuthenticated = false, user = null } = {}) {
   return text.split(LINK_PATTERN).map((part, index) => {
@@ -76,8 +224,7 @@ function renderMessageText(text, { isAuthenticated = false, user = null } = {}) 
     }
 
     if (part.startsWith('/')) {
-      const href = isAuthenticated && part === '/login' ? getPortalHome(user) : part;
-      const label = isAuthenticated && part === '/login' ? 'your TrustNest account' : part;
+      const { href, label } = getRoleAwareLink(part, { isAuthenticated, user });
 
       return (
         <Link key={`${part}-${index}`} className="tn-link" to={href}>
@@ -205,6 +352,12 @@ function ChatPanel({ onClose }) {
     setIsLoading(true);
 
     try {
+      const localReply = getRoleAwareLocalReply(text, { isAuthenticated, user });
+      if (localReply) {
+        setMessages(prev => [...prev, { text: localReply, sender: 'bot', time: new Date() }]);
+        return;
+      }
+
       const res = await fetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -226,7 +379,7 @@ function ChatPanel({ onClose }) {
     } finally {
       setIsLoading(false);
     }
-  }, [input, isLoading, rotateFaqChip]);
+  }, [input, isAuthenticated, isLoading, rotateFaqChip, user]);
 
   const handleKeyDown = useCallback((e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
