@@ -2559,6 +2559,111 @@ async function sendPasswordResetEmail({ email, resetUrl, expiresSeconds }) {
 //  ROUTES
 // ============================================================
 
+const CHATBOT_LINK_RESPONSES = [
+    [
+        ['where to login', 'how to login', 'log in', 'login', 'sign in', 'signin'],
+        'You can log in to your TrustNest account here: /login. I will help you get back into your account safely.',
+    ],
+    [
+        ['where to sign-up', 'where to signup', 'where to sign up', 'how to sign-up', 'how to signup', 'how to sign up', 'register', 'create account', 'new account'],
+        'You can create your TrustNest account here: /register. After signing up, you can browse products, track orders, and use escrow-protected checkout.',
+    ],
+    [
+        ['where to buy', 'how to buy', 'buy products', 'buy product', 'shop', 'shopping', 'browse products', 'products'],
+        'You can browse and buy home essentials and tools here: /products. Open a product, review the seller details, then add it to your cart.',
+    ],
+    [
+        ['cart', 'my cart', 'view cart', 'shopping cart'],
+        'You can review your selected items here: /cart. From there, you can update quantities or continue to secure checkout.',
+    ],
+    [
+        ['checkout', 'pay now', 'place order', 'complete purchase'],
+        'You can complete your order here: /checkout. TrustNest escrow keeps your payment protected until delivery is confirmed.',
+    ],
+    [
+        ['track my order', 'track order', 'order status', 'my order', 'purchase history', 'orders'],
+        'You can track your purchases here: /orders. Open the order details and choose Track Order beside your recent purchase.',
+    ],
+    [
+        ['file dispute', 'open dispute', 'dispute page', 'item not arrive', 'item did not arrive', 'wrong item', 'damaged item'],
+        'I am sorry you are dealing with that. You can file or review disputes here: /disputes. TrustNest escrow helps protect your payment while our team reviews the evidence fairly.',
+    ],
+    [
+        ['message seller', 'chat seller', 'messages', 'inbox'],
+        'You can open your TrustNest messages here: /messages. Use it to ask sellers about delivery, product details, or order updates.',
+    ],
+    [
+        ['profile', 'account settings', 'edit account', 'edit profile', 'update profile'],
+        'You can update your account and profile details here: /profile. Keeping your information current helps orders and support requests move smoothly.',
+    ],
+    [
+        ['feedback', 'report bug', 'send feedback', 'complaint', 'suggestion'],
+        'You can send feedback or report a problem here: /feedback. You can also email support@trustnest.com if you need direct help.',
+    ],
+    [
+        ['become a seller', 'seller onboarding', 'sell products', 'start selling', 'seller sign up', 'seller signup'],
+        'You can start seller onboarding here: /seller/onboarding. Complete the steps and verification so customers can trust your listings.',
+    ],
+    [
+        ['seller dashboard', 'manage listings', 'seller products', 'seller orders'],
+        'Sellers can manage their store here: /seller/dashboard. Listings are at /seller/listings, products at /seller/products, and seller orders at /seller/orders.',
+    ],
+    [
+        ['forgot password', 'reset password', 'password reset'],
+        'You can reset your password here: /forgot-password. Follow the instructions there, then return to /login when you are ready.',
+    ],
+    [
+        ['home page', 'homepage', 'main page', 'landing page'],
+        'You can return to the TrustNest home page here: /. From there you can browse products, sign in, or learn more about escrow protection.',
+    ],
+];
+
+const CHATBOT_FALLBACK_RESPONSES = {
+    escrow: "TrustNest Escrow holds the buyer's payment securely until the buyer confirms the order is received. Once confirmed, funds are released to the seller.",
+    track: 'To track your order, go to /orders, open your order details, and click the Track Order button next to your recent purchase.',
+    dispute: 'If there is an issue with your order, go to /disputes or open the Order Details page from /orders. Our team will review the evidence from both parties.',
+    seller: 'To become a seller, go to /seller/onboarding and complete the onboarding process. You will also need to verify your identity so buyers can trust your listings.',
+    hello: 'Hi, I am Kiana, your TrustNest Customer Assistant. I can help with orders, products, escrow, payments, refunds, disputes, and seller onboarding.',
+    hi: 'Hi there! I am Kiana from TrustNest. What can I help you with today?',
+    shipping: 'Shipping times vary by seller. You can find estimated delivery dates on the product page or by messaging the seller directly.',
+    payment: 'We support common local payment methods through TrustNest escrow so checkout stays protected.',
+    refund: "Refunds are processed automatically if a dispute is resolved in the buyer's favor or if a seller cancels an order before shipping.",
+    contact: 'You can reach our support team at support@trustnest.com for further assistance.',
+    signup: 'You can sign up here: /register. Provide your email, password, and verification details to create your TrustNest account.',
+    login: 'You can log in here: /login using your registered email and password.',
+};
+
+function getChatbotAutoReply(message) {
+    const msg = String(message || '').toLowerCase();
+
+    const sortedLinkResponses = [...CHATBOT_LINK_RESPONSES].sort((a, b) => {
+        const maxA = Math.max(...a[0].map((keyword) => keyword.length));
+        const maxB = Math.max(...b[0].map((keyword) => keyword.length));
+        return maxB - maxA;
+    });
+
+    for (const [keywords, response] of sortedLinkResponses) {
+        if (keywords.some((keyword) => msg.includes(keyword))) return response;
+    }
+
+    if (msg.includes('escrow')) return CHATBOT_FALLBACK_RESPONSES.escrow;
+    if (msg.includes('track')) return CHATBOT_FALLBACK_RESPONSES.track;
+    if (msg.includes('dispute')) return CHATBOT_FALLBACK_RESPONSES.dispute;
+    if (msg.includes('seller')) return CHATBOT_FALLBACK_RESPONSES.seller;
+
+    for (const [keyword, response] of Object.entries(CHATBOT_FALLBACK_RESPONSES)) {
+        if (msg.includes(keyword)) return response;
+    }
+
+    return 'I am Kiana, your TrustNest Customer Assistant. I want to make sure you get the right help. You can browse products at /products, log in at /login, sign up at /register, or contact support@trustnest.com.';
+}
+
+app.post(['/api/chatbot', '/chatbot'], (req, res) => {
+    const userMessage = String(req.body?.message || '').trim();
+    if (!userMessage) return res.status(400).json({ reply: 'Message cannot be empty.' });
+    return res.json({ reply: getChatbotAutoReply(userMessage) });
+});
+
 // ── Health ────────────────────────────────────────────────
 app.get('/api/health', async (req, res) => {
     const googleOAuthConfigured = Boolean(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET);

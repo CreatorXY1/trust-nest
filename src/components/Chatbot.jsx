@@ -6,7 +6,7 @@ import kianaAvatarUrl from '../assets/kiana-avatar.ico';
 
 // ─── Config ────────────────────────────────────────────────────────────────
 const API_URL =
-  import.meta.env.VITE_CHATBOT_API_URL;
+  import.meta.env.VITE_CHATBOT_API_URL || '/api/chatbot';
 
 const FAQ_QUESTIONS = [
   'Where to login?',
@@ -151,6 +151,68 @@ function getRoleAwareLink(part, { isAuthenticated = false, user = null } = {}) {
 function includesAny(text, keywords) {
   const normalized = text.toLowerCase();
   return keywords.some((keyword) => normalized.includes(keyword));
+}
+
+function normalizeQuestion(text) {
+  return String(text ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[?.!]+$/g, '');
+}
+
+function getFaqLocalReply(message, { isAuthenticated = false, user = null } = {}) {
+  const question = normalizeQuestion(message);
+
+  switch (question) {
+    case 'where to login':
+      return isAuthenticated
+        ? `You are already signed in. You can continue from your TrustNest account here: ${getPortalHome(user)}.`
+        : 'You can log in to your TrustNest account here: /login.';
+    case 'where to sign up':
+      return isAuthenticated
+        ? `You are already signed in. You can continue from your TrustNest account here: ${getPortalHome(user)}.`
+        : 'You can create your TrustNest account here: /register. After signing up, you can browse products, track orders, and use escrow-protected checkout.';
+    case 'where to buy products':
+      return 'You can browse and buy home essentials and tools here: /products. Open a product, review the seller details, then add it to your cart.';
+    case 'track my order':
+      if (!isAuthenticated) return 'Order tracking needs a signed-in TrustNest account first. Please log in here: /login.';
+      return isSellerUser(user)
+        ? 'You can track buyer orders from your seller portal here: /seller/orders.'
+        : 'You can track your purchases here: /orders. Open the order details and choose Track Order beside your recent purchase.';
+    case 'how does escrow work':
+      return "TrustNest Escrow holds the buyer's payment securely until delivery is confirmed. Once the buyer confirms the order was received, funds are released to the seller.";
+    case 'file a dispute':
+      if (!isAuthenticated) return 'Disputes need a signed-in TrustNest account first. Please log in here: /login.';
+      return isSellerUser(user)
+        ? 'Seller support issues can be sent from your seller feedback page here: /seller/feedback.'
+        : 'You can file or review order disputes here: /disputes. TrustNest escrow helps protect your payment while our team reviews the evidence fairly.';
+    case 'seller onboarding':
+      if (!isAuthenticated) return 'Seller onboarding requires a seller account. Create one here: /register?type=business_seller, or log in to your seller account here: /login?portal=seller.';
+      return isSellerUser(user)
+        ? 'You can continue seller onboarding here: /seller/onboarding. If your store is already active, open your seller dashboard here: /seller/dashboard.'
+        : 'You are signed in as a buyer, so seller onboarding is not available for this account. You can manage your buyer profile here: /profile.';
+    case 'where is my cart':
+      return 'You can review your selected items here: /cart. From there, you can update quantities or continue to secure checkout.';
+    case 'how to checkout':
+      if (!isAuthenticated) return 'Checkout needs a signed-in TrustNest buyer account first. Please log in here: /login.';
+      return isSellerUser(user)
+        ? 'Seller accounts use the seller portal for store operations. You can browse products here: /products.'
+        : 'You can complete your order here: /checkout. TrustNest escrow keeps your payment protected until delivery is confirmed.';
+    case 'how do refunds work':
+      return "Refunds are processed if a dispute is resolved in the buyer's favor or if a seller cancels an order before shipping. You can review related disputes here: /disputes.";
+    case 'how to message a seller':
+      if (!isAuthenticated) return 'Messaging needs a signed-in TrustNest account first. Please log in here: /login.';
+      return isSellerUser(user)
+        ? 'You can open seller messages here: /seller/messages.'
+        : 'You can open your TrustNest messages here: /messages. Use it to ask sellers about delivery, product details, or order updates.';
+    case 'how to update my profile':
+      if (!isAuthenticated) return 'Profile updates need a signed-in TrustNest account first. Please log in here: /login.';
+      return isSellerUser(user)
+        ? 'You can update your seller profile here: /seller/profile.'
+        : 'You can update your account and profile details here: /profile.';
+    default:
+      return null;
+  }
 }
 
 function getRoleAwareLocalReply(message, { isAuthenticated = false, user = null } = {}) {
@@ -352,7 +414,9 @@ function ChatPanel({ onClose }) {
     setIsLoading(true);
 
     try {
-      const localReply = getRoleAwareLocalReply(text, { isAuthenticated, user });
+      const localReply =
+        getFaqLocalReply(text, { isAuthenticated, user }) ||
+        getRoleAwareLocalReply(text, { isAuthenticated, user });
       if (localReply) {
         setMessages(prev => [...prev, { text: localReply, sender: 'bot', time: new Date() }]);
         return;
