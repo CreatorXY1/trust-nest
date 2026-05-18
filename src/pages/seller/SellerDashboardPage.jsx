@@ -146,10 +146,10 @@ export default function SellerDashboardPage() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', maxWidth: 360 }}>
           <Link to="/seller/listings" style={{ flex: '1 1 160px' }}>
-            <Button variant="secondary" className="manage-listings-btn" fullWidth>Manage Listings</Button>
+            <Button className="seller-dashboard-action" fullWidth>Manage Listings</Button>
           </Link>
           <Link to="/seller/orders" style={{ flex: '1 1 160px' }}>
-            <Button fullWidth>Process Orders</Button>
+            <Button className="seller-dashboard-action" fullWidth>Process Orders</Button>
           </Link>
         </div>
       </div>
@@ -201,7 +201,7 @@ export default function SellerDashboardPage() {
               <OrderIcon />
             </div>
             <h2 style={{
-              fontFamily: 'Syne, sans-serif',
+              fontFamily: 'var(--font-display)',
               fontSize: 17,
               fontWeight: 700,
               color: 'var(--sv-text)',
@@ -238,7 +238,7 @@ export default function SellerDashboardPage() {
                       background: 'var(--sv-order-icon-bg)',
                       border: '1px solid var(--sv-order-icon-border)',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 11, fontFamily: 'Syne, sans-serif', fontWeight: 700,
+                      fontSize: 11, fontFamily: 'var(--font-display)', fontWeight: 700,
                       color: 'var(--sv-order-icon-color)', flexShrink: 0,
                     }}>
                       {String(idx + 1).padStart(2, '0')}
@@ -256,7 +256,7 @@ export default function SellerDashboardPage() {
                     >
                       {status.label}
                     </Badge>
-                    <p style={{ fontSize: 14, color: 'var(--sv-card-money)', fontWeight: 600, marginTop: 4, fontFamily: 'Syne, sans-serif' }}>
+                    <p style={{ fontSize: 14, color: 'var(--sv-card-money)', fontWeight: 600, marginTop: 4, fontFamily: 'var(--font-display)' }}>
                       {currency(order.seller_subtotal)}
                     </p>
                   </div>

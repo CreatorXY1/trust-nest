@@ -8,7 +8,6 @@ import BrandLogo from './BrandLogo';
 
 const sellerLinks = [
   { to: '/seller/dashboard', label: 'Dashboard', icon: <DashIcon /> },
-  { to: '/products', label: 'Browse Products', icon: <StoreIcon /> },
   { to: '/seller/products', label: 'Add Product', icon: <BoxIcon /> },
   { to: '/seller/listings', label: 'Listings', icon: <ListIcon /> },
   { to: '/seller/orders', label: 'Orders', icon: <OrderIcon /> },
@@ -21,14 +20,18 @@ function SellerShell({ children }) {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   function handleSignOut() {
     logout();
     navigate('/login');
   }
 
+  const sellerName = user?.name ?? user?.email ?? 'Seller';
+  const companyName = user?.store_name ?? user?.business_name ?? user?.company_name ?? 'TrustNest Seller';
+
   return (
-    <div className="seller-theme min-h-screen flex flex-col">
+    <div className="seller-theme min-h-screen flex">
       <div
         aria-hidden="true"
         style={{
@@ -60,7 +63,33 @@ function SellerShell({ children }) {
         }}
       />
 
+      <aside className="seller-sidebar hidden md:flex">
+        <BrandLogo
+          to="/seller/dashboard"
+          className="seller-sidebar__brand"
+          imageClassName="w-10 h-10"
+          nameClassName="seller-brand-name"
+          subtitle="SELLER"
+          subtitleClassName="seller-brand-subtitle"
+        />
+
+        <nav className="seller-sidebar__nav" aria-label="Seller navigation">
+          {sellerLinks.map((link) => (
+            <NavLink
+              key={link.to}
+              to={link.to}
+              className={({ isActive }) => `seller-sidebar__link${isActive ? ' seller-sidebar__link--active' : ''}`}
+            >
+              <span className="seller-sidebar__icon">{link.icon}</span>
+              {link.label}
+            </NavLink>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="seller-shell-main">
       <header
+        className="seller-topbar"
         style={{
           position: 'sticky',
           top: 0,
@@ -76,7 +105,7 @@ function SellerShell({ children }) {
           <div style={{ height: 64, display: 'flex', alignItems: 'center', gap: 14 }}>
             <BrandLogo
               to="/seller/dashboard"
-              className="flex items-center flex-shrink-0"
+              className="seller-mobile-brand flex items-center flex-shrink-0 md:hidden"
               style={{ gap: 10, textDecoration: 'none' }}
               imageClassName="w-9 h-9"
               imageStyle={{
@@ -88,7 +117,7 @@ function SellerShell({ children }) {
                 fontFamily: 'var(--font-display)',
                 fontWeight: 800,
                 fontSize: 17,
-                color: '#0f172a',
+                color: 'var(--sv-text)',
                 letterSpacing: '-0.02em',
               }}
               subtitle="SELLER"
@@ -101,77 +130,67 @@ function SellerShell({ children }) {
               }}
             />
 
-            <nav className="hidden md:flex" style={{ alignItems: 'center', gap: 3, marginLeft: 8 }}>
-              {sellerLinks.map((link) => (
-                <NavLink
-                  key={link.to}
-                  to={link.to}
-                  style={({ isActive }) => ({
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '7px 12px',
-                    borderRadius: 10,
-                    fontSize: 13.5,
-                    fontWeight: 600,
-                    textDecoration: 'none',
-                    transition: 'all 0.15s ease',
-                    color: isActive ? '#c45500' : '#0f1111',
-                    background: isActive ? 'rgba(255,153,0,0.08)' : 'transparent',
-                    border: `1px solid ${isActive ? 'rgba(255,153,0,0.25)' : 'transparent'}`,
-                  })}
-                >
-                  <span style={{ opacity: 0.9 }}>{link.icon}</span>
-                  {link.label}
-                </NavLink>
-              ))}
-            </nav>
-
             <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ThemeToggle />
+              <div className="seller-profile-menu">
+                <button
+                  type="button"
+                  className="seller-profile-trigger"
+                  onClick={() => setProfileOpen((prev) => !prev)}
+                  aria-label="Open seller profile menu"
+                  aria-expanded={profileOpen}
+                >
+                  <span className="seller-profile-avatar">
+                    {user?.avatar_url ? (
+                      <img
+                        src={user.avatar_url}
+                        alt={sellerName}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      initials(sellerName)
+                    )}
+                  </span>
+                  <span className="seller-profile-meta hidden sm:flex">
+                    <span className="seller-profile-name">{sellerName}</span>
+                    <span className="seller-profile-company">{companyName}</span>
+                  </span>
+                  <ChevronIcon />
+                </button>
 
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="hidden sm:block"
-                style={{
-                  padding: '7px 14px',
-                  borderRadius: 9,
-                  cursor: 'pointer',
-                  fontSize: 13,
-                  color: '#b91c1c',
-                  border: '1px solid rgba(185,28,28,0.22)',
-                  background: 'transparent',
-                }}
-              >
-                Sign Out
-              </button>
-
-              <div
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 10,
-                  background: 'rgba(255,153,0,0.08)',
-                  border: '1px solid rgba(255,153,0,0.22)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: '#c45500',
-                  overflow: 'hidden',
-                }}
-              >
-                {user?.avatar_url ? (
-                  <img
-                    src={user.avatar_url}
-                    alt={user?.name ?? 'Profile'}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                ) : (
-                  initials(user?.name)
-                )}
+                {profileOpen ? (
+                  <div className="seller-profile-dropdown">
+                    <div className="seller-profile-dropdown__identity">
+                      <span className="seller-profile-avatar seller-profile-avatar--large">
+                        {user?.avatar_url ? (
+                          <img
+                            src={user.avatar_url}
+                            alt={sellerName}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                        ) : (
+                          initials(sellerName)
+                        )}
+                      </span>
+                      <div>
+                        <p>{sellerName}</p>
+                        <span>{companyName}</span>
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => { setProfileOpen(false); navigate('/seller/profile'); }}>
+                      <SettingsIcon /> Settings
+                    </button>
+                    <button type="button" onClick={() => { setProfileOpen(false); navigate('/seller/profile'); }}>
+                      <UserIcon /> Profile
+                    </button>
+                    <div className="seller-profile-dropdown__theme">
+                      <span>Theme</span>
+                      <ThemeToggle />
+                    </div>
+                    <button type="button" className="seller-profile-dropdown__danger" onClick={handleSignOut}>
+                      <LogoutIcon style={{ width: 16, height: 16 }} /> Sign out
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
               <button
@@ -269,6 +288,7 @@ function SellerShell({ children }) {
           <span style={{ fontSize: 12, color: '#888c8c' }}>Escrow-protected | Real-time | Verified</span>
         </div>
       </footer>
+      </div>
     </div>
   );
 }
@@ -317,8 +337,11 @@ function FeedbackIcon() {
 function UserIcon() {
   return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>;
 }
-function StoreIcon() {
-  return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 9l1.5-4.5A2 2 0 016.4 3h11.2a2 2 0 011.9 1.5L21 9m-18 0v9a2 2 0 002 2h14a2 2 0 002-2V9M3 9h18M8 13h8" /></svg>;
+function SettingsIcon() {
+  return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>;
+}
+function ChevronIcon() {
+  return <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" /></svg>;
 }
 function MenuIcon({ style }) {
   return <svg style={style} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>;

@@ -125,15 +125,15 @@ export default function SellerOnboardingPage() {
   const isBusinessSeller = String(user?.seller_type ?? '') === 'business';
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
-      <article style={{
+    <div className="seller-onboarding max-w-4xl mx-auto space-y-5">
+      <article className="seller-onboarding-card" style={{
         background: 'var(--sv-bg-card)',
         borderRadius: 16,
         border: '1px solid var(--sv-border-light)',
         padding: '28px 32px',
         boxShadow: '0 1px 6px rgba(15,23,42,0.07)',
       }}>
-        <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: '1.75rem', fontWeight: 800, color: 'var(--sv-text)', marginBottom: 6, letterSpacing: '-0.02em' }}>
+        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '1.75rem', fontWeight: 800, color: 'var(--sv-text)', marginBottom: 6, letterSpacing: 0 }}>
           Business Seller Qualification
         </h1>
         <p style={{ fontSize: 14, color: 'var(--sv-text-secondary)' }}>
@@ -167,7 +167,7 @@ export default function SellerOnboardingPage() {
 
         <div style={{ marginTop: 22, display: 'flex', flexDirection: 'column', gap: 24 }}>
           <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: '1.05rem', fontWeight: 700, color: 'var(--sv-heading-section)', paddingBottom: 8, borderBottom: '1px solid var(--sv-border-light)' }}>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem', fontWeight: 700, color: 'var(--sv-heading-section)', paddingBottom: 8, borderBottom: '1px solid var(--sv-border-light)', letterSpacing: 0 }}>
               Step 2: Business Details
             </h2>
             <div className="grid gap-3 md:grid-cols-2">
@@ -206,7 +206,7 @@ export default function SellerOnboardingPage() {
           </section>
 
           <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: '1.05rem', fontWeight: 700, color: 'var(--sv-heading-section)', paddingBottom: 8, borderBottom: '1px solid var(--sv-border-light)' }}>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem', fontWeight: 700, color: 'var(--sv-heading-section)', paddingBottom: 8, borderBottom: '1px solid var(--sv-border-light)', letterSpacing: 0 }}>
               Step 3: Verification & Compliance
             </h2>
             <Input
@@ -228,7 +228,7 @@ export default function SellerOnboardingPage() {
           </section>
 
           <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: '1.05rem', fontWeight: 700, color: 'var(--sv-heading-section)', paddingBottom: 8, borderBottom: '1px solid var(--sv-border-light)' }}>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem', fontWeight: 700, color: 'var(--sv-heading-section)', paddingBottom: 8, borderBottom: '1px solid var(--sv-border-light)', letterSpacing: 0 }}>
               Step 4: Payment & Payout Setup
             </h2>
             <div className="grid gap-3 md:grid-cols-2">
