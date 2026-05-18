@@ -6819,7 +6819,16 @@ app.post('/api/seller/activate', auth, async (req, res) => {
 // Seller dashboard
 app.get('/api/seller/dashboard', auth, requireSellerType('business'), async (req, res) => {
     try {
-        const [metricsRes, ordersRes] = await Promise.all([
+        const [
+            metricsRes,
+            ordersRes,
+            productCategoryRes,
+            orderTrendRes,
+            orderStatusRes,
+            lowStockRes,
+            revenueTrendRes,
+            completedMonthlyRes,
+        ] = await Promise.all([
             db.query(
                 `SELECT
           (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND purged_at IS NULL AND archived_at IS NULL) AS total_products,
@@ -6856,9 +6865,90 @@ app.get('/api/seller/dashboard', auth, requireSellerType('business'), async (req
           LIMIT 8`,
                 [req.user.id]
             ),
+            db.query(
+                `SELECT
+                  COALESCE(NULLIF(TRIM(category), ''), 'Uncategorized') AS label,
+                  COUNT(*)::int AS value
+             FROM products
+            WHERE seller_id = $1
+              AND purged_at IS NULL
+              AND archived_at IS NULL
+            GROUP BY COALESCE(NULLIF(TRIM(category), ''), 'Uncategorized')
+            ORDER BY value DESC, label ASC
+            LIMIT 8`,
+                [req.user.id]
+            ),
+            db.query(
+                `SELECT
+                  TO_CHAR(day::date, 'Mon DD') AS label,
+                  COUNT(DISTINCT CASE WHEN oi.id IS NOT NULL THEN o.id END)::int AS value
+             FROM generate_series(CURRENT_DATE - INTERVAL '13 days', CURRENT_DATE, INTERVAL '1 day') AS day
+             LEFT JOIN orders o ON o.created_at >= day AND o.created_at < day + INTERVAL '1 day'
+             LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.seller_id = $1
+            GROUP BY day
+            ORDER BY day`,
+                [req.user.id]
+            ),
+            db.query(
+                `SELECT
+                  o.status AS label,
+                  COUNT(DISTINCT o.id)::int AS value
+             FROM orders o
+             JOIN order_items oi ON oi.order_id = o.id
+            WHERE oi.seller_id = $1
+            GROUP BY o.status
+            ORDER BY value DESC, label ASC`,
+                [req.user.id]
+            ),
+            db.query(
+                `SELECT
+                  name AS label,
+                  category,
+                  stock::int AS value
+             FROM products
+            WHERE seller_id = $1
+              AND is_active = true
+              AND stock <= 5
+              AND purged_at IS NULL
+              AND archived_at IS NULL
+            ORDER BY stock ASC, name ASC
+            LIMIT 8`,
+                [req.user.id]
+            ),
+            db.query(
+                `SELECT
+                  TO_CHAR(day::date, 'Mon DD') AS label,
+                  COALESCE(SUM(CASE WHEN oi.id IS NOT NULL AND o.status = 'COMPLETED' THEN oi.quantity * oi.price ELSE 0 END), 0)::numeric(14,2) AS value
+             FROM generate_series(CURRENT_DATE - INTERVAL '13 days', CURRENT_DATE, INTERVAL '1 day') AS day
+             LEFT JOIN orders o ON o.created_at >= day AND o.created_at < day + INTERVAL '1 day'
+             LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.seller_id = $1
+            GROUP BY day
+            ORDER BY day`,
+                [req.user.id]
+            ),
+            db.query(
+                `SELECT
+                  TO_CHAR(month::date, 'Mon') AS label,
+                  COUNT(DISTINCT CASE WHEN oi.id IS NOT NULL THEN o.id END)::int AS value
+             FROM generate_series(DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '5 months', DATE_TRUNC('month', CURRENT_DATE), INTERVAL '1 month') AS month
+             LEFT JOIN orders o
+               ON o.created_at >= month
+              AND o.created_at < month + INTERVAL '1 month'
+              AND o.status = 'COMPLETED'
+             LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.seller_id = $1
+            GROUP BY month
+            ORDER BY month`,
+                [req.user.id]
+            ),
         ]);
 
         const metrics = metricsRes.rows[0] ?? {};
+        const numericRows = (rows) => rows.map((row) => ({
+            label: row.label,
+            value: parseFloat(row.value ?? 0),
+            category: row.category ?? undefined,
+        }));
+
         return res.json({
             metrics: {
                 totalProducts: parseInt(metrics.total_products ?? 0, 10),
@@ -6877,6 +6967,14 @@ app.get('/api/seller/dashboard', auth, requireSellerType('business'), async (req
                 item_count: parseInt(row.item_count ?? 0, 10),
                 seller_subtotal: parseFloat(row.seller_subtotal ?? 0),
             })),
+            charts: {
+                productsByCategory: numericRows(productCategoryRes.rows),
+                ordersByDay: numericRows(orderTrendRes.rows),
+                ordersByStatus: numericRows(orderStatusRes.rows),
+                lowStockProducts: numericRows(lowStockRes.rows),
+                revenueByDay: numericRows(revenueTrendRes.rows),
+                completedOrdersByMonth: numericRows(completedMonthlyRes.rows),
+            },
         });
     } catch (err) {
         console.error('[SellerDashboard]', formatError(err));
