@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { getPortalHome } from '../utils/authSession';
 import kianaAvatarUrl from '../assets/kiana-avatar.ico';
 
 // ─── Config ────────────────────────────────────────────────────────────────
@@ -60,7 +63,7 @@ function UserAvatar() {
 
 const LINK_PATTERN = /(https?:\/\/[^\s]+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\/[A-Za-z0-9/_-]*)/gi;
 
-function renderMessageText(text) {
+function renderMessageText(text, { isAuthenticated = false, user = null } = {}) {
   return text.split(LINK_PATTERN).map((part, index) => {
     if (!part) return null;
 
@@ -73,10 +76,13 @@ function renderMessageText(text) {
     }
 
     if (part.startsWith('/')) {
+      const href = isAuthenticated && part === '/login' ? getPortalHome(user) : part;
+      const label = isAuthenticated && part === '/login' ? 'your TrustNest account' : part;
+
       return (
-        <a key={`${part}-${index}`} className="tn-link" href={part}>
-          {part}
-        </a>
+        <Link key={`${part}-${index}`} className="tn-link" to={href}>
+          {label}
+        </Link>
       );
     }
 
@@ -149,6 +155,7 @@ function TypingIndicator() {
 
 // ─── Chat panel ────────────────────────────────────────────────────────────
 function ChatPanel({ onClose }) {
+  const { isAuthenticated, user } = useAuth();
   const [messages, setMessages] = useState([INITIAL_MESSAGE]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -260,7 +267,9 @@ function ChatPanel({ onClose }) {
               {m.sender === 'bot' && <KianaAvatar size={28} />}
               <div className="tn-msg__content">
                 <span className="tn-msg__name">{m.sender === 'bot' ? 'Kiana' : 'You'}</span>
-                <div className={`tn-bubble tn-bubble--${m.sender}`}>{renderMessageText(m.text)}</div>
+                <div className={`tn-bubble tn-bubble--${m.sender}`}>
+                  {renderMessageText(m.text, { isAuthenticated, user })}
+                </div>
                 <time className="tn-time" dateTime={m.time.toISOString()}>{formatTime(m.time)}</time>
               </div>
               {m.sender === 'user' && <UserAvatar />}

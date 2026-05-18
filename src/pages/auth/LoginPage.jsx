@@ -1,9 +1,11 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
+import { PageLoader } from '../../components/ui/Spinner';
+import { getPortalHome as getAuthenticatedHome } from '../../utils/authSession';
 import { SELLER_COMPANIES, getSellerCompany, normalizeSellerCompany } from '../../constants/sellerCompanies';
 import {
   getErrorDisplayInfo,
@@ -74,7 +76,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { login, logout } = useAuth();
+  const { login, logout, loading, isAuthenticated, user } = useAuth();
 
   const [form, setForm] = useState({
     email: '',
@@ -138,6 +140,9 @@ export default function LoginPage() {
     () => getSellerCompany(selectedCompanySlug),
     [selectedCompanySlug]
   );
+
+  if (loading) return <PageLoader />;
+  if (isAuthenticated) return <Navigate to={getAuthenticatedHome(user)} replace />;
 
   function choosePortal(portal) {
     navigate(`/login?portal=${portal}`, { replace: true, state: location.state });
