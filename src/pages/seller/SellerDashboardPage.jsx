@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
@@ -57,6 +57,8 @@ const metricConfigs = [
   },
 ];
 
+const CHART_COLORS = ['#0ea5e9', '#f59e0b', '#10b981', '#6366f1', '#ef4444', '#14b8a6', '#8b5cf6', '#84cc16'];
+
 function MetricCard({ label, value, hint, icon, accentColor, accentBg, accentBorder }) {
   return (
     <div style={{ cursor: 'default', background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border-light)', borderRadius: 14, padding: '18px 20px', boxShadow: '0 1px 4px rgba(15,23,42,0.06)' }}>
@@ -92,11 +94,141 @@ function MetricCard({ label, value, hint, icon, accentColor, accentBg, accentBor
   );
 }
 
+function chartMax(data) {
+  return Math.max(1, ...data.map((item) => Number(item.value) || 0));
+}
+
+function ChartCard({ title, caption, children }) {
+  return (
+    <section className="seller-chart-card">
+      <div className="seller-chart-card__header">
+        <div>
+          <h2>{title}</h2>
+          <p>{caption}</p>
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function EmptyChart({ label = 'No chart data yet.' }) {
+  return (
+    <div className="seller-chart-empty">
+      {label}
+    </div>
+  );
+}
+
+function VerticalBarChart({ data, valueFormatter = (value) => value }) {
+  const max = chartMax(data);
+  const visible = data.slice(0, 8);
+
+  if (!visible.some((item) => Number(item.value) > 0)) return <EmptyChart />;
+
+  return (
+    <div className="seller-bar-chart" role="img" aria-label="Bar chart">
+      {visible.map((item, index) => {
+        const value = Number(item.value) || 0;
+        const height = Math.max(8, Math.round((value / max) * 100));
+        return (
+          <div className="seller-bar-chart__item" key={`${item.label}-${index}`}>
+            <span className="seller-bar-chart__value">{valueFormatter(value)}</span>
+            <div className="seller-bar-chart__track">
+              <div
+                className="seller-bar-chart__bar"
+                style={{
+                  height: `${height}%`,
+                  background: CHART_COLORS[index % CHART_COLORS.length],
+                }}
+              />
+            </div>
+            <span className="seller-bar-chart__label" title={item.label}>{item.label}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function HorizontalBarChart({ data, valueFormatter = (value) => value, stockMode = false }) {
+  const max = chartMax(data);
+  const visible = data.slice(0, 8);
+
+  if (!visible.length || !visible.some((item) => Number(item.value) >= 0)) return <EmptyChart />;
+
+  return (
+    <div className="seller-horizontal-chart" role="img" aria-label="Horizontal bar chart">
+      {visible.map((item, index) => {
+        const value = Number(item.value) || 0;
+        const width = Math.max(5, Math.round((value / max) * 100));
+        const color = stockMode
+          ? (value <= 2 ? '#ef4444' : '#f59e0b')
+          : CHART_COLORS[index % CHART_COLORS.length];
+        return (
+          <div className="seller-horizontal-chart__row" key={`${item.label}-${index}`}>
+            <div className="seller-horizontal-chart__meta">
+              <span title={item.label}>{item.label}</span>
+              <strong>{valueFormatter(value)}</strong>
+            </div>
+            <div className="seller-horizontal-chart__track">
+              <div
+                className="seller-horizontal-chart__bar"
+                style={{ width: `${width}%`, background: color }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function LineChart({ data, valueFormatter = (value) => value, area = false }) {
+  const width = 340;
+  const height = 150;
+  const padX = 16;
+  const padY = 18;
+  const visible = data.slice(-14);
+  const max = chartMax(visible);
+
+  if (!visible.some((item) => Number(item.value) > 0)) return <EmptyChart />;
+
+  const points = visible.map((item, index) => {
+    const x = padX + (index * (width - padX * 2)) / Math.max(1, visible.length - 1);
+    const y = height - padY - ((Number(item.value) || 0) / max) * (height - padY * 2);
+    return { x, y, ...item, value: Number(item.value) || 0 };
+  });
+  const line = points.map((point) => `${point.x},${point.y}`).join(' ');
+  const areaPoints = `${padX},${height - padY} ${line} ${width - padX},${height - padY}`;
+
+  return (
+    <div className="seller-line-chart" role="img" aria-label="Line chart">
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+        <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} />
+        <line x1={padX} y1={padY} x2={padX} y2={height - padY} />
+        {area && <polygon points={areaPoints} />}
+        <polyline points={line} />
+        {points.map((point, index) => (
+          <circle key={`${point.label}-${index}`} cx={point.x} cy={point.y} r="3">
+            <title>{`${point.label}: ${valueFormatter(point.value)}`}</title>
+          </circle>
+        ))}
+      </svg>
+      <div className="seller-line-chart__labels">
+        <span>{visible[0]?.label}</span>
+        <span>{visible[visible.length - 1]?.label}</span>
+      </div>
+    </div>
+  );
+}
+
 export default function SellerDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [metrics, setMetrics] = useState(null);
   const [recentOrders, setRecentOrders] = useState([]);
+  const [charts, setCharts] = useState({});
 
   useEffect(() => {
     let ignore = false;
@@ -107,6 +239,7 @@ export default function SellerDashboardPage() {
         if (ignore) return;
         setMetrics(data.metrics ?? null);
         setRecentOrders(data.recentOrders ?? []);
+        setCharts(data.charts ?? {});
       } catch (err) {
         if (!ignore) setError(err.message ?? 'Failed to load seller dashboard.');
       } finally {
@@ -116,6 +249,14 @@ export default function SellerDashboardPage() {
     loadDashboard();
     return () => { ignore = true; };
   }, []);
+
+  const orderStatusData = useMemo(
+    () => (charts.ordersByStatus ?? []).map((item) => ({
+      ...item,
+      label: getOrderStatus(item.label).label,
+    })),
+    [charts.ordersByStatus]
+  );
 
   if (loading) return (
     <div style={{ minHeight: '45vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -174,6 +315,27 @@ export default function SellerDashboardPage() {
             />
           );
         })}
+      </section>
+
+      <section className="seller-chart-grid" aria-label="Sales record charts">
+        <ChartCard title="Product Distribution" caption="Inventory by category">
+          <VerticalBarChart data={charts.productsByCategory ?? []} />
+        </ChartCard>
+        <ChartCard title="Active Order Trend" caption="Orders across the last 14 days">
+          <LineChart data={charts.ordersByDay ?? []} />
+        </ChartCard>
+        <ChartCard title="Low Stock Alerts" caption="Lowest stock products first">
+          <HorizontalBarChart data={charts.lowStockProducts ?? []} valueFormatter={(value) => `${value} left`} stockMode />
+        </ChartCard>
+        <ChartCard title="Gross Revenue" caption="Completed-order revenue over time">
+          <LineChart data={charts.revenueByDay ?? []} valueFormatter={currency} area />
+        </ChartCard>
+        <ChartCard title="Completed Orders" caption="Monthly fulfillment totals">
+          <VerticalBarChart data={charts.completedOrdersByMonth ?? []} />
+        </ChartCard>
+        <ChartCard title="Order Status Mix" caption="Current order workload">
+          <HorizontalBarChart data={orderStatusData} />
+        </ChartCard>
       </section>
 
       {/* Recent orders */}
