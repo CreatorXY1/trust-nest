@@ -6,10 +6,8 @@ import Spinner from '../../components/ui/Spinner';
 import { sellerAPI } from '../../services/api';
 import { currency, dateTime, getOrderStatus } from '../../utils/formatters';
 
-const STATUS_OPTIONS = [
-  'CONFIRMED', 'PROCESSING', 'SHIPPED',
-  'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED',
-];
+const SELLER_NEXT_STATUS = 'CONFIRMED';
+const SELLER_CONFIRMABLE_STATUSES = new Set(['PENDING', 'PAYMENT_HELD']);
 
 function statusBadgeColor(status) {
   switch (status) {
@@ -33,6 +31,10 @@ function statusDotColor(status) {
   }
 }
 
+function canSellerConfirm(status) {
+  return SELLER_CONFIRMABLE_STATUSES.has(String(status ?? '').toUpperCase());
+}
+
 export default function SellerOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -52,7 +54,7 @@ export default function SellerOrdersPage() {
         const nextOrders = data.orders ?? [];
         setOrders(nextOrders);
         setStatusDrafts(
-          Object.fromEntries(nextOrders.map((o) => [o.id, { status: o.status, note: '' }]))
+          Object.fromEntries(nextOrders.map((o) => [o.id, { status: SELLER_NEXT_STATUS, note: '' }]))
         );
       } catch (err) {
         if (!ignore) setError(err.message ?? 'Failed to load seller orders.');
@@ -83,7 +85,7 @@ export default function SellerOrdersPage() {
 
   async function handleUpdateStatus(orderId) {
     const draft = statusDrafts[orderId];
-    if (!draft?.status) return;
+    if (draft?.status !== SELLER_NEXT_STATUS) return;
     try {
       setSavingOrderId(orderId); setError(''); setSuccess('');
       const data = await sellerAPI.updateOrderStatus(orderId, { status: draft.status, note: draft.note });
@@ -105,6 +107,9 @@ export default function SellerOrdersPage() {
           Seller Orders
         </h1>
         <p style={{ fontSize: 14, color: 'var(--sv-text-secondary)' }}>Track buyer orders and update fulfillment status.</p>
+        <p style={{ fontSize: 12.5, color: 'var(--sv-text-secondary)', marginTop: 4 }}>
+          Sellers can only confirm orders. Logistics & Fulfillment handles processing, shipping, delivery, and cancellations.
+        </p>
       </div>
 
       {/* Alert */}
@@ -152,6 +157,7 @@ export default function SellerOrdersPage() {
           filteredOrders.map((order) => {
             const draft = statusDrafts[order.id] ?? { status: order.status, note: '' };
             const dotColor = statusDotColor(order.status);
+            const confirmable = canSellerConfirm(order.status);
             return (
               <article key={order.id} className="seller-order-card" style={{ padding: '20px 22px', background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border-light)', borderRadius: 14, boxShadow: '0 1px 4px rgba(15,23,42,0.05)' }}>
 
@@ -225,18 +231,20 @@ export default function SellerOrdersPage() {
                     Next Status
                     <select
                       className="form-input"
-                      value={draft.status}
+                      value={SELLER_NEXT_STATUS}
                       onChange={(e) => updateDraft(order.id, { status: e.target.value })}
                       style={{ marginTop: 6 }}
+                      disabled={!confirmable}
                     >
-                      {STATUS_OPTIONS.map((s) => (
-                        <option key={s} value={s}>{getOrderStatus(s).label}</option>
-                      ))}
+                      <option value={SELLER_NEXT_STATUS}>{getOrderStatus(SELLER_NEXT_STATUS).label}</option>
                     </select>
+                    <span style={{ display: 'block', marginTop: 5, fontSize: 11.5, color: 'var(--sv-text-secondary)' }}>
+                      {confirmable ? 'Only confirmation is available from the seller portal.' : 'This order has already moved beyond seller confirmation.'}
+                    </span>
                   </label>
                   <Input
                     label="Tracking Note (Optional)"
-                    placeholder="e.g., Package dispatched with rider #123"
+                    placeholder="e.g., Order details verified and accepted"
                     value={draft.note}
                     onChange={(e) => updateDraft(order.id, { note: e.target.value })}
                   />
@@ -245,9 +253,10 @@ export default function SellerOrdersPage() {
                     className="seller-btn-primary w-full sm:w-auto"
                     fullWidth
                     loading={savingOrderId === order.id}
+                    disabled={!confirmable}
                     onClick={() => handleUpdateStatus(order.id)}
                   >
-                    Update
+                    Confirm Order
                   </Button>
                 </div>
               </article>

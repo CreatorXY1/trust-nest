@@ -7274,17 +7274,11 @@ app.get('/api/seller/orders', auth, requireSellerType('business'), async (req, r
 app.patch('/api/seller/orders/:id/status', auth, requireSellerType('business'), async (req, res) => {
     const status = String(req.body?.status ?? '').trim().toUpperCase();
     const note = String(req.body?.note ?? '').trim();
-    const allowedStatuses = new Set([
-        'CONFIRMED',
-        'PROCESSING',
-        'SHIPPED',
-        'OUT_FOR_DELIVERY',
-        'DELIVERED',
-        'CANCELLED',
-    ]);
 
-    if (!allowedStatuses.has(status)) {
-        return res.status(400).json({ message: 'Unsupported order status for seller update' });
+    if (status !== 'CONFIRMED') {
+        return res.status(400).json({
+            message: 'Sellers can only confirm orders. Logistics & Fulfillment handles later status updates.',
+        });
     }
 
     const client = await db.connect();
@@ -7315,10 +7309,21 @@ app.patch('/api/seller/orders/:id/status', auth, requireSellerType('business'), 
             return res.status(400).json({ message: 'This order has multiple sellers and requires admin handling' });
         }
 
-        const orderRes = await client.query('SELECT id FROM orders WHERE id=$1', [req.params.id]);
+        const orderRes = await client.query('SELECT id, status FROM orders WHERE id=$1', [req.params.id]);
         if (!orderRes.rows.length) {
             await client.query('ROLLBACK');
             return res.status(404).json({ message: 'Order not found' });
+        }
+        const currentStatus = String(orderRes.rows[0].status ?? '').toUpperCase();
+        if (currentStatus === 'CONFIRMED') {
+            await client.query('COMMIT');
+            return res.json({ success: true, status: 'CONFIRMED' });
+        }
+        if (!['PENDING', 'PAYMENT_HELD'].includes(currentStatus)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({
+                message: 'This order has already moved beyond seller confirmation. Logistics & Fulfillment must handle the next status.',
+            });
         }
 
         await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2', [status, req.params.id]);
