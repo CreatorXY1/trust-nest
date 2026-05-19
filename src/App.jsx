@@ -7,6 +7,7 @@ import { ThemeProvider } from './context/ThemeContext';
 
 import Layout, { BuyerProtectedLayout, ProtectedLayout } from './components/layout/Layout';
 import { SellerLayout, SellerProtectedLayout } from './components/layout/SellerLayout';
+import MaterialSellerLayout from './pages/seller/components/MaterialSellerLayout';
 import Chatbot from './components/Chatbot';
 
 import HomePage from './pages/HomePage';
@@ -91,11 +92,15 @@ export default function App() {
                     <Route path="/seller/onboarding" element={<SellerOnboardingPage />} />
                   </Route>
 
-                  {/* Seller portal (business seller/admin role required) */}
-                  <Route element={<SellerProtectedLayout />}>
+                  {/* Seller portal — Material Dark pages */}
+                  <Route element={<MaterialSellerLayout />}>
                     <Route path="/seller" element={<Navigate to="/seller/dashboard" replace />} />
                     <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
                     <Route path="/seller/analytics" element={<SellerAnalyticsPage />} />
+                  </Route>
+
+                  {/* Seller portal — remaining pages (original layout) */}
+                  <Route element={<SellerProtectedLayout />}>
                     <Route path="/seller/products" element={<SellerProductsPage />} />
                     <Route path="/seller/listings" element={<SellerListingsPage />} />
                     <Route path="/seller/orders" element={<SellerOrdersPage />} />

@@ -1,284 +1,451 @@
-import { useEffect, useMemo, useState } from 'react';
-import Button from '../../components/ui/Button';
-import Spinner from '../../components/ui/Spinner';
-import { sellerAPI } from '../../services/api';
-import { currency, getOrderStatus } from '../../utils/formatters';
+import { useState } from 'react';
+import {
+  analyticsRevenueData,
+  analyticsRevenueSummary,
+  analyticsRevenueLabels,
+  analyticsDateFilters,
+  ordersTrendData,
+  ordersTrendLabels,
+  ordersTrendSummary,
+  conversionRate,
+  inventoryHealth,
+  revenueByCategory,
+  bestSellingProducts,
+} from './data/sellerMockData';
 
-const RANGE_OPTIONS = [
-  { key: '7', label: '7 Days' },
-  { key: '30', label: '30 Days' },
-  { key: '365', label: '1 Year' },
-];
+/* ============================================================
+   SVG Line Chart (reusable)
+   ============================================================ */
+function LineChart({ data, width = 1000, height = 300, showArea = true, color = 'var(--md-primary)', id = 'default' }) {
+  const padX = 20;
+  const padY = 20;
+  const max = Math.max(...data.map((d) => d.value));
 
-function chartMax(data) {
-  return Math.max(1, ...data.map((item) => Number(item.value) || 0));
+  const points = data.map((d, i) => {
+    const x = padX + (i * (width - padX * 2)) / Math.max(1, data.length - 1);
+    const y = height - padY - ((d.value / max) * (height - padY * 2));
+    return { x, y };
+  });
+
+  const line = points.map((p) => `${p.x},${p.y}`).join(' ');
+  const area = `${padX},${height - padY} ${line} ${width - padX},${height - padY}`;
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+      <defs>
+        <linearGradient id={`line-grad-${id}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="rgba(0,229,255,0.2)" />
+          <stop offset="100%" stopColor="rgba(0,229,255,0)" />
+        </linearGradient>
+      </defs>
+      {/* Grid lines */}
+      {[0.25, 0.5, 0.75].map((pct) => (
+        <line
+          key={pct}
+          x1={padX}
+          y1={height - padY - pct * (height - padY * 2)}
+          x2={width - padX}
+          y2={height - padY - pct * (height - padY * 2)}
+          className="md-chart-grid-line"
+        />
+      ))}
+      {showArea && <polygon points={area} fill={`url(#line-grad-${id})`} />}
+      <polyline
+        points={line}
+        fill="none"
+        stroke={color}
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Dots */}
+      {points.map((p, i) => (
+        <circle
+          key={i}
+          cx={p.x}
+          cy={p.y}
+          r="3"
+          fill="var(--md-bg-deep)"
+          stroke={color}
+          strokeWidth="2"
+        />
+      ))}
+    </svg>
+  );
 }
 
-function Card({ title, caption, children, style }) {
+/* ============================================================
+   Revenue Over Time Section
+   ============================================================ */
+function RevenueChart() {
+  const [activeFilter, setActiveFilter] = useState('7D');
+
   return (
-    <section
-      style={{
-        background: 'var(--sv-bg-card)',
-        border: '1px solid var(--sv-border-light)',
-        borderRadius: 16,
-        boxShadow: '0 1px 4px rgba(15,23,42,0.06)',
-        overflow: 'hidden',
-        ...style,
-      }}
-    >
-      <div style={{ padding: 16, background: 'var(--sv-bg-section)', borderBottom: '1px solid var(--sv-row-divider)' }}>
-        <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 800, color: 'var(--sv-text)' }}>
-          {title}
-        </h2>
-        {caption ? <p style={{ marginTop: 8, fontSize: 13, color: 'var(--sv-text-secondary)' }}>{caption}</p> : null}
+    <section className="md-section-card md-revenue-chart">
+      <div className="md-revenue-chart__glow" />
+
+      {/* Stats header */}
+      <div className="md-revenue-chart__stats">
+        <div>
+          <p className="md-revenue-chart__main-label">Revenue Over Time</p>
+          <div className="md-revenue-chart__main-value">
+            <span className="md-revenue-chart__amount">{analyticsRevenueSummary.total}</span>
+            <div className="md-revenue-chart__badge">
+              <i className="ti ti-trending-up" />
+              <span>{analyticsRevenueSummary.change}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="md-revenue-chart__side-stats">
+          <div className="md-revenue-chart__side-stat">
+            <p className="md-revenue-chart__side-stat-label">Peak Daily</p>
+            <p className="md-revenue-chart__side-stat-value">{analyticsRevenueSummary.peakDaily}</p>
+          </div>
+          <div className="md-revenue-chart__side-divider" />
+          <div className="md-revenue-chart__side-stat">
+            <p className="md-revenue-chart__side-stat-label">Projected</p>
+            <p className="md-revenue-chart__side-stat-value md-revenue-chart__side-stat-value--pink">
+              {analyticsRevenueSummary.projected}
+            </p>
+          </div>
+        </div>
       </div>
-      <div style={{ padding: 16 }}>{children}</div>
+
+      {/* SVG Chart */}
+      <div className="md-revenue-chart__svg-area">
+        <LineChart data={analyticsRevenueData} width={1000} height={300} id="revenue" />
+        {/* Tooltip */}
+        <div className="md-revenue-chart__tooltip">
+          <p className="md-revenue-chart__tooltip-date">Monday, Oct 14</p>
+          <div className="md-revenue-chart__tooltip-value">
+            <div className="md-revenue-chart__tooltip-dot" />
+            <span className="md-revenue-chart__tooltip-amount">$12,490.00</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Date labels */}
+      <div className="md-revenue-chart__date-labels">
+        {analyticsRevenueLabels.map((label) => (
+          <span key={label}>{label}</span>
+        ))}
+      </div>
     </section>
   );
 }
 
-function EmptyState({ title, description }) {
+/* ============================================================
+   Orders Trend Section
+   ============================================================ */
+function OrdersTrend() {
   return (
-    <div style={{ padding: 16, borderRadius: 14, border: '1px dashed var(--sv-border)', background: 'var(--sv-bg-section)' }}>
-      <p style={{ fontSize: 14, fontWeight: 800, color: 'var(--sv-text)' }}>{title}</p>
-      <p style={{ marginTop: 8, fontSize: 13, color: 'var(--sv-text-secondary)' }}>{description}</p>
+    <div className="md-section-card md-orders-trend">
+      <div className="md-orders-trend__header">
+        <div>
+          <p className="md-orders-trend__label">Orders Trend</p>
+          <p className="md-orders-trend__value">
+            {ordersTrendSummary.total} <span>{ordersTrendSummary.change}</span>
+          </p>
+        </div>
+        <div className="md-orders-trend__icon">
+          <i className="ti ti-activity" />
+        </div>
+      </div>
+
+      <div className="md-orders-trend__chart">
+        <LineChart data={ordersTrendData} width={600} height={120} showArea={false} id="orders" />
+      </div>
+
+      <div className="md-orders-trend__labels">
+        {ordersTrendLabels.map((label) => (
+          <span key={label}>{label}</span>
+        ))}
+      </div>
     </div>
   );
 }
 
-function VerticalBarChart({ data, valueFormatter = (value) => value }) {
-  const max = chartMax(data);
-  const visible = data.slice(0, 8);
-
-  if (!visible.some((item) => Number(item.value) > 0)) {
-    return (
-      <EmptyState
-        title="No distribution data available yet."
-        description="Add products to start tracking category distribution."
-      />
-    );
-  }
-
+/* ============================================================
+   Conversion Rate Section
+   ============================================================ */
+function ConversionRateCard() {
   return (
-    <div className="seller-bar-chart" role="img" aria-label="Bar chart">
-      {visible.map((item, index) => {
-        const value = Number(item.value) || 0;
-        const height = Math.max(8, Math.round((value / max) * 100));
-        return (
-          <div className="seller-bar-chart__item" key={`${item.label}-${index}`}>
-            <span className="seller-bar-chart__value">{valueFormatter(value)}</span>
-            <div className="seller-bar-chart__track">
+    <div className="md-section-card md-conversion">
+      <div className="md-conversion__bg-icon">
+        <i className="ti ti-chart-dots-2" />
+      </div>
+
+      <div>
+        <p className="md-conversion__label">Conversion Rate</p>
+        <p className="md-conversion__value">{conversionRate.rate}</p>
+
+        <div className="md-conversion__progress">
+          <div
+            className="md-conversion__progress-fill"
+            style={{ width: `${conversionRate.progressPercent}%` }}
+          />
+        </div>
+        <div className="md-conversion__progress-labels">
+          <span>Current Period</span>
+          <span>Target: {conversionRate.target}</span>
+        </div>
+      </div>
+
+      <div className="md-conversion__devices">
+        <div className="md-conversion__device">
+          <p className="md-conversion__device-label">Desktop</p>
+          <p className="md-conversion__device-value">{conversionRate.desktop}</p>
+        </div>
+        <div className="md-conversion__device">
+          <p className="md-conversion__device-label">Mobile</p>
+          <p className="md-conversion__device-value">{conversionRate.mobile}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   Inventory Health Section
+   ============================================================ */
+function InventoryHealthCard() {
+  return (
+    <div className="md-section-card md-inventory">
+      <div className="md-inventory__header">
+        <h3 className="md-inventory__title">Inventory Health</h3>
+        <span className="md-inventory__alert-badge">3 Critical Alerts</span>
+      </div>
+
+      <div className="md-inventory__list">
+        {inventoryHealth.map((item) => (
+          <div key={item.name} className="md-inventory__item">
+            <div className="md-inventory__item-image">
+              <img src={item.image} alt={item.name} loading="lazy" />
+            </div>
+            <div className="md-inventory__item-info">
+              <div className="md-inventory__item-top">
+                <span className="md-inventory__item-name">{item.name}</span>
+                <span className={`md-inventory__item-stock md-inventory__item-stock--${item.level}`}>
+                  {item.stock} left
+                </span>
+              </div>
+              <div className="md-inventory__item-bar">
+                <div
+                  className={`md-inventory__item-bar-fill md-inventory__item-bar-fill--${item.level}`}
+                  style={{ width: `${item.barPercent}%` }}
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              className="md-inventory__restock-btn"
+              aria-label={`Restock ${item.name}`}
+              title="Restock"
+            >
+              <i className="ti ti-plus" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+   Revenue by Category Section
+   ============================================================ */
+function RevenueByCategoryCard() {
+  return (
+    <div className="md-section-card md-category-revenue">
+      <div className="md-category-revenue__header">
+        <h3 className="md-category-revenue__title">Revenue by Category</h3>
+        <button
+          type="button"
+          className="md-category-revenue__menu-btn"
+          aria-label="More options"
+          title="More options"
+        >
+          <i className="ti ti-dots-vertical" />
+        </button>
+      </div>
+
+      <div className="md-category-revenue__list">
+        {revenueByCategory.map((cat) => (
+          <div key={cat.name} className="md-category-revenue__item">
+            <div className="md-category-revenue__item-labels">
+              <span className={`md-category-revenue__item-name md-category-revenue__item-name--${cat.color}`}>
+                {cat.name}
+              </span>
+              <span className={`md-category-revenue__item-value md-category-revenue__item-value--${cat.color}`}>
+                {cat.value}
+              </span>
+            </div>
+            <div className="md-category-revenue__bar">
               <div
-                className="seller-bar-chart__bar"
-                style={{
-                  height: `${height}%`,
-                  background: index % 2 === 0 ? 'var(--sv-money)' : 'var(--sv-accent-mid)',
-                }}
+                className={`md-category-revenue__bar-fill md-category-revenue__bar-fill--${cat.color}`}
+                style={{ width: `${cat.percent}%` }}
               />
             </div>
-            <span className="seller-bar-chart__label" title={item.label}>{item.label}</span>
           </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function HorizontalBarChart({ data, valueFormatter = (value) => value, mode = 'default' }) {
-  const max = chartMax(data);
-  const visible = data.slice(0, 8);
-
-  if (!visible.length || !visible.some((item) => Number(item.value) >= 0)) {
-    return (
-      <EmptyState
-        title="No data available yet."
-        description="Once you have orders, charts will populate automatically."
-      />
-    );
-  }
-
-  return (
-    <div className="seller-horizontal-chart" role="img" aria-label="Horizontal bar chart">
-      {visible.map((item, index) => {
-        const value = Number(item.value) || 0;
-        const width = Math.max(5, Math.round((value / max) * 100));
-        const color = mode === 'stock'
-          ? (value <= 2 ? 'var(--sv-danger)' : 'var(--sv-warn)')
-          : (index % 2 === 0 ? 'var(--sv-money)' : 'var(--sv-accent-mid)');
-        return (
-          <div className="seller-horizontal-chart__row" key={`${item.label}-${index}`}>
-            <div className="seller-horizontal-chart__meta">
-              <span title={item.label}>{item.label}</span>
-              <strong>{valueFormatter(value)}</strong>
-            </div>
-            <div className="seller-horizontal-chart__track">
-              <div className="seller-horizontal-chart__bar" style={{ width: `${width}%`, background: color }} />
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function LineChart({ data, valueFormatter = (value) => value, area = false, maxPoints = 30, width = 640, height = 220 }) {
-  const padX = 18;
-  const padY = 22;
-  const visible = data.slice(-maxPoints);
-  const max = chartMax(visible);
-
-  if (!visible.some((item) => Number(item.value) > 0)) {
-    return (
-      <EmptyState
-        title="No trend data available yet."
-        description="Complete orders to start tracking trends over time."
-      />
-    );
-  }
-
-  const points = visible.map((item, index) => {
-    const x = padX + (index * (width - padX * 2)) / Math.max(1, visible.length - 1);
-    const y = height - padY - ((Number(item.value) || 0) / max) * (height - padY * 2);
-    return { x, y, ...item, value: Number(item.value) || 0 };
-  });
-  const line = points.map((point) => `${point.x},${point.y}`).join(' ');
-  const areaPoints = `${padX},${height - padY} ${line} ${width - padX},${height - padY}`;
-
-  return (
-    <div className="seller-line-chart" role="img" aria-label="Line chart">
-      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
-        <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} />
-        <line x1={padX} y1={padY} x2={padX} y2={height - padY} />
-        {area ? <polygon points={areaPoints} /> : null}
-        <polyline points={line} />
-        {points.map((point, index) => (
-          <circle key={`${point.label}-${index}`} cx={point.x} cy={point.y} r="3">
-            <title>{`${point.label}: ${valueFormatter(point.value)}`}</title>
-          </circle>
         ))}
-      </svg>
-      <div className="seller-line-chart__labels">
-        <span>{visible[0]?.label}</span>
-        <span>{visible[visible.length - 1]?.label}</span>
       </div>
     </div>
   );
 }
 
-export default function SellerAnalyticsPage() {
-  const [range, setRange] = useState('30');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [charts, setCharts] = useState({});
+/* ============================================================
+   Best Selling Products Section
+   ============================================================ */
+function BestSellersTable() {
+  const growthIcon = (direction) => {
+    if (direction === 'up') return 'ti-trending-up';
+    if (direction === 'down') return 'ti-trending-down';
+    return 'ti-minus';
+  };
 
-  useEffect(() => {
-    let ignore = false;
+  const growthClass = (direction) => {
+    if (direction === 'up') return 'md-best-sellers__growth--up';
+    if (direction === 'down') return 'md-best-sellers__growth--down';
+    return 'md-best-sellers__growth--flat';
+  };
 
-    async function load() {
-      try {
-        setLoading(true);
-        setError('');
-        const data = await sellerAPI.dashboard({ range });
-        if (ignore) return;
-        setCharts(data.charts ?? {});
-      } catch (err) {
-        if (!ignore) setError(err.message ?? 'Failed to load analytics.');
-      } finally {
-        if (!ignore) setLoading(false);
-      }
-    }
-
-    load();
-    return () => { ignore = true; };
-  }, [range]);
-
-  const orderStatusData = useMemo(
-    () => (charts.ordersByStatus ?? []).map((item) => ({
-      ...item,
-      label: getOrderStatus(item.label).label,
-    })),
-    [charts.ordersByStatus]
-  );
-
-  if (loading) {
-    return (
-      <div style={{ minHeight: '45vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Spinner size="lg" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div style={{ borderRadius: 12, padding: 16, background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)' }}>
-        <p style={{ color: 'var(--sv-danger-text-color)', fontSize: 14 }}>{error}</p>
-      </div>
-    );
-  }
+  const growthText = (growth, direction) => {
+    if (direction === 'flat') return '0%';
+    return `${growth > 0 ? '+' : ''}${growth}%`;
+  };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, paddingBottom: 32 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16 }}>
+    <section className="md-section-card">
+      <div className="md-best-sellers__header">
         <div>
-          <h1 className="seller-portal-page-title">Analytics</h1>
-          <p style={{ marginTop: 8, fontSize: 14, color: 'var(--sv-text-secondary)' }}>
-            Deep performance insights across revenue, orders, and inventory.
+          <h3 className="md-best-sellers__title">Best Selling Products</h3>
+          <p className="md-best-sellers__subtitle">
+            Products driving the highest revenue in the current period.
           </p>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <p style={{ fontSize: 12, fontWeight: 800, color: 'var(--sv-dim)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-            Date Range
-          </p>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {RANGE_OPTIONS.map((option) => (
-              <Button
-                key={option.key}
-                size="sm"
-                variant={range === option.key ? 'primary' : 'secondary'}
-                onClick={() => setRange(option.key)}
-              >
-                {option.label}
-              </Button>
+        <button type="button" className="md-best-sellers__report-btn">
+          <span>Detailed Report</span>
+          <i className="ti ti-arrow-up-right" />
+        </button>
+      </div>
+
+      <div style={{ overflowX: 'auto' }}>
+        <table className="md-best-sellers__table">
+          <thead>
+            <tr>
+              <th>Product Details</th>
+              <th>Category</th>
+              <th>Units Sold</th>
+              <th>Revenue</th>
+              <th style={{ textAlign: 'right' }}>Growth</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bestSellingProducts.map((product) => (
+              <tr key={product.sku}>
+                <td>
+                  <div className="md-best-sellers__product-cell">
+                    <div className="md-best-sellers__product-image">
+                      <img src={product.image} alt={product.name} loading="lazy" />
+                    </div>
+                    <div>
+                      <div className="md-best-sellers__product-name">{product.name}</div>
+                      <div className="md-best-sellers__product-sku">{product.sku}</div>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <span className="md-best-sellers__category-badge">{product.category}</span>
+                </td>
+                <td>
+                  <span className="md-best-sellers__units">
+                    {product.unitsSold} <span>units</span>
+                  </span>
+                </td>
+                <td>
+                  <span className="md-best-sellers__revenue">{product.revenue}</span>
+                </td>
+                <td>
+                  <span className={`md-best-sellers__growth ${growthClass(product.growthDirection)}`}>
+                    <i className={`ti ${growthIcon(product.growthDirection)}`} />
+                    <span>{growthText(product.growth, product.growthDirection)}</span>
+                  </span>
+                </td>
+              </tr>
             ))}
-          </div>
+          </tbody>
+        </table>
+      </div>
+
+      <div className="md-best-sellers__load-more">
+        <button type="button" className="md-best-sellers__load-more-btn">
+          <span>Load More Data</span>
+          <i className="ti ti-chevron-down" />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/* ============================================================
+   Analytics Page
+   ============================================================ */
+export default function SellerAnalyticsPage() {
+  const [activeFilter, setActiveFilter] = useState('7D');
+
+  return (
+    <>
+      {/* Page Header */}
+      <div className="md-analytics-header">
+        <div>
+          <h1>Performance Insights</h1>
+          <p>
+            <span className="md-dot" />
+            Deep-dive analysis of your store&rsquo;s performance across all channels.
+          </p>
+        </div>
+
+        <div className="md-time-filter" style={{ boxShadow: '0 8px 24px rgba(0,0,0,0.25)' }}>
+          {analyticsDateFilters.map((filter) => (
+            <button
+              key={filter}
+              type="button"
+              className={`md-time-filter__btn${activeFilter === filter ? ' md-time-filter__btn--active' : ''}`}
+              onClick={() => setActiveFilter(filter)}
+            >
+              {filter}
+            </button>
+          ))}
+          <div className="md-time-filter__divider" />
+          <button
+            type="button"
+            className="md-time-filter__btn"
+            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+          >
+            <i className="ti ti-calendar" style={{ fontSize: '0.875rem' }} />
+            <span>Custom</span>
+          </button>
         </div>
       </div>
 
-      <Card
-        title="Revenue Over Time"
-        caption="Completed-order revenue trends for the selected date range."
-        style={{ minHeight: 320 }}
-      >
-        <LineChart data={charts.revenueByDay ?? []} valueFormatter={currency} area maxPoints={range === '365' ? 120 : 30} width={700} height={240} />
-      </Card>
+      {/* Revenue Over Time */}
+      <RevenueChart />
 
-      <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
-        <Card title="Orders Trend" caption="Active orders across the selected date range.">
-          <LineChart data={charts.ordersByDay ?? []} maxPoints={range === '365' ? 120 : 30} width={520} height={210} />
-        </Card>
-        <Card title="Product Distribution" caption="Inventory by category.">
-          <VerticalBarChart data={charts.productsByCategory ?? []} />
-        </Card>
+      {/* Orders Trend + Conversion Rate */}
+      <div className="md-analytics-mid-grid">
+        <OrdersTrend />
+        <ConversionRateCard />
       </div>
 
-      <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
-        <Card title="Order Status Mix" caption="Current workload by status.">
-          <HorizontalBarChart data={orderStatusData} />
-        </Card>
-        <Card title="Low Stock Insights" caption="Products with the lowest remaining stock.">
-          <HorizontalBarChart
-            data={charts.lowStockProducts ?? []}
-            mode="stock"
-            valueFormatter={(value) => `${value} left`}
-          />
-        </Card>
-        <Card title="Best Selling Products" caption="Top items by revenue (coming from completed orders).">
-          <EmptyState
-            title="No best-seller data available yet."
-            description="Complete orders to start tracking which products drive the most revenue."
-          />
-        </Card>
+      {/* Inventory Health + Revenue by Category */}
+      <div className="md-analytics-bottom-grid">
+        <InventoryHealthCard />
+        <RevenueByCategoryCard />
       </div>
-    </div>
+
+      {/* Best Selling Products */}
+      <BestSellersTable />
+    </>
   );
 }
