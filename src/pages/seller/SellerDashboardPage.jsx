@@ -9,6 +9,7 @@ import {
   quickActions,
   sellerTier,
 } from './data/sellerMockData';
+import { useAuth } from '../../context/AuthContext';
 
 /* ============================================================
    SVG Area Chart
@@ -288,6 +289,9 @@ function SellerTierCard() {
    Dashboard Page
    ============================================================ */
 export default function SellerDashboardPage() {
+  const { user } = useAuth();
+  const sellerFirstName = (user?.name ?? user?.email ?? 'Seller').split(' ')[0];
+
   return (
     <>
       {/* Greeting */}
@@ -302,7 +306,7 @@ export default function SellerDashboardPage() {
             margin: 0,
           }}
         >
-          Good morning, Marcus
+          Good morning, {sellerFirstName}
         </h1>
         <p
           style={{
