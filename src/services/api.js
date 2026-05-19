@@ -164,7 +164,7 @@ export const messagesAPI = {
 export const sellerAPI = {
   activateAccount: (data = {}) => request('/seller/activate', { method: 'POST', body: data, auth: true }),
 
-  dashboard: () => request('/seller/dashboard', { auth: true }),
+  dashboard: (params = {}) => request(`/seller/dashboard${toQuery(params)}`, { auth: true }),
 
   listProducts: () => request('/seller/products', { auth: true }),
   uploadProductPhotos: (files = []) => {

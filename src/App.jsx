@@ -31,6 +31,9 @@ import SellerListingsPage from './pages/seller/SellerListingsPage';
 import SellerOrdersPage from './pages/seller/SellerOrdersPage';
 import SellerMessagesPage from './pages/seller/SellerMessagesPage';
 import SellerProfilePage from './pages/seller/SellerProfilePage';
+import SellerAnalyticsPage from './pages/seller/SellerAnalyticsPage';
+import SellerInventoryPage from './pages/seller/SellerInventoryPage';
+import SellerSettingsPage from './pages/seller/SellerSettingsPage';
 
 function NotFound() {
   return (
@@ -92,11 +95,14 @@ export default function App() {
                   <Route element={<SellerProtectedLayout />}>
                     <Route path="/seller" element={<Navigate to="/seller/dashboard" replace />} />
                     <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
+                    <Route path="/seller/analytics" element={<SellerAnalyticsPage />} />
                     <Route path="/seller/products" element={<SellerProductsPage />} />
                     <Route path="/seller/listings" element={<SellerListingsPage />} />
                     <Route path="/seller/orders" element={<SellerOrdersPage />} />
+                    <Route path="/seller/inventory" element={<SellerInventoryPage />} />
                     <Route path="/seller/messages" element={<SellerMessagesPage />} />
                     <Route path="/seller/profile" element={<SellerProfilePage />} />
+                    <Route path="/seller/settings" element={<SellerSettingsPage />} />
                     <Route path="/seller/feedback" element={<FeedbackPage />} />
                   </Route>
                 </Routes>

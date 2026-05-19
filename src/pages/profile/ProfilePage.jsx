@@ -136,9 +136,16 @@ export default function ProfilePage() {
   const navigate = useNavigate();
   const { user, updateUser, refreshUser, logout } = useAuth();
   const isSellerRoute = location.pathname.startsWith('/seller/');
+  const isSellerSettingsRoute = location.pathname === '/seller/settings';
   const titleClassName = isSellerRoute
     ? 'seller-portal-page-title'
     : 'text-3xl font-display font-bold';
+  const pageTitle = isSellerRoute ? (isSellerSettingsRoute ? 'Settings' : 'Profile') : 'My Profile';
+  const pageSubtitle = isSellerRoute
+    ? (isSellerSettingsRoute
+      ? 'Manage security, seller verification, and account preferences.'
+      : 'Manage your account details and shipping addresses.')
+    : 'Manage your account details, security, and shipping addresses.';
 
   const [profileForm, setProfileForm] = useState({
     phone: user?.phone ?? '',
@@ -169,6 +176,8 @@ export default function ProfilePage() {
 
   const isBusinessSeller = String(user?.role ?? '').toLowerCase() === 'seller';
   const showSellerQualification = isBusinessSeller;
+  const showProfileSections = !isSellerSettingsRoute;
+  const showSettingsSections = !isSellerRoute || isSellerSettingsRoute;
 
   const [sellerForm, setSellerForm] = useState(() => createSellerForm(user ?? {}));
   const [sellerQualification, setSellerQualification] = useState(null);
@@ -696,8 +705,8 @@ export default function ProfilePage() {
   return (
     <div className="space-y-6 pb-6">
       <div>
-        <h1 className={titleClassName}>My Profile</h1>
-        <p className="text-slate-muted">Manage your account details, security, and shipping addresses.</p>
+        <h1 className={titleClassName}>{pageTitle}</h1>
+        <p className="text-slate-muted">{pageSubtitle}</p>
       </div>
 
       {(error || success) && (
@@ -713,95 +722,100 @@ export default function ProfilePage() {
 
       <section className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="space-y-5">
-          <article className="glass rounded-2xl p-5">
-            <h2 className="text-xl font-display font-semibold mb-4">Account Information</h2>
-            <form onSubmit={handleSaveProfile} className="space-y-3">
-              <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
-                <p className="text-sm font-medium mb-3">Profile Picture</p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="h-16 w-16 rounded-xl border border-gray-200 bg-gray-100 overflow-hidden flex items-center justify-center text-sm font-semibold text-gold-500">
-                    {user?.avatar_url ? (
-                      <img src={user.avatar_url} alt={user?.name ?? 'Profile'} className="h-full w-full object-cover" />
-                    ) : (
-                      initials(user?.name)
-                    )}
+          {showProfileSections ? (
+            <article className="glass rounded-2xl p-5">
+              <h2 className="text-xl font-display font-semibold mb-4">Account Information</h2>
+              <form onSubmit={handleSaveProfile} className="space-y-3">
+                <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                  <p className="text-sm font-medium mb-3">Profile Picture</p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="h-16 w-16 rounded-xl border border-gray-200 bg-gray-100 overflow-hidden flex items-center justify-center text-sm font-semibold text-gold-500">
+                      {user?.avatar_url ? (
+                        <img src={user.avatar_url} alt={user?.name ?? 'Profile'} className="h-full w-full object-cover" />
+                      ) : (
+                        initials(user?.name)
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        ref={avatarInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleUploadProfilePhoto}
+                        className="hidden"
+                      />
+                      <Button
+                        type="button"
+                        variant="primary"
+                        loading={avatarSaving}
+                        onClick={() => avatarInputRef.current?.click()}
+                      >
+                        Upload Photo
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="profile-remove-photo-btn"
+                        loading={avatarRemoving}
+                        onClick={handleRemoveProfilePhoto}
+                        disabled={!user?.avatar_url}
+                      >
+                        Remove Photo
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <input
-                      ref={avatarInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleUploadProfilePhoto}
-                      className="hidden"
-                    />
-                    <Button
-                      type="button"
-                      variant="primary"
-                      loading={avatarSaving}
-                      onClick={() => avatarInputRef.current?.click()}
-                    >
-                      Upload Photo
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="profile-remove-photo-btn"
-                      loading={avatarRemoving}
-                      onClick={handleRemoveProfilePhoto}
-                      disabled={!user?.avatar_url}
-                    >
-                      Remove Photo
-                    </Button>
-                  </div>
+                  <p className="text-xs text-slate-dim mt-2">Accepted formats: JPG, PNG, WEBP, or GIF.</p>
                 </div>
-                <p className="text-xs text-slate-dim mt-2">Accepted formats: JPG, PNG, WEBP, or GIF.</p>
-              </div>
-              <Input
-                label="Email"
-                value={user?.email ?? ''}
-                readOnly
-                helper="Email cannot be changed from this page."
-              />
-              <Input
-                label="Phone"
-                value={profileForm.phone}
-                onChange={(event) => setProfileForm((prev) => ({ ...prev, phone: event.target.value }))}
-              />
-              <Button type="submit" loading={profileSaving}>Save Basic Info</Button>
-            </form>
-          </article>
+                <Input
+                  label="Email"
+                  value={user?.email ?? ''}
+                  readOnly
+                  helper="Email cannot be changed from this page."
+                />
+                <Input
+                  label="Phone"
+                  value={profileForm.phone}
+                  onChange={(event) => setProfileForm((prev) => ({ ...prev, phone: event.target.value }))}
+                />
+                <Button type="submit" loading={profileSaving}>Save Basic Info</Button>
+              </form>
+            </article>
+          ) : null}
 
-          <article className="glass rounded-2xl p-5">
-            <h2 className="text-xl font-display font-semibold mb-4">Change Password</h2>
-            <form onSubmit={handleChangePassword} className="space-y-3">
-              <Input
-                type="password"
-                label="Current Password"
-                value={passwordForm.currentPassword}
-                onChange={(event) => setPasswordForm((prev) => ({ ...prev, currentPassword: event.target.value }))}
-              />
-              <Input
-                type="password"
-                label="New Password"
-                value={passwordForm.newPassword}
-                onChange={(event) => setPasswordForm((prev) => ({ ...prev, newPassword: event.target.value }))}
-                helper="Minimum 8 characters."
-              />
-              <Input
-                type="password"
-                label="Confirm New Password"
-                value={passwordForm.confirmPassword}
-                onChange={(event) => setPasswordForm((prev) => ({ ...prev, confirmPassword: event.target.value }))}
-              />
-              <Button type="submit" variant="primary" loading={passwordSaving}>
-                Update Password
-              </Button>
-            </form>
-          </article>
+          {showSettingsSections ? (
+            <article className="glass rounded-2xl p-5">
+              <h2 className="text-xl font-display font-semibold mb-4">Change Password</h2>
+              <form onSubmit={handleChangePassword} className="space-y-3">
+                <Input
+                  type="password"
+                  label="Current Password"
+                  value={passwordForm.currentPassword}
+                  onChange={(event) => setPasswordForm((prev) => ({ ...prev, currentPassword: event.target.value }))}
+                />
+                <Input
+                  type="password"
+                  label="New Password"
+                  value={passwordForm.newPassword}
+                  onChange={(event) => setPasswordForm((prev) => ({ ...prev, newPassword: event.target.value }))}
+                  helper="Minimum 8 characters."
+                />
+                <Input
+                  type="password"
+                  label="Confirm New Password"
+                  value={passwordForm.confirmPassword}
+                  onChange={(event) => setPasswordForm((prev) => ({ ...prev, confirmPassword: event.target.value }))}
+                />
+                <Button type="submit" variant="primary" loading={passwordSaving}>
+                  Update Password
+                </Button>
+              </form>
+            </article>
+          ) : null}
 
-          <article className="glass rounded-2xl p-5">
-            <h2 className="text-xl font-display font-semibold mb-4">Personal Information</h2>
-            <form onSubmit={handleSavePersonalInfo} className="space-y-3">
+          {showProfileSections ? (
+            <article className="glass rounded-2xl p-5">
+              <h2 className="text-xl font-display font-semibold mb-4">Personal Information</h2>
+              <form onSubmit={handleSavePersonalInfo} className="space-y-3">
               <Input
                 label="Full Name"
                 required
@@ -885,9 +899,10 @@ export default function ProfilePage() {
               />
               <Button type="submit" loading={personalSaving}>Save Personal Information</Button>
             </form>
-          </article>
+            </article>
+          ) : null}
 
-          {showSellerQualification && (
+          {showSellerQualification && showSettingsSections && (
             <article className="glass rounded-2xl p-5">
               <h2 className="text-xl font-display font-semibold mb-2">
                 Seller Qualification Requirements
@@ -1019,11 +1034,12 @@ export default function ProfilePage() {
             </article>
           )}
 
-          <article className="glass rounded-2xl p-5">
-            <h2 className="text-xl font-display font-semibold mb-4">
-              {editingAddressId ? 'Edit Address' : 'Add New Address'}
-            </h2>
-            <form onSubmit={handleAddressSubmit} className="space-y-3">
+          {showProfileSections ? (
+            <article className="glass rounded-2xl p-5">
+              <h2 className="text-xl font-display font-semibold mb-4">
+                {editingAddressId ? 'Edit Address' : 'Add New Address'}
+              </h2>
+              <form onSubmit={handleAddressSubmit} className="space-y-3">
               <div className="grid gap-3 md:grid-cols-2">
                 <Input
                   label="Full Name"
@@ -1096,7 +1112,8 @@ export default function ProfilePage() {
                 ) : null}
               </div>
             </form>
-          </article>
+            </article>
+          ) : null}
         </div>
 
         <aside className="space-y-5">
@@ -1123,122 +1140,126 @@ export default function ProfilePage() {
             </Button>
           </article>
 
-          <article className="glass rounded-2xl border border-red-200 p-5">
-            <h2 className="text-xl font-display font-semibold mb-2 text-red-600">Delete Account</h2>
-            <p className="text-sm text-slate-muted mb-3">
-              Request account deletion. You can recover your account within 30 days.
-            </p>
-
-            {deletionStatus.deletedAt ? (
-              <p className="text-sm text-red-600">
-                This account has already been permanently deleted.
+          {showSettingsSections ? (
+            <article className="glass rounded-2xl border border-red-200 p-5">
+              <h2 className="text-xl font-display font-semibold mb-2 text-red-600">Delete Account</h2>
+              <p className="text-sm text-slate-muted mb-3">
+                Request account deletion. You can recover your account within 30 days.
               </p>
-            ) : deletionStatus.pending ? (
-              <div className="space-y-3">
-                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
-                  <p>Deletion requested: {deletionStatus.requestedAt ? dateTime(deletionStatus.requestedAt) : 'N/A'}</p>
-                  <p>Permanent deletion date: {deletionStatus.scheduledFor ? dateTime(deletionStatus.scheduledFor) : 'N/A'}</p>
+
+              {deletionStatus.deletedAt ? (
+                <p className="text-sm text-red-600">
+                  This account has already been permanently deleted.
+                </p>
+              ) : deletionStatus.pending ? (
+                <div className="space-y-3">
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                    <p>Deletion requested: {deletionStatus.requestedAt ? dateTime(deletionStatus.requestedAt) : 'N/A'}</p>
+                    <p>Permanent deletion date: {deletionStatus.scheduledFor ? dateTime(deletionStatus.scheduledFor) : 'N/A'}</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    fullWidth
+                    loading={deletionCancelSaving}
+                    onClick={handleCancelAccountDeletion}
+                  >
+                    Recover Account (Cancel Deletion)
+                  </Button>
+                  <form onSubmit={handleDeleteAccountNow} className="space-y-2">
+                    <Input
+                      type="password"
+                      label="Current Password"
+                      value={deletionNowForm.currentPassword}
+                      onChange={(event) => setDeletionNowForm({ currentPassword: event.target.value })}
+                      helper="Required before permanent deletion now."
+                    />
+                    <Button
+                      type="submit"
+                      variant="danger"
+                      fullWidth
+                      loading={deletionNowSaving}
+                    >
+                      Delete Permanently Now
+                    </Button>
+                  </form>
                 </div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  fullWidth
-                  loading={deletionCancelSaving}
-                  onClick={handleCancelAccountDeletion}
-                >
-                  Recover Account (Cancel Deletion)
-                </Button>
-                <form onSubmit={handleDeleteAccountNow} className="space-y-2">
+              ) : (
+                <form onSubmit={handleRequestAccountDeletion} className="space-y-3">
                   <Input
                     type="password"
                     label="Current Password"
-                    value={deletionNowForm.currentPassword}
-                    onChange={(event) => setDeletionNowForm({ currentPassword: event.target.value })}
-                    helper="Required before permanent deletion now."
+                    value={deletionForm.currentPassword}
+                    onChange={(event) => setDeletionForm({ currentPassword: event.target.value })}
+                    helper="Required to confirm deletion request."
                   />
-                  <Button
-                    type="submit"
-                    variant="danger"
-                    fullWidth
-                    loading={deletionNowSaving}
-                  >
-                    Delete Permanently Now
+                  <Button type="submit" variant="danger" fullWidth loading={deletionRequestSaving}>
+                    Request Account Deletion
                   </Button>
                 </form>
-              </div>
-            ) : (
-              <form onSubmit={handleRequestAccountDeletion} className="space-y-3">
-                <Input
-                  type="password"
-                  label="Current Password"
-                  value={deletionForm.currentPassword}
-                  onChange={(event) => setDeletionForm({ currentPassword: event.target.value })}
-                  helper="Required to confirm deletion request."
-                />
-                <Button type="submit" variant="danger" fullWidth loading={deletionRequestSaving}>
-                  Request Account Deletion
-                </Button>
-              </form>
-            )}
-          </article>
+              )}
+            </article>
+          ) : null}
 
-          <article className="glass rounded-2xl p-5">
-            <h2 className="text-xl font-display font-semibold mb-3">Saved Addresses</h2>
-            {addressesLoading ? (
-              <div className="py-6 flex justify-center">
-                <Spinner />
-              </div>
-            ) : addresses.length === 0 ? (
-              <p className="text-sm text-slate-muted">No addresses saved yet.</p>
-            ) : (
-              <div className="space-y-3">
-                {addresses.map((address) => (
-                  <div key={address.id} className="rounded-lg border border-gray-200 bg-gray-50 p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-medium">{address.full_name}</p>
-                        <p className="text-xs text-slate-dim">{address.phone}</p>
+          {showProfileSections ? (
+            <article className="glass rounded-2xl p-5">
+              <h2 className="text-xl font-display font-semibold mb-3">Saved Addresses</h2>
+              {addressesLoading ? (
+                <div className="py-6 flex justify-center">
+                  <Spinner />
+                </div>
+              ) : addresses.length === 0 ? (
+                <p className="text-sm text-slate-muted">No addresses saved yet.</p>
+              ) : (
+                <div className="space-y-3">
+                  {addresses.map((address) => (
+                    <div key={address.id} className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-medium">{address.full_name}</p>
+                          <p className="text-xs text-slate-dim">{address.phone}</p>
+                        </div>
+                        {address.is_default ? (
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700">
+                            Default
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="text-xs text-slate-muted hover:text-slate-text"
+                            onClick={() => handleSetDefault(address.id)}
+                          >
+                            Set default
+                          </button>
+                        )}
                       </div>
-                      {address.is_default ? (
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700">
-                          Default
-                        </span>
-                      ) : (
+                      <p className="text-xs text-slate-dim mt-2">
+                        {address.line1}
+                        {address.line2 ? `, ${address.line2}` : ''}
+                        {`, ${address.city}, ${address.province} ${address.zip}, ${address.country}`}
+                      </p>
+                      <div className="flex gap-3 mt-3">
                         <button
                           type="button"
-                          className="text-xs text-slate-muted hover:text-slate-text"
-                          onClick={() => handleSetDefault(address.id)}
+                          className="text-xs text-gold-500 hover:text-gold-600"
+                          onClick={() => startEditAddress(address)}
                         >
-                          Set default
+                          Edit
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          className="text-xs text-red-500 hover:text-red-600"
+                          onClick={() => handleDeleteAddress(address.id)}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-dim mt-2">
-                      {address.line1}
-                      {address.line2 ? `, ${address.line2}` : ''}
-                      {`, ${address.city}, ${address.province} ${address.zip}, ${address.country}`}
-                    </p>
-                    <div className="flex gap-3 mt-3">
-                      <button
-                        type="button"
-                        className="text-xs text-gold-500 hover:text-gold-600"
-                        onClick={() => startEditAddress(address)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="text-xs text-red-500 hover:text-red-600"
-                        onClick={() => handleDeleteAddress(address.id)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </article>
+                  ))}
+                </div>
+              )}
+            </article>
+          ) : null}
         </aside>
       </section>
 
