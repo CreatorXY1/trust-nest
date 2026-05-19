@@ -6,14 +6,37 @@ import { initials } from '../../utils/formatters';
 import ThemeToggle from '../ui/ThemeToggle';
 import BrandLogo from './BrandLogo';
 
-const sellerLinks = [
-  { to: '/seller/dashboard', label: 'Dashboard', icon: <DashIcon /> },
-  { to: '/seller/products', label: 'Add Product', icon: <BoxIcon /> },
-  { to: '/seller/listings', label: 'Listings', icon: <ListIcon /> },
-  { to: '/seller/orders', label: 'Orders', icon: <OrderIcon /> },
-  { to: '/seller/messages', label: 'Messages', icon: <ChatIcon /> },
-  { to: '/seller/feedback', label: 'Feedback', icon: <FeedbackIcon /> },
-  { to: '/seller/profile', label: 'Profile', icon: <UserIcon /> },
+const sellerNav = [
+  {
+    title: 'Main',
+    links: [
+      { to: '/seller/dashboard', label: 'Dashboard', icon: <DashIcon /> },
+      { to: '/seller/analytics', label: 'Analytics', icon: <ChartIcon /> },
+    ],
+  },
+  {
+    title: 'Store',
+    links: [
+      { to: '/seller/products', label: 'Products', icon: <BoxIcon /> },
+      { to: '/seller/listings', label: 'Listings', icon: <ListIcon /> },
+      { to: '/seller/orders', label: 'Orders', icon: <OrderIcon /> },
+      { to: '/seller/inventory', label: 'Inventory', icon: <InventoryIcon /> },
+    ],
+  },
+  {
+    title: 'Customers',
+    links: [
+      { to: '/seller/messages', label: 'Messages', icon: <ChatIcon /> },
+      { to: '/seller/feedback', label: 'Feedback', icon: <FeedbackIcon /> },
+    ],
+  },
+  {
+    title: 'Account',
+    links: [
+      { to: '/seller/profile', label: 'Profile', icon: <UserIcon /> },
+      { to: '/seller/settings', label: 'Settings', icon: <SettingsIcon /> },
+    ],
+  },
 ];
 
 function SellerShell({ children }) {
@@ -74,15 +97,22 @@ function SellerShell({ children }) {
         />
 
         <nav className="seller-sidebar__nav" aria-label="Seller navigation">
-          {sellerLinks.map((link) => (
-            <NavLink
-              key={link.to}
-              to={link.to}
-              className={({ isActive }) => `seller-sidebar__link${isActive ? ' seller-sidebar__link--active' : ''}`}
-            >
-              <span className="seller-sidebar__icon">{link.icon}</span>
-              {link.label}
-            </NavLink>
+          {sellerNav.map((section) => (
+            <div className="seller-sidebar__section" key={section.title}>
+              <p className="seller-sidebar__section-title">{section.title}</p>
+              <div className="seller-sidebar__section-links">
+                {section.links.map((link) => (
+                  <NavLink
+                    key={link.to}
+                    to={link.to}
+                    className={({ isActive }) => `seller-sidebar__link${isActive ? ' seller-sidebar__link--active' : ''}`}
+                  >
+                    <span className="seller-sidebar__icon">{link.icon}</span>
+                    {link.label}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
           ))}
         </nav>
       </aside>
@@ -176,7 +206,7 @@ function SellerShell({ children }) {
                         <span>{companyName}</span>
                       </div>
                     </div>
-                    <button type="button" onClick={() => { setProfileOpen(false); navigate('/seller/profile'); }}>
+                    <button type="button" onClick={() => { setProfileOpen(false); navigate('/seller/settings'); }}>
                       <SettingsIcon /> Settings
                     </button>
                     <button type="button" onClick={() => { setProfileOpen(false); navigate('/seller/profile'); }}>
@@ -216,28 +246,45 @@ function SellerShell({ children }) {
               className="md:hidden animate-fade-in"
               style={{ borderTop: '1px solid #e3e6e6', paddingBlock: 10, paddingBottom: 14 }}
             >
-              {sellerLinks.map((link) => (
-                <NavLink
-                  key={link.to}
-                  to={link.to}
-                  onClick={() => setMobileOpen(false)}
-                  style={({ isActive }) => ({
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    padding: '10px 8px',
-                    borderRadius: 8,
-                    fontSize: 14,
-                    fontWeight: 600,
-                    textDecoration: 'none',
-                    color: isActive ? '#c45500' : '#0f1111',
-                    background: isActive ? 'rgba(255,153,0,0.08)' : 'transparent',
-                    borderBottom: '1px solid #e3e6e6',
-                  })}
-                >
-                  {link.icon}
-                  {link.label}
-                </NavLink>
+              {sellerNav.map((section) => (
+                <div key={section.title} style={{ paddingBottom: 10 }}>
+                  <p
+                    style={{
+                      padding: '10px 8px 6px',
+                      fontSize: 11,
+                      fontWeight: 800,
+                      letterSpacing: '0.08em',
+                      color: '#888c8c',
+                      textTransform: 'uppercase',
+                      margin: 0,
+                    }}
+                  >
+                    {section.title}
+                  </p>
+                  {section.links.map((link) => (
+                    <NavLink
+                      key={link.to}
+                      to={link.to}
+                      onClick={() => setMobileOpen(false)}
+                      style={({ isActive }) => ({
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '10px 8px',
+                        borderRadius: 8,
+                        fontSize: 14,
+                        fontWeight: 600,
+                        textDecoration: 'none',
+                        color: isActive ? '#c45500' : '#0f1111',
+                        background: isActive ? 'rgba(255,153,0,0.08)' : 'transparent',
+                        borderBottom: '1px solid #e3e6e6',
+                      })}
+                    >
+                      {link.icon}
+                      {link.label}
+                    </NavLink>
+                  ))}
+                </div>
               ))}
               <button
                 type="button"
@@ -324,6 +371,12 @@ function BoxIcon() {
 }
 function ListIcon() {
   return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>;
+}
+function ChartIcon() {
+  return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 3v18h18" /><path strokeLinecap="round" strokeLinejoin="round" d="M7 14l3-3 4 4 6-8" /></svg>;
+}
+function InventoryIcon() {
+  return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 7h18M5 7l1 14h12l1-14M9 7V4h6v3" /></svg>;
 }
 function OrderIcon() {
   return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>;

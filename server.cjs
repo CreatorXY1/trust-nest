@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 //  server.cjs — TrustNest Backend
 //  Node.js + Express 5 + Socket.IO 4 + PostgreSQL + Redis
 //  + Stripe Escrow + AWS S3 + QR Code + File Uploads
@@ -6819,6 +6819,10 @@ app.post('/api/seller/activate', auth, async (req, res) => {
 // Seller dashboard
 app.get('/api/seller/dashboard', auth, requireSellerType('business'), async (req, res) => {
     try {
+        const rangeCandidate = parseInt(req.query?.range ?? '14', 10);
+        const rangeDays = [7, 14, 30, 365].includes(rangeCandidate) ? rangeCandidate : 14;
+        const monthsBack = rangeDays >= 365 ? 11 : 5;
+
         const [
             metricsRes,
             ordersRes,
@@ -6882,12 +6886,12 @@ app.get('/api/seller/dashboard', auth, requireSellerType('business'), async (req
                 `SELECT
                   TO_CHAR(day::date, 'Mon DD') AS label,
                   COUNT(DISTINCT CASE WHEN oi.id IS NOT NULL THEN o.id END)::int AS value
-             FROM generate_series(CURRENT_DATE - INTERVAL '13 days', CURRENT_DATE, INTERVAL '1 day') AS day
+             FROM generate_series(CURRENT_DATE - ($2::int - 1) * INTERVAL '1 day', CURRENT_DATE, INTERVAL '1 day') AS day
              LEFT JOIN orders o ON o.created_at >= day AND o.created_at < day + INTERVAL '1 day'
              LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.seller_id = $1
             GROUP BY day
             ORDER BY day`,
-                [req.user.id]
+                [req.user.id, rangeDays]
             ),
             db.query(
                 `SELECT
@@ -6919,18 +6923,18 @@ app.get('/api/seller/dashboard', auth, requireSellerType('business'), async (req
                 `SELECT
                   TO_CHAR(day::date, 'Mon DD') AS label,
                   COALESCE(SUM(CASE WHEN oi.id IS NOT NULL AND o.status = 'COMPLETED' THEN oi.quantity * oi.price ELSE 0 END), 0)::numeric(14,2) AS value
-             FROM generate_series(CURRENT_DATE - INTERVAL '13 days', CURRENT_DATE, INTERVAL '1 day') AS day
+             FROM generate_series(CURRENT_DATE - ($2::int - 1) * INTERVAL '1 day', CURRENT_DATE, INTERVAL '1 day') AS day
              LEFT JOIN orders o ON o.created_at >= day AND o.created_at < day + INTERVAL '1 day'
              LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.seller_id = $1
             GROUP BY day
             ORDER BY day`,
-                [req.user.id]
+                [req.user.id, rangeDays]
             ),
             db.query(
                 `SELECT
                   TO_CHAR(month::date, 'Mon') AS label,
                   COUNT(DISTINCT CASE WHEN oi.id IS NOT NULL THEN o.id END)::int AS value
-             FROM generate_series(DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '5 months', DATE_TRUNC('month', CURRENT_DATE), INTERVAL '1 month') AS month
+             FROM generate_series(DATE_TRUNC('month', CURRENT_DATE) - ($2::int) * INTERVAL '1 month', DATE_TRUNC('month', CURRENT_DATE), INTERVAL '1 month') AS month
              LEFT JOIN orders o
                ON o.created_at >= month
               AND o.created_at < month + INTERVAL '1 month'
@@ -6938,7 +6942,7 @@ app.get('/api/seller/dashboard', auth, requireSellerType('business'), async (req
              LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.seller_id = $1
             GROUP BY month
             ORDER BY month`,
-                [req.user.id]
+                [req.user.id, monthsBack]
             ),
         ]);
 
