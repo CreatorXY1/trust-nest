@@ -1,38 +1,55 @@
 import { useEffect, useMemo, useState } from 'react';
-import Badge from '../../components/ui/Badge';
-import Button from '../../components/ui/Button';
-import Input from '../../components/ui/Input';
-import Spinner from '../../components/ui/Spinner';
 import { sellerAPI } from '../../services/api';
 import { currency, dateTime, getOrderStatus } from '../../utils/formatters';
 
-const SELLER_NEXT_STATUS = 'CONFIRMED';
-const SELLER_CONFIRMABLE_STATUSES = new Set(['PENDING', 'PAYMENT_HELD']);
+const NEXT_STATUS = 'CONFIRMED';
+const CONFIRMABLE = new Set(['PENDING', 'PAYMENT_HELD']);
 
-function statusBadgeColor(status) {
-  switch (status) {
-    case 'COMPLETED': return 'green';
-    case 'DISPUTED': return 'red';
-    case 'DELIVERED': return 'teal';
-    case 'OUT_FOR_DELIVERY': return 'orange';
-    default: return 'blue';
-  }
+function canConfirm(status) { return CONFIRMABLE.has(String(status ?? '').toUpperCase()); }
+
+/* ── Themed primitives ── */
+const T = {
+  input: { width: '100%', background: 'var(--sv-input-bg)', border: '1px solid var(--sv-input-border)', borderRadius: 10, padding: '9px 13px', fontSize: 13.5, color: 'var(--sv-input-text)', fontFamily: 'var(--md-font-body)', outline: 'none', transition: 'border-color .18s, background .25s' },
+  select: { width: '100%', background: 'var(--sv-input-bg)', border: '1px solid var(--sv-input-border)', borderRadius: 10, padding: '9px 34px 9px 13px', fontSize: 13.5, color: 'var(--sv-input-text)', fontFamily: 'var(--md-font-body)', outline: 'none', appearance: 'none', WebkitAppearance: 'none', backgroundImage: 'var(--sv-select-arrow)', backgroundRepeat: 'no-repeat', backgroundPosition: 'right 11px center', cursor: 'pointer', transition: 'border-color .18s, background .25s' },
+};
+
+function StatusPill({ status }) {
+  const s = String(status ?? '').toUpperCase();
+  const map = {
+    COMPLETED: { bg: 'rgba(16,185,129,.10)', border: 'rgba(16,185,129,.25)', color: 'var(--md-emerald)' },
+    DISPUTED: { bg: 'rgba(239,68,68,.10)', border: 'rgba(239,68,68,.25)', color: 'var(--md-secondary)' },
+    CANCELLED: { bg: 'rgba(100,116,139,.10)', border: 'rgba(100,116,139,.25)', color: 'var(--sv-dim)' },
+    DELIVERED: { bg: 'rgba(20,184,166,.10)', border: 'rgba(20,184,166,.25)', color: '#14b8a6' },
+    OUT_FOR_DELIVERY: { bg: 'rgba(234,88,12,.10)', border: 'rgba(234,88,12,.25)', color: '#ea580c' },
+    SHIPPED: { bg: 'rgba(37,99,235,.10)', border: 'rgba(37,99,235,.25)', color: '#60a5fa' },
+    PAYMENT_HELD: { bg: 'var(--sv-accent-pale)', border: 'var(--sv-border-bright)', color: 'var(--sv-accent)' },
+    CONFIRMED: { bg: 'var(--sv-accent-pale)', border: 'var(--sv-border-bright)', color: 'var(--sv-accent)' },
+  };
+  const c = map[s] ?? { bg: 'rgba(100,116,139,.10)', border: 'rgba(100,116,139,.25)', color: 'var(--sv-dim)' };
+  return (
+    <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 9999, fontSize: 10.5, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', background: c.bg, border: `1px solid ${c.border}`, color: c.color }}>
+      {getOrderStatus(status).label}
+    </span>
+  );
 }
 
-function statusDotColor(status) {
-  switch (status) {
-    case 'COMPLETED': return '#16a34a';
-    case 'DISPUTED': return '#dc2626';
-    case 'DELIVERED': return '#0d9488';
-    case 'OUT_FOR_DELIVERY': return '#ea580c';
-    case 'SHIPPED': return '#2563eb';
-    case 'CANCELLED': return '#9ca3af';
-    default: return '#1d4ed8';
-  }
+function Dot({ status }) {
+  const map = { COMPLETED: 'var(--md-emerald)', DISPUTED: 'var(--md-secondary)', CANCELLED: 'var(--sv-dim)', DELIVERED: '#14b8a6', OUT_FOR_DELIVERY: '#ea580c', SHIPPED: '#60a5fa', PAYMENT_HELD: 'var(--sv-accent)', CONFIRMED: 'var(--sv-accent)' };
+  return <span style={{ position: 'absolute', bottom: -3, right: -3, width: 10, height: 10, borderRadius: '50%', background: map[String(status ?? '').toUpperCase()] ?? 'var(--sv-dim)', border: '2px solid var(--sv-bg-card)', boxShadow: `0 0 5px ${map[String(status ?? '').toUpperCase()] ?? 'transparent'}60` }} />;
 }
 
-function canSellerConfirm(status) {
-  return SELLER_CONFIRMABLE_STATUSES.has(String(status ?? '').toUpperCase());
+function Btn({ children, onClick, loading, disabled, variant = 'secondary', fullWidth }) {
+  const styles = {
+    primary: { background: 'var(--sv-btn-primary-bg)', color: 'var(--sv-btn-primary-text)', border: 'none', boxShadow: 'var(--md-shadow-btn-cyan)' },
+    secondary: { background: 'var(--sv-btn-secondary-bg)', color: 'var(--sv-btn-secondary-text)', border: '1px solid var(--sv-btn-secondary-border)' },
+    ghost: { background: 'transparent', color: 'var(--sv-btn-ghost-text)', border: '1px solid var(--sv-border-dim)' },
+  };
+  return (
+    <button type="button" onClick={onClick} disabled={disabled || loading}
+      style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700, fontFamily: 'var(--md-font-display)', cursor: disabled || loading ? 'not-allowed' : 'pointer', opacity: disabled || loading ? .55 : 1, transition: 'all .15s', width: fullWidth ? '100%' : undefined, ...styles[variant] }}>
+      {loading ? <><i className="ti ti-loader-2" style={{ animation: 'spin 1s linear infinite' }} /> Saving…</> : children}
+    </button>
+  );
 }
 
 export default function SellerOrdersPage() {
@@ -40,164 +57,101 @@ export default function SellerOrdersPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [orders, setOrders] = useState([]);
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [statusDrafts, setStatusDrafts] = useState({});
-  const [savingOrderId, setSavingOrderId] = useState('');
+  const [filter, setFilter] = useState('ALL');
+  const [drafts, setDrafts] = useState({});
+  const [savingId, setSavingId] = useState('');
 
   useEffect(() => {
     let ignore = false;
-    async function loadOrders() {
+    (async () => {
       try {
         setLoading(true); setError('');
-        const data = await sellerAPI.listOrders();
+        const d = await sellerAPI.listOrders();
         if (ignore) return;
-        const nextOrders = data.orders ?? [];
-        setOrders(nextOrders);
-        setStatusDrafts(
-          Object.fromEntries(nextOrders.map((o) => [o.id, { status: SELLER_NEXT_STATUS, note: '' }]))
-        );
-      } catch (err) {
-        if (!ignore) setError(err.message ?? 'Failed to load seller orders.');
-      } finally {
-        if (!ignore) setLoading(false);
-      }
-    }
-    loadOrders();
+        const os = d.orders ?? [];
+        setOrders(os);
+        setDrafts(Object.fromEntries(os.map((o) => [o.id, { note: '' }])));
+      } catch (e) { if (!ignore) setError(e.message ?? 'Failed to load orders.'); }
+      finally { if (!ignore) setLoading(false); }
+    })();
     return () => { ignore = true; };
   }, []);
 
-  const statusTabs = useMemo(
-    () => ['ALL', ...Array.from(new Set(orders.map((o) => o.status).filter(Boolean)))],
-    [orders]
-  );
+  const tabs = useMemo(() => ['ALL', ...Array.from(new Set(orders.map((o) => o.status).filter(Boolean)))], [orders]);
+  const filtered = useMemo(() => filter === 'ALL' ? orders : orders.filter((o) => o.status === filter), [orders, filter]);
 
-  const filteredOrders = useMemo(() => {
-    if (statusFilter === 'ALL') return orders;
-    return orders.filter((o) => o.status === statusFilter);
-  }, [orders, statusFilter]);
+  function setNote(id, note) { setDrafts((p) => ({ ...p, [id]: { ...p[id], note } })); }
 
-  function updateDraft(orderId, patch) {
-    setStatusDrafts((prev) => ({
-      ...prev,
-      [orderId]: { status: prev[orderId]?.status ?? '', note: prev[orderId]?.note ?? '', ...patch },
-    }));
-  }
-
-  async function handleUpdateStatus(orderId) {
-    const draft = statusDrafts[orderId];
-    if (draft?.status !== SELLER_NEXT_STATUS) return;
+  async function handleConfirm(orderId) {
     try {
-      setSavingOrderId(orderId); setError(''); setSuccess('');
-      const data = await sellerAPI.updateOrderStatus(orderId, { status: draft.status, note: draft.note });
-      setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: data.status } : o));
-      setSuccess(`Order ${orderId} updated to ${getOrderStatus(data.status).label}.`);
-    } catch (err) {
-      setError(err.message ?? 'Failed to update order status.');
-    } finally {
-      setSavingOrderId('');
-    }
+      setSavingId(orderId); setError(''); setSuccess('');
+      const d = await sellerAPI.updateOrderStatus(orderId, { status: NEXT_STATUS, note: drafts[orderId]?.note });
+      setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: d.status } : o));
+      setSuccess(`Order ${orderId} confirmed.`);
+    } catch (e) { setError(e.message ?? 'Failed to confirm order.'); }
+    finally { setSavingId(''); }
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingBottom: 32 }}>
-
       {/* Header */}
       <div>
-        <h1 className="seller-portal-page-title">
-          Seller Orders
-        </h1>
-        <p style={{ fontSize: 14, color: 'var(--sv-text-secondary)' }}>Track buyer orders and update fulfillment status.</p>
-        <p style={{ fontSize: 12.5, color: 'var(--sv-text-secondary)', marginTop: 4 }}>
-          Sellers can only confirm orders. Logistics & Fulfillment handles processing, shipping, delivery, and cancellations.
+        <h1 className="seller-portal-page-title">Seller Orders</h1>
+        <p style={{ fontSize: 14, color: 'var(--sv-muted)', marginTop: 4 }}>Track buyer orders and confirm fulfilment.</p>
+        <p style={{ fontSize: 12.5, color: 'var(--sv-dim)', marginTop: 3 }}>
+          Sellers can only confirm orders. Logistics & Fulfilment handles subsequent status updates.
         </p>
       </div>
 
       {/* Alert */}
       {(error || success) && (
-        <div style={{
-          padding: '12px 16px', borderRadius: 12, fontSize: 13.5,
-          background: error ? 'rgba(239,68,68,0.06)' : 'rgba(21,128,61,0.06)',
-          border: `1px solid ${error ? 'rgba(239,68,68,0.2)' : 'rgba(21,128,61,0.2)'}`,
-          color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
-        }}>
+        <div style={{ padding: '12px 16px', borderRadius: 12, fontSize: 13.5, background: error ? 'rgba(239,68,68,.08)' : 'rgba(34,197,94,.08)', border: `1px solid ${error ? 'rgba(239,68,68,.25)' : 'rgba(34,197,94,.25)'}`, color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)' }}>
           {error || success}
         </div>
       )}
 
       {/* Status tabs */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        {statusTabs.map((status) => (
-          <button
-            key={status}
-            type="button"
-            onClick={() => setStatusFilter(status)}
-            className={`seller-tab${statusFilter === status ? ' active' : ''}`}
-          >
-            {status === 'ALL' ? 'All Orders' : getOrderStatus(status).label}
+        {tabs.map((s) => (
+          <button key={s} type="button" onClick={() => setFilter(s)}
+            className={`seller-tab${filter === s ? ' active' : ''}`}>
+            {s === 'ALL' ? 'All Orders' : getOrderStatus(s).label}
           </button>
         ))}
       </div>
 
-      {/* Orders list */}
+      {/* List */}
       <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {loading ? (
           <div style={{ minHeight: '40vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Spinner size="lg" />
+            <i className="ti ti-loader-2" style={{ fontSize: 32, color: 'var(--sv-accent)', animation: 'spin 1s linear infinite' }} />
           </div>
-        ) : filteredOrders.length === 0 ? (
-          <div style={{
-            borderRadius: 14, padding: '28px 20px', textAlign: 'center',
-            background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border-light)',
-            fontSize: 14, color: 'var(--sv-text-secondary)',
-            boxShadow: '0 1px 4px rgba(15,23,42,0.04)',
-          }}>
-            No orders found for this status filter.
+        ) : filtered.length === 0 ? (
+          <div style={{ borderRadius: 14, padding: '28px 20px', textAlign: 'center', background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border)', fontSize: 14, color: 'var(--sv-muted)', boxShadow: 'var(--md-shadow-card)' }}>
+            No orders found for this status.
           </div>
         ) : (
-          filteredOrders.map((order) => {
-            const draft = statusDrafts[order.id] ?? { status: order.status, note: '' };
-            const dotColor = statusDotColor(order.status);
-            const confirmable = canSellerConfirm(order.status);
+          filtered.map((order) => {
+            const note = drafts[order.id]?.note ?? '';
+            const confirmable = canConfirm(order.status);
             return (
-              <article key={order.id} className="seller-order-card" style={{ padding: '20px 22px', background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border-light)', borderRadius: 14, boxShadow: '0 1px 4px rgba(15,23,42,0.05)' }}>
-
-                {/* Order top row */}
+              <article key={order.id} style={{ padding: '20px 22px', background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border)', borderRadius: 14, boxShadow: 'var(--md-shadow-card)', transition: 'box-shadow .18s, background .25s, border-color .25s' }}>
+                {/* Top row */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
                   <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                    <div style={{
-                      width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-                      background: 'var(--sv-order-icon-bg)', border: '1px solid var(--sv-order-icon-border)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      position: 'relative',
-                    }}>
-                      <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24" style={{ color: 'var(--sv-order-icon-color)' }}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                      </svg>
-                      <span style={{
-                        position: 'absolute', bottom: -3, right: -3,
-                        width: 10, height: 10, borderRadius: '50%',
-                        background: dotColor,
-                        border: '2px solid var(--sv-bg-card)',
-                        boxShadow: `0 0 5px ${dotColor}60`,
-                      }} />
+                    <div style={{ width: 40, height: 40, borderRadius: 12, flexShrink: 0, background: 'var(--sv-order-icon-bg)', border: '1px solid var(--sv-order-icon-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+                      <i className="ti ti-shopping-cart" style={{ fontSize: 18, color: 'var(--sv-order-icon-color)' }} />
+                      <Dot status={order.status} />
                     </div>
                     <div>
-                      <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--sv-text)', marginBottom: 3, fontFamily: 'Syne, sans-serif' }}>
-                        {order.id}
-                      </p>
-                      <p style={{ fontSize: 12, color: 'var(--sv-text-secondary)' }}>
-                        {order.buyer_name} · {order.buyer_email || 'No email'}
-                      </p>
-                      <p style={{ fontSize: 11.5, color: 'var(--sv-text-secondary)', marginTop: 1 }}>
-                        Created {dateTime(order.created_at)}
-                      </p>
+                      <p style={{ fontSize: 14, fontWeight: 700, color: 'var(--sv-text)', margin: '0 0 3px', fontFamily: 'var(--md-font-display)' }}>{order.id}</p>
+                      <p style={{ fontSize: 12, color: 'var(--sv-muted)', margin: '0 0 2px' }}>{order.buyer_name} · {order.buyer_email || '—'}</p>
+                      <p style={{ fontSize: 11.5, color: 'var(--sv-dim)', margin: 0 }}>Created {dateTime(order.created_at)}</p>
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <Badge color={statusBadgeColor(order.status)} className="seller-badge">
-                      {getOrderStatus(order.status).label}
-                    </Badge>
-                    <p style={{ fontSize: 16, color: 'var(--sv-card-money)', fontWeight: 700, marginTop: 6, fontFamily: 'Syne, sans-serif' }}>
+                    <StatusPill status={order.status} />
+                    <p style={{ fontSize: 17, color: 'var(--sv-card-money)', fontWeight: 700, margin: '6px 0 0', fontFamily: 'var(--md-font-display)' }}>
                       {currency(order.seller_subtotal ?? 0)}
                     </p>
                   </div>
@@ -206,64 +160,39 @@ export default function SellerOrdersPage() {
                 {/* Items */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 8, marginBottom: 18 }}>
                   {(order.items ?? []).map((item) => (
-                    <div key={item.id} style={{
-                      borderRadius: 10, padding: '10px 14px',
-                      background: 'var(--sv-bg-section)',
-                      border: '1px solid var(--sv-border-light)',
-                    }}>
-                      <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--sv-text)', marginBottom: 2 }}>{item.name}</p>
-                      <p style={{ fontSize: 12, color: 'var(--sv-text-secondary)' }}>
-                        Qty {item.quantity} × {currency(item.price)}
-                      </p>
+                    <div key={item.id} style={{ borderRadius: 10, padding: '10px 14px', background: 'var(--sv-surface-soft)', border: '1px solid var(--sv-border-dim)' }}>
+                      <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)', margin: '0 0 2px' }}>{item.name}</p>
+                      <p style={{ fontSize: 12, color: 'var(--sv-muted)', margin: 0 }}>Qty {item.quantity} × {currency(item.price)}</p>
                     </div>
                   ))}
                 </div>
 
                 {/* Update row */}
-                <div style={{
-                  display: 'grid', gap: 10,
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                  alignItems: 'end',
-                  paddingTop: 16,
-                  borderTop: '1px solid var(--sv-row-divider)',
-                }}>
-                  <label style={{ fontSize: 12.5, color: 'var(--sv-text-secondary)' }}>
-                    Next Status
-                    <select
-                      className="form-input"
-                      value={SELLER_NEXT_STATUS}
-                      onChange={(e) => updateDraft(order.id, { status: e.target.value })}
-                      style={{ marginTop: 6 }}
-                      disabled={!confirmable}
-                    >
-                      <option value={SELLER_NEXT_STATUS}>{getOrderStatus(SELLER_NEXT_STATUS).label}</option>
+                <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', alignItems: 'end', paddingTop: 16, borderTop: '1px solid var(--sv-row-divider)' }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--sv-label-color)' }}>Next Status</span>
+                    <select style={T.select} disabled>
+                      <option value={NEXT_STATUS}>{getOrderStatus(NEXT_STATUS).label}</option>
                     </select>
-                    <span style={{ display: 'block', marginTop: 5, fontSize: 11.5, color: 'var(--sv-text-secondary)' }}>
-                      {confirmable ? 'Only confirmation is available from the seller portal.' : 'This order has already moved beyond seller confirmation.'}
+                    <span style={{ fontSize: 11, color: 'var(--sv-dim)' }}>
+                      {confirmable ? 'Only confirmation is available here.' : 'Already beyond seller confirmation.'}
                     </span>
                   </label>
-                  <Input
-                    label="Tracking Note (Optional)"
-                    placeholder="e.g., Order details verified and accepted"
-                    value={draft.note}
-                    onChange={(e) => updateDraft(order.id, { note: e.target.value })}
-                  />
-                  <Button
-                    type="button"
-                    className="seller-btn-primary w-full sm:w-auto"
-                    fullWidth
-                    loading={savingOrderId === order.id}
-                    disabled={!confirmable}
-                    onClick={() => handleUpdateStatus(order.id)}
-                  >
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--sv-label-color)' }}>Tracking Note (optional)</span>
+                    <input style={T.input} placeholder="e.g., Order verified and accepted" value={note} onChange={(e) => setNote(order.id, e.target.value)} />
+                  </label>
+                  <Btn onClick={() => handleConfirm(order.id)} loading={savingId === order.id} disabled={!confirmable} variant="primary" fullWidth>
                     Confirm Order
-                  </Button>
+                  </Btn>
                 </div>
               </article>
             );
           })
         )}
       </section>
+
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { PageLoader } from '../ui/Spinner';
@@ -6,6 +6,31 @@ import { initials } from '../../utils/formatters';
 import BrandLogo from './BrandLogo';
 import '../../pages/seller/styles/material-dark.css';
 
+/* ============================================================
+   Theme Hook — persists across sessions
+   ============================================================ */
+export function useSellerTheme() {
+  const [theme, setTheme] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('seller-theme') || 'dark';
+    }
+    return 'dark';
+  });
+
+  const toggle = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('seller-theme', next);
+      return next;
+    });
+  }, []);
+
+  return { theme, toggle, isDark: theme === 'dark' };
+}
+
+/* ============================================================
+   Navigation Config — no Profile/Settings entries
+   ============================================================ */
 const sellerNav = [
   {
     title: 'Main',
@@ -30,15 +55,11 @@ const sellerNav = [
       { to: '/seller/feedback', label: 'Feedback', icon: 'ti-message-report' },
     ],
   },
-  {
-    title: 'Account',
-    links: [
-      { to: '/seller/profile', label: 'Profile', icon: 'ti-user' },
-      { to: '/seller/settings', label: 'Settings', icon: 'ti-settings' },
-    ],
-  },
 ];
 
+/* ============================================================
+   Sidebar Nav
+   ============================================================ */
 function SellerNav({ onNavigate }) {
   return (
     <nav className="md-sidebar__nav" aria-label="Seller navigation">
@@ -66,17 +87,58 @@ function SellerNav({ onNavigate }) {
   );
 }
 
+/* ============================================================
+   Seller Avatar
+   ============================================================ */
 function SellerAvatar({ user, sellerName }) {
   if (user?.avatar_url) {
-    return <img src={user.avatar_url} alt={sellerName} className="md-header__avatar" loading="lazy" />;
+    return (
+      <img
+        src={user.avatar_url}
+        alt={sellerName}
+        className="md-header__avatar"
+        loading="lazy"
+      />
+    );
   }
-
-  return <span className="md-header__avatar md-header__avatar--initials">{initials(sellerName)}</span>;
+  return (
+    <span className="md-header__avatar md-header__avatar--initials">
+      {initials(sellerName)}
+    </span>
+  );
 }
 
+/* ============================================================
+   Theme Switch Row — used inside profile dropdown
+   ============================================================ */
+function ThemeSwitchRow({ isDark, onToggle }) {
+  return (
+    <div className="md-theme-toggle-row" onClick={onToggle} role="button" tabIndex={0}
+      onKeyDown={(e) => e.key === 'Enter' && onToggle()}>
+      <span className="md-theme-toggle-row__left">
+        <i className={`ti ${isDark ? 'ti-moon' : 'ti-sun'}`} />
+        {isDark ? 'Dark Mode' : 'Light Mode'}
+      </span>
+      <label className="md-theme-switch" onClick={(e) => e.stopPropagation()}>
+        <input
+          type="checkbox"
+          checked={!isDark}
+          onChange={onToggle}
+          aria-label="Toggle light/dark theme"
+        />
+        <span className="md-theme-switch__track" />
+      </label>
+    </div>
+  );
+}
+
+/* ============================================================
+   Shell
+   ============================================================ */
 function SellerShell({ children }) {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const { theme, toggle: toggleTheme, isDark } = useSellerTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
@@ -84,18 +146,29 @@ function SellerShell({ children }) {
   const companyName = user?.store_name ?? user?.business_name ?? user?.company_name ?? 'TrustNest Seller';
   const roleLabel = user?.seller_type === 'business' ? 'Business Seller' : 'Seller';
 
+  /* Close dropdown on outside click */
+  useEffect(() => {
+    if (!profileOpen) return;
+    const handler = (e) => {
+      if (!e.target.closest('.md-profile-menu')) setProfileOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [profileOpen]);
+
   function handleSignOut() {
     logout();
     navigate('/login');
   }
 
   return (
-    <div className="md-shell">
+    <div className="md-shell" data-theme={theme}>
+      {/* ── Header ── */}
       <header className="md-header">
         <button
           type="button"
           className="md-header__menu"
-          onClick={() => setMobileOpen((prev) => !prev)}
+          onClick={() => setMobileOpen((p) => !p)}
           aria-label="Open seller navigation"
           aria-expanded={mobileOpen}
         >
@@ -126,10 +199,19 @@ function SellerShell({ children }) {
 
         <div className="md-header__actions">
           <div className="md-header__icons">
-            <button type="button" className="md-header__icon-btn md-header__icon-btn--notify" aria-label="Notifications">
+            <button
+              type="button"
+              className="md-header__icon-btn md-header__icon-btn--notify"
+              aria-label="Notifications"
+            >
               <i className="ti ti-bell" />
             </button>
-            <button type="button" className="md-header__icon-btn" onClick={() => navigate('/seller/messages')} aria-label="Messages">
+            <button
+              type="button"
+              className="md-header__icon-btn"
+              onClick={() => navigate('/seller/messages')}
+              aria-label="Messages"
+            >
               <i className="ti ti-mail" />
             </button>
           </div>
@@ -137,11 +219,12 @@ function SellerShell({ children }) {
           <div className="md-header__divider" />
 
           <div className="md-header__user">
+            {/* Profile Dropdown */}
             <div className="md-profile-menu">
               <button
                 type="button"
                 className="md-header__user-chip"
-                onClick={() => setProfileOpen((prev) => !prev)}
+                onClick={() => setProfileOpen((p) => !p)}
                 aria-label="Open seller profile menu"
                 aria-expanded={profileOpen}
               >
@@ -156,8 +239,9 @@ function SellerShell({ children }) {
                 <i className="ti ti-chevron-down md-header__chevron" />
               </button>
 
-              {profileOpen ? (
+              {profileOpen && (
                 <div className="md-profile-dropdown">
+                  {/* Identity block */}
                   <div className="md-profile-dropdown__identity">
                     <span className="md-header__avatar-wrapper">
                       <SellerAvatar user={user} sellerName={sellerName} />
@@ -167,20 +251,47 @@ function SellerShell({ children }) {
                       <span>{roleLabel}</span>
                     </div>
                   </div>
-                  <button type="button" onClick={() => { setProfileOpen(false); navigate('/seller/profile'); }}>
-                    <i className="ti ti-user" /> Profile
+
+                  {/* Navigation items */}
+                  <button
+                    type="button"
+                    onClick={() => { setProfileOpen(false); navigate('/seller/profile'); }}
+                    className="md-profile-dropdown__btn"
+                  >
+                    <i className="ti ti-user" /> My Profile
                   </button>
-                  <button type="button" onClick={() => { setProfileOpen(false); navigate('/seller/settings'); }}>
-                    <i className="ti ti-settings" /> Settings
+
+                  <button
+                    type="button"
+                    onClick={() => { setProfileOpen(false); navigate('/seller/appearance'); }}
+                    className="md-profile-dropdown__btn"
+                  >
+                    <i className="ti ti-palette" /> Appearance
                   </button>
-                  <button type="button" className="md-profile-dropdown__danger" onClick={handleSignOut}>
+
+                  {/* Theme toggle row */}
+                  <div className="md-profile-dropdown__separator" />
+                  <ThemeSwitchRow isDark={isDark} onToggle={toggleTheme} />
+                  <div className="md-profile-dropdown__separator" />
+
+                  {/* Sign out */}
+                  <button
+                    type="button"
+                    className="md-profile-dropdown__btn md-profile-dropdown__danger"
+                    onClick={handleSignOut}
+                  >
                     <i className="ti ti-logout" /> Sign out
                   </button>
                 </div>
-              ) : null}
+              )}
             </div>
 
-            <button type="button" className="md-header__cta" onClick={() => navigate('/seller/products')}>
+            {/* New Product CTA */}
+            <button
+              type="button"
+              className="md-header__cta"
+              onClick={() => navigate('/seller/products')}
+            >
               <i className="ti ti-plus" />
               <span>New Product</span>
             </button>
@@ -188,12 +299,15 @@ function SellerShell({ children }) {
         </div>
       </header>
 
+      {/* ── Body ── */}
       <div className="md-body">
+        {/* Desktop sidebar */}
         <aside className="md-sidebar">
           <SellerNav />
         </aside>
 
-        {mobileOpen ? (
+        {/* Mobile sidebar */}
+        {mobileOpen && (
           <div className="md-mobile-nav">
             <button
               type="button"
@@ -205,15 +319,16 @@ function SellerShell({ children }) {
               <SellerNav onNavigate={() => setMobileOpen(false)} />
             </aside>
           </div>
-        ) : null}
+        )}
 
+        {/* Main */}
         <main className="md-main">
           <div className="md-content">{children}</div>
           <footer className="md-footer">
             <div className="md-footer__left">
               <span>TrustNest Seller Portal</span>
               <NavLink to="/seller/feedback">Feedback</NavLink>
-              <NavLink to="/seller/settings">Settings</NavLink>
+              <NavLink to="/seller/appearance">Appearance</NavLink>
             </div>
             <div className="md-footer__status">
               <span className="md-footer__status-dot" />
@@ -226,13 +341,22 @@ function SellerShell({ children }) {
   );
 }
 
+/* ============================================================
+   Route Guards
+   ============================================================ */
 export function SellerLayout() {
   const { loading, isAuthenticated } = useAuth();
   const location = useLocation();
 
   if (loading) return <PageLoader />;
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
+      />
+    );
   }
 
   return (
@@ -248,7 +372,13 @@ export function SellerProtectedLayout() {
 
   if (loading) return <PageLoader />;
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
+      />
+    );
   }
 
   const role = String(user?.role ?? '').toLowerCase();
