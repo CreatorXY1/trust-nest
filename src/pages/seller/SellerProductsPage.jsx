@@ -1,9 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import Badge from '../../components/ui/Badge';
-import Button from '../../components/ui/Button';
-import Input, { Select, Textarea } from '../../components/ui/Input';
-import Spinner from '../../components/ui/Spinner';
 import { useAuth } from '../../context/AuthContext';
 import { CURRENCY_OPTIONS } from '../../constants/countryCurrency';
 import { PRODUCT_CATEGORY_GROUPS, PRODUCT_CATEGORY_OPTIONS } from '../../constants/productCategories';
@@ -12,141 +8,191 @@ import { currency } from '../../utils/formatters';
 
 const DEFAULT_CATEGORY = PRODUCT_CATEGORY_OPTIONS[0] ?? 'Furniture';
 const DEFAULT_CURRENCY = 'PHP';
+const MAX_PHOTOS = 15;
+
 const EMPTY_FORM = {
   name: '', category: DEFAULT_CATEGORY, description: '',
-  price: '', originalPrice: '', discount: '', stock: '', escrowFee: '2.5',
+  originalPrice: '', discount: '', stock: '', escrowFee: '2.5',
   sellerCurrency: DEFAULT_CURRENCY,
   imagesText: '', specsText: '', variantsText: '', isActive: true,
 };
-const MAX_PRODUCT_IMAGES = 15;
-const MISSING_FIELD_LABELS = {
+
+const MISSING_LABELS = {
   businessType: 'Business Type',
   storeName: 'Store / Brand Name',
   businessCity: 'Business City',
   businessCountry: 'Business Country',
-  governmentIdOrBusinessRegistration: 'Government ID or Business Registration Number',
+  governmentIdOrBusinessRegistration: 'Government ID or Business Registration',
   payoutMethod: 'Payout Method',
   payoutAccount: 'Payout Account',
   preferredCurrency: 'Preferred Currency',
-  governmentId: 'Government ID Number',
+  governmentId: 'Government ID',
 };
 
-function normalizeCurrencyCode(value) {
-  const code = String(value ?? '').trim().toUpperCase();
-  return /^[A-Z]{3}$/.test(code) ? code : DEFAULT_CURRENCY;
+/* ── Helpers ── */
+function normCC(v) {
+  const c = String(v ?? '').trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(c) ? c : DEFAULT_CURRENCY;
 }
 
 function getCurrencySymbol(codeRaw) {
-  const code = normalizeCurrencyCode(codeRaw);
+  const code = normCC(codeRaw);
   try {
-    const parts = new Intl.NumberFormat('en', {
-      style: 'currency',
-      currency: code,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).formatToParts(0);
-    return parts.find((item) => item.type === 'currency')?.value ?? code;
-  } catch {
-    return code;
-  }
+    const parts = new Intl.NumberFormat('en', { style: 'currency', currency: code, minimumFractionDigits: 0, maximumFractionDigits: 0 }).formatToParts(0);
+    return parts.find((p) => p.type === 'currency')?.value ?? code;
+  } catch { return code; }
 }
 
-function normalizeLines(value = '') {
-  return value.split('\n').map((l) => l.trim()).filter(Boolean);
-}
+function lines(v = '') { return v.split('\n').map((l) => l.trim()).filter(Boolean); }
+function mergeUrls(a = [], b = []) { return Array.from(new Set([...a, ...b])).slice(0, MAX_PHOTOS); }
 
-function mergeImageUrls(existingUrls = [], nextUrls = []) {
-  return Array.from(new Set([...existingUrls, ...nextUrls])).slice(0, MAX_PRODUCT_IMAGES);
-}
-
-function toTextAreaValue(value) {
+function toTextarea(value) {
   if (!value) return '';
   if (Array.isArray(value)) {
-    return value
-      .map((entry) => {
-        if (typeof entry === 'string') return entry.trim();
-        if (entry && typeof entry === 'object') {
-          const [key, val] = Object.entries(entry)[0] ?? [];
-          if (!key) return '';
-          return `${key}: ${String(val ?? '').trim()}`.trim();
-        }
-        return '';
-      })
-      .filter(Boolean)
-      .join('\n');
+    return value.map((e) => {
+      if (typeof e === 'string') return e.trim();
+      if (e && typeof e === 'object') {
+        const [k, v] = Object.entries(e)[0] ?? [];
+        return k ? `${k}: ${String(v ?? '').trim()}`.trim() : '';
+      }
+      return '';
+    }).filter(Boolean).join('\n');
   }
   return String(value);
 }
 
-function parseTextEntries(raw = '') {
-  return normalizeLines(raw).slice(0, 60);
+function calcPrice(originalPrice, discount) {
+  const base = parseFloat(originalPrice);
+  if (!Number.isFinite(base) || base < 0) return NaN;
+  const pct = discount === null || discount === undefined || discount === '' ? 0 : Number(discount);
+  if (!Number.isFinite(pct) || !Number.isInteger(pct) || pct < 0 || pct > 100) return NaN;
+  return Math.round(base * (100 - pct)) / 100;
 }
 
-function toOptionalNumber(value) {
-  if (value === '' || value === null || value === undefined) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : Number.NaN;
-}
-
-function calculateDiscountedPrice(originalPrice, discount) {
-  if (!Number.isFinite(originalPrice) || originalPrice < 0) return Number.NaN;
-  const percent = discount === null || discount === undefined ? 0 : Number(discount);
-  if (!Number.isFinite(percent) || !Number.isInteger(percent) || percent < 0 || percent > 100) return Number.NaN;
-  return Math.round(originalPrice * (100 - percent)) / 100;
-}
-
-function getSellerQualificationError(err) {
+function getQualError(err) {
   const missing = err?.payload?.onboarding?.missing;
-  if (!Array.isArray(missing) || missing.length === 0) {
-    return err?.message ?? 'Failed to save product.';
-  }
-
-  const labels = missing.map((item) => MISSING_FIELD_LABELS[item] ?? item);
-  return `${err?.message ?? 'Complete seller onboarding steps before listing products.'} Missing: ${labels.join(', ')}.`;
+  if (!Array.isArray(missing) || !missing.length) return err?.message ?? 'Failed to save product.';
+  return `${err?.message ?? 'Complete seller onboarding before listing.'} Missing: ${missing.map((m) => MISSING_LABELS[m] ?? m).join(', ')}.`;
 }
 
 function toFormProduct(p) {
   return {
     name: p.name ?? '', category: p.category ?? DEFAULT_CATEGORY,
     description: p.description ?? '',
-    price: String(p.sellerPrice ?? p.price ?? ''),
     originalPrice: p.sellerOriginalPrice == null ? String(p.sellerPrice ?? p.price ?? '') : String(p.sellerOriginalPrice),
     discount: p.discount == null ? '' : String(p.discount),
     stock: String(p.stock ?? ''), escrowFee: String(p.escrowFee ?? 2.5),
-    sellerCurrency: normalizeCurrencyCode(p.sellerCurrency ?? DEFAULT_CURRENCY),
+    sellerCurrency: normCC(p.sellerCurrency ?? DEFAULT_CURRENCY),
     imagesText: Array.isArray(p.images) ? p.images.join('\n') : '',
-    specsText: toTextAreaValue(p.specs),
-    variantsText: toTextAreaValue(p.variants),
+    specsText: toTextarea(p.specs),
+    variantsText: toTextarea(p.variants),
     isActive: Boolean(p.isActive),
   };
 }
 
-function getArchiveDaysLeft(archiveExpiresAt) {
-  if (!archiveExpiresAt) return 0;
-  const expiresMs = new Date(archiveExpiresAt).getTime();
-  if (!Number.isFinite(expiresMs)) return 0;
-  const remaining = expiresMs - Date.now();
-  if (remaining <= 0) return 0;
-  return Math.ceil(remaining / (24 * 60 * 60 * 1000));
+function archiveDaysLeft(expiresAt) {
+  if (!expiresAt) return 0;
+  const ms = new Date(expiresAt).getTime();
+  if (!Number.isFinite(ms)) return 0;
+  return Math.max(0, Math.ceil((ms - Date.now()) / 86400000));
 }
 
-/* Shared field wrapper */
-function FieldLabel({ children, label }) {
+/* ── Themed primitives ── */
+const T = {
+  card: {
+    background: 'var(--sv-bg-card)',
+    border: '1px solid var(--sv-border)',
+    borderRadius: 18,
+    overflow: 'hidden',
+    boxShadow: 'var(--md-shadow-card)',
+    transition: 'background .25s, border-color .25s',
+  },
+  cardHeader: {
+    padding: '16px 22px',
+    borderBottom: '1px solid var(--sv-border-dim)',
+    background: 'var(--sv-surface-soft)',
+    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+    transition: 'background .25s, border-color .25s',
+  },
+  cardBody: { padding: '22px', display: 'flex', flexDirection: 'column', gap: 16 },
+  label: { fontSize: 12, fontWeight: 600, color: 'var(--sv-label-color)', letterSpacing: '.04em', display: 'block', marginBottom: 5 },
+  input: {
+    width: '100%', background: 'var(--sv-input-bg)', border: '1px solid var(--sv-input-border)',
+    borderRadius: 10, padding: '10px 14px', fontSize: 13.5,
+    color: 'var(--sv-input-text)', fontFamily: 'var(--md-font-body)',
+    outline: 'none', appearance: 'none', WebkitAppearance: 'none',
+    transition: 'border-color .18s, box-shadow .18s, background .25s',
+  },
+  select: {
+    width: '100%', background: 'var(--sv-input-bg)', border: '1px solid var(--sv-input-border)',
+    borderRadius: 10, padding: '10px 36px 10px 14px', fontSize: 13.5,
+    color: 'var(--sv-input-text)', fontFamily: 'var(--md-font-body)',
+    outline: 'none', appearance: 'none', WebkitAppearance: 'none',
+    backgroundImage: 'var(--sv-select-arrow)',
+    backgroundRepeat: 'no-repeat', backgroundPosition: 'right 12px center',
+    cursor: 'pointer',
+    transition: 'border-color .18s, box-shadow .18s, background .25s',
+  },
+  textarea: {
+    width: '100%', background: 'var(--sv-input-bg)', border: '1px solid var(--sv-input-border)',
+    borderRadius: 10, padding: '10px 14px', fontSize: 13.5, lineHeight: 1.55,
+    color: 'var(--sv-input-text)', fontFamily: 'var(--md-font-body)',
+    outline: 'none', resize: 'vertical', minHeight: 80,
+    transition: 'border-color .18s, box-shadow .18s, background .25s',
+  },
+};
+
+function Field({ label, children, style }) {
   return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-      <span style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--sv-muted)', letterSpacing: '0.03em' }}>{label}</span>
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...style }}>
+      <span style={T.label}>{label}</span>
       {children}
     </label>
   );
 }
 
+function StatusBadge({ isActive, isArchived }) {
+  if (isArchived) return <span style={{ fontSize: 11, padding: '2px 9px', borderRadius: 100, fontWeight: 700, background: 'rgba(245,158,11,.12)', border: '1px solid rgba(245,158,11,.28)', color: 'var(--md-amber)' }}>ARCHIVED</span>;
+  return <span style={{ fontSize: 11, padding: '2px 9px', borderRadius: 100, fontWeight: 700, background: isActive ? 'rgba(16,185,129,.10)' : 'rgba(100,116,139,.12)', border: `1px solid ${isActive ? 'rgba(16,185,129,.25)' : 'var(--sv-border-dim)'}`, color: isActive ? 'var(--md-emerald)' : 'var(--sv-muted)' }}>{isActive ? 'LIVE' : 'HIDDEN'}</span>;
+}
+
+/* ── Action button ── */
+function Btn({ children, onClick, loading, disabled, variant = 'secondary', style }) {
+  const styles = {
+    primary: { background: 'var(--sv-btn-primary-bg)', color: 'var(--sv-btn-primary-text)', border: 'none', boxShadow: 'var(--md-shadow-btn-cyan)' },
+    secondary: { background: 'var(--sv-btn-secondary-bg)', color: 'var(--sv-btn-secondary-text)', border: '1px solid var(--sv-btn-secondary-border)' },
+    ghost: { background: 'transparent', color: 'var(--sv-btn-ghost-text)', border: '1px solid var(--sv-border-dim)' },
+    danger: { background: 'var(--sv-btn-danger-bg)', color: 'var(--sv-btn-danger-text)', border: '1px solid var(--sv-btn-danger-border)' },
+  };
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled || loading}
+      style={{
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+        padding: '8px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700,
+        fontFamily: 'var(--md-font-display)', cursor: disabled || loading ? 'not-allowed' : 'pointer',
+        opacity: disabled || loading ? .55 : 1, transition: 'all .15s',
+        ...styles[variant],
+        ...style,
+      }}
+    >
+      {loading ? <><i className="ti ti-loader-2" style={{ animation: 'spin 1s linear infinite' }} /> Saving…</> : children}
+    </button>
+  );
+}
+
+/* ============================================================
+   Main Component
+   ============================================================ */
 export default function SellerProductsPage({ viewMode = 'form' }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const preferredCurrency = normalizeCurrencyCode(user?.preferred_currency ?? DEFAULT_CURRENCY);
+  const preferredCurrency = normCC(user?.preferred_currency ?? DEFAULT_CURRENCY);
   const isListingsMode = viewMode === 'listings';
-  const editProductIdFromQuery = searchParams.get('edit') ?? '';
+
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -155,264 +201,158 @@ export default function SellerProductsPage({ viewMode = 'form' }) {
   const [editingId, setEditingId] = useState('');
   const [form, setForm] = useState(() => ({ ...EMPTY_FORM, sellerCurrency: preferredCurrency }));
   const [saving, setSaving] = useState(false);
-  const [toggleLoadingId, setToggleLoadingId] = useState('');
+  const [toggleId, setToggleId] = useState('');
   const [uploadingImages, setUploadingImages] = useState(false);
-  const [archiveLoadingId, setArchiveLoadingId] = useState('');
-  const [restoreLoadingId, setRestoreLoadingId] = useState('');
+  const [archiveId, setArchiveId] = useState('');
+  const [restoreId, setRestoreId] = useState('');
 
+  /* load products */
   useEffect(() => {
     let ignore = false;
-    async function loadProducts() {
-      try {
-        setLoading(true); setError('');
-        const data = await sellerAPI.listProducts();
-        if (ignore) return;
-        setProducts(data.products ?? []);
-      } catch (err) {
-        if (!ignore) setError(err.message ?? 'Failed to load seller products.');
-      } finally {
-        if (!ignore) setLoading(false);
-      }
-    }
-    loadProducts();
+    (async () => {
+      try { setLoading(true); setError(''); const d = await sellerAPI.listProducts(); if (!ignore) setProducts(d.products ?? []); }
+      catch (e) { if (!ignore) setError(e.message ?? 'Failed to load products.'); }
+      finally { if (!ignore) setLoading(false); }
+    })();
     return () => { ignore = true; };
   }, []);
 
+  /* deep-link edit */
   useEffect(() => {
     if (isListingsMode) return;
-    if (!editProductIdFromQuery) return;
-    if (!products.length) return;
-    const target = products.find((item) => item.id === editProductIdFromQuery);
-    if (!target) return;
-
-    setEditingId(target.id);
-    setForm(toFormProduct(target));
-    setError('');
-    setSuccess('');
-    const nextParams = new URLSearchParams(window.location.search);
-    nextParams.delete('edit');
-    setSearchParams(nextParams, { replace: true });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [editProductIdFromQuery, isListingsMode, products, setSearchParams]);
-
-  const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter((p) => [p.name, p.category].filter(Boolean).some((v) => v.toLowerCase().includes(q)));
-  }, [products, search]);
-  const activeProducts = useMemo(
-    () => filteredProducts.filter((product) => !product.isArchived),
-    [filteredProducts]
-  );
-  const archivedProducts = useMemo(
-    () => filteredProducts.filter((product) => product.isArchived),
-    [filteredProducts]
-  );
-
-  const imageUrls = useMemo(() => normalizeLines(form.imagesText), [form.imagesText]);
-  const hasCustomCategory = Boolean(form.category && !PRODUCT_CATEGORY_OPTIONS.includes(form.category));
-  const currencySymbol = useMemo(() => getCurrencySymbol(form.sellerCurrency), [form.sellerCurrency]);
-  const originalPriceValue = useMemo(() => toOptionalNumber(form.originalPrice), [form.originalPrice]);
-  const discountValue = useMemo(() => toOptionalNumber(form.discount), [form.discount]);
-  const calculatedPrice = useMemo(
-    () => calculateDiscountedPrice(originalPriceValue, discountValue ?? 0),
-    [discountValue, originalPriceValue]
-  );
-  const calculatedPriceText = Number.isFinite(calculatedPrice) ? String(calculatedPrice) : '';
-
-  function handleEditProduct(product) {
-    if (isListingsMode) {
-      navigate(`/seller/products?edit=${encodeURIComponent(product.id)}`);
-      return;
-    }
-    setEditingId(product.id);
-    setForm(toFormProduct(product));
+    const id = searchParams.get('edit');
+    if (!id || !products.length) return;
+    const p = products.find((x) => x.id === id);
+    if (!p) return;
+    setEditingId(p.id);
+    setForm(toFormProduct(p));
     setError(''); setSuccess('');
+    const np = new URLSearchParams(window.location.search);
+    np.delete('edit');
+    setSearchParams(np, { replace: true });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [searchParams, isListingsMode, products, setSearchParams]);
+
+  const filtered = useMemo(() => { const q = search.trim().toLowerCase(); return q ? products.filter((p) => [p.name, p.category].filter(Boolean).some((v) => v.toLowerCase().includes(q))) : products; }, [products, search]);
+  const active = useMemo(() => filtered.filter((p) => !p.isArchived), [filtered]);
+  const archived = useMemo(() => filtered.filter((p) => p.isArchived), [filtered]);
+  const imgUrls = useMemo(() => lines(form.imagesText), [form.imagesText]);
+  const sym = useMemo(() => getCurrencySymbol(form.sellerCurrency), [form.sellerCurrency]);
+  const origNum = useMemo(() => { const n = parseFloat(form.originalPrice); return Number.isFinite(n) ? n : null; }, [form.originalPrice]);
+  const discNum = useMemo(() => { if (form.discount === '' || form.discount == null) return null; const n = Number(form.discount); return Number.isInteger(n) ? n : null; }, [form.discount]);
+  const calcedPrice = useMemo(() => origNum !== null ? calcPrice(origNum, discNum ?? 0) : NaN, [origNum, discNum]);
+  const calcedPriceText = Number.isFinite(calcedPrice) ? String(calcedPrice) : '';
+  const hasCustomCat = Boolean(form.category && !PRODUCT_CATEGORY_OPTIONS.includes(form.category));
+
+  function setF(patch) { setForm((p) => ({ ...p, ...patch })); }
+
+  function resetForm() { setEditingId(''); setForm({ ...EMPTY_FORM, sellerCurrency: preferredCurrency }); }
+
+  function handleEditProduct(p) {
+    if (isListingsMode) { navigate(`/seller/products?edit=${encodeURIComponent(p.id)}`); return; }
+    setEditingId(p.id); setForm(toFormProduct(p)); setError(''); setSuccess('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  function resetForm() {
-    setEditingId('');
-    setForm({ ...EMPTY_FORM, sellerCurrency: preferredCurrency });
-  }
-
-  function setImageUrls(nextUrls) {
-    setForm((prev) => ({ ...prev, imagesText: nextUrls.join('\n') }));
-  }
-
-  function handleRemoveImage(url) {
-    setError('');
-    setSuccess('');
-    setImageUrls(imageUrls.filter((item) => item !== url));
-  }
-
-  async function handleUploadPhotos(event) {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = '';
+  async function handleUploadPhotos(e) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
     if (!files.length) return;
-
-    const remainingSlots = MAX_PRODUCT_IMAGES - imageUrls.length;
-    if (remainingSlots <= 0) {
-      setError(`You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.`);
-      return;
-    }
-    if (files.length > remainingSlots) {
-      setError(`You can add ${remainingSlots} more photo(s) only.`);
-      return;
-    }
-
-    const invalid = files.find((file) => !String(file.type).startsWith('image/'));
-    if (invalid) {
-      setError('Only image files are allowed for listing photos.');
-      return;
-    }
-
+    const remaining = MAX_PHOTOS - imgUrls.length;
+    if (remaining <= 0) { setError(`Max ${MAX_PHOTOS} photos per listing.`); return; }
+    if (files.length > remaining) { setError(`Only ${remaining} more photo(s) allowed.`); return; }
+    if (files.find((f) => !f.type.startsWith('image/'))) { setError('Only image files are allowed.'); return; }
     try {
-      setUploadingImages(true);
-      setError('');
-      setSuccess('');
+      setUploadingImages(true); setError(''); setSuccess('');
       const data = await sellerAPI.uploadProductPhotos(files);
-      const uploadedUrls = Array.isArray(data?.urls) ? data.urls : [];
-      if (!uploadedUrls.length) {
-        setError('No photos were uploaded.');
-        return;
-      }
-      setForm((prev) => {
-        const existing = normalizeLines(prev.imagesText);
-        const merged = mergeImageUrls(existing, uploadedUrls);
-        return { ...prev, imagesText: merged.join('\n') };
-      });
-      setSuccess(`${uploadedUrls.length} photo(s) uploaded.`);
-    } catch (err) {
-      setError(err.message ?? 'Failed to upload photos.');
-    } finally {
-      setUploadingImages(false);
-    }
+      const urls = Array.isArray(data?.urls) ? data.urls : [];
+      if (!urls.length) { setError('No photos uploaded.'); return; }
+      setF({ imagesText: mergeUrls(imgUrls, urls).join('\n') });
+      setSuccess(`${urls.length} photo(s) uploaded.`);
+    } catch (e) { setError(e.message ?? 'Upload failed.'); }
+    finally { setUploadingImages(false); }
   }
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+  async function handleSubmit(e) {
+    e.preventDefault();
     if (!form.name.trim()) { setError('Product name is required.'); return; }
-    const specs = parseTextEntries(form.specsText);
-    const variants = parseTextEntries(form.variantsText);
-    const originalPrice = toOptionalNumber(form.originalPrice);
-    const discount = toOptionalNumber(form.discount);
-    const computedPrice = calculateDiscountedPrice(originalPrice, discount ?? 0);
-
+    const origPrice = origNum;
+    const discount = discNum;
+    const price = origPrice !== null ? calcPrice(origPrice, discount ?? 0) : NaN;
+    if (!Number.isFinite(origPrice) || origPrice < 0) { setError('Original price must be a non-negative number.'); return; }
+    if (discount !== null && (discount < 0 || discount > 100)) { setError('Discount must be 0–100.'); return; }
+    if (!Number.isFinite(price) || price < 0 || price > origPrice) { setError('Calculated price is invalid.'); return; }
+    const stock = Number(form.stock);
+    if (!Number.isInteger(stock) || stock < 0) { setError('Stock must be a non-negative integer.'); return; }
+    const escrowFee = Number(form.escrowFee);
+    if (!Number.isFinite(escrowFee) || escrowFee < 0) { setError('Escrow fee must be non-negative.'); return; }
+    if (imgUrls.length > MAX_PHOTOS) { setError(`Max ${MAX_PHOTOS} photos.`); return; }
     const payload = {
       name: form.name.trim(), category: form.category.trim() || DEFAULT_CATEGORY,
       description: form.description.trim(),
-      price: computedPrice,
-      originalPrice,
-      discount,
-      stock: Number(form.stock), escrowFee: Number(form.escrowFee),
-      sellerCurrency: normalizeCurrencyCode(form.sellerCurrency),
-      images: imageUrls, specs, variants,
+      price, originalPrice: origPrice, discount,
+      stock, escrowFee,
+      sellerCurrency: normCC(form.sellerCurrency),
+      images: imgUrls,
+      specs: lines(form.specsText).slice(0, 60),
+      variants: lines(form.variantsText).slice(0, 60),
       isActive: form.isActive,
     };
-
-    if (!payload.sellerCurrency) { setError('Listing currency is required.'); return; }
-    if (!Number.isFinite(payload.originalPrice) || payload.originalPrice < 0) { setError('Original price must be a non-negative number.'); return; }
-    if (payload.discount !== null && (!Number.isInteger(payload.discount) || payload.discount < 0 || payload.discount > 100)) {
-      setError('Discount must be a whole number from 0 to 100.');
-      return;
-    }
-    if (!Number.isFinite(payload.price) || payload.price < 0 || payload.price > payload.originalPrice) {
-      setError('Calculated price must be lower than or equal to the original price.');
-      return;
-    }
-    if (!Number.isInteger(payload.stock) || payload.stock < 0) { setError('Stock must be a non-negative integer.'); return; }
-    if (!Number.isFinite(payload.escrowFee) || payload.escrowFee < 0) { setError('Escrow fee must be a non-negative number.'); return; }
-    if (payload.images.length > MAX_PRODUCT_IMAGES) {
-      setError(`You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.`);
-      return;
-    }
-
     try {
       setSaving(true); setError(''); setSuccess('');
       if (editingId) {
-        const data = await sellerAPI.updateProduct(editingId, payload);
-        setProducts((prev) => prev.map((item) => item.id === editingId ? data.product : item));
-        setSuccess('Product updated successfully.');
+        const d = await sellerAPI.updateProduct(editingId, payload);
+        setProducts((prev) => prev.map((x) => x.id === editingId ? d.product : x));
+        setSuccess('Product updated.');
       } else {
-        const data = await sellerAPI.createProduct(payload);
-        setProducts((prev) => [data.product, ...prev]);
-        setSuccess('Product created successfully.');
+        const d = await sellerAPI.createProduct(payload);
+        setProducts((prev) => [d.product, ...prev]);
+        setSuccess('Product created.');
       }
       resetForm();
-    } catch (err) {
-      setError(getSellerQualificationError(err));
-    } finally {
-      setSaving(false);
-    }
+    } catch (e) { setError(getQualError(e)); }
+    finally { setSaving(false); }
   }
 
-  async function handleToggleActive(product) {
+  async function handleToggleActive(p) {
+    try { setToggleId(p.id); const d = await sellerAPI.setProductActive(p.id, !p.isActive); setProducts((prev) => prev.map((x) => x.id === p.id ? d.product : x)); }
+    catch (e) { setError(e.message ?? 'Failed to update visibility.'); }
+    finally { setToggleId(''); }
+  }
+
+  async function handleArchive(p) {
+    if (!window.confirm('Archive this product? You can restore it within 30 days.')) return;
     try {
-      setToggleLoadingId(product.id);
-      const data = await sellerAPI.setProductActive(product.id, !product.isActive);
-      setProducts((prev) => prev.map((item) => item.id === product.id ? data.product : item));
-    } catch (err) {
-      setError(err.message ?? 'Failed to update product visibility.');
-    } finally {
-      setToggleLoadingId('');
-    }
+      setArchiveId(p.id); setError(''); setSuccess('');
+      const d = await sellerAPI.archiveProduct(p.id);
+      setProducts((prev) => prev.map((x) => x.id === p.id ? d.product : x));
+      if (editingId === p.id) resetForm();
+      setSuccess(d.message ?? 'Product archived.');
+    } catch (e) { setError(e.message ?? 'Failed to archive.'); }
+    finally { setArchiveId(''); }
   }
 
-  async function handleArchiveProduct(product) {
-    const confirmed = window.confirm(
-      'Archive this product now? You can restore it within 30 days before it is deleted permanently.'
-    );
-    if (!confirmed) return;
-
+  async function handleRestore(p) {
     try {
-      setArchiveLoadingId(product.id);
-      setError('');
-      setSuccess('');
-      const data = await sellerAPI.archiveProduct(product.id);
-      setProducts((prev) => prev.map((item) => (item.id === product.id ? data.product : item)));
-      if (editingId === product.id) {
-        resetForm();
-      }
-      setSuccess(data.message ?? 'Product archived successfully.');
-    } catch (err) {
-      setError(err.message ?? 'Failed to archive product.');
-    } finally {
-      setArchiveLoadingId('');
-    }
+      setRestoreId(p.id); setError(''); setSuccess('');
+      const d = await sellerAPI.restoreProduct(p.id);
+      setProducts((prev) => prev.map((x) => x.id === p.id ? d.product : x));
+      setSuccess(d.message ?? 'Product restored.');
+    } catch (e) { setError(e.message ?? 'Failed to restore.'); }
+    finally { setRestoreId(''); }
   }
 
-  async function handleRestoreProduct(product) {
-    try {
-      setRestoreLoadingId(product.id);
-      setError('');
-      setSuccess('');
-      const data = await sellerAPI.restoreProduct(product.id);
-      setProducts((prev) => prev.map((item) => (item.id === product.id ? data.product : item)));
-      setSuccess(data.message ?? 'Product restored successfully.');
-    } catch (err) {
-      setError(err.message ?? 'Failed to restore product.');
-    } finally {
-      setRestoreLoadingId('');
-    }
-  }
-
-  const sectionStyle = {
-    borderRadius: 18,
-    background: 'var(--sv-surface)',
-    border: '1px solid var(--sv-border)',
-    overflow: 'hidden',
-  };
+  /* ── Shared card styles ── */
+  const sectionCard = { ...T.card };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingBottom: 32 }}>
-
       {/* Header */}
       <div>
         <h1 className="seller-portal-page-title">
           {isListingsMode ? 'Seller Listings' : 'Add Seller Product'}
         </h1>
-        <p style={{ fontSize: 14, color: 'var(--sv-muted)' }}>
+        <p style={{ fontSize: 14, color: 'var(--sv-muted)', marginTop: 4 }}>
           {isListingsMode
             ? 'Manage, edit, hide, archive, and restore your existing listings.'
             : 'Create and publish a new product for your shop.'}
@@ -423,453 +363,238 @@ export default function SellerProductsPage({ viewMode = 'form' }) {
       {(error || success) && (
         <div style={{
           padding: '12px 16px', borderRadius: 12, fontSize: 13.5,
-          background: error ? 'rgba(239,68,68,0.08)' : 'rgba(34,197,94,0.08)',
-          border: `1px solid ${error ? 'rgba(239,68,68,0.25)' : 'rgba(34,197,94,0.25)'}`,
-          color: error ? '#b91c1c' : '#15803d',
+          background: error ? 'rgba(239,68,68,.08)' : 'rgba(34,197,94,.08)',
+          border: `1px solid ${error ? 'rgba(239,68,68,.25)' : 'rgba(34,197,94,.25)'}`,
+          color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
         }}>
           {error || success}
         </div>
       )}
 
-      {/* -- Product Form -- */}
+      {/* ════════ FORM MODE ════════ */}
       {!isListingsMode && (
-        <section style={sectionStyle}>
-          {/* Form header */}
-          <div style={{
-            padding: '16px 22px',
-            borderBottom: '1px solid var(--sv-border-dim)',
-            background: 'var(--sv-surface-soft)',
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-          }}>
+        <section style={sectionCard}>
+          {/* Card header */}
+          <div style={T.cardHeader}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{
-                width: 32, height: 32, borderRadius: 9,
-                background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sv-accent)',
-              }}>
-                {editingId ? <EditIcon /> : <PlusIcon />}
+              <div style={{ width: 32, height: 32, borderRadius: 9, background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sv-accent)' }}>
+                <i className={`ti ${editingId ? 'ti-pencil' : 'ti-plus'}`} style={{ fontSize: 16 }} />
               </div>
-              <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: 'var(--sv-text)' }}>
+              <h2 style={{ fontFamily: 'var(--md-font-display)', fontSize: 17, fontWeight: 700, color: 'var(--sv-text)', margin: 0 }}>
                 {editingId ? 'Edit Product' : 'Add New Product'}
               </h2>
             </div>
             {editingId && (
-              <button
-                type="button" onClick={resetForm}
-                style={{ fontSize: 12.5, color: 'var(--sv-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
-              >
+              <button type="button" onClick={resetForm} style={{ fontSize: 12.5, color: 'var(--sv-muted)', background: 'none', border: 'none', cursor: 'pointer' }}>
                 Cancel edit
               </button>
             )}
           </div>
 
-          <form onSubmit={handleSubmit} style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Form body */}
+          <form onSubmit={handleSubmit} style={T.cardBody}>
+            {/* Row 1: name + category */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
-              <Input label="Product Name" required value={form.name}
-                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
-              <Select
-                label="Category"
-                value={form.category}
-                onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
-              >
-                {hasCustomCategory && (
-                  <option value={form.category}>{form.category}</option>
-                )}
-                {PRODUCT_CATEGORY_GROUPS.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.options.map((category) => (
-                      <option key={category} value={category}>
-                        {category}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </Select>
+              <Field label="Product Name *">
+                <input required style={T.input} value={form.name} onChange={(e) => setF({ name: e.target.value })} />
+              </Field>
+              <Field label="Category">
+                <select style={T.select} value={form.category} onChange={(e) => setF({ category: e.target.value })}>
+                  {hasCustomCat && <option value={form.category}>{form.category}</option>}
+                  {PRODUCT_CATEGORY_GROUPS.map((g) => (
+                    <optgroup key={g.label} label={g.label}>
+                      {g.options.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </Field>
             </div>
 
-            <Textarea label="Description" value={form.description} rows={3}
-              onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} />
+            {/* Description */}
+            <Field label="Description">
+              <textarea style={{ ...T.textarea, minHeight: 90 }} value={form.description} onChange={(e) => setF({ description: e.target.value })} />
+            </Field>
 
+            {/* Price row */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
-              <Select
-                label="Listing Currency"
-                value={form.sellerCurrency}
-                onChange={(e) => setForm((p) => ({ ...p, sellerCurrency: e.target.value }))}
-              >
-                {CURRENCY_OPTIONS.map((entry) => (
-                  <option key={entry.code} value={entry.code}>
-                    {entry.code} - {entry.name}
-                  </option>
-                ))}
-              </Select>
-              <Input type="number" min="0" step="0.01" label="Original Price" prefix={currencySymbol} value={form.originalPrice}
-                onChange={(e) => setForm((p) => ({ ...p, originalPrice: e.target.value }))} />
-              <Input type="number" min="0" max="100" step="1" label="Discount %" value={form.discount}
-                onChange={(e) => setForm((p) => ({ ...p, discount: e.target.value }))} />
-              <Input type="number" min="0" step="0.01" label="Price" prefix={currencySymbol} value={calculatedPriceText}
-                readOnly className="opacity-80 cursor-not-allowed" />
-              <Input type="number" min="0" step="1" label="Stock" value={form.stock}
-                onChange={(e) => setForm((p) => ({ ...p, stock: e.target.value }))} />
-              <Input type="number" min="0" step="0.01" label="Escrow Fee %" value={form.escrowFee}
-                onChange={(e) => setForm((p) => ({ ...p, escrowFee: e.target.value }))} />
+              <Field label="Listing Currency">
+                <select style={T.select} value={form.sellerCurrency} onChange={(e) => setF({ sellerCurrency: e.target.value })}>
+                  {CURRENCY_OPTIONS.map((entry) => (
+                    <option key={entry.code} value={entry.code}>{entry.code} — {entry.name}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={`Original Price (${sym})`}>
+                <input type="number" min="0" step="0.01" style={T.input} value={form.originalPrice} onChange={(e) => setF({ originalPrice: e.target.value })} />
+              </Field>
+              <Field label="Discount %">
+                <input type="number" min="0" max="100" step="1" style={T.input} value={form.discount} onChange={(e) => setF({ discount: e.target.value })} />
+              </Field>
+              <Field label={`Price (${sym})`}>
+                <input type="number" style={{ ...T.input, opacity: .75, cursor: 'not-allowed' }} value={calcedPriceText} readOnly />
+              </Field>
+              <Field label="Stock">
+                <input type="number" min="0" step="1" style={T.input} value={form.stock} onChange={(e) => setF({ stock: e.target.value })} />
+              </Field>
+              <Field label="Escrow Fee %">
+                <input type="number" min="0" step="0.01" style={T.input} value={form.escrowFee} onChange={(e) => setF({ escrowFee: e.target.value })} />
+              </Field>
             </div>
 
-            <div style={{
-              border: '1px solid var(--sv-border-dim)',
-              borderRadius: 12,
-              background: 'var(--sv-surface-soft)',
-              padding: 14,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-            }}>
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+            {/* Photos */}
+            <div style={{ border: '1px solid var(--sv-border-dim)', borderRadius: 12, background: 'var(--sv-surface-soft)', padding: 14 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
                 <div>
-                  <p style={{ fontSize: 13, color: 'var(--sv-text)', fontWeight: 600, marginBottom: 2 }}>Product Photos</p>
-                  <p style={{ fontSize: 12, color: 'var(--sv-muted)' }}>
-                    {imageUrls.length} / {MAX_PRODUCT_IMAGES} photos attached
-                  </p>
+                  <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)', margin: '0 0 2px' }}>Product Photos</p>
+                  <p style={{ fontSize: 12, color: 'var(--sv-muted)', margin: 0 }}>{imgUrls.length} / {MAX_PHOTOS} photos attached</p>
                 </div>
-                <label style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '8px 12px',
-                  borderRadius: 10,
-                  background: 'var(--sv-accent-pale)',
-                  border: '1px solid var(--sv-border-bright)',
-                  color: 'var(--sv-accent)',
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  cursor: uploadingImages ? 'not-allowed' : 'pointer',
-                  opacity: uploadingImages ? 0.7 : 1,
-                }}>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    disabled={uploadingImages || imageUrls.length >= MAX_PRODUCT_IMAGES}
-                    onChange={handleUploadPhotos}
-                    style={{ display: 'none' }}
-                  />
-                  {uploadingImages ? 'Uploading...' : 'Add Photo Files'}
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '7px 13px', borderRadius: 9, background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)', color: 'var(--sv-accent)', fontSize: 12.5, fontWeight: 700, cursor: uploadingImages ? 'not-allowed' : 'pointer', opacity: uploadingImages ? .7 : 1 }}>
+                  <input type="file" accept="image/*" multiple disabled={uploadingImages || imgUrls.length >= MAX_PHOTOS} onChange={handleUploadPhotos} style={{ display: 'none' }} />
+                  {uploadingImages ? 'Uploading…' : 'Add Photo Files'}
                 </label>
               </div>
+              <p style={{ fontSize: 11.5, color: 'var(--sv-dim)', margin: '0 0 10px' }}>Upload JPG, PNG, WEBP, or GIF. Max 15 photos per listing.</p>
 
-              <p style={{ fontSize: 11.5, color: 'var(--sv-dim)' }}>
-                Upload JPG, PNG, WEBP, or GIF. Max 15 photos per listing.
-              </p>
-
-              {imageUrls.length > 0 ? (
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
-                  gap: 10,
-                }}>
-                  {imageUrls.map((imageUrl, index) => (
-                    <div
-                      key={`${imageUrl}-${index}`}
-                      style={{
-                        border: '1px solid var(--sv-border-dim)',
-                        borderRadius: 10,
-                        overflow: 'hidden',
-                        background: 'var(--sv-surface)',
-                      }}
-                    >
-                      <img
-                        src={imageUrl}
-                        alt={`Product ${index + 1}`}
-                        style={{ width: '100%', height: 90, objectFit: 'cover', display: 'block' }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveImage(imageUrl)}
-                        style={{
-                          width: '100%',
-                          border: 'none',
-                          borderTop: '1px solid var(--sv-border-dim)',
-                          background: 'rgba(185,28,28,0.08)',
-                          color: 'var(--sv-danger)',
-                          fontSize: 11.5,
-                          padding: '6px 0',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Remove
-                      </button>
+              {imgUrls.length > 0 ? (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 10, marginBottom: 12 }}>
+                  {imgUrls.map((url, i) => (
+                    <div key={`${url}-${i}`} style={{ border: '1px solid var(--sv-border-dim)', borderRadius: 10, overflow: 'hidden', background: 'var(--sv-surface)' }}>
+                      <img src={url} alt={`Product ${i + 1}`} style={{ width: '100%', height: 88, objectFit: 'cover', display: 'block' }} />
+                      <button type="button" onClick={() => setF({ imagesText: imgUrls.filter((u) => u !== url).join('\n') })} style={{ width: '100%', border: 'none', borderTop: '1px solid var(--sv-border-dim)', background: 'rgba(185,28,28,.08)', color: 'var(--sv-danger)', fontSize: 11.5, padding: '6px 0', cursor: 'pointer' }}>Remove</button>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p style={{ fontSize: 12.5, color: 'var(--sv-muted)' }}>
-                  No photos uploaded yet.
-                </p>
+                <p style={{ fontSize: 12.5, color: 'var(--sv-muted)', marginBottom: 12 }}>No photos uploaded yet.</p>
               )}
 
-              <Textarea
-                label="Image URLs (optional, one per line)"
-                value={form.imagesText}
-                rows={3}
-                onChange={(e) => setForm((p) => ({ ...p, imagesText: e.target.value }))}
-              />
+              <Field label="Image URLs (optional, one per line)">
+                <textarea style={{ ...T.textarea, minHeight: 70 }} value={form.imagesText} onChange={(e) => setF({ imagesText: e.target.value })} />
+              </Field>
             </div>
 
+            {/* Specs / Variants */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
-              <Textarea
-                label="Specifications (text, one per line)"
-                value={form.specsText}
-                rows={6}
-                placeholder={'Material: Aluminum\nStorage: 128GB\nColor: Midnight Black'}
-                onChange={(e) => setForm((p) => ({ ...p, specsText: e.target.value }))}
-              />
-              <Textarea
-                label="Variants (text, one per line)"
-                value={form.variantsText}
-                rows={6}
-                placeholder={'Blue / 128GB\nBlack / 256GB\nWith charger'}
-                onChange={(e) => setForm((p) => ({ ...p, variantsText: e.target.value }))}
-              />
+              <Field label="Specifications (one per line)">
+                <textarea style={{ ...T.textarea, minHeight: 120 }} placeholder={'Material: Aluminum\nColor: Black\nWeight: 1.2 kg'} value={form.specsText} onChange={(e) => setF({ specsText: e.target.value })} />
+              </Field>
+              <Field label="Variants (one per line)">
+                <textarea style={{ ...T.textarea, minHeight: 120 }} placeholder={'Black / 128GB\nSilver / 256GB'} value={form.variantsText} onChange={(e) => setF({ variantsText: e.target.value })} />
+              </Field>
             </div>
 
             {/* Active toggle */}
-            <label style={{
-              display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
-              padding: '12px 16px', borderRadius: 10,
-              background: 'var(--sv-surface-soft)', border: '1px solid var(--sv-border-dim)',
-              width: 'fit-content',
-            }}>
-              <input
-                type="checkbox" checked={form.isActive}
-                onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.checked }))}
-                style={{ accentColor: 'var(--sv-accent)', width: 15, height: 15 }}
-              />
-              <span style={{ fontSize: 13.5, color: 'var(--sv-muted)' }}>
-                Publish as active listing
-              </span>
-              <span style={{
-                fontSize: 11, padding: '2px 8px', borderRadius: 100, fontWeight: 600,
-                background: form.isActive ? 'rgba(34,197,94,0.1)' : 'rgba(100,116,139,0.12)',
-                color: form.isActive ? '#4ade80' : 'var(--sv-muted)',
-                border: `1px solid ${form.isActive ? 'rgba(34,197,94,0.25)' : 'var(--sv-border-dim)'}`,
-              }}>
-                {form.isActive ? 'LIVE' : 'HIDDEN'}
-              </span>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '11px 15px', borderRadius: 10, background: 'var(--sv-surface-soft)', border: '1px solid var(--sv-border-dim)', width: 'fit-content' }}>
+              <input type="checkbox" checked={form.isActive} onChange={(e) => setF({ isActive: e.target.checked })} style={{ accentColor: 'var(--sv-accent)', width: 15, height: 15 }} />
+              <span style={{ fontSize: 13.5, color: 'var(--sv-muted)' }}>Publish as active listing</span>
+              <StatusBadge isActive={form.isActive} />
             </label>
 
             <div style={{ display: 'flex', gap: 10, paddingTop: 4 }}>
-              <Button type="submit" loading={saving} className="seller-btn-primary">
+              <Btn onClick={handleSubmit} loading={saving} variant="primary">
                 {editingId ? 'Update Product' : 'Create Product'}
-              </Button>
-              {editingId && (
-                <Button type="button" variant="ghost" className="seller-btn-ghost" onClick={resetForm}>
-                  Cancel
-                </Button>
-              )}
+              </Btn>
+              {editingId && <Btn onClick={resetForm} variant="ghost">Cancel</Btn>}
             </div>
           </form>
         </section>
       )}
 
-      {/* -- Product Listings -- */}
+      {/* ════════ LISTINGS MODE ════════ */}
       {isListingsMode && (
-        <section style={sectionStyle}>
-          {/* Listing header */}
-          <div style={{
-            padding: '16px 22px',
-            borderBottom: '1px solid var(--sv-border-dim)',
-            background: 'var(--sv-surface-soft)',
-            display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-          }}>
+        <section style={sectionCard}>
+          {/* Header */}
+          <div style={{ ...T.cardHeader, flexWrap: 'wrap', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{
-                width: 32, height: 32, borderRadius: 9,
-                background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sv-accent)',
-              }}>
-                <ListIcon />
+              <div style={{ width: 32, height: 32, borderRadius: 9, background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sv-accent)' }}>
+                <i className="ti ti-list" style={{ fontSize: 16 }} />
               </div>
-              <h2 style={{ fontFamily: 'Syne, sans-serif', fontSize: 17, fontWeight: 700, color: 'var(--sv-text)' }}>
-                Your Listings
-              </h2>
-              {!loading && (
-                <span style={{
-                  fontSize: 12, padding: '2px 9px', borderRadius: 100,
-                  background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)',
-                  color: 'var(--sv-accent)', fontWeight: 600,
-                }}>
-                  {activeProducts.length} live
-                </span>
-              )}
-              {!loading && archivedProducts.length > 0 && (
-                <span style={{
-                  fontSize: 12, padding: '2px 9px', borderRadius: 100,
-                  background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.28)',
-                  color: '#fbbf24', fontWeight: 600,
-                }}>
-                  {archivedProducts.length} archived
-                </span>
-              )}
+              <h2 style={{ fontFamily: 'var(--md-font-display)', fontSize: 17, fontWeight: 700, color: 'var(--sv-text)', margin: 0 }}>Your Listings</h2>
+              {!loading && <span style={{ fontSize: 12, padding: '2px 9px', borderRadius: 100, background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)', color: 'var(--sv-accent)', fontWeight: 700 }}>{active.length} live</span>}
+              {!loading && archived.length > 0 && <span style={{ fontSize: 12, padding: '2px 9px', borderRadius: 100, background: 'rgba(245,158,11,.12)', border: '1px solid rgba(245,158,11,.28)', color: 'var(--md-amber)', fontWeight: 700 }}>{archived.length} archived</span>}
             </div>
             <div style={{ width: '100%', maxWidth: 240 }}>
-              <Input
-                placeholder="Search by name or category..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+              <input placeholder="Search by name or category…" value={search} onChange={(e) => setSearch(e.target.value)} style={{ ...T.input }} />
             </div>
           </div>
 
           {loading ? (
-            <div style={{ padding: 32, display: 'flex', justifyContent: 'center' }}>
-              <Spinner />
+            <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>
+              <i className="ti ti-loader-2" style={{ fontSize: 28, color: 'var(--sv-accent)', animation: 'spin 1s linear infinite' }} />
             </div>
-          ) : filteredProducts.length === 0 ? (
+          ) : filtered.length === 0 ? (
             <div style={{ padding: '28px 22px', textAlign: 'center', fontSize: 14, color: 'var(--sv-muted)' }}>
-              {search
-                ? 'No products match your search.'
-                : (isListingsMode
-                  ? 'No listings yet. Add your first product from the Add Product tab.'
-                  : 'No products yet. Create your first listing above.')}
+              {search ? 'No products match your search.' : 'No listings yet. Add your first product from the Products page.'}
             </div>
           ) : (
             <div>
-              {activeProducts.length === 0 ? (
-                <div style={{ padding: '18px 22px', fontSize: 13, color: 'var(--sv-muted)' }}>
-                  No active listings match your search.
+              {/* Active products */}
+              {active.map((p, idx) => (
+                <div key={p.id}
+                  style={{ padding: '16px 22px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16, borderBottom: idx < active.length - 1 ? '1px solid var(--sv-border-dim)' : 'none', transition: 'background .15s' }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--sv-surface-soft)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                >
+                  {/* Thumbnail */}
+                  <div style={{ width: 64, height: 64, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)', flexShrink: 0 }}>
+                    {p.images?.[0]
+                      ? <img src={p.images[0]} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: 'var(--sv-dim)' }}>No Photo</div>
+                    }
+                  </div>
+
+                  {/* Info */}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                      <p style={{ fontSize: 14, fontWeight: 700, color: 'var(--sv-text)', fontFamily: 'var(--md-font-display)', margin: 0 }}>{p.name}</p>
+                      <StatusBadge isActive={p.isActive} />
+                      {p.stock <= 5 && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 100, background: 'rgba(245,158,11,.12)', border: '1px solid rgba(245,158,11,.28)', color: 'var(--md-amber)', fontWeight: 700 }}>LOW STOCK</span>}
+                    </div>
+                    <p style={{ fontSize: 12, color: 'var(--sv-dim)', margin: '0 0 3px' }}>{p.category}</p>
+                    <p style={{ fontSize: 13, color: 'var(--sv-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 380, margin: 0 }}>{p.description || 'No description.'}</p>
+                  </div>
+
+                  {/* Price */}
+                  <div style={{ textAlign: 'right', minWidth: 110 }}>
+                    <p style={{ fontSize: 17, color: 'var(--sv-money)', fontWeight: 700, fontFamily: 'var(--md-font-display)', margin: '0 0 2px' }}>
+                      {currency(p.sellerPrice ?? p.price, p.sellerCurrency ?? DEFAULT_CURRENCY)}
+                    </p>
+                    <p style={{ fontSize: 12, color: 'var(--sv-dim)', margin: '0 0 1px' }}>Stock: {p.stock}</p>
+                    <p style={{ fontSize: 12, color: 'var(--sv-dim)', margin: 0 }}>Sales: {p.salesCount ?? 0}</p>
+                  </div>
+
+                  {/* Actions */}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', justifyContent: 'flex-end' }}>
+                    <Btn onClick={() => handleEditProduct(p)} variant="secondary">Edit</Btn>
+                    <Btn onClick={() => handleToggleActive(p)} loading={toggleId === p.id} variant={p.isActive ? 'ghost' : 'secondary'}>
+                      {p.isActive ? 'Hide' : 'Publish'}
+                    </Btn>
+                    <Btn onClick={() => handleArchive(p)} loading={archiveId === p.id} variant="danger">Delete</Btn>
+                  </div>
                 </div>
-              ) : (
-                activeProducts.map((product, idx) => (
-                  <div
-                    key={product.id}
-                    style={{
-                      padding: '16px 22px',
-                      display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16,
-                      borderBottom: idx < activeProducts.length - 1 ? '1px solid var(--sv-border-dim)' : 'none',
-                      transition: 'background 0.15s',
-                    }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--sv-surface-soft)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
-                  >
-                    <div style={{ width: 64, height: 64, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)' }}>
-                      {product.images?.[0] ? (
-                        <img src={product.images[0]} alt={product.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      ) : (
-                        <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10.5, color: 'var(--sv-dim)' }}>
-                          No Photo
-                        </div>
-                      )}
-                    </div>
+              ))}
 
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 5 }}>
-                        <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--sv-text)', fontFamily: 'Syne, sans-serif' }}>
-                          {product.name}
-                        </p>
-                        <Badge color={product.isActive ? 'green' : 'gray'}>
-                          {product.isActive ? 'Active' : 'Hidden'}
-                        </Badge>
-                        {product.stock <= 5 && (
-                          <span style={{
-                            fontSize: 11, padding: '2px 8px', borderRadius: 100,
-                            background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.28)',
-                            color: '#fbbf24', fontWeight: 600,
-                          }}>
-                            LOW STOCK
-                          </span>
-                        )}
-                      </div>
-                      <p style={{ fontSize: 12, color: 'var(--sv-dim)', marginBottom: 3 }}>{product.category}</p>
-                      <p style={{ fontSize: 13, color: 'var(--sv-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 380 }}>
-                        {product.description || 'No description provided.'}
-                      </p>
-                    </div>
-
-                    <div style={{ textAlign: 'right', minWidth: 120 }}>
-                      <p style={{ fontSize: 17, color: 'var(--sv-money)', fontWeight: 700, fontFamily: 'Syne, sans-serif', letterSpacing: '-0.01em' }}>
-                        {currency(product.sellerPrice ?? product.price, product.sellerCurrency ?? DEFAULT_CURRENCY)}
-                      </p>
-                      <p style={{ fontSize: 12, color: 'var(--sv-dim)', marginTop: 2 }}>Stock: {product.stock}</p>
-                      <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>Sales: {product.salesCount ?? 0}</p>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%', justifyContent: 'flex-end' }}>
-                      <Button type="button" size="sm" variant="secondary" className="seller-btn-secondary w-full sm:w-auto" onClick={() => handleEditProduct(product)}>
-                        Edit
-                      </Button>
-                      <Button
-                        type="button" size="sm"
-                        className={`${product.isActive ? 'seller-btn-ghost' : 'seller-btn-secondary'} w-full sm:w-auto`}
-                        loading={toggleLoadingId === product.id}
-                        onClick={() => handleToggleActive(product)}
-                      >
-                        {product.isActive ? 'Hide' : 'Publish'}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="danger"
-                        className="w-full sm:w-auto"
-                        loading={archiveLoadingId === product.id}
-                        onClick={() => handleArchiveProduct(product)}
-                      >
-                        Delete
-                      </Button>
-                    </div>
+              {/* Archived products */}
+              {archived.length > 0 && (
+                <div style={{ borderTop: '1px solid rgba(245,158,11,.20)' }}>
+                  <div style={{ padding: '12px 22px', fontSize: 13, color: 'var(--md-amber)', background: 'rgba(245,158,11,.06)', borderBottom: '1px solid rgba(245,158,11,.15)', fontWeight: 700 }}>
+                    Archived Listings — restorable within 30 days
                   </div>
-                ))
-              )}
-
-              {archivedProducts.length > 0 && (
-                <div style={{ borderTop: '1px solid rgba(245,158,11,0.2)', marginTop: 2 }}>
-                  <div style={{
-                    padding: '14px 22px',
-                    fontSize: 13,
-                    color: '#fbbf24',
-                    background: 'rgba(245,158,11,0.08)',
-                    borderBottom: '1px solid rgba(245,158,11,0.18)',
-                    fontWeight: 600,
-                  }}>
-                    Archived Listings (restorable within 30 days)
-                  </div>
-                  {archivedProducts.map((product, idx) => {
-                    const daysLeft = getArchiveDaysLeft(product.archiveExpiresAt);
+                  {archived.map((p, idx) => {
+                    const days = archiveDaysLeft(p.archiveExpiresAt);
                     return (
-                      <div
-                        key={product.id}
-                        style={{
-                          padding: '16px 22px',
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 16,
-                          borderBottom: idx < archivedProducts.length - 1 ? '1px solid rgba(245,158,11,0.12)' : 'none',
-                          background: 'rgba(245,158,11,0.03)',
-                        }}
-                      >
+                      <div key={p.id} style={{ padding: '16px 22px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16, borderBottom: idx < archived.length - 1 ? '1px solid rgba(245,158,11,.10)' : 'none', background: 'rgba(245,158,11,.03)' }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--sv-text)', fontFamily: 'Syne, sans-serif', marginBottom: 4 }}>
-                            {product.name}
-                          </p>
-                          <p style={{ fontSize: 12, color: 'var(--sv-dim)' }}>{product.category}</p>
-                          <p style={{ fontSize: 12.5, color: daysLeft > 0 ? '#fbbf24' : '#f87171', marginTop: 4 }}>
-                            {daysLeft > 0
-                              ? `${daysLeft} day(s) left before permanent deletion`
-                              : 'Restore window expired'}
+                          <p style={{ fontSize: 14, fontWeight: 700, color: 'var(--sv-text)', fontFamily: 'var(--md-font-display)', margin: '0 0 3px' }}>{p.name}</p>
+                          <p style={{ fontSize: 12, color: 'var(--sv-dim)', margin: '0 0 3px' }}>{p.category}</p>
+                          <p style={{ fontSize: 12.5, color: days > 0 ? 'var(--md-amber)' : 'var(--md-secondary)', margin: 0 }}>
+                            {days > 0 ? `${days} day(s) left before permanent deletion` : 'Restore window expired'}
                           </p>
                         </div>
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            className="seller-btn-secondary w-full sm:w-auto"
-                            loading={restoreLoadingId === product.id}
-                            onClick={() => handleRestoreProduct(product)}
-                            disabled={!product.canRestore}
-                          >
-                            {product.canRestore ? 'Restore' : 'Expired'}
-                          </Button>
+                          <Btn onClick={() => handleRestore(p)} loading={restoreId === p.id} variant="secondary" disabled={!p.canRestore}>
+                            {p.canRestore ? 'Restore' : 'Expired'}
+                          </Btn>
                         </div>
                       </div>
                     );
@@ -880,11 +605,8 @@ export default function SellerProductsPage({ viewMode = 'form' }) {
           )}
         </section>
       )}
+
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
 }
-
-/* Icons */
-function PlusIcon() { return <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>; }
-function EditIcon() { return <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>; }
-function ListIcon() { return <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>; }
