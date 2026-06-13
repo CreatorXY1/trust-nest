@@ -26,7 +26,7 @@ const oauthErrorArbitrary = fc.record({
     source: fc.constantFrom('google_oauth', 'oauth_callback'),
     originalError: fc.option(fc.string({ minLength: 10, maxLength: 100 }), { nil: null }),
     context: fc.record({
-        portal: fc.constantFrom('buyer', 'seller', 'reseller'),
+        portal: fc.constantFrom('buyer', 'seller'),
         userAgent: fc.string({ minLength: 20, maxLength: 200 }),
         timestamp: fc.date()
     })
@@ -49,8 +49,8 @@ const portalAccessErrorArbitrary = fc.record({
     type: fc.constant(GOOGLE_AUTH_ERROR_TYPES.PORTAL_ACCESS_ERROR),
     source: fc.constant('portal_validation'),
     userRole: fc.constantFrom('buyer', 'seller'),
-    attemptedPortal: fc.constantFrom('buyer', 'seller', 'reseller'),
-    suggestedPortal: fc.constantFrom('buyer', 'seller', 'reseller'),
+    attemptedPortal: fc.constantFrom('buyer', 'seller'),
+    suggestedPortal: fc.constantFrom('buyer', 'seller'),
     context: fc.record({
         email: fc.emailAddress(),
         existingAccount: fc.boolean()
@@ -325,7 +325,7 @@ describe('Property 13: Error Message Appropriateness', () => {
                 userContext: fc.record({
                     isFirstTime: fc.boolean(),
                     hasExistingAccount: fc.boolean(),
-                    portal: fc.constantFrom('buyer', 'seller', 'reseller'),
+                    portal: fc.constantFrom('buyer', 'seller'),
                     previousAttempts: fc.integer({ min: 0, max: 5 })
                 })
             }),

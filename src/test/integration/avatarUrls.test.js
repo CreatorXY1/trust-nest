@@ -5,7 +5,6 @@
  * - GET /api/seller/messages/conversations (seller conversations list)
  * - GET /api/messages/conversations/:id (buyer conversation messages)
  * - GET /api/seller/messages/conversations/:id (seller conversation messages)
- * - GET /api/reseller/messages/conversations/:id (reseller conversation messages)
  * - GET /api/products/:id/reviews (product reviews)
  */
 
@@ -279,65 +278,6 @@ describe('Avatar URLs Integration Tests', () => {
         });
     });
 
-    describe('GET /api/reseller/messages/conversations/:id', () => {
-        let resellerId, resellerProduct, resellerConversation, messageId;
-
-        beforeAll(async () => {
-            // Create test reseller
-            resellerId = await createTestUser({
-                name: 'Test Reseller',
-                email: `reseller-${uuid()}@test.com`,
-                role: 'seller',
-                sellerType: 'reseller',
-                sellerCanSell: true,
-                avatarUrl: 'https://example.com/reseller-avatar.jpg',
-            });
-
-            // Create reseller product
-            resellerProduct = await createTestProduct({
-                sellerId: resellerId,
-                name: 'Reseller Product',
-                price: 50,
-            });
-
-            // Create conversation with reseller
-            resellerConversation = await createTestConversation({
-                buyerId: testData.buyer,
-                sellerId: resellerId,
-                productId: resellerProduct,
-            });
-
-            // Create a test message from buyer
-            messageId = uuid();
-            await db.query(
-                `INSERT INTO messages (id, conversation_id, sender_id, content) VALUES ($1, $2, $3, $4)`,
-                [messageId, resellerConversation, testData.buyer, 'Test message to reseller']
-            );
-        });
-
-        afterAll(async () => {
-            await db.query('DELETE FROM messages WHERE id = $1', [messageId]);
-            await db.query('DELETE FROM conversations WHERE id = $1', [resellerConversation]);
-            await db.query('DELETE FROM products WHERE id = $1', [resellerProduct]);
-            await db.query('DELETE FROM users WHERE id = $1', [resellerId]);
-        });
-
-        it('should include sender_avatar_url and sender_name in messages', async () => {
-            const resellerToken = generateToken(resellerId);
-            const response = await apiRequest(`/api/reseller/messages/conversations/${resellerConversation}`, resellerToken);
-
-            expect(response.messages).toBeDefined();
-            expect(Array.isArray(response.messages)).toBe(true);
-
-            const message = response.messages.find(m => m.id === messageId);
-            expect(message).toBeDefined();
-            expect(message).toHaveProperty('sender_avatar_url');
-            expect(message).toHaveProperty('sender_name');
-            expect(message.sender_name).toBe('Test Buyer');
-            expect(message.sender_avatar_url).toBe('https://example.com/avatar.jpg');
-        });
-    });
-
     describe('GET /api/products/:id/reviews', () => {
         let reviewId, orderId;
 
@@ -345,9 +285,16 @@ describe('Avatar URLs Integration Tests', () => {
             // Create a test order first (required for review)
             orderId = `ORD-${Date.now()}-${Math.random().toString(36).substring(7)}`;
             await db.query(
-                `INSERT INTO orders (id, buyer_id, seller_id, product_id, quantity, total_price, status) 
-                 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-                [orderId, testData.buyer, testData.seller, testData.product, 1, 100, 'delivered']
+                `INSERT INTO orders (id, buyer_id, subtotal, shipping, escrow_fee, total, status, shipping_address) 
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+                [orderId, testData.buyer, 100.00, 0, 0, 100.00, 'DELIVERED', JSON.stringify({ address: 'Test Address' })]
+            );
+
+            // Create a test order item
+            await db.query(
+                `INSERT INTO order_items (id, order_id, product_id, seller_id, quantity, price) 
+                 VALUES ($1, $2, $3, $4, $5, $6)`,
+                [uuid(), orderId, testData.product, testData.seller, 1, 100.00]
             );
 
             // Create a test review from buyer
@@ -390,9 +337,15 @@ describe('Avatar URLs Integration Tests', () => {
 
             const orderWithoutAvatar = `ORD-${Date.now()}-${Math.random().toString(36).substring(7)}`;
             await db.query(
-                `INSERT INTO orders (id, buyer_id, seller_id, product_id, quantity, total_price, status) 
-                 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-                [orderWithoutAvatar, buyerWithoutAvatar, testData.seller, testData.product, 1, 100, 'delivered']
+                `INSERT INTO orders (id, buyer_id, subtotal, shipping, escrow_fee, total, status, shipping_address) 
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+                [orderWithoutAvatar, buyerWithoutAvatar, 100.00, 0, 0, 100.00, 'DELIVERED', JSON.stringify({ address: 'Test Address' })]
+            );
+
+            await db.query(
+                `INSERT INTO order_items (id, order_id, product_id, seller_id, quantity, price) 
+                 VALUES ($1, $2, $3, $4, $5, $6)`,
+                [uuid(), orderWithoutAvatar, testData.product, testData.seller, 1, 100.00]
             );
 
             const reviewWithoutAvatar = uuid();

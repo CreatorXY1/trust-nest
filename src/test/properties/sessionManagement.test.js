@@ -22,7 +22,7 @@ const userArbitrary = fc.record({
     email: fc.emailAddress(),
     name: fc.string({ minLength: 2, maxLength: 50 }),
     role: fc.constantFrom('buyer', 'seller'),
-    seller_type: fc.option(fc.constantFrom('business', 'reseller'), { nil: null }),
+    seller_type: fc.option(fc.constant('business'), { nil: null }),
     avatar_url: fc.option(fc.webUrl(), { nil: null }),
     google_id: fc.option(fc.string({ minLength: 10, maxLength: 30 }), { nil: null }),
     is_verified: fc.boolean()

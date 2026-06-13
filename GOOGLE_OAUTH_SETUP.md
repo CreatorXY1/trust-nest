@@ -78,7 +78,7 @@ SERVER_URL=https://trust-nest.onrender.com
 ## Step 6: Verify Configuration
 
 1. Restart your TrustNest server
-2. Navigate to any login page (buyer, seller, or reseller)
+2. Navigate to any login page (buyer or seller)
 3. The "Sign in with Google" button should appear
 4. Test the OAuth flow by clicking the button
 5. You should be redirected to Google's authorization page

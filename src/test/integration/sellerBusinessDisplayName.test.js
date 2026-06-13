@@ -11,7 +11,6 @@
  * - Qualified business seller with store_name → displays store_name
  * - Unqualified business seller with store_name → displays personal name
  * - Qualified business seller with empty/whitespace store_name → displays personal name
- * - Qualified reseller → displays personal name (no store_name field)
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -51,7 +50,6 @@ const API_BASE = process.env.API_BASE || 'http://localhost:4000';
 let testData = {
     qualifiedBusinessSeller: null,
     unqualifiedBusinessSeller: null,
-    qualifiedReseller: null,
     buyer: null,
     products: {},
     orders: {},
@@ -183,15 +181,6 @@ describe('Seller Business Display Name - Integration Tests', () => {
             storeName: 'SmithCo Store',
         });
 
-        testData.qualifiedReseller = await createTestUser({
-            name: 'Bob Reseller',
-            email: `qualified-reseller-${Date.now()}@test.com`,
-            role: 'seller',
-            sellerType: 'reseller',
-            sellerCanSell: true,
-            storeName: null, // Resellers don't have store names
-        });
-
         testData.buyer = await createTestUser({
             name: 'Alice Buyer',
             email: `buyer-${Date.now()}@test.com`,
@@ -214,12 +203,6 @@ describe('Seller Business Display Name - Integration Tests', () => {
             price: 150.00,
         });
 
-        testData.products.qualifiedReseller = await createTestProduct({
-            sellerId: testData.qualifiedReseller,
-            name: 'Product from Qualified Reseller',
-            price: 75.00,
-        });
-
         // Create test orders
         testData.orders.qualifiedBusiness = await createTestOrder({
             buyerId: testData.buyer,
@@ -231,12 +214,6 @@ describe('Seller Business Display Name - Integration Tests', () => {
             buyerId: testData.buyer,
             sellerId: testData.unqualifiedBusinessSeller,
             productId: testData.products.unqualifiedBusiness,
-        });
-
-        testData.orders.qualifiedReseller = await createTestOrder({
-            buyerId: testData.buyer,
-            sellerId: testData.qualifiedReseller,
-            productId: testData.products.qualifiedReseller,
         });
 
         // Create test conversations
@@ -252,11 +229,6 @@ describe('Seller Business Display Name - Integration Tests', () => {
             productId: testData.products.unqualifiedBusiness,
         });
 
-        testData.conversations.qualifiedReseller = await createTestConversation({
-            buyerId: testData.buyer,
-            sellerId: testData.qualifiedReseller,
-            productId: testData.products.qualifiedReseller,
-        });
     });
 
     afterAll(async () => {
@@ -264,7 +236,6 @@ describe('Seller Business Display Name - Integration Tests', () => {
         const userIds = [
             testData.qualifiedBusinessSeller,
             testData.unqualifiedBusinessSeller,
-            testData.qualifiedReseller,
             testData.buyer,
         ].filter(Boolean);
 
@@ -298,13 +269,6 @@ describe('Seller Business Display Name - Integration Tests', () => {
             expect(product.sellerName).not.toBe('SmithCo Store');
         });
 
-        it('should display personal name for qualified reseller', async () => {
-            const response = await apiRequest('/api/products?limit=100', null);
-
-            const product = response.products.find(p => p.id === testData.products.qualifiedReseller);
-            expect(product).toBeDefined();
-            expect(product.sellerName).toBe('Bob Reseller');
-        });
     });
 
     describe('Route 2: GET /api/products/:id (Product Detail)', () => {
@@ -324,12 +288,6 @@ describe('Seller Business Display Name - Integration Tests', () => {
             expect(response.product.sellerName).not.toBe('SmithCo Store');
         });
 
-        it('should display personal name for qualified reseller', async () => {
-            const response = await apiRequest(`/api/products/${testData.products.qualifiedReseller}`, null);
-
-            expect(response.product).toBeDefined();
-            expect(response.product.sellerName).toBe('Bob Reseller');
-        });
     });
 
     describe('Route 3: GET /api/orders/:id (Order Detail)', () => {
@@ -357,13 +315,6 @@ describe('Seller Business Display Name - Integration Tests', () => {
             expect(response.order.items[0].seller_name).not.toBe('SmithCo Store');
         });
 
-        it('should display personal name for qualified reseller in order items', async () => {
-            const response = await apiRequest(`/api/orders/${testData.orders.qualifiedReseller}`, buyerToken);
-
-            expect(response.order).toBeDefined();
-            expect(response.order.items).toHaveLength(1);
-            expect(response.order.items[0].seller_name).toBe('Bob Reseller');
-        });
     });
 
     describe('Route 4: GET /api/messages/conversations (Conversation List)', () => {
@@ -391,13 +342,6 @@ describe('Seller Business Display Name - Integration Tests', () => {
             expect(conversation.seller_name).not.toBe('SmithCo Store');
         });
 
-        it('should display personal name for qualified reseller in conversations', async () => {
-            const response = await apiRequest('/api/messages/conversations', buyerToken);
-
-            const conversation = response.conversations.find(c => c.id === testData.conversations.qualifiedReseller);
-            expect(conversation).toBeDefined();
-            expect(conversation.seller_name).toBe('Bob Reseller');
-        });
     });
 
     describe('Edge Case: Whitespace-only store_name', () => {

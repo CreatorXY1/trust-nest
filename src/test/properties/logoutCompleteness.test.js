@@ -28,7 +28,7 @@ const sessionStateArbitrary = fc.record({
 
 // OAuth state data generator
 const oauthStateDataArbitrary = fc.record({
-    portal: fc.constantFrom('buyer', 'seller', 'reseller'),
+    portal: fc.constantFrom('buyer', 'seller'),
     timestamp: fc.integer({ min: Math.floor(Date.now() - 600000), max: Math.floor(Date.now()) }), // Within last 10 minutes
     nonce: fc.stringMatching(/^[a-f0-9]{32}$/)
 });

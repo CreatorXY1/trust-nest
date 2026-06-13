@@ -27,7 +27,7 @@
 
 ## 1. Project Summary
 
-**TrustNest** is a full-stack, escrow-protected buy-and-sell marketplace platform focused on home essentials and tools, designed primarily for the Philippine market. It provides a secure transactional environment for buyers, business sellers, and resellers — backed by an escrow payment system, real-time messaging, dispute resolution, and a peer-to-peer (P2P) trading market.
+**TrustNest** is a full-stack, escrow-protected buy-and-sell marketplace platform focused on home essentials and tools, designed primarily for the Philippine market. It provides a secure transactional environment for buyers and business sellers — backed by an escrow payment system, real-time messaging, dispute resolution, and a peer-to-peer (P2P) trading market.
 
 The platform is composed of:
 
@@ -35,7 +35,6 @@ The platform is composed of:
 |---|---|
 | **Buyer Portal** | React SPA for browsing, purchasing, and tracking orders |
 | **Seller Portal** | React SPA for managing listings, orders, inventory, and analytics |
-| **Reseller Portal** | React SPA, similar to seller portal but scoped to reseller-type accounts |
 | **Admin Desktop App** | Python + Tkinter desktop app for platform operations management |
 | **Backend API** | Node.js + Express monolith serving all portals via REST + Socket.IO |
 | **Chatbot** | Python + Flask microservice powered by Google Gemini (with auto-reply fallback) |
@@ -48,7 +47,7 @@ The platform is composed of:
 - **Verified sellers:** Sellers go through an identity and document verification process before being permitted to list products.
 - **Dispute resolution:** A structured dispute workflow allows buyers and sellers to submit evidence; admin staff make resolution decisions.
 - **P2P Trading Market:** Beyond the standard marketplace, TrustNest includes a peer-to-peer trading section where users can post, negotiate, and transact directly.
-- **Multi-portal architecture:** Buyers, sellers, resellers, and admins each have a dedicated interface and set of permissions.
+- **Multi-portal architecture:** Buyers, sellers, and admins each have a dedicated interface and set of permissions.
 - **Scalable deployment:** Designed for free-tier cloud deployment (Render + Neon Postgres) with a path to paid/enterprise-scale infrastructure.
 
 ---
@@ -74,13 +73,7 @@ The platform is composed of:
 - Processes orders and updates statuses (CONFIRMED → SHIPPED → DELIVERED)
 - Manages buyer conversations
 
-### 3.3 Reseller (`seller_type = 'reseller'`)
-
-- Same capabilities as business seller, scoped to reseller-type accounts
-- Separate API namespace (`/api/reseller/*`)
-- Separate portal layout and routing (`/reseller/*` — not yet fully wired in frontend routing per current `App.jsx`)
-
-### 3.4 Admin (Desktop Application)
+### 3.3 Admin (Desktop Application)
 
 Admin accounts belong to departments with specific roles:
 
@@ -112,7 +105,7 @@ Admin accounts belong to departments with specific roles:
 ### 4.1 Authentication & Security
 
 - **JWT-based authentication** with `Bearer` token in `Authorization` header
-- **Google OAuth 2.0** — portal-specific login (buyer/seller/reseller); automatic account creation or linking; profile picture import
+- **Google OAuth 2.0** — portal-specific login (buyer/seller); automatic account creation or linking; profile picture import
 - **Forgot/Reset Password** — token-based email flow (SendGrid or console fallback)
 - **CSRF protection** — state parameter validation in OAuth flow
 - **bcrypt password hashing** (rounds: 10)
@@ -165,7 +158,7 @@ PENDING → PAYMENT_HELD → CONFIRMED → PROCESSING → SHIPPED → OUT_FOR_DE
 - Real-time via Socket.IO (`message:received`, `typing` events)
 - Attachment support: images, videos, documents, ZIP (up to 20 MB)
 - Message edit and delete (soft with tombstone)
-- Seller and reseller message panel mirrors the buyer panel
+- Seller message panel mirrors the buyer panel
 
 ### 4.7 P2P Trading Market
 
@@ -195,8 +188,7 @@ Client events: `conversation:join`, `conversation:leave`, `trading:join_chat`, `
 ### 4.9 Seller Onboarding
 
 Four-step onboarding:
-1. Select seller type (business or reseller)
-2. Business/personal details (store name, address, country)
+1. Setup business details (store name, address, country)
 3. Identity & documents (government ID, business registration, tax ID)
 4. Payout method setup
 
@@ -599,11 +591,9 @@ The backend (`server.cjs`) also handles chatbot requests at `POST /api/chatbot` 
 
 Based on internal `TODO.md` and project files:
 
-- [ ] Reseller portal routes not fully wired in `App.jsx` (reseller dashboard exists in API but not in frontend routing)
-- [ ] `trading_routes_temp.js` — trading routes appear to be extracted as a temp file (may indicate in-progress refactoring)
 - [ ] No CI/CD pipeline configured (GitHub Actions missing)
 - [ ] Admin system produces `.exe` for Windows only; cross-platform packaging not yet set up
-- [ ] `SellerDashboardPage.jsx` and reseller dashboard had syntax/style bugs (resolved per TODO.md)
+- [ ] `SellerDashboardPage.jsx` had syntax/style bugs (resolved per TODO.md)
 - [ ] Redis is using in-memory fallback in development (rate limiting not persistent)
 - [ ] Email is using console fallback in development (no real emails sent)
 - [ ] `ComingSoonPage.jsx` and `ComingSoonPanel.jsx` suggest some features are still being built
@@ -620,7 +610,7 @@ Based on internal `TODO.md` and project files:
 - Full monolithic backend (`server.cjs`, 10,771 lines) covering auth, products, orders, disputes, messages, payments, trading, admin, and feedback APIs
 - React 19 frontend with buyer and seller portals
 - PostgreSQL schema with 16 tables, UUID primary keys, auto-updated timestamps
-- Google OAuth 2.0 integration (buyer/seller/reseller portal-scoped)
+- Google OAuth 2.0 integration (buyer/seller portal-scoped)
 - Stripe escrow payment integration with webhook support
 - Socket.IO real-time messaging and order updates
 - P2P Trading Market with contract, offer, and inspection workflow

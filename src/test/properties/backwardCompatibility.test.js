@@ -17,7 +17,7 @@ const existingUserArbitrary = fc.record({
     password_hash: fc.string({ minLength: 60, maxLength: 60 }), // bcrypt hash length
     name: fc.string({ minLength: 2, maxLength: 100 }),
     role: fc.constantFrom('buyer', 'seller'),
-    seller_type: fc.option(fc.constantFrom('business', 'reseller'), { nil: null }),
+    seller_type: fc.option(fc.constant('business'), { nil: null }),
     avatar_url: fc.option(fc.webUrl(), { nil: null }),
     is_verified: fc.boolean(),
     created_at: fc.date({ min: new Date('2020-01-01'), max: new Date('2023-12-31') }),
@@ -29,7 +29,7 @@ const existingUserArbitrary = fc.record({
 const emailPasswordCredentialsArbitrary = fc.record({
     email: fc.emailAddress(),
     password: fc.string({ minLength: 8, maxLength: 128 }),
-    portal: fc.constantFrom('buyer', 'seller', 'reseller')
+    portal: fc.constantFrom('buyer', 'seller')
 });
 
 

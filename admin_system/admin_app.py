@@ -673,7 +673,7 @@ class AdminSystemApp(tk.Tk):
     ]
     DISPUTE_STATUS_OPTIONS = ["OPEN", "IN_REVIEW", "RESOLVED", "CLOSED"]
     USER_ROLE_OPTIONS = ["ALL", "buyer", "seller", "admin"]
-    SELLER_TYPE_OPTIONS = ["ALL", "business", "reseller"]
+    SELLER_TYPE_OPTIONS = ["ALL", "business"]
     ADMIN_ROLE_OPTIONS = [
         "ACCESS_CONTROL_ADMIN",
         "PAYMENT_SETTLEMENT_OFFICER",
@@ -2300,7 +2300,6 @@ class AdminSystemApp(tk.Tk):
         self.metric_vars = {
             "buyers":                 tk.StringVar(value="—"),
             "businessSellers":        tk.StringVar(value="—"),
-            "resellers":              tk.StringVar(value="—"),
             "admins":                 tk.StringVar(value="—"),
             "totalOrders":            tk.StringVar(value="—"),
             "activeOrders":           tk.StringVar(value="—"),
@@ -2311,7 +2310,6 @@ class AdminSystemApp(tk.Tk):
         metric_defs = [
             ("Buyers",              "buyers",                  T.ACCENT),
             ("Business Sellers",    "businessSellers",         T.ACCENT),
-            ("Resellers",           "resellers",               T.ACCENT),
             ("Admins",              "admins",                  T.SUCCESS),
             ("Total Orders",        "totalOrders",             T.TEXT),
             ("Active Orders",       "activeOrders",            T.WARNING),
