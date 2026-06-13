@@ -1,0 +1,649 @@
+# TrustNest — Project Overview
+
+> **Document Version:** 1.0.0
+> **Created:** 2025-06-12
+> **Last Updated:** 2025-06-12
+> **Status:** Active Development
+
+---
+
+## Table of Contents
+
+1. [Project Summary](#1-project-summary)
+2. [Vision & Goals](#2-vision--goals)
+3. [User Personas & Portals](#3-user-personas--portals)
+4. [Core Features](#4-core-features)
+5. [Technology Stack](#5-technology-stack)
+6. [Project Structure](#6-project-structure)
+7. [Environment Configuration](#7-environment-configuration)
+8. [Development Setup](#8-development-setup)
+9. [Deployment](#9-deployment)
+10. [Admin System (Desktop App)](#10-admin-system-desktop-app)
+11. [Chatbot System](#11-chatbot-system)
+12. [Known TODOs & Work In Progress](#12-known-todos--work-in-progress)
+13. [Changelog / Development History](#13-changelog--development-history)
+
+---
+
+## 1. Project Summary
+
+**TrustNest** is a full-stack, escrow-protected buy-and-sell marketplace platform focused on home essentials and tools, designed primarily for the Philippine market. It provides a secure transactional environment for buyers, business sellers, and resellers — backed by an escrow payment system, real-time messaging, dispute resolution, and a peer-to-peer (P2P) trading market.
+
+The platform is composed of:
+
+| Component | Description |
+|---|---|
+| **Buyer Portal** | React SPA for browsing, purchasing, and tracking orders |
+| **Seller Portal** | React SPA for managing listings, orders, inventory, and analytics |
+| **Reseller Portal** | React SPA, similar to seller portal but scoped to reseller-type accounts |
+| **Admin Desktop App** | Python + Tkinter desktop app for platform operations management |
+| **Backend API** | Node.js + Express monolith serving all portals via REST + Socket.IO |
+| **Chatbot** | Python + Flask microservice powered by Google Gemini (with auto-reply fallback) |
+
+---
+
+## 2. Vision & Goals
+
+- **Trust through escrow:** Payments are held in escrow and released only after confirmed delivery, protecting both buyer and seller.
+- **Verified sellers:** Sellers go through an identity and document verification process before being permitted to list products.
+- **Dispute resolution:** A structured dispute workflow allows buyers and sellers to submit evidence; admin staff make resolution decisions.
+- **P2P Trading Market:** Beyond the standard marketplace, TrustNest includes a peer-to-peer trading section where users can post, negotiate, and transact directly.
+- **Multi-portal architecture:** Buyers, sellers, resellers, and admins each have a dedicated interface and set of permissions.
+- **Scalable deployment:** Designed for free-tier cloud deployment (Render + Neon Postgres) with a path to paid/enterprise-scale infrastructure.
+
+---
+
+## 3. User Personas & Portals
+
+### 3.1 Buyer
+
+- Browses and searches products across categories
+- Adds items to cart and checks out via Stripe escrow
+- Tracks order status with real-time updates and GPS map
+- Files disputes and submits evidence
+- Participates in P2P trading market
+- Messages sellers directly
+- Manages saved addresses and profile
+
+### 3.2 Business Seller (`seller_type = 'business'`)
+
+- Completes a multi-step onboarding (store name, business details, identity, payout)
+- Lists products with images, specs, variants, pricing, stock
+- Manages inventory and archives listings
+- Views analytics (revenue, orders, ratings)
+- Processes orders and updates statuses (CONFIRMED → SHIPPED → DELIVERED)
+- Manages buyer conversations
+
+### 3.3 Reseller (`seller_type = 'reseller'`)
+
+- Same capabilities as business seller, scoped to reseller-type accounts
+- Separate API namespace (`/api/reseller/*`)
+- Separate portal layout and routing (`/reseller/*` — not yet fully wired in frontend routing per current `App.jsx`)
+
+### 3.4 Admin (Desktop Application)
+
+Admin accounts belong to departments with specific roles:
+
+**Departments:**
+- `PRODUCT_AND_CATEGORY_MANAGEMENT`
+- `SELLER_MANAGEMENT_AND_VENDOR_RELATIONS`
+- `BUYER_SUPPORT_AND_CUSTOMER_SERVICE`
+- `TECHNOLOGY_AND_DEVELOPMENT`
+- `PAYMENTS_AND_FINANCE`
+- `LOGISTICS_AND_FULFILLMENT`
+- `MARKETING_AND_GROWTH`
+- `LEGAL_AND_COMPLIANCE`
+
+**Admin Roles:**
+- `ACCESS_CONTROL_ADMIN` — creates and revokes admin invites; manages team
+- `PAYMENT_SETTLEMENT_OFFICER` — handles payment/finance dashboard
+- `ESCROW_RELEASE_OFFICER` — manages escrow release operations
+- `DISPUTE_RESOLUTION_SPECIALIST` — reviews and resolves disputes
+- `TRUST_AND_SAFETY_ANALYST` — monitors users and platform safety
+- `SELLER_VERIFICATION_SPECIALIST` — approves/rejects seller verifications
+- `CUSTOMER_SUPPORT_SPECIALIST` — handles buyer support tickets
+- `COMPLIANCE_AUDITOR` — auditing and compliance checks
+- `AUDIT_VIEWER` — read-only access to audit data
+
+---
+
+## 4. Core Features
+
+### 4.1 Authentication & Security
+
+- **JWT-based authentication** with `Bearer` token in `Authorization` header
+- **Google OAuth 2.0** — portal-specific login (buyer/seller/reseller); automatic account creation or linking; profile picture import
+- **Forgot/Reset Password** — token-based email flow (SendGrid or console fallback)
+- **CSRF protection** — state parameter validation in OAuth flow
+- **bcrypt password hashing** (rounds: 10)
+- **Role-based access control** — middleware enforces `buyer`, `seller`, `admin` roles and sub-roles
+- **Account deletion** — soft-delete with 30-day recovery window; scheduled background cleanup
+- **Session token stored in** `localStorage` via `authSession.js` utility
+
+### 4.2 Product Catalog
+
+- Products have: name, description, category, condition (NEW/USED), price, original price, discount %, stock, images (up to 15), specs (JSONB), variants (JSONB), escrow fee, seller currency
+- Multi-currency support: sellers list in their local currency; buyers see prices converted via live exchange rates (`/api/currency/rates`)
+- Product images stored on AWS S3 (falls back to local storage if AWS not configured)
+- Products can be archived (soft-deleted with expiry) and restored
+- Admin product category management dashboard
+
+### 4.3 Escrow & Payments
+
+- **Stripe integration** for payment intent creation and confirmation
+- **Stripe webhook** handler (`/api/webhooks/stripe`) for async payment lifecycle events
+- Payment flow: `PAYMENT_HELD` → order confirmed → `COMPLETED` after buyer confirmation or verified delivery
+- QR code generation for delivery handover verification (`/api/orders/:id/qr`)
+- Order receipts confirmation endpoint
+
+### 4.4 Order Management
+
+Order status lifecycle:
+```
+PENDING → PAYMENT_HELD → CONFIRMED → PROCESSING → SHIPPED → OUT_FOR_DELIVERY → DELIVERED → HANDOVER_VERIFIED → COMPLETED
+                                                                                           → DISPUTED
+                                                                             → CANCELLED
+                                                                             → REFUNDED
+```
+
+- Real-time status updates via Socket.IO (`order:updated` events)
+- GPS-based tracking map (latitude/longitude waypoints stored in `order_tracking_locations`)
+- Courier partner integration fields (tracking ID, label URL, pickup request)
+- Evidence file upload for disputes
+
+### 4.5 Dispute Resolution
+
+- Buyers open disputes tied to an order
+- Statuses: `OPEN → IN_REVIEW → RESOLVED → CLOSED`
+- Admin staff review and add resolution notes
+- Evidence files attached via upload
+- Dispute resolution triggers order status update
+
+### 4.6 Messaging System
+
+- Buyer–Seller conversations (1-to-1)
+- Real-time via Socket.IO (`message:received`, `typing` events)
+- Attachment support: images, videos, documents, ZIP (up to 20 MB)
+- Message edit and delete (soft with tombstone)
+- Seller and reseller message panel mirrors the buyer panel
+
+### 4.7 P2P Trading Market
+
+- Users post trading listings with category, price, location, fulfillment method
+- Comment and reply threading on posts
+- P2P chat per trading post (buyer ↔ seller negotiation)
+- **Trade offer system** — submit, accept, or decline offers
+- **Contract workflow** — buyer initiates → seller responds → inspection branch → payment method → fulfillment
+- **Inspection** — result submission triggers contract progression
+- **Stripe payment** for trading transactions (escrow-protected)
+- **Payment release** — confirm receipt releases funds to seller
+- Real-time events: `trading:message_new`, `trading:offer_received`, `trading:offer_accepted`, `trading:offer_declined`, `trading:payment_held`, `trading:payment_released`, `trading:transaction_updated`
+
+### 4.8 Real-Time (Socket.IO)
+
+Socket rooms:
+| Room | Purpose |
+|---|---|
+| `user:{id}` | Personal user notifications |
+| `trading:user:{id}` | Trading-specific personal notifications |
+| `conv:{id}` | Buyer-seller conversation |
+| `trading:chat:{id}` | P2P trading conversation |
+| `order:{id}` | Order status updates |
+
+Client events: `conversation:join`, `conversation:leave`, `trading:join_chat`, `trading:leave_chat`, `message:send`, `typing`, `order:join`
+
+### 4.9 Seller Onboarding
+
+Four-step onboarding:
+1. Select seller type (business or reseller)
+2. Business/personal details (store name, address, country)
+3. Identity & documents (government ID, business registration, tax ID)
+4. Payout method setup
+
+Sellers cannot list products until `seller_can_sell = true` (set by admin verification or onboarding completion).
+
+### 4.10 Feedback System
+
+- Users submit platform feedback with text
+- Admin feedback dashboard for review
+- Feedback entries stored in `feedback_entries` table
+
+### 4.11 Address Management
+
+- Buyers can save multiple shipping addresses
+- Default address flagging
+- Addresses prefilled at checkout
+
+---
+
+## 5. Technology Stack
+
+### Frontend
+
+| Layer | Technology |
+|---|---|
+| Framework | React 19 |
+| Build Tool | Vite 7 |
+| Routing | React Router DOM v7 |
+| Styling | Tailwind CSS v4 |
+| State | React Context API (Auth, Cart, Socket, Currency, Theme) |
+| Real-time | Socket.IO Client v4 |
+| HTTP Client | Native `fetch` via custom `api.js` service layer |
+| Testing | Vitest + @testing-library/react + MSW + fast-check |
+| Linting | ESLint 9 |
+
+### Backend
+
+| Layer | Technology |
+|---|---|
+| Runtime | Node.js 20 |
+| Framework | Express 5 |
+| Real-time | Socket.IO 4 |
+| Auth | JWT (`jsonwebtoken`) + bcryptjs |
+| Database ORM | Raw SQL via `pg` (node-postgres) |
+| File Uploads | Multer (memory storage) |
+| Cloud Storage | AWS S3 (via `aws-sdk`) |
+| Caching / Sessions | Redis (ioredis) with in-memory fallback |
+| Payment Processing | Stripe v17 |
+| PDF Generation | PDFKit |
+| File Upload Protocol | tus-js-client (resumable uploads) |
+| Validation | express-validator |
+| Task Scheduling | `setInterval`-based background jobs (deletion, archive cleanup) |
+
+### Database
+
+| Layer | Technology |
+|---|---|
+| Primary DB | PostgreSQL (Neon for production) |
+| Schema | `schema.sql` — plain SQL migrations |
+| Extensions | `pgcrypto` (UUID generation) |
+| Triggers | `set_updated_at` trigger on all mutable tables |
+
+### Chatbot Microservice
+
+| Layer | Technology |
+|---|---|
+| Framework | Flask 3.0 |
+| AI Provider | Google Gemini 2.0 Flash (`google-generativeai`) |
+| Fallback | Keyword-based auto-reply dictionary |
+| CORS | Flask-CORS |
+| Production Server | Gunicorn |
+
+### Admin Desktop Application
+
+| Layer | Technology |
+|---|---|
+| Language | Python 3 |
+| UI Framework | Tkinter (ttk) |
+| Packaging | PyInstaller (produces `.exe`) |
+| API Client | urllib (no external HTTP libraries) |
+| Session Storage | JSON file at `%APPDATA%/TrustNestAdminSystem/admin_session.json` |
+
+### DevOps / Infrastructure
+
+| Layer | Technology |
+|---|---|
+| Containerization | Docker (multi-stage build) |
+| Cloud Platform | Render (free tier) |
+| Database Cloud | Neon (free tier PostgreSQL) |
+| Email | SendGrid (optional; console fallback) |
+| CI | Not yet configured (no `.github/workflows`) |
+| Config | `.env` + `render.yaml` |
+
+---
+
+## 6. Project Structure
+
+```
+trust-nest-main/
+├── src/                            # React frontend source
+│   ├── main.jsx                    # Application entry point
+│   ├── App.jsx                     # Root router and provider tree
+│   ├── App.css / index.css         # Global styles
+│   ├── assets/                     # Static assets (icons, SVGs)
+│   ├── components/
+│   │   ├── auth/                   # GoogleSignInButton
+│   │   ├── buyer/                  # ProductCard, EscrowBadge
+│   │   ├── layout/                 # Navbar, Footer, Layout, SellerLayout, BrandLogo
+│   │   ├── messages/               # PortalMessagesPage (shared)
+│   │   └── ui/                     # Avatar, Badge, Button, Input, Modal, Spinner, ThemeToggle, ComingSoonPanel
+│   ├── context/
+│   │   ├── AuthContext.jsx         # JWT auth state + Google OAuth
+│   │   ├── CartContext.jsx         # Shopping cart state
+│   │   ├── CurrencyContext.jsx     # Live FX rates + currency conversion
+│   │   ├── SocketContext.jsx       # Socket.IO connection lifecycle
+│   │   └── ThemeContext.jsx        # Dark/light mode toggle
+│   ├── pages/
+│   │   ├── auth/                   # Login, Register, ForgotPassword, ResetPassword, OAuthCallback
+│   │   ├── cart/                   # CartPage
+│   │   ├── checkout/               # CheckoutPage
+│   │   ├── disputes/               # DisputesPage
+│   │   ├── feedback/               # FeedbackPage
+│   │   ├── messages/               # MessagesPage
+│   │   ├── orders/                 # OrderListPage, OrderDetailPage
+│   │   ├── products/               # ProductListPage, ProductDetailPage
+│   │   ├── profile/                # ProfilePage (shared buyer/seller)
+│   │   └── seller/                 # Dashboard, Products, Listings, Orders, Messages, Analytics, Inventory, Appearance, Feedback, Onboarding
+│   ├── services/
+│   │   ├── api.js                  # Typed fetch wrapper + all API call functions
+│   │   └── socket.js               # Socket.IO client init/disconnect
+│   ├── constants/                  # productCategories, countryCurrency, chatEmojis, sellerCompanies
+│   ├── utils/
+│   │   ├── authSession.js          # localStorage token helpers
+│   │   ├── formatters.js           # Currency, date, number formatters
+│   │   ├── googleAuthErrors.js     # OAuth error message mapper
+│   │   ├── location.js             # Geolocation utilities
+│   │   └── messages.js             # Message formatting helpers
+│   └── test/
+│       ├── unit/                   # Avatar, oauthService, reviewsEndpoint
+│       ├── integration/            # avatarUrls, checkoutLocationAutofill, oauthFlow, sellerBusinessDisplayName
+│       ├── properties/             # Property-based tests (adminAccessCode, backwardCompatibility, csrf, dataMinimization, errorMessages, logout, profilePicture, sessionManagement, socketInit)
+│       ├── visual/                 # AvatarDemo
+│       └── setup.js                # Vitest global setup
+├── server.cjs                      # Monolithic backend (10,771 lines)
+├── schema.sql                      # PostgreSQL schema (561 lines)
+├── admin_system/
+│   ├── admin_app.py                # Desktop application (5,437 lines, Python + Tkinter)
+│   ├── TrustNestAdminSystem.spec   # PyInstaller build spec
+│   └── build/ / dist/              # PyInstaller build artifacts
+├── trustnest_chatbot/
+│   ├── app.py                      # Flask chatbot microservice
+│   └── requirements.txt            # Python dependencies
+├── scripts/
+│   ├── promote-admin.cjs           # CLI: promote user to admin by email
+│   ├── query_user.cjs              # CLI: query user by email
+│   └── query_user.js               # ESM version
+├── public/                         # Static frontend assets (images, etc.)
+├── index.html                      # Vite entry HTML
+├── package.json                    # Node.js dependencies + scripts
+├── vite.config.js                  # Vite + Tailwind + proxy config
+├── vitest.config.js                # Test runner configuration
+├── eslint.config.js                # ESLint flat config
+├── Dockerfile                      # Multi-stage Docker build
+├── render.yaml                     # Render.com blueprint
+├── aws.env                         # AWS environment variable template
+├── README.md                       # Developer setup and API reference
+├── TODO.md                         # Task tracking (in-progress)
+├── ADMIN_REGISTRATION_FIX.md       # Fix notes for admin registration
+├── GOOGLE_OAUTH_SETUP.md           # Google OAuth configuration guide
+└── verify-task-2.3.md              # Verification notes for task 2.3
+```
+
+---
+
+## 7. Environment Configuration
+
+### Required `.env` Variables
+
+```env
+# Database
+DATABASE_URL=postgresql://user:pass@host/db
+
+# Auth
+JWT_SECRET=your-secret-key
+
+# Admin System
+ADMIN_COMPANY_EMAIL_DOMAIN=yourcompany.com    # Restrict admin email domain
+ADMIN_INVITE_TTL_HOURS=168                    # Invite expiry (default: 7 days)
+ADMIN_BOOTSTRAP_KEY=...                        # Legacy bootstrap (optional)
+IT_MASTER_PASSWORD=...                         # IT panel unlock password
+IT_SERVICE_EMAIL=...                           # Auto-login for IT service account
+IT_SERVICE_PASSWORD=...                        # Must be TECHNOLOGY_AND_DEVELOPMENT / ACCESS_CONTROL_ADMIN
+
+# Google OAuth (optional)
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+SERVER_URL=http://localhost:4000               # OAuth redirect base URL
+
+# Frontend / CORS
+CLIENT_ORIGIN=http://localhost:5173
+
+# AWS S3 (optional — falls back to local storage)
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+AWS_REGION=ap-southeast-1
+AWS_BUCKET_NAME=trustnest-media
+
+# Stripe (optional — falls back to mock mode)
+STRIPE_SECRET_KEY=sk_...
+STRIPE_WEBHOOK_SECRET=whsec_...
+
+# Redis (optional — falls back to in-memory)
+REDIS_URL=redis://...
+
+# Email (optional)
+PASSWORD_RESET_EMAIL_PROVIDER=sendgrid        # or "console"
+SENDGRID_API_KEY=...
+PASSWORD_RESET_EMAIL_FROM=no-reply@trustnest.com
+PASSWORD_RESET_EMAIL_FROM_NAME=TrustNest
+
+# Chatbot (optional — for standalone Flask service)
+GOOGLE_API_KEY=...
+CHATBOT_PORT=5000
+
+# Server
+PORT=4000
+NODE_ENV=development
+```
+
+---
+
+## 8. Development Setup
+
+### Prerequisites
+
+- Node.js 20+
+- PostgreSQL (or Neon account)
+- Python 3.9+ (for admin app and chatbot)
+- Git
+
+### Steps
+
+```bash
+# 1. Install Node dependencies
+npm install
+
+# 2. Configure environment
+cp aws.env .env      # Add all required variables
+
+# 3. Initialize database
+# Run schema.sql in your PostgreSQL instance
+
+# 4. Start full dev stack (client + server concurrently)
+npm run dev
+
+# Frontend: http://localhost:5173
+# Backend API: http://localhost:4000
+
+# 5. (Optional) Start chatbot service
+cd trustnest_chatbot
+pip install -r requirements.txt
+python app.py
+
+# 6. (Optional) Start admin desktop app
+npm run admin:app
+```
+
+### NPM Scripts Reference
+
+| Script | Description |
+|---|---|
+| `npm run dev` | Start frontend (Vite) + backend (Express) concurrently |
+| `npm run dev:client` | Start Vite dev server only |
+| `npm run dev:server` | Start Express server only |
+| `npm run build` | Production build (Vite) |
+| `npm run test` | Run all tests (Vitest) |
+| `npm run test:watch` | Run tests in watch mode |
+| `npm run test:ui` | Vitest UI mode |
+| `npm run test:coverage` | Coverage report |
+| `npm run lint` | ESLint check |
+| `npm run admin:app` | Launch admin Python app |
+| `npm run admin:build` | Package admin app as Windows .exe |
+| `npm run admin:promote` | CLI: promote user to admin |
+
+---
+
+## 9. Deployment
+
+### Render + Neon (Free Tier)
+
+1. Create a Neon PostgreSQL project and run `schema.sql`
+2. Push repo to GitHub
+3. In Render: **New → Blueprint** → connect repo
+4. Render reads `render.yaml` → creates `trustnest` web service
+5. Set environment variables in Render dashboard (see section 7)
+6. Redeploy
+
+### Docker
+
+```bash
+docker build \
+  --build-arg VITE_API_BASE=/api \
+  -t trustnest .
+
+docker run -p 3000:3000 --env-file .env trustnest
+```
+
+The Docker image uses a **multi-stage build**:
+- Stage 1 (`build`): Installs all deps + runs `vite build`
+- Stage 2 (production): Copies only `dist/` + `server.cjs` + prod deps
+
+### Production Considerations
+
+| Concern | Current State | Recommendation |
+|---|---|---|
+| Static file serving | Express serves Vite `dist/` | OK for small scale; use CDN for larger scale |
+| Process manager | `node server.cjs` directly | Use PM2 or supervisor |
+| Redis | In-memory fallback | Configure real Redis for session/rate-limit persistence |
+| File uploads | AWS S3 (optional) | Always configure S3 in production |
+| Email | Console fallback | Configure SendGrid for production |
+| CI/CD | None configured | Add GitHub Actions |
+| HTTPS | Render handles TLS | OK |
+| Health check | `GET /api/health` | Configured in `render.yaml` |
+
+---
+
+## 10. Admin System (Desktop App)
+
+### Overview
+
+The Admin System is a standalone **Windows desktop application** built with Python + Tkinter, packaged as a `.exe` via PyInstaller. It communicates with the TrustNest backend API over HTTPS.
+
+### File Location
+
+```
+admin_system/
+├── admin_app.py                  # Full application source (5,437 lines)
+├── TrustNestAdminSystem.spec     # PyInstaller spec
+├── TrustNestAdminSystem_latest.spec
+└── dist/TrustNestAdminSystem.exe # Built executable
+```
+
+### Admin Onboarding Flow
+
+1. **IT Department** generates an invite code via the desktop app (IT panel requires `IT_MASTER_PASSWORD`)
+2. **Operations `ACCESS_CONTROL_ADMIN`** creates admin invites (specifying department + role)
+3. **Employee** registers using company email + department + role + invite code
+
+### Desktop App Modules
+
+| Tab | Description |
+|---|---|
+| **Overview** | Platform-wide metrics: buyers, sellers, orders, disputes, deletion queue |
+| **Orders** | Monitor all orders; update status |
+| **Disputes** | Review open disputes; add resolution notes; close disputes |
+| **Users** | Monitor all users; toggle seller verification |
+| **Admin Team** | View members; create admin invites; revoke invites |
+| **Payments & Finance** | Payment/settlement summary dashboard |
+| **Buyer Support** | Customer support summary |
+| **Product & Category** | Product review and category management |
+| **Logistics** | Logistics/fulfillment summary; assign courier |
+
+### Session Persistence
+
+Admin sessions are saved as JSON at:
+- Windows: `%APPDATA%\TrustNestAdminSystem\admin_session.json`
+- Linux/macOS: `~/.TrustNestAdminSystem/admin_session.json`
+
+### Building the Executable
+
+```bash
+npm run admin:build
+# Output: admin_system/dist/TrustNestAdminSystem.exe
+```
+
+---
+
+## 11. Chatbot System
+
+### Architecture
+
+The chatbot is a separate **Flask microservice** (`trustnest_chatbot/app.py`) with two response modes:
+
+1. **Gemini Mode** (when `GOOGLE_API_KEY` is set): Uses Google Gemini 2.0 Flash with a TrustNest-specific system prompt. The AI persona is named **Kiana**.
+2. **Auto-Reply Fallback**: Keyword-based response dictionary (~100+ entries) covering orders, payments, disputes, escrow, seller onboarding, and account management.
+
+### System Prompt (Kiana Persona)
+
+> *"You are Kiana, the official Customer Assistant of TrustNest, a secure buy-and-sell platform for home essentials and tools in the Philippines..."*
+
+Kiana provides internal app links, explains escrow, guides dispute workflows, and directs users to `support@trustnest.com` for unresolved issues.
+
+### Integration
+
+The backend (`server.cjs`) also handles chatbot requests at `POST /api/chatbot` / `POST /chatbot` as a passthrough or fallback. The standalone Flask service is optional — the Express server can serve the auto-reply logic directly.
+
+---
+
+## 12. Known TODOs & Work In Progress
+
+Based on internal `TODO.md` and project files:
+
+- [ ] Reseller portal routes not fully wired in `App.jsx` (reseller dashboard exists in API but not in frontend routing)
+- [ ] `trading_routes_temp.js` — trading routes appear to be extracted as a temp file (may indicate in-progress refactoring)
+- [ ] No CI/CD pipeline configured (GitHub Actions missing)
+- [ ] Admin system produces `.exe` for Windows only; cross-platform packaging not yet set up
+- [ ] `SellerDashboardPage.jsx` and reseller dashboard had syntax/style bugs (resolved per TODO.md)
+- [ ] Redis is using in-memory fallback in development (rate limiting not persistent)
+- [ ] Email is using console fallback in development (no real emails sent)
+- [ ] `ComingSoonPage.jsx` and `ComingSoonPanel.jsx` suggest some features are still being built
+
+---
+
+## 13. Changelog / Development History
+
+### v1.0.0 — Initial Production Build (Baseline)
+
+> Recorded on: 2025-06-12
+
+**Established:**
+- Full monolithic backend (`server.cjs`, 10,771 lines) covering auth, products, orders, disputes, messages, payments, trading, admin, and feedback APIs
+- React 19 frontend with buyer and seller portals
+- PostgreSQL schema with 16 tables, UUID primary keys, auto-updated timestamps
+- Google OAuth 2.0 integration (buyer/seller/reseller portal-scoped)
+- Stripe escrow payment integration with webhook support
+- Socket.IO real-time messaging and order updates
+- P2P Trading Market with contract, offer, and inspection workflow
+- Admin desktop application (Python + Tkinter, 5,437 lines)
+- Chatbot microservice (Flask + Gemini 2.0 Flash with auto-reply fallback)
+- AWS S3 integration for media uploads (with local fallback)
+- Redis integration with in-memory fallback
+- Docker + Render deployment configuration
+- Vitest test suite (unit, integration, property-based)
+- Multi-step seller onboarding flow
+- Admin invite-based registration system with department/role enforcement
+
+**Documentation added:**
+- `ADMIN_REGISTRATION_FIX.md` — admin registration troubleshooting
+- `GOOGLE_OAUTH_SETUP.md` — Google OAuth setup guide
+- `README.md` — developer setup and full API reference
+- `TODO.md` — task tracking file
+- `PROJECT_OVERVIEW.md` — this document *(new)*
+- `TECHNICAL_ARCHITECTURE.md` — technical deep-dive *(new)* — contains 22 sections including:
+  - **§2 Data Flow & Architecture Diagram** — Mermaid graph + ASCII fallback covering all system tiers
+  - **§3 Database ER Diagram** — Mermaid `erDiagram` + ASCII fallback covering all 16+ tables
+  - **§4 Key Components** — Frontend pages, React contexts, backend route groups, utility helpers, admin desktop modules, chatbot modules
+
+---
+
+*This document should be updated whenever features are added, modified, deprecated, or removed. See `TECHNICAL_ARCHITECTURE.md` for system design details, data models, API contracts, and infrastructure diagrams.*
