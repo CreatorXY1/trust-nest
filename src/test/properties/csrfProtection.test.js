@@ -21,7 +21,7 @@ const mockRedis = {
 // Valid OAuth state generator
 const validOAuthStateArbitrary = fc.record({
     nonce: fc.stringMatching(/^[a-f0-9]{32}$/),
-    portal: fc.constantFrom('buyer', 'seller', 'reseller'),
+    portal: fc.constantFrom('buyer', 'seller'),
     timestamp: fc.integer({ min: Math.floor(Date.now() - 300000), max: Math.floor(Date.now()) }), // Within last 5 minutes
     userAgent: fc.string({ minLength: 20, maxLength: 200 }),
     ipAddress: fc.ipV4()
@@ -37,7 +37,7 @@ const invalidOAuthStateArbitrary = fc.oneof(
             fc.string({ minLength: 33, maxLength: 64 }), // Too long
             fc.string({ minLength: 32, maxLength: 32 }).filter(s => !/^[a-f0-9]+$/.test(s)) // Invalid chars
         ),
-        portal: fc.constantFrom('buyer', 'seller', 'reseller'),
+        portal: fc.constantFrom('buyer', 'seller'),
         timestamp: fc.integer({ min: Math.floor(Date.now() - 300000), max: Math.floor(Date.now()) })
     }),
     // Invalid portal
@@ -47,14 +47,14 @@ const invalidOAuthStateArbitrary = fc.oneof(
             fc.constant('invalid_portal'),
             fc.constant(''),
             fc.constant(null),
-            fc.string({ minLength: 1, maxLength: 20 }).filter(s => !['buyer', 'seller', 'reseller'].includes(s))
+            fc.string({ minLength: 1, maxLength: 20 }).filter(s => !['buyer', 'seller'].includes(s))
         ),
         timestamp: fc.integer({ min: Date.now() - 300000, max: Date.now() })
     }),
     // Expired timestamp
     fc.record({
         nonce: fc.stringMatching(/^[a-f0-9]{32}$/),
-        portal: fc.constantFrom('buyer', 'seller', 'reseller'),
+        portal: fc.constantFrom('buyer', 'seller'),
         timestamp: fc.integer({ min: Math.floor(Date.now() - 86400000), max: Math.floor(Date.now() - 600000) }) // 1 day to 10 minutes ago
     })
 );
@@ -63,7 +63,7 @@ const invalidOAuthStateArbitrary = fc.oneof(
 const csrfAttackArbitrary = fc.record({
     attackType: fc.constantFrom('state_reuse', 'state_prediction', 'state_fixation', 'missing_state'),
     maliciousState: fc.option(fc.string({ minLength: 1, maxLength: 64 }), { nil: null }),
-    targetPortal: fc.constantFrom('buyer', 'seller', 'reseller'),
+    targetPortal: fc.constantFrom('buyer', 'seller'),
     attackerContext: fc.record({
         userAgent: fc.string({ minLength: 20, maxLength: 200 }),
         ipAddress: fc.ipV4(),
@@ -105,7 +105,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
                 );
 
                 // Verify state contains required security context
-                expect(stateData.portal).toMatch(/^(buyer|seller|reseller)$/);
+                expect(stateData.portal).toMatch(/^(buyer|seller)$/);
                 expect(stateData.timestamp).toBeGreaterThan(Date.now() - 600000); // Within 10 minutes
             }
         ), { numRuns: 20 });
@@ -131,7 +131,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
                     }
 
                     // Validate portal
-                    if (!['buyer', 'seller', 'reseller'].includes(invalidState.portal)) {
+                    if (!['buyer', 'seller'].includes(invalidState.portal)) {
                         isValid = false;
                         validationError = 'Invalid portal';
                     }
@@ -268,7 +268,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
         fc.assert(fc.property(
             fc.record({
                 nonce: fc.stringMatching(/^[a-f0-9]{32}$/),
-                portal: fc.constantFrom('buyer', 'seller', 'reseller'),
+                portal: fc.constantFrom('buyer', 'seller'),
                 createdAt: fc.integer({ min: Date.now() - 86400000, max: Date.now() }), // Up to 24 hours ago
                 expirationMinutes: fc.integer({ min: 1, max: 60 }) // 1 to 60 minutes
             }),
@@ -311,7 +311,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
     it('should validate state context to prevent cross-portal attacks', () => {
         fc.assert(fc.property(
             validOAuthStateArbitrary,
-            fc.constantFrom('buyer', 'seller', 'reseller'),
+            fc.constantFrom('buyer', 'seller'),
             (originalState, attemptedPortal) => {
                 const stateKey = `oauth_state:${originalState.nonce}`;
 

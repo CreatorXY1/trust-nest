@@ -40,7 +40,7 @@ const server = setupServer(
         const url = new URL(request.url);
         const portal = url.searchParams.get('portal');
 
-        if (!['buyer', 'seller', 'reseller'].includes(portal)) {
+        if (!['buyer', 'seller'].includes(portal)) {
             return HttpResponse.json({ message: 'Invalid portal specified' }, { status: 400 });
         }
 
@@ -166,8 +166,8 @@ describe('Integration: Complete OAuth Flow', () => {
 
     it('should validate portal parameter - reject invalid portals via MSW handler', async () => {
         // Verify the MSW handler is configured to reject invalid portals
-        // The handler returns 400 for non-buyer/seller/reseller portals
-        const validPortals = ['buyer', 'seller', 'reseller'];
+        // The handler returns 400 for non-buyer/seller portals
+        const validPortals = ['buyer', 'seller'];
         const invalidPortal = 'admin';
         expect(validPortals).not.toContain(invalidPortal);
 
@@ -182,7 +182,7 @@ describe('Integration: Complete OAuth Flow', () => {
     });
 
     it('should validate portal parameter - GoogleSignInButton accepts valid portals', () => {
-        const portals = ['buyer', 'seller', 'reseller'];
+        const portals = ['buyer', 'seller'];
 
         portals.forEach(portal => {
             const { unmount } = render(

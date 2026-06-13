@@ -3,10 +3,9 @@
 TrustNest includes:
 - Buyer web portal (React + Vite) with Google Sign-in support
 - Seller web portal with Google Sign-in support
-- Reseller web portal with Google Sign-in support
 - **Admin System desktop application** (Python + Tkinter)
 
-## 1. Run Buyer/Seller/Reseller Web + API
+## 1. Run Buyer/Seller Web + API
 
 ```bash
 npm install
@@ -31,7 +30,7 @@ Import `schema.sql` into PostgreSQL, then configure `.env`:
 
 ### Google OAuth (Optional)
 
-For Google Sign-in functionality across all portals (buyer, seller, reseller):
+For Google Sign-in functionality across all portals (buyer, seller):
 
 - `GOOGLE_CLIENT_ID=...` (from Google Cloud Console)
 - `GOOGLE_CLIENT_SECRET=...` (from Google Cloud Console)
@@ -136,7 +135,7 @@ For Google Sign-in functionality:
    - `SERVER_URL=https://<your-render-service>.onrender.com`
 
 **Google OAuth Features:**
-- Users can sign in with Google on any portal (buyer/seller/reseller)
+- Users can sign in with Google on any portal (buyer/seller)
 - Automatic account creation with Google profile information
 - Account linking for existing users
 - Portal access validation (prevents cross-portal access)
@@ -157,26 +156,6 @@ For Google Sign-in functionality:
 - Render free web services spin down after inactivity and may take around a minute to wake.
 - Render free web services use an ephemeral filesystem.
 - Neon free plan is persistent and free (with plan limits), so use Neon for your production database.
-
-## Trading Market API Endpoints
-
-- `GET /api/trading/posts` - Browse active trading posts (filters: `category`, `min_price`, `max_price`, `location`, `fulfillment_method`, `q`; pagination: `page`, `limit`)
-  - Response includes `total` and `totalPages` for client-side pagination
-- `POST /api/trading/posts` - Create a trading post (auth required)
-- `GET /api/trading/posts/:id` - Get post detail with comments
-- `PUT /api/trading/posts/:id` - Edit own post (auth required)
-- `DELETE /api/trading/posts/:id` - Delete own post (auth required)
-- `PATCH /api/trading/posts/:id/status` - Mark post as sold (auth required)
-- `GET /api/trading/my-posts` - Get own posts across all statuses (auth required)
-- `POST /api/trading/posts/:id/comments` - Add comment (auth required)
-- `POST /api/trading/posts/:id/comments/:cid/reply` - Reply to comment (auth required)
-- `POST /api/trading/chat` - Create or resume P2P chat for a post (auth required)
-- `GET /api/trading/chat/:conversationId` - Get chat messages (auth required)
-- `POST /api/trading/chat/:conversationId/message` - Send message (auth required)
-- `POST /api/trading/chat/:conversationId/offer` - Submit trade offer (auth required)
-- `PATCH /api/trading/chat/:conversationId/offer/:offerId` - Accept/decline trade offer (auth required)
-- `POST /api/trading/contract/initiate` - Buyer initiates contract agreement (auth required)
-- `POST /api/trading/contract/respond` - Seller responds to contract (auth required)
 
 ## Admin API Endpoints (used by Python app)
 
@@ -200,7 +179,7 @@ All require:
 
 ## Google OAuth API Endpoints
 
-- `GET /api/auth/google?portal={buyer|seller|reseller}` - Initiate Google OAuth flow
+- `GET /api/auth/google?portal={buyer|seller}` - Initiate Google OAuth flow
 - `GET /api/auth/google/callback` - Handle Google OAuth callback
 
 **Features:**

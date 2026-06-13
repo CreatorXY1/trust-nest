@@ -115,7 +115,6 @@ function getPortalRole(portal) {
     switch (portal) {
         case 'buyer': return 'buyer';
         case 'seller': return 'seller';
-        case 'reseller': return 'seller';
         default: throw new Error('Invalid portal');
     }
 }
@@ -128,16 +127,6 @@ function isPortalMatchUser(portal, user) {
     const expectedRole = getPortalRole(portal);
 
     if (user.role !== expectedRole) {
-        return false;
-    }
-
-    // Additional check for reseller portal
-    if (portal === 'reseller' && user.seller_type !== 'reseller') {
-        return false;
-    }
-
-    // Additional check for seller portal (should not be reseller)
-    if (portal === 'seller' && user.seller_type === 'reseller') {
         return false;
     }
 
@@ -415,11 +404,10 @@ describe('Unit: OAuth Service Functions', () => {
         it('should return correct roles for valid portals', () => {
             expect(getPortalRole('buyer')).toBe('buyer');
             expect(getPortalRole('seller')).toBe('seller');
-            expect(getPortalRole('reseller')).toBe('seller');
         });
 
         it('should throw error for invalid portals', () => {
-            const invalidPortals = ['admin', 'user', '', null, undefined, 'BUYER'];
+            const invalidPortals = ['admin', 'user', '', null, undefined, 'BUYER', 'reseller'];
 
             invalidPortals.forEach(portal => {
                 expect(() => getPortalRole(portal)).toThrow('Invalid portal');
@@ -433,7 +421,6 @@ describe('Unit: OAuth Service Functions', () => {
 
             expect(isPortalMatchUser('buyer', buyerUser)).toBe(true);
             expect(isPortalMatchUser('seller', buyerUser)).toBe(false);
-            expect(isPortalMatchUser('reseller', buyerUser)).toBe(false);
         });
 
         it('should validate seller portal access correctly', () => {
@@ -441,15 +428,6 @@ describe('Unit: OAuth Service Functions', () => {
 
             expect(isPortalMatchUser('seller', sellerUser)).toBe(true);
             expect(isPortalMatchUser('buyer', sellerUser)).toBe(false);
-            expect(isPortalMatchUser('reseller', sellerUser)).toBe(false);
-        });
-
-        it('should validate reseller portal access correctly', () => {
-            const resellerUser = { role: 'seller', seller_type: 'reseller' };
-
-            expect(isPortalMatchUser('reseller', resellerUser)).toBe(true);
-            expect(isPortalMatchUser('seller', resellerUser)).toBe(false);
-            expect(isPortalMatchUser('buyer', resellerUser)).toBe(false);
         });
 
         it('should handle edge cases and invalid user data', () => {
@@ -464,7 +442,6 @@ describe('Unit: OAuth Service Functions', () => {
             invalidUsers.forEach(user => {
                 expect(isPortalMatchUser('buyer', user)).toBe(false);
                 expect(isPortalMatchUser('seller', user)).toBe(false);
-                expect(isPortalMatchUser('reseller', user)).toBe(false);
             });
         });
     });

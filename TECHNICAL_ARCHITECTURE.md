@@ -36,7 +36,7 @@
 
 ## 1. System Architecture Overview
 
-TrustNest is a **modular monolith** — all backend logic lives in a single `server.cjs` file, but it is organized into clearly defined route groups. The frontend is a single React SPA that hosts all three portals (buyer, seller, reseller) under route-based guards.
+TrustNest is a **modular monolith** — all backend logic lives in a single `server.cjs` file, but it is organized into clearly defined route groups. The frontend is a single React SPA that hosts both portals (buyer, seller) under route-based guards.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -44,7 +44,7 @@ TrustNest is a **modular monolith** — all backend logic lives in a single `ser
 │                                                                         │
 │   ┌────────────────────────────────────────┐   ┌─────────────────────┐ │
 │   │         React SPA (Vite)               │   │  Admin Desktop App  │ │
-│   │  Buyer / Seller / Reseller Portals     │   │  Python + Tkinter   │ │
+│   │  Buyer / Seller Portals                │   │  Python + Tkinter   │ │
 │   │  Port 5173 (dev) / Static (prod)       │   │  (Windows .exe)     │ │
 │   └───────────────┬───────────────────┬────┘   └──────────┬──────────┘ │
 └───────────────────│───────────────────│──────────────────│─────────────┘
@@ -97,7 +97,6 @@ graph TB
     subgraph ClientTier["Client Tier"]
         BUYER["Buyer Portal\n(React 19 SPA)"]
         SELLER["Seller Portal\n(React 19 SPA)"]
-        RESELLER["Reseller Portal\n(React 19 SPA)"]
         ADMIN_APP["Admin Desktop App\n(Python + Tkinter .exe)"]
     end
 
@@ -106,7 +105,6 @@ graph TB
         PRODUCTS_R["/api/products/*\nProduct Catalog"]
         ORDERS_R["/api/orders/*\nOrder Management"]
         SELLER_R["/api/seller/*\nSeller Operations"]
-        RESELLER_R["/api/reseller/*\nReseller Operations"]
         DISPUTES_R["/api/disputes/*\nDispute Resolution"]
         MESSAGES_R["/api/messages/*\nMessaging"]
         TRADING_R["/api/trading/*\nP2P Trading Market"]
@@ -142,8 +140,6 @@ graph TB
     BUYER -- "WebSocket /socket.io" --> SOCKET_IO
     SELLER -- "REST /api/*" --> BackendTier
     SELLER -- "WebSocket /socket.io" --> SOCKET_IO
-    RESELLER -- "REST /api/*" --> BackendTier
-    RESELLER -- "WebSocket /socket.io" --> SOCKET_IO
     ADMIN_APP -- "REST /api/admin/*\n(urllib, no ext libs)" --> ADMIN_R
 
     AUTH_R --> PG
@@ -171,9 +167,6 @@ graph TB
     SELLER_R --> PG
     SELLER_R --> S3_EXT
 
-    RESELLER_R --> PG
-    RESELLER_R --> S3_EXT
-
     DISPUTES_R --> PG
     DISPUTES_R --> S3_EXT
 
@@ -197,13 +190,13 @@ graph TB
 ┌────────────────────────────────────────────────────────────────────────────┐
 │                               CLIENT TIER                                   │
 │                                                                             │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌───────────────┐ │
-│  │ Buyer Portal │  │Seller Portal │  │Reseller Port.│  │ Admin Desktop │ │
-│  │  React SPA   │  │  React SPA   │  │  React SPA   │  │Python+Tkinter │ │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘  └──────┬────────┘ │
+│  ┌──────────────────────┐  ┌──────────────────────┐  ┌───────────────────────┐ │
+│  │     Buyer Portal     │  │     Seller Portal    │  │   Admin Desktop App   │ │
+│  │      React SPA       │  │      React SPA       │  │    Python + Tkinter   │ │
+│  └──────────┬───────────┘  └──────────┬───────────┘  └──────────┬────────────┘ │
 └─────────┼─────────────────┼─────────────────┼─────────────────┼──────────┘
-          │ REST + WS        │ REST + WS        │ REST + WS        │ REST only
-          │ /api/* /socket.io│                  │                  │ /api/admin/*
+          │ REST + WS                  │ REST + WS                  │ REST only
+          │ /api/* /socket.io          │ /api/* /socket.io          │ /api/admin/*
 ┌─────────▼─────────────────▼─────────────────▼─────────────────▼──────────┐
 │                      BACKEND — server.cjs (Express 5)                       │
 │                                                                             │
@@ -213,12 +206,12 @@ graph TB
 │  └──────────┘ └──────────┘ └──────────┘ └──────────┘ └────────────────┘ │
 │  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌────────────────┐ │
 │  │/api/     │ │/api/     │ │/api/     │ │/api/     │ │ Socket.IO      │ │
-│  │seller    │ │reseller  │ │disputes  │ │messages  │ │ Real-time      │ │
+│  │seller    │ │disputes  │ │messages  │ │admin     │ │ Real-time      │ │
 │  └──────────┘ └──────────┘ └──────────┘ └──────────┘ └────────────────┘ │
 │  ┌──────────┐ ┌──────────────────┐ ┌─────────────────────────────────┐  │
-│  │/api/admin│ │ Background Jobs  │ │  Chatbot Microservice (Flask)   │  │
-│  │Admin Ops │ │ Deletion/Archive │ │  Gemini 2.0 Flash + Auto-reply  │  │
-│  └──────────┘ └──────────────────┘ └─────────────────────────────────┘  │
+│  │ Background Jobs  │ │  Chatbot Microservice (Flask)   │  │
+│  │ Deletion/Archive │ │  Gemini 2.0 Flash + Auto-reply  │  │
+│  └──────────────────┘ └─────────────────────────────────┘  │
 └──────────────────────┬──────────────────────────┬─────────────────────────┘
                        │                           │
          ┌─────────────▼──────────┐   ┌───────────▼──────────────────────┐
@@ -536,7 +529,7 @@ erDiagram
 | `ProfilePage.jsx` | `src/pages/profile/` | Shared profile — account, password, avatar, seller qualification |
 | `FeedbackPage.jsx` | `src/pages/feedback/` | Platform feedback submission |
 | `LoginPage.jsx` | `src/pages/auth/` | Email/password + Google Sign-In login |
-| `RegisterPage.jsx` | `src/pages/auth/` | Buyer / Seller / Reseller registration |
+| `RegisterPage.jsx` | `src/pages/auth/` | Buyer / Seller registration |
 | `ForgotPasswordPage.jsx` | `src/pages/auth/` | Initiate password reset |
 | `ResetPasswordPage.jsx` | `src/pages/auth/` | Complete password reset |
 | `OAuthCallbackPage.jsx` | `src/pages/auth/` | Google OAuth token ingestion + role redirect |
@@ -593,7 +586,6 @@ erDiagram
 | `server.cjs` — Admin Routes | 4731–6625 | Overview, orders, disputes, users, team invites, payments-finance, buyer-support, product-category, logistics dashboards |
 | `server.cjs` — Product Routes | 6626–6775 | Public catalog browse, detail, reviews |
 | `server.cjs` — Seller Routes | 6776–7553 | Seller activate, dashboard, products CRUD, orders, messages |
-| `server.cjs` — Reseller Routes | 7554–8183 | Mirrors seller routes under `/api/reseller/*` |
 | `server.cjs` — Buyer Routes | 8184–8948 | Cart, orders, QR, disputes, messages, addresses, payments, evidence, feedback |
 | `server.cjs` — Trading Routes | 8947–10592 | Posts, comments, P2P chat, offers, contracts, inspection, escrow payments |
 | `server.cjs` — Socket.IO | 10600–10680 | Auth middleware, room management, message send, typing, order:join |
@@ -785,7 +777,7 @@ Page Components
 3. Create Express app + HTTP server + Socket.IO server
 4. Register middleware: CORS, express.json(), express.urlencoded()
 5. Register all routes (auth, products, orders, disputes, messages,
-   seller, reseller, admin, trading, payments, webhooks)
+   seller, admin, trading, payments, webhooks)
 6. Configure Socket.IO authentication middleware (JWT)
 7. Register Socket.IO connection handler
 8. Start HTTP server on PORT
@@ -807,8 +799,8 @@ Page Components
 | `auth` (custom) | JWT verification + DB account lookup; attaches `req.user` |
 | `requireRoles(...roles)` | Role-based route guard (`buyer`, `seller`, `admin`) |
 | `requireBuyerAccount` | Enforces `role === 'buyer'` |
-| `requireSellerType(...types)` | Enforces `seller_type` (`business`, `reseller`) |
-| `requireQualifiedSeller` | Enforces `seller_can_sell === true` |
+| `requireSellerType(...types)` | Enforces `seller_type` (`business`) |
+| `requireQualifiedSeller` | Enforces `req.user.seller_can_sell === true` |
 | `requireAdminRoles(...adminRoles)` | Enforces specific admin sub-roles |
 | `multer` variants | File upload parsing (product images, avatars, attachments, trading media) |
 
@@ -846,7 +838,6 @@ server.cjs (10,771 lines)
 │   ├── Admin (lines 4731–6625)
 │   ├── Products (lines 6626–6775)
 │   ├── Seller (lines 6776–7553)
-│   ├── Reseller (lines 7554–8183)
 │   ├── Buyer (lines 8184–8948)
 │   │   ├── Cart, Orders, Disputes, Messages
 │   │   ├── Addresses, Payments, QR
@@ -930,34 +921,19 @@ users ────────────────────────�
 | `name` | TEXT | NOT NULL | |
 | `email` | TEXT | NOT NULL UNIQUE | |
 | `password_hash` | TEXT | NOT NULL | bcrypt |
-| `phone` | TEXT | | |
 | `role` | TEXT | CHECK (buyer\|seller\|admin) | Default: buyer |
 | `admin_role` | TEXT | CHECK (9 values) | NULL for non-admins |
-| `admin_employee_id` | TEXT | | |
 | `admin_department` | TEXT | | |
-| `seller_type` | TEXT | CHECK (business\|reseller) | NULL for buyers |
-| `seller_onboarding_step` | INTEGER | 1–4 | Default: 1 |
+| `seller_type` | TEXT | CHECK (business) | NULL for buyers |
 | `seller_onboarding_completed` | BOOLEAN | NOT NULL | Default: false |
 | `seller_can_sell` | BOOLEAN | NOT NULL | Default: false |
 | `store_name` | TEXT | | |
-| `business_*` | TEXT | | address, city, country, type |
-| `government_id_number` | TEXT | | |
-| `business_registration_number` | TEXT | | |
-| `tax_identification_number` | TEXT | | |
-| `payout_method`, `payout_account` | TEXT | | |
-| `preferred_currency` | TEXT | | |
-| `reseller_*` | TEXT | | type, address, city, country |
-| `birthdate` | DATE | | |
-| `age` | INTEGER | CHECK (0–130) | |
-| `sex`, `marital_status`, `lives_in` | TEXT | | |
 | `avatar_url` | TEXT | | S3 URL or ui-avatars fallback |
 | `google_id` | TEXT | UNIQUE | Google OAuth ID |
-| `deletion_requested_at` | TIMESTAMPTZ | | |
 | `deletion_scheduled_for` | TIMESTAMPTZ | | +30 days from request |
 | `deleted_at` | TIMESTAMPTZ | | Permanent deletion timestamp |
 | `is_verified` | BOOLEAN | NOT NULL | Default: false |
 | `avg_rating` | NUMERIC(3,2) | NOT NULL | Default: 0 |
-| `total_orders` | INTEGER | NOT NULL, >= 0 | Default: 0 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | |
 | `updated_at` | TIMESTAMPTZ | NOT NULL | Auto-updated by trigger |
 
@@ -969,11 +945,9 @@ users ────────────────────────�
 | `id` | UUID PK | |
 | `seller_id` | UUID FK → users | |
 | `name` | TEXT NOT NULL | |
-| `description` | TEXT | |
 | `category` | TEXT NOT NULL | Default: 'Furniture' |
 | `condition` | TEXT | CHECK (NEW\|USED) |
 | `price` | NUMERIC(12,2) | USD display price |
-| `original_price` | NUMERIC(12,2) | Pre-discount price |
 | `seller_currency` | TEXT | Seller's local currency |
 | `seller_price` | NUMERIC(12,2) | Price in seller's currency |
 | `discount` | INTEGER | 0–100% |
@@ -981,50 +955,22 @@ users ────────────────────────�
 | `images` | TEXT[] | Array of S3 URLs |
 | `specs` | JSONB | Array of spec objects |
 | `variants` | JSONB | Array of variant objects |
-| `escrow_fee` | NUMERIC(12,2) | Default: 2.50 |
 | `is_active` | BOOLEAN | Default: true |
 | `archived_at` | TIMESTAMPTZ | Soft delete timestamp |
 | `archive_expires_at` | TIMESTAMPTZ | Purge deadline |
-| `purged_at` | TIMESTAMPTZ | Hard delete timestamp |
-| `avg_rating`, `review_count`, `sales_count` | | Denormalized metrics |
 
-**Indexes:** `seller_id`, `(is_active, category)`, `created_at DESC`, `sales_count DESC`, `price`, `avg_rating DESC`, `(seller_id, archived_at, archive_expires_at, purged_at)`
+**Indexes:** `seller_id`, `(is_active, category)`, `created_at DESC`, `price`, `avg_rating DESC`
 
 #### `orders`
 | Column | Type | Notes |
 |---|---|---|
-| `id` | TEXT PK | Human-readable order ID (not UUID) |
+| `id` | TEXT PK | Human-readable order ID |
 | `buyer_id` | UUID FK → users | |
 | `status` | TEXT | 12-value lifecycle enum |
 | `subtotal` | NUMERIC(12,2) | |
-| `shipping` | NUMERIC(12,2) | Default: 0 |
-| `escrow_fee` | NUMERIC(12,2) | Default: 0 |
 | `total` | NUMERIC(12,2) | |
-| `shipping_address` | JSONB | Snapshot at order time |
-| `payment_method` | TEXT | Default: 'CARD' |
 | `payment_intent_id` | TEXT | Stripe PI ID |
-| `courier_partner` | TEXT | |
-| `courier_tracking_id` | TEXT | |
-| `courier_label_url` | TEXT | |
-| `pickup_requested_at` | TIMESTAMPTZ | |
-| `estimated_delivery_date` | TIMESTAMPTZ | |
-| `delivery_proof_url` | TEXT | |
-
-**Order Status Lifecycle:**
-```
-PENDING
-  → PAYMENT_HELD      (Stripe payment captured)
-    → CONFIRMED       (seller confirms)
-      → PROCESSING
-        → SHIPPED
-          → OUT_FOR_DELIVERY
-            → DELIVERED
-              → HANDOVER_VERIFIED (QR scan confirms)
-                → COMPLETED      (buyer confirms receipt)
-  → CANCELLED
-  → REFUNDED
-  → DISPUTED         (can branch from most post-payment statuses)
-```
+| `created_at` | TIMESTAMPTZ | |
 
 #### `disputes`
 | Column | Type | Notes |
@@ -1034,8 +980,6 @@ PENDING
 | `buyer_id` | UUID FK → users | |
 | `status` | TEXT | OPEN\|IN_REVIEW\|RESOLVED\|CLOSED |
 | `description` | TEXT NOT NULL | |
-| `resolution_note` | TEXT | Admin added |
-| `resolved_by` | UUID FK → users | Admin user |
 
 #### `conversations`
 | Column | Type | Notes |
@@ -1043,11 +987,8 @@ PENDING
 | `id` | UUID PK | |
 | `buyer_id` | UUID FK → users | |
 | `seller_id` | UUID FK → users | |
-| `product_id` | UUID FK → products (nullable) | Context product |
-| `order_id` | TEXT FK → orders (nullable) | Context order |
+| `product_id` | UUID FK → products | Context product |
 | `updated_at` | TIMESTAMPTZ | Used for inbox sorting |
-
-**Unique constraint:** `(buyer_id, seller_id, product_id)` — prevents duplicate conversations.
 
 #### `messages`
 | Column | Type | Notes |
@@ -1057,10 +998,6 @@ PENDING
 | `sender_id` | UUID FK → users | |
 | `content` | TEXT | |
 | `attachment_url` | TEXT | S3 URL |
-| `attachment_type` | TEXT | MIME type |
-| `attachment_name` | TEXT | Original filename |
-| `is_edited` | BOOLEAN | Default: false |
-| `edited_at` | TIMESTAMPTZ | |
 | `deleted_at` | TIMESTAMPTZ | Soft delete |
 
 #### `trading_posts`
@@ -1069,35 +1006,12 @@ PENDING
 | `id` | UUID PK | |
 | `seller_id` | UUID FK → users | |
 | `title`, `description` | TEXT NOT NULL | |
-| `brand`, `category` | TEXT | |
-| `condition` | TEXT | like_new\|good\|fair\|poor |
 | `price` | NUMERIC(12,2) | |
-| `currency` | TEXT | Default: PHP |
-| `fulfillment_method` | TEXT | meetup\|deliver |
-| `payment_method` | TEXT | cash_on_meetup\|online_escrow |
-| `location` | TEXT NOT NULL | |
-| `is_trade_open` | BOOLEAN | Accepts trades |
 | `status` | TEXT | active\|sold\|deleted |
-| `images` | TEXT[] | |
-| `video_url` | TEXT | |
-| `view_count` | INTEGER | |
-
-#### `trading_transactions`
-Rich state machine table tracking the full P2P deal lifecycle. Key status values:
-```
-pending → contract_mismatch | contract_signed
-  → awaiting_branch_selection
-  → awaiting_payment_method
-  → awaiting_fulfillment
-  → agreement_completed
-  → inspection_pending → inspection_passed | inspection_failed
-  → payment_held
-  → completed | disputed | cancelled
-```
 
 ### 7.3 Runtime Schema Migrations
 
-The `ensure*()` functions run on server startup (idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`). This is a pragmatic migration strategy — changes are safe to re-run but not tracked/versioned:
+The `ensure*()` functions run on server startup (idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`).
 
 | Function | Manages |
 |---|---|
@@ -1107,8 +1021,6 @@ The `ensure*()` functions run on server startup (idempotent `ALTER TABLE ... ADD
 | `ensureGoogleOAuthColumns()` | Adds `google_id` to users |
 | `ensureProductColumns()` | Multi-currency columns, archive columns |
 | `ensureMessageColumns()` | Attachment fields, edit/delete fields |
-| `ensureOrderTrackingLocationTable()` | Creates `order_tracking_locations` |
-| `ensureFeedbackTable()` | Creates `feedback_entries` |
 
 ---
 
@@ -1129,7 +1041,7 @@ Client                           Server
   │── GET /api/auth/me ────────────►│
   │   Authorization: Bearer <token> │
   │                                 │── jwt.verify(token, JWT_SECRET)
-  │                                 │── SELECT user FROM db (live DB check, not just JWT decode)
+  │                                 │── SELECT user FROM db (live DB check)
   │◄─ { user } ─────────────────── │
 ```
 
@@ -1140,19 +1052,14 @@ Client                           Server
   "email": "user@example.com",
   "role": "buyer|seller|admin",
   "adminRole": "ACCESS_CONTROL_ADMIN|null",
-  "sellerType": "business|reseller|null",
+  "sellerType": "business|null",
   "sellerCanSell": true,
   "iat": 1234567890,
   "exp": 1235172690
 }
 ```
 
-**Token expiry:** 7 days. Token is stateless — no server-side session store. Logout is client-side (clear `localStorage`).
-
-**Auth middleware** performs a live DB lookup on every authenticated request to check:
-- Account exists
-- Account not permanently deleted (`deleted_at IS NULL`)
-- Deletion not scheduled and due (`deletion_scheduled_for`)
+**Auth middleware** performs a live DB lookup on every authenticated request to check if account exists and is not deleted.
 
 ### 8.2 Google OAuth 2.0 Flow
 
@@ -1172,7 +1079,6 @@ Browser                   Express Server               Google
   │   ?code=...&state=...       │                          │
   │                            │── Validate state (CSRF)  │
   │                            │── Exchange code for token │
-  │                            │── Fetch user profile      │
   │                            │── Find or create user     │
   │                            │── Sign JWT                │
   │◄─ 302 → /auth/callback?token=... ──────────────────── │
@@ -1182,43 +1088,20 @@ Browser                   Express Server               Google
   │── Redirects to appropriate portal home
 ```
 
-**Portal-specific behavior:**
-- `?portal=buyer` → creates/links buyer account
-- `?portal=seller` → creates/links seller account (starts onboarding if new)
-- `?portal=reseller` → creates/links reseller account
+### 8.3 Authorization Matrix
 
-### 8.3 Password Reset Flow
-
-```
-1. POST /api/auth/forgot-password { email }
-   → Generate crypto.randomBytes(32) reset token
-   → SHA-256 hash stored in Redis with TTL
-   → Send email (SendGrid or console) with reset URL
-
-2. POST /api/auth/reset-password { token, newPassword }
-   → Hash incoming token
-   → Verify against Redis (check not expired, not used)
-   → Update password_hash in DB
-   → Mark token as used in Redis
-   → Delete all other active tokens for user
-```
-
-### 8.4 Authorization Matrix
-
-| Resource | Buyer | Seller (business) | Reseller | Admin | Public |
-|---|---|---|---|---|---|
-| Browse products | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Checkout / create order | ✓ | ✗ | ✗ | ✗ | ✗ |
-| View own orders | ✓ | ✗ | ✗ | ✗ | ✗ |
-| File dispute | ✓ | ✗ | ✗ | ✗ | ✗ |
-| Manage own products | ✗ | ✓ | ✓* | ✗ | ✗ |
-| Seller dashboard | ✗ | ✓ | ✓* | ✗ | ✗ |
-| Admin dashboard | ✗ | ✗ | ✗ | ✓ | ✗ |
-| Resolve disputes | ✗ | ✗ | ✗ | ✓ | ✗ |
-| Verify sellers | ✗ | ✗ | ✗ | ✓ | ✗ |
-| Create admin invites | ✗ | ✗ | ✗ | ACCESS_CONTROL_ADMIN only | ✗ |
-
-*Reseller uses separate `/api/reseller/*` endpoints, same logic.
+| Resource | Buyer | Seller (business) | Admin | Public |
+|---|---|---|---|---|
+| Browse products | ✓ | ✓ | ✓ | ✓ |
+| Checkout / create order | ✓ | ✗ | ✗ | ✗ |
+| View own orders | ✓ | ✗ | ✗ | ✗ |
+| File dispute | ✓ | ✗ | ✗ | ✗ |
+| Manage own products | ✗ | ✓ | ✗ | ✗ |
+| Seller dashboard | ✗ | ✓ | ✗ | ✗ |
+| Admin dashboard | ✗ | ✗ | ✓ | ✗ |
+| Resolve disputes | ✗ | ✗ | ✓ | ✗ |
+| Verify sellers | ✗ | ✗ | ✓ | ✗ |
+| Create admin invites | ✗ | ✗ | ACCESS_CONTROL_ADMIN only | ✗ |
 
 ---
 
@@ -1255,32 +1138,12 @@ Rooms:
 
 ### 9.3 Event Catalog
 
-**Client → Server (emit):**
-| Event | Payload | Description |
-|---|---|---|
-| `conversation:join` | `convId` | Subscribe to conversation room |
-| `conversation:leave` | `convId` | Unsubscribe from conversation room |
-| `trading:join_chat` | `conversationId` | Subscribe to trading chat room |
-| `trading:leave_chat` | `conversationId` | Unsubscribe from trading chat room |
-| `message:send` | `{ conversationId, content }` | Send message (also persisted to DB) |
-| `typing` | `{ conversationId, isTyping }` | Typing indicator broadcast |
-| `order:join` | `orderId` | Subscribe to order updates |
-
 **Server → Client (emit):**
 | Event | Room | Payload | Description |
 |---|---|---|---|
-| `message:received` | `conv:{id}` | Message object | New message in conversation |
-| `message:updated` | `conv:{id}` | Updated/deleted message | Edit or soft delete |
-| `typing` | `conv:{id}` | `{ conversationId, isTyping, userId }` | Typing indicator |
+| `message:received` | `conv:{id}` | Message object | New message |
 | `order:updated` | `order:{id}` | `{ orderId, status }` | Order status change |
 | `trading:message_new` | `trading:chat:{id}` | Message object | New P2P trade chat message |
-| `trading:offer_received` | `trading:chat:{id}` + `trading:user:{id}` | Offer object | New trade offer |
-| `trading:offer_accepted` | `trading:chat:{id}` + `trading:user:{id}` | Offer object | Offer accepted |
-| `trading:offer_declined` | `trading:chat:{id}` + `trading:user:{id}` | Offer object | Offer declined |
-| `trading:transaction_updated` | `trading:chat:{id}` + `trading:user:{*}` | Transaction object | Contract/status update |
-| `trading:comment_new` | `trading:user:{sellerId}` | Comment object | New comment on post |
-| `trading:payment_held` | `trading:user:{*}` | `{ transaction_id, post_id }` | Payment captured |
-| `trading:payment_released` | `trading:user:{*}` | Transaction object | Payment released to seller |
 
 ---
 
@@ -1293,8 +1156,8 @@ Buyer selects items
   │
   ▼
 POST /api/payments/intent
-  │ → Calculate total (subtotal + shipping + escrow_fee)
-  │ → stripe.paymentIntents.create({ amount, currency })
+  │ → Calculate total
+  │ → stripe.paymentIntents.create
   │ → Return { clientSecret }
   │
   ▼
@@ -1307,65 +1170,14 @@ POST /api/payments/confirm { paymentIntentId, orderId }
   │ → Emit order:updated via Socket.IO
   │
   ▼
-POST /api/webhooks/stripe (async)
-  │ → Handle payment_intent.succeeded / failed
-  │ → Update order status if needed
-  │
-  ▼
 Seller: PATCH /api/seller/orders/:id/status
-  │ → CONFIRMED → PROCESSING → SHIPPED → DELIVERED
-  │ → Emit order:updated on each step
-  │
-  ▼
-Buyer: POST /api/orders/:id/confirm-receipt
-  OR
-QR handover: POST /api/orders/verify-qr
-  │ → Order → COMPLETED
-  │ → (Escrow release to seller — future integration point)
+  │ → Update processing/shipping/delivery status
 ```
 
-### 10.2 QR Delivery Verification
+### 10.2 Stripe Integration Notes
 
-```
-Seller → GET /api/orders/:id/qr
-  → Generates QR code containing signed order verification payload
-  → Seller shows QR at delivery
-
-Buyer → POST /api/orders/verify-qr { qrData }
-  → Validates QR signature
-  → Updates order to HANDOVER_VERIFIED
-```
-
-### 10.3 P2P Trading Payment Flow
-
-```
-Contract signed
-  │
-  ▼
-POST /api/trading/payment/intent { transaction_id }
-  │ → Verify transaction in agreement_completed state
-  │ → stripe.paymentIntents.create
-  │ → Return { clientSecret }
-  │
-  ▼
-Client pays
-  │
-  ▼
-Transaction → payment_held
-  │ → Emit trading:payment_held to buyer + seller
-  │
-  ▼
-POST /api/trading/payment/confirm-receipt { transaction_id }
-  │ → Transaction → completed
-  │ → Emit trading:payment_released
-  │ → Mark trading post as sold
-```
-
-### 10.4 Stripe Integration Notes
-
-- **Mock mode:** If `STRIPE_SECRET_KEY` not set, payment routes exist but Stripe calls are skipped. Useful for development/demo.
-- **Webhook endpoint:** `POST /api/webhooks/stripe` — uses `express.raw()` middleware (raw body required for Stripe signature verification).
-- **Currency:** Stripe uses smallest currency unit (cents). All amounts converted from NUMERIC(12,2).
+- **Mock mode:** If `STRIPE_SECRET_KEY` not set, payment routes exist but Stripe calls are skipped.
+- **Webhook endpoint:** `POST /api/webhooks/stripe` — used to handle async Stripe status changes.
 
 ---
 
@@ -1373,40 +1185,15 @@ POST /api/trading/payment/confirm-receipt { transaction_id }
 
 ### 11.1 Multer Instances
 
-| Instance | Max Size | Max Files | Allowed Types | Used For |
-|---|---|---|---|---|
-| `upload` | 100 MB | — | images, video, gif | Generic (evidence) |
-| `productImageUpload` | 10 MB each | 15 | images only | Product photos |
-| `messageAttachmentUpload` | 20 MB | 1 | images, video, docs, zip | Message attachments |
-| `profileAvatarUpload` | 6 MB | 1 | images only | Avatar upload |
-| `tradingMediaUpload` | — | 11 | images, video | Trading post media |
+| Instance | Used For |
+|---|---|
+| `upload` | Generic (evidence) |
+| `productImageUpload` | Product photos |
+| `messageAttachmentUpload` | Message attachments |
+| `profileAvatarUpload` | Avatar upload |
+| `tradingMediaUpload` | Trading post media |
 
-All use `multer.memoryStorage()` — files buffered in memory, then streamed to S3.
-
-### 11.2 S3 Upload Pattern
-
-```javascript
-// When AWS configured:
-const s3 = new AWS.S3();
-await s3.upload({
-  Bucket: process.env.AWS_BUCKET_NAME,
-  Key: `products/${uuid()}-${filename}`,
-  Body: file.buffer,
-  ContentType: file.mimetype,
-  ACL: 'public-read'
-}).promise();
-
-// When AWS not configured:
-// Save to local ./public_uploads/ directory
-// Served via express.static('/public_uploads', ...)
-```
-
-### 11.3 Avatar URL Strategy
-
-Fallback chain:
-1. User-uploaded avatar → S3 URL stored in `users.avatar_url`
-2. Google profile picture → stored in `users.avatar_url` on OAuth login
-3. Auto-generated → `ui-avatars.com` URL generated from name/email with a deterministic color hash
+All use `multer.memoryStorage()` — files buffered in memory, then streamed to S3 or local directory.
 
 ---
 
@@ -1414,57 +1201,11 @@ Fallback chain:
 
 ### 12.1 Trading Post Lifecycle
 
-```
-User creates trading post (status: active)
-  │
-  ├── Other users browse, filter, comment
-  │
-  ├── Buyer initiates P2P chat (POST /api/trading/chat)
-  │     └── Creates conversation + trading_transaction (status: pending)
-  │
-  ├── Buyer/seller exchange messages, submit offers
-  │     └── Offer accepted → still in negotiation phase
-  │
-  ├── CONTRACT WORKFLOW (when payment_method = online_escrow):
-  │     POST /api/trading/contract/initiate (buyer submits choice A or B)
-  │     POST /api/trading/contract/respond (seller submits choice A or B)
-  │     → Match: contract_signed
-  │     → Mismatch: contract_mismatch (can retry)
-  │
-  ├── BRANCH SELECTION (if contract requires inspection):
-  │     POST /api/trading/chat/:id/inspection-branch
-  │     → awaiting_branch_selection → branch selected
-  │
-  ├── PAYMENT METHOD:
-  │     POST /api/trading/chat/:id/payment-method
-  │     → awaiting_payment_method → payment_method selected
-  │
-  ├── FULFILLMENT:
-  │     POST /api/trading/chat/:id/fulfillment
-  │     → awaiting_fulfillment → fulfillment agreed → agreement_completed
-  │
-  ├── INSPECTION:
-  │     POST /api/trading/inspection/:transactionId/result
-  │     → inspection_pending → inspection_passed | inspection_failed
-  │
-  ├── PAYMENT:
-  │     POST /api/trading/payment/intent
-  │     → payment_held (Stripe captures funds)
-  │
-  └── COMPLETION:
-        POST /api/trading/payment/confirm-receipt
-        → completed
-        Trading post → sold
-```
-
-### 12.2 Contract Types
-
-| Contract | Description |
-|---|---|
-| **Type A** | Standard delivery contract — buyer receives at address |
-| **Type B** | Branch inspection contract — item inspected at neutral location before purchase |
-
-Both parties must choose the **same** contract type for it to be signed.
+- **Create:** User posts items for trade.
+- **Negotiate:** Buyer/seller chat and exchange offers.
+- **Contract:** Parties sign binding contract (Type A or B).
+- **Payment:** Escrow held by Stripe until inspection and confirmation.
+- **Complete:** Post marked as sold, funds released.
 
 ---
 
@@ -1472,73 +1213,20 @@ Both parties must choose the **same** contract type for it to be signed.
 
 ### 13.1 Desktop Application Structure
 
-The admin desktop app (`admin_app.py`, 5,437 lines) is structured as:
+The admin desktop app (`admin_app.py`, 5,437 lines) is a Python Tkinter application providing management tools for:
+- Metrics/Dashboards
+- Order/Dispute Management
+- User/Seller Verification
+- Admin Team Management
+- Finance/Support/Logistics
 
-```
-AdminApp (Tkinter root)
-├── LoginFrame          → Email + password authentication
-├── AdminDashboard      → Main application window
-│   ├── Topbar          → App title, connection status, logout
-│   ├── TabBar          → Department-based navigation tabs
-│   └── Content Area    → Dynamic tab content panels
-│       ├── OverviewTab         → Metrics dashboard
-│       ├── OrdersTab           → Order monitoring + status updates
-│       ├── DisputesTab         → Dispute review + resolution
-│       ├── UsersTab            → User management + seller verification
-│       ├── AdminTeamTab        → Team members + invite management
-│       ├── PaymentsFinanceTab  → Payment settlement dashboard
-│       ├── BuyerSupportTab     → Customer support dashboard
-│       ├── ProductCategoryTab  → Product review + category management
-│       └── LogisticsTab        → Logistics + courier assignment
-```
-
-### 13.2 API Client (urllib-based)
+### 13.2 API Client
 
 ```python
 class ApiClient:
-    base_url: str  # Default: SERVER_URL env or https://trustnest-589r.onrender.com/api
-    token: str | None
-
     def request(method, path, data=None, token=None) -> dict:
         # Uses urllib.request.urlopen — no external HTTP libs
-        # Sets Authorization: Bearer header when token provided
-        # Handles JSON encode/decode
-
-    # Methods: get, post, patch, delete
 ```
-
-### 13.3 Admin Registration System
-
-**Invite-based flow (recommended):**
-```
-OPERATIONS / ACCESS_CONTROL_ADMIN admin
-  → POST /api/admin/team/invites { email, admin_role, invite_department }
-  → invite_code_hash stored in admin_invites table with TTL
-
-New admin employee
-  → POST /api/admin/register {
-      name, email, password, phone,
-      admin_role, admin_department,
-      invite_code
-    }
-  → Validates invite code (hash match, not expired, not used)
-  → Creates user with role='admin'
-  → Marks invite as used
-```
-
-**IT bootstrap flow (legacy, for first admin):**
-```
-POST /api/admin/team/generate-code-it (requires IT_MASTER_PASSWORD)
-  → Generates access code hash stored in admin_codes table
-  → Returns plaintext code once
-
-POST /api/admin/bootstrap-register (requires ADMIN_BOOTSTRAP_KEY env)
-  → First-ever admin creation via bootstrap key
-```
-
-**Session persistence:**
-- Admin JWT stored at `%APPDATA%/TrustNestAdminSystem/admin_session.json`
-- Auto-reloads on app launch to skip login if session still valid
 
 ---
 
@@ -1546,179 +1234,34 @@ POST /api/admin/bootstrap-register (requires ADMIN_BOOTSTRAP_KEY env)
 
 ### 14.1 Dual-Mode Design
 
-```
-User sends message
-  │
-  ▼
-Is GOOGLE_API_KEY set?
-  ├── YES → Gemini 2.0 Flash API call
-  │          └── ResourceExhausted? → Auto-reply fallback
-  │          └── GoogleAPIError?    → Error response
-  │          └── Other exception?   → Auto-reply fallback
-  │
-  └── NO  → Auto-reply keyword matching
-              ├── Priority: URL link responses (sorted by longest keyword first)
-              ├── Then: named keyword map (~100 entries)
-              └── Fallback: generic help message
-```
-
-### 14.2 Integration Points
-
-The chatbot runs in two configurations:
-
-1. **Standalone Flask service** (`trustnest_chatbot/app.py`) — separate process on port 5000, used when Gemini AI is needed
-2. **Embedded in Express** (`server.cjs` lines 2661–2668) — auto-reply only, no AI; serves as fallback if Flask service is not running
-
-The React `<Chatbot />` component calls `POST /api/chatbot` (Express route) which handles the auto-reply inline.
+- **Gemini API:** Used if `GOOGLE_API_KEY` is provided.
+- **Auto-reply:** Fallback mechanism using keyword dictionary to guide users through platform workflows.
 
 ---
 
 ## 15. Background Jobs
 
-Two `setInterval`-based background jobs run every hour (configurable):
-
 ### 15.1 Account Deletion Processor
-
-```
-processDueAccountDeletions() — runs every ACCOUNT_DELETION_CHECK_INTERVAL_MS (default: 3,600,000ms)
-  │
-  ├── SELECT users WHERE deletion_scheduled_for <= NOW() AND deleted_at IS NULL
-  └── For each due account:
-        ├── Anonymize personal data (name, email, phone, address fields)
-        ├── Remove avatar
-        ├── Set deleted_at = NOW()
-        └── Log deletion
-```
-
-Triggered by: `POST /api/auth/account-deletion/request` (sets `deletion_scheduled_for = NOW() + 30 days`)
-
-Cancelled by: `POST /api/auth/account-deletion/cancel` (clears `deletion_requested_at` and `deletion_scheduled_for`)
-
-Immediate: `POST /api/auth/account-deletion/delete-now`
+Runs hourly to anonymize data of accounts with passed deletion dates.
 
 ### 15.2 Product Archive Processor
-
-```
-processExpiredArchivedProducts() — runs every PRODUCT_ARCHIVE_CHECK_INTERVAL_MS (default: 3,600,000ms)
-  │
-  ├── SELECT products WHERE archive_expires_at <= NOW() AND purged_at IS NULL
-  └── For each expired product:
-        ├── Set purged_at = NOW()
-        └── Set is_active = false (hard archive)
-```
-
-Products are archived by sellers (soft delete with 30-day grace period before purge).
+Runs hourly to purge products past their 30-day archive grace period.
 
 ---
 
 ## 16. Caching Strategy (Redis)
 
-### 16.1 Redis Fallback
-
-When `REDIS_URL` is not configured (or connection fails), the server uses an **in-memory Map** with the same API surface. This means:
-- ✅ Works in development without Redis
-- ❌ Not shared across multiple server instances
-- ❌ Lost on server restart
-- ❌ Rate limiting not persistent
-
-### 16.2 Redis Key Patterns
+### 16.1 Key Patterns
 
 | Key Pattern | TTL | Purpose |
 |---|---|---|
-| `pwdreset:token:{hash}` | 1 hour | Password reset token validation |
-| `pwdreset:user:{userId}` | 1 hour | One active reset per user |
-| `pwdreset:used:{hash}` | 1 hour | Mark token as consumed |
-| `currency:rates:{base}` | ~1 hour | Cached FX rates from external provider |
-| `oauth:state:{stateToken}` | 10 minutes | Google OAuth CSRF state validation |
-
-### 16.3 Currency Rate Caching
-
-Exchange rates are fetched from an external provider and cached:
-- **Cache key:** `currency:rates:USD` (base currency)
-- **TTL:** ~1 hour
-- **Stale flag:** Returned in API response so client can show "rates may be outdated"
-- **Force refresh:** `GET /api/currency/rates?refresh=true`
+| `pwdreset:*` | 1 hour | Password reset logic |
+| `currency:*` | 1 hour | FX rate cache |
+| `oauth:*` | 10 minutes | OAuth CSRF state |
 
 ---
 
 ## 17. API Contract Reference
-
-### 17.1 Standard Response Shapes
-
-**Success:**
-```json
-{ "user": {...} }
-{ "products": [...], "total": 100, "page": 1, "totalPages": 5 }
-{ "order": {...} }
-{ "success": true }
-```
-
-**Error:**
-```json
-{ "message": "Human-readable error description" }
-{ "message": "Validation error", "errors": [...] }
-```
-
-**Pagination (products, orders, etc.):**
-```json
-{
-  "items": [...],
-  "total": 247,
-  "page": 2,
-  "limit": 20,
-  "totalPages": 13
-}
-```
-
-### 17.2 Auth Endpoints
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| POST | `/api/auth/register` | None | Register new user |
-| POST | `/api/auth/login` | None | Login |
-| GET | `/api/auth/me` | JWT | Get current user |
-| POST | `/api/auth/logout` | JWT | Logout (client-side token invalidation) |
-| POST | `/api/auth/forgot-password` | None | Send reset email |
-| POST | `/api/auth/reset-password` | None | Reset password with token |
-| PUT | `/api/auth/profile` | JWT | Update profile |
-| POST | `/api/auth/profile-photo` | JWT | Upload avatar |
-| DELETE | `/api/auth/profile-photo` | JWT | Remove avatar |
-| PUT | `/api/auth/password` | JWT | Change password |
-| GET | `/api/auth/seller-onboarding` | JWT | Get onboarding state |
-| PUT | `/api/auth/seller-onboarding` | JWT | Update onboarding step |
-| POST | `/api/auth/account-deletion/request` | JWT | Request account deletion |
-| POST | `/api/auth/account-deletion/cancel` | JWT | Cancel deletion request |
-| POST | `/api/auth/account-deletion/delete-now` | JWT | Immediate deletion |
-| GET | `/api/auth/google` | None | Initiate Google OAuth (`?portal=buyer\|seller\|reseller`) |
-| GET | `/api/auth/google/callback` | None | Google OAuth callback |
-
-### 17.3 Product Endpoints
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/api/products` | None | List products (filters: `category`, `q`, `min_price`, `max_price`, `page`, `limit`) |
-| GET | `/api/products/:id` | None | Product detail |
-| GET | `/api/products/:id/reviews` | None | Product reviews |
-
-### 17.4 Seller Endpoints
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| POST | `/api/seller/activate` | JWT | Activate seller account |
-| GET | `/api/seller/dashboard` | JWT + seller(business) | Dashboard metrics |
-| GET | `/api/seller/products` | JWT + seller(business) | List own products |
-| POST | `/api/seller/products` | JWT + seller(business) + qualifiedSeller | Create product |
-| PUT | `/api/seller/products/:id` | JWT + seller(business) + qualifiedSeller | Update product |
-| PATCH | `/api/seller/products/:id/active` | JWT + seller(business) + qualifiedSeller | Toggle active |
-| DELETE | `/api/seller/products/:id` | JWT + seller(business) + qualifiedSeller | Archive product |
-| POST | `/api/seller/products/:id/restore` | JWT + seller(business) + qualifiedSeller | Restore archived |
-| GET | `/api/seller/orders` | JWT + seller(business) | List orders |
-| PATCH | `/api/seller/orders/:id/status` | JWT + seller(business) | Update order status |
-| GET | `/api/seller/messages/conversations` | JWT + seller(business) | Conversation list |
-| GET | `/api/seller/messages/conversations/:id` | JWT + seller(business) | Conversation detail |
-| POST | `/api/seller/messages/conversations/:id` | JWT + seller(business) | Send message |
-
-*(Reseller endpoints mirror seller at `/api/reseller/*`)*
 
 ### 17.5 Buyer Endpoints
 
@@ -2051,7 +1594,6 @@ Used by Render's health check (`healthCheckPath: /api/health` in `render.yaml`).
 | No CI/CD pipeline | DevOps | Medium | No automated test/deploy workflow |
 | Redis in-memory fallback | Infrastructure | Medium | Rate limits and sessions not persistent |
 | No database migrations tool | Database | Medium | Schema changes managed by ensure*() functions; no versioned migrations (e.g., Flyway, node-pg-migrate) |
-| Reseller portal incomplete | Feature | Medium | API routes exist but frontend routing missing |
 | `trading_routes_temp.js` | Architecture | Low | Temp file suggests in-progress route refactoring |
 | Single background job timer | Scalability | Low | `setInterval` not suitable for multi-instance deployment |
 | No structured logging | Observability | Medium | Console.log only; no structured log format |

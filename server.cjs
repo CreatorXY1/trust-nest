@@ -370,11 +370,53 @@ async function auth(req, res, next) {
     }
 }
 
-function requireRoles(...allowedRoles) {
-    const normalized = allowedRoles.map((role) => String(role).toLowerCase());
+// ── Centralized RBAC System ──────────────────────────────────
+const PERMISSIONS = {
+    ACCESS_BUYER: 'ACCESS_BUYER',
+    ACCESS_SELLER: 'ACCESS_SELLER',
+    ACCESS_ADMIN: 'ACCESS_ADMIN',
+};
+
+const ROLE_PERMISSIONS = {
+    buyer: [PERMISSIONS.ACCESS_BUYER],
+    seller: [PERMISSIONS.ACCESS_SELLER],
+    admin: [PERMISSIONS.ACCESS_ADMIN, PERMISSIONS.ACCESS_SELLER, PERMISSIONS.ACCESS_BUYER]
+};
+
+function hasPermission(role, permission) {
+    const permissions = ROLE_PERMISSIONS[String(role ?? '').toLowerCase()] || [];
+    return permissions.includes(permission);
+}
+
+function requirePermission(permission) {
     return (req, res, next) => {
-        const userRole = String(req.user?.role ?? '').toLowerCase();
-        if (!normalized.includes(userRole)) {
+        if (!req.user) {
+            return res.status(401).json({ message: 'Authentication required' });
+        }
+        if (!hasPermission(req.user.role, permission)) {
+            return res.status(403).json({ message: 'You do not have access to this resource' });
+        }
+        return next();
+    };
+}
+
+function requireRoles(...allowedRoles) {
+    return (req, res, next) => {
+        if (!req.user) return res.status(401).json({ message: 'Authentication required' });
+        const userRole = String(req.user.role).toLowerCase();
+        
+        let allowed = false;
+        for (const role of allowedRoles) {
+            const roleLower = String(role).toLowerCase();
+            if (roleLower === 'admin' && hasPermission(userRole, PERMISSIONS.ACCESS_ADMIN)) {
+                allowed = true;
+            } else if (roleLower === 'seller' && hasPermission(userRole, PERMISSIONS.ACCESS_SELLER)) {
+                allowed = true;
+            } else if (roleLower === 'buyer' && hasPermission(userRole, PERMISSIONS.ACCESS_BUYER)) {
+                allowed = true;
+            }
+        }
+        if (!allowed) {
             return res.status(403).json({ message: 'You do not have access to this resource' });
         }
         return next();
@@ -382,15 +424,15 @@ function requireRoles(...allowedRoles) {
 }
 
 function requireBuyerAccount(req, res, next) {
-    if (String(req.user?.role ?? '').toLowerCase() !== 'buyer') {
-        return res.status(403).json({ message: 'Buyer account required for this action' });
-    }
-    return next();
+    return requirePermission(PERMISSIONS.ACCESS_BUYER)(req, res, next);
 }
 
 function requireAdminRoles(...allowedAdminRoles) {
     const normalized = allowedAdminRoles.map((role) => normalizeAdminRole(role));
     return (req, res, next) => {
+        if (!req.user || !hasPermission(req.user.role, PERMISSIONS.ACCESS_ADMIN)) {
+            return res.status(403).json({ message: 'Admin access required' });
+        }
         const role = ensureAdminRole(req.user);
         if (!normalized.includes(role)) {
             return res.status(403).json({ message: 'Your admin role does not allow this action' });
@@ -507,10 +549,6 @@ async function finalizeAccountDeletion(userId) {
                   payout_method = NULL,
                   payout_account = NULL,
                   preferred_currency = NULL,
-                  reseller_type = NULL,
-                  reseller_address = NULL,
-                  reseller_city = NULL,
-                  reseller_country = NULL,
                   birthdate = NULL,
                   age = NULL,
                   sex = NULL,
@@ -821,11 +859,11 @@ function createGoogleOAuthErrorResponse(error, portal = 'buyer', source = 'unkno
 function extractPortalSuggestion(errorMessage) {
     if (!errorMessage || typeof errorMessage !== 'string') return null;
 
-    // Look for patterns like "belongs to the seller portal" or "use the reseller portal"
+    // Look for patterns like "belongs to the seller portal"
     const portalMatch = errorMessage.match(/(?:belongs to|use) the (\w+) portal/i);
     if (portalMatch && portalMatch[1]) {
         const portal = portalMatch[1].toLowerCase();
-        if (['buyer', 'seller', 'reseller'].includes(portal)) {
+        if (['buyer', 'seller'].includes(portal)) {
             return portal;
         }
     }
@@ -859,10 +897,6 @@ async function ensureUserProfileColumns() {
       ADD COLUMN IF NOT EXISTS payout_method TEXT,
       ADD COLUMN IF NOT EXISTS payout_account TEXT,
       ADD COLUMN IF NOT EXISTS preferred_currency TEXT,
-      ADD COLUMN IF NOT EXISTS reseller_type TEXT,
-      ADD COLUMN IF NOT EXISTS reseller_address TEXT,
-      ADD COLUMN IF NOT EXISTS reseller_city TEXT,
-      ADD COLUMN IF NOT EXISTS reseller_country TEXT,
       ADD COLUMN IF NOT EXISTS avatar_url TEXT,
       ADD COLUMN IF NOT EXISTS deletion_requested_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS deletion_scheduled_for TIMESTAMPTZ,
@@ -1901,8 +1935,6 @@ function toBoolean(value, fallback = false) {
 
 function resolveSenderRole(userLike) {
     const role = String(userLike?.role ?? '').toLowerCase();
-    const sellerType = String(userLike?.seller_type ?? userLike?.sellerType ?? '').toLowerCase();
-    if (role === 'seller' && sellerType === 'reseller') return 'reseller';
     if (role === 'seller') return 'seller';
     if (role === 'admin') return 'admin';
     return 'buyer';
@@ -2254,10 +2286,6 @@ const USER_PUBLIC_SELECT = `
   payout_method,
   payout_account,
   preferred_currency,
-  reseller_type,
-  reseller_address,
-  reseller_city,
-  reseller_country,
   avatar_url,
   birthdate::text AS birthdate,
   age,
@@ -2274,7 +2302,6 @@ function normalizeAccountType(value) {
     const input = String(value ?? 'buyer').trim().toLowerCase();
     if (['buyer', 'customer'].includes(input)) return 'buyer';
     if (['seller', 'business', 'business_seller', 'business-seller'].includes(input)) return 'business_seller';
-    if (['reseller', 're-seller', 're_seller'].includes(input)) return 'reseller';
     return 'buyer';
 }
 
@@ -2345,7 +2372,7 @@ function evaluateSellerQualification(input) {
     const role = String(input?.role ?? '').toLowerCase();
     const sellerType = String(input?.seller_type ?? '').toLowerCase();
 
-    if (role !== 'seller' || !['business', 'reseller'].includes(sellerType)) {
+    if (role !== 'seller' || sellerType !== 'business') {
         return {
             step: 1,
             canSell: false,
@@ -2359,19 +2386,12 @@ function evaluateSellerQualification(input) {
     const missingStep3 = [];
     const missingStep4 = [];
 
-    if (sellerType === 'business') {
-        if (!sanitizeText(input.business_type)) missingStep2.push('businessType');
-        if (!sanitizeText(input.store_name)) missingStep2.push('storeName');
-        if (!sanitizeText(input.business_city)) missingStep2.push('businessCity');
-        if (!sanitizeText(input.business_country)) missingStep2.push('businessCountry');
-        const hasVerification = Boolean(sanitizeText(input.government_id_number) || sanitizeText(input.business_registration_number));
-        if (!hasVerification) missingStep3.push('governmentIdOrBusinessRegistration');
-    } else {
-        if (!sanitizeText(input.reseller_type)) missingStep2.push('resellerType');
-        if (!sanitizeText(input.reseller_city)) missingStep2.push('resellerCity');
-        if (!sanitizeText(input.reseller_country)) missingStep2.push('resellerCountry');
-        if (!sanitizeText(input.government_id_number)) missingStep3.push('governmentId');
-    }
+    if (!sanitizeText(input.business_type)) missingStep2.push('businessType');
+    if (!sanitizeText(input.store_name)) missingStep2.push('storeName');
+    if (!sanitizeText(input.business_city)) missingStep2.push('businessCity');
+    if (!sanitizeText(input.business_country)) missingStep2.push('businessCountry');
+    const hasVerification = Boolean(sanitizeText(input.government_id_number) || sanitizeText(input.business_registration_number));
+    if (!hasVerification) missingStep3.push('governmentIdOrBusinessRegistration');
 
     if (!sanitizeText(input.payout_method)) missingStep4.push('payoutMethod');
     if (!sanitizeText(input.payout_account)) missingStep4.push('payoutAccount');
@@ -2413,7 +2433,7 @@ function requireSellerType(...allowedTypes) {
             const user = await getUserById(req.user.id);
             if (!user) return res.status(404).json({ message: 'User not found' });
 
-            if (String(user.role ?? '').toLowerCase() !== 'seller') {
+            if (!hasPermission(user.role, PERMISSIONS.ACCESS_SELLER)) {
                 return res.status(403).json({ message: 'Seller access required' });
             }
 
@@ -2903,7 +2923,7 @@ async function validateOAuthState(state) {
     }
 
     // Validate portal value
-    const validPortals = ['buyer', 'seller', 'reseller'];
+    const validPortals = ['buyer', 'seller'];
     if (!validPortals.includes(stateData.portal)) {
         const error = new Error('Invalid portal in OAuth state - possible tampering');
         error.code = 'INVALID_OAUTH_STATE_PORTAL';
@@ -3050,7 +3070,6 @@ function getPortalRole(portal) {
     switch (portal) {
         case 'buyer': return 'buyer';
         case 'seller': return 'seller';
-        case 'reseller': return 'seller';
         default:
             throw new Error(`Invalid portal specified: ${portal}`);
     }
@@ -3058,7 +3077,6 @@ function getPortalRole(portal) {
 
 function getCorrectPortal(user) {
     if (user.role === 'buyer') return 'buyer';
-    if (user.role === 'seller' && user.seller_type === 'reseller') return 'reseller';
     if (user.role === 'seller') return 'seller';
     if (user.role === 'admin') return 'admin';
     return 'buyer'; // fallback
@@ -3083,11 +3101,7 @@ function validatePortalAccess(portal, user) {
         }
 
         // Add helpful context for common mistakes
-        if (portal === 'seller' && user.role === 'seller' && user.seller_type === 'reseller') {
-            errorMessage += ' Reseller accounts should use the reseller portal.';
-        } else if (portal === 'reseller' && user.role === 'seller' && user.seller_type === 'business') {
-            errorMessage += ' Business seller accounts should use the seller portal.';
-        } else if (portal === 'buyer' && user.role === 'seller') {
+        if (portal === 'buyer' && user.role === 'seller') {
             errorMessage += ' Seller accounts cannot access the buyer portal.';
         }
 
@@ -3394,7 +3408,6 @@ function generateColorFromString(str) {
 // Enhanced portal role assignment
 function getSellerTypeForPortal(portal) {
     switch (portal) {
-        case 'reseller': return 'reseller';
         case 'seller': return 'business';
         case 'buyer':
         default: return null;
@@ -3404,7 +3417,6 @@ function getSellerTypeForPortal(portal) {
 // Get user-friendly role description for error messages
 function getRoleDescription(role, sellerType) {
     if (role === 'buyer') return 'buyer';
-    if (role === 'seller' && sellerType === 'reseller') return 'reseller';
     if (role === 'seller') return 'seller';
     if (role === 'admin') return 'admin';
     return 'user';
@@ -3424,7 +3436,7 @@ app.get('/api/auth/google', async (req, res) => {
 
     try {
         // Validate portal parameter with detailed error
-        const validPortals = ['buyer', 'seller', 'reseller'];
+        const validPortals = ['buyer', 'seller'];
         if (!portal || !validPortals.includes(portal)) {
             const error = new Error(`Invalid portal specified. Must be one of: ${validPortals.join(', ')}`);
             const errorResponse = createGoogleOAuthErrorResponse(error, portal || 'buyer', 'oauth_init');
@@ -3685,17 +3697,13 @@ app.post('/api/auth/register', async (req, res) => {
         payoutMethod,
         payoutAccount,
         preferredCurrency,
-        resellerType,
-        resellerAddress,
-        resellerCity,
-        resellerCountry,
     } = req.body;
 
     const normalizedAccountType = normalizeAccountType(accountType ?? role ?? sellerType);
     const accountRole = normalizedAccountType === 'buyer' ? 'buyer' : 'seller';
     const normalizedSellerType = normalizedAccountType === 'buyer'
         ? null
-        : (normalizedAccountType === 'reseller' ? 'reseller' : 'business');
+        : 'business';
 
     if (!name || !email || !password)
         return res.status(400).json({ message: 'Name, email, and password are required' });
@@ -3722,10 +3730,6 @@ app.post('/api/auth/register', async (req, res) => {
             payout_method: sanitizeText(payoutMethod, 80),
             payout_account: sanitizeText(payoutAccount, 160),
             preferred_currency: sanitizeText(preferredCurrency, 12)?.toUpperCase() ?? null,
-            reseller_type: sanitizeText(resellerType, 80),
-            reseller_address: sanitizeText(resellerAddress, 240),
-            reseller_city: sanitizeText(resellerCity, 120),
-            reseller_country: sanitizeText(resellerCountry, 120),
         };
 
         const qualification = evaluateSellerQualification(payload);
@@ -3755,16 +3759,12 @@ app.post('/api/auth/register', async (req, res) => {
           tax_identification_number,
           payout_method,
           payout_account,
-          preferred_currency,
-          reseller_type,
-          reseller_address,
-          reseller_city,
-          reseller_country
+          preferred_currency
        )
        VALUES (
           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
           $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
-          $21,$22,$23,$24,$25
+          $21
        )
        RETURNING ${USER_PUBLIC_SELECT}`,
             [
@@ -3789,10 +3789,6 @@ app.post('/api/auth/register', async (req, res) => {
                 payload.payout_method,
                 payload.payout_account,
                 payload.preferred_currency,
-                payload.reseller_type,
-                payload.reseller_address,
-                payload.reseller_city,
-                payload.reseller_country,
             ]
         );
         const user = result.rows[0];
@@ -4577,10 +4573,6 @@ app.put('/api/auth/seller-onboarding', auth, async (req, res) => {
         payoutMethod,
         payoutAccount,
         preferredCurrency,
-        resellerType,
-        resellerAddress,
-        resellerCity,
-        resellerCountry,
     } = req.body;
 
     try {
@@ -4589,23 +4581,21 @@ app.put('/api/auth/seller-onboarding', auth, async (req, res) => {
 
         const desiredAccountType = normalizeAccountType(
             accountType
-            ?? (existing.role === 'seller'
-                ? (existing.seller_type === 'reseller' ? 'reseller' : 'business_seller')
-                : 'buyer')
+            ?? (existing.role === 'seller' ? 'business_seller' : 'buyer')
         );
 
         let nextRole = existing.role;
         let nextSellerType = existing.seller_type;
 
         if (desiredAccountType === 'buyer') {
-            return res.status(400).json({ message: 'Seller onboarding requires seller or reseller account type' });
+            return res.status(400).json({ message: 'Seller onboarding requires seller account type' });
         }
 
         if (existing.role === 'buyer') {
             nextRole = 'seller';
-            nextSellerType = desiredAccountType === 'reseller' ? 'reseller' : 'business';
+            nextSellerType = 'business';
         } else if (existing.role === 'seller') {
-            nextSellerType = desiredAccountType === 'reseller' ? 'reseller' : 'business';
+            nextSellerType = 'business';
         } else if (existing.role !== 'admin') {
             return res.status(400).json({ message: 'Unsupported account role for onboarding' });
         }
@@ -4626,10 +4616,6 @@ app.put('/api/auth/seller-onboarding', auth, async (req, res) => {
             preferred_currency: preferredCurrency !== undefined
                 ? (sanitizeText(preferredCurrency, 12)?.toUpperCase() ?? null)
                 : existing.preferred_currency,
-            reseller_type: resellerType !== undefined ? sanitizeText(resellerType, 80) : existing.reseller_type,
-            reseller_address: resellerAddress !== undefined ? sanitizeText(resellerAddress, 240) : existing.reseller_address,
-            reseller_city: resellerCity !== undefined ? sanitizeText(resellerCity, 120) : existing.reseller_city,
-            reseller_country: resellerCountry !== undefined ? sanitizeText(resellerCountry, 120) : existing.reseller_country,
         };
 
         const onboarding = evaluateSellerQualification(payload);
@@ -4650,12 +4636,8 @@ app.put('/api/auth/seller-onboarding', auth, async (req, res) => {
               tax_identification_number=$13,
               payout_method=$14,
               payout_account=$15,
-              preferred_currency=$16,
-              reseller_type=$17,
-              reseller_address=$18,
-              reseller_city=$19,
-              reseller_country=$20
-        WHERE id=$21
+              preferred_currency=$16
+        WHERE id=$17
         RETURNING ${USER_PUBLIC_SELECT}`,
             [
                 payload.role,
@@ -4674,10 +4656,6 @@ app.put('/api/auth/seller-onboarding', auth, async (req, res) => {
                 payload.payout_method,
                 payload.payout_account,
                 payload.preferred_currency,
-                payload.reseller_type,
-                payload.reseller_address,
-                payload.reseller_city,
-                payload.reseller_country,
                 req.user.id,
             ]
         );
@@ -4735,7 +4713,6 @@ app.get('/api/admin/overview', auth, requireRoles('admin'), async (req, res) => 
                 `SELECT
             (SELECT COUNT(*)::int FROM users WHERE role='buyer' AND deleted_at IS NULL) AS buyers,
             (SELECT COUNT(*)::int FROM users WHERE role='seller' AND seller_type='business' AND deleted_at IS NULL) AS business_sellers,
-            (SELECT COUNT(*)::int FROM users WHERE role='seller' AND seller_type='reseller' AND deleted_at IS NULL) AS resellers,
             (SELECT COUNT(*)::int FROM users WHERE role='admin' AND deleted_at IS NULL) AS admins,
             (SELECT COUNT(*)::int FROM orders) AS total_orders,
             (SELECT COUNT(*)::int FROM orders WHERE status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY','DISPUTED')) AS active_orders,
@@ -4777,7 +4754,6 @@ app.get('/api/admin/overview', auth, requireRoles('admin'), async (req, res) => 
             metrics: {
                 buyers: parseInt(counts.buyers ?? 0, 10),
                 businessSellers: parseInt(counts.business_sellers ?? 0, 10),
-                resellers: parseInt(counts.resellers ?? 0, 10),
                 admins: parseInt(counts.admins ?? 0, 10),
                 totalOrders: parseInt(counts.total_orders ?? 0, 10),
                 activeOrders: parseInt(counts.active_orders ?? 0, 10),
@@ -6117,9 +6093,6 @@ app.get('/api/admin/users', auth, requireRoles('admin'), async (req, res) => {
           u.payout_method,
           u.payout_account,
           u.preferred_currency,
-          u.reseller_type,
-          u.reseller_city,
-          u.reseller_country,
           u.total_orders,
           u.avg_rating,
           u.created_at,
@@ -6774,8 +6747,7 @@ function normalizeSellerProduct(row) {
 
 // Seller onboarding
 app.post('/api/seller/activate', auth, async (req, res) => {
-    const desiredType = normalizeAccountType(req.body?.accountType ?? req.body?.sellerType ?? 'business_seller');
-    const nextSellerType = desiredType === 'reseller' ? 'reseller' : 'business';
+    const nextSellerType = 'business';
     try {
         const existing = await getUserById(req.user.id);
         if (!existing) return res.status(404).json({ message: 'User not found' });
@@ -7546,637 +7518,6 @@ app.post('/api/seller/messages/conversations/:id', auth, requireSellerType('busi
         return res.status(201).json({ message: msg });
     } catch (err) {
         console.error('[SellerMessagesSend]', formatError(err));
-        return res.status(500).json({ message: 'Failed to send message' });
-    }
-});
-
-// Reseller dashboard
-app.get('/api/reseller/dashboard', auth, requireSellerType('reseller'), async (req, res) => {
-    try {
-        const [metricsRes, ordersRes] = await Promise.all([
-            db.query(
-                `SELECT
-          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND purged_at IS NULL AND archived_at IS NULL) AS total_products,
-          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true AND purged_at IS NULL AND archived_at IS NULL) AS active_products,
-          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true AND stock <= 3 AND purged_at IS NULL AND archived_at IS NULL) AS low_stock_products,
-          (SELECT COUNT(DISTINCT o.id)::int
-             FROM orders o
-             JOIN order_items oi ON oi.order_id = o.id
-            WHERE oi.seller_id=$1
-              AND o.status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY')) AS active_orders,
-          (SELECT COUNT(DISTINCT o.id)::int
-             FROM orders o
-             JOIN order_items oi ON oi.order_id = o.id
-            WHERE oi.seller_id=$1
-              AND o.status='COMPLETED') AS completed_orders,
-          (SELECT COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2)
-             FROM orders o
-             JOIN order_items oi ON oi.order_id = o.id
-            WHERE oi.seller_id=$1
-              AND o.status='COMPLETED') AS gross_revenue`,
-                [req.user.id]
-            ),
-            db.query(
-                `SELECT o.id, o.status, o.total, o.created_at,
-                b.name AS buyer_name,
-                SUM(oi.quantity)::int AS item_count,
-                COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2) AS seller_subtotal
-           FROM orders o
-           JOIN order_items oi ON oi.order_id = o.id
-           JOIN users b ON b.id = o.buyer_id
-          WHERE oi.seller_id = $1
-          GROUP BY o.id, b.name
-          ORDER BY o.created_at DESC
-          LIMIT 8`,
-                [req.user.id]
-            ),
-        ]);
-
-        const metrics = metricsRes.rows[0] ?? {};
-        return res.json({
-            metrics: {
-                totalProducts: parseInt(metrics.total_products ?? 0, 10),
-                activeProducts: parseInt(metrics.active_products ?? 0, 10),
-                lowStockProducts: parseInt(metrics.low_stock_products ?? 0, 10),
-                activeOrders: parseInt(metrics.active_orders ?? 0, 10),
-                completedOrders: parseInt(metrics.completed_orders ?? 0, 10),
-                grossRevenue: parseFloat(metrics.gross_revenue ?? 0),
-            },
-            recentOrders: ordersRes.rows.map((row) => ({
-                id: row.id,
-                status: row.status,
-                total: parseFloat(row.total ?? 0),
-                created_at: row.created_at,
-                buyer_name: row.buyer_name,
-                item_count: parseInt(row.item_count ?? 0, 10),
-                seller_subtotal: parseFloat(row.seller_subtotal ?? 0),
-            })),
-        });
-    } catch (err) {
-        console.error('[ResellerDashboard]', formatError(err));
-        return res.status(500).json({ message: 'Failed to load reseller dashboard' });
-    }
-});
-
-// Reseller products (used/pre-owned only)
-app.get('/api/reseller/products', auth, requireSellerType('reseller'), async (req, res) => {
-    try {
-        const result = await db.query(
-            `SELECT *
-       FROM products
-       WHERE seller_id = $1
-         AND purged_at IS NULL
-       ORDER BY
-         CASE WHEN archived_at IS NULL THEN 0 ELSE 1 END,
-         updated_at DESC,
-         created_at DESC`,
-            [req.user.id]
-        );
-        return res.json({ products: result.rows.map(normalizeSellerProduct) });
-    } catch (err) {
-        console.error('[ResellerProductsList]', formatError(err));
-        return res.status(500).json({ message: 'Failed to load reseller products' });
-    }
-});
-
-app.post(
-    '/api/reseller/products/photos',
-    auth,
-    requireSellerType('reseller'),
-    requireQualifiedSeller,
-    async (req, res) => {
-        await handleProductPhotoUpload(req, res, 'reseller');
-    }
-);
-
-app.post('/api/reseller/products', auth, requireSellerType('reseller'), requireQualifiedSeller, async (req, res) => {
-    const name = String(req.body?.name ?? '').trim();
-    const description = req.body?.description === undefined ? null : String(req.body.description).trim() || null;
-    const category = String(req.body?.category ?? 'Other > Other').trim() || 'Other > Other';
-    const sellerCurrency = normalizeCurrencyCode(req.body?.sellerCurrency ?? req.user?.preferred_currency ?? 'USD') || 'USD';
-    const stock = toInteger(req.body?.stock, Number.NaN);
-    const escrowFee = toMoney(req.body?.escrowFee, 2.5);
-    const images = normalizeImageUrls(req.body?.images);
-    const specs = normalizeProductTextList(req.body?.specsText ?? req.body?.specs, []);
-    const variants = normalizeProductTextList(req.body?.variantsText ?? req.body?.variants, []);
-    const isActive = toBoolean(req.body?.isActive, true);
-    const conditionNote = sanitizeText(req.body?.conditionNote, 120);
-
-    let sellerOriginalPrice = null;
-    if (req.body?.originalPrice !== undefined && req.body?.originalPrice !== null && req.body?.originalPrice !== '') {
-        sellerOriginalPrice = toMoney(req.body?.originalPrice, Number.NaN);
-    }
-
-    const discount = toDiscountPercent(req.body?.discount);
-    const sellerPrice = calculateDiscountedSellerPrice(sellerOriginalPrice, discount);
-
-    if (!name) return res.status(400).json({ message: 'Product name is required' });
-    if (!conditionNote) return res.status(400).json({ message: 'Condition is required for reseller listings' });
-    if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
-    if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
-    if (images.length > MAX_PRODUCT_IMAGES) {
-        return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
-    }
-    if (!Number.isFinite(sellerOriginalPrice) || sellerOriginalPrice < 0) {
-        return res.status(400).json({ message: 'Original price is required and must be a valid non-negative number' });
-    }
-    if (discount !== null && (!Number.isInteger(discount) || discount < 0 || discount > 100)) {
-        return res.status(400).json({ message: 'Discount must be between 0 and 100' });
-    }
-    if (!Number.isFinite(sellerPrice) || sellerPrice < 0 || sellerPrice > sellerOriginalPrice) {
-        return res.status(400).json({ message: 'Calculated price is invalid for the original price and discount' });
-    }
-
-    try {
-        const ratesResult = await getBaseExchangeRates();
-        const rates = ratesResult?.rates ?? { PHP: 1 };
-        const price = toMoney(convertAmountToBase(sellerPrice, sellerCurrency, rates), Number.NaN);
-        let originalPrice = null;
-        if (sellerOriginalPrice !== null) {
-            originalPrice = toMoney(convertAmountToBase(sellerOriginalPrice, sellerCurrency, rates), Number.NaN);
-        }
-
-        if (!Number.isFinite(price) || price < 0) {
-            return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
-        }
-        if (originalPrice !== null && (!Number.isFinite(originalPrice) || originalPrice < 0)) {
-            return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
-        }
-
-        const result = await db.query(
-            `INSERT INTO products (
-          id, seller_id, name, description, category, condition, condition_note,
-          price, original_price, seller_currency, seller_price, seller_original_price, discount,
-          stock, images, specs, variants, escrow_fee, is_active
-       ) VALUES ($1,$2,$3,$4,$5,'USED',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17,$18)
-       RETURNING *`,
-            [
-                uuid(),
-                req.user.id,
-                name,
-                description,
-                category,
-                conditionNote,
-                price,
-                originalPrice,
-                sellerCurrency,
-                sellerPrice,
-                sellerOriginalPrice,
-                discount,
-                stock,
-                images,
-                JSON.stringify(specs),
-                JSON.stringify(variants),
-                escrowFee,
-                isActive,
-            ]
-        );
-        return res.status(201).json({ product: normalizeSellerProduct(result.rows[0]) });
-    } catch (err) {
-        console.error('[ResellerProductsCreate]', formatError(err));
-        return res.status(500).json({ message: 'Failed to create reseller product' });
-    }
-});
-
-app.put('/api/reseller/products/:id', auth, requireSellerType('reseller'), requireQualifiedSeller, async (req, res) => {
-    try {
-        const existingRes = await db.query(
-            "SELECT * FROM products WHERE id=$1 AND seller_id=$2 AND condition='USED' AND archived_at IS NULL AND purged_at IS NULL",
-            [req.params.id, req.user.id]
-        );
-        if (!existingRes.rows.length) return res.status(404).json({ message: 'Product not found' });
-
-        const existing = existingRes.rows[0];
-        const name = req.body?.name === undefined ? existing.name : String(req.body.name).trim();
-        const description = req.body?.description === undefined
-            ? existing.description
-            : (String(req.body.description).trim() || null);
-        const category = req.body?.category === undefined
-            ? existing.category
-            : (String(req.body.category).trim() || 'Other > Other');
-        const sellerCurrency = req.body?.sellerCurrency === undefined
-            ? (normalizeCurrencyCode(existing.seller_currency) || 'USD')
-            : (normalizeCurrencyCode(req.body.sellerCurrency) || 'USD');
-        const stock = req.body?.stock === undefined ? toInteger(existing.stock, 0) : toInteger(req.body.stock, Number.NaN);
-        const escrowFee = req.body?.escrowFee === undefined ? toMoney(existing.escrow_fee, 2.5) : toMoney(req.body.escrowFee, Number.NaN);
-        const images = req.body?.images === undefined
-            ? normalizeImageUrls(existing.images)
-            : normalizeImageUrls(req.body.images);
-        const specs = req.body?.specs === undefined && req.body?.specsText === undefined
-            ? normalizeProductTextList(existing.specs, [])
-            : normalizeProductTextList(req.body.specsText ?? req.body.specs, []);
-        const variants = req.body?.variants === undefined && req.body?.variantsText === undefined
-            ? normalizeProductTextList(existing.variants, [])
-            : normalizeProductTextList(req.body.variantsText ?? req.body.variants, []);
-        const isActive = req.body?.isActive === undefined ? Boolean(existing.is_active) : toBoolean(req.body.isActive, true);
-        const conditionNote = req.body?.conditionNote === undefined
-            ? sanitizeText(existing.condition_note, 120)
-            : sanitizeText(req.body.conditionNote, 120);
-
-        let sellerOriginalPrice = existing.seller_original_price ?? existing.original_price;
-        if (req.body?.originalPrice !== undefined) {
-            if (req.body.originalPrice === null || req.body.originalPrice === '') {
-                sellerOriginalPrice = null;
-            } else {
-                sellerOriginalPrice = toMoney(req.body.originalPrice, Number.NaN);
-            }
-        }
-
-        const discount = req.body?.discount === undefined ? existing.discount : toDiscountPercent(req.body.discount);
-
-        if (!name) return res.status(400).json({ message: 'Product name is required' });
-        if (!conditionNote) return res.status(400).json({ message: 'Condition is required for reseller listings' });
-        if (!Number.isInteger(stock) || stock < 0) return res.status(400).json({ message: 'Stock must be a non-negative integer' });
-        if (!Number.isFinite(escrowFee) || escrowFee < 0) return res.status(400).json({ message: 'Escrow fee must be a valid non-negative number' });
-        if (images.length > MAX_PRODUCT_IMAGES) {
-            return res.status(400).json({ message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos per listing.` });
-        }
-
-        const normalizedSellerOriginalPrice = sellerOriginalPrice === null ? null : toMoney(sellerOriginalPrice, Number.NaN);
-        if (!Number.isFinite(normalizedSellerOriginalPrice) || normalizedSellerOriginalPrice < 0) {
-            return res.status(400).json({ message: 'Original price is required and must be a valid non-negative number' });
-        }
-        if (discount !== null && (!Number.isInteger(discount) || discount < 0 || discount > 100)) {
-            return res.status(400).json({ message: 'Discount must be between 0 and 100' });
-        }
-        const sellerPrice = calculateDiscountedSellerPrice(normalizedSellerOriginalPrice, discount);
-        if (!Number.isFinite(sellerPrice) || sellerPrice < 0 || sellerPrice > normalizedSellerOriginalPrice) {
-            return res.status(400).json({ message: 'Calculated price is invalid for the original price and discount' });
-        }
-
-        const ratesResult = await getBaseExchangeRates();
-        const rates = ratesResult?.rates ?? { PHP: 1 };
-        const price = toMoney(convertAmountToBase(sellerPrice, sellerCurrency, rates), Number.NaN);
-        const normalizedOriginalPrice = normalizedSellerOriginalPrice === null
-            ? null
-            : toMoney(convertAmountToBase(normalizedSellerOriginalPrice, sellerCurrency, rates), Number.NaN);
-        if (!Number.isFinite(price) || price < 0) {
-            return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
-        }
-        if (normalizedOriginalPrice !== null && (!Number.isFinite(normalizedOriginalPrice) || normalizedOriginalPrice < 0)) {
-            return res.status(400).json({ message: `Unsupported listing currency: ${sellerCurrency}` });
-        }
-
-        const result = await db.query(
-            `UPDATE products
-         SET name=$1,
-             description=$2,
-             category=$3,
-             condition='USED',
-             condition_note=$4,
-             price=$5,
-             original_price=$6,
-             seller_currency=$7,
-             seller_price=$8,
-             seller_original_price=$9,
-             discount=$10,
-             stock=$11,
-             images=$12,
-             specs=$13::jsonb,
-             variants=$14::jsonb,
-             escrow_fee=$15,
-             is_active=$16
-       WHERE id=$17
-         AND seller_id=$18
-         AND archived_at IS NULL
-         AND purged_at IS NULL
-       RETURNING *`,
-            [
-                name,
-                description,
-                category,
-                conditionNote,
-                price,
-                normalizedOriginalPrice,
-                sellerCurrency,
-                sellerPrice,
-                normalizedSellerOriginalPrice,
-                discount,
-                stock,
-                images,
-                JSON.stringify(specs),
-                JSON.stringify(variants),
-                escrowFee,
-                isActive,
-                req.params.id,
-                req.user.id,
-            ]
-        );
-        return res.json({ product: normalizeSellerProduct(result.rows[0]) });
-    } catch (err) {
-        console.error('[ResellerProductsUpdate]', formatError(err));
-        return res.status(500).json({ message: 'Failed to update reseller product' });
-    }
-});
-
-app.patch('/api/reseller/products/:id/active', auth, requireSellerType('reseller'), requireQualifiedSeller, async (req, res) => {
-    const isActive = toBoolean(req.body?.isActive, true);
-    try {
-        const result = await db.query(
-            "UPDATE products SET is_active=$1 WHERE id=$2 AND seller_id=$3 AND condition='USED' AND archived_at IS NULL AND purged_at IS NULL RETURNING *",
-            [isActive, req.params.id, req.user.id]
-        );
-        if (!result.rows.length) return res.status(404).json({ message: 'Product not found' });
-        return res.json({ product: normalizeSellerProduct(result.rows[0]) });
-    } catch (err) {
-        console.error('[ResellerProductsActive]', formatError(err));
-        return res.status(500).json({ message: 'Failed to update product visibility' });
-    }
-});
-
-app.delete('/api/reseller/products/:id', auth, requireSellerType('reseller'), requireQualifiedSeller, async (req, res) => {
-    try {
-        const archiveExpiresAt = getProductArchiveExpiryDate();
-        const result = await db.query(
-            `UPDATE products
-                SET archived_at = NOW(),
-                    archive_expires_at = $1,
-                    is_active = FALSE
-              WHERE id = $2
-                AND seller_id = $3
-                AND condition = 'USED'
-                AND archived_at IS NULL
-                AND purged_at IS NULL
-              RETURNING *`,
-            [archiveExpiresAt, req.params.id, req.user.id]
-        );
-        if (!result.rows.length) {
-            return res.status(404).json({ message: 'Product not found or already archived' });
-        }
-        return res.json({
-            product: normalizeSellerProduct(result.rows[0]),
-            message: `Product archived. It will be permanently deleted after ${PRODUCT_ARCHIVE_GRACE_DAYS} days.`,
-        });
-    } catch (err) {
-        console.error('[ResellerProductsArchive]', formatError(err));
-        return res.status(500).json({ message: 'Failed to archive product' });
-    }
-});
-
-app.post('/api/reseller/products/:id/restore', auth, requireSellerType('reseller'), requireQualifiedSeller, async (req, res) => {
-    try {
-        const result = await db.query(
-            `UPDATE products
-                SET archived_at = NULL,
-                    archive_expires_at = NULL,
-                    is_active = TRUE
-              WHERE id = $1
-                AND seller_id = $2
-                AND condition = 'USED'
-                AND archived_at IS NOT NULL
-                AND purged_at IS NULL
-                AND archive_expires_at > NOW()
-              RETURNING *`,
-            [req.params.id, req.user.id]
-        );
-        if (!result.rows.length) {
-            return res.status(404).json({ message: 'Archived product not found or restore window expired' });
-        }
-        return res.json({
-            product: normalizeSellerProduct(result.rows[0]),
-            message: 'Product restored successfully.',
-        });
-    } catch (err) {
-        console.error('[ResellerProductsRestore]', formatError(err));
-        return res.status(500).json({ message: 'Failed to restore product' });
-    }
-});
-
-// Reseller orders
-app.get('/api/reseller/orders', auth, requireSellerType('reseller'), async (req, res) => {
-    const { status } = req.query;
-    const where = ['oi.seller_id = $1'];
-    const params = [req.user.id];
-    if (status) {
-        where.push('o.status = $2');
-        params.push(String(status));
-    }
-
-    try {
-        const result = await db.query(
-            `SELECT
-          o.id,
-          o.status,
-          o.total,
-          o.created_at,
-          o.updated_at,
-          o.shipping_address,
-          b.name AS buyer_name,
-          b.email AS buyer_email,
-          b.phone AS buyer_phone,
-          SUM(oi.quantity)::int AS total_items,
-          COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2) AS seller_subtotal,
-          json_agg(
-            json_build_object(
-              'id', oi.id,
-              'product_id', oi.product_id,
-              'name', p.name,
-              'images', p.images,
-              'condition', p.condition,
-              'quantity', oi.quantity,
-              'price', oi.price
-            )
-            ORDER BY oi.created_at
-          ) AS items
-       FROM orders o
-       JOIN order_items oi ON oi.order_id = o.id
-       JOIN products p ON p.id = oi.product_id
-       JOIN users b ON b.id = o.buyer_id
-       WHERE ${where.join(' AND ')}
-       GROUP BY o.id, b.name, b.email, b.phone
-       ORDER BY o.created_at DESC`,
-            params
-        );
-
-        return res.json({
-            orders: result.rows.map((row) => ({
-                id: row.id,
-                status: row.status,
-                total: parseFloat(row.total ?? 0),
-                created_at: row.created_at,
-                updated_at: row.updated_at,
-                shipping_address: row.shipping_address,
-                buyer_name: row.buyer_name,
-                buyer_email: row.buyer_email,
-                buyer_phone: row.buyer_phone,
-                total_items: parseInt(row.total_items ?? 0, 10),
-                seller_subtotal: parseFloat(row.seller_subtotal ?? 0),
-                items: Array.isArray(row.items) ? row.items : [],
-            })),
-        });
-    } catch (err) {
-        console.error('[ResellerOrdersList]', formatError(err));
-        return res.status(500).json({ message: 'Failed to load reseller orders' });
-    }
-});
-
-app.patch('/api/reseller/orders/:id/status', auth, requireSellerType('reseller'), async (req, res) => {
-    const status = String(req.body?.status ?? '').trim().toUpperCase();
-    const note = String(req.body?.note ?? '').trim();
-    const allowedStatuses = new Set([
-        'CONFIRMED',
-        'PROCESSING',
-        'SHIPPED',
-        'OUT_FOR_DELIVERY',
-        'DELIVERED',
-        'CANCELLED',
-    ]);
-
-    if (!allowedStatuses.has(status)) {
-        return res.status(400).json({ message: 'Unsupported order status for reseller update' });
-    }
-
-    const client = await db.connect();
-    try {
-        await client.query('BEGIN');
-
-        const ownershipRes = await client.query(
-            `SELECT
-          COUNT(*)::int AS item_count,
-          COUNT(DISTINCT seller_id)::int AS seller_count,
-          BOOL_OR(seller_id = $2) AS has_access
-       FROM order_items
-       WHERE order_id = $1`,
-            [req.params.id, req.user.id]
-        );
-        const ownership = ownershipRes.rows[0];
-
-        if (!ownership?.item_count) {
-            await client.query('ROLLBACK');
-            return res.status(404).json({ message: 'Order not found' });
-        }
-        if (!ownership.has_access) {
-            await client.query('ROLLBACK');
-            return res.status(403).json({ message: 'You do not have access to this order' });
-        }
-        if (ownership.seller_count > 1) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({ message: 'This order has multiple sellers and requires admin handling' });
-        }
-
-        const orderRes = await client.query('SELECT id FROM orders WHERE id=$1', [req.params.id]);
-        if (!orderRes.rows.length) {
-            await client.query('ROLLBACK');
-            return res.status(404).json({ message: 'Order not found' });
-        }
-
-        await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2', [status, req.params.id]);
-        await appendOrderTrackingEvent(client, {
-            orderId: req.params.id,
-            status,
-            note: note || `Reseller updated order status to ${status.replaceAll('_', ' ')}`,
-        });
-
-        await client.query('COMMIT');
-        io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status });
-        return res.json({ success: true, status });
-    } catch (err) {
-        await client.query('ROLLBACK');
-        console.error('[ResellerOrdersStatus]', formatError(err));
-        return res.status(500).json({ message: 'Failed to update order status' });
-    } finally {
-        client.release();
-    }
-});
-
-// Reseller messages
-app.get('/api/reseller/messages/conversations', auth, requireSellerType('reseller'), async (req, res) => {
-    try {
-        const result = await db.query(
-            `SELECT
-          c.id,
-          c.product_id,
-          c.updated_at,
-          u.name AS buyer_name,
-          u.email AS buyer_email,
-          p.name AS product_name,
-          p.images AS product_images,
-          (SELECT content FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
-          (SELECT created_at FROM messages WHERE conversation_id=c.id ORDER BY created_at DESC LIMIT 1) AS last_at,
-          (SELECT COUNT(*) FROM messages WHERE conversation_id=c.id AND sender_id != $1 AND is_read=false)::int AS unread
-       FROM conversations c
-       JOIN users u ON u.id = c.buyer_id
-       JOIN products p ON p.id = c.product_id
-       WHERE c.seller_id = $1
-       ORDER BY c.updated_at DESC`,
-            [req.user.id]
-        );
-        return res.json({ conversations: result.rows });
-    } catch (err) {
-        console.error('[ResellerMessagesList]', formatError(err));
-        return res.status(500).json({ conversations: [] });
-    }
-});
-
-app.get('/api/reseller/messages/conversations/:id', auth, requireSellerType('reseller'), async (req, res) => {
-    try {
-        const accessRes = await db.query(
-            'SELECT id FROM conversations WHERE id=$1 AND seller_id=$2',
-            [req.params.id, req.user.id]
-        );
-        if (!accessRes.rows.length) return res.status(404).json({ message: 'Conversation not found' });
-
-        const result = await db.query(
-            `SELECT
-          m.id,
-          m.sender_id,
-          m.content,
-          m.edited_at,
-          m.deleted_at,
-          m.created_at,
-          CASE WHEN m.sender_id = $2 THEN 'reseller' ELSE 'buyer' END AS sender_role,
-          u.avatar_url AS sender_avatar_url,
-          u.name AS sender_name
-       FROM messages m
-       JOIN users u ON u.id = m.sender_id
-       WHERE m.conversation_id = $1
-       ORDER BY m.created_at ASC
-       LIMIT 200`,
-            [req.params.id, req.user.id]
-        );
-
-        await db.query(
-            'UPDATE messages SET is_read=true WHERE conversation_id=$1 AND sender_id!=$2',
-            [req.params.id, req.user.id]
-        );
-        return res.json({ messages: result.rows });
-    } catch (err) {
-        console.error('[ResellerMessagesDetail]', formatError(err));
-        return res.status(500).json({ messages: [] });
-    }
-});
-
-app.post('/api/reseller/messages/conversations/:id', auth, requireSellerType('reseller'), async (req, res) => {
-    const content = String(req.body?.content ?? '').trim();
-    if (!content) return res.status(400).json({ message: 'Message cannot be empty' });
-
-    try {
-        const accessRes = await db.query(
-            'SELECT id FROM conversations WHERE id=$1 AND seller_id=$2',
-            [req.params.id, req.user.id]
-        );
-        if (!accessRes.rows.length) return res.status(404).json({ message: 'Conversation not found' });
-
-        const msgId = uuid();
-        const result = await db.query(
-            `INSERT INTO messages (id, conversation_id, sender_id, content)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id, conversation_id, sender_id, content, created_at`,
-            [msgId, req.params.id, req.user.id, content]
-        );
-
-        await db.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [req.params.id]);
-
-        const msg = result.rows[0];
-        io.to(`conv:${req.params.id}`).emit('message:received', {
-            ...msg,
-            senderRole: resolveSenderRole(req.user),
-            conversationId: req.params.id,
-        });
-
-        return res.status(201).json({ message: msg });
-    } catch (err) {
-        console.error('[ResellerMessagesSend]', formatError(err));
         return res.status(500).json({ message: 'Failed to send message' });
     }
 });

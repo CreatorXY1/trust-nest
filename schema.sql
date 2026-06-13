@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS users (
     ),
   admin_employee_id TEXT,
   admin_department TEXT,
-  seller_type TEXT CHECK (seller_type IN ('business', 'reseller')),
+  seller_type TEXT CHECK (seller_type IS NULL OR seller_type = 'business'),
   seller_onboarding_step INTEGER NOT NULL DEFAULT 1 CHECK (seller_onboarding_step BETWEEN 1 AND 4),
   seller_onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
   seller_can_sell BOOLEAN NOT NULL DEFAULT FALSE,
@@ -58,10 +58,6 @@ CREATE TABLE IF NOT EXISTS users (
   payout_method TEXT,
   payout_account TEXT,
   preferred_currency TEXT,
-  reseller_type TEXT,
-  reseller_address TEXT,
-  reseller_city TEXT,
-  reseller_country TEXT,
   birthdate DATE,
   age INTEGER CHECK (age IS NULL OR age BETWEEN 0 AND 130),
   sex TEXT,
@@ -449,7 +445,6 @@ CREATE TABLE IF NOT EXISTS conversations (
   buyer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   product_id UUID REFERENCES products(id) ON DELETE CASCADE,
-  trading_post_id UUID REFERENCES trading_posts(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (buyer_id, seller_id, product_id)
@@ -463,10 +458,6 @@ FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE INDEX IF NOT EXISTS idx_conversations_buyer_id ON conversations (buyer_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_conversations_seller_id ON conversations (seller_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_conversations_product_id ON conversations (product_id);
-CREATE INDEX IF NOT EXISTS idx_conversations_trading_post_id ON conversations (trading_post_id) WHERE trading_post_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_trading_unique
-ON conversations (buyer_id, seller_id, trading_post_id)
-WHERE trading_post_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS messages (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
