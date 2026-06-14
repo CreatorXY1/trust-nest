@@ -1,8 +1,8 @@
 # TrustNest — Technical Architecture
 
-> **Document Version:** 1.0.0
+> **Document Version:** 1.1.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2025-06-12
+> **Last Updated:** 2026-06-14
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 ---
@@ -273,6 +273,19 @@ erDiagram
     trading_posts ||--o{ trading_post_comments : "has"
     trading_posts ||--o{ trading_transactions : "involves"
 
+    users ||--o| seller_wallets : "owns"
+    orders ||--o{ escrow_payments : "secures"
+    users ||--o{ escrow_payments : "seller of"
+    users ||--o{ escrow_payments : "buyer of"
+    escrow_payments ||--o{ escrow_ledger : "logs to"
+    orders ||--o{ escrow_ledger : "ledger for"
+    orders ||--o{ settlement_releases : "released via"
+    orders ||--o{ escrow_refunds : "refunded via"
+    orders ||--o{ escrow_freezes : "frozen via"
+    orders ||--o{ escrow_adjustments : "adjusted via"
+    orders ||--o{ audit_trail : "audited via"
+    users ||--o{ audit_trail : "acted by"
+
     users {
         UUID id PK
         TEXT name
@@ -469,6 +482,105 @@ erDiagram
         BOOLEAN is_default
         TIMESTAMPTZ created_at
     }
+
+    seller_wallets {
+        UUID id PK
+        UUID seller_id FK "UNIQUE"
+        NUMERIC available_balance
+        NUMERIC held_balance
+        NUMERIC released_balance
+        NUMERIC refunded_balance
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    escrow_payments {
+        UUID id PK
+        TEXT order_id FK
+        UUID seller_id FK
+        UUID buyer_id FK
+        NUMERIC amount
+        NUMERIC refunded_amount
+        TEXT financial_state
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    escrow_ledger {
+        UUID id PK
+        TEXT order_id FK
+        UUID seller_id FK
+        UUID buyer_id FK
+        TEXT transaction_type
+        NUMERIC amount
+        NUMERIC balance_before
+        NUMERIC balance_after
+        TEXT reference_id
+        TEXT notes
+        UUID performed_by FK
+        INET ip_address
+        TEXT user_agent
+        TIMESTAMPTZ created_at
+    }
+
+    settlement_releases {
+        UUID id PK
+        TEXT order_id FK
+        UUID seller_id FK
+        NUMERIC amount
+        TEXT release_method
+        TEXT status
+        TIMESTAMPTZ released_at
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    escrow_refunds {
+        UUID id PK
+        TEXT order_id FK
+        UUID seller_id FK
+        NUMERIC amount
+        TEXT refund_type
+        TEXT status
+        TEXT reason
+        UUID performed_by FK
+        TIMESTAMPTZ created_at
+    }
+
+    escrow_freezes {
+        UUID id PK
+        TEXT order_id FK
+        UUID seller_id FK
+        TEXT status
+        TEXT reason
+        UUID performed_by FK
+        TIMESTAMPTZ resolved_at
+        UUID resolved_by FK
+        TIMESTAMPTZ created_at
+    }
+
+    escrow_adjustments {
+        UUID id PK
+        TEXT order_id FK
+        UUID seller_id FK
+        NUMERIC amount
+        TEXT direction
+        TEXT reason
+        UUID performed_by FK
+        TIMESTAMPTZ created_at
+    }
+
+    audit_trail {
+        UUID id PK
+        UUID user_id FK
+        TEXT action
+        TEXT order_id FK
+        NUMERIC amount
+        INET ip_address
+        TEXT user_agent
+        JSONB metadata
+        TIMESTAMPTZ created_at
+    }
 ```
 
 ### 3.2 Fallback Text ER Diagram
@@ -506,6 +618,41 @@ erDiagram
               │ status      │   │ buyer_id     │   │ file_url / type      │
               │ description │   │ rating / body│   └──────────────────────┘
               └─────────────┘   └──────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                  ESCROW FINANCIAL MANAGEMENT (Phase 3)                       │
+└───────────────────────────────────────────────────────────────────────────-┘
+       users (1) ──── (1) seller_wallets
+         │ available_balance · held_balance
+         │ released_balance · refunded_balance
+         │
+         │           orders (1) ──── (N) escrow_payments
+         │                              seller_id · buyer_id · amount
+         │                              refunded_amount · financial_state
+         │                              (HELD|PENDING_RELEASE|RELEASED|
+         │                               REFUNDED|PARTIALLY_REFUNDED|FROZEN)
+         │                                  │
+         │                                  ├──< escrow_ledger (immutable)
+         │                                  │     transaction_type, amount,
+         │                                  │     balance_before/after,
+         │                                  │     reference_id, performed_by
+         │                                  │
+         │                                  ├──< settlement_releases
+         │                                  │     amount, release_method
+         │                                  │     (AUTO|MANUAL|ADMIN_OVERRIDE)
+         │                                  │     status, released_at
+         │                                  │
+         │                                  ├──< escrow_refunds
+         │                                  │     amount, refund_type (FULL|PARTIAL)
+         │                                  │
+         │                                  ├──< escrow_freezes
+         │                                  │     status (FROZEN|UNFROZEN|RESOLVED)
+         │                                  │
+         │                                  └──< escrow_adjustments
+         │                                        amount, direction (CREDIT|DEBIT)
+         │
+         └──< audit_trail
+               user_id · action · order_id · amount · ip_address · metadata
 ```
 
 ---
@@ -545,6 +692,8 @@ erDiagram
 | `SellerFeedbackPage.jsx` | `src/pages/seller/` | Legacy seller-received feedback view |
 | `SellerAppearancePage.jsx` | `src/pages/seller/` | Legacy dark/light theme toggle for seller portal |
 | `SellerSettingsPage.jsx` | `src/pages/seller/` | Consolidated seller settings (Business Profile, Payout Setup, Personal Settings, Portal Theme) |
+| `SellerEscrowPage.jsx` | `src/pages/seller/` | Seller Escrow dashboard — wallet balances, escrow activity ledger (filterable), pending settlements |
+| `AdminEscrowCenterPage.jsx` | `src/pages/admin/` | Admin Escrow Center — overview, ledger, settlements, monitoring, audit trail, and force-release/freeze/refund/adjustment actions |
 | `Chatbot.jsx` | `src/components/` | Floating AI assistant widget (calls `/api/chatbot`) |
 | `TusUploader.jsx` | `src/components/` | Resumable file upload using tus-js-client protocol |
 | `Navbar.jsx` | `src/components/layout/` | Top navigation — logo, links, auth controls, theme toggle |
@@ -554,7 +703,7 @@ erDiagram
 | `PortalMessagesPage.jsx` | `src/components/messages/` | Shared real-time messaging UI (buyer & seller portals) |
 | `GoogleSignInButton.jsx` | `src/components/auth/` | Google OAuth initiation button |
 | `ProductCard.jsx` | `src/components/buyer/` | Product card with escrow badge, price, rating |
-| `EscrowBadge.jsx` | `src/components/buyer/` | Visual escrow protection indicator |
+| `EscrowBardge.jsx` | `src/components/buyer/` | Exports `EscrowBadge` and `TrustRow`; visual "Protected by TrustNest Escrow" indicator shown on product, checkout, and order detail pages (filename retains a historical typo) |
 | `Avatar.jsx` | `src/components/ui/` | User avatar with S3/Google/ui-avatars fallback chain |
 | `Badge.jsx` | `src/components/ui/` | Status, role, and verification badges |
 | `Button.jsx` | `src/components/ui/` | Design system button variants |
@@ -576,20 +725,23 @@ erDiagram
 
 ### 4.3 Backend Route Groups & Middleware
 
+> **Note:** `server.cjs` grew from 10,771 to 13,242 lines in Phase 3 (escrow ledger, wallets, settlements, audit trail, and admin/seller/buyer escrow routes). Line numbers below are approximate and reflect relative ordering, not exact offsets.
+
 | File / Group | Lines (approx.) | Responsibilities |
 |---|---|---|
-| `server.cjs` — Config & Init | 1–254 | Environment, DB pool, CORS, Stripe/S3/Redis setup, constants |
+| `server.cjs` — Config & Init | 1–254 | Environment, DB pool, CORS, Stripe/S3/Redis setup, constants (incl. `ESCROW_AUTO_RELEASE_HOURS`, `ESCROW_RELEASE_JOB_INTERVAL_MS`, `ESCROW_LARGE_TRANSACTION_THRESHOLD`) |
 | `server.cjs` — Middleware | 318–440 | `auth` JWT middleware, `requireRoles`, `requireBuyerAccount`, `requireSellerType`, `requireQualifiedSeller`, `requireAdminRoles` |
-| `server.cjs` — Ensure Fns | 836–1800 | Idempotent `ALTER TABLE` migrations run on boot |
-| `server.cjs` — Background Jobs | 539–835 | `processDueAccountDeletions`, `processExpiredArchivedProducts` |
+| `server.cjs` — Ensure Fns | 836–1800 | Idempotent `ALTER TABLE` / `CREATE TABLE IF NOT EXISTS` migrations run on boot, incl. `ensureEscrowFinancialTables()` |
+| `server.cjs` — Background Jobs | 539–835, 13218–13220 | `processDueAccountDeletions`, `processExpiredArchivedProducts`, `releaseEscrowFundsJob` (registered via `setInterval`) |
 | `server.cjs` — Currency | ~1830–2400 | FX rate fetch, Redis cache, conversion helpers |
 | `server.cjs` — Chatbot | 2661–2668 | Inline auto-reply; mirrors Flask chatbot logic |
 | `server.cjs` — Auth Routes | 3416–4730 | Register, login, me, logout, profile, avatar, password, Google OAuth, account deletion, seller onboarding |
-| `server.cjs` — Admin Routes | 4731–6625 | Overview, orders, disputes, users, team invites, payments-finance, buyer-support, product-category, logistics dashboards |
+| `server.cjs` — Escrow & Financial Helpers | 3127–4150 | `appendEscrowLedger`, `appendEscrowAudit`, `recordPaymentHeld`, `releaseEscrowPayment`/`releaseOrderEscrow`, `refundEscrowPayment`/`refundOrderPayments`, `freezeEscrowPayment`/`freezeOrderEscrow`, `adjustEscrowPayment`, `releaseEscrowFundsJob`, wallet/ledger loaders, reporting aggregators |
+| `server.cjs` — Admin Routes | 4731–6625, 7404–7627 | Overview, orders, disputes, users, team invites, payments-finance, buyer-support, product-category, logistics dashboards, **Admin Escrow Center routes** (`/api/admin/escrow/*`) |
 | `server.cjs` — Product Routes | 6626–6775 | Public catalog browse, detail, reviews |
-| `server.cjs` — Seller Routes | 6776–7553 | Seller activate, dashboard, products CRUD, orders, messages |
-| `server.cjs` — Buyer Routes | 8184–8948 | Cart, orders, QR, disputes, messages, addresses, payments, evidence, feedback |
-| `server.cjs` — Trading Routes | 8947–10592 | Posts, comments, P2P chat, offers, contracts, inspection, escrow payments |
+| `server.cjs` — Seller Routes | 6776–7553, 9501–9564 | Seller activate, dashboard, products CRUD, orders, messages, **Seller wallet & escrow routes** (`/api/seller/wallet`, `/api/seller/escrow*`, `/api/seller/reports/escrow`) |
+| `server.cjs` — Buyer Routes | 8184–8948, 9794–9849, 9916–10026, 10568–10620 | Cart, orders, addresses, payments, evidence, feedback, **order escrow detail** (`/api/orders/:id/escrow`), order creation (records `PAYMENT_HELD`), **confirm-receipt** (releases escrow), QR handover verification (releases escrow) |
+| `server.cjs` — Trading Routes | 8947–10592 | Posts, comments, P2P chat, offers, contracts, inspection, escrow payments (separate Stripe-capture flow, not part of the marketplace ledger) |
 | `server.cjs` — Socket.IO | 10600–10680 | Auth middleware, room management, message send, typing, order:join |
 
 ### 4.4 Backend Utility Helpers
@@ -612,6 +764,28 @@ erDiagram
 | `processDueAccountDeletions()` | Background: anonymizes and hard-deletes due accounts |
 | `processExpiredArchivedProducts()` | Background: purges products past their archive grace period |
 | `ensureTradingTransactionForConversation(convId)` | Finds or creates a `trading_transactions` row for a P2P conversation |
+| `ensureSellerWallet(client, sellerId)` | Idempotently creates a `seller_wallets` row for a seller (`ON CONFLICT DO NOTHING`) |
+| `getWalletForUpdate(client, sellerId)` | Reads a seller's wallet with `FOR UPDATE` row lock for safe balance mutation |
+| `getEscrowPaymentForUpdate(client, orderId, sellerId)` | Reads an `escrow_payments` row with `FOR UPDATE` row lock |
+| `getOrderSellers(client, orderId)` | Aggregates `order_items` by seller to compute each seller's share of an order |
+| `appendEscrowLedger(client, entry)` | Appends an immutable row to `escrow_ledger` (balance before/after, reference, performer, IP/UA) |
+| `appendEscrowAudit(client, entry)` | Appends a row to `audit_trail` (user, action, order, amount, IP, metadata) |
+| `recordPaymentHeld(client, order, ctx)` | On order creation: increments each seller's `held_balance`, creates `escrow_payments` (HELD), logs `PAYMENT_HELD` ledger + audit entries |
+| `releaseEscrowPayment(client, order, sellerId, amount, method, ctx)` | Moves funds `held → available/released`, creates `settlement_releases` row, logs `RELEASE` ledger entry; guards against double release, frozen/refunded states, and insufficient balance |
+| `releaseOrderEscrow(client, order, method, ctx)` | Releases escrow for every seller on an order; marks order `COMPLETED` once all payments are `RELEASED` |
+| `refundEscrowPayment(client, order, sellerId, amount, type, ctx)` | Processes FULL/PARTIAL refunds: reduces `held_balance`, increases `refunded_balance`, updates `financial_state`, logs `REFUND`/`PARTIAL_REFUND` ledger + audit entries |
+| `refundOrderPayments(client, order, type, ctx)` | Refunds escrow for every seller on an order; marks order `REFUNDED` once all payments are refunded |
+| `freezeEscrowPayment(client, order, sellerId, ctx)` / `freezeOrderEscrow(...)` | Sets `financial_state = FROZEN`, creates `escrow_freezes` row, logs an `ADJUSTMENT`-type ledger entry with zero amount delta |
+| `adjustEscrowPayment(client, order, sellerId, amount, direction, ctx)` | Admin-only CREDIT/DEBIT correction to an escrow payment's held amount; creates `escrow_adjustments` row; rejects negative-balance or zero-out results |
+| `releaseEscrowFundsJob()` | Hourly job: finds `DELIVERED`/`HANDOVER_VERIFIED` orders past `ESCROW_AUTO_RELEASE_HOURS` with `HELD`/`PENDING_RELEASE` payments and auto-releases them (`release_method = 'AUTO'`) |
+| `loadSellerWallet(sellerId)` | Returns the seller's `seller_wallets` row |
+| `loadSellerEscrowActivity(sellerId, filters)` | Returns filtered/limited `escrow_ledger` rows joined with payment/settlement status for a seller |
+| `loadSellerPendingSettlements(sellerId)` | Returns escrow payments awaiting release with computed `expected_release_at` |
+| `loadAdminEscrowOverview()` | Aggregates total held/available/released/refunded funds, pending settlement count/amount, frozen escrow count/amount, and top-50 seller wallet breakdown |
+| `loadAdminEscrowLedger(filters)` | Returns filtered/limited ledger rows (by order, type, seller) with performer name and current financial state |
+| `loadAdminSettlements(filters)` | Returns `settlement_releases` rows with seller display name, optionally filtered by seller (reused by seller settlements endpoint) |
+| `loadAdminEscrowMonitoring()` | Returns large transactions (≥ `ESCROW_LARGE_TRANSACTION_THRESHOLD`), per-seller refund rates, open `seller_risk_flags`, and high-risk/suspended accounts |
+| `loadSellerEscrowReports(sellerId, month)` / `loadAdminEscrowReports(month)` | Monthly financial report aggregates (released funds, refund totals, gross volume, settlement metrics) |
 
 ### 4.5 Admin Desktop App — Key Modules
 
@@ -1012,6 +1186,126 @@ users ────────────────────────�
 | `price` | NUMERIC(12,2) | |
 | `status` | TEXT | active\|sold\|deleted |
 
+#### `seller_wallets` *(Phase 3)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID PK | DEFAULT gen_random_uuid() | |
+| `seller_id` | UUID FK → users | NOT NULL UNIQUE | one wallet per seller |
+| `available_balance` | NUMERIC(14,2) | NOT NULL DEFAULT 0, CHECK >= 0 | withdrawable funds |
+| `held_balance` | NUMERIC(14,2) | NOT NULL DEFAULT 0, CHECK >= 0 | funds in active escrow |
+| `released_balance` | NUMERIC(14,2) | NOT NULL DEFAULT 0, CHECK >= 0 | lifetime released total |
+| `refunded_balance` | NUMERIC(14,2) | NOT NULL DEFAULT 0, CHECK >= 0 | lifetime refunded total |
+| `created_at` / `updated_at` | TIMESTAMPTZ | NOT NULL | `updated_at` auto-set by trigger |
+
+**Indexes:** `seller_id`. **Invariant:** `CHECK` constraints on every balance column make negative balances impossible at the DB layer; all mutations go through `getWalletForUpdate()` (`SELECT ... FOR UPDATE`) inside a transaction.
+
+#### `escrow_payments` *(Phase 3)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID PK | DEFAULT gen_random_uuid() | |
+| `order_id` | TEXT FK → orders | NOT NULL, ON DELETE CASCADE | |
+| `seller_id` | UUID FK → users | NOT NULL | |
+| `buyer_id` | UUID FK → users | NOT NULL | |
+| `amount` | NUMERIC(14,2) | NOT NULL, CHECK >= 0 | this seller's share of the order total |
+| `refunded_amount` | NUMERIC(14,2) | NOT NULL DEFAULT 0, CHECK >= 0 | cumulative refunded |
+| `financial_state` | TEXT | CHECK IN (`HELD`, `PENDING_RELEASE`, `RELEASED`, `REFUNDED`, `PARTIALLY_REFUNDED`, `FROZEN`) | financial state — independent of `orders.status` |
+| `created_at` / `updated_at` | TIMESTAMPTZ | NOT NULL | |
+
+**Indexes:** UNIQUE `(order_id, seller_id)`, `(order_id, seller_id)`, `(seller_id, financial_state)`, `(financial_state, order_id)`.
+
+#### `escrow_ledger` *(Phase 3 — immutable accounting history)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID PK | DEFAULT gen_random_uuid() | |
+| `order_id` | TEXT FK → orders | ON DELETE SET NULL | |
+| `seller_id` / `buyer_id` | UUID FK → users | ON DELETE SET NULL | |
+| `transaction_type` | TEXT | CHECK IN (`PAYMENT_HELD`, `RELEASE`, `REFUND`, `PARTIAL_REFUND`, `ADJUSTMENT`, `REVERSAL`) | |
+| `amount` | NUMERIC(14,2) | NOT NULL, CHECK >= 0 | |
+| `balance_before` / `balance_after` | NUMERIC(14,2) | NOT NULL, CHECK >= 0 | seller's `held_balance` before/after this entry |
+| `reference_id` | TEXT | | links to `settlement_releases.id`, `escrow_refunds.id`, `escrow_adjustments.id`, `escrow_freezes.id`, or `order_id` |
+| `notes` | TEXT | | human-readable description |
+| `performed_by` | UUID FK → users | ON DELETE SET NULL | NULL for system/automated entries |
+| `ip_address` | INET | | |
+| `user_agent` | TEXT | | |
+| `created_at` | TIMESTAMPTZ | NOT NULL | |
+
+**Indexes:** `(order_id, created_at DESC)`, `(seller_id, created_at DESC)`, `(transaction_type, created_at DESC)`, `reference_id`. **No `updated_at` and no UPDATE/DELETE paths exist in application code** — rows are append-only by design.
+
+#### `settlement_releases` *(Phase 3)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID PK | DEFAULT gen_random_uuid() | |
+| `order_id` | TEXT FK → orders | NOT NULL, ON DELETE CASCADE | |
+| `seller_id` | UUID FK → users | NOT NULL | |
+| `amount` | NUMERIC(14,2) | NOT NULL, CHECK > 0 | |
+| `release_method` | TEXT | CHECK IN (`AUTO`, `MANUAL`, `ADMIN_OVERRIDE`) | `AUTO` = scheduled job, `MANUAL` = buyer confirm/QR scan, `ADMIN_OVERRIDE` = admin force-release |
+| `status` | TEXT | CHECK IN (`PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`), DEFAULT `COMPLETED` | |
+| `released_at` | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
+| `created_at` / `updated_at` | TIMESTAMPTZ | NOT NULL | |
+
+**Indexes:** `(seller_id, created_at DESC)`, `order_id`, `status`. **Unique partial index** `(order_id, seller_id) WHERE status = 'COMPLETED'` prevents double release for the same order/seller pair.
+
+#### `escrow_refunds` *(Phase 3)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID PK | DEFAULT gen_random_uuid() | |
+| `order_id` | TEXT FK → orders | NOT NULL, ON DELETE CASCADE | |
+| `seller_id` | UUID FK → users | NOT NULL | |
+| `amount` | NUMERIC(14,2) | NOT NULL, CHECK > 0 | |
+| `refund_type` | TEXT | CHECK IN (`FULL`, `PARTIAL`) | |
+| `status` | TEXT | CHECK IN (`PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`), DEFAULT `COMPLETED` | |
+| `reason` | TEXT | | |
+| `performed_by` | UUID FK → users | ON DELETE SET NULL | |
+| `created_at` | TIMESTAMPTZ | NOT NULL | |
+
+**Indexes:** `(order_id, seller_id)`, `created_at DESC`. **Unique partial indexes:** one `FULL` refund per `(order_id, seller_id)`; `PARTIAL` refunds unique by `(order_id, seller_id, amount)` — prevents accidental duplicate refund submissions.
+
+#### `escrow_freezes` *(Phase 3)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID PK | DEFAULT gen_random_uuid() | |
+| `order_id` | TEXT FK → orders | NOT NULL, ON DELETE CASCADE | |
+| `seller_id` | UUID FK → users | NOT NULL | |
+| `status` | TEXT | CHECK IN (`FROZEN`, `UNFROZEN`, `RESOLVED`), DEFAULT `FROZEN` | |
+| `reason` | TEXT | | |
+| `performed_by` | UUID FK → users | ON DELETE SET NULL | |
+| `resolved_at` / `resolved_by` | TIMESTAMPTZ / UUID FK → users | | |
+| `created_at` | TIMESTAMPTZ | NOT NULL | |
+
+**Indexes:** `(order_id, seller_id)`, `status`. **Unique partial index** `(order_id, seller_id) WHERE status = 'FROZEN'` — only one active freeze per escrow payment.
+
+#### `escrow_adjustments` *(Phase 3)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID PK | DEFAULT gen_random_uuid() | |
+| `order_id` | TEXT FK → orders | NOT NULL, ON DELETE CASCADE | |
+| `seller_id` | UUID FK → users | NOT NULL | |
+| `amount` | NUMERIC(14,2) | NOT NULL, CHECK > 0 | |
+| `direction` | TEXT | CHECK IN (`CREDIT`, `DEBIT`) | |
+| `reason` | TEXT | | |
+| `performed_by` | UUID FK → users | ON DELETE SET NULL | |
+| `created_at` | TIMESTAMPTZ | NOT NULL | |
+
+**Indexes:** `(order_id, seller_id)`, `created_at DESC`.
+
+#### `audit_trail` *(Phase 3 — platform-wide action log)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID PK | DEFAULT gen_random_uuid() | |
+| `user_id` | UUID FK → users | ON DELETE SET NULL | actor (NULL = system) |
+| `action` | TEXT | NOT NULL | e.g. `PAYMENT_HELD`, `FUND_RELEASED`, `REFUND_ISSUED`, `ESCROW_FROZEN`, `ESCROW_ADJUSTED` |
+| `order_id` | TEXT FK → orders | ON DELETE SET NULL | |
+| `amount` | NUMERIC(14,2) | | nullable |
+| `ip_address` | INET | | |
+| `user_agent` | TEXT | | |
+| `metadata` | JSONB | NOT NULL DEFAULT '{}' | action-specific context (e.g. `sellerId`, `releaseMethod`, `settlementId`) |
+| `created_at` | TIMESTAMPTZ | NOT NULL | |
+
+**Indexes:** `(user_id, created_at DESC)`, `(order_id, created_at DESC)`, `(action, created_at DESC)`.
+
+#### `escrow_records` (view) *(Phase 3)*
+A `LEFT JOIN` convenience view combining `escrow_payments` + `orders` + `seller_wallets` for read-only reporting. Not written to directly.
+
 ### 7.3 Runtime Schema Migrations
 
 The `ensure*()` functions run on server startup (idempotent `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`).
@@ -1024,6 +1318,7 @@ The `ensure*()` functions run on server startup (idempotent `ALTER TABLE ... ADD
 | `ensureGoogleOAuthColumns()` | Adds `google_id` to users |
 | `ensureProductColumns()` | Multi-currency columns, archive columns |
 | `ensureMessageColumns()` | Attachment fields, edit/delete fields |
+| `ensureEscrowFinancialTables()` *(Phase 3)* | Creates `seller_wallets`, `escrow_payments`, `escrow_ledger`, `settlement_releases`, `escrow_refunds`, `escrow_freezes`, `escrow_adjustments`, `audit_trail`, the `escrow_records` view, their indexes, and the `seller_wallets` `updated_at` trigger — idempotent, safe to run even if `schema.sql` already created these tables |
 
 ---
 
@@ -1167,20 +1462,151 @@ POST /api/payments/intent
 Client completes Stripe Elements payment form
   │
   ▼
-POST /api/payments/confirm { paymentIntentId, orderId }
-  │ → Confirm with Stripe
-  │ → Update order status → PAYMENT_HELD
+POST /api/orders { items, shippingAddress, paymentMethod }
+  │ → Create order row, status = PAYMENT_HELD
+  │ → recordPaymentHeld(): for each seller on the order —
+  │     • seller_wallets.held_balance += seller's share
+  │     • escrow_payments row created (financial_state = HELD)
+  │     • escrow_ledger entry (PAYMENT_HELD) + audit_trail entry
   │ → Emit order:updated via Socket.IO
   │
   ▼
 Seller: PATCH /api/seller/orders/:id/status
   │ → Update processing/shipping/delivery status
+  │   (escrow financial_state is independent of order.status)
 ```
+
+> **Phase 3 note:** Payment capture (Stripe) and order-status lifecycle were built in Phases 0–2 and are unchanged. Phase 3 adds the **financial bookkeeping layer** — `seller_wallets` and `escrow_payments`/`escrow_ledger` — that runs alongside order creation and every subsequent status transition that moves money.
 
 ### 10.2 Stripe Integration Notes
 
 - **Mock mode:** If `STRIPE_SECRET_KEY` not set, payment routes exist but Stripe calls are skipped.
 - **Webhook endpoint:** `POST /api/webhooks/stripe` — used to handle async Stripe status changes.
+
+---
+
+### 10.3 Escrow Financial Architecture (Phase 3)
+
+Phase 3 introduces a **financial state machine** that is intentionally decoupled from `orders.status`. An order can be `DELIVERED` while its escrow payment is still `HELD`; the financial state only changes when money actually moves.
+
+```
+escrow_payments.financial_state:
+
+   HELD ──────────────┬──────────────► PENDING_RELEASE ───► RELEASED
+     │                │                                         ▲
+     │                └──────────────► FROZEN ──(admin)─────────┘
+     │
+     ├──(full refund)────► REFUNDED
+     └──(partial refund)─► PARTIALLY_REFUNDED
+```
+
+| State | Meaning | Seller wallet effect |
+|---|---|---|
+| `HELD` | Funds secured at order creation, awaiting delivery confirmation | `held_balance` includes this amount |
+| `PENDING_RELEASE` | Reserved for future use (e.g. release queued but not yet settled) | `held_balance` includes this amount |
+| `RELEASED` | Funds moved to seller | `held_balance -=`, `available_balance +=`, `released_balance +=` |
+| `REFUNDED` | Full refund issued to buyer | `held_balance -=`, `refunded_balance +=` |
+| `PARTIALLY_REFUNDED` | Partial refund issued; remainder still held | `held_balance -=` (by refund amount), `refunded_balance +=` |
+| `FROZEN` | Escrow locked pending dispute/investigation; only `ADMIN_OVERRIDE` can release | no balance change on freeze itself |
+
+#### Seller Wallet Model (`seller_wallets`)
+
+Each business seller has exactly one wallet row (created lazily by `ensureSellerWallet()`), with four running totals:
+
+```
+available_balance   → withdrawable funds (released + not yet paid out)
+held_balance        → funds currently in escrow across all open orders
+released_balance    → lifetime total ever released to this seller
+refunded_balance    → lifetime total ever refunded from this seller's escrow
+```
+
+All four columns have `CHECK (... >= 0)` constraints — the database itself rejects any update that would drive a balance negative, as a last line of defense behind the application-level checks in each helper function.
+
+### 10.4 Escrow Ledger — Immutable Accounting History
+
+Every fund movement writes exactly one row to `escrow_ledger` via `appendEscrowLedger()`. Each row captures:
+
+- `transaction_type`: `PAYMENT_HELD` | `RELEASE` | `REFUND` | `PARTIAL_REFUND` | `ADJUSTMENT` | `REVERSAL`
+- `amount`, `balance_before`, `balance_after` (the seller's `held_balance` before/after the entry)
+- `reference_id` — points to the related `settlement_releases`, `escrow_refunds`, `escrow_adjustments`, or `escrow_freezes` row
+- `performed_by`, `ip_address`, `user_agent` — who/what triggered it (NULL `performed_by` = automated job)
+
+**No code path updates or deletes `escrow_ledger` rows.** Corrections are made by inserting a new `ADJUSTMENT` or `REVERSAL` entry, preserving a complete, append-only history — this is what makes "every peso traceable" possible: summing `escrow_ledger` for any seller or order reconstructs the entire financial history independent of the current wallet snapshot.
+
+Every ledger-affecting action also writes a parallel `audit_trail` entry (via `appendEscrowAudit()`) with the actor, IP address, user agent, and a JSON `metadata` blob — this powers the Admin Escrow Center's **Audit** tab and satisfies the "every action must be logged" requirement.
+
+### 10.5 Fund Release Flows
+
+Escrow release happens through **four entry points**, all of which funnel through `releaseEscrowPayment()` / `releaseOrderEscrow()`:
+
+| Trigger | Endpoint / Job | `release_method` | Notes |
+|---|---|---|---|
+| Buyer clicks "Confirm Received" | `POST /api/orders/:id/confirm-receipt` | `MANUAL` | Requires order status `DELIVERED` or `HANDOVER_VERIFIED`; sets order to `COMPLETED` |
+| Buyer scans delivery QR code | `POST /api/orders/verify-qr` | `MANUAL` | Verifies QR payload, transitions order to `HANDOVER_VERIFIED`, releases escrow — now fully transactional (see §22 changelog) |
+| Admin marks order `HANDOVER_VERIFIED`/`COMPLETED` | `PATCH /api/admin/orders/:id/status` | `ADMIN_OVERRIDE` | Also handles `DISPUTED` (freeze) and `REFUNDED` (refund) transitions in the same handler |
+| No buyer action within the grace period | `releaseEscrowFundsJob()` (hourly) | `AUTO` | See §10.5.1 |
+| Admin force-release | `POST /api/admin/escrow/release` | `ADMIN_OVERRIDE` | Can target a single seller (`sellerId`) or release all sellers on an order |
+
+Each release path is **idempotent**: `releaseEscrowPayment()` checks for an existing `settlement_releases` row with `status = 'COMPLETED'` for the `(order_id, seller_id)` pair (also enforced by a unique partial index) and returns `null` (no-op) if one already exists — this is the primary defense against **double release**.
+
+#### 10.5.1 Automatic Settlement Job
+
+```javascript
+releaseEscrowFundsJob()   // registered via setInterval(..., ESCROW_RELEASE_JOB_INTERVAL_MS)
+```
+
+- **Schedule:** every `ESCROW_RELEASE_JOB_INTERVAL_MS` (default 1 hour / 3,600,000 ms)
+- **Selection:** orders with `status IN ('DELIVERED', 'HANDOVER_VERIFIED')`, `updated_at <= NOW() - ESCROW_AUTO_RELEASE_HOURS` (default 72h), and at least one `escrow_payments` row still `HELD`/`PENDING_RELEASE` — up to 200 per run, oldest first
+- **Execution:** runs inside a single `BEGIN`/`COMMIT` transaction; each order's escrow is released via `releaseOrderEscrow(client, order, 'AUTO', { performedBy: null, userAgent: 'releaseEscrowFundsJob' })`
+- **Failure handling:** any error rolls back the entire batch and logs `[EscrowReleaseJob]`; the next hourly run will retry the same orders
+
+### 10.6 Refund Accounting
+
+`refundEscrowPayment()` (called for both **FULL** and **PARTIAL** refunds) enforces:
+
+1. Released escrow can never be refunded (`financial_state === 'RELEASED'` → error).
+2. **FULL** refund amount = `payment.amount - payment.refunded_amount` (refunds whatever remains).
+3. **PARTIAL** refund amount must be > 0 and ≤ remaining held amount.
+4. Wallet `held_balance -= refundAmount`, `refunded_balance += refundAmount`.
+5. `escrow_payments.refunded_amount` accumulates; `financial_state` becomes `REFUNDED` once `refunded_amount >= amount`, otherwise `PARTIALLY_REFUNDED`.
+6. An `escrow_refunds` row is created (unique-constrained to prevent duplicate FULL refunds, or duplicate PARTIAL refunds of the exact same amount for the same order/seller).
+7. `appendEscrowLedger()` writes `REFUND` or `PARTIAL_REFUND`, and `appendEscrowAudit()` writes `REFUND_ISSUED`.
+
+**Example (from the Phase 3 spec):** Order total ₱1,000, partial refund ₱300 → seller's `escrow_payments.refunded_amount = 300`, `financial_state = PARTIALLY_REFUNDED`, wallet `held_balance -= 300`, `refunded_balance += 300`. The seller still has ₱700 held, which can later be released (full release amount is capped by `payment.amount`, i.e. the original ₱1,000 — release logic and refund logic both operate against the same `escrow_payments.amount`, so the remaining ₱700 is what eventually moves to `released_balance`).
+
+`refundOrderPayments()` refunds every seller on the order and sets `orders.status = 'REFUNDED'` once **all** sellers' payments are `REFUNDED`/`PARTIALLY_REFUNDED`.
+
+### 10.7 Freeze & Adjustment Operations (Admin-only)
+
+| Operation | Function | Effect |
+|---|---|---|
+| **Freeze** | `freezeEscrowPayment()` | Sets `financial_state = FROZEN`; creates `escrow_freezes` row (unique partial index — only one active freeze per escrow payment); logs a zero-amount `ADJUSTMENT` ledger entry as an audit marker. While frozen, `releaseEscrowPayment()` rejects everything except `ADMIN_OVERRIDE`. |
+| **Adjustment** | `adjustEscrowPayment()` | CREDIT (+) or DEBIT (−) correction to `escrow_payments.amount` and the seller's `held_balance`. Rejects adjustments that would: (a) drive `held_balance` negative, or (b) DEBIT the escrow payment to zero (use a refund instead). Creates an `escrow_adjustments` row and an `ADJUSTMENT` ledger entry. |
+
+Admin order-status transitions also trigger financial side effects automatically (see `PATCH /api/admin/orders/:id/status`):
+- → `DISPUTED`: calls `freezeOrderEscrow()` for every seller on the order.
+- → `REFUNDED`: calls `refundOrderPayments(..., 'FULL', ...)`.
+- → `HANDOVER_VERIFIED` / `COMPLETED`: calls `releaseOrderEscrow(..., 'ADMIN_OVERRIDE', ...)`.
+
+### 10.8 Escrow Monitoring & Risk Signals
+
+`loadAdminEscrowMonitoring()` (powers the Admin Escrow Center "Monitoring" tab) surfaces four signals:
+
+| Signal | Source | Threshold |
+|---|---|---|
+| Large Transactions | `escrow_ledger` entries ≥ `ESCROW_LARGE_TRANSACTION_THRESHOLD` (default ₱50,000) | configurable via env |
+| Suspicious Refund Rates | per-seller `SUM(REFUND + PARTIAL_REFUND) / SUM(PAYMENT_HELD + RELEASE)`; UI flags > 20% | `ESCROW_LARGE_TRANSACTION_THRESHOLD` n/a — UI-side 20% cutoff |
+| Repeated Seller Issues | open/investigating rows in `seller_risk_flags` (from Phase 2 trust system), ordered by severity | — |
+| High Risk Accounts | `users` where `trust_category = 'HIGH_RISK'` or `verification_status = 'SUSPENDED'` | — |
+
+### 10.9 Financial Reporting
+
+| Endpoint | Aggregates |
+|---|---|
+| `GET /api/seller/reports/escrow?month=YYYY-MM` | `monthlyRevenue`/`releasedFunds`, `heldFunds` (current wallet snapshot), `refundTotals`, `grossVolume` (sum of `PAYMENT_HELD`), `transactionCount` — for the seller, optionally scoped to a calendar month |
+| `GET /api/admin/reports/escrow?month=YYYY-MM` | `grossMarketplaceVolume`, `totalHeldFunds` (current snapshot), `totalReleasedFunds`, `refundVolume`, `transactionCount`, `settlementMetrics` (`settlementCount`, `avgReleaseHours` — average time between an order's last `updated_at` before release and its `settlement_releases.released_at`) |
+
+Both endpoints reuse the same `escrow_ledger`/`settlement_releases` aggregation queries described in §10.4–10.5, ensuring reports are always derivable from the immutable ledger rather than a separately-maintained summary table.
 
 ---
 
@@ -1250,6 +1676,12 @@ Runs hourly to anonymize data of accounts with passed deletion dates.
 ### 15.2 Product Archive Processor
 Runs hourly to purge products past their 30-day archive grace period.
 
+### 15.3 Escrow Auto-Release Job *(Phase 3)*
+
+`releaseEscrowFundsJob()` — registered via `setInterval(releaseEscrowFundsJob, ESCROW_RELEASE_JOB_INTERVAL_MS)` (default: every 1 hour).
+
+Finds orders in `DELIVERED` or `HANDOVER_VERIFIED` status whose `updated_at` is older than `ESCROW_AUTO_RELEASE_HOURS` (default: 72 hours) and which still have at least one `escrow_payments` row in `HELD`/`PENDING_RELEASE`, then releases escrow for each (`release_method = 'AUTO'`) inside a single transaction, up to 200 orders per run. See §10.5.1 for full detail.
+
 ---
 
 ## 16. Caching Strategy (Redis)
@@ -1273,6 +1705,7 @@ Runs hourly to purge products past their 30-day archive grace period.
 | GET | `/api/orders` | JWT + buyer | Order list |
 | GET | `/api/orders/:id` | JWT + buyer | Order detail |
 | GET | `/api/orders/:id/tracking-map` | JWT + buyer | GPS tracking data |
+| GET | `/api/orders/:id/escrow` | JWT + buyer | Escrow payment + settlement detail for "Protected by TrustNest Escrow" panel *(Phase 3)* |
 | POST | `/api/orders` | JWT + buyer | Create order |
 | POST | `/api/orders/:id/confirm-receipt` | JWT + buyer | Confirm delivery |
 | GET | `/api/orders/:id/qr` | JWT + buyer | Get delivery QR code |
@@ -1325,6 +1758,17 @@ Runs hourly to purge products past their 30-day archive grace period.
 | PATCH | `/api/admin/product-category/products/:id/review` | JWT + admin | Review product |
 | GET | `/api/admin/logistics/summary` | JWT + admin | Logistics dashboard |
 | POST | `/api/admin/orders/:id/logistics` | JWT + admin | Assign courier |
+| GET | `/api/admin/escrow` | JWT + admin | Escrow overview (total held/available/released/refunded, pending settlements, frozen escrows, seller wallet breakdown) *(Phase 3)* |
+| GET | `/api/admin/escrow/ledger` | JWT + admin | Global escrow ledger, filterable by `orderId`/`sellerId`/`type` *(Phase 3)* |
+| GET | `/api/admin/escrow/settlements` | JWT + admin | All settlement releases *(Phase 3)* |
+| GET | `/api/admin/escrow/monitoring` | JWT + admin | Large transactions, refund-rate outliers, seller risk flags, high-risk accounts *(Phase 3)* |
+| GET | `/api/admin/escrow/audit` | JWT + admin | Global audit trail *(Phase 3)* |
+| POST | `/api/admin/escrow/release` | JWT + admin (`ACCESS_CONTROL_ADMIN`, `PAYMENT_SETTLEMENT_OFFICER`, `ESCROW_RELEASE_OFFICER`) | Force-release escrow for an order (optionally a single seller) *(Phase 3)* |
+| POST | `/api/admin/escrow/refund` | JWT + admin (`ACCESS_CONTROL_ADMIN`, `PAYMENT_SETTLEMENT_OFFICER`, `DISPUTE_RESOLUTION_SPECIALIST`, `COMPLIANCE_AUDITOR`) | Issue a FULL refund for an order (optionally a single seller) *(Phase 3)* |
+| POST | `/api/admin/escrow/partial-refund` | JWT + admin (same roles as refund) | Issue a PARTIAL refund for a specific seller/amount *(Phase 3)* |
+| POST | `/api/admin/escrow/freeze` | JWT + admin (`ACCESS_CONTROL_ADMIN`, `ESCROW_RELEASE_OFFICER`, `DISPUTE_RESOLUTION_SPECIALIST`, `TRUST_AND_SAFETY_ANALYST`, `COMPLIANCE_AUDITOR`) | Freeze escrow for a seller on an order *(Phase 3)* |
+| POST | `/api/admin/escrow/adjustment` | JWT + admin (`ACCESS_CONTROL_ADMIN`, `PAYMENT_SETTLEMENT_OFFICER`, `COMPLIANCE_AUDITOR`) | CREDIT/DEBIT adjustment to a seller's escrow payment *(Phase 3)* |
+| GET | `/api/admin/reports/escrow` | JWT + admin | Monthly financial report (gross volume, released/refund totals, settlement metrics) *(Phase 3)* |
 
 ### 17.7 Trading Endpoints
 
@@ -1354,6 +1798,16 @@ Runs hourly to purge products past their 30-day archive grace period.
 | POST | `/api/trading/payment/intent` | JWT | Create trading payment intent |
 | POST | `/api/trading/payment/confirm-receipt` | JWT | Confirm receipt + release payment |
 | GET | `/api/trading/orders` | JWT + buyer | Buyer's trading orders |
+
+### 17.8 Seller Wallet & Escrow Endpoints *(Phase 3)*
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/api/seller/wallet` | JWT + seller (business) | Wallet balances (available/held/released/refunded) |
+| GET | `/api/seller/escrow` | JWT + seller (business) | Wallet + pending settlements + recent ledger activity (combined dashboard payload) |
+| GET | `/api/seller/escrow/transactions` | JWT + seller (business) | Filterable/limit-bounded escrow ledger for this seller |
+| GET | `/api/seller/escrow/settlements` | JWT + seller (business) | Settlement releases for this seller |
+| GET | `/api/seller/reports/escrow` | JWT + seller (business) | Monthly financial report (`?month=YYYY-MM`) |
 
 ---
 
@@ -1582,6 +2036,9 @@ Used by Render's health check (`healthCheckPath: /api/health` in `render.yaml`).
 | `VITE_CHATBOT_API_URL` | ❌ | — | Chatbot service URL (build-time) |
 | `GOOGLE_API_KEY` | ❌ | — | Gemini AI key for chatbot |
 | `CHATBOT_PORT` | ❌ | 5000 | Flask chatbot service port |
+| `ESCROW_AUTO_RELEASE_HOURS` | ❌ | 72 | Hours after `DELIVERED`/`HANDOVER_VERIFIED` before `releaseEscrowFundsJob()` auto-releases held escrow *(Phase 3)* |
+| `ESCROW_RELEASE_JOB_INTERVAL_MS` | ❌ | 3600000 (1 hour) | Interval between `releaseEscrowFundsJob()` runs; minimum 60000 *(Phase 3)* |
+| `ESCROW_LARGE_TRANSACTION_THRESHOLD` | ❌ | 50000 | Ledger amount (₱) at/above which a transaction is surfaced in the Admin Escrow Center "Monitoring" tab *(Phase 3)* |
 
 ---
 
@@ -1589,7 +2046,7 @@ Used by Render's health check (`healthCheckPath: /api/health` in `render.yaml`).
 
 | Item | Category | Priority | Description |
 |---|---|---|---|
-| `server.cjs` is 10,771 lines | Architecture | High | Needs route extraction into modules |
+| `server.cjs` is 13,242 lines | Architecture | High | Needs route extraction into modules (grew from 10,771 lines in Phase 3) |
 | No rate limiting | Security | High | Auth endpoints vulnerable to brute force |
 | No Helmet.js | Security | High | Missing standard HTTP security headers |
 | JWT in localStorage | Security | Medium | Vulnerable to XSS; consider httpOnly cookies |
@@ -1598,10 +2055,13 @@ Used by Render's health check (`healthCheckPath: /api/health` in `render.yaml`).
 | Redis in-memory fallback | Infrastructure | Medium | Rate limits and sessions not persistent |
 | No database migrations tool | Database | Medium | Schema changes managed by ensure*() functions; no versioned migrations (e.g., Flyway, node-pg-migrate) |
 | `trading_routes_temp.js` | Architecture | Low | Temp file suggests in-progress route refactoring |
-| Single background job timer | Scalability | Low | `setInterval` not suitable for multi-instance deployment |
+| Single background job timer | Scalability | Low | `setInterval` not suitable for multi-instance deployment — includes `releaseEscrowFundsJob()` (Phase 3); a multi-instance deployment would run the auto-release job redundantly on every instance (idempotency checks make this safe but wasteful) |
 | No structured logging | Observability | Medium | Console.log only; no structured log format |
 | No APM/monitoring | Observability | Medium | No error tracking (e.g., Sentry) |
 | Windows-only admin .exe | Platform | Low | Cross-platform packaging not implemented |
+| `EscrowBardge.jsx` filename typo | Code Quality | Low | Component file is misspelled (`Bardge` vs `Badge`); exports are correctly named `EscrowBadge`/`TrustRow` and all imports are consistent, but the filename should eventually be corrected across `CheckoutPage.jsx`, `ProductDetailPage.jsx`, and the test mock in `checkoutLocationAutofill.test.jsx` |
+| P2P Trading escrow not on unified ledger | Architecture | Low | `/api/trading/payment/*` uses a separate Stripe-capture flow (`trading_transactions.payment_intent_id` + direct `paymentIntents.capture()`) and does **not** write to `seller_wallets`/`escrow_ledger`. Marketplace orders (Phase 3 scope) are fully covered; P2P trading financial activity is not yet part of the unified financial ledger or Admin Escrow Center reports |
+| No dedicated automated tests for escrow/wallet/ledger | Testing | Medium | `src/test/` has no unit/integration tests covering `releaseEscrowPayment`, `refundEscrowPayment`, `releaseEscrowFundsJob`, or the new `/api/seller/escrow*` / `/api/admin/escrow/*` endpoints |
 
 ---
 
