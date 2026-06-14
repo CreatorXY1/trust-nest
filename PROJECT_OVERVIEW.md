@@ -66,7 +66,7 @@ The platform is composed of:
 
 ### 3.2 Business Seller (`seller_type = 'business'`)
 
-- Completes a multi-step onboarding (store name, business details, identity, payout)
+- Completes a 5-step onboarding (Business Info, Government ID, Store Info, Bank/GCash Payout Info, Verification)
 - Lists products with images, specs, variants, pricing, stock
 - Manages inventory and archives listings
 - Views analytics (revenue, orders, ratings)
@@ -187,10 +187,12 @@ Client events: `conversation:join`, `conversation:leave`, `trading:join_chat`, `
 
 ### 4.9 Seller Onboarding
 
-Four-step onboarding:
-1. Setup business details (store name, address, country)
-3. Identity & documents (government ID, business registration, tax ID)
-4. Payout method setup
+Five-step onboarding:
+1. Business Information (Type, address, city, country)
+2. Government ID (Government ID, business registration, or tax ID)
+3. Store Information (Store name)
+4. Bank / GCash Information (Bank/GCash details)
+5. Verification (Onboarding review & status)
 
 Sellers cannot list products until `seller_can_sell = true` (set by admin verification or onboarding completion).
 

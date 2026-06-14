@@ -33,26 +33,16 @@ export function useSellerTheme() {
    ============================================================ */
 const sellerNav = [
   {
-    title: 'Main',
+    title: 'Menu',
     links: [
       { to: '/seller/dashboard', label: 'Dashboard', icon: 'ti-layout-dashboard' },
-      { to: '/seller/analytics', label: 'Analytics', icon: 'ti-chart-bar' },
-    ],
-  },
-  {
-    title: 'Store',
-    links: [
       { to: '/seller/products', label: 'Products', icon: 'ti-package' },
-      { to: '/seller/listings', label: 'Listings', icon: 'ti-list' },
       { to: '/seller/orders', label: 'Orders', icon: 'ti-shopping-cart' },
-      { to: '/seller/inventory', label: 'Inventory', icon: 'ti-box-seam' },
-    ],
-  },
-  {
-    title: 'Customers',
-    links: [
+      { to: '/seller/escrow', label: 'Escrow', icon: 'ti-shield-lock' },
+      { to: '/seller/customers', label: 'Customers', icon: 'ti-users' },
       { to: '/seller/messages', label: 'Messages', icon: 'ti-messages' },
-      { to: '/seller/feedback', label: 'Feedback', icon: 'ti-message-report' },
+      { to: '/seller/analytics', label: 'Analytics', icon: 'ti-chart-bar' },
+      { to: '/seller/settings', label: 'Settings', icon: 'ti-settings' },
     ],
   },
 ];
@@ -255,7 +245,7 @@ function SellerShell({ children }) {
                   {/* Navigation items */}
                   <button
                     type="button"
-                    onClick={() => { setProfileOpen(false); navigate('/seller/profile'); }}
+                    onClick={() => { setProfileOpen(false); navigate('/seller/settings?tab=profile'); }}
                     className="md-profile-dropdown__btn"
                   >
                     <i className="ti ti-user" /> My Profile
@@ -263,7 +253,7 @@ function SellerShell({ children }) {
 
                   <button
                     type="button"
-                    onClick={() => { setProfileOpen(false); navigate('/seller/appearance'); }}
+                    onClick={() => { setProfileOpen(false); navigate('/seller/settings?tab=appearance'); }}
                     className="md-profile-dropdown__btn"
                   >
                     <i className="ti ti-palette" /> Appearance
@@ -328,7 +318,7 @@ function SellerShell({ children }) {
             <div className="md-footer__left">
               <span>TrustNest Seller Portal</span>
               <NavLink to="/seller/feedback">Feedback</NavLink>
-              <NavLink to="/seller/appearance">Appearance</NavLink>
+              <NavLink to="/seller/settings?tab=appearance">Appearance</NavLink>
             </div>
             <div className="md-footer__status">
               <span className="md-footer__status-dot" />

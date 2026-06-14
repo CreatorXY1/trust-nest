@@ -27,15 +27,14 @@ import FeedbackPage from './pages/feedback/FeedbackPage';
 import SellerOnboardingPage from './pages/seller/SellerOnboardingPage';
 import SellerDashboardPage from './pages/seller/SellerDashboardPage';
 import SellerProductsPage from './pages/seller/SellerProductsPage';
-import SellerListingsPage from './pages/seller/SellerListingsPage';
 import SellerOrdersPage from './pages/seller/SellerOrdersPage';
 import SellerMessagesPage from './pages/seller/SellerMessagesPage';
 import SellerAnalyticsPage from './pages/seller/SellerAnalyticsPage';
-import SellerInventoryPage from './pages/seller/SellerInventoryPage';
-import SellerAppearancePage from './pages/seller/SellerAppearancePage';
-
-// SellerProfilePage now uses the shared ProfilePage directly
+import SellerCustomersPage from './pages/seller/SellerCustomersPage';
+import SellerSettingsPage from './pages/seller/SellerSettingsPage';
 import SellerFeedbackPage from './pages/seller/SellerFeedbackPage';
+import SellerEscrowPage from './pages/seller/SellerEscrowPage';
+import AdminEscrowCenterPage from './pages/admin/AdminEscrowCenterPage';
 
 function NotFound() {
   return (
@@ -89,6 +88,7 @@ export default function App() {
                   {/* ── Auth-required routes ── */}
                   <Route element={<ProtectedLayout />}>
                     <Route path="/messages" element={<MessagesPage />} />
+                    <Route path="/admin/escrow" element={<AdminEscrowCenterPage />} />
                     <Route path="/profile" element={<ProfilePage />} />
                     <Route path="/feedback" element={<FeedbackPage />} />
                   </Route>
@@ -104,23 +104,17 @@ export default function App() {
                     <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
                     <Route path="/seller/analytics" element={<SellerAnalyticsPage />} />
                     <Route path="/seller/products" element={<SellerProductsPage />} />
-                    <Route path="/seller/listings" element={<SellerListingsPage />} />
                     <Route path="/seller/orders" element={<SellerOrdersPage />} />
-                    <Route path="/seller/inventory" element={<SellerInventoryPage />} />
+                    <Route path="/seller/customers" element={<SellerCustomersPage />} />
                     <Route path="/seller/messages" element={<SellerMessagesPage />} />
+                    <Route path="/seller/escrow" element={<SellerEscrowPage />} />
+                    <Route path="/seller/settings" element={<SellerSettingsPage />} />
                     <Route path="/seller/feedback" element={<SellerFeedbackPage />} />
-                    {/*
-                      /seller/appearance — replaces the old /seller/settings.
-                      Controls the portal theme (dark / light) and display prefs.
-                    */}
-                    <Route path="/seller/appearance" element={<SellerAppearancePage />} />
-                    {/*
-                      /seller/profile — points to the shared ProfilePage (account,
-                      password, avatar, seller qualification) — no separate component needed.
-                    */}
-                    <Route path="/seller/profile" element={<ProfilePage />} />
-                    {/* Legacy redirects so any old bookmarks still work */}
-                    <Route path="/seller/settings" element={<Navigate to="/seller/appearance" replace />} />
+                    {/* Redirect legacy links for listings, inventory, profile and appearance */}
+                    <Route path="/seller/listings" element={<Navigate to="/seller/products?tab=listings" replace />} />
+                    <Route path="/seller/inventory" element={<Navigate to="/seller/products?tab=inventory" replace />} />
+                    <Route path="/seller/appearance" element={<Navigate to="/seller/settings?tab=appearance" replace />} />
+                    <Route path="/seller/profile" element={<Navigate to="/seller/settings?tab=profile" replace />} />
                   </Route>
                 </Routes>
 

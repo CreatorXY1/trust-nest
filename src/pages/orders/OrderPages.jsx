@@ -188,7 +188,7 @@ export function OrderListPage() {
 }
 
 export function OrderDetailPage() {
-  const { formatAmount, formatRaw } = useCurrency();
+  const { formatRaw } = useCurrency();
   const { id } = useParams();
   const location = useLocation();
   const { socket } = useSocket() ?? {};
@@ -208,6 +208,7 @@ export function OrderDetailPage() {
   const [feedback, setFeedback] = useState('');
   const [trackingMap, setTrackingMap] = useState(null);
   const [trackingMapLoading, setTrackingMapLoading] = useState(false);
+  const [escrow, setEscrow] = useState(null);
 
   const loadOrder = useCallback(async () => {
     const data = await ordersAPI.detail(id);
@@ -235,6 +236,15 @@ export function OrderDetailPage() {
     }
   }, [id]);
 
+  const loadEscrow = useCallback(async () => {
+    try {
+      const data = await ordersAPI.getEscrow(id);
+      setEscrow(data.escrow ?? null);
+    } catch {
+      setEscrow(null);
+    }
+  }, [id]);
+
   useEffect(() => {
     let ignore = false;
 
@@ -242,16 +252,18 @@ export function OrderDetailPage() {
       try {
         setLoading(true);
         setError('');
-        const [orderData, evidenceData, trackingMapData] = await Promise.all([
+        const [orderData, evidenceData, trackingMapData, escrowData] = await Promise.all([
           ordersAPI.detail(id),
           ordersAPI.getEvidence(id).catch(() => ({ files: [] })),
           ordersAPI.getTrackingMap(id).catch(() => ({ trackingMap: null })),
+          ordersAPI.getEscrow(id).catch(() => ({ escrow: null })),
         ]);
 
         if (ignore) return;
         setOrder(orderData.order);
         setEvidenceFiles(evidenceData.files ?? []);
         setTrackingMap(trackingMapData.trackingMap ?? null);
+        setEscrow(escrowData.escrow ?? null);
       } catch (err) {
         if (!ignore) setError(err.message ?? 'Failed to load order details.');
       } finally {
@@ -280,6 +292,7 @@ export function OrderDetailPage() {
       if (payload?.orderId !== id) return;
       await loadOrder();
       await loadTrackingMap();
+      await loadEscrow();
       setFeedback(`Order status updated to ${getOrderStatus(payload.status).label}.`);
     };
 
@@ -287,7 +300,7 @@ export function OrderDetailPage() {
     return () => {
       socket.off('order:updated', handleOrderUpdate);
     };
-  }, [socket, id, loadOrder, loadTrackingMap]);
+  }, [socket, id, loadOrder, loadTrackingMap, loadEscrow]);
 
   async function handleConfirmReceipt() {
     try {
@@ -296,7 +309,8 @@ export function OrderDetailPage() {
       await ordersAPI.confirmReceipt(id);
       await loadOrder();
       await loadTrackingMap();
-      setFeedback('Receipt confirmed. The order is now marked as completed.');
+      await loadEscrow();
+      setFeedback('Receipt confirmed. The order is now marked as completed and escrow funds have been released.');
     } catch (err) {
       setError(err.message ?? 'Failed to confirm receipt.');
     } finally {
@@ -576,6 +590,47 @@ export function OrderDetailPage() {
             </div>
             <p className="text-xs text-slate-dim mt-4">Placed on {dateTime(order.created_at)}</p>
           </article>
+
+          {escrow && (
+            <article className="glass rounded-2xl p-5">
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-display font-semibold">Protected by TrustNest Escrow</h2>
+                  <p className="text-sm text-slate-muted mt-1">Funds are secured until delivery is verified or the release window expires.</p>
+                </div>
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Protected</span>
+              </div>
+              <div className="space-y-3">
+                {(escrow.payments ?? []).map((payment) => (
+                  <div key={payment.id} className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold">Seller escrow payment</p>
+                        <p className="text-xs text-slate-dim">State: {payment.financialState}</p>
+                      </div>
+                      <p className="font-display font-bold">{formatRaw(payment.amount)}</p>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-muted">
+                      <span>Held: {formatRaw(payment.heldBalance)}</span>
+                      <span>Released: {formatRaw(payment.releasedBalance)}</span>
+                      <span>Refunded: {formatRaw(payment.refundedBalance)}</span>
+                      <span>Available: {formatRaw(payment.availableBalance)}</span>
+                    </div>
+                  </div>
+                ))}
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                  <p className="text-sm font-semibold text-emerald-800">Funds Secured</p>
+                  <p className="text-xs text-emerald-700">Awaiting delivery and protected by Buyer Protection.</p>
+                </div>
+                {(escrow.settlements ?? []).length > 0 && (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
+                    <p className="text-sm font-semibold text-blue-800">Release Record</p>
+                    <p className="text-xs text-blue-700">Settlement tracking is active for this order.</p>
+                  </div>
+                )}
+              </div>
+            </article>
+          )}
 
           <article className="glass rounded-2xl p-5 space-y-3">
             <h2 className="text-xl font-display font-semibold">Actions</h2>
