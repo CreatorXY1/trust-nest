@@ -24,7 +24,10 @@ export default function Navbar() {
   // Currency selector hidden - only PHP is supported
   const canShowCurrencySelector = false;
   const portalLink = (() => {
-    if (role === 'seller' || role === 'admin') {
+    if (role === 'admin') {
+      return { to: '/admin/escrow', label: 'Escrow Center' };
+    }
+    if (role === 'seller') {
       return { to: '/seller/dashboard', label: 'Seller Portal' };
     }
     return null;

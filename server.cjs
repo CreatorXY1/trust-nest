@@ -182,6 +182,9 @@ const ACCOUNT_DELETION_GRACE_DAYS = parseInt(process.env.ACCOUNT_DELETION_GRACE_
 const ACCOUNT_DELETION_CHECK_INTERVAL_MS = parseInt(process.env.ACCOUNT_DELETION_CHECK_INTERVAL_MS ?? '3600000', 10);
 const PRODUCT_ARCHIVE_GRACE_DAYS = parseInt(process.env.PRODUCT_ARCHIVE_GRACE_DAYS ?? '30', 10);
 const PRODUCT_ARCHIVE_CHECK_INTERVAL_MS = parseInt(process.env.PRODUCT_ARCHIVE_CHECK_INTERVAL_MS ?? '3600000', 10);
+const ESCROW_AUTO_RELEASE_HOURS = Math.max(1, Number.parseFloat(process.env.ESCROW_AUTO_RELEASE_HOURS ?? '72'));
+const ESCROW_RELEASE_JOB_INTERVAL_MS = Math.max(60 * 1000, parseInt(process.env.ESCROW_RELEASE_JOB_INTERVAL_MS ?? '3600000', 10));
+const ESCROW_LARGE_TRANSACTION_THRESHOLD = Math.max(1, Number.parseFloat(process.env.ESCROW_LARGE_TRANSACTION_THRESHOLD ?? '50000'));
 const ADMIN_BOOTSTRAP_KEY = process.env.ADMIN_BOOTSTRAP_KEY ?? '';
 const ADMIN_COMPANY_EMAIL_DOMAIN = String(process.env.ADMIN_COMPANY_EMAIL_DOMAIN ?? '').trim().toLowerCase();
 const ADMIN_INVITE_TTL_HOURS = parseInt(process.env.ADMIN_INVITE_TTL_HOURS ?? '168', 10);
@@ -1201,28 +1204,185 @@ async function ensureAdminSystemTables() {
     `);
 }
 
-// ── Trading Market — Category Validation ─────────────────
-const TRADING_PERMITTED_CATEGORIES = [
-    'Furniture',
-    'Appliances',
-    'Kitchenware',
-    'Bedding & Linens',
-    'Lighting',
-    'Storage & Organization',
-    'Home Décor',
-    'Bathroom Essentials',
-    'Garden & Outdoor',
-];
+async function ensureEscrowFinancialTables() {
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS seller_wallets (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          seller_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+          available_balance NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (available_balance >= 0),
+          held_balance NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (held_balance >= 0),
+          released_balance NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (released_balance >= 0),
+          refunded_balance NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (refunded_balance >= 0),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`DROP TRIGGER IF EXISTS trg_seller_wallets_updated_at ON seller_wallets`);
+    await db.query(`
+        CREATE TRIGGER trg_seller_wallets_updated_at
+        BEFORE UPDATE ON seller_wallets
+        FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_wallets_seller_id ON seller_wallets (seller_id)`);
 
-function validateTradingCategory(category) {
-    return TRADING_PERMITTED_CATEGORIES.includes(category);
-}
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS escrow_payments (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+          seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          buyer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          amount NUMERIC(14,2) NOT NULL CHECK (amount >= 0),
+          refunded_amount NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (refunded_amount >= 0),
+          financial_state TEXT NOT NULL DEFAULT 'HELD'
+            CHECK (financial_state IN ('HELD','PENDING_RELEASE','RELEASED','REFUNDED','PARTIALLY_REFUNDED','FROZEN')),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (order_id, seller_id)
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_payments_order_seller ON escrow_payments (order_id, seller_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_payments_seller_state ON escrow_payments (seller_id, financial_state)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_payments_state_order ON escrow_payments (financial_state, order_id)`);
 
-async function validateTraderProfilePhoto(userId) {
-    const result = await db.query('SELECT avatar_url FROM users WHERE id = $1', [userId]);
-    if (!result.rows.length) return false;
-    const { avatar_url } = result.rows[0];
-    return avatar_url !== null && avatar_url !== '';
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS escrow_ledger (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          order_id TEXT REFERENCES orders(id) ON DELETE SET NULL,
+          seller_id UUID REFERENCES users(id) ON DELETE SET NULL,
+          buyer_id UUID REFERENCES users(id) ON DELETE SET NULL,
+          transaction_type TEXT NOT NULL
+            CHECK (transaction_type IN ('PAYMENT_HELD','RELEASE','REFUND','PARTIAL_REFUND','ADJUSTMENT','REVERSAL')),
+          amount NUMERIC(14,2) NOT NULL CHECK (amount >= 0),
+          balance_before NUMERIC(14,2) NOT NULL CHECK (balance_before >= 0),
+          balance_after NUMERIC(14,2) NOT NULL CHECK (balance_after >= 0),
+          reference_id TEXT,
+          notes TEXT,
+          performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+          ip_address INET,
+          user_agent TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_ledger_order ON escrow_ledger (order_id, created_at DESC)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_ledger_seller ON escrow_ledger (seller_id, created_at DESC)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_ledger_type ON escrow_ledger (transaction_type, created_at DESC)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_ledger_reference ON escrow_ledger (reference_id)`);
+
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS settlement_releases (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+          seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          amount NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+          release_method TEXT NOT NULL
+            CHECK (release_method IN ('AUTO','MANUAL','ADMIN_OVERRIDE')),
+          status TEXT NOT NULL DEFAULT 'COMPLETED'
+            CHECK (status IN ('PENDING','PROCESSING','COMPLETED','FAILED')),
+          released_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (order_id, seller_id) WHERE status = 'COMPLETED'
+        )
+    `);
+    await db.query(`DROP TRIGGER IF EXISTS trg_settlement_releases_updated_at ON settlement_releases`);
+    await db.query(`
+        CREATE TRIGGER trg_settlement_releases_updated_at
+        BEFORE UPDATE ON settlement_releases
+        FOR EACH ROW EXECUTE FUNCTION set_updated_at()
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_settlement_releases_seller ON settlement_releases (seller_id, created_at DESC)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_settlement_releases_order ON settlement_releases (order_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_settlement_releases_status ON settlement_releases (status)`);
+
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS escrow_refunds (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+          seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          amount NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+          refund_type TEXT NOT NULL CHECK (refund_type IN ('FULL','PARTIAL')),
+          status TEXT NOT NULL DEFAULT 'COMPLETED' CHECK (status IN ('PENDING','PROCESSING','COMPLETED','FAILED')),
+          reason TEXT,
+          performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (order_id, seller_id) WHERE refund_type = 'FULL',
+          UNIQUE (order_id, seller_id, amount) WHERE refund_type = 'PARTIAL'
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_refunds_order_seller ON escrow_refunds (order_id, seller_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_refunds_created ON escrow_refunds (created_at DESC)`);
+
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS escrow_freezes (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+          seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          status TEXT NOT NULL DEFAULT 'FROZEN' CHECK (status IN ('FROZEN','UNFROZEN','RESOLVED')),
+          reason TEXT,
+          performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+          resolved_at TIMESTAMPTZ,
+          resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (order_id, seller_id) WHERE status = 'FROZEN'
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_freezes_order_seller ON escrow_freezes (order_id, seller_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_freezes_status ON escrow_freezes (status)`);
+
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS escrow_adjustments (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+          seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          amount NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+          direction TEXT NOT NULL CHECK (direction IN ('CREDIT','DEBIT')),
+          reason TEXT,
+          performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_adjustments_order_seller ON escrow_adjustments (order_id, seller_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_adjustments_created ON escrow_adjustments (created_at DESC)`);
+
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS audit_trail (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+          action TEXT NOT NULL,
+          order_id TEXT REFERENCES orders(id) ON DELETE SET NULL,
+          amount NUMERIC(14,2),
+          ip_address INET,
+          user_agent TEXT,
+          metadata JSONB NOT NULL DEFAULT '{}'::JSONB,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_audit_trail_user ON audit_trail (user_id, created_at DESC)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_audit_trail_order ON audit_trail (order_id, created_at DESC)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_audit_trail_action ON audit_trail (action, created_at DESC)`);
+
+    await db.query(`
+        CREATE OR REPLACE VIEW escrow_records AS
+        SELECT
+          ep.id,
+          ep.order_id,
+          ep.seller_id,
+          ep.buyer_id,
+          ep.amount,
+          ep.refunded_amount,
+          ep.financial_state,
+          o.status AS order_status,
+          o.total AS order_total,
+          sw.available_balance,
+          sw.held_balance,
+          sw.released_balance,
+          sw.refunded_balance,
+          ep.created_at,
+          ep.updated_at
+        FROM escrow_payments ep
+        JOIN orders o ON o.id = ep.order_id
+        LEFT JOIN seller_wallets sw ON sw.seller_id = ep.seller_id
+    `);
 }
 
 async function ensureTradingTables() {
@@ -1880,6 +2040,653 @@ async function ensureFeedbackTable() {
   `);
 }
 
+async function ensureTrustSystemTables() {
+    // 1. Alter Users Table
+    await db.query(`
+        ALTER TABLE users
+            ADD COLUMN IF NOT EXISTS trust_score INTEGER DEFAULT 50 CHECK (trust_score BETWEEN 0 AND 100),
+            ADD COLUMN IF NOT EXISTS trust_category TEXT DEFAULT 'MODERATE' CHECK (trust_category IN ('EXCELLENT','GOOD','MODERATE','RISKY','HIGH_RISK')),
+            ADD COLUMN IF NOT EXISTS verification_status TEXT DEFAULT 'UNVERIFIED' CHECK (verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
+            ADD COLUMN IF NOT EXISTS response_time_avg INTEGER,
+            ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ
+    `).catch(() => {});
+
+    // 2. Seller Verifications Table
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS seller_verifications (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            status TEXT NOT NULL DEFAULT 'PENDING'
+                CHECK (status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
+            submission_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            review_date TIMESTAMPTZ,
+            reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+            rejection_reason TEXT,
+            additional_info_request TEXT,
+            expiration_date TIMESTAMPTZ,
+            government_id_type TEXT,
+            government_id_url TEXT,
+            selfie_url TEXT,
+            business_permit_url TEXT,
+            store_name TEXT,
+            store_description TEXT,
+            contact_phone TEXT,
+            contact_email TEXT,
+            bank_name TEXT,
+            bank_account_number TEXT,
+            gcash_number TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+
+    // 3. Verification Documents Table
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS verification_documents (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            verification_id UUID NOT NULL REFERENCES seller_verifications(id) ON DELETE CASCADE,
+            document_type TEXT NOT NULL
+                CHECK (document_type IN ('GOVERNMENT_ID','SELFIE','BUSINESS_PERMIT','STORE_PHOTO','OTHER')),
+            file_url TEXT NOT NULL,
+            s3_key TEXT,
+            file_name TEXT,
+            file_size INTEGER,
+            mime_type TEXT,
+            status TEXT NOT NULL DEFAULT 'PENDING'
+                CHECK (status IN ('PENDING','APPROVED','REJECTED')),
+            rejection_note TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+
+    // 4. Verification Logs Table
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS verification_logs (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            verification_id UUID NOT NULL REFERENCES seller_verifications(id) ON DELETE CASCADE,
+            action TEXT NOT NULL
+                CHECK (action IN ('SUBMITTED','APPROVED','REJECTED','SUSPENDED',
+                                   'REQUEST_INFO','RESUBMITTED','EXPIRED','UNSUSPENDED')),
+            performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+            note TEXT,
+            previous_status TEXT,
+            new_status TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+
+    // 5. Trust Scores Table
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS trust_scores (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            score INTEGER NOT NULL DEFAULT 50 CHECK (score BETWEEN 0 AND 100),
+            category TEXT NOT NULL DEFAULT 'MODERATE'
+                CHECK (category IN ('EXCELLENT','GOOD','MODERATE','RISKY','HIGH_RISK')),
+            verification_score INTEGER NOT NULL DEFAULT 0,
+            account_age_score INTEGER NOT NULL DEFAULT 0,
+            order_completion_score INTEGER NOT NULL DEFAULT 0,
+            delivery_success_score INTEGER NOT NULL DEFAULT 0,
+            customer_rating_score INTEGER NOT NULL DEFAULT 0,
+            dispute_history_score INTEGER NOT NULL DEFAULT 0,
+            refund_frequency_score INTEGER NOT NULL DEFAULT 0,
+            response_time_score INTEGER NOT NULL DEFAULT 0,
+            cancellation_rate_score INTEGER NOT NULL DEFAULT 0,
+            last_calculated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            calculation_version INTEGER NOT NULL DEFAULT 1,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            UNIQUE (seller_id)
+        )
+    `);
+
+    // 6. Trust Score History Table
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS trust_score_history (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            previous_score INTEGER,
+            new_score INTEGER NOT NULL,
+            previous_category TEXT,
+            new_category TEXT NOT NULL,
+            change_reason TEXT,
+            triggered_by TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+
+    // 7. Seller Badges Table
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS seller_badges (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            badge_type TEXT NOT NULL
+                CHECK (badge_type IN ('VERIFIED_SELLER','TOP_SELLER','TRUSTED_SELLER',
+                                      'FAST_RESPONDER','HIGH_VOLUME','RISING_STAR')),
+            awarded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            expires_at TIMESTAMPTZ,
+            is_active BOOLEAN NOT NULL DEFAULT TRUE,
+            criteria_snapshot JSONB,
+            UNIQUE (seller_id, badge_type)
+        )
+    `);
+
+    // 8. Seller Risk Flags Table
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS seller_risk_flags (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            flag_type TEXT NOT NULL
+                CHECK (flag_type IN ('HIGH_REFUND_RATE','FREQUENT_DISPUTES','MULTIPLE_COMPLAINTS',
+                                     'SUSPICIOUS_REVIEWS','SUSPICIOUS_TRANSACTIONS','ACCOUNT_FLAG',
+                                     'RAPID_PRICE_CHANGES','FAKE_STOCK')),
+            severity TEXT NOT NULL DEFAULT 'MEDIUM'
+                CHECK (severity IN ('LOW','MEDIUM','HIGH','CRITICAL')),
+            description TEXT,
+            evidence JSONB,
+            status TEXT NOT NULL DEFAULT 'OPEN'
+                CHECK (status IN ('OPEN','INVESTIGATING','RESOLVED','DISMISSED')),
+            resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
+            resolved_at TIMESTAMPTZ,
+            resolution_note TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+
+    // 9. Notifications Table
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS notifications (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            type TEXT NOT NULL
+                CHECK (type IN ('VERIFICATION_SUBMITTED','VERIFICATION_APPROVED','VERIFICATION_REJECTED',
+                                 'TRUST_SCORE_CHANGED','BADGE_EARNED','BADGE_LOST','RISK_WARNING',
+                                 'VERIFICATION_EXPIRING','INFO_REQUESTED','GENERAL')),
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            data JSONB,
+            is_read BOOLEAN NOT NULL DEFAULT FALSE,
+            read_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+
+    // Indices
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_verifications_seller_id ON seller_verifications (seller_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_verifications_status ON seller_verifications (status)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_verification_documents_verification_id ON verification_documents (verification_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_verification_logs_verification_id ON verification_logs (verification_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trust_scores_seller_id ON trust_scores (seller_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trust_score_history_seller_id ON trust_score_history (seller_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_badges_seller_id ON seller_badges (seller_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_risk_flags_seller_id ON seller_risk_flags (seller_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_risk_flags_status ON seller_risk_flags (status)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications (user_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications (user_id, is_read)`);
+}
+
+// ── TRUST AND REPUTATION SYSTEM SERVICE ──
+
+async function getTrustScoreCategory(score) {
+    if (score >= 90) return 'EXCELLENT';
+    if (score >= 75) return 'GOOD';
+    if (score >= 60) return 'MODERATE';
+    if (score >= 40) return 'RISKY';
+    return 'HIGH_RISK';
+}
+
+async function createNotification(userId, type, title, message, data = null) {
+    try {
+        await db.query(
+            `INSERT INTO notifications (id, user_id, type, title, message, data)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [uuid(), userId, type, title, message, data ? JSON.stringify(data) : null]
+        );
+        // Broadcast via socket to room user:userId
+        if (typeof io !== 'undefined') {
+            io.to(`user:${userId}`).emit('notification_received', {
+                type,
+                title,
+                message,
+                data
+            });
+        }
+    } catch (err) {
+        console.error('[NotificationService] Failed to create notification:', err);
+    }
+}
+
+async function calculateTrustScore(sellerId) {
+    try {
+        // 1. Fetch user/seller info
+        const userRes = await db.query(
+            `SELECT created_at, verification_status, response_time_avg, avg_rating 
+             FROM users WHERE id = $1 AND role = 'seller'`,
+            [sellerId]
+        );
+        if (!userRes.rows.length) return null;
+        const user = userRes.rows[0];
+
+        // 2. Fetch order metrics via order_items joined with orders
+        const ordersRes = await db.query(
+            `SELECT o.id, o.status, o.estimated_delivery_date, o.updated_at
+             FROM orders o
+             JOIN order_items oi ON o.id = oi.order_id
+             WHERE oi.seller_id = $1`,
+            [sellerId]
+        );
+        const orders = ordersRes.rows;
+        
+        // Count unique orders
+        const uniqueOrderIds = new Set(orders.map(o => o.id));
+        const total_orders = uniqueOrderIds.size;
+
+        // Count disputes
+        const disputesRes = await db.query(
+            `SELECT COUNT(DISTINCT d.id) as count
+             FROM disputes d
+             JOIN orders o ON d.order_id = o.id
+             JOIN order_items oi ON o.id = oi.order_id
+             WHERE oi.seller_id = $1`,
+            [sellerId]
+        );
+        const disputes = parseInt(disputesRes.rows[0]?.count ?? 0, 10);
+
+        // Analyze order states
+        let completed = 0;
+        let cancelled = 0;
+        let refunded = 0;
+        let on_time_deliveries = 0;
+
+        orders.forEach(o => {
+            if (['COMPLETED', 'HANDOVER_VERIFIED', 'DELIVERED'].includes(o.status)) {
+                completed++;
+                // On-time check
+                if (!o.estimated_delivery_date || new Date(o.updated_at) <= new Date(o.estimated_delivery_date)) {
+                    on_time_deliveries++;
+                }
+            } else if (o.status === 'CANCELLED') {
+                cancelled++;
+            } else if (o.status === 'REFUNDED') {
+                refunded++;
+            }
+        });
+
+        // 3. Compute factor scores
+        // Verification (20%)
+        let verification_score = 0;
+        const vStatus = user.verification_status || 'UNVERIFIED';
+        if (vStatus === 'VERIFIED') verification_score = 100;
+        else if (vStatus === 'PENDING') verification_score = 40;
+        else if (vStatus === 'REJECTED') verification_score = 0;
+        else if (vStatus === 'SUSPENDED') verification_score = -50;
+        else verification_score = 0;
+
+        // Account Age (10%)
+        const ageInMs = Date.now() - new Date(user.created_at).getTime();
+        const ageInDays = ageInMs / (1000 * 60 * 60 * 24);
+        let account_age_score = 20;
+        if (ageInDays >= 365) account_age_score = 100;
+        else if (ageInDays >= 180) account_age_score = 85;
+        else if (ageInDays >= 90) account_age_score = 70;
+        else if (ageInDays >= 30) account_age_score = 50;
+
+        // Order Completion (15%)
+        let order_completion_score = 80; // Baseline default for <5 orders
+        if (total_orders >= 5) {
+            order_completion_score = Math.round((completed / total_orders) * 100);
+        }
+
+        // Delivery Success (10%)
+        let delivery_success_score = 80; // Default
+        if (completed > 0) {
+            delivery_success_score = Math.round((on_time_deliveries / completed) * 100);
+        }
+
+        // Customer Rating (15%)
+        const ratingAvg = parseFloat(user.avg_rating ?? 0);
+        let customer_rating_score = 80; // Default rating score
+        if (ratingAvg > 0) {
+            customer_rating_score = Math.round(ratingAvg * 20);
+        }
+
+        // Dispute History (10%)
+        let dispute_history_score = 100;
+        if (total_orders > 0) {
+            dispute_history_score = Math.max(0, Math.round(100 - (disputes / total_orders * 200)));
+        }
+
+        // Refund Frequency (8%)
+        let refund_frequency_score = 100;
+        if (total_orders > 0) {
+            refund_frequency_score = Math.max(0, Math.round(100 - (refunded / total_orders * 200)));
+        }
+
+        // Response Time (7%)
+        let response_time_score = 80; // Default
+        const respTime = user.response_time_avg;
+        if (respTime !== null && respTime !== undefined) {
+            if (respTime <= 60) response_time_score = 100;
+            else if (respTime <= 240) response_time_score = 80;
+            else if (respTime <= 720) response_time_score = 60;
+            else if (respTime <= 1440) response_time_score = 40;
+            else response_time_score = 20;
+        }
+
+        // Cancellation Rate (5%)
+        let cancellation_rate_score = 100;
+        if (total_orders > 0) {
+            cancellation_rate_score = Math.max(0, Math.round(100 - (cancelled / total_orders * 200)));
+        }
+
+        // 4. Calculate total score
+        let total_score = Math.round(
+            verification_score * 0.20 +
+            account_age_score * 0.10 +
+            order_completion_score * 0.15 +
+            delivery_success_score * 0.10 +
+            customer_rating_score * 0.15 +
+            dispute_history_score * 0.10 +
+            refund_frequency_score * 0.08 +
+            response_time_score * 0.07 +
+            cancellation_rate_score * 0.05
+        );
+
+        // Clamp
+        total_score = Math.max(0, Math.min(100, total_score));
+        const category = await getTrustScoreCategory(total_score);
+
+        // Fetch previous score for logging history
+        const prevScoreRes = await db.query(
+            `SELECT score, category FROM trust_scores WHERE seller_id = $1`,
+            [sellerId]
+        );
+
+        let previous_score = null;
+        let previous_category = null;
+
+        if (prevScoreRes.rows.length) {
+            previous_score = prevScoreRes.rows[0].score;
+            previous_category = prevScoreRes.rows[0].category;
+
+            // Update
+            await db.query(
+                `UPDATE trust_scores 
+                 SET score = $2, category = $3, verification_score = $4, account_age_score = $5,
+                     order_completion_score = $6, delivery_success_score = $7, customer_rating_score = $8,
+                     dispute_history_score = $9, refund_frequency_score = $10, response_time_score = $11,
+                     cancellation_rate_score = $12, last_calculated_at = NOW(), updated_at = NOW()
+                 WHERE seller_id = $1`,
+                [
+                    sellerId, total_score, category, verification_score, account_age_score,
+                    order_completion_score, delivery_success_score, customer_rating_score,
+                    dispute_history_score, refund_frequency_score, response_time_score, cancellation_rate_score
+                ]
+            );
+        } else {
+            // Insert
+            await db.query(
+                `INSERT INTO trust_scores (
+                    seller_id, score, category, verification_score, account_age_score,
+                    order_completion_score, delivery_success_score, customer_rating_score,
+                    dispute_history_score, refund_frequency_score, response_time_score, cancellation_rate_score
+                 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+                [
+                    sellerId, total_score, category, verification_score, account_age_score,
+                    order_completion_score, delivery_success_score, customer_rating_score,
+                    dispute_history_score, refund_frequency_score, response_time_score, cancellation_rate_score
+                ]
+            );
+        }
+
+        // Log history if changed
+        if (previous_score !== total_score) {
+            await db.query(
+                `INSERT INTO trust_score_history (
+                    id, seller_id, previous_score, new_score, previous_category, new_category, change_reason, triggered_by
+                 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+                [uuid(), sellerId, previous_score, total_score, previous_category, category, 'Periodic calculation/event', 'SYSTEM']
+            );
+
+            // Update users table denormalized columns
+            await db.query(
+                `UPDATE users SET trust_score = $2, trust_category = $3, updated_at = NOW() WHERE id = $1`,
+                [sellerId, total_score, category]
+            );
+
+            // Send notification to seller
+            await createNotification(
+                sellerId,
+                'TRUST_SCORE_CHANGED',
+                'Trust Score Updated',
+                `Your Trust Score has been updated to ${total_score} (${category}).`,
+                { previous_score, new_score: total_score, previous_category, new_category: category }
+            );
+        }
+
+        // Run Badges and Risk Flags assessments
+        await evaluateBadges(sellerId);
+        await checkRiskFlags(sellerId);
+
+        return {
+            sellerId,
+            score: total_score,
+            category,
+            breakdown: {
+                verification_score,
+                account_age_score,
+                order_completion_score,
+                delivery_success_score,
+                customer_rating_score,
+                dispute_history_score,
+                refund_frequency_score,
+                response_time_score,
+                cancellation_rate_score
+            }
+        };
+    } catch (err) {
+        console.error(`[TrustScoreService] Failed to calculate score for seller ${sellerId}:`, err);
+        return null;
+    }
+}
+
+// Debounce map for event calculations (prevent rapid consecutive recalculations)
+const trustScoreDebounceMap = new Map();
+
+async function triggerSellerTrustUpdateFromOrder(orderId, eventName) {
+    try {
+        const res = await db.query(
+            `SELECT DISTINCT seller_id FROM order_items WHERE order_id = $1`,
+            [orderId]
+        );
+        for (const row of res.rows) {
+            await updateTrustScoreOnEvent(row.seller_id, eventName);
+        }
+    } catch (err) {
+        console.error(`[triggerSellerTrustUpdateFromOrder] Error:`, err);
+    }
+}
+
+async function updateTrustScoreOnEvent(sellerId, eventName) {
+    const now = Date.now();
+    const lastRan = trustScoreDebounceMap.get(sellerId) || 0;
+    if (now - lastRan < 5000) {
+        // Skip within 5 seconds to avoid overloading DB
+        return;
+    }
+    trustScoreDebounceMap.set(sellerId, now);
+    // Recalculate asynchronously
+    calculateTrustScore(sellerId).catch(err => {
+        console.error(`[TrustScoreEvent] Error recalculating score on event ${eventName}:`, err);
+    });
+}
+
+async function evaluateBadges(sellerId) {
+    try {
+        // 1. Fetch trust score and user info
+        const userRes = await db.query(
+            `SELECT created_at, verification_status, response_time_avg, avg_rating 
+             FROM users WHERE id = $1 AND role = 'seller'`,
+            [sellerId]
+        );
+        if (!userRes.rows.length) return;
+        const user = userRes.rows[0];
+
+        const scoreRes = await db.query(
+            `SELECT score FROM trust_scores WHERE seller_id = $1`,
+            [sellerId]
+        );
+        const trust_score = scoreRes.rows[0]?.score ?? 50;
+
+        // 2. Fetch order count
+        const ordersCountRes = await db.query(
+            `SELECT COUNT(DISTINCT o.id) as count
+             FROM orders o
+             JOIN order_items oi ON o.id = oi.order_id
+             WHERE oi.seller_id = $1 AND o.status IN ('COMPLETED', 'HANDOVER_VERIFIED')`,
+            [sellerId]
+        );
+        const total_orders = parseInt(ordersCountRes.rows[0]?.count ?? 0, 10);
+
+        // Account age
+        const ageInMs = Date.now() - new Date(user.created_at).getTime();
+        const account_age_days = ageInMs / (1000 * 60 * 60 * 24);
+
+        // Evaluate criteria for badges
+        const criteria = {
+            VERIFIED_SELLER: user.verification_status === 'VERIFIED',
+            TOP_SELLER: trust_score >= 90 && total_orders >= 50 && parseFloat(user.avg_rating ?? 0) >= 4.5,
+            TRUSTED_SELLER: trust_score >= 75 && total_orders >= 20 && account_age_days >= 90,
+            FAST_RESPONDER: (user.response_time_avg !== null && user.response_time_avg <= 60) && total_orders >= 10,
+            HIGH_VOLUME: total_orders >= 100,
+            RISING_STAR: trust_score >= 70 && account_age_days <= 90 && total_orders >= 10
+        };
+
+        // Fetch existing active badges
+        const existingBadgesRes = await db.query(
+            `SELECT badge_type FROM seller_badges WHERE seller_id = $1 AND is_active = TRUE`,
+            [sellerId]
+        );
+        const existingBadges = new Set(existingBadgesRes.rows.map(b => b.badge_type));
+
+        // Evaluate and adjust
+        for (const [badge, isEligible] of Object.entries(criteria)) {
+            if (isEligible && !existingBadges.has(badge)) {
+                // Award Badge
+                await db.query(
+                    `INSERT INTO seller_badges (seller_id, badge_type, criteria_snapshot, is_active)
+                     VALUES ($1, $2, $3, TRUE)
+                     ON CONFLICT (seller_id, badge_type) 
+                     DO UPDATE SET is_active = TRUE, awarded_at = NOW(), criteria_snapshot = $3`,
+                    [sellerId, badge, JSON.stringify(criteria)]
+                );
+                await createNotification(
+                    sellerId,
+                    'BADGE_EARNED',
+                    'New Badge Awarded!',
+                    `Congratulations! You have earned the ${badge.replace('_', ' ')} badge.`,
+                    { badge }
+                );
+            } else if (!isEligible && existingBadges.has(badge)) {
+                // Revoke Badge
+                await db.query(
+                    `UPDATE seller_badges SET is_active = FALSE, expires_at = NOW()
+                     WHERE seller_id = $1 AND badge_type = $2`,
+                    [sellerId, badge]
+                );
+                await createNotification(
+                    sellerId,
+                    'BADGE_LOST',
+                    'Badge Revoked',
+                    `Your ${badge.replace('_', ' ')} badge has been revoked as you no longer meet the criteria.`,
+                    { badge }
+                );
+            }
+        }
+    } catch (err) {
+        console.error(`[BadgeService] Failed to evaluate badges for seller ${sellerId}:`, err);
+    }
+}
+
+async function checkRiskFlags(sellerId) {
+    try {
+        // Query orders, disputes, and reviews
+        const orderItemsRes = await db.query(
+            `SELECT o.id, o.status FROM orders o
+             JOIN order_items oi ON o.id = oi.order_id
+             WHERE oi.seller_id = $1`,
+            [sellerId]
+        );
+        const orders = orderItemsRes.rows;
+        
+        const uniqueOrderIds = new Set(orders.map(o => o.id));
+        const total_orders = uniqueOrderIds.size;
+
+        if (total_orders < 5) return; // Skip risk flags for very new sellers to avoid noise
+
+        let refunded = 0;
+        orders.forEach(o => {
+            if (o.status === 'REFUNDED') refunded++;
+        });
+
+        // disputes count
+        const disputesRes = await db.query(
+            `SELECT COUNT(DISTINCT d.id) as count
+             FROM disputes d
+             JOIN orders o ON d.order_id = o.id
+             JOIN order_items oi ON o.id = oi.order_id
+             WHERE oi.seller_id = $1`,
+            [sellerId]
+        );
+        const disputes = parseInt(disputesRes.rows[0]?.count ?? 0, 10);
+
+        // 1. High Refund Rate (> 20%)
+        const refundRate = refunded / total_orders;
+        if (refundRate > 0.20) {
+            await raiseRiskFlag(sellerId, 'HIGH_REFUND_RATE', 'HIGH', `Refund rate is ${Math.round(refundRate * 100)}% which is above the 20% limit.`);
+        }
+
+        // 2. Frequent Disputes (> 15% of orders)
+        const disputeRate = disputes / total_orders;
+        if (disputeRate > 0.15) {
+            await raiseRiskFlag(sellerId, 'FREQUENT_DISPUTES', 'HIGH', `Dispute rate is ${Math.round(disputeRate * 100)}% which is above the 15% limit.`);
+        }
+    } catch (err) {
+        console.error(`[RiskService] Failed to check risk flags for seller ${sellerId}:`, err);
+    }
+}
+
+async function raiseRiskFlag(sellerId, flagType, severity, description) {
+    try {
+        // Check if open flag already exists
+        const checkFlag = await db.query(
+            `SELECT id FROM seller_risk_flags 
+             WHERE seller_id = $1 AND flag_type = $2 AND status = 'OPEN'`,
+            [sellerId, flagType]
+        );
+
+        if (!checkFlag.rows.length) {
+            await db.query(
+                `INSERT INTO seller_risk_flags (seller_id, flag_type, severity, description, status)
+                 VALUES ($1, $2, $3, $4, 'OPEN')`,
+                [sellerId, flagType, severity, description]
+            );
+
+            // Send notification
+            await createNotification(
+                sellerId,
+                'RISK_WARNING',
+                'Risk Alert Issued',
+                `An administrative flag has been raised on your account: ${description}`,
+                { flagType, severity }
+            );
+        }
+    } catch (err) {
+        console.error(`[RiskService] Failed to raise risk flag:`, err);
+    }
+}
+
 function parseArrayField(value, fallback = []) {
     if (Array.isArray(value)) return value;
     if (typeof value === 'string') {
@@ -2173,6 +2980,11 @@ async function appendOrderTrackingEvent(client, { orderId, status, note, created
          VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, NOW()))`,
         [uuid(), orderId, point.status, point.label, point.latitude, point.longitude, createdAt]
     );
+
+    // Trigger seller trust update on order status change
+    triggerSellerTrustUpdateFromOrder(orderId, `ORDER_${status}`).catch(err => {
+        console.error('[appendOrderTrackingEvent] Trust score update trigger failed:', err);
+    });
 }
 
 async function getConversationForUser(conversationId, userId) {
@@ -2346,6 +3158,987 @@ function normalizeAdminDepartment(value, fallback = '') {
     return fallback;
 }
 
+const ESCROW_RELEASE_METHODS = new Set(['AUTO', 'MANUAL', 'ADMIN_OVERRIDE']);
+const ESCROW_REFUND_TYPES = new Set(['FULL', 'PARTIAL']);
+const ESCROW_ADJUSTMENT_DIRECTIONS = new Set(['CREDIT', 'DEBIT']);
+
+function normalizeMoney(value, fallback = 0) {
+    const amount = Number.parseFloat(String(value ?? fallback));
+    return Number.isFinite(amount) ? amount : fallback;
+}
+
+function normalizeAuditIp(value) {
+    const ip = String(value ?? '').replace(/^::ffff:/, '').trim();
+    return ip || null;
+}
+
+function getAuditContext(req) {
+    return {
+        ip: normalizeAuditIp(req.ip),
+        userAgent: req.get('user-agent') || null,
+    };
+}
+
+async function ensureSellerWallet(client, sellerId) {
+    await client.query(
+        `INSERT INTO seller_wallets (id, seller_id)
+         VALUES ($1, $2)
+         ON CONFLICT (seller_id) DO NOTHING`,
+        [uuid(), sellerId]
+    );
+}
+
+async function getWalletForUpdate(client, sellerId) {
+    await ensureSellerWallet(client, sellerId);
+    const result = await client.query(
+        `SELECT *
+           FROM seller_wallets
+          WHERE seller_id = $1
+          FOR UPDATE`,
+        [sellerId]
+    );
+    return result.rows[0];
+}
+
+async function getEscrowPaymentForUpdate(client, orderId, sellerId) {
+    const result = await client.query(
+        `SELECT *
+           FROM escrow_payments
+          WHERE order_id = $1
+            AND seller_id = $2
+          FOR UPDATE`,
+        [orderId, sellerId]
+    );
+    return result.rows[0] ?? null;
+}
+
+async function getOrderSellers(client, orderId) {
+    const result = await client.query(
+        `SELECT oi.seller_id,
+                SUM(oi.quantity * oi.price)::numeric(14,2) AS amount
+           FROM order_items oi
+          WHERE oi.order_id = $1
+          GROUP BY oi.seller_id`,
+        [orderId]
+    );
+    return result.rows.map((row) => ({ sellerId: row.seller_id, amount: normalizeMoney(row.amount) }));
+}
+
+async function appendEscrowAudit(client, { userId, action, orderId, amount, ip, userAgent, metadata = {} }) {
+    await client.query(
+        `INSERT INTO audit_trail (id, user_id, action, order_id, amount, ip_address, user_agent, metadata)
+         VALUES ($1, $2, $3, $4, $5, $6::inet, $7, $8::jsonb)`,
+        [uuid(), userId ?? null, action, orderId ?? null, amount == null ? null : String(amount), ip ?? null, userAgent ?? null, JSON.stringify(metadata ?? {})]
+    );
+}
+
+async function appendEscrowLedger(client, { orderId, sellerId, buyerId, transactionType, amount, balanceBefore, balanceAfter, referenceId, notes, performedBy, ip, userAgent }) {
+    await client.query(
+        `INSERT INTO escrow_ledger
+          (id, order_id, seller_id, buyer_id, transaction_type, amount, balance_before, balance_after, reference_id, notes, performed_by, ip_address, user_agent)
+         VALUES ($1, $2, $3, $4, $5, $6::numeric, $7::numeric, $8::numeric, $9, $10, $11, $12::inet, $13)`,
+        [uuid(), orderId ?? null, sellerId ?? null, buyerId ?? null, transactionType, String(amount), String(balanceBefore), String(balanceAfter), referenceId ?? null, notes ?? null, performedBy ?? null, ip ?? null, userAgent ?? null]
+    );
+}
+
+async function recordPaymentHeld(client, order, { performedBy, ip, userAgent }) {
+    const sellers = await getOrderSellers(client, order.id);
+    const held = [];
+
+    for (const seller of sellers) {
+        const existingPayment = await getEscrowPaymentForUpdate(client, order.id, seller.sellerId);
+        if (existingPayment) continue;
+
+        const wallet = await getWalletForUpdate(client, seller.sellerId);
+        const amount = seller.amount;
+        const balanceBefore = normalizeMoney(wallet.held_balance);
+        const balanceAfter = balanceBefore + amount;
+
+        await client.query(
+            `UPDATE seller_wallets
+                SET held_balance = $1::numeric,
+                    updated_at = NOW()
+              WHERE seller_id = $2
+                AND held_balance >= $3::numeric`,
+            [String(balanceAfter), seller.sellerId, String(balanceBefore)]
+        );
+
+        await client.query(
+            `INSERT INTO escrow_payments
+              (id, order_id, seller_id, buyer_id, amount, financial_state)
+             VALUES ($1, $2, $3, $4, $5::numeric, 'HELD')`,
+            [uuid(), order.id, seller.sellerId, order.buyer_id, String(amount)]
+        );
+
+        await appendEscrowLedger(client, {
+            orderId: order.id,
+            sellerId: seller.sellerId,
+            buyerId: order.buyer_id,
+            transactionType: 'PAYMENT_HELD',
+            amount,
+            balanceBefore,
+            balanceAfter,
+            referenceId: order.id,
+            notes: 'Payment secured in TrustNest escrow',
+            performedBy,
+            ip,
+            userAgent,
+        });
+
+        await appendEscrowAudit(client, {
+            userId: performedBy,
+            action: 'PAYMENT_HELD',
+            orderId: order.id,
+            amount,
+            ip,
+            userAgent,
+            metadata: { sellerId: seller.sellerId },
+        });
+
+        held.push({ sellerId: seller.sellerId, amount });
+    }
+
+    return held;
+}
+
+async function releaseEscrowPayment(client, order, sellerId, amount, releaseMethod, { performedBy, ip, userAgent }) {
+    const payment = await getEscrowPaymentForUpdate(client, order.id, sellerId);
+    if (!payment) throw new Error('Escrow payment not found');
+    if (payment.financial_state === 'RELEASED') return null;
+    if (payment.financial_state === 'FROZEN' && releaseMethod !== 'ADMIN_OVERRIDE') {
+        throw new Error('Frozen escrow requires admin override to release');
+    }
+    if (['REFUNDED', 'PARTIALLY_REFUNDED'].includes(payment.financial_state)) {
+        throw new Error('Released funds cannot be processed for a refunded escrow payment');
+    }
+
+    const existingSettlement = await client.query(
+        `SELECT id
+           FROM settlement_releases
+          WHERE order_id = $1
+            AND seller_id = $2
+            AND status = 'COMPLETED'`,
+        [order.id, sellerId]
+    );
+    if (existingSettlement.rows.length) return null;
+
+    const releaseAmount = normalizeMoney(amount, normalizeMoney(payment.amount));
+    if (releaseAmount <= 0 || releaseAmount > normalizeMoney(payment.amount)) {
+        throw new Error('Invalid escrow release amount');
+    }
+
+    const wallet = await getWalletForUpdate(client, sellerId);
+    const heldBefore = normalizeMoney(wallet.held_balance);
+    if (heldBefore + 0.000001 < releaseAmount) {
+        throw new Error('Insufficient held escrow balance');
+    }
+
+    const heldAfter = heldBefore - releaseAmount;
+    const availableAfter = normalizeMoney(wallet.available_balance) + releaseAmount;
+    const releasedAfter = normalizeMoney(wallet.released_balance) + releaseAmount;
+
+    await client.query(
+        `UPDATE seller_wallets
+            SET held_balance = $1::numeric,
+                available_balance = $2::numeric,
+                released_balance = $3::numeric,
+                updated_at = NOW()
+          WHERE seller_id = $4
+            AND held_balance >= $5::numeric`,
+        [String(heldAfter), String(availableAfter), String(releasedAfter), sellerId, String(releaseAmount)]
+    );
+
+    const settlementId = uuid();
+    const insertSettlement = await client.query(
+        `INSERT INTO settlement_releases
+          (id, order_id, seller_id, amount, release_method, status, released_at)
+         VALUES ($1, $2, $3, $4::numeric, $5, 'COMPLETED', NOW())
+         ON CONFLICT DO NOTHING
+         RETURNING *`,
+        [settlementId, order.id, sellerId, String(releaseAmount), releaseMethod]
+    );
+
+    const settlement = insertSettlement.rows[0] ?? (await client.query('SELECT * FROM settlement_releases WHERE order_id=$1 AND seller_id=$2 AND status=\'COMPLETED\'', [order.id, sellerId])).rows[0];
+
+    await client.query(
+        `UPDATE escrow_payments
+            SET financial_state = 'RELEASED',
+                updated_at = NOW()
+          WHERE order_id = $1
+            AND seller_id = $2`,
+        [order.id, sellerId]
+    );
+
+    await appendEscrowLedger(client, {
+        orderId: order.id,
+        sellerId,
+        buyerId: order.buyer_id,
+        transactionType: 'RELEASE',
+        amount: releaseAmount,
+        balanceBefore: heldBefore,
+        balanceAfter: heldAfter,
+        referenceId: settlementId,
+        notes: `Escrow funds released via ${releaseMethod}`,
+        performedBy,
+        ip,
+        userAgent,
+    });
+
+    await appendEscrowAudit(client, {
+        userId: performedBy,
+        action: 'FUND_RELEASED',
+        orderId: order.id,
+        amount: releaseAmount,
+        ip,
+        userAgent,
+        metadata: { sellerId, releaseMethod, settlementId },
+    });
+
+    return settlement;
+}
+
+async function releaseOrderEscrow(client, order, releaseMethod, auditContext) {
+    const sellers = await getOrderSellers(client, order.id);
+    const releases = [];
+
+    for (const seller of sellers) {
+        if (!seller.amount) continue;
+        const settlement = await releaseEscrowPayment(client, order, seller.sellerId, seller.amount, releaseMethod, auditContext);
+        if (settlement) releases.push(settlement);
+    }
+
+    if (releases.length) {
+        const unreleased = await client.query(
+            `SELECT COUNT(*)::int AS count
+               FROM escrow_payments
+              WHERE order_id = $1
+                AND financial_state <> 'RELEASED'`,
+            [order.id]
+        );
+        if (!unreleased.rows[0]?.count) {
+            await client.query('UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2', ['COMPLETED', order.id]);
+        }
+    }
+
+    return releases;
+}
+
+async function refundEscrowPayment(client, order, sellerId, amount, refundType, { performedBy, ip, userAgent, reason }) {
+    const payment = await getEscrowPaymentForUpdate(client, order.id, sellerId);
+    if (!payment) throw new Error('Escrow payment not found');
+    if (payment.financial_state === 'RELEASED') {
+        throw new Error('Released escrow funds cannot be refunded');
+    }
+
+    const refundAmount = refundType === 'FULL'
+        ? normalizeMoney(payment.amount) - normalizeMoney(payment.refunded_amount)
+        : normalizeMoney(amount);
+
+    if (refundAmount <= 0) throw new Error('Refund amount must be greater than zero');
+    if (refundAmount > normalizeMoney(payment.amount) - normalizeMoney(payment.refunded_amount)) {
+        throw new Error('Refund amount exceeds remaining held escrow balance');
+    }
+
+    const wallet = await getWalletForUpdate(client, sellerId);
+    const heldBefore = normalizeMoney(wallet.held_balance);
+    if (heldBefore + 0.000001 < refundAmount) {
+        throw new Error('Insufficient held escrow balance for refund');
+    }
+
+    const heldAfter = heldBefore - refundAmount;
+    const refundedAfter = normalizeMoney(wallet.refunded_balance) + refundAmount;
+    const refundedPaymentAfter = normalizeMoney(payment.refunded_amount) + refundAmount;
+    const nextFinancialState = refundedPaymentAfter + 0.000001 >= normalizeMoney(payment.amount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+    const ledgerType = refundType === 'FULL' ? 'REFUND' : 'PARTIAL_REFUND';
+
+    await client.query(
+        `UPDATE seller_wallets
+            SET held_balance = $1::numeric,
+                refunded_balance = $2::numeric,
+                updated_at = NOW()
+          WHERE seller_id = $3
+            AND held_balance >= $4::numeric`,
+        [String(heldAfter), String(refundedAfter), sellerId, String(refundAmount)]
+    );
+
+    await client.query(
+        `UPDATE escrow_payments
+            SET financial_state = $1,
+                refunded_amount = $2::numeric,
+                updated_at = NOW()
+          WHERE order_id = $3
+            AND seller_id = $4`,
+        [nextFinancialState, String(refundedPaymentAfter), order.id, sellerId]
+    );
+
+    const refundId = uuid();
+    await client.query(
+        `INSERT INTO escrow_refunds
+          (id, order_id, seller_id, amount, refund_type, status, reason, performed_by)
+         VALUES ($1, $2, $3, $4::numeric, $5, 'COMPLETED', $6, $7)`,
+        [refundId, order.id, sellerId, String(refundAmount), refundType, reason ?? null, performedBy ?? null]
+    );
+
+    await appendEscrowLedger(client, {
+        orderId: order.id,
+        sellerId,
+        buyerId: order.buyer_id,
+        transactionType: ledgerType,
+        amount: refundAmount,
+        balanceBefore: heldBefore,
+        balanceAfter: heldAfter,
+        referenceId: refundId,
+        notes: reason || `${refundType} refund processed`,
+        performedBy,
+        ip,
+        userAgent,
+    });
+
+    await appendEscrowAudit(client, {
+        userId: performedBy,
+        action: 'REFUND_ISSUED',
+        orderId: order.id,
+        amount: refundAmount,
+        ip,
+        userAgent,
+        metadata: { sellerId, refundType, refundId },
+    });
+
+    return { refundId, amount: refundAmount, financialState: nextFinancialState };
+}
+
+async function refundOrderPayments(client, order, refundType, auditContext) {
+    const sellers = await getOrderSellers(client, order.id);
+    const refunds = [];
+
+    for (const seller of sellers) {
+        const payment = await getEscrowPaymentForUpdate(client, order.id, seller.sellerId);
+        if (!payment) throw new Error('Escrow payment not found');
+        if (payment.financial_state === 'REFUNDED') continue;
+        const refund = await refundEscrowPayment(client, order, seller.sellerId, 0, refundType, auditContext);
+        refunds.push(refund);
+    }
+
+    if (refunds.length) {
+        const unsettled = await client.query(
+            `SELECT COUNT(*)::int AS count
+               FROM escrow_payments
+              WHERE order_id = $1
+                AND financial_state NOT IN ('REFUNDED','PARTIALLY_REFUNDED')`,
+            [order.id]
+        );
+        if (!unsettled.rows[0]?.count) {
+            await client.query('UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2', ['REFUNDED', order.id]);
+        }
+    }
+
+    return refunds;
+}
+
+async function freezeEscrowPayment(client, order, sellerId, { performedBy, ip, userAgent, reason }) {
+    const payment = await getEscrowPaymentForUpdate(client, order.id, sellerId);
+    if (!payment) throw new Error('Escrow payment not found');
+    if (payment.financial_state === 'FROZEN') return null;
+    if (['RELEASED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(payment.financial_state)) {
+        throw new Error('Released or refunded escrow cannot be frozen');
+    }
+
+    const wallet = await getWalletForUpdate(client, sellerId);
+    const heldBalance = normalizeMoney(wallet.held_balance);
+    const freezeId = uuid();
+
+    await client.query(
+        `INSERT INTO escrow_freezes
+          (id, order_id, seller_id, status, reason, performed_by)
+         VALUES ($1, $2, $3, 'FROZEN', $4, $5)
+         ON CONFLICT DO NOTHING`,
+        [freezeId, order.id, sellerId, reason ?? null, performedBy ?? null]
+    );
+
+    await client.query(
+        `UPDATE escrow_payments
+            SET financial_state = 'FROZEN',
+                updated_at = NOW()
+          WHERE order_id = $1
+            AND seller_id = $2`,
+        [order.id, sellerId]
+    );
+
+    await appendEscrowLedger(client, {
+        orderId: order.id,
+        sellerId,
+        buyerId: order.buyer_id,
+        transactionType: 'ADJUSTMENT',
+        amount: 0,
+        balanceBefore: heldBalance,
+        balanceAfter: heldBalance,
+        referenceId: freezeId,
+        notes: reason || 'Escrow frozen for review',
+        performedBy,
+        ip,
+        userAgent,
+    });
+
+    await appendEscrowAudit(client, {
+        userId: performedBy,
+        action: 'ESCROW_FROZEN',
+        orderId: order.id,
+        amount: 0,
+        ip,
+        userAgent,
+        metadata: { sellerId, freezeId },
+    });
+
+    return { freezeId, amount: heldBalance };
+}
+
+async function freezeOrderEscrow(client, order, auditContext) {
+    const sellers = await getOrderSellers(client, order.id);
+    const freezes = [];
+
+    for (const seller of sellers) {
+        const freeze = await freezeEscrowPayment(client, order, seller.sellerId, auditContext);
+        if (freeze) freezes.push(freeze);
+    }
+
+    return freezes;
+}
+
+async function adjustEscrowPayment(client, order, sellerId, amount, direction, { performedBy, ip, userAgent, reason }) {
+    const payment = await getEscrowPaymentForUpdate(client, order.id, sellerId);
+    if (!payment) throw new Error('Escrow payment not found');
+    if (payment.financial_state === 'RELEASED') throw new Error('Released escrow cannot be adjusted');
+
+    const adjustmentAmount = normalizeMoney(amount);
+    if (adjustmentAmount <= 0) throw new Error('Adjustment amount must be greater than zero');
+    if (!ESCROW_ADJUSTMENT_DIRECTIONS.has(direction)) throw new Error('Invalid adjustment direction');
+
+    const wallet = await getWalletForUpdate(client, sellerId);
+    const heldBefore = normalizeMoney(wallet.held_balance);
+    const paymentAmount = normalizeMoney(payment.amount);
+    const delta = direction === 'CREDIT' ? adjustmentAmount : -adjustmentAmount;
+    const heldAfter = heldBefore + delta;
+
+    if (heldAfter < -0.000001) throw new Error('Adjustment would create a negative escrow balance');
+    if (direction === 'DEBIT' && adjustmentAmount >= paymentAmount) {
+        throw new Error('Debit adjustment cannot reduce escrow payment to zero');
+    }
+
+    await client.query(
+        `UPDATE seller_wallets
+            SET held_balance = $1::numeric,
+                updated_at = NOW()
+          WHERE seller_id = $2
+            AND held_balance >= 0`,
+        [String(heldAfter), sellerId]
+    );
+
+    await client.query(
+        `UPDATE escrow_payments
+            SET amount = $1::numeric,
+                updated_at = NOW()
+          WHERE order_id = $2
+            AND seller_id = $3`,
+        [String(Math.max(0, paymentAmount + delta)), order.id, sellerId]
+    );
+
+    const adjustmentId = uuid();
+    await client.query(
+        `INSERT INTO escrow_adjustments
+          (id, order_id, seller_id, amount, direction, reason, performed_by)
+         VALUES ($1, $2, $3, $4::numeric, $5, $6, $7)`,
+        [adjustmentId, order.id, sellerId, String(adjustmentAmount), direction, reason ?? null, performedBy ?? null]
+    );
+
+    await appendEscrowLedger(client, {
+        orderId: order.id,
+        sellerId,
+        buyerId: order.buyer_id,
+        transactionType: 'ADJUSTMENT',
+        amount: adjustmentAmount,
+        balanceBefore: heldBefore,
+        balanceAfter: heldAfter,
+        referenceId: adjustmentId,
+        notes: reason || `${direction} adjustment processed`,
+        performedBy,
+        ip,
+        userAgent,
+    });
+
+    await appendEscrowAudit(client, {
+        userId: performedBy,
+        action: 'ESCROW_ADJUSTED',
+        orderId: order.id,
+        amount: adjustmentAmount,
+        ip,
+        userAgent,
+        metadata: { sellerId, direction, adjustmentId },
+    });
+
+    return { adjustmentId, amount: adjustmentAmount, direction };
+}
+
+async function releaseEscrowFundsJob() {
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const orders = await client.query(
+            `SELECT o.*
+               FROM orders o
+              WHERE o.status IN ('DELIVERED', 'HANDOVER_VERIFIED')
+                AND o.updated_at <= NOW() - ($1::text || ' hours')::interval
+                AND EXISTS (
+                  SELECT 1
+                    FROM escrow_payments ep
+                   WHERE ep.order_id = o.id
+                     AND ep.financial_state IN ('HELD', 'PENDING_RELEASE')
+                )
+              ORDER BY o.updated_at ASC
+              LIMIT 200`,
+            [String(ESCROW_AUTO_RELEASE_HOURS)]
+        );
+
+        let releasedCount = 0;
+        for (const order of orders.rows) {
+            const releases = await releaseOrderEscrow(client, order, 'AUTO', {
+                performedBy: null,
+                ip: null,
+                userAgent: 'releaseEscrowFundsJob',
+            });
+            releasedCount += releases.length;
+        }
+
+        await client.query('COMMIT');
+        if (releasedCount) {
+            console.log(`[EscrowReleaseJob] Released ${releasedCount} escrow payment(s).`);
+        }
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[EscrowReleaseJob]', formatError(err));
+    } finally {
+        client.release();
+    }
+}
+
+async function loadSellerWallet(sellerId) {
+    const result = await db.query(
+        `SELECT *
+           FROM seller_wallets
+          WHERE seller_id = $1`,
+        [sellerId]
+    );
+    return result.rows[0] ?? null;
+}
+
+async function loadSellerEscrowActivity(sellerId, filters = {}) {
+    const where = ['seller_id = $1'];
+    const params = [sellerId];
+    let idx = 2;
+
+    if (filters.type && filters.type !== 'ALL') {
+        const typeMap = {
+            HELD: 'PAYMENT_HELD',
+            RELEASED: 'RELEASE',
+            REFUNDED: 'REFUND',
+            'PARTIAL_REFUND': 'PARTIAL_REFUND',
+        };
+        where.push(`transaction_type = $${idx}`);
+        params.push(typeMap[filters.type] ?? filters.type);
+        idx += 1;
+    }
+
+    const limit = Math.min(Math.max(toInteger(filters.limit, 100), 1), 500);
+    params.push(limit);
+
+    const result = await db.query(
+        `SELECT el.*,
+                ep.financial_state,
+                sr.status AS settlement_status,
+                sr.released_at AS settlement_released_at
+           FROM escrow_ledger el
+           LEFT JOIN escrow_payments ep ON ep.order_id = el.order_id AND ep.seller_id = el.seller_id
+           LEFT JOIN settlement_releases sr ON sr.id::text = el.reference_id
+          WHERE ${where.join(' AND ')}
+          ORDER BY el.created_at DESC
+          LIMIT $${idx}`,
+        params
+    );
+
+    return result.rows;
+}
+
+async function loadSellerPendingSettlements(sellerId) {
+    const result = await db.query(
+        `SELECT ep.order_id,
+                ep.seller_id,
+                ep.amount,
+                ep.financial_state,
+                o.status AS order_status,
+                o.updated_at,
+                o.estimated_delivery_date,
+                COALESCE(o.estimated_delivery_date, o.updated_at) + ($1::text || ' hours')::interval AS expected_release_at,
+                sr.status AS settlement_status,
+                sr.released_at
+           FROM escrow_payments ep
+           JOIN orders o ON o.id = ep.order_id
+           LEFT JOIN settlement_releases sr ON sr.order_id = ep.order_id AND sr.seller_id = ep.seller_id AND sr.status = 'COMPLETED'
+          WHERE ep.seller_id = $2
+            AND ep.financial_state IN ('HELD', 'PENDING_RELEASE', 'FROZEN')
+            AND o.status IN ('DELIVERED', 'HANDOVER_VERIFIED')
+          ORDER BY expected_release_at ASC`,
+        [String(ESCROW_AUTO_RELEASE_HOURS), sellerId]
+    );
+    return result.rows;
+}
+
+function normalizeEscrowLedgerRow(row) {
+    return {
+        id: row.id,
+        orderId: row.order_id,
+        sellerId: row.seller_id,
+        buyerId: row.buyer_id,
+        transactionType: row.transaction_type,
+        amount: normalizeMoney(row.amount),
+        balanceBefore: normalizeMoney(row.balance_before),
+        balanceAfter: normalizeMoney(row.balance_after),
+        referenceId: row.reference_id,
+        notes: row.notes,
+        performedBy: row.performed_by,
+        performedByName: row.performed_by_name,
+        ipAddress: row.ip_address,
+        userAgent: row.user_agent,
+        createdAt: row.created_at,
+        financialState: row.financial_state,
+        settlementStatus: row.settlement_status,
+        settlementReleasedAt: row.settlement_released_at,
+    };
+}
+
+function normalizeEscrowPaymentRow(row) {
+    return {
+        id: row.id,
+        orderId: row.order_id,
+        sellerId: row.seller_id,
+        buyerId: row.buyer_id,
+        amount: normalizeMoney(row.amount),
+        refundedAmount: normalizeMoney(row.refunded_amount),
+        financialState: row.financial_state,
+        orderStatus: row.order_status,
+        orderTotal: normalizeMoney(row.order_total),
+        availableBalance: normalizeMoney(row.available_balance),
+        heldBalance: normalizeMoney(row.held_balance),
+        releasedBalance: normalizeMoney(row.released_balance),
+        refundedBalance: normalizeMoney(row.refunded_balance),
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+    };
+}
+
+async function loadAdminEscrowOverview() {
+    const balances = await db.query(
+        `SELECT
+            COALESCE(SUM(held_balance), 0)::numeric(14,2) AS total_held_funds,
+            COALESCE(SUM(available_balance), 0)::numeric(14,2) AS total_available_funds,
+            COALESCE(SUM(released_balance), 0)::numeric(14,2) AS total_released_funds,
+            COALESCE(SUM(refunded_balance), 0)::numeric(14,2) AS total_refunded_funds
+           FROM seller_wallets`
+    );
+    const pending = await db.query(
+        `SELECT COUNT(*)::int AS count,
+                COALESCE(SUM(ep.amount), 0)::numeric(14,2) AS amount
+           FROM escrow_payments ep
+           JOIN orders o ON o.id = ep.order_id
+          WHERE ep.financial_state IN ('HELD', 'PENDING_RELEASE', 'FROZEN')
+            AND o.status IN ('DELIVERED', 'HANDOVER_VERIFIED')`
+    );
+    const frozen = await db.query(
+        `SELECT COUNT(*)::int AS count,
+                COALESCE(SUM(ep.amount), 0)::numeric(14,2) AS amount
+           FROM escrow_payments ep
+          WHERE ep.financial_state = 'FROZEN'`
+    );
+    const breakdown = await db.query(
+        `SELECT u.id,
+                COALESCE(NULLIF(u.store_name, ''), u.name) AS seller_name,
+                u.email,
+                sw.available_balance,
+                sw.held_balance,
+                sw.released_balance,
+                sw.refunded_balance
+           FROM seller_wallets sw
+           JOIN users u ON u.id = sw.seller_id
+          ORDER BY sw.held_balance DESC, sw.released_balance DESC
+          LIMIT 50`
+    );
+
+    return {
+        totalHeldFunds: normalizeMoney(balances.rows[0]?.total_held_funds),
+        totalAvailableFunds: normalizeMoney(balances.rows[0]?.total_available_funds),
+        totalReleasedFunds: normalizeMoney(balances.rows[0]?.total_released_funds),
+        totalRefundedFunds: normalizeMoney(balances.rows[0]?.total_refunded_funds),
+        pendingSettlements: normalizeMoney(pending.rows[0]?.count),
+        pendingSettlementAmount: normalizeMoney(pending.rows[0]?.amount),
+        frozenEscrows: normalizeMoney(frozen.rows[0]?.count),
+        frozenEscrowAmount: normalizeMoney(frozen.rows[0]?.amount),
+        sellerBreakdown: breakdown.rows.map((row) => ({
+            sellerId: row.id,
+            sellerName: row.seller_name,
+            email: row.email,
+            availableBalance: normalizeMoney(row.available_balance),
+            heldBalance: normalizeMoney(row.held_balance),
+            releasedBalance: normalizeMoney(row.released_balance),
+            refundedBalance: normalizeMoney(row.refunded_balance),
+        })),
+    };
+}
+
+async function loadAdminEscrowLedger(filters = {}) {
+    const where = [];
+    const params = [];
+    let idx = 1;
+
+    if (filters.orderId) {
+        where.push(`el.order_id = $${idx}`);
+        params.push(filters.orderId);
+        idx += 1;
+    }
+    if (filters.type && filters.type !== 'ALL') {
+        where.push(`el.transaction_type = $${idx}`);
+        params.push(filters.type);
+        idx += 1;
+    }
+    if (filters.sellerId) {
+        where.push(`el.seller_id = $${idx}`);
+        params.push(filters.sellerId);
+        idx += 1;
+    }
+
+    const limit = Math.min(Math.max(toInteger(filters.limit, 200), 1), 500);
+    params.push(limit);
+
+    const result = await db.query(
+        `SELECT el.*,
+                u.name AS performed_by_name,
+                ep.financial_state
+           FROM escrow_ledger el
+           LEFT JOIN users u ON u.id = el.performed_by
+           LEFT JOIN escrow_payments ep ON ep.order_id = el.order_id AND ep.seller_id = el.seller_id
+          ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+          ORDER BY el.created_at DESC
+          LIMIT $${idx}`,
+        params
+    );
+
+    return result.rows.map(normalizeEscrowLedgerRow);
+}
+
+async function loadAdminSettlements(filters = {}) {
+    const where = [];
+    const params = [];
+    let idx = 1;
+
+    if (filters.status && filters.status !== 'ALL') {
+        where.push(`sr.status = $${idx}`);
+        params.push(filters.status);
+        idx += 1;
+    }
+    if (filters.orderId) {
+        where.push(`sr.order_id = $${idx}`);
+        params.push(filters.orderId);
+        idx += 1;
+    }
+    if (filters.sellerId) {
+        where.push(`sr.seller_id = $${idx}`);
+        params.push(filters.sellerId);
+        idx += 1;
+    }
+
+    const limit = Math.min(Math.max(toInteger(filters.limit, 200), 1), 500);
+    params.push(limit);
+
+    const result = await db.query(
+        `SELECT sr.*,
+                u.name AS seller_name
+           FROM settlement_releases sr
+           JOIN users u ON u.id = sr.seller_id
+          ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+          ORDER BY sr.created_at DESC
+          LIMIT $${idx}`,
+        params
+    );
+
+    return result.rows.map((row) => ({
+        id: row.id,
+        orderId: row.order_id,
+        sellerId: row.seller_id,
+        sellerName: row.seller_name,
+        amount: normalizeMoney(row.amount),
+        releaseMethod: row.release_method,
+        status: row.status,
+        releasedAt: row.released_at,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+    }));
+}
+
+async function loadAdminEscrowMonitoring() {
+    const largeTransactions = await db.query(
+        `SELECT el.*,
+                u.name AS performed_by_name,
+                seller.store_name AS seller_name
+           FROM escrow_ledger el
+           LEFT JOIN users u ON u.id = el.performed_by
+           LEFT JOIN users seller ON seller.id = el.seller_id
+          WHERE el.amount >= $1
+          ORDER BY el.created_at DESC
+          LIMIT 100`,
+        [String(ESCROW_LARGE_TRANSACTION_THRESHOLD)]
+    );
+    const refundRates = await db.query(
+        `SELECT seller.id AS seller_id,
+                COALESCE(NULLIF(seller.store_name, ''), seller.name) AS seller_name,
+                COALESCE(SUM(CASE WHEN el.transaction_type IN ('REFUND', 'PARTIAL_REFUND') THEN el.amount ELSE 0 END), 0)::numeric(14,2) AS refunded_amount,
+                COALESCE(SUM(CASE WHEN el.transaction_type IN ('PAYMENT_HELD', 'RELEASE') THEN el.amount ELSE 0 END), 0)::numeric(14,2) AS gross_amount
+           FROM seller_wallets sw
+           JOIN users seller ON seller.id = sw.seller_id
+           LEFT JOIN escrow_ledger el ON el.seller_id = sw.seller_id
+          GROUP BY seller.id
+          HAVING COALESCE(SUM(CASE WHEN el.transaction_type IN ('PAYMENT_HELD', 'RELEASE') THEN el.amount ELSE 0 END), 0) > 0
+          ORDER BY refunded_amount DESC
+          LIMIT 50`
+    );
+    const sellerIssues = await db.query(
+        `SELECT srf.*,
+                COALESCE(NULLIF(u.store_name, ''), u.name) AS seller_name
+           FROM seller_risk_flags srf
+           JOIN users u ON u.id = srf.seller_id
+          WHERE srf.status IN ('OPEN', 'INVESTIGATING')
+          ORDER BY CASE srf.severity WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 ELSE 4 END,
+                   srf.created_at DESC
+          LIMIT 100`
+    );
+    const highRiskAccounts = await db.query(
+        `SELECT id,
+                name,
+                email,
+                role,
+                trust_score,
+                trust_category,
+                verification_status,
+                created_at
+           FROM users
+          WHERE trust_category = 'HIGH_RISK'
+             OR verification_status = 'SUSPENDED'
+          ORDER BY created_at DESC
+          LIMIT 100`
+    );
+
+    return {
+        largeTransactions: largeTransactions.rows.map((row) => ({
+            ...normalizeEscrowLedgerRow({ ...row, financial_state: null }),
+            sellerName: row.seller_name,
+        })),
+        refundRates: refundRates.rows.map((row) => ({
+            sellerId: row.seller_id,
+            sellerName: row.seller_name,
+            refundedAmount: normalizeMoney(row.refunded_amount),
+            grossAmount: normalizeMoney(row.gross_amount),
+            refundRate: normalizeMoney(row.gross_amount) > 0 ? normalizeMoney(row.refunded_amount) / normalizeMoney(row.gross_amount) : 0,
+        })),
+        sellerIssues: sellerIssues.rows.map((row) => ({
+            id: row.id,
+            sellerId: row.seller_id,
+            sellerName: row.seller_name,
+            flagType: row.flag_type,
+            severity: row.severity,
+            description: row.description,
+            status: row.status,
+            createdAt: row.created_at,
+        })),
+        highRiskAccounts: highRiskAccounts.rows.map((row) => ({
+            userId: row.id,
+            name: row.name,
+            email: row.email,
+            role: row.role,
+            trustScore: row.trust_score,
+            trustCategory: row.trust_category,
+            verificationStatus: row.verification_status,
+            createdAt: row.created_at,
+        })),
+    };
+}
+
+async function loadSellerEscrowReports(sellerId, month) {
+    const safeMonth = /^\d{4}-\d{2}$/.test(month || '') ? month : null;
+    const start = safeMonth ? `${safeMonth}-01T00:00:00.000Z` : null;
+    const end = safeMonth ? new Date(new Date(start).setMonth(new Date(start).getMonth() + 1)).toISOString() : null;
+    const wallet = await loadSellerWallet(sellerId);
+    const periodFilter = safeMonth ? 'AND el.created_at >= $2::timestamptz AND el.created_at < $3::timestamptz' : '';
+    const periodParams = safeMonth ? [sellerId, start, end] : [sellerId];
+
+    const activity = await db.query(
+        `SELECT
+            COALESCE(SUM(CASE WHEN el.transaction_type = 'RELEASE' THEN el.amount ELSE 0 END), 0)::numeric(14,2) AS released_funds,
+            COALESCE(SUM(CASE WHEN el.transaction_type IN ('REFUND', 'PARTIAL_REFUND') THEN el.amount ELSE 0 END), 0)::numeric(14,2) AS refund_totals,
+            COALESCE(SUM(CASE WHEN el.transaction_type = 'PAYMENT_HELD' THEN el.amount ELSE 0 END), 0)::numeric(14,2) AS gross_volume,
+            COUNT(*)::int AS transaction_count
+           FROM escrow_ledger el
+          WHERE el.seller_id = $1 ${periodFilter}`,
+        periodParams
+    );
+
+    return {
+        month: safeMonth,
+        monthlyRevenue: normalizeMoney(activity.rows[0]?.released_funds),
+        releasedFunds: normalizeMoney(activity.rows[0]?.released_funds),
+        heldFunds: normalizeMoney(wallet?.held_balance),
+        refundTotals: normalizeMoney(activity.rows[0]?.refund_totals),
+        grossVolume: normalizeMoney(activity.rows[0]?.gross_volume),
+        transactionCount: normalizeMoney(activity.rows[0]?.transaction_count),
+    };
+}
+
+async function loadAdminEscrowReports(month) {
+    const safeMonth = /^\d{4}-\d{2}$/.test(month || '') ? month : null;
+    const start = safeMonth ? `${safeMonth}-01T00:00:00.000Z` : null;
+    const end = safeMonth ? new Date(new Date(start).setMonth(new Date(start).getMonth() + 1)).toISOString() : null;
+    const periodFilter = safeMonth ? 'WHERE el.created_at >= $1::timestamptz AND el.created_at < $2::timestamptz' : '';
+    const params = safeMonth ? [start, end] : [];
+
+    const metrics = await db.query(
+        `SELECT
+            COALESCE(SUM(CASE WHEN el.transaction_type = 'PAYMENT_HELD' THEN el.amount ELSE 0 END), 0)::numeric(14,2) AS gross_marketplace_volume,
+            COALESCE(SUM(CASE WHEN el.transaction_type = 'RELEASE' THEN el.amount ELSE 0 END), 0)::numeric(14,2) AS total_released_funds,
+            COALESCE(SUM(CASE WHEN el.transaction_type IN ('REFUND', 'PARTIAL_REFUND') THEN el.amount ELSE 0 END), 0)::numeric(14,2) AS refund_volume,
+            COUNT(*)::int AS transaction_count
+           FROM escrow_ledger el
+          ${periodFilter}`
+    );
+    const settlementMetrics = await db.query(
+        `SELECT
+            COUNT(*)::int AS settlement_count,
+            COALESCE(AVG(EXTRACT(EPOCH FROM (sr.released_at - o.updated_at)) / 3600), 0)::numeric(14,2) AS avg_release_hours
+           FROM settlement_releases sr
+           JOIN orders o ON o.id = sr.order_id
+          ${safeMonth ? 'WHERE sr.released_at >= $1::timestamptz AND sr.released_at < $2::timestamptz' : ''}`,
+        params
+    );
+    const overview = await loadAdminEscrowOverview();
+
+    return {
+        month: safeMonth,
+        grossMarketplaceVolume: normalizeMoney(metrics.rows[0]?.gross_marketplace_volume),
+        totalHeldFunds: normalizeMoney(overview.totalHeldFunds),
+        totalReleasedFunds: normalizeMoney(metrics.rows[0]?.total_released_funds),
+        refundVolume: normalizeMoney(metrics.rows[0]?.refund_volume),
+        transactionCount: normalizeMoney(metrics.rows[0]?.transaction_count),
+        settlementMetrics: {
+            settlementCount: normalizeMoney(settlementMetrics.rows[0]?.settlement_count),
+            avgReleaseHours: normalizeMoney(settlementMetrics.rows[0]?.avg_release_hours),
+        },
+    };
+}
+
 function canGenerateAdminInvites(userLike) {
     const adminRole = ensureAdminRole(userLike);
     const department = normalizeAdminDepartment(userLike?.admin_department, '');
@@ -2382,24 +4175,44 @@ function evaluateSellerQualification(input) {
         };
     }
 
-    const missingStep2 = [];
-    const missingStep3 = [];
-    const missingStep4 = [];
+    const missingStep1 = []; // Business Information
+    const missingStep2 = []; // Government ID
+    const missingStep3 = []; // Store Information
+    const missingStep4 = []; // Bank / GCash Information
 
-    if (!sanitizeText(input.business_type)) missingStep2.push('businessType');
-    if (!sanitizeText(input.store_name)) missingStep2.push('storeName');
-    if (!sanitizeText(input.business_city)) missingStep2.push('businessCity');
-    if (!sanitizeText(input.business_country)) missingStep2.push('businessCountry');
-    const hasVerification = Boolean(sanitizeText(input.government_id_number) || sanitizeText(input.business_registration_number));
-    if (!hasVerification) missingStep3.push('governmentIdOrBusinessRegistration');
+    // Step 1: Business Information
+    if (!sanitizeText(input.business_type)) missingStep1.push('businessType');
+    if (!sanitizeText(input.business_address)) missingStep1.push('businessAddress');
+    if (!sanitizeText(input.business_city)) missingStep1.push('businessCity');
+    if (!sanitizeText(input.business_country)) missingStep1.push('businessCountry');
 
+    // Step 2: Government ID
+    const hasVerification = Boolean(
+        sanitizeText(input.government_id_number) || 
+        sanitizeText(input.business_registration_number) || 
+        sanitizeText(input.tax_identification_number)
+    );
+    if (!hasVerification) {
+        missingStep2.push('governmentIdOrBusinessRegistration');
+    }
+
+    // Step 3: Store Information
+    if (!sanitizeText(input.store_name)) missingStep3.push('storeName');
+
+    // Step 4: Bank / GCash Information
     if (!sanitizeText(input.payout_method)) missingStep4.push('payoutMethod');
     if (!sanitizeText(input.payout_account)) missingStep4.push('payoutAccount');
     if (!sanitizeText(input.preferred_currency)) missingStep4.push('preferredCurrency');
 
-    const missing = [...missingStep2, ...missingStep3, ...missingStep4];
+    const missing = [...missingStep1, ...missingStep2, ...missingStep3, ...missingStep4];
     const canSell = missing.length === 0;
-    const step = missingStep2.length > 0 ? 2 : (missingStep3.length > 0 ? 3 : (missingStep4.length > 0 ? 4 : 4));
+
+    let step = 1;
+    if (missingStep1.length > 0) step = 1;
+    else if (missingStep2.length > 0) step = 2;
+    else if (missingStep3.length > 0) step = 3;
+    else if (missingStep4.length > 0) step = 4;
+    else step = 5;
 
     return {
         step,
@@ -5538,13 +7351,37 @@ app.patch(
         const client = await db.connect();
         try {
             await client.query('BEGIN');
-            const orderRes = await client.query('SELECT id FROM orders WHERE id = $1', [req.params.id]);
+            const orderRes = await client.query('SELECT * FROM orders WHERE id = $1', [req.params.id]);
             if (!orderRes.rows.length) {
                 await client.query('ROLLBACK');
                 return res.status(404).json({ message: 'Order not found' });
             }
+            const order = orderRes.rows[0];
 
             await client.query('UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2', [status, req.params.id]);
+            if (status === 'HANDOVER_VERIFIED' || status === 'COMPLETED') {
+                await releaseOrderEscrow(client, order, 'ADMIN_OVERRIDE', {
+                    performedBy: req.user.id,
+                    ip: req.ip,
+                    userAgent: req.get('user-agent'),
+                });
+            }
+            if (status === 'DISPUTED') {
+                await freezeOrderEscrow(client, order, {
+                    performedBy: req.user.id,
+                    ip: req.ip,
+                    userAgent: req.get('user-agent'),
+                    reason: note || 'Order disputed by admin',
+                });
+            }
+            if (status === 'REFUNDED') {
+                await refundOrderPayments(client, order, 'FULL', {
+                    performedBy: req.user.id,
+                    ip: req.ip,
+                    userAgent: req.get('user-agent'),
+                    reason: note || 'Order refunded by admin',
+                });
+            }
             await appendOrderTrackingEvent(client, {
                 orderId: req.params.id,
                 status,
@@ -5563,6 +7400,231 @@ app.patch(
         }
     }
 );
+
+app.get('/api/admin/escrow', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        return res.json({ overview: await loadAdminEscrowOverview() });
+    } catch (err) {
+        console.error('[AdminEscrowOverview]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load escrow overview' });
+    }
+});
+
+app.get('/api/admin/escrow/ledger', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        const ledger = await loadAdminEscrowLedger(req.query);
+        return res.json({ ledger });
+    } catch (err) {
+        console.error('[AdminEscrowLedger]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load escrow ledger' });
+    }
+});
+
+app.get('/api/admin/escrow/settlements', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        const settlements = await loadAdminSettlements(req.query);
+        return res.json({ settlements });
+    } catch (err) {
+        console.error('[AdminEscrowSettlements]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load settlements' });
+    }
+});
+
+app.get('/api/admin/escrow/monitoring', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        return res.json({ monitoring: await loadAdminEscrowMonitoring() });
+    } catch (err) {
+        console.error('[AdminEscrowMonitoring]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load escrow monitoring' });
+    }
+});
+
+app.get('/api/admin/escrow/audit', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        const limit = Math.min(Math.max(toInteger(req.query.limit, 200), 1), 500);
+        const result = await db.query(
+            `SELECT at.*,
+                    u.name AS user_name
+               FROM audit_trail at
+               LEFT JOIN users u ON u.id = at.user_id
+              ORDER BY at.created_at DESC
+              LIMIT $1`,
+            [limit]
+        );
+        return res.json({ audit: result.rows.map((row) => ({
+            id: row.id,
+            userId: row.user_id,
+            userName: row.user_name,
+            action: row.action,
+            orderId: row.order_id,
+            amount: normalizeMoney(row.amount),
+            ipAddress: row.ip_address,
+            userAgent: row.user_agent,
+            metadata: row.metadata,
+            createdAt: row.created_at,
+        })) });
+    } catch (err) {
+        console.error('[AdminEscrowAudit]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load audit trail' });
+    }
+});
+
+app.post('/api/admin/escrow/release', auth, requireRoles('admin'), requireAdminRoles('ACCESS_CONTROL_ADMIN', 'PAYMENT_SETTLEMENT_OFFICER', 'ESCROW_RELEASE_OFFICER'), async (req, res) => {
+    const { orderId, sellerId } = req.body ?? {};
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const orderRes = await client.query('SELECT * FROM orders WHERE id = $1', [orderId]);
+        if (!orderRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
+        }
+        const releases = sellerId
+            ? [await releaseEscrowPayment(client, orderRes.rows[0], sellerId, 0, 'ADMIN_OVERRIDE', {
+                performedBy: req.user.id,
+                ip: req.ip,
+                userAgent: req.get('user-agent'),
+            })]
+            : await releaseOrderEscrow(client, orderRes.rows[0], 'ADMIN_OVERRIDE', {
+                performedBy: req.user.id,
+                ip: req.ip,
+                userAgent: req.get('user-agent'),
+            });
+        await client.query('COMMIT');
+        return res.json({ success: true, releases });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[AdminEscrowRelease]', formatError(err));
+        return res.status(400).json({ message: err.message || 'Failed to release escrow' });
+    } finally {
+        client.release();
+    }
+});
+
+app.post('/api/admin/escrow/refund', auth, requireRoles('admin'), requireAdminRoles('ACCESS_CONTROL_ADMIN', 'PAYMENT_SETTLEMENT_OFFICER', 'DISPUTE_RESOLUTION_SPECIALIST', 'COMPLIANCE_AUDITOR'), async (req, res) => {
+    const { orderId, sellerId, reason } = req.body ?? {};
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const orderRes = await client.query('SELECT * FROM orders WHERE id = $1', [orderId]);
+        if (!orderRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
+        }
+        const refunds = sellerId
+            ? [await refundEscrowPayment(client, orderRes.rows[0], sellerId, 0, 'FULL', {
+                performedBy: req.user.id,
+                ip: req.ip,
+                userAgent: req.get('user-agent'),
+                reason,
+            })]
+            : await refundOrderPayments(client, orderRes.rows[0], 'FULL', {
+                performedBy: req.user.id,
+                ip: req.ip,
+                userAgent: req.get('user-agent'),
+                reason,
+            });
+        await client.query('COMMIT');
+        return res.json({ success: true, refunds });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[AdminEscrowRefund]', formatError(err));
+        return res.status(400).json({ message: err.message || 'Failed to refund escrow' });
+    } finally {
+        client.release();
+    }
+});
+
+app.post('/api/admin/escrow/partial-refund', auth, requireRoles('admin'), requireAdminRoles('ACCESS_CONTROL_ADMIN', 'PAYMENT_SETTLEMENT_OFFICER', 'DISPUTE_RESOLUTION_SPECIALIST', 'COMPLIANCE_AUDITOR'), async (req, res) => {
+    const { orderId, sellerId, amount, reason } = req.body ?? {};
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const orderRes = await client.query('SELECT * FROM orders WHERE id = $1', [orderId]);
+        if (!orderRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
+        }
+        const refund = await refundEscrowPayment(client, orderRes.rows[0], sellerId, amount, 'PARTIAL', {
+            performedBy: req.user.id,
+            ip: req.ip,
+            userAgent: req.get('user-agent'),
+            reason,
+        });
+        await client.query('COMMIT');
+        return res.json({ success: true, refund });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[AdminEscrowPartialRefund]', formatError(err));
+        return res.status(400).json({ message: err.message || 'Failed to partially refund escrow' });
+    } finally {
+        client.release();
+    }
+});
+
+app.post('/api/admin/escrow/freeze', auth, requireRoles('admin'), requireAdminRoles('ACCESS_CONTROL_ADMIN', 'ESCROW_RELEASE_OFFICER', 'DISPUTE_RESOLUTION_SPECIALIST', 'TRUST_AND_SAFETY_ANALYST', 'COMPLIANCE_AUDITOR'), async (req, res) => {
+    const { orderId, sellerId, reason } = req.body ?? {};
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const orderRes = await client.query('SELECT * FROM orders WHERE id = $1', [orderId]);
+        if (!orderRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
+        }
+        const freeze = await freezeEscrowPayment(client, orderRes.rows[0], sellerId, {
+            performedBy: req.user.id,
+            ip: req.ip,
+            userAgent: req.get('user-agent'),
+            reason,
+        });
+        await client.query('COMMIT');
+        return res.json({ success: true, freeze });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[AdminEscrowFreeze]', formatError(err));
+        return res.status(400).json({ message: err.message || 'Failed to freeze escrow' });
+    } finally {
+        client.release();
+    }
+});
+
+app.post('/api/admin/escrow/adjustment', auth, requireRoles('admin'), requireAdminRoles('ACCESS_CONTROL_ADMIN', 'PAYMENT_SETTLEMENT_OFFICER', 'COMPLIANCE_AUDITOR'), async (req, res) => {
+    const { orderId, sellerId, amount, direction, reason } = req.body ?? {};
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const orderRes = await client.query('SELECT * FROM orders WHERE id = $1', [orderId]);
+        if (!orderRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
+        }
+        const adjustment = await adjustEscrowPayment(client, orderRes.rows[0], sellerId, amount, direction, {
+            performedBy: req.user.id,
+            ip: req.ip,
+            userAgent: req.get('user-agent'),
+            reason,
+        });
+        await client.query('COMMIT');
+        return res.json({ success: true, adjustment });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[AdminEscrowAdjustment]', formatError(err));
+        return res.status(400).json({ message: err.message || 'Failed to adjust escrow' });
+    } finally {
+        client.release();
+    }
+});
+
+app.get('/api/admin/reports/escrow', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        const report = await loadAdminEscrowReports(String(req.query.month ?? '').trim());
+        return res.json({ report });
+    } catch (err) {
+        console.error('[AdminEscrowReports]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load escrow report' });
+    }
+});
 
 app.get('/api/admin/logistics/summary', auth, requireRoles('admin'), async (req, res) => {
     try {
@@ -6010,7 +8072,7 @@ app.patch(
                 [status, resolutionNote || null, resolvedBy, req.params.id]
             );
 
-            const orderRes = await client.query('SELECT status FROM orders WHERE id = $1', [dispute.order_id]);
+            const orderRes = await client.query('SELECT * FROM orders WHERE id = $1', [dispute.order_id]);
             const currentOrderStatus = orderRes.rows[0]?.status ?? 'DISPUTED';
             const nextOrderStatus = orderStatus || currentOrderStatus;
 
@@ -6019,6 +8081,23 @@ app.patch(
                     'UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2',
                     [orderStatus, dispute.order_id]
                 );
+            }
+
+            if (nextOrderStatus === 'DISPUTED') {
+                await freezeOrderEscrow(client, orderRes.rows[0], {
+                    performedBy: req.user.id,
+                    ip: req.ip,
+                    userAgent: req.get('user-agent'),
+                    reason: resolutionNote || `Dispute ${req.params.id} opened`,
+                });
+            }
+            if (nextOrderStatus === 'REFUNDED') {
+                await refundOrderPayments(client, orderRes.rows[0], 'FULL', {
+                    performedBy: req.user.id,
+                    ip: req.ip,
+                    userAgent: req.get('user-agent'),
+                    reason: resolutionNote || `Dispute ${req.params.id} resolved with refund`,
+                });
             }
 
             await appendOrderTrackingEvent(client, {
@@ -7419,6 +9498,150 @@ app.patch('/api/seller/orders/:id/status', auth, requireSellerType('business'), 
     }
 });
 
+app.get('/api/seller/wallet', auth, requireSellerType('business'), async (req, res) => {
+    try {
+        const wallet = await loadSellerWallet(req.user.id);
+        return res.json({ wallet: wallet ?? { sellerId: req.user.id, availableBalance: 0, heldBalance: 0, releasedBalance: 0, refundedBalance: 0 } });
+    } catch (err) {
+        console.error('[SellerWallet]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load seller wallet' });
+    }
+});
+
+app.get('/api/seller/escrow', auth, requireSellerType('business'), async (req, res) => {
+    try {
+        const wallet = await loadSellerWallet(req.user.id);
+        const pendingSettlements = await loadSellerPendingSettlements(req.user.id);
+        const activity = await loadSellerEscrowActivity(req.user.id, { limit: 25 });
+        return res.json({
+            wallet: wallet ?? { sellerId: req.user.id, availableBalance: 0, heldBalance: 0, releasedBalance: 0, refundedBalance: 0 },
+            pendingSettlements: pendingSettlements.map((row) => ({
+                orderId: row.order_id,
+                amount: normalizeMoney(row.amount),
+                expectedReleaseDate: row.expected_release_at,
+                status: row.financial_state,
+                orderStatus: row.order_status,
+                updatedAt: row.updated_at,
+                estimatedDeliveryDate: row.estimated_delivery_date,
+                settlementStatus: row.settlement_status,
+            })),
+            recentActivity: activity.map(normalizeEscrowLedgerRow),
+        });
+    } catch (err) {
+        console.error('[SellerEscrow]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load seller escrow' });
+    }
+});
+
+app.get('/api/seller/escrow/transactions', auth, requireSellerType('business'), async (req, res) => {
+    try {
+        const transactions = await loadSellerEscrowActivity(req.user.id, req.query);
+        return res.json({ transactions: transactions.map(normalizeEscrowLedgerRow) });
+    } catch (err) {
+        console.error('[SellerEscrowTransactions]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load escrow transactions' });
+    }
+});
+
+app.get('/api/seller/escrow/settlements', auth, requireSellerType('business'), async (req, res) => {
+    try {
+        const settlements = await loadAdminSettlements({ ...req.query, sellerId: req.user.id });
+        return res.json({ settlements });
+    } catch (err) {
+        console.error('[SellerEscrowSettlements]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load settlements' });
+    }
+});
+
+app.get('/api/seller/reports/escrow', auth, requireSellerType('business'), async (req, res) => {
+    try {
+        const report = await loadSellerEscrowReports(req.user.id, String(req.query.month ?? '').trim());
+        return res.json({ report });
+    } catch (err) {
+        console.error('[SellerEscrowReports]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load escrow report' });
+    }
+});
+
+// Seller customers
+app.get('/api/seller/customers', auth, requireSellerType('business'), async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT 
+                u.id, 
+                u.name, 
+                u.email, 
+                u.phone, 
+                u.avatar_url, 
+                COUNT(o.id)::int AS orders_count, 
+                SUM(oi.price * oi.quantity)::numeric(12,2) AS total_spent, 
+                MAX(o.created_at) AS last_order_date
+            FROM orders o
+            JOIN order_items oi ON oi.order_id = o.id
+            JOIN users u ON u.id = o.buyer_id
+            WHERE oi.seller_id = $1
+            GROUP BY u.id, u.name, u.email, u.phone, u.avatar_url
+            ORDER BY last_order_date DESC`,
+            [req.user.id]
+        );
+
+        return res.json({
+            customers: result.rows.map((row) => ({
+                id: row.id,
+                name: row.name,
+                email: row.email,
+                phone: row.phone,
+                avatarUrl: row.avatar_url,
+                ordersCount: parseInt(row.orders_count ?? 0, 10),
+                totalSpent: parseFloat(row.total_spent ?? 0),
+                lastOrderDate: row.last_order_date,
+            })),
+        });
+    } catch (err) {
+        console.error('[SellerCustomersList]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load seller customers' });
+    }
+});
+
+// Seller product reviews
+app.get('/api/seller/reviews', auth, requireSellerType('business'), async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT 
+                r.id, 
+                r.rating, 
+                r.body, 
+                r.created_at, 
+                p.name AS product_name, 
+                p.id AS product_id, 
+                u.name AS buyer_name, 
+                u.avatar_url AS buyer_avatar
+            FROM reviews r
+            JOIN products p ON p.id = r.product_id
+            JOIN users u ON u.id = r.buyer_id
+            WHERE p.seller_id = $1
+            ORDER BY r.created_at DESC`,
+            [req.user.id]
+        );
+
+        return res.json({
+            reviews: result.rows.map((row) => ({
+                id: row.id,
+                rating: parseInt(row.rating ?? 0, 10),
+                body: row.body,
+                createdAt: row.created_at,
+                productName: row.product_name,
+                productId: row.product_id,
+                buyerName: row.buyer_name,
+                buyerAvatar: row.buyer_avatar,
+            })),
+        });
+    } catch (err) {
+        console.error('[SellerReviewsList]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load seller reviews' });
+    }
+});
+
 // Seller messages
 app.get('/api/seller/messages/conversations', auth, requireSellerType('business'), async (req, res) => {
     try {
@@ -7568,6 +9791,63 @@ app.get('/api/orders/:id', auth, requireBuyerAccount, async (req, res) => {
     } catch { res.status(500).json({ message: 'Server error' }); }
 });
 
+app.get('/api/orders/:id/escrow', auth, requireBuyerAccount, async (req, res) => {
+    try {
+        const orderRes = await db.query('SELECT * FROM orders WHERE id=$1 AND buyer_id=$2', [req.params.id, req.user.id]);
+        if (!orderRes.rows.length) return res.status(404).json({ message: 'Order not found' });
+        const payments = await db.query(
+            `SELECT ep.*,
+                    sw.available_balance,
+                    sw.held_balance,
+                    sw.released_balance,
+                    sw.refunded_balance
+               FROM escrow_payments ep
+               LEFT JOIN seller_wallets sw ON sw.seller_id = ep.seller_id
+              WHERE ep.order_id = $1
+              ORDER BY ep.created_at ASC`,
+            [req.params.id]
+        );
+        const releases = await db.query(
+            `SELECT *
+               FROM settlement_releases
+              WHERE order_id = $1
+              ORDER BY created_at DESC`,
+            [req.params.id]
+        );
+        return res.json({
+            escrow: {
+                orderId: req.params.id,
+                protected: true,
+                payments: payments.rows.map((row) => ({
+                    id: row.id,
+                    sellerId: row.seller_id,
+                    amount: normalizeMoney(row.amount),
+                    refundedAmount: normalizeMoney(row.refunded_amount),
+                    financialState: row.financial_state,
+                    availableBalance: normalizeMoney(row.available_balance),
+                    heldBalance: normalizeMoney(row.held_balance),
+                    releasedBalance: normalizeMoney(row.released_balance),
+                    refundedBalance: normalizeMoney(row.refunded_balance),
+                    createdAt: row.created_at,
+                    updatedAt: row.updated_at,
+                })),
+                settlements: releases.rows.map((row) => ({
+                    id: row.id,
+                    sellerId: row.seller_id,
+                    amount: normalizeMoney(row.amount),
+                    releaseMethod: row.release_method,
+                    status: row.status,
+                    releasedAt: row.released_at,
+                    createdAt: row.created_at,
+                })),
+            },
+        });
+    } catch (err) {
+        console.error('[BuyerEscrow]', formatError(err));
+        return res.status(500).json({ message: 'Failed to load escrow details' });
+    }
+});
+
 app.get('/api/orders/:id/tracking-map', auth, requireBuyerAccount, async (req, res) => {
     try {
         const orderRes = await db.query(
@@ -7691,6 +9971,12 @@ app.post('/api/orders', auth, requireBuyerAccount, async (req, res) => {
             note: 'Payment secured in escrow',
         });
 
+        await recordPaymentHeld(client, { id: orderId, buyer_id: req.user.id }, {
+            performedBy: req.user.id,
+            ip: req.ip,
+            userAgent: req.get('user-agent'),
+        });
+
         await client.query('COMMIT');
 
         // Notify via socket
@@ -7718,7 +10004,12 @@ app.post('/api/orders/:id/confirm-receipt', auth, requireBuyerAccount, async (re
         if (!['DELIVERED', 'HANDOVER_VERIFIED'].includes(order.status))
             return res.status(400).json({ message: 'Order is not in a deliverable state' });
 
-        await client.query('UPDATE orders SET status=$1 WHERE id=$2', ['COMPLETED', req.params.id]);
+        await releaseOrderEscrow(client, order, 'MANUAL', {
+            performedBy: req.user.id,
+            ip: req.ip,
+            userAgent: req.get('user-agent'),
+        });
+        await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2', ['COMPLETED', req.params.id]);
         await appendOrderTrackingEvent(client, {
             orderId: req.params.id,
             status: 'COMPLETED',
@@ -8155,18 +10446,36 @@ app.post('/api/payments/intent', auth, requireBuyerAccount, async (req, res) => 
 
 app.post('/api/payments/confirm', auth, requireBuyerAccount, async (req, res) => {
     const { paymentIntentId, orderId } = req.body;
+    const client = await db.connect();
     try {
-        await db.query(
-            "UPDATE orders SET status='PAYMENT_HELD', payment_intent_id=$1 WHERE id=$2 AND buyer_id=$3",
+        await client.query('BEGIN');
+        const orderRes = await client.query('SELECT * FROM orders WHERE id=$1 AND buyer_id=$2', [orderId, req.user.id]);
+        if (!orderRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
+        }
+        const order = orderRes.rows[0];
+        await client.query(
+            "UPDATE orders SET status='PAYMENT_HELD', payment_intent_id=$1, updated_at=NOW() WHERE id=$2 AND buyer_id=$3",
             [paymentIntentId, orderId, req.user.id]
         );
-        await appendOrderTrackingEvent(db, {
+        await recordPaymentHeld(client, order, {
+            performedBy: req.user.id,
+            ip: req.ip,
+            userAgent: req.get('user-agent'),
+        });
+        await appendOrderTrackingEvent(client, {
             orderId,
             status: 'PAYMENT_HELD',
             note: 'Payment secured in escrow',
         });
+        await client.query('COMMIT');
         res.json({ success: true, status: 'PAYMENT_HELD' });
-    } catch (err) { res.status(500).json({ message: 'Failed to confirm payment' }); }
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[PaymentsConfirm]', formatError(err));
+        res.status(500).json({ message: 'Failed to confirm payment' });
+    } finally { client.release(); }
 });
 
 app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), async (req, res) => {
@@ -8175,7 +10484,28 @@ app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), asyn
         const event = stripe.webhooks.constructEvent(req.body, req.headers['stripe-signature'], process.env.STRIPE_WEBHOOK_SECRET);
         if (event.type === 'payment_intent.succeeded') {
             const { orderId } = event.data.object.metadata ?? {};
-            if (orderId) await db.query("UPDATE orders SET status='PAYMENT_HELD' WHERE id=$1 AND status='PENDING'", [orderId]);
+            if (orderId) {
+                const client = await db.connect();
+                try {
+                    await client.query('BEGIN');
+                    const orderRes = await client.query('SELECT * FROM orders WHERE id=$1', [orderId]);
+                    const order = orderRes.rows[0];
+                    if (order) {
+                        await client.query("UPDATE orders SET status='PAYMENT_HELD', updated_at=NOW() WHERE id=$1 AND status='PENDING'", [orderId]);
+                        await recordPaymentHeld(client, order, {
+                            performedBy: null,
+                            ip: null,
+                            userAgent: 'stripe-webhook',
+                        });
+                    }
+                    await client.query('COMMIT');
+                } catch (err) {
+                    await client.query('ROLLBACK');
+                    console.error('[StripeWebhookEscrow]', formatError(err));
+                } finally {
+                    client.release();
+                }
+            }
         }
         res.json({ received: true });
     } catch (err) { res.status(400).json({ message: err.message }); }
@@ -8247,6 +10577,12 @@ app.post('/api/orders/verify-qr', auth, requireBuyerAccount, async (req, res) =>
             return res.status(400).json({ message: `Cannot verify order in status: ${status}` });
         }
         await db.query("UPDATE orders SET status='HANDOVER_VERIFIED',updated_at=NOW() WHERE id=$1", [orderId]);
+        const orderRes = await db.query('SELECT * FROM orders WHERE id=$1', [orderId]);
+        await releaseOrderEscrow(db, orderRes.rows[0], 'MANUAL', {
+            performedBy: req.user.id,
+            ip: req.ip,
+            userAgent: req.get('user-agent'),
+        });
         await appendOrderTrackingEvent(db, {
             orderId,
             status: 'HANDOVER_VERIFIED',
@@ -9944,8 +12280,797 @@ app.post('/api/orders/:orderId/review', auth, requireBuyerAccount, async (req, r
        review_count = (SELECT COUNT(*) FROM reviews WHERE product_id=$1) WHERE id=$1`,
             [productId]
         );
+
+        // Fetch seller_id from product to update seller's overall average rating & trust score
+        const prodRes = await db.query('SELECT seller_id FROM products WHERE id = $1', [productId]);
+        if (prodRes.rows.length) {
+            const sellerId = prodRes.rows[0].seller_id;
+            await db.query(
+                `UPDATE users SET avg_rating = (
+                    SELECT AVG(r.rating) FROM reviews r
+                    JOIN products p ON r.product_id = p.id
+                    WHERE p.seller_id = $1
+                 ) WHERE id = $1`,
+                [sellerId]
+            );
+            await updateTrustScoreOnEvent(sellerId, 'REVIEW_RECEIVED');
+        }
+
         res.status(201).json({ success: true });
-    } catch { res.status(500).json({ message: 'Failed to submit review' }); }
+    } catch (err) {
+        console.error('[ReviewSubmit]', err);
+        res.status(500).json({ message: 'Failed to submit review' });
+    }
+});
+
+// ============================================================
+//  TRUST, VERIFICATION, RISK & NOTIFICATION APIS
+// ============================================================
+
+// 1. Seller Verification Submit
+app.post('/api/verification/submit', auth, requireRoles('seller'), async (req, res) => {
+    const {
+        government_id_type, government_id_url, selfie_url, business_permit_url,
+        store_name, store_description, contact_phone, contact_email,
+        bank_name, bank_account_number, gcash_number, documents
+    } = req.body;
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        
+        // Check if there is already a pending verification
+        const existing = await client.query(
+            `SELECT id FROM seller_verifications WHERE seller_id = $1 AND status = 'PENDING'`,
+            [req.user.id]
+        );
+        if (existing.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: 'You already have a verification request pending review.' });
+        }
+
+        const verificationId = uuid();
+        await client.query(
+            `INSERT INTO seller_verifications (
+                id, seller_id, status, government_id_type, government_id_url, selfie_url, business_permit_url,
+                store_name, store_description, contact_phone, contact_email, bank_name, bank_account_number, gcash_number
+             ) VALUES ($1, $2, 'PENDING', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+            [
+                verificationId, req.user.id, government_id_type || null, government_id_url || null, selfie_url || null, business_permit_url || null,
+                store_name || null, store_description || null, contact_phone || null, contact_email || null, bank_name || null, bank_account_number || null, gcash_number || null
+            ]
+        );
+
+        // Documents handling
+        if (Array.isArray(documents)) {
+            for (const doc of documents) {
+                await client.query(
+                    `INSERT INTO verification_documents (id, verification_id, document_type, file_url, status)
+                     VALUES ($1, $2, $3, $4, 'PENDING')`,
+                    [uuid(), verificationId, doc.type, doc.url]
+                );
+            }
+        } else {
+            if (government_id_url) {
+                await client.query(
+                    `INSERT INTO verification_documents (id, verification_id, document_type, file_url, status)
+                     VALUES ($1, $2, 'GOVERNMENT_ID', $3, 'PENDING')`,
+                    [uuid(), verificationId, government_id_url]
+                );
+            }
+            if (selfie_url) {
+                await client.query(
+                    `INSERT INTO verification_documents (id, verification_id, document_type, file_url, status)
+                     VALUES ($1, $2, 'SELFIE', $3, 'PENDING')`,
+                    [uuid(), verificationId, selfie_url]
+                );
+            }
+            if (business_permit_url) {
+                await client.query(
+                    `INSERT INTO verification_documents (id, verification_id, document_type, file_url, status)
+                     VALUES ($1, $2, 'BUSINESS_PERMIT', $3, 'PENDING')`,
+                    [uuid(), verificationId, business_permit_url]
+                );
+            }
+        }
+
+        // Log entry
+        await client.query(
+            `INSERT INTO verification_logs (id, verification_id, action, note, new_status)
+             VALUES ($1, $2, 'SUBMITTED', 'Seller submitted verification details', 'PENDING')`,
+            [uuid(), verificationId]
+        );
+
+        // Update users table
+        await client.query(
+            `UPDATE users SET verification_status = 'PENDING', updated_at = NOW() WHERE id = $1`,
+            [req.user.id]
+        );
+
+        await client.query('COMMIT');
+
+        // Trigger trust score recalculation asynchronously
+        await updateTrustScoreOnEvent(req.user.id, 'VERIFICATION_SUBMITTED');
+
+        return res.status(201).json({ success: true, verificationId });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('[VerificationSubmit]', err);
+        return res.status(500).json({ message: 'Failed to submit verification request.' });
+    } finally {
+        client.release();
+    }
+});
+
+// 2. Seller Verification Status
+app.get('/api/verification/status', auth, requireRoles('seller'), async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT * FROM seller_verifications WHERE seller_id = $1 ORDER BY submission_date DESC LIMIT 1`,
+            [req.user.id]
+        );
+        if (!result.rows.length) {
+            return res.json({ status: 'UNVERIFIED', verification: null });
+        }
+        const verification = result.rows[0];
+        const docs = await db.query(
+            `SELECT id, document_type, file_url, status, rejection_note FROM verification_documents WHERE verification_id = $1`,
+            [verification.id]
+        );
+        return res.json({
+            status: verification.status,
+            verification: {
+                id: verification.id,
+                status: verification.status,
+                submissionDate: verification.submission_date,
+                reviewDate: verification.review_date,
+                rejectionReason: verification.rejection_reason,
+                additionalInfoRequest: verification.additional_info_request,
+                expirationDate: verification.expiration_date,
+                governmentIdType: verification.government_id_type,
+                governmentIdUrl: verification.government_id_url,
+                selfieUrl: verification.selfie_url,
+                businessPermitUrl: verification.business_permit_url,
+                storeName: verification.store_name,
+                storeDescription: verification.store_description,
+                contactPhone: verification.contact_phone,
+                contactEmail: verification.contact_email,
+                bankName: verification.bank_name,
+                bankAccountNumber: verification.bank_account_number,
+                gcashNumber: verification.gcash_number,
+                documents: docs.rows.map(d => ({
+                    id: d.id,
+                    type: d.document_type,
+                    url: d.file_url,
+                    status: d.status,
+                    rejectionNote: d.rejection_note
+                }))
+            }
+        });
+    } catch (err) {
+        console.error('[VerificationStatus]', err);
+        return res.status(500).json({ message: 'Failed to retrieve verification status.' });
+    }
+});
+
+// 3. Verification Details (Seller / Admin)
+app.get('/api/verification/:id', auth, async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT sv.*, u.name as seller_name, u.email as seller_email, u.role as seller_role
+             FROM seller_verifications sv
+             JOIN users u ON sv.seller_id = u.id
+             WHERE sv.id = $1`,
+            [req.params.id]
+        );
+        if (!result.rows.length) return res.status(404).json({ message: 'Verification not found.' });
+
+        const verification = result.rows[0];
+        
+        // Enforce permissions: must be owner (seller) OR admin
+        if (req.user.role !== 'admin' && verification.seller_id !== req.user.id) {
+            return res.status(403).json({ message: 'Access denied.' });
+        }
+
+        const docs = await db.query(
+            `SELECT id, document_type, file_url, status, rejection_note FROM verification_documents WHERE verification_id = $1`,
+            [verification.id]
+        );
+
+        return res.json({
+            verification: {
+                ...verification,
+                documents: docs.rows
+            }
+        });
+    } catch (err) {
+        console.error('[GetVerification]', err);
+        return res.status(500).json({ message: 'Failed to retrieve verification request.' });
+    }
+});
+
+// 4. Verification Resubmit
+app.post('/api/verification/:id/resubmit', auth, requireRoles('seller'), async (req, res) => {
+    const {
+        government_id_type, government_id_url, selfie_url, business_permit_url,
+        store_name, store_description, contact_phone, contact_email,
+        bank_name, bank_account_number, gcash_number, documents
+    } = req.body;
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const verRes = await client.query(
+            `SELECT status, seller_id FROM seller_verifications WHERE id = $1`,
+            [req.params.id]
+        );
+        if (!verRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Verification record not found.' });
+        }
+        if (verRes.rows[0].seller_id !== req.user.id) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ message: 'Access denied.' });
+        }
+
+        // Update existing verification to PENDING
+        await client.query(
+            `UPDATE seller_verifications
+             SET status = 'PENDING', government_id_type = $2, government_id_url = $3, selfie_url = $4,
+                 business_permit_url = $5, store_name = $6, store_description = $7, contact_phone = $8,
+                 contact_email = $9, bank_name = $10, bank_account_number = $11, gcash_number = $12,
+                 rejection_reason = NULL, additional_info_request = NULL, updated_at = NOW()
+             WHERE id = $1`,
+            [
+                req.params.id, government_id_type || null, government_id_url || null, selfie_url || null,
+                business_permit_url || null, store_name || null, store_description || null, contact_phone || null,
+                contact_email || null, bank_name || null, bank_account_number || null, gcash_number || null
+            ]
+        );
+
+        // Delete old pending or rejected documents, recreate new ones
+        await client.query(`DELETE FROM verification_documents WHERE verification_id = $1`, [req.params.id]);
+
+        if (Array.isArray(documents)) {
+            for (const doc of documents) {
+                await client.query(
+                    `INSERT INTO verification_documents (id, verification_id, document_type, file_url, status)
+                     VALUES ($1, $2, $3, $4, 'PENDING')`,
+                    [uuid(), req.params.id, doc.type, doc.url]
+                );
+            }
+        } else {
+            if (government_id_url) {
+                await client.query(
+                    `INSERT INTO verification_documents (id, verification_id, document_type, file_url, status)
+                     VALUES ($1, $2, 'GOVERNMENT_ID', $3, 'PENDING')`,
+                    [uuid(), req.params.id, government_id_url]
+                );
+            }
+            if (selfie_url) {
+                await client.query(
+                    `INSERT INTO verification_documents (id, verification_id, document_type, file_url, status)
+                     VALUES ($1, $2, 'SELFIE', $3, 'PENDING')`,
+                    [uuid(), req.params.id, selfie_url]
+                );
+            }
+            if (business_permit_url) {
+                await client.query(
+                    `INSERT INTO verification_documents (id, verification_id, document_type, file_url, status)
+                     VALUES ($1, $2, 'BUSINESS_PERMIT', $3, 'PENDING')`,
+                    [uuid(), req.params.id, business_permit_url]
+                );
+            }
+        }
+
+        // Log entry
+        await client.query(
+            `INSERT INTO verification_logs (id, verification_id, action, note, new_status)
+             VALUES ($1, $2, 'RESUBMITTED', 'Seller resubmitted verification details', 'PENDING')`,
+            [uuid(), req.params.id]
+        );
+
+        // Update users table status
+        await client.query(
+            `UPDATE users SET verification_status = 'PENDING', updated_at = NOW() WHERE id = $1`,
+            [req.user.id]
+        );
+
+        await client.query('COMMIT');
+
+        // Recalculate trust score
+        await updateTrustScoreOnEvent(req.user.id, 'VERIFICATION_RESUBMITTED');
+
+        return res.json({ success: true, message: 'Verification resubmitted successfully.' });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('[VerificationResubmit]', err);
+        return res.status(500).json({ message: 'Failed to resubmit verification.' });
+    } finally {
+        client.release();
+    }
+});
+
+// 5. Admin List Verifications
+app.get('/api/admin/verifications', auth, requireRoles('admin'), requireAdminRoles('SELLER_VERIFICATION_SPECIALIST', 'TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'), async (req, res) => {
+    const status = req.query.status;
+    let query = `
+        SELECT sv.*, u.name as seller_name, u.email as seller_email
+        FROM seller_verifications sv
+        JOIN users u ON sv.seller_id = u.id
+    `;
+    const params = [];
+    if (status) {
+        query += ` WHERE sv.status = $1`;
+        params.push(status);
+    }
+    query += ` ORDER BY sv.submission_date DESC`;
+    try {
+        const result = await db.query(query, params);
+        return res.json({ verifications: result.rows });
+    } catch (err) {
+        console.error('[AdminVerificationsList]', err);
+        return res.status(500).json({ message: 'Failed to fetch verifications.' });
+    }
+});
+
+// 6. Admin Get Verification Request
+app.get('/api/admin/verifications/:id', auth, requireRoles('admin'), requireAdminRoles('SELLER_VERIFICATION_SPECIALIST', 'TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'), async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT sv.*, u.name as seller_name, u.email as seller_email, u.avg_rating, u.total_orders
+             FROM seller_verifications sv
+             JOIN users u ON sv.seller_id = u.id
+             WHERE sv.id = $1`,
+            [req.params.id]
+        );
+        if (!result.rows.length) return res.status(404).json({ message: 'Verification request not found.' });
+
+        const verification = result.rows[0];
+        const docs = await db.query(
+            `SELECT id, document_type, file_url, status, rejection_note FROM verification_documents WHERE verification_id = $1`,
+            [verification.id]
+        );
+
+        return res.json({
+            verification: {
+                ...verification,
+                documents: docs.rows
+            }
+        });
+    } catch (err) {
+        console.error('[AdminGetVerification]', err);
+        return res.status(500).json({ message: 'Failed to retrieve verification detail.' });
+    }
+});
+
+// 7. Admin Review Verification
+app.patch('/api/admin/verifications/:id/review', auth, requireRoles('admin'), requireAdminRoles('SELLER_VERIFICATION_SPECIALIST', 'TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'), async (req, res) => {
+    const { status, rejectionReason, additionalInfoRequest } = req.body;
+    if (!['VERIFIED', 'REJECTED', 'PENDING'].includes(status)) {
+        return res.status(400).json({ message: 'Invalid review status.' });
+    }
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        
+        const verRes = await client.query('SELECT seller_id, status FROM seller_verifications WHERE id = $1', [req.params.id]);
+        if (!verRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Verification not found.' });
+        }
+        const verification = verRes.rows[0];
+        const sellerId = verification.seller_id;
+        const oldStatus = verification.status;
+
+        // Update verification
+        await client.query(
+            `UPDATE seller_verifications
+             SET status = $1, rejection_reason = $2, additional_info_request = $3,
+                 review_date = NOW(), reviewed_by = $4, updated_at = NOW()
+             WHERE id = $5`,
+            [status, rejectionReason || null, additionalInfoRequest || null, req.user.id, req.params.id]
+        );
+
+        // Update user
+        const canSell = status === 'VERIFIED';
+        await client.query(
+            `UPDATE users
+             SET verification_status = $1,
+                 is_verified = $2,
+                 seller_can_sell = $3,
+                 seller_onboarding_completed = CASE WHEN $3 THEN TRUE ELSE seller_onboarding_completed END,
+                 updated_at = NOW()
+             WHERE id = $4`,
+            [status, canSell, canSell, sellerId]
+        );
+
+        // Log entry
+        const logAction = status === 'VERIFIED' ? 'APPROVED' : (status === 'REJECTED' ? 'REJECTED' : 'REQUEST_INFO');
+        await client.query(
+            `INSERT INTO verification_logs (id, verification_id, action, note, performed_by, previous_status, new_status)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [uuid(), req.params.id, logAction, rejectionReason || additionalInfoRequest || 'Verification reviewed by admin', req.user.id, oldStatus, status]
+        );
+
+        await client.query('COMMIT');
+
+        // Create notification
+        const title = status === 'VERIFIED' ? 'Verification Approved!' : (status === 'REJECTED' ? 'Verification Rejected' : 'Additional Info Requested');
+        const message = status === 'VERIFIED' 
+            ? 'Congratulations! Your seller verification has been approved.' 
+            : (status === 'REJECTED' 
+                ? `Your seller verification was rejected: ${rejectionReason}` 
+                : `Admin requested additional details: ${additionalInfoRequest}`);
+
+        await createNotification(
+            sellerId,
+            status === 'VERIFIED' ? 'VERIFICATION_APPROVED' : (status === 'REJECTED' ? 'VERIFICATION_REJECTED' : 'INFO_REQUESTED'),
+            title,
+            message
+        );
+
+        // Recalculate trust score
+        await calculateTrustScore(sellerId);
+
+        return res.json({ success: true, status });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('[AdminVerificationReview]', err);
+        return res.status(500).json({ message: 'Failed to update verification status.' });
+    } finally {
+        client.release();
+    }
+});
+
+// 8. Admin Suspend Verification
+app.patch('/api/admin/verifications/:id/suspend', auth, requireRoles('admin'), requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'), async (req, res) => {
+    const { note } = req.body;
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        
+        const verRes = await client.query('SELECT seller_id, status FROM seller_verifications WHERE id = $1', [req.params.id]);
+        if (!verRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Verification request not found.' });
+        }
+        const verification = verRes.rows[0];
+        const sellerId = verification.seller_id;
+        const oldStatus = verification.status;
+
+        await client.query(
+            `UPDATE seller_verifications SET status = 'SUSPENDED', updated_at = NOW() WHERE id = $1`,
+            [req.params.id]
+        );
+
+        await client.query(
+            `UPDATE users SET verification_status = 'SUSPENDED', is_verified = FALSE, seller_can_sell = FALSE, updated_at = NOW() WHERE id = $1`,
+            [sellerId]
+        );
+
+        await client.query(
+            `INSERT INTO verification_logs (id, verification_id, action, note, performed_by, previous_status, new_status)
+             VALUES ($1, $2, 'SUSPENDED', $3, $4, $5, 'SUSPENDED')`,
+            [uuid(), req.params.id, note || 'Verification suspended by admin', req.user.id, oldStatus]
+        );
+
+        await client.query('COMMIT');
+
+        await createNotification(
+            sellerId,
+            'RISK_WARNING',
+            'Verification Suspended',
+            `Your seller verification status has been suspended: ${note || 'Violations of platform policies'}`
+        );
+
+        await calculateTrustScore(sellerId);
+
+        return res.json({ success: true, message: 'Verification status suspended.' });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('[AdminVerificationSuspend]', err);
+        return res.status(500).json({ message: 'Failed to suspend verification.' });
+    } finally {
+        client.release();
+    }
+});
+
+// ── TRUST SCORE APIS ──────────────────────────────────────────
+
+// 1. Get Own Trust Breakdown (Seller)
+app.get('/api/trust/score/me', auth, requireRoles('seller'), async (req, res) => {
+    try {
+        const trustRes = await db.query(
+            `SELECT * FROM trust_scores WHERE seller_id = $1`,
+            [req.user.id]
+        );
+        const badgesRes = await db.query(
+            `SELECT badge_type, awarded_at FROM seller_badges WHERE seller_id = $1 AND is_active = TRUE`,
+            [req.user.id]
+        );
+        const historyRes = await db.query(
+            `SELECT previous_score, new_score, new_category, change_reason, created_at 
+             FROM trust_score_history WHERE seller_id = $1 ORDER BY created_at DESC LIMIT 10`,
+            [req.user.id]
+        );
+
+        // Fetch user verification details
+        const vStatusRes = await db.query(`SELECT verification_status, created_at FROM users WHERE id = $1`, [req.user.id]);
+        const user = vStatusRes.rows[0];
+
+        let trust = trustRes.rows[0];
+        if (!trust) {
+            // Calculate baseline score on demand
+            trust = await calculateTrustScore(req.user.id);
+        }
+
+        return res.json({
+            trustScore: trust?.score ?? 50,
+            trustCategory: trust?.category ?? 'MODERATE',
+            verificationStatus: user?.verification_status ?? 'UNVERIFIED',
+            accountAgeDays: Math.floor((Date.now() - new Date(user?.created_at || Date.now()).getTime()) / (1000 * 60 * 60 * 24)),
+            breakdown: {
+                verificationScore: trust?.verification_score ?? 0,
+                accountAgeScore: trust?.account_age_score ?? 0,
+                orderCompletionScore: trust?.order_completion_score ?? 80,
+                deliverySuccessScore: trust?.delivery_success_score ?? 80,
+                customerRatingScore: trust?.customer_rating_score ?? 80,
+                disputeHistoryScore: trust?.dispute_history_score ?? 100,
+                refundFrequencyScore: trust?.refund_frequency_score ?? 100,
+                responseTimeScore: trust?.response_time_score ?? 80,
+                cancellationRateScore: trust?.cancellation_rate_score ?? 100
+            },
+            badges: badgesRes.rows,
+            history: historyRes.rows
+        });
+    } catch (err) {
+        console.error('[GetOwnTrustBreakdown]', err);
+        return res.status(500).json({ message: 'Failed to retrieve trust score breakdown.' });
+    }
+});
+
+// 2. Public Trust Score & Badges
+app.get('/api/trust/score/:sellerId', async (req, res) => {
+    try {
+        const scoreRes = await db.query(
+            `SELECT * FROM trust_scores WHERE seller_id = $1`,
+            [req.params.sellerId]
+        );
+        const badgesRes = await db.query(
+            `SELECT badge_type FROM seller_badges WHERE seller_id = $1 AND is_active = TRUE`,
+            [req.params.sellerId]
+        );
+        const userRes = await db.query(
+            `SELECT name, is_verified, verification_status, avg_rating, total_orders, response_time_avg FROM users WHERE id = $1`,
+            [req.params.sellerId]
+        );
+
+        if (!userRes.rows.length) {
+            return res.status(404).json({ message: 'Seller not found.' });
+        }
+
+        const seller = userRes.rows[0];
+        let trust = scoreRes.rows[0];
+        if (!trust && seller.role === 'seller') {
+            trust = await calculateTrustScore(req.params.sellerId);
+        }
+        
+        return res.json({
+            sellerId: req.params.sellerId,
+            name: seller.name,
+            isVerified: seller.is_verified,
+            verificationStatus: seller.verification_status,
+            rating: parseFloat(seller.avg_rating ?? 0),
+            totalOrders: parseInt(seller.total_orders ?? 0),
+            responseTimeAvg: seller.response_time_avg,
+            trustScore: trust?.score ?? 50,
+            trustCategory: trust?.category ?? 'MODERATE',
+            badges: badgesRes.rows.map(b => b.badge_type)
+        });
+    } catch (err) {
+        console.error('[PublicTrustScore]', err);
+        return res.status(500).json({ message: 'Failed to retrieve trust data.' });
+    }
+});
+
+// 3. Force Recalculate (Admin only)
+app.post('/api/trust/score/:sellerId/recalculate', auth, requireRoles('admin'), requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'), async (req, res) => {
+    try {
+        const result = await calculateTrustScore(req.params.sellerId);
+        if (!result) return res.status(404).json({ message: 'Seller not found or calculation failed.' });
+        return res.json({ success: true, trust: result });
+    } catch (err) {
+        console.error('[ForceRecalculateTrust]', err);
+        return res.status(500).json({ message: 'Recalculation failed.' });
+    }
+});
+
+// ── PUBLIC SELLER PROFILE ─────────────────────────────────────
+app.get('/api/sellers/:id/profile', async (req, res) => {
+    try {
+        const sellerRes = await db.query(
+            `SELECT id, name, avatar_url, created_at, is_verified, verification_status, trust_score, trust_category, response_time_avg, avg_rating, total_orders
+             FROM users WHERE id = $1 AND role = 'seller' AND deleted_at IS NULL`,
+            [req.params.id]
+        );
+        if (!sellerRes.rows.length) return res.status(404).json({ message: 'Seller not found.' });
+
+        const seller = sellerRes.rows[0];
+        
+        // Active badges
+        const badgesRes = await db.query(
+            `SELECT badge_type FROM seller_badges WHERE seller_id = $1 AND is_active = TRUE`,
+            [req.params.id]
+        );
+
+        // Recent products
+        const productsRes = await db.query(
+            `SELECT id, name, price, original_price, images, category, avg_rating FROM products 
+             WHERE seller_id = $1 AND is_active = TRUE AND archived_at IS NULL LIMIT 6`,
+            [req.params.id]
+        );
+
+        return res.json({
+            profile: {
+                id: seller.id,
+                name: seller.name,
+                avatarUrl: seller.avatar_url,
+                joinedDate: seller.created_at,
+                isVerified: seller.is_verified,
+                verificationStatus: seller.verification_status,
+                trustScore: seller.trust_score ?? 50,
+                trustCategory: seller.trust_category ?? 'MODERATE',
+                responseTimeAvg: seller.response_time_avg,
+                avgRating: parseFloat(seller.avg_rating ?? 0),
+                totalOrders: parseInt(seller.total_orders ?? 0),
+                badges: badgesRes.rows.map(b => b.badge_type)
+            },
+            products: productsRes.rows
+        });
+    } catch (err) {
+        console.error('[GetPublicSellerProfile]', err);
+        return res.status(500).json({ message: 'Failed to load seller profile.' });
+    }
+});
+
+// ── RISK ASSESSMENT APIS (ADMIN) ──────────────────────────────
+
+// 1. Risk Dashboard Overview
+app.get('/api/admin/risk/dashboard', auth, requireRoles('admin'), requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'), async (req, res) => {
+    try {
+        const overview = await db.query(`
+            SELECT
+                (SELECT COUNT(*)::int FROM seller_risk_flags WHERE status = 'OPEN') as open_flags,
+                (SELECT COUNT(*)::int FROM seller_risk_flags WHERE status = 'INVESTIGATING') as investigating_flags,
+                (SELECT COUNT(DISTINCT seller_id)::int FROM seller_risk_flags WHERE status IN ('OPEN', 'INVESTIGATING')) as flagged_sellers,
+                (SELECT COUNT(*)::int FROM users WHERE role = 'seller' AND trust_category IN ('RISKY', 'HIGH_RISK') AND deleted_at IS NULL) as high_risk_sellers
+        `);
+        return res.json(overview.rows[0]);
+    } catch (err) {
+        console.error('[RiskDashboard]', err);
+        return res.status(500).json({ message: 'Failed to retrieve risk dashboard details.' });
+    }
+});
+
+// 2. Risk Flags List
+app.get('/api/admin/risk/flags', auth, requireRoles('admin'), requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'), async (req, res) => {
+    const status = req.query.status;
+    let query = `
+        SELECT rf.*, u.name as seller_name, u.email as seller_email, u.trust_score
+        FROM seller_risk_flags rf
+        JOIN users u ON rf.seller_id = u.id
+    `;
+    const params = [];
+    if (status) {
+        query += ` WHERE rf.status = $1`;
+        params.push(status);
+    }
+    query += ` ORDER BY rf.created_at DESC`;
+    try {
+        const result = await db.query(query, params);
+        return res.json({ flags: result.rows });
+    } catch (err) {
+        console.error('[GetRiskFlags]', err);
+        return res.status(500).json({ message: 'Failed to fetch risk flags.' });
+    }
+});
+
+// 3. Update Risk Flag Status
+app.patch('/api/admin/risk/flags/:id', auth, requireRoles('admin'), requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'), async (req, res) => {
+    const { status, resolutionNote } = req.body;
+    if (!['OPEN', 'INVESTIGATING', 'RESOLVED', 'DISMISSED'].includes(status)) {
+        return res.status(400).json({ message: 'Invalid status update.' });
+    }
+    try {
+        await db.query(
+            `UPDATE seller_risk_flags
+             SET status = $1, resolution_note = $2, resolved_by = $3, resolved_at = NOW(), updated_at = NOW()
+             WHERE id = $4`,
+            [status, resolutionNote || null, req.user.id, req.params.id]
+        );
+        return res.json({ success: true, status });
+    } catch (err) {
+        console.error('[UpdateRiskFlag]', err);
+        return res.status(500).json({ message: 'Failed to update risk flag status.' });
+    }
+});
+
+// ── TRUST SYSTEM ANALYTICS (ADMIN) ────────────────────────────
+app.get('/api/admin/trust/analytics', auth, requireRoles('admin'), requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'COMPLIANCE_AUDITOR', 'ACCESS_CONTROL_ADMIN'), async (req, res) => {
+    try {
+        const stats = await db.query(`
+            SELECT
+                AVG(trust_score)::numeric(5,2) as avg_trust_score,
+                (SELECT COUNT(*)::int FROM users WHERE role='seller' AND verification_status='VERIFIED' AND deleted_at IS NULL) as verified_sellers,
+                (SELECT COUNT(*)::int FROM users WHERE role='seller' AND verification_status='PENDING' AND deleted_at IS NULL) as pending_verifications,
+                (SELECT COUNT(*)::int FROM seller_badges WHERE is_active=TRUE) as active_badges_awarded
+            FROM users
+            WHERE role = 'seller' AND deleted_at IS NULL
+        `);
+        return res.json(stats.rows[0]);
+    } catch (err) {
+        console.error('[TrustAnalytics]', err);
+        return res.status(500).json({ message: 'Failed to load trust analytics.' });
+    }
+});
+
+// ── NOTIFICATIONS SYSTEM APIS ─────────────────────────────────
+
+// 1. Get User Notifications
+app.get('/api/notifications', auth, async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
+            [req.user.id]
+        );
+        return res.json({ notifications: result.rows });
+    } catch (err) {
+        console.error('[GetNotifications]', err);
+        return res.status(500).json({ message: 'Failed to load notifications.' });
+    }
+});
+
+// 2. Mark Notification as Read
+app.patch('/api/notifications/:id/read', auth, async (req, res) => {
+    try {
+        await db.query(
+            `UPDATE notifications SET is_read = TRUE, read_at = NOW() WHERE id = $1 AND user_id = $2`,
+            [req.params.id, req.user.id]
+        );
+        return res.json({ success: true });
+    } catch (err) {
+        console.error('[MarkNotificationRead]', err);
+        return res.status(500).json({ message: 'Failed to update notification.' });
+    }
+});
+
+// 3. Mark All Notifications as Read
+app.patch('/api/notifications/read-all', auth, async (req, res) => {
+    try {
+        await db.query(
+            `UPDATE notifications SET is_read = TRUE, read_at = NOW() WHERE user_id = $1 AND is_read = FALSE`,
+            [req.user.id]
+        );
+        return res.json({ success: true });
+    } catch (err) {
+        console.error('[MarkAllNotificationsRead]', err);
+        return res.status(500).json({ message: 'Failed to update notifications.' });
+    }
+});
+
+// 4. Get Unread Count
+app.get('/api/notifications/unread-count', auth, async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT COUNT(*)::int as count FROM notifications WHERE user_id = $1 AND is_read = FALSE`,
+            [req.user.id]
+        );
+        return res.json(result.rows[0]);
+    } catch (err) {
+        console.error('[GetUnreadNotificationsCount]', err);
+        return res.status(500).json({ message: 'Failed to load notifications count.' });
+    }
 });
 
 // ============================================================
@@ -10073,7 +13198,9 @@ server.listen(PORT, () => {
             await ensureMessageColumns();
             await ensureOrderTrackingLocationTable();
             await ensureFeedbackTable();
+            await ensureTrustSystemTables();
             await ensureAdminSystemTables();
+            await ensureEscrowFinancialTables();
             await ensureTradingTables();
             await ensureGoogleOAuthColumns();
             await processDueAccountDeletions();
@@ -10085,10 +13212,12 @@ server.listen(PORT, () => {
             console.log('   Tracking map tables: ready\n');
             console.log('   Feedback table: ready\n');
             console.log('   Admin system tables: ready\n');
+            console.log('   Escrow financial tables: ready\n');
             console.log('   Trading tables: ready\n');
             console.log('   Google OAuth columns: ready\n');
             setInterval(processDueAccountDeletions, ACCOUNT_DELETION_CHECK_INTERVAL_MS);
             setInterval(processExpiredArchivedProducts, PRODUCT_ARCHIVE_CHECK_INTERVAL_MS);
+            setInterval(releaseEscrowFundsJob, ESCROW_RELEASE_JOB_INTERVAL_MS);
         })
         .catch((err) => {
             const mapped = mapDbError(err, 'Database connection failed');

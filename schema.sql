@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS users (
   admin_employee_id TEXT,
   admin_department TEXT,
   seller_type TEXT CHECK (seller_type IS NULL OR seller_type = 'business'),
-  seller_onboarding_step INTEGER NOT NULL DEFAULT 1 CHECK (seller_onboarding_step BETWEEN 1 AND 4),
+  seller_onboarding_step INTEGER NOT NULL DEFAULT 1 CHECK (seller_onboarding_step BETWEEN 1 AND 5),
   seller_onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
   seller_can_sell BOOLEAN NOT NULL DEFAULT FALSE,
   business_type TEXT,
@@ -351,6 +351,176 @@ CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status);
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders (created_at DESC);
 
 -- ============================================================
+--  Escrow Financial Management
+-- ============================================================
+CREATE TABLE IF NOT EXISTS seller_wallets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  available_balance NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (available_balance >= 0),
+  held_balance NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (held_balance >= 0),
+  released_balance NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (released_balance >= 0),
+  refunded_balance NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (refunded_balance >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DROP TRIGGER IF EXISTS trg_seller_wallets_updated_at ON seller_wallets;
+CREATE TRIGGER trg_seller_wallets_updated_at
+BEFORE UPDATE ON seller_wallets
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE INDEX IF NOT EXISTS idx_seller_wallets_seller_id ON seller_wallets (seller_id);
+
+CREATE TABLE IF NOT EXISTS escrow_payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  buyer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount NUMERIC(14,2) NOT NULL CHECK (amount >= 0),
+  refunded_amount NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (refunded_amount >= 0),
+  financial_state TEXT NOT NULL DEFAULT 'HELD'
+    CHECK (financial_state IN ('HELD','PENDING_RELEASE','RELEASED','REFUNDED','PARTIALLY_REFUNDED','FROZEN')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (order_id, seller_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_escrow_payments_order_seller ON escrow_payments (order_id, seller_id);
+CREATE INDEX IF NOT EXISTS idx_escrow_payments_seller_state ON escrow_payments (seller_id, financial_state);
+CREATE INDEX IF NOT EXISTS idx_escrow_payments_state_order ON escrow_payments (financial_state, order_id);
+
+CREATE TABLE IF NOT EXISTS escrow_ledger (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id TEXT REFERENCES orders(id) ON DELETE SET NULL,
+  seller_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  buyer_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  transaction_type TEXT NOT NULL
+    CHECK (transaction_type IN ('PAYMENT_HELD','RELEASE','REFUND','PARTIAL_REFUND','ADJUSTMENT','REVERSAL')),
+  amount NUMERIC(14,2) NOT NULL CHECK (amount >= 0),
+  balance_before NUMERIC(14,2) NOT NULL CHECK (balance_before >= 0),
+  balance_after NUMERIC(14,2) NOT NULL CHECK (balance_after >= 0),
+  reference_id TEXT,
+  notes TEXT,
+  performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  ip_address INET,
+  user_agent TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_escrow_ledger_order ON escrow_ledger (order_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_escrow_ledger_seller ON escrow_ledger (seller_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_escrow_ledger_type ON escrow_ledger (transaction_type, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_escrow_ledger_reference ON escrow_ledger (reference_id);
+
+CREATE TABLE IF NOT EXISTS settlement_releases (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+  release_method TEXT NOT NULL
+    CHECK (release_method IN ('AUTO','MANUAL','ADMIN_OVERRIDE')),
+  status TEXT NOT NULL DEFAULT 'COMPLETED'
+    CHECK (status IN ('PENDING','PROCESSING','COMPLETED','FAILED')),
+  released_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (order_id, seller_id) WHERE status = 'COMPLETED'
+);
+
+DROP TRIGGER IF EXISTS trg_settlement_releases_updated_at ON settlement_releases;
+CREATE TRIGGER trg_settlement_releases_updated_at
+BEFORE UPDATE ON settlement_releases
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE INDEX IF NOT EXISTS idx_settlement_releases_seller ON settlement_releases (seller_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_settlement_releases_order ON settlement_releases (order_id);
+CREATE INDEX IF NOT EXISTS idx_settlement_releases_status ON settlement_releases (status);
+
+CREATE TABLE IF NOT EXISTS escrow_refunds (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+  refund_type TEXT NOT NULL CHECK (refund_type IN ('FULL','PARTIAL')),
+  status TEXT NOT NULL DEFAULT 'COMPLETED' CHECK (status IN ('PENDING','PROCESSING','COMPLETED','FAILED')),
+  reason TEXT,
+  performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (order_id, seller_id) WHERE refund_type = 'FULL',
+  UNIQUE (order_id, seller_id, amount) WHERE refund_type = 'PARTIAL'
+);
+
+CREATE INDEX IF NOT EXISTS idx_escrow_refunds_order_seller ON escrow_refunds (order_id, seller_id);
+CREATE INDEX IF NOT EXISTS idx_escrow_refunds_created ON escrow_refunds (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS escrow_freezes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'FROZEN' CHECK (status IN ('FROZEN','UNFROZEN','RESOLVED')),
+  reason TEXT,
+  performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  resolved_at TIMESTAMPTZ,
+  resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (order_id, seller_id) WHERE status = 'FROZEN'
+);
+
+CREATE INDEX IF NOT EXISTS idx_escrow_freezes_order_seller ON escrow_freezes (order_id, seller_id);
+CREATE INDEX IF NOT EXISTS idx_escrow_freezes_status ON escrow_freezes (status);
+
+CREATE TABLE IF NOT EXISTS escrow_adjustments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+  direction TEXT NOT NULL CHECK (direction IN ('CREDIT','DEBIT')),
+  reason TEXT,
+  performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_escrow_adjustments_order_seller ON escrow_adjustments (order_id, seller_id);
+CREATE INDEX IF NOT EXISTS idx_escrow_adjustments_created ON escrow_adjustments (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS audit_trail (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  action TEXT NOT NULL,
+  order_id TEXT REFERENCES orders(id) ON DELETE SET NULL,
+  amount NUMERIC(14,2),
+  ip_address INET,
+  user_agent TEXT,
+  metadata JSONB NOT NULL DEFAULT '{}'::JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_trail_user ON audit_trail (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_trail_order ON audit_trail (order_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_trail_action ON audit_trail (action, created_at DESC);
+
+CREATE OR REPLACE VIEW escrow_records AS
+SELECT
+  ep.id,
+  ep.order_id,
+  ep.seller_id,
+  ep.buyer_id,
+  ep.amount,
+  ep.refunded_amount,
+  ep.financial_state,
+  o.status AS order_status,
+  o.total AS order_total,
+  sw.available_balance,
+  sw.held_balance,
+  sw.released_balance,
+  sw.refunded_balance,
+  ep.created_at,
+  ep.updated_at
+FROM escrow_payments ep
+JOIN orders o ON o.id = ep.order_id
+LEFT JOIN seller_wallets sw ON sw.seller_id = ep.seller_id;
+
+-- ============================================================
 --  Order Items
 -- ============================================================
 CREATE TABLE IF NOT EXISTS order_items (
@@ -548,5 +718,172 @@ CREATE TABLE IF NOT EXISTS evidence_files (
 
 CREATE INDEX IF NOT EXISTS idx_evidence_files_order_id ON evidence_files (order_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_evidence_files_uploader_id ON evidence_files (uploader_id);
+
+-- ============================================================
+--  Trust System Extensions
+-- ============================================================
+ALTER TABLE users ADD COLUMN IF NOT EXISTS trust_score INTEGER DEFAULT 50 CHECK (trust_score BETWEEN 0 AND 100);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS trust_category TEXT DEFAULT 'MODERATE' CHECK (trust_category IN ('EXCELLENT','GOOD','MODERATE','RISKY','HIGH_RISK'));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_status TEXT DEFAULT 'UNVERIFIED' CHECK (verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED'));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS response_time_avg INTEGER;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ;
+
+--  Seller Verifications
+CREATE TABLE IF NOT EXISTS seller_verifications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'PENDING'
+    CHECK (status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
+  submission_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  review_date TIMESTAMPTZ,
+  reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  rejection_reason TEXT,
+  additional_info_request TEXT,
+  expiration_date TIMESTAMPTZ,
+  government_id_type TEXT,
+  government_id_url TEXT,
+  selfie_url TEXT,
+  business_permit_url TEXT,
+  store_name TEXT,
+  store_description TEXT,
+  contact_phone TEXT,
+  contact_email TEXT,
+  bank_name TEXT,
+  bank_account_number TEXT,
+  gcash_number TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+--  Verification Documents
+CREATE TABLE IF NOT EXISTS verification_documents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  verification_id UUID NOT NULL REFERENCES seller_verifications(id) ON DELETE CASCADE,
+  document_type TEXT NOT NULL
+    CHECK (document_type IN ('GOVERNMENT_ID','SELFIE','BUSINESS_PERMIT','STORE_PHOTO','OTHER')),
+  file_url TEXT NOT NULL,
+  s3_key TEXT,
+  file_name TEXT,
+  file_size INTEGER,
+  mime_type TEXT,
+  status TEXT NOT NULL DEFAULT 'PENDING'
+    CHECK (status IN ('PENDING','APPROVED','REJECTED')),
+  rejection_note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+--  Verification Logs
+CREATE TABLE IF NOT EXISTS verification_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  verification_id UUID NOT NULL REFERENCES seller_verifications(id) ON DELETE CASCADE,
+  action TEXT NOT NULL
+    CHECK (action IN ('SUBMITTED','APPROVED','REJECTED','SUSPENDED',
+                       'REQUEST_INFO','RESUBMITTED','EXPIRED','UNSUSPENDED')),
+  performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  note TEXT,
+  previous_status TEXT,
+  new_status TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+--  Trust Scores
+CREATE TABLE IF NOT EXISTS trust_scores (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  score INTEGER NOT NULL DEFAULT 50 CHECK (score BETWEEN 0 AND 100),
+  category TEXT NOT NULL DEFAULT 'MODERATE'
+    CHECK (category IN ('EXCELLENT','GOOD','MODERATE','RISKY','HIGH_RISK')),
+  verification_score INTEGER NOT NULL DEFAULT 0,
+  account_age_score INTEGER NOT NULL DEFAULT 0,
+  order_completion_score INTEGER NOT NULL DEFAULT 0,
+  delivery_success_score INTEGER NOT NULL DEFAULT 0,
+  customer_rating_score INTEGER NOT NULL DEFAULT 0,
+  dispute_history_score INTEGER NOT NULL DEFAULT 0,
+  refund_frequency_score INTEGER NOT NULL DEFAULT 0,
+  response_time_score INTEGER NOT NULL DEFAULT 0,
+  cancellation_rate_score INTEGER NOT NULL DEFAULT 0,
+  last_calculated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  calculation_version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (seller_id)
+);
+
+--  Trust Score History
+CREATE TABLE IF NOT EXISTS trust_score_history (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  previous_score INTEGER,
+  new_score INTEGER NOT NULL,
+  previous_category TEXT,
+  new_category TEXT NOT NULL,
+  change_reason TEXT,
+  triggered_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+--  Seller Badges
+CREATE TABLE IF NOT EXISTS seller_badges (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  badge_type TEXT NOT NULL
+    CHECK (badge_type IN ('VERIFIED_SELLER','TOP_SELLER','TRUSTED_SELLER',
+                          'FAST_RESPONDER','HIGH_VOLUME','RISING_STAR')),
+  awarded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  criteria_snapshot JSONB,
+  UNIQUE (seller_id, badge_type)
+);
+
+--  Seller Risk Flags
+CREATE TABLE IF NOT EXISTS seller_risk_flags (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  flag_type TEXT NOT NULL
+    CHECK (flag_type IN ('HIGH_REFUND_RATE','FREQUENT_DISPUTES','MULTIPLE_COMPLAINTS',
+                         'SUSPICIOUS_REVIEWS','SUSPICIOUS_TRANSACTIONS','ACCOUNT_FLAG',
+                         'RAPID_PRICE_CHANGES','FAKE_STOCK')),
+  severity TEXT NOT NULL DEFAULT 'MEDIUM'
+    CHECK (severity IN ('LOW','MEDIUM','HIGH','CRITICAL')),
+  description TEXT,
+  evidence JSONB,
+  status TEXT NOT NULL DEFAULT 'OPEN'
+    CHECK (status IN ('OPEN','INVESTIGATING','RESOLVED','DISMISSED')),
+  resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  resolved_at TIMESTAMPTZ,
+  resolution_note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+--  Notifications
+CREATE TABLE IF NOT EXISTS notifications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type TEXT NOT NULL
+    CHECK (type IN ('VERIFICATION_SUBMITTED','VERIFICATION_APPROVED','VERIFICATION_REJECTED',
+                     'TRUST_SCORE_CHANGED','BADGE_EARNED','BADGE_LOST','RISK_WARNING',
+                     'VERIFICATION_EXPIRING','INFO_REQUESTED','GENERAL')),
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  data JSONB,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  read_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Indices for optimization
+CREATE INDEX IF NOT EXISTS idx_seller_verifications_seller_id ON seller_verifications (seller_id);
+CREATE INDEX IF NOT EXISTS idx_seller_verifications_status ON seller_verifications (status);
+CREATE INDEX IF NOT EXISTS idx_verification_documents_verification_id ON verification_documents (verification_id);
+CREATE INDEX IF NOT EXISTS idx_verification_logs_verification_id ON verification_logs (verification_id);
+CREATE INDEX IF NOT EXISTS idx_trust_scores_seller_id ON trust_scores (seller_id);
+CREATE INDEX IF NOT EXISTS idx_trust_score_history_seller_id ON trust_score_history (seller_id);
+CREATE INDEX IF NOT EXISTS idx_seller_badges_seller_id ON seller_badges (seller_id);
+CREATE INDEX IF NOT EXISTS idx_seller_risk_flags_seller_id ON seller_risk_flags (seller_id);
+CREATE INDEX IF NOT EXISTS idx_seller_risk_flags_status ON seller_risk_flags (status);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications (user_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications (user_id, is_read);
 
 COMMIT;

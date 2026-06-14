@@ -122,6 +122,7 @@ export const productsAPI = {
 export const ordersAPI = {
   list: () => request('/orders', { auth: true }),
   detail: (id) => request(`/orders/${id}`, { auth: true }),
+  getEscrow: (id) => request(`/orders/${id}/escrow`, { auth: true }),
   getTrackingMap: (id) => request(`/orders/${id}/tracking-map`, { auth: true }),
   create: (data) => request('/orders', { method: 'POST', body: data, auth: true }),
   confirmReceipt: (id) => request(`/orders/${id}/confirm-receipt`, { method: 'POST', auth: true }),
@@ -166,6 +167,12 @@ export const sellerAPI = {
 
   dashboard: (params = {}) => request(`/seller/dashboard${toQuery(params)}`, { auth: true }),
 
+  wallet: () => request('/seller/wallet', { auth: true }),
+  escrow: () => request('/seller/escrow', { auth: true }),
+  escrowTransactions: (params = {}) => request(`/seller/escrow/transactions${toQuery(params)}`, { auth: true }),
+  escrowSettlements: (params = {}) => request(`/seller/escrow/settlements${toQuery(params)}`, { auth: true }),
+  escrowReport: (params = {}) => request(`/seller/reports/escrow${toQuery(params)}`, { auth: true }),
+
   listProducts: () => request('/seller/products', { auth: true }),
   uploadProductPhotos: (files = []) => {
     const form = new FormData();
@@ -205,6 +212,8 @@ export const sellerAPI = {
       auth: true,
     });
   },
+  listCustomers: () => request('/seller/customers', { auth: true }),
+  listReviews: () => request('/seller/reviews', { auth: true }),
 };
 
 export const addressesAPI = {
@@ -218,6 +227,20 @@ export const addressesAPI = {
 export const paymentsAPI = {
   createIntent: (orderId) => request('/payments/intent', { method: 'POST', body: { orderId }, auth: true }),
   confirm: (data) => request('/payments/confirm', { method: 'POST', body: data, auth: true }),
+};
+
+export const adminEscrowAPI = {
+  overview: () => request('/admin/escrow', { auth: true }),
+  ledger: (params = {}) => request(`/admin/escrow/ledger${toQuery(params)}`, { auth: true }),
+  settlements: (params = {}) => request(`/admin/escrow/settlements${toQuery(params)}`, { auth: true }),
+  monitoring: () => request('/admin/escrow/monitoring', { auth: true }),
+  audit: () => request('/admin/escrow/audit', { auth: true }),
+  release: (data) => request('/admin/escrow/release', { method: 'POST', body: data, auth: true }),
+  refund: (data) => request('/admin/escrow/refund', { method: 'POST', body: data, auth: true }),
+  partialRefund: (data) => request('/admin/escrow/partial-refund', { method: 'POST', body: data, auth: true }),
+  freeze: (data) => request('/admin/escrow/freeze', { method: 'POST', body: data, auth: true }),
+  adjustment: (data) => request('/admin/escrow/adjustment', { method: 'POST', body: data, auth: true }),
+  reports: (params = {}) => request(`/admin/reports/escrow${toQuery(params)}`, { auth: true }),
 };
 
 export const healthAPI = {

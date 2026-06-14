@@ -533,16 +533,18 @@ erDiagram
 | `ForgotPasswordPage.jsx` | `src/pages/auth/` | Initiate password reset |
 | `ResetPasswordPage.jsx` | `src/pages/auth/` | Complete password reset |
 | `OAuthCallbackPage.jsx` | `src/pages/auth/` | Google OAuth token ingestion + role redirect |
-| `SellerOnboardingPage.jsx` | `src/pages/seller/` | 4-step seller onboarding wizard |
+| `SellerOnboardingPage.jsx` | `src/pages/seller/` | 5-step seller onboarding wizard |
 | `SellerDashboardPage.jsx` | `src/pages/seller/` | Seller home — revenue metrics, recent orders |
-| `SellerProductsPage.jsx` | `src/pages/seller/` | Product management (CRUD) |
-| `SellerListingsPage.jsx` | `src/pages/seller/` | Active/archived listing management |
+| `SellerProductsPage.jsx` | `src/pages/seller/` | Product management (My Listings, Add/Edit Product, Inventory) |
+| `SellerListingsPage.jsx` | `src/pages/seller/` | Legacy active/archived listing management (wrapper for SellerProductsPage) |
 | `SellerOrdersPage.jsx` | `src/pages/seller/` | Seller order queue + status updates |
-| `SellerInventoryPage.jsx` | `src/pages/seller/` | Stock/inventory management |
+| `SellerInventoryPage.jsx` | `src/pages/seller/` | Legacy stock/inventory management |
+| `SellerCustomersPage.jsx` | `src/pages/seller/` | Seller CRM — customer directory and ratings feed |
 | `SellerAnalyticsPage.jsx` | `src/pages/seller/` | Revenue, order, and rating analytics charts |
 | `SellerMessagesPage.jsx` | `src/pages/seller/` | Seller messaging hub (uses `PortalMessagesPage`) |
-| `SellerFeedbackPage.jsx` | `src/pages/seller/` | Seller-received feedback view |
-| `SellerAppearancePage.jsx` | `src/pages/seller/` | Dark/light theme toggle for seller portal |
+| `SellerFeedbackPage.jsx` | `src/pages/seller/` | Legacy seller-received feedback view |
+| `SellerAppearancePage.jsx` | `src/pages/seller/` | Legacy dark/light theme toggle for seller portal |
+| `SellerSettingsPage.jsx` | `src/pages/seller/` | Consolidated seller settings (Business Profile, Payout Setup, Personal Settings, Portal Theme) |
 | `Chatbot.jsx` | `src/components/` | Floating AI assistant widget (calls `/api/chatbot`) |
 | `TusUploader.jsx` | `src/components/` | Resumable file upload using tus-js-client protocol |
 | `Navbar.jsx` | `src/components/layout/` | Top navigation — logo, links, auth controls, theme toggle |
@@ -682,17 +684,18 @@ main.jsx
 | `/messages` | `ProtectedLayout` | Any auth | Messaging |
 | `/profile` | `ProtectedLayout` | Any auth | Profile (shared buyer/seller) |
 | `/feedback` | `ProtectedLayout` | Any auth | Feedback submission |
-| `/seller/onboarding` | `SellerLayout` | Auth required | Seller onboarding wizard |
-| `/seller/dashboard` | `SellerProtectedLayout` | `seller` + onboarding complete | Seller home |
-| `/seller/analytics` | `SellerProtectedLayout` | `seller` + onboarding complete | Analytics |
-| `/seller/products` | `SellerProtectedLayout` | `seller` + onboarding complete | Product management |
-| `/seller/listings` | `SellerProtectedLayout` | `seller` + onboarding complete | Listing management |
+| `/seller/onboarding` | `SellerLayout` | Auth required | 5-step seller onboarding wizard |
+| `/seller/dashboard` | `SellerProtectedLayout` | `seller` + onboarding complete | Seller home dashboard |
+| `/seller/products` | `SellerProtectedLayout` | `seller` + onboarding complete | Product management (My Listings, Add/Edit Product, Inventory) |
 | `/seller/orders` | `SellerProtectedLayout` | `seller` + onboarding complete | Order management |
-| `/seller/inventory` | `SellerProtectedLayout` | `seller` + onboarding complete | Inventory |
+| `/seller/customers` | `SellerProtectedLayout` | `seller` + onboarding complete | Customer management and ratings feed |
 | `/seller/messages` | `SellerProtectedLayout` | `seller` + onboarding complete | Messaging |
-| `/seller/feedback` | `SellerProtectedLayout` | `seller` + onboarding complete | Feedback |
-| `/seller/appearance` | `SellerProtectedLayout` | `seller` + onboarding complete | Theme/display settings |
-| `/seller/profile` | `SellerProtectedLayout` | `seller` + onboarding complete | Shared ProfilePage |
+| `/seller/analytics` | `SellerProtectedLayout` | `seller` + onboarding complete | Analytics |
+| `/seller/settings` | `SellerProtectedLayout` | `seller` + onboarding complete | Settings center (Business Profile, Payout Setup, Personal Settings, Portal Theme) |
+| `/seller/listings` | `SellerProtectedLayout` | `seller` + onboarding complete | Redirects to /seller/products?tab=listings |
+| `/seller/inventory` | `SellerProtectedLayout` | `seller` + onboarding complete | Redirects to /seller/products?tab=inventory |
+| `/seller/appearance` | `SellerProtectedLayout` | `seller` + onboarding complete | Redirects to /seller/settings?tab=appearance |
+| `/seller/profile` | `SellerProtectedLayout` | `seller` + onboarding complete | Redirects to /seller/settings?tab=profile |
 
 ### 5.3 Context Architecture
 
