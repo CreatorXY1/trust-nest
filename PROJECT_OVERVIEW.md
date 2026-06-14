@@ -1,8 +1,8 @@
 # TrustNest — Project Overview
 
-> **Document Version:** 1.0.0
+> **Document Version:** 1.1.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2025-06-12
+> **Last Updated:** 2026-06-14
 > **Status:** Active Development
 
 ---
@@ -59,6 +59,7 @@ The platform is composed of:
 - Browses and searches products across categories
 - Adds items to cart and checks out via Stripe escrow
 - Tracks order status with real-time updates and GPS map
+- Views "Protected by TrustNest Escrow" status on each order — funds secured, awaiting delivery, or released *(Phase 3)*
 - Files disputes and submits evidence
 - Participates in P2P trading market
 - Messages sellers directly
@@ -72,6 +73,7 @@ The platform is composed of:
 - Views analytics (revenue, orders, ratings)
 - Processes orders and updates statuses (CONFIRMED → SHIPPED → DELIVERED)
 - Manages buyer conversations
+- Views wallet balances (available, held, released, refunded), escrow activity ledger, pending settlements, and monthly financial reports via the **Escrow dashboard** *(Phase 3)*
 
 ### 3.3 Admin (Desktop Application)
 
@@ -89,14 +91,16 @@ Admin accounts belong to departments with specific roles:
 
 **Admin Roles:**
 - `ACCESS_CONTROL_ADMIN` — creates and revokes admin invites; manages team
-- `PAYMENT_SETTLEMENT_OFFICER` — handles payment/finance dashboard
-- `ESCROW_RELEASE_OFFICER` — manages escrow release operations
-- `DISPUTE_RESOLUTION_SPECIALIST` — reviews and resolves disputes
-- `TRUST_AND_SAFETY_ANALYST` — monitors users and platform safety
+- `PAYMENT_SETTLEMENT_OFFICER` — handles payment/finance dashboard; force-release, refund, partial-refund, and adjust escrow *(Phase 3)*
+- `ESCROW_RELEASE_OFFICER` — manages escrow release and freeze operations *(Phase 3)*
+- `DISPUTE_RESOLUTION_SPECIALIST` — reviews and resolves disputes; can refund/freeze escrow tied to a dispute *(Phase 3)*
+- `TRUST_AND_SAFETY_ANALYST` — monitors users and platform safety; can freeze escrow *(Phase 3)*
 - `SELLER_VERIFICATION_SPECIALIST` — approves/rejects seller verifications
 - `CUSTOMER_SUPPORT_SPECIALIST` — handles buyer support tickets
-- `COMPLIANCE_AUDITOR` — auditing and compliance checks
+- `COMPLIANCE_AUDITOR` — auditing and compliance checks; can refund/adjust escrow and view all reports *(Phase 3)*
 - `AUDIT_VIEWER` — read-only access to audit data
+
+In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/admin/escrow`) is available in the React frontend for escrow overview, ledger browsing, settlement tracking, monitoring, audit trail review, and the force-release/freeze/refund/adjustment actions listed above *(Phase 3)*.
 
 ---
 
@@ -128,6 +132,23 @@ Admin accounts belong to departments with specific roles:
 - Payment flow: `PAYMENT_HELD` → order confirmed → `COMPLETED` after buyer confirmation or verified delivery
 - QR code generation for delivery handover verification (`/api/orders/:id/qr`)
 - Order receipts confirmation endpoint
+
+#### 4.3.1 Escrow Settlement & Financial Management *(Phase 3)*
+
+A fully auditable financial ledger sits alongside the order/payment lifecycle above, answering "how much money is held, per seller, released, refunded, and what's pending settlement?" at any time:
+
+- **Seller Wallets** — one wallet per business seller (`available_balance`, `held_balance`, `released_balance`, `refunded_balance`), updated atomically with every order/escrow event.
+- **Escrow Ledger** — an immutable, append-only record of every fund movement (`PAYMENT_HELD`, `RELEASE`, `REFUND`, `PARTIAL_REFUND`, `ADJUSTMENT`, `REVERSAL`), each entry capturing before/after balances, the performing user, IP address, and user agent.
+- **Settlement Tracking** — every release of escrowed funds creates a `settlement_releases` record (`AUTO` / `MANUAL` / `ADMIN_OVERRIDE`), preventing duplicate releases via a database-level unique constraint.
+- **Automatic Fund Release** — a scheduled hourly job (`releaseEscrowFundsJob`) releases escrow for orders that have sat in `DELIVERED`/`HANDOVER_VERIFIED` for longer than a configurable grace period (default 72 hours), so sellers are paid even if the buyer never explicitly confirms receipt.
+- **Refund Accounting** — full and partial refunds reduce a seller's held balance and increase their refunded balance, with `escrow_payments.financial_state` tracking `REFUNDED` vs `PARTIALLY_REFUNDED` independently of the order status.
+- **Escrow Freeze & Adjustment** — admins can freeze escrow tied to an order under dispute/investigation (blocking release until resolved) and issue CREDIT/DEBIT adjustments with a documented reason.
+- **Seller Escrow Dashboard** (`/seller/escrow`) — wallet balance cards, a filterable escrow activity ledger, and a pending-settlements list with expected release dates.
+- **Admin Escrow Center** (`/admin/escrow`) — platform-wide overview, global ledger, settlement history, monitoring (large transactions, suspicious refund rates, repeated seller issues, high-risk accounts), and a global audit trail, plus force-release/freeze/refund/adjustment actions.
+- **Financial Reporting** — monthly seller reports (revenue/released/held/refund totals) and admin reports (gross marketplace volume, total held/released funds, refund volume, settlement metrics).
+- **Audit Trail** — every escrow-affecting action (payment held, fund released, refund issued, settlement override, escrow frozen/adjusted) is logged with user, action, order, amount, timestamp, and IP address.
+
+These six financial states (`HELD`, `PENDING_RELEASE`, `RELEASED`, `REFUNDED`, `PARTIALLY_REFUNDED`, `FROZEN`) are tracked per `(order, seller)` pair in `escrow_payments`, separately from the order status lifecycle below — see `TECHNICAL_ARCHITECTURE.md` §10.3–10.9 for full detail on the data model, release flows, concurrency guarantees, and reporting queries.
 
 ### 4.4 Order Management
 
@@ -317,9 +338,10 @@ trust-nest-main/
 │   │   ├── orders/                 # OrderListPage, OrderDetailPage
 │   │   ├── products/               # ProductListPage, ProductDetailPage
 │   │   ├── profile/                # ProfilePage (shared buyer/seller)
-│   │   └── seller/                 # Dashboard, Products, Listings, Orders, Messages, Analytics, Inventory, Appearance, Feedback, Onboarding
+│   │   ├── admin/                  # AdminEscrowCenterPage (Phase 3 web Escrow Center)
+│   │   └── seller/                 # Dashboard, Products, Listings, Orders, Messages, Analytics, Inventory, Appearance, Feedback, Onboarding, Escrow (Phase 3)
 │   ├── services/
-│   │   ├── api.js                  # Typed fetch wrapper + all API call functions
+│   │   ├── api.js                  # Typed fetch wrapper + all API call functions (incl. sellerAPI wallet/escrow, adminEscrowAPI)
 │   │   └── socket.js               # Socket.IO client init/disconnect
 │   ├── constants/                  # productCategories, countryCurrency, chatEmojis, sellerCompanies
 │   ├── utils/
@@ -334,8 +356,8 @@ trust-nest-main/
 │       ├── properties/             # Property-based tests (adminAccessCode, backwardCompatibility, csrf, dataMinimization, errorMessages, logout, profilePicture, sessionManagement, socketInit)
 │       ├── visual/                 # AvatarDemo
 │       └── setup.js                # Vitest global setup
-├── server.cjs                      # Monolithic backend (10,771 lines)
-├── schema.sql                      # PostgreSQL schema (561 lines)
+├── server.cjs                      # Monolithic backend (13,269 lines)
+├── schema.sql                      # PostgreSQL schema (889 lines, incl. Phase 3 escrow financial tables)
 ├── admin_system/
 │   ├── admin_app.py                # Desktop application (5,437 lines, Python + Tkinter)
 │   ├── TrustNestAdminSystem.spec   # PyInstaller build spec
@@ -414,6 +436,11 @@ PASSWORD_RESET_EMAIL_FROM_NAME=TrustNest
 # Chatbot (optional — for standalone Flask service)
 GOOGLE_API_KEY=...
 CHATBOT_PORT=5000
+
+# Escrow Settlement & Financial Management (optional — sensible defaults provided)
+ESCROW_AUTO_RELEASE_HOURS=72                   # Hours after DELIVERED/HANDOVER_VERIFIED before auto-release
+ESCROW_RELEASE_JOB_INTERVAL_MS=3600000         # How often releaseEscrowFundsJob runs (default: 1 hour)
+ESCROW_LARGE_TRANSACTION_THRESHOLD=50000       # Ledger amount (PHP) flagged in Admin Escrow Center monitoring
 
 # Server
 PORT=4000
@@ -595,14 +622,47 @@ Based on internal `TODO.md` and project files:
 
 - [ ] No CI/CD pipeline configured (GitHub Actions missing)
 - [ ] Admin system produces `.exe` for Windows only; cross-platform packaging not yet set up
-- [ ] `SellerDashboardPage.jsx` had syntax/style bugs (resolved per TODO.md)
+- [x] `SellerDashboardPage.jsx` had syntax/style bugs (resolved per TODO.md)
 - [ ] Redis is using in-memory fallback in development (rate limiting not persistent)
 - [ ] Email is using console fallback in development (no real emails sent)
 - [ ] `ComingSoonPage.jsx` and `ComingSoonPanel.jsx` suggest some features are still being built
+- [ ] *(Phase 3)* No dedicated automated tests for `seller_wallets` / `escrow_ledger` / `releaseEscrowFundsJob` / escrow API endpoints
+- [ ] *(Phase 3)* P2P Trading payment flow (`/api/trading/payment/*`) is not yet integrated into the unified `seller_wallets`/`escrow_ledger` system
+- [ ] *(Phase 3)* `EscrowBardge.jsx` filename typo — exports are correctly named, but the file itself should be renamed to `EscrowBadge.jsx` (3 import sites + 1 test mock to update)
+- [ ] *(Phase 3)* `releaseEscrowFundsJob` runs on a single in-process `setInterval`; a multi-instance deployment would run it redundantly on every instance (safe due to idempotency, but wasteful — consider a leader-election or external scheduler for horizontal scaling)
 
 ---
 
 ## 13. Changelog / Development History
+
+### v1.1.0 — Phase 3: Escrow Settlement & Financial Management System
+
+> Recorded on: 2026-06-14
+
+**Established:**
+- **Seller Wallets** (`seller_wallets`) — per-seller `available_balance`, `held_balance`, `released_balance`, `refunded_balance`, all DB-constrained to `>= 0`
+- **Escrow Ledger** (`escrow_ledger`) — immutable, append-only record of every fund movement (`PAYMENT_HELD`, `RELEASE`, `REFUND`, `PARTIAL_REFUND`, `ADJUSTMENT`, `REVERSAL`) with before/after balances, performer, IP, and user agent
+- **Escrow Payments** (`escrow_payments`) — per `(order, seller)` financial state tracking (`HELD`, `PENDING_RELEASE`, `RELEASED`, `REFUNDED`, `PARTIALLY_REFUNDED`, `FROZEN`), independent of `orders.status`
+- **Settlement Releases** (`settlement_releases`) — `AUTO`/`MANUAL`/`ADMIN_OVERRIDE` release records with a unique-completed constraint preventing double release
+- **Escrow Refunds, Freezes, and Adjustments** (`escrow_refunds`, `escrow_freezes`, `escrow_adjustments`) — full/partial refund accounting, admin freeze/unfreeze, and CREDIT/DEBIT corrections, each with full ledger + audit trail entries
+- **Audit Trail** (`audit_trail`) — platform-wide action log (`PAYMENT_HELD`, `FUND_RELEASED`, `REFUND_ISSUED`, `ESCROW_FROZEN`, `ESCROW_ADJUSTED`) with user, action, order, amount, timestamp, IP, and metadata
+- **Automatic Fund Release Job** (`releaseEscrowFundsJob`) — hourly job auto-releases escrow for orders past `ESCROW_AUTO_RELEASE_HOURS` (default 72h) in `DELIVERED`/`HANDOVER_VERIFIED` status
+- **Seller Escrow Dashboard** (`/seller/escrow`, `SellerEscrowPage.jsx`) — wallet summary cards, filterable escrow activity ledger, pending settlements list
+- **Admin Escrow Center** (`/admin/escrow`, `AdminEscrowCenterPage.jsx`) — Overview / Ledger / Settlements / Monitoring / Audit tabs with Force Release, Freeze, Issue Refund, and Create Adjustment actions, RBAC-gated per `admin_role`
+- **Buyer Escrow Transparency** — `GET /api/orders/:id/escrow` + "Protected by TrustNest Escrow" panel on the Order Detail page
+- **Financial Reporting** — `GET /api/seller/reports/escrow` and `GET /api/admin/reports/escrow`, both supporting an optional `?month=YYYY-MM` filter
+- 12 new/extended API endpoints across seller, buyer, and admin routes (see `TECHNICAL_ARCHITECTURE.md` §17.6, §17.8, and buyer escrow row in §17.5)
+- New environment variables: `ESCROW_AUTO_RELEASE_HOURS`, `ESCROW_RELEASE_JOB_INTERVAL_MS`, `ESCROW_LARGE_TRANSACTION_THRESHOLD`
+
+**Fixed:**
+- `POST /api/orders/verify-qr` (QR delivery handover verification) previously called the escrow release logic outside of a database transaction, using the connection pool directly. This bypassed the `SELECT ... FOR UPDATE` row locks the rest of the financial system relies on, creating a risk of double-release or partial-failure inconsistency under concurrent QR scans. The endpoint now wraps the order lookup, status transition, escrow release, and tracking event in a single `BEGIN`/`COMMIT` transaction with `FOR UPDATE` locking on the order row, matching the pattern used by every other escrow mutation.
+
+**Notes:**
+- `server.cjs` grew from 10,771 → 13,269 lines; `schema.sql` grew to 889 lines
+- All financial mutations (`recordPaymentHeld`, `releaseEscrowPayment`, `refundEscrowPayment`, `freezeEscrowPayment`, `adjustEscrowPayment`) run inside `BEGIN`/`COMMIT` transactions with `FOR UPDATE` row locking on both `escrow_payments` and `seller_wallets`
+- See `TECHNICAL_ARCHITECTURE.md` §10.3–10.9 for the full financial architecture (state machine, ledger semantics, release flows, refund accounting, concurrency guarantees, and reporting queries) and §22 for newly identified technical debt (untested escrow code paths, P2P trading ledger integration gap, `EscrowBardge.jsx` filename typo)
+
+---
 
 ### v1.0.0 — Initial Production Build (Baseline)
 

@@ -407,7 +407,7 @@ function requireRoles(...allowedRoles) {
     return (req, res, next) => {
         if (!req.user) return res.status(401).json({ message: 'Authentication required' });
         const userRole = String(req.user.role).toLowerCase();
-        
+
         let allowed = false;
         for (const role of allowedRoles) {
             const roleLower = String(role).toLowerCase();
@@ -2049,7 +2049,7 @@ async function ensureTrustSystemTables() {
             ADD COLUMN IF NOT EXISTS verification_status TEXT DEFAULT 'UNVERIFIED' CHECK (verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
             ADD COLUMN IF NOT EXISTS response_time_avg INTEGER,
             ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ
-    `).catch(() => {});
+    `).catch(() => { });
 
     // 2. Seller Verifications Table
     await db.query(`
@@ -2277,7 +2277,7 @@ async function calculateTrustScore(sellerId) {
             [sellerId]
         );
         const orders = ordersRes.rows;
-        
+
         // Count unique orders
         const uniqueOrderIds = new Set(orders.map(o => o.id));
         const total_orders = uniqueOrderIds.size;
@@ -2619,7 +2619,7 @@ async function checkRiskFlags(sellerId) {
             [sellerId]
         );
         const orders = orderItemsRes.rows;
-        
+
         const uniqueOrderIds = new Set(orders.map(o => o.id));
         const total_orders = uniqueOrderIds.size;
 
@@ -4188,8 +4188,8 @@ function evaluateSellerQualification(input) {
 
     // Step 2: Government ID
     const hasVerification = Boolean(
-        sanitizeText(input.government_id_number) || 
-        sanitizeText(input.business_registration_number) || 
+        sanitizeText(input.government_id_number) ||
+        sanitizeText(input.business_registration_number) ||
         sanitizeText(input.tax_identification_number)
     );
     if (!hasVerification) {
@@ -7451,18 +7451,20 @@ app.get('/api/admin/escrow/audit', auth, requireRoles('admin'), async (req, res)
               LIMIT $1`,
             [limit]
         );
-        return res.json({ audit: result.rows.map((row) => ({
-            id: row.id,
-            userId: row.user_id,
-            userName: row.user_name,
-            action: row.action,
-            orderId: row.order_id,
-            amount: normalizeMoney(row.amount),
-            ipAddress: row.ip_address,
-            userAgent: row.user_agent,
-            metadata: row.metadata,
-            createdAt: row.created_at,
-        })) });
+        return res.json({
+            audit: result.rows.map((row) => ({
+                id: row.id,
+                userId: row.user_id,
+                userName: row.user_name,
+                action: row.action,
+                orderId: row.order_id,
+                amount: normalizeMoney(row.amount),
+                ipAddress: row.ip_address,
+                userAgent: row.user_agent,
+                metadata: row.metadata,
+                createdAt: row.created_at,
+            }))
+        });
     } catch (err) {
         console.error('[AdminEscrowAudit]', formatError(err));
         return res.status(500).json({ message: 'Failed to load audit trail' });
@@ -10567,31 +10569,59 @@ app.get('/api/orders/:id/qr', auth, requireBuyerAccount, async (req, res) => {
 
 app.post('/api/orders/verify-qr', auth, requireBuyerAccount, async (req, res) => {
     const { qrPayload } = req.body;
+    let decoded;
     try {
-        const decoded = JSON.parse(Buffer.from(qrPayload, 'base64').toString());
-        const { orderId } = decoded;
-        const order = await db.query('SELECT status FROM orders WHERE id=$1', [orderId]);
-        if (!order.rows.length) return res.status(404).json({ message: 'Order not found' });
-        const status = order.rows[0].status;
-        if (!['DELIVERED', 'OUT_FOR_DELIVERY', 'SHIPPED'].includes(status)) {
-            return res.status(400).json({ message: `Cannot verify order in status: ${status}` });
+        decoded = JSON.parse(Buffer.from(qrPayload, 'base64').toString());
+    } catch {
+        return res.status(400).json({ message: 'Invalid QR payload' });
+    }
+    const { orderId } = decoded ?? {};
+    if (!orderId) return res.status(400).json({ message: 'Invalid QR payload' });
+
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+
+        // Lock the order row for the duration of the release to prevent
+        // concurrent QR scans / status updates from double-releasing escrow.
+        const orderRes = await client.query('SELECT * FROM orders WHERE id=$1 FOR UPDATE', [orderId]);
+        if (!orderRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Order not found' });
         }
-        await db.query("UPDATE orders SET status='HANDOVER_VERIFIED',updated_at=NOW() WHERE id=$1", [orderId]);
-        const orderRes = await db.query('SELECT * FROM orders WHERE id=$1', [orderId]);
-        await releaseOrderEscrow(db, orderRes.rows[0], 'MANUAL', {
+        const order = orderRes.rows[0];
+        if (!['DELIVERED', 'OUT_FOR_DELIVERY', 'SHIPPED'].includes(order.status)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ message: `Cannot verify order in status: ${order.status}` });
+        }
+
+        await client.query("UPDATE orders SET status='HANDOVER_VERIFIED',updated_at=NOW() WHERE id=$1", [orderId]);
+        const updatedOrder = { ...order, status: 'HANDOVER_VERIFIED' };
+
+        await releaseOrderEscrow(client, updatedOrder, 'MANUAL', {
             performedBy: req.user.id,
             ip: req.ip,
             userAgent: req.get('user-agent'),
         });
-        await appendOrderTrackingEvent(db, {
+
+        await appendOrderTrackingEvent(client, {
             orderId,
             status: 'HANDOVER_VERIFIED',
             note: 'Verified via QR scan',
         });
+
+        await client.query('COMMIT');
+
         io.to(`order:${orderId}`).emit('order:updated', { orderId, status: 'HANDOVER_VERIFIED' });
         await redis.del(`qr:${orderId}`);
         res.json({ success: true, status: 'HANDOVER_VERIFIED', orderId });
-    } catch { res.status(500).json({ message: 'QR verification failed' }); }
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('[VerifyQR]', formatError(err));
+        res.status(500).json({ message: 'QR verification failed' });
+    } finally {
+        client.release();
+    }
 });
 
 // PATCH addresses default
@@ -12318,7 +12348,7 @@ app.post('/api/verification/submit', auth, requireRoles('seller'), async (req, r
     const client = await db.connect();
     try {
         await client.query('BEGIN');
-        
+
         // Check if there is already a pending verification
         const existing = await client.query(
             `SELECT id FROM seller_verifications WHERE seller_id = $1 AND status = 'PENDING'`,
@@ -12394,7 +12424,7 @@ app.post('/api/verification/submit', auth, requireRoles('seller'), async (req, r
 
         return res.status(201).json({ success: true, verificationId });
     } catch (err) {
-        await client.query('ROLLBACK').catch(() => {});
+        await client.query('ROLLBACK').catch(() => { });
         console.error('[VerificationSubmit]', err);
         return res.status(500).json({ message: 'Failed to submit verification request.' });
     } finally {
@@ -12466,7 +12496,7 @@ app.get('/api/verification/:id', auth, async (req, res) => {
         if (!result.rows.length) return res.status(404).json({ message: 'Verification not found.' });
 
         const verification = result.rows[0];
-        
+
         // Enforce permissions: must be owner (seller) OR admin
         if (req.user.role !== 'admin' && verification.seller_id !== req.user.id) {
             return res.status(403).json({ message: 'Access denied.' });
@@ -12583,7 +12613,7 @@ app.post('/api/verification/:id/resubmit', auth, requireRoles('seller'), async (
 
         return res.json({ success: true, message: 'Verification resubmitted successfully.' });
     } catch (err) {
-        await client.query('ROLLBACK').catch(() => {});
+        await client.query('ROLLBACK').catch(() => { });
         console.error('[VerificationResubmit]', err);
         return res.status(500).json({ message: 'Failed to resubmit verification.' });
     } finally {
@@ -12653,7 +12683,7 @@ app.patch('/api/admin/verifications/:id/review', auth, requireRoles('admin'), re
     const client = await db.connect();
     try {
         await client.query('BEGIN');
-        
+
         const verRes = await client.query('SELECT seller_id, status FROM seller_verifications WHERE id = $1', [req.params.id]);
         if (!verRes.rows.length) {
             await client.query('ROLLBACK');
@@ -12697,10 +12727,10 @@ app.patch('/api/admin/verifications/:id/review', auth, requireRoles('admin'), re
 
         // Create notification
         const title = status === 'VERIFIED' ? 'Verification Approved!' : (status === 'REJECTED' ? 'Verification Rejected' : 'Additional Info Requested');
-        const message = status === 'VERIFIED' 
-            ? 'Congratulations! Your seller verification has been approved.' 
-            : (status === 'REJECTED' 
-                ? `Your seller verification was rejected: ${rejectionReason}` 
+        const message = status === 'VERIFIED'
+            ? 'Congratulations! Your seller verification has been approved.'
+            : (status === 'REJECTED'
+                ? `Your seller verification was rejected: ${rejectionReason}`
                 : `Admin requested additional details: ${additionalInfoRequest}`);
 
         await createNotification(
@@ -12715,7 +12745,7 @@ app.patch('/api/admin/verifications/:id/review', auth, requireRoles('admin'), re
 
         return res.json({ success: true, status });
     } catch (err) {
-        await client.query('ROLLBACK').catch(() => {});
+        await client.query('ROLLBACK').catch(() => { });
         console.error('[AdminVerificationReview]', err);
         return res.status(500).json({ message: 'Failed to update verification status.' });
     } finally {
@@ -12729,7 +12759,7 @@ app.patch('/api/admin/verifications/:id/suspend', auth, requireRoles('admin'), r
     const client = await db.connect();
     try {
         await client.query('BEGIN');
-        
+
         const verRes = await client.query('SELECT seller_id, status FROM seller_verifications WHERE id = $1', [req.params.id]);
         if (!verRes.rows.length) {
             await client.query('ROLLBACK');
@@ -12768,7 +12798,7 @@ app.patch('/api/admin/verifications/:id/suspend', auth, requireRoles('admin'), r
 
         return res.json({ success: true, message: 'Verification status suspended.' });
     } catch (err) {
-        await client.query('ROLLBACK').catch(() => {});
+        await client.query('ROLLBACK').catch(() => { });
         console.error('[AdminVerificationSuspend]', err);
         return res.status(500).json({ message: 'Failed to suspend verification.' });
     } finally {
@@ -12855,7 +12885,7 @@ app.get('/api/trust/score/:sellerId', async (req, res) => {
         if (!trust && seller.role === 'seller') {
             trust = await calculateTrustScore(req.params.sellerId);
         }
-        
+
         return res.json({
             sellerId: req.params.sellerId,
             name: seller.name,
@@ -12897,7 +12927,7 @@ app.get('/api/sellers/:id/profile', async (req, res) => {
         if (!sellerRes.rows.length) return res.status(404).json({ message: 'Seller not found.' });
 
         const seller = sellerRes.rows[0];
-        
+
         // Active badges
         const badgesRes = await db.query(
             `SELECT badge_type FROM seller_badges WHERE seller_id = $1 AND is_active = TRUE`,
