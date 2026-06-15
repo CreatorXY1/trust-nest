@@ -2,7 +2,7 @@
 
 > **Document Version:** 1.1.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-06-14
+> **Last Updated:** 2026-06-15
 > **Status:** Active Development
 
 ---
@@ -705,3 +705,38 @@ Based on internal `TODO.md` and project files:
 ---
 
 *This document should be updated whenever features are added, modified, deprecated, or removed. See `TECHNICAL_ARCHITECTURE.md` for system design details, data models, API contracts, and infrastructure diagrams.*
+
+---
+
+### v1.1.1 — Phase 2: Deployment & DB fixes
+
+> Recorded on: 2026-06-15
+
+**Summary:**
+- Fixed PostgreSQL connection handling for production (Neon) by honoring `sslmode` in `DATABASE_URL` and using appropriate `ssl` config in `backend/db.cjs`.
+- Added query diagnostics and an initial `SELECT 1` check to log failing SQL statements during startup.
+- Replaced inline partial unique constraints in `CREATE TABLE` statements with separate `CREATE UNIQUE INDEX IF NOT EXISTS ... WHERE ...` statements to avoid SQL syntax errors on startup.
+- Swapped long-running index creation to use `CREATE INDEX CONCURRENTLY` with a fallback to non-concurrent creation and protected these operations with try/catch to avoid startup termination.
+- Converted a long-running CommonJS job to `.cjs` and required it explicitly from `server.cjs` to avoid ES module parsing errors when `package.json` sets `type: "module"`.
+
+**Files changed (high level):**
+- `backend/db.cjs` — SSL handling, query wrapper, initial health check
+- `server.cjs` — partial-unique index fixes, concurrent index creation fallback, improved DB error logging, `.cjs` require updates
+- `backend/jobs/escrowRelease.cjs` — added CommonJS job file and switched require
+
+**Notes:**
+- These changes address Render deployment startup failures (syntax errors from partial indexes, ES module errors for CommonJS files, and connection diagnostics). They are non-destructive and do not change runtime feature behavior.
+
+### Phase 0 Addendum — Modularization & Reseller Removal (2026-06-15)
+
+- Performed Phase 0 refactor to improve maintainability and remove residual `reseller` references.
+- Key backend modularization:
+  - `backend/db.js` — centralized DB `Pool` for Postgres connections.
+  - `backend/utils.js` — shared utility helpers (date parsing, account deletion flow, role helpers, error formatting).
+  - `backend/middleware/auth.js` — JWT auth middleware and centralized RBAC helpers (exposes `auth`, `requireRoles`, etc.).
+  - `backend/sockets/index.js` — Socket.IO initialization and event handlers (moved out of `server.cjs`).
+  - `backend/jobs/escrowRelease.js` — injectable escrow release job factory wired into startup via `setInterval`.
+- `server.cjs` was rewired to use these modules; API endpoints and database behavior were preserved to maintain backward compatibility.
+- Generated `Phase0_Completion_Report.md` describing completed items, remaining debt, and recommended next steps (route extraction, services extraction, and tests).
+
+Notes: The heavy lifting to extract route handlers (`backend/routes/`) and business services (`backend/services/`) remains as follow-up work to fully complete Phase 0.

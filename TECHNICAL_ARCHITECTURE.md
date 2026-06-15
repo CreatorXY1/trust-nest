@@ -2,7 +2,7 @@
 
 > **Document Version:** 1.1.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-06-14
+> **Last Updated:** 2026-06-15
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 ---
@@ -1023,6 +1023,17 @@ server.cjs (10,771 lines)
 ├── Socket.IO Setup (lines 10600–10680)
 ├── Normalize Helpers (lines 10680–10750)
 └── Server Listen + Startup (lines 10750–10771)
+
+### 6.6 Phase 0 Modularization (Addendum)
+
+- As part of the Phase 0 refactor, core responsibilities were extracted into small modules to reduce `server.cjs` size and improve maintainability while preserving API compatibility:
+  - `backend/db.js` — central PostgreSQL `Pool` creation and export.
+  - `backend/utils.js` — shared helpers (date parsing, account deletion flow, error formatting, admin role helpers).
+  - `backend/middleware/auth.js` — JWT auth middleware and RBAC helpers exposed as `auth`, `requireRoles`, `requireBuyerAccount`, `requireSellerAccount`, and `requireAdminRoles`.
+  - `backend/sockets/index.js` — Socket.IO initialization and handlers; moved out of `server.cjs`.
+  - `backend/jobs/escrowRelease.js` — job factory for `releaseEscrowFundsJob` that accepts dependencies (e.g., `db`, `releaseOrderEscrow`) to avoid duplicating business logic.
+
+Notes: The `server.cjs` remains the authoritative location for route definitions until follow-up work extracts route groups to `backend/routes/` and moves business logic into `backend/services/`.
 ```
 
 ### 6.4 Database Connection
@@ -1718,6 +1729,8 @@ Runs hourly to purge products past their 30-day archive grace period.
 
 Finds orders in `DELIVERED` or `HANDOVER_VERIFIED` status whose `updated_at` is older than `ESCROW_AUTO_RELEASE_HOURS` (default: 72 hours) and which still have at least one `escrow_payments` row in `HELD`/`PENDING_RELEASE`, then releases escrow for each (`release_method = 'AUTO'`) inside a single transaction, up to 200 orders per run. See §10.5.1 for full detail.
 
+**Phase 0 Note:** The escrow job was refactored into an injectable job factory (`backend/jobs/escrowRelease.js`) which accepts dependencies (`db`, `releaseOrderEscrow`, `formatError`, `ESCROW_AUTO_RELEASE_HOURS`). At startup `server.cjs` creates the job with existing business logic injected and registers it via `setInterval` to preserve runtime behavior while avoiding code duplication.
+
 ---
 
 ## 16. Caching Strategy (Redis)
@@ -2031,6 +2044,17 @@ Response: {
 ```
 
 Used by Render's health check (`healthCheckPath: /api/health` in `render.yaml`).
+
+### 20.5 Phase 2 (2026-06-15) — Deployment & Database Fixes
+
+Summary of deployment and database related fixes applied during Phase 2 (deployed 2026-06-15):
+
+- `backend/db.cjs`: improved SSL handling for production by honoring `sslmode` in `DATABASE_URL` and applying an appropriate `ssl` config; added an initial `SELECT 1` connection check and a diagnostic wrapper that logs failing SQL text and parameters to aid startup troubleshooting.
+- `server.cjs`: removed inline partial-unique constraints from `CREATE TABLE` statements (which caused syntax errors during startup) and replaced them with separate `CREATE UNIQUE INDEX IF NOT EXISTS ... WHERE ...` statements; added safer index creation using `CREATE INDEX CONCURRENTLY` with a fallback and wrapped index operations in try/catch to prevent startup termination.
+- `backend/jobs/escrowRelease.cjs`: provided a CommonJS `.cjs` job file and updated `server.cjs` to require the `.cjs` module explicitly to avoid ES module parsing errors when `package.json` specifies `type: "module"`.
+- Added improved startup DB error logging in `server.cjs` to surface non-sensitive error details (message and code) to simplify debugging on platforms like Render.
+
+These changes were made to resolve Render deployment failures caused by SQL syntax errors (partial indexes), ES module/CommonJS conflicts, and to provide clearer diagnostics for database connection/authentication issues.
 
 ---
 
