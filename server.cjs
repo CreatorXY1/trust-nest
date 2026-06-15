@@ -443,6 +443,10 @@ function requireBuyerAccount(req, res, next) {
     return requirePermission(PERMISSIONS.ACCESS_BUYER)(req, res, next);
 }
 
+function requireSellerAccount(req, res, next) {
+    return requirePermission(PERMISSIONS.ACCESS_SELLER)(req, res, next);
+}
+
 function requireAdminRoles(...allowedAdminRoles) {
     const normalized = allowedAdminRoles.map((role) => normalizeAdminRole(role));
     return (req, res, next) => {
