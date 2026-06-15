@@ -51,8 +51,6 @@ if (process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) {
         region: process.env.AWS_REGION ?? 'ap-southeast-1',
     });
     console.log('[AWS S3] ✓ Configured');
-} else {
-    console.warn('[AWS S3] ⚠ AWS credentials not set — uploads use local storage');
 }
 
 // Redis
@@ -249,11 +247,11 @@ if (process.env.DATABASE_URL?.includes(':password@')) {
 }
 
 // ── Database (centralized) ───────────────────────────────
-const { db } = require('./backend/db');
+const { db } = require('./backend/db.cjs');
 
 // Utilities and middleware extracted to backend modules
-const utils = require('./backend/utils');
-const { auth, requireRoles, requireBuyerAccount, requireSellerAccount, requireAdminRoles, signToken } = require('./backend/middleware/auth');
+const utils = require('./backend/utils.cjs');
+const { auth, requireRoles, requireBuyerAccount, requireSellerAccount, requireAdminRoles, signToken } = require('./backend/middleware/auth.cjs');
 
 // ── Enhanced CORS Configuration for OAuth Security ──────
 const allowedOrigins = [
@@ -327,20 +325,6 @@ app.use(express.urlencoded({ extended: true }));
 // `auth`, `requireRoles`, etc. are attached from backend/middleware/auth
 
 // ── Helpers ───────────────────────────────────────────────
-const signToken = (user) =>
-    jwt.sign(
-        {
-            id: user.id,
-            email: user.email,
-            role: user.role ?? 'buyer',
-            adminRole: user.admin_role ?? null,
-            sellerType: user.seller_type ?? null,
-            sellerCanSell: Boolean(user.seller_can_sell),
-        },
-        JWT_SECRET,
-        { expiresIn: '7d' }
-    );
-
 const dbOk = async () => {
     try { await db.query('SELECT 1'); return true; }
     catch { return false; }
@@ -421,14 +405,6 @@ function mapDbError(err, fallbackMessage) {
         };
     }
     return { status: 500, message: fallbackMessage };
-}
-
-function formatError(err) {
-    const parts = [];
-    if (err?.message) parts.push(err.message);
-    if (err?.cause?.code) parts.push(`cause:${err.cause.code}`);
-    if (err?.code) parts.push(`code:${err.code}`);
-    return parts.join(' | ') || 'Unknown error';
 }
 
 // ── Enhanced Google OAuth Error Handling ──────────────────
@@ -1816,7 +1792,60 @@ async function ensureFeedbackTable() {
     CREATE TRIGGER trg_feedback_entries_updated_at
     BEFORE UPDATE ON feedback_entries
     FOR EACH ROW EXECUTE FUNCTION set_updated_at()
-  `);
+    `);
+}
+
+const SELLER_VERIFICATION_STATUSES = new Set(['PENDING', 'VERIFIED', 'REJECTED', 'SUSPENDED']);
+
+function normalizeVerificationStatus(value, fallback = 'PENDING') {
+    const status = String(value ?? fallback).trim().toUpperCase();
+    return SELLER_VERIFICATION_STATUSES.has(status) ? status : fallback;
+}
+
+function getTrustCategory(score) {
+    if (score >= 95) return 'EXCELLENT';
+    if (score >= 80) return 'GOOD';
+    if (score >= 60) return 'MODERATE';
+    if (score >= 40) return 'RISKY';
+    return 'HIGH_RISK';
+}
+
+function getTrustCategoryLabel(category) {
+    return String(category ?? 'MODERATE')
+        .toLowerCase()
+        .split('_')
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+}
+
+function getTrustBadges({ verificationStatus, trustCategory }) {
+    const badges = [];
+    if (verificationStatus === 'VERIFIED') badges.push('Verified Seller');
+    if (trustCategory === 'EXCELLENT') badges.push('Excellent Trust');
+    if (trustCategory === 'GOOD') badges.push('Good Trust');
+    if (trustCategory === 'MODERATE') badges.push('Moderate Trust');
+    if (trustCategory === 'RISKY') badges.push('Risky Seller');
+    if (trustCategory === 'HIGH_RISK') badges.push('High Risk Seller');
+    return badges;
+}
+
+async function writeAuditTrail(client, { userId, action, metadata = {}, req = null }) {
+    try {
+        await client.query(
+            `INSERT INTO audit_trail (id, user_id, action, ip_address, user_agent, metadata)
+             VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+            [
+                uuid(),
+                userId || null,
+                action,
+                req?.ip || null,
+                req?.get?.('user-agent') || null,
+                JSON.stringify(metadata),
+            ]
+        );
+    } catch (err) {
+        console.error('[AuditTrail] Failed to write audit event:', formatError(err));
+    }
 }
 
 async function ensureTrustSystemTables() {
@@ -1825,10 +1854,17 @@ async function ensureTrustSystemTables() {
         ALTER TABLE users
             ADD COLUMN IF NOT EXISTS trust_score INTEGER DEFAULT 50 CHECK (trust_score BETWEEN 0 AND 100),
             ADD COLUMN IF NOT EXISTS trust_category TEXT DEFAULT 'MODERATE' CHECK (trust_category IN ('EXCELLENT','GOOD','MODERATE','RISKY','HIGH_RISK')),
-            ADD COLUMN IF NOT EXISTS verification_status TEXT DEFAULT 'UNVERIFIED' CHECK (verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
+            ADD COLUMN IF NOT EXISTS verification_status TEXT DEFAULT 'PENDING',
             ADD COLUMN IF NOT EXISTS response_time_avg INTEGER,
             ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ
     `).catch(() => { });
+    await db.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_verification_status_check`);
+    await db.query(`UPDATE users SET verification_status = 'PENDING' WHERE verification_status IS NULL OR verification_status = 'UNVERIFIED'`);
+    await db.query(`
+        ALTER TABLE users
+        ADD CONSTRAINT users_verification_status_check
+        CHECK (verification_status IN ('PENDING','VERIFIED','REJECTED','SUSPENDED'))
+    `);
 
     // 2. Seller Verifications Table
     await db.query(`
@@ -1836,11 +1872,13 @@ async function ensureTrustSystemTables() {
             id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
             seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             status TEXT NOT NULL DEFAULT 'PENDING'
-                CHECK (status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
+                CHECK (status IN ('PENDING','VERIFIED','REJECTED','SUSPENDED')),
             submission_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             review_date TIMESTAMPTZ,
             reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
             rejection_reason TEXT,
+            suspension_reason TEXT,
+            reinstatement_reason TEXT,
             additional_info_request TEXT,
             expiration_date TIMESTAMPTZ,
             government_id_type TEXT,
@@ -1857,6 +1895,15 @@ async function ensureTrustSystemTables() {
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
+    `);
+    await db.query(`ALTER TABLE seller_verifications ADD COLUMN IF NOT EXISTS suspension_reason TEXT`);
+    await db.query(`ALTER TABLE seller_verifications ADD COLUMN IF NOT EXISTS reinstatement_reason TEXT`);
+    await db.query(`ALTER TABLE seller_verifications DROP CONSTRAINT IF EXISTS seller_verifications_status_check`);
+    await db.query(`UPDATE seller_verifications SET status = 'PENDING' WHERE status IS NULL OR status = 'UNVERIFIED'`);
+    await db.query(`
+        ALTER TABLE seller_verifications
+        ADD CONSTRAINT seller_verifications_status_check
+        CHECK (status IN ('PENDING','VERIFIED','REJECTED','SUSPENDED'))
     `);
 
     // 3. Verification Documents Table
@@ -1885,7 +1932,7 @@ async function ensureTrustSystemTables() {
             verification_id UUID NOT NULL REFERENCES seller_verifications(id) ON DELETE CASCADE,
             action TEXT NOT NULL
                 CHECK (action IN ('SUBMITTED','APPROVED','REJECTED','SUSPENDED',
-                                   'REQUEST_INFO','RESUBMITTED','EXPIRED','UNSUSPENDED')),
+                                   'REQUEST_INFO','RESUBMITTED','EXPIRED','UNSUSPENDED','REINSTATED')),
             performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
             note TEXT,
             previous_status TEXT,
@@ -2008,11 +2055,7 @@ async function ensureTrustSystemTables() {
 // ── TRUST AND REPUTATION SYSTEM SERVICE ──
 
 async function getTrustScoreCategory(score) {
-    if (score >= 90) return 'EXCELLENT';
-    if (score >= 75) return 'GOOD';
-    if (score >= 60) return 'MODERATE';
-    if (score >= 40) return 'RISKY';
-    return 'HIGH_RISK';
+    return getTrustCategory(score);
 }
 
 async function createNotification(userId, type, title, message, data = null) {
@@ -2049,7 +2092,7 @@ async function calculateTrustScore(sellerId) {
 
         // 2. Fetch order metrics via order_items joined with orders
         const ordersRes = await db.query(
-            `SELECT o.id, o.status, o.estimated_delivery_date, o.updated_at
+            `SELECT DISTINCT o.id, o.status, o.estimated_delivery_date, o.updated_at
              FROM orders o
              JOIN order_items oi ON o.id = oi.order_id
              WHERE oi.seller_id = $1`,
@@ -2061,21 +2104,20 @@ async function calculateTrustScore(sellerId) {
         const uniqueOrderIds = new Set(orders.map(o => o.id));
         const total_orders = uniqueOrderIds.size;
 
-        // Count disputes
         const disputesRes = await db.query(
-            `SELECT COUNT(DISTINCT d.id) as count
+            `SELECT
+                COUNT(DISTINCT d.id) FILTER (WHERE d.status IN ('RESOLVED','CLOSED'))::int AS resolved_count,
+                COUNT(DISTINCT d.id) FILTER (WHERE d.status NOT IN ('RESOLVED','CLOSED'))::int AS unresolved_count
              FROM disputes d
-             JOIN orders o ON d.order_id = o.id
-             JOIN order_items oi ON o.id = oi.order_id
-             WHERE oi.seller_id = $1`,
+             WHERE d.seller_id = $1`,
             [sellerId]
         );
-        const disputes = parseInt(disputesRes.rows[0]?.count ?? 0, 10);
+        const resolvedDisputes = parseInt(disputesRes.rows[0]?.resolved_count ?? 0, 10);
+        const unresolvedDisputes = parseInt(disputesRes.rows[0]?.unresolved_count ?? 0, 10);
 
         // Analyze order states
         let completed = 0;
         let cancelled = 0;
-        let refunded = 0;
         let on_time_deliveries = 0;
 
         orders.forEach(o => {
@@ -2087,20 +2129,17 @@ async function calculateTrustScore(sellerId) {
                 }
             } else if (o.status === 'CANCELLED') {
                 cancelled++;
-            } else if (o.status === 'REFUNDED') {
-                refunded++;
             }
         });
 
         // 3. Compute factor scores
-        // Verification (20%)
+        // Verification Status (20%)
         let verification_score = 0;
-        const vStatus = user.verification_status || 'UNVERIFIED';
+        const vStatus = normalizeVerificationStatus(user.verification_status);
         if (vStatus === 'VERIFIED') verification_score = 100;
-        else if (vStatus === 'PENDING') verification_score = 40;
+        else if (vStatus === 'PENDING') verification_score = 55;
         else if (vStatus === 'REJECTED') verification_score = 0;
-        else if (vStatus === 'SUSPENDED') verification_score = -50;
-        else verification_score = 0;
+        else if (vStatus === 'SUSPENDED') verification_score = 0;
 
         // Account Age (10%)
         const ageInMs = Date.now() - new Date(user.created_at).getTime();
@@ -2111,66 +2150,44 @@ async function calculateTrustScore(sellerId) {
         else if (ageInDays >= 90) account_age_score = 70;
         else if (ageInDays >= 30) account_age_score = 50;
 
-        // Order Completion (15%)
-        let order_completion_score = 80; // Baseline default for <5 orders
-        if (total_orders >= 5) {
-            order_completion_score = Math.round((completed / total_orders) * 100);
+        // Delivery Success (25%)
+        let delivery_success_score = 70;
+        if (total_orders > 0) {
+            const completionRate = completed / total_orders;
+            const onTimeRate = completed > 0 ? on_time_deliveries / completed : 0;
+            delivery_success_score = Math.round((completionRate * 70) + (onTimeRate * 30));
         }
+        const order_completion_score = delivery_success_score;
 
-        // Delivery Success (10%)
-        let delivery_success_score = 80; // Default
-        if (completed > 0) {
-            delivery_success_score = Math.round((on_time_deliveries / completed) * 100);
-        }
-
-        // Customer Rating (15%)
+        // Customer Ratings (25%)
         const ratingAvg = parseFloat(user.avg_rating ?? 0);
-        let customer_rating_score = 80; // Default rating score
+        let customer_rating_score = 70;
         if (ratingAvg > 0) {
             customer_rating_score = Math.round(ratingAvg * 20);
         }
 
-        // Dispute History (10%)
+        // Disputes (20%) - unresolved disputes carry a stronger penalty than resolved cases.
         let dispute_history_score = 100;
         if (total_orders > 0) {
-            dispute_history_score = Math.max(0, Math.round(100 - (disputes / total_orders * 200)));
+            const penalty = ((unresolvedDisputes * 25) + (resolvedDisputes * 10)) / total_orders;
+            dispute_history_score = Math.max(0, Math.round(100 - penalty));
         }
 
-        // Refund Frequency (8%)
-        let refund_frequency_score = 100;
-        if (total_orders > 0) {
-            refund_frequency_score = Math.max(0, Math.round(100 - (refunded / total_orders * 200)));
-        }
-
-        // Response Time (7%)
-        let response_time_score = 80; // Default
-        const respTime = user.response_time_avg;
-        if (respTime !== null && respTime !== undefined) {
-            if (respTime <= 60) response_time_score = 100;
-            else if (respTime <= 240) response_time_score = 80;
-            else if (respTime <= 720) response_time_score = 60;
-            else if (respTime <= 1440) response_time_score = 40;
-            else response_time_score = 20;
-        }
-
-        // Cancellation Rate (5%)
-        let cancellation_rate_score = 100;
-        if (total_orders > 0) {
-            cancellation_rate_score = Math.max(0, Math.round(100 - (cancelled / total_orders * 200)));
-        }
+        const refund_frequency_score = 100;
+        const response_time_score = 80;
+        const cancellation_rate_score = total_orders > 0
+            ? Math.max(0, Math.round(100 - (cancelled / total_orders * 150)))
+            : 100;
 
         // 4. Calculate total score
         let total_score = Math.round(
-            verification_score * 0.20 +
+            delivery_success_score * 0.25 +
+            customer_rating_score * 0.25 +
+            dispute_history_score * 0.20 +
             account_age_score * 0.10 +
-            order_completion_score * 0.15 +
-            delivery_success_score * 0.10 +
-            customer_rating_score * 0.15 +
-            dispute_history_score * 0.10 +
-            refund_frequency_score * 0.08 +
-            response_time_score * 0.07 +
-            cancellation_rate_score * 0.05
+            verification_score * 0.20
         );
+        if (vStatus === 'SUSPENDED') total_score -= 25;
 
         // Clamp
         total_score = Math.max(0, Math.min(100, total_score));
@@ -2335,11 +2352,11 @@ async function evaluateBadges(sellerId) {
         // Evaluate criteria for badges
         const criteria = {
             VERIFIED_SELLER: user.verification_status === 'VERIFIED',
-            TOP_SELLER: trust_score >= 90 && total_orders >= 50 && parseFloat(user.avg_rating ?? 0) >= 4.5,
-            TRUSTED_SELLER: trust_score >= 75 && total_orders >= 20 && account_age_days >= 90,
+            TOP_SELLER: trust_score >= 95 && total_orders >= 50 && parseFloat(user.avg_rating ?? 0) >= 4.5,
+            TRUSTED_SELLER: trust_score >= 80 && total_orders >= 20 && account_age_days >= 90,
             FAST_RESPONDER: (user.response_time_avg !== null && user.response_time_avg <= 60) && total_orders >= 10,
             HIGH_VOLUME: total_orders >= 100,
-            RISING_STAR: trust_score >= 70 && account_age_days <= 90 && total_orders >= 10
+            RISING_STAR: trust_score >= 80 && account_age_days <= 90 && total_orders >= 10
         };
 
         // Fetch existing active badges
@@ -2518,14 +2535,6 @@ function toBoolean(value, fallback = false) {
     }
     return fallback;
 }
-
-function resolveSenderRole(userLike) {
-    const role = String(userLike?.role ?? '').toLowerCase();
-    if (role === 'seller') return 'seller';
-    if (role === 'admin') return 'admin';
-    return 'buyer';
-}
-
 function normalizeCurrencyCode(value) {
     const normalized = String(value ?? '').trim().toUpperCase();
     return /^[A-Z]{3}$/.test(normalized) ? normalized : '';
@@ -2877,6 +2886,9 @@ const USER_PUBLIC_SELECT = `
   payout_method,
   payout_account,
   preferred_currency,
+  trust_score,
+  trust_category,
+  verification_status,
   avatar_url,
   birthdate::text AS birthdate,
   age,
@@ -2903,7 +2915,7 @@ function sanitizeText(value, max = 300) {
     return trimmed.slice(0, max);
 }
 
-const normalizeAdminRole = utils.normalizeAdminRole;
+// normalizeAdminRole imported from backend/utils
 
 function normalizeAdminDepartment(value, fallback = '') {
     const raw = String(value ?? '')
@@ -3911,7 +3923,7 @@ function canGenerateAdminInvites(userLike) {
     return department === 'TECHNOLOGY_AND_DEVELOPMENT' && adminRole === 'ACCESS_CONTROL_ADMIN';
 }
 
-const ensureAdminRole = utils.ensureAdminRole;
+// ensureAdminRole imported from backend/utils
 
 function isAllowedAdminCompanyEmail(emailValue) {
     if (!ADMIN_COMPANY_EMAIL_DOMAIN) return true;
@@ -6196,6 +6208,7 @@ app.put('/api/auth/seller-onboarding', auth, async (req, res) => {
         };
 
         const onboarding = evaluateSellerQualification(payload);
+        const canSellAfterOnboarding = Boolean(existing.seller_can_sell && existing.verification_status === 'VERIFIED');
         const result = await db.query(
             `UPDATE users
           SET role=$1,
@@ -6213,7 +6226,11 @@ app.put('/api/auth/seller-onboarding', auth, async (req, res) => {
               tax_identification_number=$13,
               payout_method=$14,
               payout_account=$15,
-              preferred_currency=$16
+              preferred_currency=$16,
+              verification_status = CASE
+                WHEN verification_status IN ('VERIFIED','SUSPENDED') THEN verification_status
+                ELSE 'PENDING'
+              END
         WHERE id=$17
         RETURNING ${USER_PUBLIC_SELECT}`,
             [
@@ -6221,7 +6238,7 @@ app.put('/api/auth/seller-onboarding', auth, async (req, res) => {
                 payload.seller_type,
                 onboarding.step,
                 onboarding.completed,
-                onboarding.canSell,
+                canSellAfterOnboarding,
                 payload.business_type,
                 payload.store_name,
                 payload.business_address,
@@ -6238,6 +6255,41 @@ app.put('/api/auth/seller-onboarding', auth, async (req, res) => {
         );
 
         const user = result.rows[0];
+        if (onboarding.completed && user.verification_status !== 'VERIFIED' && user.verification_status !== 'SUSPENDED') {
+            const existingVerification = await db.query(
+                `SELECT id FROM seller_verifications
+                 WHERE seller_id = $1 AND status IN ('PENDING','VERIFIED','SUSPENDED')
+                 ORDER BY submission_date DESC
+                 LIMIT 1`,
+                [req.user.id]
+            );
+            if (!existingVerification.rows.length) {
+                const verificationId = uuid();
+                await db.query(
+                    `INSERT INTO seller_verifications (
+                        id, seller_id, status, government_id_type, store_name, contact_phone,
+                        contact_email, bank_name, bank_account_number, gcash_number
+                     ) VALUES ($1, $2, 'PENDING', $3, $4, $5, $6, $7, $8, $9)`,
+                    [
+                        verificationId,
+                        req.user.id,
+                        payload.government_id_number ? 'ONBOARDING_ID_NUMBER' : null,
+                        payload.store_name,
+                        user.phone || null,
+                        user.email,
+                        payload.payout_method === 'Bank' ? payload.payout_method : null,
+                        payload.payout_method === 'Bank' ? payload.payout_account : null,
+                        payload.payout_method === 'GCash' ? payload.payout_account : null,
+                    ]
+                );
+                await db.query(
+                    `INSERT INTO verification_logs (id, verification_id, action, note, new_status)
+                     VALUES ($1, $2, 'SUBMITTED', $3, 'PENDING')`,
+                    [uuid(), verificationId, 'Seller completed onboarding and entered verification review']
+                );
+                await updateTrustScoreOnEvent(req.user.id, 'ONBOARDING_VERIFICATION_CREATED');
+            }
+        }
         return res.json({
             token: signToken(user),
             user,
@@ -8573,21 +8625,24 @@ app.get('/api/products/:id', async (req, res) => {
     try {
         const result = await db.query(
             `SELECT p.*, 
-             CASE 
-               WHEN u.seller_can_sell = TRUE 
-                AND u.seller_type = 'business' 
-                AND TRIM(u.store_name) != '' 
-                AND u.store_name IS NOT NULL
-               THEN u.store_name
-               ELSE u.name
-             END AS seller_name,
-             u.is_verified AS seller_verified,
-             u.avg_rating AS seller_rating, u.total_orders AS seller_orders
-       FROM products p JOIN users u ON u.id = p.seller_id
-       WHERE p.id = $1
-         AND p.is_active = true
-         AND p.archived_at IS NULL
-         AND p.purged_at IS NULL`,
+                         CASE 
+                             WHEN u.seller_can_sell = TRUE 
+                                AND u.seller_type = 'business' 
+                                AND TRIM(u.store_name) != '' 
+                                AND u.store_name IS NOT NULL
+                             THEN u.store_name
+                             ELSE u.name
+                         END AS seller_name,
+                         u.is_verified AS seller_verified,
+                         u.trust_score AS seller_trust_score,
+                         u.trust_category AS seller_trust_category,
+                         u.verification_status AS seller_verification_status,
+                         u.avg_rating AS seller_rating, u.total_orders AS seller_orders
+             FROM products p JOIN users u ON u.id = p.seller_id
+             WHERE p.id = $1
+                 AND p.is_active = true
+                 AND p.archived_at IS NULL
+                 AND p.purged_at IS NULL`,
             [req.params.id]
         );
         if (!result.rows.length) return res.status(404).json({ message: 'Product not found' });
@@ -12711,10 +12766,21 @@ app.get('/api/admin/verifications/:id', auth, requireRoles('admin'), requireAdmi
             [verification.id]
         );
 
+        const logs = await db.query(
+            `SELECT vl.id, vl.action, vl.note, vl.performed_by, u.name AS performed_by_name, u.email AS performed_by_email,
+                    vl.previous_status, vl.new_status, vl.created_at
+             FROM verification_logs vl
+             LEFT JOIN users u ON vl.performed_by = u.id
+             WHERE vl.verification_id = $1
+             ORDER BY vl.created_at DESC`,
+            [verification.id]
+        );
+
         return res.json({
             verification: {
                 ...verification,
-                documents: docs.rows
+                documents: docs.rows,
+                logs: logs.rows
             }
         });
     } catch (err) {
@@ -12850,6 +12916,68 @@ app.patch('/api/admin/verifications/:id/suspend', auth, requireRoles('admin'), r
         await client.query('ROLLBACK').catch(() => { });
         console.error('[AdminVerificationSuspend]', err);
         return res.status(500).json({ message: 'Failed to suspend verification.' });
+    } finally {
+        client.release();
+    }
+});
+
+// 9. Admin Reinstate Verification
+app.patch('/api/admin/verifications/:id/reinstate', auth, requireRoles('admin'), requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'), async (req, res) => {
+    const { status = 'VERIFIED', reinstatementReason } = req.body;
+    if (!['VERIFIED', 'PENDING'].includes(status)) {
+        return res.status(400).json({ message: 'Invalid reinstatement status.' });
+    }
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+
+        const verRes = await client.query('SELECT seller_id, status FROM seller_verifications WHERE id = $1', [req.params.id]);
+        if (!verRes.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ message: 'Verification request not found.' });
+        }
+        const verification = verRes.rows[0];
+        const sellerId = verification.seller_id;
+        const oldStatus = verification.status;
+
+        // Update verification record
+        await client.query(
+            `UPDATE seller_verifications SET status = $1, reinstatement_reason = $2, updated_at = NOW() WHERE id = $3`,
+            [status, reinstatementReason || null, req.params.id]
+        );
+
+        // Update users table
+        const isVerified = status === 'VERIFIED';
+        await client.query(
+            `UPDATE users SET verification_status = $1, is_verified = $2, seller_can_sell = CASE WHEN $2 THEN TRUE ELSE seller_can_sell END, updated_at = NOW() WHERE id = $3`,
+            [status, isVerified, sellerId]
+        );
+
+        // Log entry
+        await client.query(
+            `INSERT INTO verification_logs (id, verification_id, action, note, performed_by, previous_status, new_status)
+                 VALUES ($1, $2, 'REINSTATED', $3, $4, $5, $6)`,
+            [uuid(), req.params.id, reinstatementReason || 'Admin reinstated verification', req.user.id, oldStatus, status]
+        );
+
+        await client.query('COMMIT');
+
+        // Notification
+        await createNotification(
+            sellerId,
+            'GENERAL',
+            'Verification Reinstated',
+            `Your verification status has been set to ${status}. ${reinstatementReason || ''}`.trim()
+        );
+
+        // Recalculate trust score
+        await calculateTrustScore(sellerId);
+
+        return res.json({ success: true, status });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => { });
+        console.error('[AdminVerificationReinstate]', err);
+        return res.status(500).json({ message: 'Failed to reinstate verification.' });
     } finally {
         client.release();
     }
@@ -13155,7 +13283,7 @@ app.get('/api/notifications/unread-count', auth, async (req, res) => {
 // ============================================================
 //  SOCKET.IO (moved to backend/sockets)
 // ============================================================
-const { initSockets } = require('./backend/sockets');
+const { initSockets } = require('./backend/sockets/index.cjs');
 initSockets(io);
 
 // ── Normalize helpers ─────────────────────────────────────
