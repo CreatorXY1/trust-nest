@@ -34,7 +34,9 @@ import SellerCustomersPage from './pages/seller/SellerCustomersPage';
 import SellerSettingsPage from './pages/seller/SellerSettingsPage';
 import SellerFeedbackPage from './pages/seller/SellerFeedbackPage';
 import SellerEscrowPage from './pages/seller/SellerEscrowPage';
+import SellerDisputesPage from './pages/seller/SellerDisputesPage';
 import AdminEscrowCenterPage from './pages/admin/AdminEscrowCenterPage';
+import AdminDisputesPage from './pages/admin/AdminDisputesPage';
 
 function NotFound() {
   return (
@@ -89,6 +91,7 @@ export default function App() {
                   <Route element={<ProtectedLayout />}>
                     <Route path="/messages" element={<MessagesPage />} />
                     <Route path="/admin/escrow" element={<AdminEscrowCenterPage />} />
+                    <Route path="/admin/disputes" element={<AdminDisputesPage />} />
                     <Route path="/profile" element={<ProfilePage />} />
                     <Route path="/feedback" element={<FeedbackPage />} />
                   </Route>
@@ -108,6 +111,7 @@ export default function App() {
                     <Route path="/seller/customers" element={<SellerCustomersPage />} />
                     <Route path="/seller/messages" element={<SellerMessagesPage />} />
                     <Route path="/seller/escrow" element={<SellerEscrowPage />} />
+                    <Route path="/seller/disputes" element={<SellerDisputesPage />} />
                     <Route path="/seller/settings" element={<SellerSettingsPage />} />
                     <Route path="/seller/feedback" element={<SellerFeedbackPage />} />
                     {/* Redirect legacy links for listings, inventory, profile and appearance */}

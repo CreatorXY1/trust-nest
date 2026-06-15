@@ -139,6 +139,14 @@ export const disputesAPI = {
   list: () => request('/disputes', { auth: true }),
   create: (data) => request('/disputes', { method: 'POST', body: data, auth: true }),
   detail: (id) => request(`/disputes/${id}`, { auth: true }),
+  uploadEvidence: (id, file) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request(`/disputes/${id}/evidence`, { method: 'POST', body: form, auth: true });
+  },
+  submitResponse: (id, data) => request(`/disputes/${id}/response`, { method: 'POST', body: data, auth: true }),
+  sendMessage: (id, data) => request(`/disputes/${id}/messages`, { method: 'POST', body: data, auth: true }),
+  submitAppeal: (id, data) => request(`/disputes/${id}/appeal`, { method: 'POST', body: data, auth: true })
 };
 
 export const messagesAPI = {
@@ -227,6 +235,19 @@ export const addressesAPI = {
 export const paymentsAPI = {
   createIntent: (orderId) => request('/payments/intent', { method: 'POST', body: { orderId }, auth: true }),
   confirm: (data) => request('/payments/confirm', { method: 'POST', body: data, auth: true }),
+};
+
+export const adminDisputesAPI = {
+  list: (params) => {
+    const q = new URLSearchParams();
+    if (params?.status) q.append('status', params.status);
+    if (params?.limit) q.append('limit', params.limit);
+    return request(`/admin/disputes?${q.toString()}`, { auth: true });
+  },
+  detail: (id) => request(`/admin/disputes/${id}`, { auth: true }),
+  analytics: () => request('/admin/disputes/analytics', { auth: true }),
+  resolve: (id, data) => request(`/admin/disputes/${id}/resolve`, { method: 'POST', body: data, auth: true }),
+  resolveAppeal: (id, data) => request(`/admin/disputes/${id}/appeal/resolve`, { method: 'POST', body: data, auth: true })
 };
 
 export const adminEscrowAPI = {

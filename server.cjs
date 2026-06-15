@@ -149,6 +149,19 @@ const profileAvatarUpload = multer({
     },
 });
 
+const disputeEvidenceUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 20 * 1024 * 1024 }, // 20 MB max
+    fileFilter: (req, file, cb) => {
+        const mime = String(file.mimetype || '').toLowerCase();
+        if (mime.startsWith('image/') || mime.startsWith('video/') || mime === 'application/pdf') {
+            cb(null, true);
+        } else {
+            cb(new Error('Only images, videos, and PDFs are allowed for dispute evidence'));
+        }
+    }
+});
+
 // ── Config ────────────────────────────────────────────────
 const PORT = process.env.PORT ?? 4000;
 const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-in-prod';
@@ -7964,6 +7977,52 @@ app.post('/api/admin/team/generate-code-it', async (req, res) => {
     }
 });
 
+app.get('/api/admin/disputes/analytics', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        const result = await db.query(`
+            SELECT 
+                COUNT(*) as total_disputes,
+                COUNT(CASE WHEN status IN ('OPEN', 'UNDER_REVIEW', 'WAITING_FOR_SELLER_RESPONSE', 'INVESTIGATION', 'RESOLUTION_PENDING') THEN 1 END) as open_cases,
+                COUNT(CASE WHEN status IN ('RESOLVED', 'CLOSED') THEN 1 END) as resolved_cases,
+                COUNT(CASE WHEN status = 'APPEALED' THEN 1 END) as appealed_cases,
+                AVG(EXTRACT(EPOCH FROM (updated_at - created_at))) FILTER (WHERE status IN ('RESOLVED', 'CLOSED')) as avg_resolution_time_seconds
+            FROM disputes
+        `);
+
+        const winRates = await db.query(`
+            SELECT 
+                COUNT(CASE WHEN resolution_type = 'BUYER_WINS' THEN 1 END) as buyer_wins,
+                COUNT(CASE WHEN resolution_type = 'SELLER_WINS' THEN 1 END) as seller_wins,
+                COUNT(*) as total_resolutions,
+                SUM(refund_amount) as total_refund_amount
+            FROM dispute_resolutions
+        `);
+
+        const fraudCases = await db.query(`
+            SELECT COUNT(*) as fraud_cases
+            FROM seller_risk_flags
+            WHERE flag_type IN ('FAKE_EVIDENCE', 'COLLUSION_ATTEMPT', 'SELLER_FRAUD')
+        `);
+
+        const totalDisputes = parseInt(result.rows[0].total_disputes, 10) || 0;
+        const totalResolutions = parseInt(winRates.rows[0].total_resolutions, 10) || 0;
+
+        res.json({
+            totalDisputes,
+            openCases: parseInt(result.rows[0].open_cases, 10) || 0,
+            resolvedCases: parseInt(result.rows[0].resolved_cases, 10) || 0,
+            avgResolutionTimeSeconds: parseFloat(result.rows[0].avg_resolution_time_seconds) || 0,
+            buyerWinRate: totalResolutions ? (parseInt(winRates.rows[0].buyer_wins, 10) / totalResolutions) * 100 : 0,
+            sellerWinRate: totalResolutions ? (parseInt(winRates.rows[0].seller_wins, 10) / totalResolutions) * 100 : 0,
+            totalRefundAmount: parseFloat(winRates.rows[0].total_refund_amount) || 0,
+            appealRate: totalDisputes ? (parseInt(result.rows[0].appealed_cases, 10) / totalDisputes) * 100 : 0,
+            fraudCases: parseInt(fraudCases.rows[0].fraud_cases, 10) || 0
+        });
+    } catch (err) {
+        res.status(500).json({ message: 'Failed to fetch analytics' });
+    }
+});
+
 app.get('/api/admin/disputes', auth, requireRoles('admin'), async (req, res) => {
     const status = String(req.query?.status ?? '').trim().toUpperCase();
     const requestedLimit = toInteger(req.query?.limit, 100);
@@ -8024,6 +8083,29 @@ app.get('/api/admin/disputes', auth, requireRoles('admin'), async (req, res) => 
         console.error('[AdminDisputesList]', formatError(err));
         return res.status(500).json({ message: 'Failed to load admin disputes' });
     }
+});
+
+app.get('/api/admin/disputes/:id', auth, requireRoles('admin'), async (req, res) => {
+    try {
+        const disputeRes = await db.query('SELECT * FROM disputes WHERE id=$1', [req.params.id]);
+        if (!disputeRes.rows.length) return res.status(404).json({ message: 'Dispute not found' });
+        const dispute = disputeRes.rows[0];
+
+        const evidenceRes = await db.query('SELECT * FROM dispute_evidence WHERE dispute_id=$1', [dispute.id]);
+        const messagesRes = await db.query('SELECT m.*, u.name as sender_name FROM dispute_messages m JOIN users u ON u.id=m.sender_id WHERE m.dispute_id=$1 ORDER BY m.created_at ASC', [dispute.id]);
+        const statusLogsRes = await db.query('SELECT * FROM dispute_status_logs WHERE dispute_id=$1 ORDER BY created_at ASC', [dispute.id]);
+        const resolutionsRes = await db.query('SELECT * FROM dispute_resolutions WHERE dispute_id=$1 ORDER BY created_at DESC', [dispute.id]);
+        const appealsRes = await db.query('SELECT * FROM dispute_appeals WHERE dispute_id=$1 ORDER BY created_at DESC', [dispute.id]);
+
+        res.json({
+            dispute,
+            evidence: evidenceRes.rows,
+            messages: messagesRes.rows,
+            statusLogs: statusLogsRes.rows,
+            resolutions: resolutionsRes.rows,
+            appeals: appealsRes.rows
+        });
+    } catch (err) { res.status(500).json({ message: 'Server error' }); }
 });
 
 app.patch(
@@ -10027,44 +10109,93 @@ app.post('/api/orders/:id/confirm-receipt', auth, requireBuyerAccount, async (re
     } finally { client.release(); }
 });
 
-// ── DISPUTES ──────────────────────────────────────────────
-app.get('/api/disputes', auth, requireBuyerAccount, async (req, res) => {
+// ── DISPUTES (PHASE 4) ──────────────────────────────────────────────
+
+// Helper to check if user has access to dispute
+const checkDisputeAccess = async (disputeId, userId, role) => {
+    const query = role === 'admin' ?
+        'SELECT * FROM disputes WHERE id=$1' :
+        'SELECT * FROM disputes WHERE id=$1 AND (buyer_id=$2 OR seller_id=$2)';
+    const params = role === 'admin' ? [disputeId] : [disputeId, userId];
+    const res = await db.query(query, params);
+    return res.rows[0];
+};
+
+// 1. List Disputes
+app.get('/api/disputes', auth, async (req, res) => {
     try {
-        const result = await db.query(
-            `SELECT d.*, p.name AS product FROM disputes d
-       JOIN orders o ON o.id = d.order_id
-       JOIN order_items oi ON oi.order_id = o.id
-       JOIN products p ON p.id = oi.product_id
-       WHERE o.buyer_id = $1
-       GROUP BY d.id, p.name
-       ORDER BY d.created_at DESC`,
-            [req.user.id]
-        );
+        let query, params;
+        if (req.user.role === 'admin') {
+            query = `SELECT d.*, o.total, b.name as buyer_name, s.name as seller_name 
+                     FROM disputes d
+                     JOIN orders o ON o.id = d.order_id
+                     JOIN users b ON b.id = d.buyer_id
+                     JOIN users s ON s.id = d.seller_id
+                     ORDER BY d.created_at DESC`;
+            params = [];
+        } else {
+            query = `SELECT d.*, o.total, b.name as buyer_name, s.name as seller_name 
+                     FROM disputes d
+                     JOIN orders o ON o.id = d.order_id
+                     JOIN users b ON b.id = d.buyer_id
+                     JOIN users s ON s.id = d.seller_id
+                     WHERE d.buyer_id = $1 OR d.seller_id = $1
+                     ORDER BY d.created_at DESC`;
+            params = [req.user.id];
+        }
+        const result = await db.query(query, params);
         res.json({ disputes: result.rows });
-    } catch { res.status(500).json({ disputes: [] }); }
+    } catch (err) { res.status(500).json({ message: err.message }); }
 });
 
+// 2. Create Dispute
 app.post('/api/disputes', auth, requireBuyerAccount, async (req, res) => {
-    const { orderId, description } = req.body;
-    if (!orderId || !description)
-        return res.status(400).json({ message: 'Order ID and description are required' });
+    const { orderId, category, description, requestedResolution } = req.body;
+    if (!orderId || !category || !description || !requestedResolution)
+        return res.status(400).json({ message: 'Missing required fields' });
+
     const client = await db.connect();
     try {
         await client.query('BEGIN');
         const orderRes = await client.query('SELECT * FROM orders WHERE id=$1 AND buyer_id=$2', [orderId, req.user.id]);
         if (!orderRes.rows.length) return res.status(404).json({ message: 'Order not found' });
 
-        const disputeId = `D-${Date.now().toString(36).toUpperCase()}`;
+        // Find seller from order items
+        const oiRes = await client.query('SELECT seller_id FROM order_items WHERE order_id=$1 LIMIT 1', [orderId]);
+        const sellerId = oiRes.rows[0].seller_id;
+
+        const disputeId = uuid();
         await client.query(
-            `INSERT INTO disputes (id,order_id,buyer_id,status,description) VALUES ($1,$2,$3,'OPEN',$4)`,
-            [disputeId, orderId, req.user.id, description]
+            `INSERT INTO disputes (id, order_id, buyer_id, seller_id, status, category, description, requested_resolution, seller_response_deadline) 
+             VALUES ($1, $2, $3, $4, 'OPEN', $5, $6, $7, NOW() + INTERVAL '72 hours')`,
+            [disputeId, orderId, req.user.id, sellerId, category, description, requestedResolution]
         );
+
         await client.query('UPDATE orders SET status=$1 WHERE id=$2', ['DISPUTED', orderId]);
-        await appendOrderTrackingEvent(client, {
-            orderId,
-            status: 'DISPUTED',
-            note: 'Buyer opened a dispute. Funds frozen.',
-        });
+
+        // Freeze escrow funds related to order
+        await client.query(
+            `INSERT INTO escrow_freezes (order_id, seller_id, status, reason, performed_by) 
+             VALUES ($1, $2, 'FROZEN', 'Dispute Opened', $3)
+             ON CONFLICT (order_id, seller_id) WHERE status = 'FROZEN' DO NOTHING`,
+            [orderId, sellerId, req.user.id]
+        );
+        await client.query(
+            `UPDATE escrow_payments SET financial_state = 'FROZEN' WHERE order_id = $1 AND seller_id = $2`,
+            [orderId, sellerId]
+        );
+
+        // Fraud Detection: Check Repeated Buyer Claims
+        const buyerDisputesRes = await client.query('SELECT COUNT(*) FROM disputes WHERE buyer_id=$1', [req.user.id]);
+        if (parseInt(buyerDisputesRes.rows[0].count, 10) > 3) {
+            await client.query(
+                `INSERT INTO buyer_risk_flags (buyer_id, flag_type, severity, description)
+                  VALUES ($1, 'REPEATED_CLAIMS', 'HIGH', 'Buyer has opened multiple disputes')`,
+                [req.user.id]
+            );
+        }
+
+        await appendOrderTrackingEvent(client, { orderId, status: 'DISPUTED', note: 'Buyer opened a dispute. Funds frozen.' });
         await client.query('COMMIT');
         res.status(201).json({ disputeId, status: 'OPEN' });
     } catch (err) {
@@ -10073,12 +10204,179 @@ app.post('/api/disputes', auth, requireBuyerAccount, async (req, res) => {
     } finally { client.release(); }
 });
 
-app.get('/api/disputes/:id', auth, requireBuyerAccount, async (req, res) => {
+// 3. Get Dispute Details
+app.get('/api/disputes/:id', auth, async (req, res) => {
     try {
-        const result = await db.query('SELECT * FROM disputes WHERE id=$1', [req.params.id]);
-        if (!result.rows.length) return res.status(404).json({ message: 'Dispute not found' });
-        res.json({ dispute: result.rows[0] });
-    } catch { res.status(500).json({ message: 'Server error' }); }
+        const dispute = await checkDisputeAccess(req.params.id, req.user.id, req.user.role);
+        if (!dispute) return res.status(404).json({ message: 'Dispute not found' });
+
+        const evidenceRes = await db.query('SELECT * FROM dispute_evidence WHERE dispute_id=$1', [dispute.id]);
+        const messagesRes = await db.query('SELECT m.*, u.name as sender_name FROM dispute_messages m JOIN users u ON u.id=m.sender_id WHERE m.dispute_id=$1 ORDER BY m.created_at ASC', [dispute.id]);
+        const statusLogsRes = await db.query('SELECT * FROM dispute_status_logs WHERE dispute_id=$1 ORDER BY created_at ASC', [dispute.id]);
+        const resolutionsRes = await db.query('SELECT * FROM dispute_resolutions WHERE dispute_id=$1 ORDER BY created_at DESC', [dispute.id]);
+        const appealsRes = await db.query('SELECT * FROM dispute_appeals WHERE dispute_id=$1 ORDER BY created_at DESC', [dispute.id]);
+
+        res.json({
+            dispute,
+            evidence: evidenceRes.rows,
+            messages: messagesRes.rows,
+            statusLogs: statusLogsRes.rows,
+            resolutions: resolutionsRes.rows,
+            appeals: appealsRes.rows
+        });
+    } catch (err) { res.status(500).json({ message: 'Server error' }); }
+});
+
+// 3.5. Upload Dispute Evidence
+app.post('/api/disputes/:id/evidence', auth, disputeEvidenceUpload.single('file'), async (req, res) => {
+    try {
+        if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
+
+        const dispute = await checkDisputeAccess(req.params.id, req.user.id, req.user.role);
+        if (!dispute) return res.status(404).json({ message: 'Dispute not found' });
+
+        const fileKey = `disputes/${dispute.id}/${uuid()}-${req.file.originalname}`;
+        const fileUrl = await uploadToS3(req.file.buffer, fileKey, req.file.mimetype);
+
+        await db.query(
+            'INSERT INTO dispute_evidence (dispute_id, uploaded_by, file_url, file_type, file_size, s3_key) VALUES ($1, $2, $3, $4, $5, $6)',
+            [dispute.id, req.user.id, fileUrl, req.file.mimetype, req.file.size, fileKey]
+        );
+
+        res.status(201).json({ message: 'Evidence uploaded successfully', fileUrl });
+    } catch (err) { res.status(500).json({ message: err.message }); }
+});
+
+// 4. Submit Seller Response
+app.post('/api/disputes/:id/response', auth, requireSellerAccount, async (req, res) => {
+    const { sellerResponse, note } = req.body;
+    try {
+        const dispute = await db.query('SELECT * FROM disputes WHERE id=$1 AND seller_id=$2', [req.params.id, req.user.id]);
+        if (!dispute.rows.length) return res.status(404).json({ message: 'Dispute not found' });
+
+        await db.query(
+            `UPDATE disputes SET seller_response=$1, seller_response_note=$2, status='UNDER_REVIEW', updated_at=NOW() WHERE id=$3`,
+            [sellerResponse, note, req.params.id]
+        );
+        res.json({ message: 'Response submitted' });
+    } catch (err) { res.status(500).json({ message: 'Server error' }); }
+});
+
+// 5. Send Dispute Message
+app.post('/api/disputes/:id/messages', auth, async (req, res) => {
+    const { message, isInternalNote } = req.body;
+    try {
+        const dispute = await checkDisputeAccess(req.params.id, req.user.id, req.user.role);
+        if (!dispute) return res.status(404).json({ message: 'Dispute not found' });
+
+        await db.query(
+            'INSERT INTO dispute_messages (dispute_id, sender_id, message, is_internal_note) VALUES ($1, $2, $3, $4)',
+            [dispute.id, req.user.id, message, isInternalNote || false]
+        );
+        res.status(201).json({ message: 'Message sent' });
+    } catch (err) { res.status(500).json({ message: 'Server error' }); }
+});
+
+// 6. Resolve Dispute (Admin)
+app.post('/api/admin/disputes/:id/resolve', auth, requireRoles('admin'), async (req, res) => {
+    const { resolutionType, decisionSummary, refundAmount } = req.body;
+    const client = await db.connect();
+    try {
+        await client.query('BEGIN');
+        const disputeRes = await client.query('SELECT * FROM disputes WHERE id=$1', [req.params.id]);
+        if (!disputeRes.rows.length) return res.status(404).json({ message: 'Dispute not found' });
+        const dispute = disputeRes.rows[0];
+
+        const orderRes = await client.query('SELECT * FROM orders WHERE id=$1', [dispute.order_id]);
+        if (!orderRes.rows.length) return res.status(404).json({ message: 'Order not found' });
+        const order = orderRes.rows[0];
+
+        await client.query(
+            `INSERT INTO dispute_resolutions (dispute_id, resolution_type, decision_summary, refund_amount, resolved_by) 
+             VALUES ($1, $2, $3, $4, $5)`,
+            [dispute.id, resolutionType, decisionSummary, refundAmount || 0, req.user.id]
+        );
+
+        await client.query('UPDATE disputes SET status=$1, admin_id=$2, updated_at=NOW() WHERE id=$3', ['RESOLVED', req.user.id, dispute.id]);
+
+        // Escrow handling logic based on resolutionType
+        if (resolutionType === 'BUYER_WINS' || resolutionType === 'PARTIAL_SETTLEMENT') {
+            // Unfreeze first
+            await client.query(`UPDATE escrow_freezes SET status='RESOLVED', resolved_at=NOW(), resolved_by=$1 WHERE order_id=$2 AND seller_id=$3 AND status='FROZEN'`, [req.user.id, dispute.order_id, dispute.seller_id]);
+
+            // Refund
+            const rType = resolutionType === 'BUYER_WINS' ? 'FULL' : 'PARTIAL';
+            const auditContext = { performedBy: req.user.id, ip: req.ip, userAgent: req.headers['user-agent'], reason: `Dispute Resolved: ${resolutionType}` };
+            await refundEscrowPayment(client, order, dispute.seller_id, refundAmount || 0, rType, auditContext);
+
+            await client.query('UPDATE orders SET status=$1 WHERE id=$2', [resolutionType === 'BUYER_WINS' ? 'REFUNDED' : 'COMPLETED', dispute.order_id]);
+            await appendOrderTrackingEvent(client, { orderId: order.id, status: resolutionType === 'BUYER_WINS' ? 'REFUNDED' : 'COMPLETED', note: `Dispute Resolved. ${rType} refund issued.` });
+
+            // Trust Score Adjustment: Reduce score for Seller
+            await client.query(`UPDATE trust_scores SET dispute_history_score = GREATEST(0, dispute_history_score - 10) WHERE seller_id=$1`, [dispute.seller_id]);
+        } else if (resolutionType === 'SELLER_WINS') {
+            // Unfreeze
+            await client.query(`UPDATE escrow_freezes SET status='RESOLVED', resolved_at=NOW(), resolved_by=$1 WHERE order_id=$2 AND seller_id=$3 AND status='FROZEN'`, [req.user.id, dispute.order_id, dispute.seller_id]);
+            // Leave payment in HELD or trigger release (defer to manual release or auto release)
+            await client.query('UPDATE orders SET status=$1 WHERE id=$2', ['DELIVERED', dispute.order_id]);
+            await appendOrderTrackingEvent(client, { orderId: order.id, status: 'DELIVERED', note: 'Dispute resolved in favor of seller. Funds unfrozen.' });
+
+            // Trust Score Adjustment: Positive impact for Seller
+            await client.query(`UPDATE trust_scores SET dispute_history_score = LEAST(100, dispute_history_score + 5) WHERE seller_id=$1`, [dispute.seller_id]);
+        }
+
+        await client.query('COMMIT');
+        res.json({ message: 'Dispute resolved' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ message: err.message });
+    } finally { client.release(); }
+});
+
+// 7. Submit Appeal
+app.post('/api/disputes/:id/appeal', auth, async (req, res) => {
+    const { appealReason, writtenJustification } = req.body;
+    if (!appealReason || !writtenJustification) return res.status(400).json({ message: 'Missing appeal requirements' });
+
+    try {
+        const dispute = await checkDisputeAccess(req.params.id, req.user.id, req.user.role);
+        if (!dispute) return res.status(404).json({ message: 'Dispute not found' });
+        if (dispute.status !== 'RESOLVED' && dispute.status !== 'CLOSED') {
+            return res.status(400).json({ message: 'Dispute must be resolved or closed to appeal' });
+        }
+
+        // Only one appeal per dispute allowed normally
+        const existingRes = await db.query('SELECT * FROM dispute_appeals WHERE dispute_id=$1', [dispute.id]);
+        if (existingRes.rows.length > 0) return res.status(400).json({ message: 'An appeal has already been submitted for this dispute' });
+
+        await db.query(
+            `INSERT INTO dispute_appeals (dispute_id, submitted_by, appeal_reason, written_justification)
+             VALUES ($1, $2, $3, $4)`,
+            [dispute.id, req.user.id, appealReason, writtenJustification]
+        );
+        await db.query('UPDATE disputes SET status=$1 WHERE id=$2', ['APPEALED', dispute.id]);
+
+        res.status(201).json({ message: 'Appeal submitted successfully' });
+    } catch (err) { res.status(500).json({ message: 'Server error' }); }
+});
+
+// 8. Resolve Appeal (Admin)
+app.post('/api/admin/disputes/:id/appeal/resolve', auth, requireRoles('admin'), async (req, res) => {
+    const { status, finalDecisionNote } = req.body;
+    if (!['APPROVED', 'REJECTED'].includes(status)) return res.status(400).json({ message: 'Invalid status' });
+
+    try {
+        const appealRes = await db.query('SELECT * FROM dispute_appeals WHERE dispute_id=$1', [req.params.id]);
+        if (!appealRes.rows.length) return res.status(404).json({ message: 'Appeal not found' });
+
+        await db.query(
+            `UPDATE dispute_appeals SET status=$1, final_decision_note=$2, reviewed_by=$3, updated_at=NOW() WHERE dispute_id=$4`,
+            [status, finalDecisionNote, req.user.id, req.params.id]
+        );
+        await db.query('UPDATE disputes SET status=$1 WHERE id=$2', ['CLOSED', req.params.id]);
+
+        res.json({ message: 'Appeal resolved' });
+    } catch (err) { res.status(500).json({ message: 'Server error' }); }
 });
 
 // ── MESSAGES ──────────────────────────────────────────────

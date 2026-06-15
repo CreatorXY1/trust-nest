@@ -1149,14 +1149,50 @@ users ────────────────────────�
 | `payment_intent_id` | TEXT | Stripe PI ID |
 | `created_at` | TIMESTAMPTZ | |
 
-#### `disputes`
+#### `disputes` (Phase 4)
 | Column | Type | Notes |
 |---|---|---|
-| `id` | TEXT PK | |
+| `id` | UUID PK | |
 | `order_id` | TEXT FK → orders | |
 | `buyer_id` | UUID FK → users | |
-| `status` | TEXT | OPEN\|IN_REVIEW\|RESOLVED\|CLOSED |
-| `description` | TEXT NOT NULL | |
+| `seller_id` | UUID FK → users | |
+| `status` | TEXT | OPEN, UNDER_REVIEW, WAITING_FOR_SELLER_RESPONSE, INVESTIGATION, RESOLUTION_PENDING, RESOLVED, CLOSED, APPEALED |
+| `category` | TEXT | WRONG_ITEM, DAMAGED_PRODUCT, etc. |
+| `requested_resolution` | TEXT | |
+| `seller_response` | TEXT | |
+
+#### `dispute_evidence` (Phase 4)
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | |
+| `dispute_id` | UUID FK → disputes | |
+| `uploaded_by` | UUID FK → users | |
+| `file_url` | TEXT | |
+| `file_type` | TEXT | |
+
+#### `dispute_messages` (Phase 4)
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | |
+| `dispute_id` | UUID FK → disputes | |
+| `sender_id` | UUID FK → users | |
+| `message` | TEXT | |
+| `is_internal_note` | BOOLEAN | |
+
+#### `dispute_resolutions` (Phase 4)
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | |
+| `dispute_id` | UUID FK → disputes | |
+| `resolution_type` | TEXT | BUYER_WINS, SELLER_WINS, PARTIAL_SETTLEMENT, etc. |
+| `refund_amount` | NUMERIC | |
+
+#### `dispute_appeals` (Phase 4)
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PK | |
+| `dispute_id` | UUID FK → disputes | |
+| `status` | TEXT | SUBMITTED, IN_REVIEW, APPROVED, REJECTED, CLOSED |
 
 #### `conversations`
 | Column | Type | Notes |
