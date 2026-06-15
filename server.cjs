@@ -1035,8 +1035,7 @@ async function ensureEscrowFinancialTables() {
             CHECK (status IN ('PENDING','PROCESSING','COMPLETED','FAILED')),
           released_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          UNIQUE (order_id, seller_id) WHERE status = 'COMPLETED'
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
     `);
     await db.query(`DROP TRIGGER IF EXISTS trg_settlement_releases_updated_at ON settlement_releases`);
@@ -1048,6 +1047,8 @@ async function ensureEscrowFinancialTables() {
     await db.query(`CREATE INDEX IF NOT EXISTS idx_settlement_releases_seller ON settlement_releases (seller_id, created_at DESC)`);
     await db.query(`CREATE INDEX IF NOT EXISTS idx_settlement_releases_order ON settlement_releases (order_id)`);
     await db.query(`CREATE INDEX IF NOT EXISTS idx_settlement_releases_status ON settlement_releases (status)`);
+    // Partial unique index to prevent duplicate COMPLETED releases for same order/seller
+    await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_settlement_releases_unique_completed ON settlement_releases (order_id, seller_id) WHERE status = 'COMPLETED'`);
 
     await db.query(`
         CREATE TABLE IF NOT EXISTS escrow_refunds (
@@ -1059,13 +1060,24 @@ async function ensureEscrowFinancialTables() {
           status TEXT NOT NULL DEFAULT 'COMPLETED' CHECK (status IN ('PENDING','PROCESSING','COMPLETED','FAILED')),
           reason TEXT,
           performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          UNIQUE (order_id, seller_id) WHERE refund_type = 'FULL',
-          UNIQUE (order_id, seller_id, amount) WHERE refund_type = 'PARTIAL'
-        )
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
     `);
-    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_refunds_order_seller ON escrow_refunds (order_id, seller_id)`);
-    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_refunds_created ON escrow_refunds (created_at DESC)`);
+    try {
+        await db.query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_escrow_refunds_order_seller ON escrow_refunds (order_id, seller_id)`);
+    } catch (err) {
+        console.warn('[DB] CREATE INDEX CONCURRENTLY failed for idx_escrow_refunds_order_seller:', err?.message || err);
+        try { await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_refunds_order_seller ON escrow_refunds (order_id, seller_id)`); } catch (e) { console.error('[DB] Index creation failed:', e?.message || e); }
+    }
+    try {
+        await db.query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_escrow_refunds_created ON escrow_refunds (created_at DESC)`);
+    } catch (err) {
+        console.warn('[DB] CREATE INDEX CONCURRENTLY failed for idx_escrow_refunds_created:', err?.message || err);
+        try { await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_refunds_created ON escrow_refunds (created_at DESC)`); } catch (e) { console.error('[DB] Index creation failed:', e?.message || e); }
+    }
+    // Partial unique indexes to prevent duplicate full or duplicate partial refunds
+    await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_escrow_refunds_unique_full ON escrow_refunds (order_id, seller_id) WHERE refund_type = 'FULL'`);
+    await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_escrow_refunds_unique_partial ON escrow_refunds (order_id, seller_id, amount) WHERE refund_type = 'PARTIAL'`);
 
     await db.query(`
         CREATE TABLE IF NOT EXISTS escrow_freezes (
@@ -1077,12 +1089,23 @@ async function ensureEscrowFinancialTables() {
           performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
           resolved_at TIMESTAMPTZ,
           resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          UNIQUE (order_id, seller_id) WHERE status = 'FROZEN'
-        )
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
     `);
-    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_freezes_order_seller ON escrow_freezes (order_id, seller_id)`);
-    await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_freezes_status ON escrow_freezes (status)`);
+    try {
+        await db.query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_escrow_freezes_order_seller ON escrow_freezes (order_id, seller_id)`);
+    } catch (err) {
+        console.warn('[DB] CREATE INDEX CONCURRENTLY failed for idx_escrow_freezes_order_seller:', err?.message || err);
+        try { await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_freezes_order_seller ON escrow_freezes (order_id, seller_id)`); } catch (e) { console.error('[DB] Index creation failed:', e?.message || e); }
+    }
+    try {
+        await db.query(`CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_escrow_freezes_status ON escrow_freezes (status)`);
+    } catch (err) {
+        console.warn('[DB] CREATE INDEX CONCURRENTLY failed for idx_escrow_freezes_status:', err?.message || err);
+        try { await db.query(`CREATE INDEX IF NOT EXISTS idx_escrow_freezes_status ON escrow_freezes (status)`); } catch (e) { console.error('[DB] Index creation failed:', e?.message || e); }
+    }
+    // Partial unique index to prevent duplicate frozen records for same order/seller
+    await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_escrow_freezes_unique_frozen ON escrow_freezes (order_id, seller_id) WHERE status = 'FROZEN'`);
 
     await db.query(`
         CREATE TABLE IF NOT EXISTS escrow_adjustments (
@@ -13366,13 +13389,19 @@ server.listen(PORT, () => {
             setInterval(processExpiredArchivedProducts, PRODUCT_ARCHIVE_CHECK_INTERVAL_MS);
 
             // Wire escrow release job from backend/jobs with dependency injection
-            const { createReleaseEscrowJob } = require('./backend/jobs/escrowRelease');
+            const { createReleaseEscrowJob } = require('./backend/jobs/escrowRelease.cjs');
             const releaseEscrowFundsJob = createReleaseEscrowJob({ db, releaseOrderEscrow, formatError: utils.formatError, ESCROW_AUTO_RELEASE_HOURS });
             setInterval(releaseEscrowFundsJob, ESCROW_RELEASE_JOB_INTERVAL_MS);
         })
         .catch((err) => {
             const mapped = mapDbError(err, 'Database connection failed');
             console.error(`   Database: ${mapped.message}`);
+            // Provide non-sensitive error details to aid debugging
+            try {
+                console.error('   DB error detail:', err?.message || err, 'code=', err?.code || 'N/A');
+            } catch (e) {
+                // ignore
+            }
             console.error('   Hint: update DATABASE_URL (or PG*/DB_* vars) in .env and restart server.\n');
         });
 });
