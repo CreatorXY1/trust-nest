@@ -4,6 +4,7 @@ import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../ui/Button';
+import TrustBadge from '../../components/ui/TrustBadge';
 import { getPortalHome, isBuyerUser } from '../../utils/authSession';
 
 export default function ProductCard({ product }) {
@@ -82,8 +83,13 @@ export default function ProductCard({ product }) {
 
         {/* Info */}
         <div className="p-3 flex flex-col gap-1 flex-1">
-          {/* Seller */}
-          <p className="text-[11px] text-slate-dim truncate">{product.sellerName}</p>
+          {/* Seller and trust */}
+          <div className="flex items-center gap-2">
+            <p className="text-[11px] text-slate-dim truncate">{product.sellerName}</p>
+            <div className="ml-auto">
+              <TrustBadge isVerified={product.sellerVerified} score={product.sellerTrustScore} category={product.sellerTrustCategory} size="sm" />
+            </div>
+          </div>
           {product.condition === 'USED' && (
             <p className="text-[11px] text-orange-500 truncate">
               {product.conditionNote ? `Used - ${product.conditionNote}` : 'Used item'}

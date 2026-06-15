@@ -8,6 +8,7 @@ import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
 import Avatar from '../../components/ui/Avatar';
 import EscrowBadge, { TrustRow } from '../../components/buyer/EscrowBardge';
+import TrustBadge from '../../components/ui/TrustBadge';
 import { date } from '../../utils/formatters';
 import { messagesAPI, productsAPI } from '../../services/api';
 import { getPortalHome, isBuyerUser } from '../../utils/authSession';
@@ -273,6 +274,11 @@ export default function ProductDetailPage() {
               <span className="text-slate-muted">Seller rating: {product.sellerRating?.toFixed?.(1) ?? '0.0'}</span>
               <span className="text-slate-muted">Orders: {product.sellerOrders ?? 0}</span>
             </div>
+            {(
+              <div className="flex items-center gap-3 text-sm mt-2">
+                <TrustBadge isVerified={product.sellerVerified} score={product.sellerTrustScore} category={product.sellerTrustCategory} size="md" />
+              </div>
+            )}
             <EscrowBadge size="lg" />
           </div>
 
