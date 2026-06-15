@@ -248,25 +248,12 @@ if (process.env.DATABASE_URL?.includes(':password@')) {
     console.warn('[DB] ⚠ DATABASE_URL appears to use a placeholder password. Update .env with your real PostgreSQL credentials.');
 }
 
-// ── Database ──────────────────────────────────────────────
-const dbSSL = process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false;
-const hasDatabaseUrl = Boolean(process.env.DATABASE_URL?.trim());
+// ── Database (centralized) ───────────────────────────────
+const { db } = require('./backend/db');
 
-const db = new Pool(
-    hasDatabaseUrl
-        ? {
-            connectionString: process.env.DATABASE_URL,
-            ssl: dbSSL,
-        }
-        : {
-            host: process.env.PGHOST ?? process.env.DB_HOST ?? 'localhost',
-            port: parseInt(process.env.PGPORT ?? process.env.DB_PORT ?? '5432', 10),
-            user: process.env.PGUSER ?? process.env.DB_USER ?? 'postgres',
-            password: process.env.PGPASSWORD ?? process.env.DB_PASSWORD ?? '',
-            database: process.env.PGDATABASE ?? process.env.DB_NAME ?? 'trust_nest',
-            ssl: dbSSL,
-        }
-);
+// Utilities and middleware extracted to backend modules
+const utils = require('./backend/utils');
+const { auth, requireRoles, requireBuyerAccount, requireSellerAccount, requireAdminRoles, signToken } = require('./backend/middleware/auth');
 
 // ── Enhanced CORS Configuration for OAuth Security ──────
 const allowedOrigins = [
@@ -335,131 +322,9 @@ app.use(cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// ── JWT Auth Middleware ────────────────────────────────────
-async function auth(req, res, next) {
-    const header = req.headers.authorization ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-    if (!token) return res.status(401).json({ message: 'Authentication required' });
 
-    let decoded;
-    try {
-        decoded = jwt.verify(token, JWT_SECRET);
-    } catch {
-        return res.status(401).json({ message: 'Invalid or expired token' });
-    }
-
-    try {
-        const userRes = await db.query(
-            `SELECT id, email, role, admin_role, admin_employee_id, admin_department, seller_type, seller_can_sell, deletion_scheduled_for, deleted_at
-               FROM users
-              WHERE id = $1`,
-            [decoded.id]
-        );
-        const account = userRes.rows[0];
-        if (!account) return res.status(401).json({ message: 'Account not found' });
-
-        if (account.deleted_at) {
-            return res.status(403).json({ message: 'This account has been permanently deleted.' });
-        }
-
-        if (isDateDue(account.deletion_scheduled_for)) {
-            await finalizeAccountDeletion(account.id);
-            return res.status(403).json({
-                message: 'This account has been permanently deleted after the 30-day recovery window.',
-            });
-        }
-
-        req.user = {
-            id: account.id,
-            email: account.email,
-            role: account.role,
-            admin_role: account.admin_role,
-            admin_employee_id: account.admin_employee_id,
-            admin_department: account.admin_department,
-            seller_type: account.seller_type,
-            seller_can_sell: Boolean(account.seller_can_sell),
-        };
-        return next();
-    } catch (err) {
-        console.error('[AuthMiddleware]', formatError(err));
-        return res.status(500).json({ message: 'Failed to validate session' });
-    }
-}
-
-// ── Centralized RBAC System ──────────────────────────────────
-const PERMISSIONS = {
-    ACCESS_BUYER: 'ACCESS_BUYER',
-    ACCESS_SELLER: 'ACCESS_SELLER',
-    ACCESS_ADMIN: 'ACCESS_ADMIN',
-};
-
-const ROLE_PERMISSIONS = {
-    buyer: [PERMISSIONS.ACCESS_BUYER],
-    seller: [PERMISSIONS.ACCESS_SELLER],
-    admin: [PERMISSIONS.ACCESS_ADMIN, PERMISSIONS.ACCESS_SELLER, PERMISSIONS.ACCESS_BUYER]
-};
-
-function hasPermission(role, permission) {
-    const permissions = ROLE_PERMISSIONS[String(role ?? '').toLowerCase()] || [];
-    return permissions.includes(permission);
-}
-
-function requirePermission(permission) {
-    return (req, res, next) => {
-        if (!req.user) {
-            return res.status(401).json({ message: 'Authentication required' });
-        }
-        if (!hasPermission(req.user.role, permission)) {
-            return res.status(403).json({ message: 'You do not have access to this resource' });
-        }
-        return next();
-    };
-}
-
-function requireRoles(...allowedRoles) {
-    return (req, res, next) => {
-        if (!req.user) return res.status(401).json({ message: 'Authentication required' });
-        const userRole = String(req.user.role).toLowerCase();
-
-        let allowed = false;
-        for (const role of allowedRoles) {
-            const roleLower = String(role).toLowerCase();
-            if (roleLower === 'admin' && hasPermission(userRole, PERMISSIONS.ACCESS_ADMIN)) {
-                allowed = true;
-            } else if (roleLower === 'seller' && hasPermission(userRole, PERMISSIONS.ACCESS_SELLER)) {
-                allowed = true;
-            } else if (roleLower === 'buyer' && hasPermission(userRole, PERMISSIONS.ACCESS_BUYER)) {
-                allowed = true;
-            }
-        }
-        if (!allowed) {
-            return res.status(403).json({ message: 'You do not have access to this resource' });
-        }
-        return next();
-    };
-}
-
-function requireBuyerAccount(req, res, next) {
-    return requirePermission(PERMISSIONS.ACCESS_BUYER)(req, res, next);
-}
-
-function requireSellerAccount(req, res, next) {
-    return requirePermission(PERMISSIONS.ACCESS_SELLER)(req, res, next);
-}
-
-function requireAdminRoles(...allowedAdminRoles) {
-    const normalized = allowedAdminRoles.map((role) => normalizeAdminRole(role));
-    return (req, res, next) => {
-        if (!req.user || !hasPermission(req.user.role, PERMISSIONS.ACCESS_ADMIN)) {
-            return res.status(403).json({ message: 'Admin access required' });
-        }
-        const role = ensureAdminRole(req.user);
-        if (!normalized.includes(role)) {
-            return res.status(403).json({ message: 'Your admin role does not allow this action' });
-        }
-        return next();
-    };
-}
+// auth, RBAC and helpers are provided by backend modules (see backend/middleware and backend/utils)
+// `auth`, `requireRoles`, etc. are attached from backend/middleware/auth
 
 // ── Helpers ───────────────────────────────────────────────
 const signToken = (user) =>
@@ -488,111 +353,8 @@ const resetTokenKey = (tokenHash) => `pwdreset:token:${tokenHash}`;
 const resetUserKey = (userId) => `pwdreset:user:${userId}`;
 const resetUsedKey = (tokenHash) => `pwdreset:used:${tokenHash}`;
 
-function parseDateSafe(value) {
-    if (!value) return null;
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-function isDateDue(value) {
-    const parsed = parseDateSafe(value);
-    if (!parsed) return false;
-    return parsed.getTime() <= Date.now();
-}
-
-function getDeletionScheduleDate() {
-    const days = Number.isFinite(ACCOUNT_DELETION_GRACE_DAYS) && ACCOUNT_DELETION_GRACE_DAYS > 0
-        ? ACCOUNT_DELETION_GRACE_DAYS
-        : 30;
-    return new Date(Date.now() + (days * 24 * 60 * 60 * 1000));
-}
-
-function getProductArchiveExpiryDate() {
-    const days = Number.isFinite(PRODUCT_ARCHIVE_GRACE_DAYS) && PRODUCT_ARCHIVE_GRACE_DAYS > 0
-        ? PRODUCT_ARCHIVE_GRACE_DAYS
-        : 30;
-    return new Date(Date.now() + (days * 24 * 60 * 60 * 1000));
-}
-
-function buildDeletedEmail(userId) {
-    return `deleted+${String(userId).replace(/[^a-zA-Z0-9-]/g, '')}@deleted.trustnest.local`;
-}
-
-function accountDeletionInfo(userLike) {
-    const requestedAt = userLike?.deletion_requested_at ?? null;
-    const scheduledFor = userLike?.deletion_scheduled_for ?? null;
-    return {
-        pending: Boolean(scheduledFor),
-        requestedAt,
-        scheduledFor,
-        graceDays: ACCOUNT_DELETION_GRACE_DAYS,
-    };
-}
-
-async function finalizeAccountDeletion(userId) {
-    const client = await db.connect();
-    try {
-        await client.query('BEGIN');
-
-        const randomSecret = crypto.randomBytes(32).toString('hex');
-        const randomHash = await bcrypt.hash(randomSecret, SALT_ROUNDS);
-        const deletedEmail = buildDeletedEmail(userId);
-
-        await client.query(
-            `UPDATE products
-              SET is_active = FALSE,
-                  stock = 0,
-                  updated_at = NOW()
-            WHERE seller_id = $1`,
-            [userId]
-        );
-
-        await client.query(
-            `UPDATE users
-              SET name = 'Deleted Account',
-                  email = $2,
-                  password_hash = $3,
-                  phone = NULL,
-                  role = 'buyer',
-                  seller_type = NULL,
-                  seller_onboarding_step = 1,
-                  seller_onboarding_completed = FALSE,
-                  seller_can_sell = FALSE,
-                  business_type = NULL,
-                  store_name = NULL,
-                  business_address = NULL,
-                  business_city = NULL,
-                  business_country = NULL,
-                  government_id_number = NULL,
-                  business_registration_number = NULL,
-                  tax_identification_number = NULL,
-                  payout_method = NULL,
-                  payout_account = NULL,
-                  preferred_currency = NULL,
-                  birthdate = NULL,
-                  age = NULL,
-                  sex = NULL,
-                  marital_status = NULL,
-                  lives_in = NULL,
-                  avatar_url = NULL,
-                  is_verified = FALSE,
-                  deletion_requested_at = NULL,
-                  deletion_scheduled_for = NULL,
-                  deleted_at = NOW(),
-                  updated_at = NOW()
-            WHERE id = $1`,
-            [userId, deletedEmail, randomHash]
-        );
-
-        await client.query('COMMIT');
-        return true;
-    } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-    } finally {
-        client.release();
-    }
-}
+// Utility helpers (moved to backend/utils)
+const { parseDateSafe, isDateDue, finalizeAccountDeletion, formatError, normalizeAdminRole, ensureAdminRole, resolveSenderRole } = utils;
 
 async function processDueAccountDeletions() {
     try {
@@ -3141,20 +2903,7 @@ function sanitizeText(value, max = 300) {
     return trimmed.slice(0, max);
 }
 
-function normalizeAdminRole(value, fallback = 'AUDIT_VIEWER') {
-    const raw = String(value ?? '').trim().toUpperCase().replace(/\s+/g, '_');
-    if (!raw) return fallback;
-    if (ADMIN_ROLE_VALUES.has(raw)) return raw;
-
-    if (raw === 'OWNER') return 'ACCESS_CONTROL_ADMIN';
-    if (raw === 'OPERATIONS') return 'DISPUTE_RESOLUTION_SPECIALIST';
-    if (raw === 'COMPLIANCE') return 'COMPLIANCE_AUDITOR';
-    if (raw === 'SUPPORT') return 'CUSTOMER_SUPPORT_SPECIALIST';
-    if (raw === 'FINANCE') return 'PAYMENT_SETTLEMENT_OFFICER';
-    if (raw === 'VIEWER') return 'AUDIT_VIEWER';
-
-    return fallback;
-}
+const normalizeAdminRole = utils.normalizeAdminRole;
 
 function normalizeAdminDepartment(value, fallback = '') {
     const raw = String(value ?? '')
@@ -4162,9 +3911,7 @@ function canGenerateAdminInvites(userLike) {
     return department === 'TECHNOLOGY_AND_DEVELOPMENT' && adminRole === 'ACCESS_CONTROL_ADMIN';
 }
 
-function ensureAdminRole(userLike) {
-    return normalizeAdminRole(userLike?.admin_role, 'ACCESS_CONTROL_ADMIN');
-}
+const ensureAdminRole = utils.ensureAdminRole;
 
 function isAllowedAdminCompanyEmail(emailValue) {
     if (!ADMIN_COMPANY_EMAIL_DOMAIN) return true;
@@ -13406,70 +13153,10 @@ app.get('/api/notifications/unread-count', auth, async (req, res) => {
 });
 
 // ============================================================
-//  SOCKET.IO
+//  SOCKET.IO (moved to backend/sockets)
 // ============================================================
-io.use((socket, next) => {
-    const token = socket.handshake.auth?.token;
-    if (!token) return next(new Error('Unauthorized'));
-    try {
-        socket.user = jwt.verify(token, JWT_SECRET);
-        next();
-    } catch {
-        next(new Error('Invalid token'));
-    }
-});
-
-io.on('connection', (socket) => {
-    console.log(`[Socket] ${socket.user.email} connected (${socket.id})`);
-
-    // Join user's personal room
-    socket.join(`user:${socket.user.id}`);
-    // Join trading personal room for trading notifications
-    socket.join(`trading:user:${socket.user.id}`);
-
-    socket.on('conversation:join', (convId) => {
-        socket.join(`conv:${convId}`);
-    });
-    socket.on('conversation:leave', (convId) => {
-        socket.leave(`conv:${convId}`);
-    });
-
-    // Trading P2P chat rooms
-    socket.on('trading:join_chat', (conversationId) => {
-        socket.join(`trading:chat:${conversationId}`);
-    });
-    socket.on('trading:leave_chat', (conversationId) => {
-        socket.leave(`trading:chat:${conversationId}`);
-    });
-
-    socket.on('message:send', async ({ conversationId, content }) => {
-        if (!content?.trim()) return;
-        try {
-            const msgId = uuid();
-            await db.query(
-                'INSERT INTO messages (id,conversation_id,sender_id,content) VALUES ($1,$2,$3,$4)',
-                [msgId, conversationId, socket.user.id, content.trim()]
-            );
-            await db.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [conversationId]);
-            io.to(`conv:${conversationId}`).emit('message:received', {
-                id: msgId, conversationId, senderId: socket.user.id, senderRole: resolveSenderRole(socket.user),
-                content: content.trim(), createdAt: new Date().toISOString(),
-            });
-        } catch (err) {
-            socket.emit('error', { message: 'Failed to send message' });
-        }
-    });
-
-    socket.on('typing', ({ conversationId, isTyping }) => {
-        socket.to(`conv:${conversationId}`).emit('typing', { conversationId, isTyping, userId: socket.user.id });
-    });
-
-    socket.on('order:join', (orderId) => socket.join(`order:${orderId}`));
-
-    socket.on('disconnect', () => {
-        console.log(`[Socket] ${socket.user.email} disconnected`);
-    });
-});
+const { initSockets } = require('./backend/sockets');
+initSockets(io);
 
 // ── Normalize helpers ─────────────────────────────────────
 function normalize(row) {
@@ -13549,6 +13236,10 @@ server.listen(PORT, () => {
             console.log('   Google OAuth columns: ready\n');
             setInterval(processDueAccountDeletions, ACCOUNT_DELETION_CHECK_INTERVAL_MS);
             setInterval(processExpiredArchivedProducts, PRODUCT_ARCHIVE_CHECK_INTERVAL_MS);
+
+            // Wire escrow release job from backend/jobs with dependency injection
+            const { createReleaseEscrowJob } = require('./backend/jobs/escrowRelease');
+            const releaseEscrowFundsJob = createReleaseEscrowJob({ db, releaseOrderEscrow, formatError: utils.formatError, ESCROW_AUTO_RELEASE_HOURS });
             setInterval(releaseEscrowFundsJob, ESCROW_RELEASE_JOB_INTERVAL_MS);
         })
         .catch((err) => {
