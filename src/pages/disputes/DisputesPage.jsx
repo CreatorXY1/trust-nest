@@ -15,6 +15,12 @@ function DisputeStatusBadge({ status }) {
   );
 }
 
+const CATEGORIES = [
+  'WRONG_ITEM', 'DAMAGED_PRODUCT', 'MISSING_PRODUCT', 'COUNTERFEIT_PRODUCT',
+  'INCOMPLETE_ORDER', 'SELLER_MISREPRESENTATION', 'ITEM_NOT_RECEIVED',
+  'UNAUTHORIZED_TRANSACTION', 'OTHER'
+];
+
 export default function DisputesPage() {
   const [searchParams] = useSearchParams();
   const initialOrderId = searchParams.get('orderId') ?? '';
@@ -28,8 +34,12 @@ export default function DisputesPage() {
 
   const [form, setForm] = useState({
     orderId: initialOrderId,
+    category: '',
     description: '',
+    requestedResolution: '',
   });
+
+  const [evidenceFile, setEvidenceFile] = useState(null);
 
   useEffect(() => {
     let ignore = false;
@@ -57,14 +67,14 @@ export default function DisputesPage() {
   }, []);
 
   const openableOrders = useMemo(
-    () => orders.filter((order) => !['COMPLETED', 'CANCELLED', 'REFUNDED'].includes(order.status)),
+    () => orders.filter((order) => !['COMPLETED', 'CANCELLED', 'REFUNDED', 'DISPUTED'].includes(order.status)),
     [orders]
   );
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!form.orderId || !form.description.trim()) {
-      setError('Order and description are required.');
+    if (!form.orderId || !form.category || !form.description.trim() || !form.requestedResolution.trim()) {
+      setError('All fields are required.');
       return;
     }
 
@@ -72,14 +82,22 @@ export default function DisputesPage() {
       setSubmitting(true);
       setError('');
       setSuccess('');
-      await disputesAPI.create({
+      const res = await disputesAPI.create({
         orderId: form.orderId,
+        category: form.category,
         description: form.description.trim(),
+        requestedResolution: form.requestedResolution.trim(),
       });
+      
+      if (evidenceFile && res.disputeId) {
+        await disputesAPI.uploadEvidence(res.disputeId, evidenceFile);
+      }
+
       const refreshed = await disputesAPI.list();
       setDisputes(refreshed.disputes ?? []);
-      setForm((prev) => ({ ...prev, description: '' }));
-      setSuccess('Dispute created successfully.');
+      setForm({ orderId: '', category: '', description: '', requestedResolution: '' });
+      setEvidenceFile(null);
+      setSuccess('Dispute created successfully. Funds have been frozen.');
     } catch (err) {
       setError(err.message ?? 'Failed to create dispute.');
     } finally {
@@ -112,6 +130,7 @@ export default function DisputesPage() {
             label="Order"
             value={form.orderId}
             onChange={(event) => setForm((prev) => ({ ...prev, orderId: event.target.value }))}
+            required
           >
             <option value="">Select an order</option>
             {openableOrders.map((order) => (
@@ -121,13 +140,48 @@ export default function DisputesPage() {
             ))}
           </Select>
 
+          <Select
+            label="Dispute Category"
+            value={form.category}
+            onChange={(event) => setForm((prev) => ({ ...prev, category: event.target.value }))}
+            required
+          >
+            <option value="">Select Category</option>
+            {CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>{cat.replace(/_/g, ' ')}</option>
+            ))}
+          </Select>
+
           <Textarea
             label="Issue Description"
             required
             value={form.description}
             onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))}
-            placeholder="Describe what happened and what resolution you need."
+            placeholder="Describe what happened in detail."
           />
+
+          <Textarea
+            label="Requested Resolution"
+            required
+            value={form.requestedResolution}
+            onChange={(event) => setForm((prev) => ({ ...prev, requestedResolution: event.target.value }))}
+            placeholder="E.g., Full refund, replacement item."
+          />
+          
+          <div>
+            <label className="block text-sm font-medium text-slate-800 mb-1">Upload Evidence</label>
+            <input 
+              type="file" 
+              accept="image/*,video/*,application/pdf"
+              onChange={(e) => setEvidenceFile(e.target.files[0])}
+              className="block w-full text-sm text-slate-500
+                file:mr-4 file:py-2 file:px-4
+                file:rounded-full file:border-0
+                file:text-sm file:font-semibold
+                file:bg-primary-50 file:text-primary-700
+                hover:file:bg-primary-100"
+            />
+          </div>
 
           <Button type="submit" loading={submitting}>Submit Dispute</Button>
         </form>
@@ -150,19 +204,23 @@ export default function DisputesPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-xs text-slate-dim">Dispute ID</p>
-                  <p className="font-semibold">{dispute.id}</p>
+                  <p className="font-semibold text-xs truncate max-w-40" title={dispute.id}>{dispute.id}</p>
                 </div>
                 <DisputeStatusBadge status={dispute.status} />
               </div>
 
-              <div className="grid gap-3 md:grid-cols-3 text-sm">
+              <div className="grid gap-3 md:grid-cols-2 text-sm">
                 <div>
                   <p className="text-slate-dim">Order</p>
                   <p>{dispute.order_id}</p>
                 </div>
                 <div>
-                  <p className="text-slate-dim">Product</p>
-                  <p>{dispute.product ?? 'N/A'}</p>
+                  <p className="text-slate-dim">Category</p>
+                  <p>{dispute.category?.replace(/_/g, ' ')}</p>
+                </div>
+                <div>
+                  <p className="text-slate-dim">Seller</p>
+                  <p>{dispute.seller_name}</p>
                 </div>
                 <div>
                   <p className="text-slate-dim">Created</p>
@@ -175,6 +233,28 @@ export default function DisputesPage() {
                 value={dispute.description ?? ''}
                 readOnly
               />
+
+              {(dispute.status === 'RESOLVED' || dispute.status === 'CLOSED') && (
+                <div className="mt-4 border-t pt-4">
+                  <h4 className="font-semibold text-sm mb-2">Submit Appeal</h4>
+                  <form onSubmit={async (e) => {
+                    e.preventDefault();
+                    try {
+                      await disputesAPI.submitAppeal(dispute.id, {
+                        appealReason: e.target.reason.value,
+                        writtenJustification: e.target.justification.value
+                      });
+                      alert('Appeal submitted');
+                      const refreshed = await disputesAPI.list();
+                      setDisputes(refreshed.disputes ?? []);
+                    } catch (err) { alert(err.message || 'Failed to appeal'); }
+                  }} className="space-y-2">
+                    <Input name="reason" placeholder="Reason for appeal" required />
+                    <textarea name="justification" className="w-full text-sm p-2 rounded border" placeholder="Written justification" required></textarea>
+                    <Button type="submit" size="sm">Submit Appeal</Button>
+                  </form>
+                </div>
+              )}
             </article>
           ))
         )}

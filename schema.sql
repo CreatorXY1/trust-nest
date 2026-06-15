@@ -423,9 +423,11 @@ CREATE TABLE IF NOT EXISTS settlement_releases (
     CHECK (status IN ('PENDING','PROCESSING','COMPLETED','FAILED')),
   released_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (order_id, seller_id) WHERE status = 'COMPLETED'
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_settlement_releases_unique_completed
+  ON settlement_releases (order_id, seller_id) WHERE status = 'COMPLETED';
 
 DROP TRIGGER IF EXISTS trg_settlement_releases_updated_at ON settlement_releases;
 CREATE TRIGGER trg_settlement_releases_updated_at
@@ -445,10 +447,13 @@ CREATE TABLE IF NOT EXISTS escrow_refunds (
   status TEXT NOT NULL DEFAULT 'COMPLETED' CHECK (status IN ('PENDING','PROCESSING','COMPLETED','FAILED')),
   reason TEXT,
   performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (order_id, seller_id) WHERE refund_type = 'FULL',
-  UNIQUE (order_id, seller_id, amount) WHERE refund_type = 'PARTIAL'
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_escrow_refunds_unique_full
+  ON escrow_refunds (order_id, seller_id) WHERE refund_type = 'FULL';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_escrow_refunds_unique_partial
+  ON escrow_refunds (order_id, seller_id, amount) WHERE refund_type = 'PARTIAL';
 
 CREATE INDEX IF NOT EXISTS idx_escrow_refunds_order_seller ON escrow_refunds (order_id, seller_id);
 CREATE INDEX IF NOT EXISTS idx_escrow_refunds_created ON escrow_refunds (created_at DESC);
@@ -462,9 +467,11 @@ CREATE TABLE IF NOT EXISTS escrow_freezes (
   performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
   resolved_at TIMESTAMPTZ,
   resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (order_id, seller_id) WHERE status = 'FROZEN'
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_escrow_freezes_unique_frozen
+  ON escrow_freezes (order_id, seller_id) WHERE status = 'FROZEN';
 
 CREATE INDEX IF NOT EXISTS idx_escrow_freezes_order_seller ON escrow_freezes (order_id, seller_id);
 CREATE INDEX IF NOT EXISTS idx_escrow_freezes_status ON escrow_freezes (status);
@@ -565,17 +572,26 @@ CREATE INDEX IF NOT EXISTS idx_order_tracking_locations_order_id
 ON order_tracking_locations (order_id, created_at ASC);
 
 -- ============================================================
---  Disputes
+--  Dispute Center & Resolution System (Phase 4)
 -- ============================================================
+DROP TABLE IF EXISTS disputes CASCADE;
+
 CREATE TABLE IF NOT EXISTS disputes (
-  id TEXT PRIMARY KEY,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   buyer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   status TEXT NOT NULL DEFAULT 'OPEN'
-    CHECK (status IN ('OPEN', 'IN_REVIEW', 'RESOLVED', 'CLOSED')),
+    CHECK (status IN ('OPEN', 'UNDER_REVIEW', 'WAITING_FOR_SELLER_RESPONSE', 'INVESTIGATION', 'RESOLUTION_PENDING', 'RESOLVED', 'CLOSED', 'APPEALED')),
+  category TEXT NOT NULL
+    CHECK (category IN ('WRONG_ITEM', 'DAMAGED_PRODUCT', 'MISSING_PRODUCT', 'COUNTERFEIT_PRODUCT', 'INCOMPLETE_ORDER', 'SELLER_MISREPRESENTATION', 'ITEM_NOT_RECEIVED', 'UNAUTHORIZED_TRANSACTION', 'OTHER')),
   description TEXT NOT NULL,
-  resolution_note TEXT,
-  resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  requested_resolution TEXT NOT NULL,
+  seller_response TEXT
+    CHECK (seller_response IS NULL OR seller_response IN ('ACCEPT_CLAIM', 'REJECT_CLAIM', 'SUBMIT_EVIDENCE', 'OFFER_PARTIAL_REFUND', 'OFFER_FULL_REFUND', 'PROVIDE_EXPLANATION')),
+  seller_response_note TEXT,
+  seller_response_deadline TIMESTAMPTZ,
+  admin_id UUID REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -587,8 +603,99 @@ FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE INDEX IF NOT EXISTS idx_disputes_order_id ON disputes (order_id);
 CREATE INDEX IF NOT EXISTS idx_disputes_buyer_id ON disputes (buyer_id);
+CREATE INDEX IF NOT EXISTS idx_disputes_seller_id ON disputes (seller_id);
 CREATE INDEX IF NOT EXISTS idx_disputes_status ON disputes (status);
 CREATE INDEX IF NOT EXISTS idx_disputes_created_at ON disputes (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS dispute_evidence (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  dispute_id UUID NOT NULL REFERENCES disputes(id) ON DELETE CASCADE,
+  uploaded_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  file_url TEXT NOT NULL,
+  file_type TEXT NOT NULL,
+  file_size INTEGER NOT NULL,
+  s3_key TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_dispute_evidence_dispute_id ON dispute_evidence (dispute_id);
+
+CREATE TABLE IF NOT EXISTS dispute_messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  dispute_id UUID NOT NULL REFERENCES disputes(id) ON DELETE CASCADE,
+  sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  message TEXT NOT NULL,
+  is_internal_note BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_dispute_messages_dispute_id ON dispute_messages (dispute_id, created_at ASC);
+
+CREATE TABLE IF NOT EXISTS dispute_status_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  dispute_id UUID NOT NULL REFERENCES disputes(id) ON DELETE CASCADE,
+  old_status TEXT,
+  new_status TEXT NOT NULL,
+  changed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_dispute_status_logs_dispute_id ON dispute_status_logs (dispute_id, created_at DESC);
+
+-- Trigger to auto-log dispute status changes
+CREATE OR REPLACE FUNCTION log_dispute_status_change()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    INSERT INTO dispute_status_logs (dispute_id, old_status, new_status, changed_by)
+    VALUES (NEW.id, OLD.status, NEW.status, NULL);
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_log_dispute_status ON disputes;
+CREATE TRIGGER trg_log_dispute_status
+AFTER UPDATE ON disputes
+FOR EACH ROW EXECUTE FUNCTION log_dispute_status_change();
+
+CREATE TABLE IF NOT EXISTS dispute_resolutions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  dispute_id UUID NOT NULL UNIQUE REFERENCES disputes(id) ON DELETE CASCADE,
+  resolution_type TEXT NOT NULL
+    CHECK (resolution_type IN ('BUYER_WINS', 'SELLER_WINS', 'PARTIAL_SETTLEMENT', 'REPLACEMENT_APPROVED', 'MUTUAL_AGREEMENT', 'ADMINISTRATIVE_OVERRIDE')),
+  decision_summary TEXT NOT NULL,
+  evidence_considered TEXT,
+  admin_notes TEXT,
+  refund_amount NUMERIC(14,2) DEFAULT 0 CHECK (refund_amount >= 0),
+  resolved_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS dispute_appeals (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  dispute_id UUID NOT NULL REFERENCES disputes(id) ON DELETE CASCADE,
+  submitted_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  appeal_reason TEXT NOT NULL,
+  written_justification TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'SUBMITTED'
+    CHECK (status IN ('SUBMITTED', 'IN_REVIEW', 'APPROVED', 'REJECTED', 'CLOSED')),
+  final_decision_note TEXT,
+  reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_dispute_appeals_dispute_id ON dispute_appeals (dispute_id);
+
+CREATE TABLE IF NOT EXISTS dispute_notifications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  dispute_id UUID NOT NULL REFERENCES disputes(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  message TEXT NOT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_dispute_notifications_user_id ON dispute_notifications (user_id, is_read);
 
 -- ============================================================
 --  Reviews
@@ -843,7 +950,26 @@ CREATE TABLE IF NOT EXISTS seller_risk_flags (
   flag_type TEXT NOT NULL
     CHECK (flag_type IN ('HIGH_REFUND_RATE','FREQUENT_DISPUTES','MULTIPLE_COMPLAINTS',
                          'SUSPICIOUS_REVIEWS','SUSPICIOUS_TRANSACTIONS','ACCOUNT_FLAG',
-                         'RAPID_PRICE_CHANGES','FAKE_STOCK')),
+                         'RAPID_PRICE_CHANGES','FAKE_STOCK', 'FAKE_EVIDENCE', 'COLLUSION_ATTEMPT', 'SELLER_FRAUD')),
+  severity TEXT NOT NULL DEFAULT 'MEDIUM'
+    CHECK (severity IN ('LOW','MEDIUM','HIGH','CRITICAL')),
+  description TEXT,
+  evidence JSONB,
+  status TEXT NOT NULL DEFAULT 'OPEN'
+    CHECK (status IN ('OPEN','INVESTIGATING','RESOLVED','DISMISSED')),
+  resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  resolved_at TIMESTAMPTZ,
+  resolution_note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Buyer Risk Flags
+CREATE TABLE IF NOT EXISTS buyer_risk_flags (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  buyer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  flag_type TEXT NOT NULL
+    CHECK (flag_type IN ('REPEATED_CLAIMS', 'FAKE_EVIDENCE', 'SUSPICIOUS_ACCOUNT', 'COLLUSION_ATTEMPT')),
   severity TEXT NOT NULL DEFAULT 'MEDIUM'
     CHECK (severity IN ('LOW','MEDIUM','HIGH','CRITICAL')),
   description TEXT,
@@ -883,6 +1009,8 @@ CREATE INDEX IF NOT EXISTS idx_trust_score_history_seller_id ON trust_score_hist
 CREATE INDEX IF NOT EXISTS idx_seller_badges_seller_id ON seller_badges (seller_id);
 CREATE INDEX IF NOT EXISTS idx_seller_risk_flags_seller_id ON seller_risk_flags (seller_id);
 CREATE INDEX IF NOT EXISTS idx_seller_risk_flags_status ON seller_risk_flags (status);
+CREATE INDEX IF NOT EXISTS idx_buyer_risk_flags_buyer_id ON buyer_risk_flags (buyer_id);
+CREATE INDEX IF NOT EXISTS idx_buyer_risk_flags_status ON buyer_risk_flags (status);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications (user_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications (user_id, is_read);
 

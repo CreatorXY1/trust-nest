@@ -36,7 +36,7 @@ The platform is composed of:
 | **Buyer Portal** | React SPA for browsing, purchasing, and tracking orders |
 | **Seller Portal** | React SPA for managing listings, orders, inventory, and analytics |
 | **Admin Desktop App** | Python + Tkinter desktop app for platform operations management |
-| **Backend API** | Node.js + Express monolith serving all portals via REST + Socket.IO |
+| **Dispute Center** | Phase 4 complete: full dispute workflow, evidence, escrow freeze, and resolution engine |
 | **Chatbot** | Python + Flask microservice powered by Google Gemini (with auto-reply fallback) |
 
 ---
@@ -165,13 +165,19 @@ PENDING → PAYMENT_HELD → CONFIRMED → PROCESSING → SHIPPED → OUT_FOR_DE
 - Courier partner integration fields (tracking ID, label URL, pickup request)
 - Evidence file upload for disputes
 
-### 4.5 Dispute Resolution
+### 4.5 Dispute Resolution (Phase 4)
 
-- Buyers open disputes tied to an order
-- Statuses: `OPEN → IN_REVIEW → RESOLVED → CLOSED`
-- Admin staff review and add resolution notes
-- Evidence files attached via upload
-- Dispute resolution triggers order status update
+- Buyers open disputes tied to an order with categories (e.g., WRONG_ITEM, DAMAGED_PRODUCT).
+- Escrow integration: When a dispute is opened, related escrow funds are frozen automatically.
+- Status workflow: `OPEN → UNDER_REVIEW → WAITING_FOR_SELLER_RESPONSE → INVESTIGATION → RESOLUTION_PENDING → RESOLVED → CLOSED`.
+- Evidence Management: Secure evidence storage for images/videos with size and type validation.
+- Seller Response System: Sellers have a configurable window to respond, submit evidence, or offer refunds.
+- Admin Investigation Center: Admins review cases, request info, escalate, or finalize resolutions.
+- Resolution Engine: Standardized resolution types (BUYER_WINS, SELLER_WINS, PARTIAL_SETTLEMENT, etc.) triggering automated escrow refunds or releases.
+- Appeals System: Users can appeal decisions with new evidence.
+- Communication Center: Internal dispute messaging between buyer, seller, and admins.
+- Fraud Detection: Risk flags for repeated claims or suspicious patterns.
+- Analytics: Dashboards tracking dispute volume, resolution time, and win rates.
 
 ### 4.6 Messaging System
 
@@ -338,8 +344,8 @@ trust-nest-main/
 │   │   ├── orders/                 # OrderListPage, OrderDetailPage
 │   │   ├── products/               # ProductListPage, ProductDetailPage
 │   │   ├── profile/                # ProfilePage (shared buyer/seller)
-│   │   ├── admin/                  # AdminEscrowCenterPage (Phase 3 web Escrow Center)
-│   │   └── seller/                 # Dashboard, Products, Listings, Orders, Messages, Analytics, Inventory, Appearance, Feedback, Onboarding, Escrow (Phase 3)
+│   │   ├── admin/                  # AdminEscrowCenterPage, AdminDisputesPage (Phase 4)
+│   │   └── seller/                 # Dashboard, Products, Listings, Orders, Messages, Analytics, Inventory, Appearance, Feedback, Onboarding, Escrow, Disputes (Phase 4)
 │   ├── services/
 │   │   ├── api.js                  # Typed fetch wrapper + all API call functions (incl. sellerAPI wallet/escrow, adminEscrowAPI)
 │   │   └── socket.js               # Socket.IO client init/disconnect
