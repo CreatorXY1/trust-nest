@@ -2126,3 +2126,55 @@ These changes were made to resolve Render deployment failures caused by SQL synt
 ---
 
 *This document should be updated every time a new feature, architectural decision, API endpoint, table, or significant code change is introduced. See `PROJECT_OVERVIEW.md` for the product-level history and changelog.*
+---
+
+## §23. Mobile-First Design
+
+TrustNest uses a mobile-first approach with responsive TailwindCSS classes. Key design decisions:
+
+### §23.1 Breakpoints
+
+| Breakpoint | Width | Usage |
+|---|---|---|
+| Default | 0-639px | Mobile phones (primary design target) |
+| sm | 640px | Large phones, small tablets |
+| md | 768px | Tablets |
+| lg | 1024px | Desktop, SellerLayout mobile drawer trigger |
+| xl | 1280px | Large desktop |
+
+### §23.2 Touch Targets
+
+All interactive elements use minimum 44px touch targets per WCAG accessibility guidelines:
+- Button: `py-2.5` padding ensures 44px minimum height
+- Input: `0.875rem` vertical padding for comfortable touch input
+- Form controls: Properly sized for finger tap
+
+### §23.3 Mobile Navigation
+
+- **Buyer portal**: Navbar.jsx with hamburger menu at `< md` breakpoint
+- **Seller portal**: SellerLayout.jsx with mobile drawer at `< 1024px`
+- **Messages**: PortalMessagesPage.jsx has isMobile state (1024px breakpoint)
+
+### §23.4 Responsive Patterns
+
+- **Grids**: `grid-cols-2` on mobile, `lg:grid-cols-4` on desktop
+- **Forms**: Stack vertically on mobile, side-by-side on desktop
+- **Tables**: Card-based alternatives on mobile (SellerOrdersPage)
+- **Horizontal scroll prevention**:
+  - `overflow-x: hidden` on html selector
+  - Responsive tables with overflow wrappers where needed
+
+### §23.5 SellerPortal Mobile
+
+The SellerLayout component includes:
+- Desktop sidebar: `md-sidebar` at lg+ breakpoint
+- Mobile drawer: `md-mobile-nav` with backdrop at < 1024px
+- Hamburger toggle: `md-header__menu` button in header
+- Card-based order list instead of wide tables
+
+### §23.6 Accessibility
+
+- Touch targets = 44px
+- Readable font sizes (14px base, 12px-13px secondary)
+- Proper focus states on all interactive elements
+- Keyboard navigable menus

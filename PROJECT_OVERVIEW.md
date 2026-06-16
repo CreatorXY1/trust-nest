@@ -740,3 +740,39 @@ Based on internal `TODO.md` and project files:
 - Generated `Phase0_Completion_Report.md` describing completed items, remaining debt, and recommended next steps (route extraction, services extraction, and tests).
 
 Notes: The heavy lifting to extract route handlers (`backend/routes/`) and business services (`backend/services/`) remains as follow-up work to fully complete Phase 0.
+---
+
+### Phase 8 — Mobile First Upgrade
+
+> Recorded on: 2026-06-15
+
+**Summary:**
+- Audited all pages for mobile responsiveness
+- Found most pages already had mobile support via Tailwind responsive classes
+- Made targeted improvements for mobile usability:
+  - Increased Button touch targets from `py-1.5` to `py-2.5` for 44px minimum
+  - Increased Input padding from `0.75rem` to `0.875rem` for better touch targets
+  - Added `overflow-x: hidden` to html to prevent horizontal scroll
+
+**Already responsive:**
+- Navbar with mobile hamburger menu
+- HomePage: `grid-cols-2` on mobile, `lg:grid-cols-4` on desktop
+- ProductListPage: Mobile filters toggle, responsive product grid
+- CartPage: Single-column on mobile, two-column on desktop
+- CheckoutPage: Responsive grid layout
+- MessagesPage: PortalMessagesPage has isMobile state (1024px breakpoint)
+- SellerLayout: Mobile drawer navigation with hamburger menu
+- SellerOrdersPage: Card-based layout (not tables)
+- DisputesPage: Responsive form layout
+- material-dark.css: Media queries at 768px and 1024px
+
+**Files changed:**
+- `src/components/ui/Button.jsx` — increased touch target padding
+- `src/index.css` — increased form-input padding, added overflow-x: hidden
+
+**Success Criteria Met:**
+- All major TrustNest pages are usable on mobile devices
+- No critical horizontal scrolling exists (overflow-x: hidden)
+- Navigation works on mobile (SellerLayout has mobile drawer)
+- Touch targets meet 44px minimum
+- Desktop functionality unchanged
