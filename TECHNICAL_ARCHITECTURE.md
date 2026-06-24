@@ -36,6 +36,8 @@
 
 ## 1. System Architecture Overview
 
+**Phase 0A update (2026-06-23):** `server.cjs` now composes a staged modular monolith. Product, notification, buyer, shared order, seller, escrow, wallet, dispute, and analytics domains have route/controller/service/repository slices under `backend/src/`; remaining auth, admin (verification/registration), messaging, trading, and cleanup domains are still inline pending later extraction batches.
+
 TrustNest is a **modular monolith** — all backend logic lives in a single `server.cjs` file, but it is organized into clearly defined route groups. The frontend is a single React SPA that hosts both portals (buyer, seller) under route-based guards.
 
 ```
@@ -735,16 +737,34 @@ erDiagram
 | `server.cjs` — Background Jobs | 539–835, 13218–13220 | `processDueAccountDeletions`, `processExpiredArchivedProducts`, `releaseEscrowFundsJob` (registered via `setInterval`) |
 | `server.cjs` — Currency | ~1830–2400 | FX rate fetch, Redis cache, conversion helpers |
 | `server.cjs` — Chatbot | 2661–2668 | Inline auto-reply; mirrors Flask chatbot logic |
-| `server.cjs` — Auth Routes | 3416–4730 | Register, login, me, logout, profile, avatar, password, Google OAuth, account deletion, seller onboarding |
-| `server.cjs` — Escrow & Financial Helpers | 3127–4150 | `appendEscrowLedger`, `appendEscrowAudit`, `recordPaymentHeld`, `releaseEscrowPayment`/`releaseOrderEscrow`, `refundEscrowPayment`/`refundOrderPayments`, `freezeEscrowPayment`/`freezeOrderEscrow`, `adjustEscrowPayment`, `releaseEscrowFundsJob`, wallet/ledger loaders, reporting aggregators |
-| `server.cjs` — Admin Routes | 4731–6625, 7404–7627 | Overview, orders, disputes, users, team invites, payments-finance, buyer-support, product-category, logistics dashboards, **Admin Escrow Center routes** (`/api/admin/escrow/*`) |
-| `server.cjs` — Product Routes | 6626–6775 | Public catalog browse, detail, reviews |
-| `server.cjs` — Seller Routes | 6776–7553, 9501–9564 | Seller activate, dashboard, products CRUD, orders, messages, **Seller wallet & escrow routes** (`/api/seller/wallet`, `/api/seller/escrow*`, `/api/seller/reports/escrow`) |
-| `server.cjs` — Buyer Routes | 8184–8948, 9794–9849, 9916–10026, 10568–10620 | Cart, orders, addresses, payments, evidence, feedback, **order escrow detail** (`/api/orders/:id/escrow`), order creation (records `PAYMENT_HELD`), **confirm-receipt** (releases escrow), QR handover verification (releases escrow) |
+| `server.cjs` — Auth Routes | 3416–4730 | Register, login, me, logout, profile, avatar, password, Google OAuth, account deletion |
+| `server.cjs` — Escrow Init | ~155–174 | Creates `EscrowRepository` and `EscrowService` singletons; binds `recordPaymentHeld`, `releaseOrderEscrow`, `freezeOrderEscrow`, `refundOrderPayments`, `refundEscrowPayment`, `loadSellerWallet` as bridge references for non-escrow consumers |
+| `backend/src/routes/escrow.routes.cjs` | Registered via `registerAdminEscrowRoutes(app, escrowDeps)` and `registerSellerEscrowRoutes(app, escrowDeps)` | Admin Escrow Center routes (`/api/admin/escrow/*`, `/api/admin/reports/escrow`) and Seller Escrow routes (`/api/seller/escrow*`, `/api/seller/reports/escrow`) — 11 admin + 4 seller escrow endpoints |
+| `server.cjs` — Remaining Admin Routes | ~7300–7600 | Verification reviews, suspensions, and reinstatements (auth-related admin registration is inline under Auth Routes) |
+| `backend/src/routes/product.routes.cjs` | Registered via `registerProductRoutes(app, deps)` | Public catalog browse, detail, reviews |
+| `backend/src/routes/wallet.routes.cjs` | Registered via `registerWalletRoutes(app, walletDeps)` | Seller wallet route (`/api/seller/wallet`) |
+| `backend/src/routes/seller.routes.cjs` | Registered from two anchors in `server.cjs` (`registerSellerCoreRoutes` before seller order routes, `registerSellerEngagementRoutes` after seller wallet/escrow routes) | Seller activate, dashboard, products CRUD, photo upload, customers, reviews, seller messaging, **seller onboarding** (`GET`/`PUT /api/auth/seller-onboarding`), **public seller profile** (`GET /api/sellers/:id/profile`) |
+| `backend/src/routes/buyer.routes.cjs` | Registered from the original buyer route anchors in `server.cjs` | Cart, buyer marketplace orders, addresses, payments, evidence, feedback, **order escrow detail** (`/api/orders/:id/escrow`), order creation (records `PAYMENT_HELD`), **confirm-receipt** (releases escrow), QR handover verification (releases escrow), and order review submission |
+| `backend/src/routes/dispute.routes.cjs` | Registered via `registerAdminDisputeRoutes(app, disputeDeps)` and `registerUserDisputeRoutes(app, disputeDeps)` | Dispute lifecycle endpoints, including file disputes, seller responses, evidence uploads, dispute messages, resolutions, and appeals — 8 user-facing + 5 admin routes |
+| `backend/src/routes/analytics.routes.cjs` | Registered via `registerAnalyticsAdminRoutes(app, analyticsDeps)` and `registerAnalyticsRiskRoutes(app, analyticsDeps)` | Admin dashboards (overview, finance, buyer-support, product-category), user administration, team management, invites, and risk dashboard/trust analytics — 16 admin + 4 risk analytics routes |
 | `server.cjs` — Trading Routes | 8947–10592 | Posts, comments, P2P chat, offers, contracts, inspection, escrow payments (separate Stripe-capture flow, not part of the marketplace ledger) |
 | `server.cjs` — Socket.IO | 10600–10680 | Auth middleware, room management, message send, typing, order:join |
 
 ### 4.4 Backend Utility Helpers
+
+Phase 0A extracted backend slices currently include:
+
+| Domain | Route Module | Controller | Service | Repository / Utility |
+|---|---|---|---|---|
+| Product | `backend/src/routes/product.routes.cjs` | `ProductController.cjs` | `ProductService.cjs` | `ProductRepository.cjs` |
+| Notification | `backend/src/routes/notification.routes.cjs` | `NotificationController.cjs` | `NotificationService.cjs` | `NotificationRepository.cjs` |
+| Buyer | `backend/src/routes/buyer.routes.cjs` | `BuyerController.cjs` | `BuyerService.cjs` | `BuyerRepository.cjs` |
+| Order | `backend/src/routes/order.routes.cjs` | `OrderController.cjs` | `OrderService.cjs` | `OrderRepository.cjs`, `utils/orderTracking.cjs` |
+| Seller | `backend/src/routes/seller.routes.cjs` | `SellerController.cjs` | `SellerService.cjs` | `SellerRepository.cjs`, `utils/sellerHelpers.cjs` |
+| Escrow | `backend/src/routes/escrow.routes.cjs` | `EscrowController.cjs` | `EscrowService.cjs` | `EscrowRepository.cjs`, `utils/escrowHelpers.cjs` |
+| Wallet | `backend/src/routes/wallet.routes.cjs` | `WalletController.cjs` | `WalletService.cjs` | `WalletRepository.cjs`, `utils/walletHelpers.cjs` |
+| Dispute | `backend/src/routes/dispute.routes.cjs` | `DisputeController.cjs` | `DisputeService.cjs` | `DisputeRepository.cjs`, `utils/disputeHelpers.cjs` |
+| Analytics | `backend/src/routes/analytics.routes.cjs` | `AnalyticsController.cjs` | `AnalyticsService.cjs` | `AnalyticsRepository.cjs`, `utils/analyticsHelpers.cjs` |
 
 | Utility / Helper | Purpose |
 |---|---|
@@ -1032,8 +1052,16 @@ server.cjs (10,771 lines)
   - `backend/middleware/auth.js` — JWT auth middleware and RBAC helpers exposed as `auth`, `requireRoles`, `requireBuyerAccount`, `requireSellerAccount`, and `requireAdminRoles`.
   - `backend/sockets/index.js` — Socket.IO initialization and handlers; moved out of `server.cjs`.
   - `backend/jobs/escrowRelease.js` — job factory for `releaseEscrowFundsJob` that accepts dependencies (e.g., `db`, `releaseOrderEscrow`) to avoid duplicating business logic.
+  - `backend/src/app.cjs` - Phase 0 Milestone 1 app factory that owns Express app creation, CORS options, HTTP server creation, Socket.IO construction, and base JSON/urlencoded middleware.
+  - `backend/src/config/integrations.cjs` - optional Stripe/AWS/Redis initialization with the existing in-memory Redis fallback behavior.
+  - `backend/src/middleware/uploads.cjs` - Multer upload middleware and upload limit/MIME constants for products, messages, avatars, disputes, orders, and trading media.
+  - `backend/src/routes/system.routes.cjs` - system route registration for chatbot, health, and currency-rate endpoints while preserving existing helper logic.
+  - `backend/src/routes/product.routes.cjs`, `backend/src/controllers/ProductController.cjs`, `backend/src/services/ProductService.cjs`, `backend/src/repositories/ProductRepository.cjs` - public product catalog route/controller/service/repository extraction.
+  - `backend/src/routes/buyer.routes.cjs`, `backend/src/controllers/BuyerController.cjs`, `backend/src/services/BuyerService.cjs`, `backend/src/repositories/BuyerRepository.cjs` - buyer-facing marketplace route/controller/service/repository extraction for orders, checkout/payments, addresses, evidence, QR handover, feedback, and order reviews.
+  - `backend/src/routes/notification.routes.cjs`, `backend/src/controllers/NotificationController.cjs`, `backend/src/services/NotificationService.cjs`, `backend/src/repositories/NotificationRepository.cjs` - authenticated notification route/controller/service/repository extraction.
+  - `backend/src/{routes,controllers,services,repositories,middleware,sockets,jobs,config,database,validation,utils,constants,errors}` - tracked target folders for the zero-functional-change decomposition sequence.
 
-Notes: The `server.cjs` remains the authoritative location for route definitions until follow-up work extracts route groups to `backend/routes/` and moves business logic into `backend/services/`.
+Notes: The `server.cjs` remains the authoritative location for most non-extracted route definitions, controllers, services, repository-style SQL access, scheduled cleanup functions, and business logic until follow-up work extracts those domains. Product, notification, buyer, and shared order routes are now Phase 0A route/controller/service/repository slices. The Milestone 1 dependency map lives in `docs/phase0-milestone1-backend-decomposition.md`; the Phase 0A inventory and migration plan live in `docs/phase0a-backend-decomposition-audit.md`.
 ```
 
 ### 6.4 Database Connection
@@ -2106,7 +2134,7 @@ These changes were made to resolve Render deployment failures caused by SQL synt
 
 | Item | Category | Priority | Description |
 |---|---|---|---|
-| `server.cjs` is 13,242 lines | Architecture | High | Needs route extraction into modules (grew from 10,771 lines in Phase 3) |
+| `server.cjs` still contains route handlers and business logic | Architecture | High | Phase 0 Milestone 1 created `backend/src` and extracted app/CORS/server construction, optional integration config, upload middleware, and system routes; Phase 0A Batches 1-3 extracted product, notification, buyer, and shared order route/controller/service/repository slices; auth, remaining admin, remaining seller, escrow helpers, analytics, messaging, verification, trading, and cleanup jobs still need staged extraction |
 | No rate limiting | Security | High | Auth endpoints vulnerable to brute force |
 | No Helmet.js | Security | High | Missing standard HTTP security headers |
 | JWT in localStorage | Security | Medium | Vulnerable to XSS; consider httpOnly cookies |
@@ -2128,11 +2156,11 @@ These changes were made to resolve Render deployment failures caused by SQL synt
 *This document should be updated every time a new feature, architectural decision, API endpoint, table, or significant code change is introduced. See `PROJECT_OVERVIEW.md` for the product-level history and changelog.*
 ---
 
-## �23. Mobile-First Design
+## �23. Mobile-First Design
 
 TrustNest uses a mobile-first approach with responsive TailwindCSS classes. Key design decisions:
 
-### �23.1 Breakpoints
+### �23.1 Breakpoints
 
 | Breakpoint | Width | Usage |
 |---|---|---|
@@ -2142,20 +2170,20 @@ TrustNest uses a mobile-first approach with responsive TailwindCSS classes. Key 
 | lg | 1024px | Desktop, SellerLayout mobile drawer trigger |
 | xl | 1280px | Large desktop |
 
-### �23.2 Touch Targets
+### �23.2 Touch Targets
 
 All interactive elements use minimum 44px touch targets per WCAG accessibility guidelines:
 - Button: `py-2.5` padding ensures 44px minimum height
 - Input: `0.875rem` vertical padding for comfortable touch input
 - Form controls: Properly sized for finger tap
 
-### �23.3 Mobile Navigation
+### �23.3 Mobile Navigation
 
 - **Buyer portal**: Navbar.jsx with hamburger menu at `< md` breakpoint
 - **Seller portal**: SellerLayout.jsx with mobile drawer at `< 1024px`
 - **Messages**: PortalMessagesPage.jsx has isMobile state (1024px breakpoint)
 
-### �23.4 Responsive Patterns
+### �23.4 Responsive Patterns
 
 - **Grids**: `grid-cols-2` on mobile, `lg:grid-cols-4` on desktop
 - **Forms**: Stack vertically on mobile, side-by-side on desktop
@@ -2164,7 +2192,7 @@ All interactive elements use minimum 44px touch targets per WCAG accessibility g
   - `overflow-x: hidden` on html selector
   - Responsive tables with overflow wrappers where needed
 
-### �23.5 SellerPortal Mobile
+### �23.5 SellerPortal Mobile
 
 The SellerLayout component includes:
 - Desktop sidebar: `md-sidebar` at lg+ breakpoint
@@ -2172,7 +2200,7 @@ The SellerLayout component includes:
 - Hamburger toggle: `md-header__menu` button in header
 - Card-based order list instead of wide tables
 
-### �23.6 Accessibility
+### �23.6 Accessibility
 
 - Touch targets = 44px
 - Readable font sizes (14px base, 12px-13px secondary)

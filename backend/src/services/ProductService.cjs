@@ -1,0 +1,92 @@
+'use strict';
+
+class ProductService {
+    constructor({ productRepository, normalizeCurrencyCode, normalizeProductTextList }) {
+        this.productRepository = productRepository;
+        this.normalizeCurrencyCode = normalizeCurrencyCode;
+        this.normalizeProductTextList = normalizeProductTextList;
+    }
+
+    async listProducts(query) {
+        const { q, category, sort, minPrice, maxPrice, page = 1, limit = 12 } = query;
+        const parsedPage = parseInt(page);
+        const parsedLimit = parseInt(limit);
+        const offset = (parsedPage - 1) * parsedLimit;
+
+        const result = await this.productRepository.listProducts({
+            q,
+            category,
+            sort,
+            minPrice,
+            maxPrice,
+            limit: parsedLimit,
+            offset,
+        });
+
+        return {
+            products: result.rows.map((row) => this.normalize(row)),
+            total: result.total,
+            page: parsedPage,
+        };
+    }
+
+    async getProductDetail(productId) {
+        const row = await this.productRepository.findActiveProductById(productId);
+        if (!row) return null;
+        return this.normalizeDetail(row);
+    }
+
+    async listProductReviews(productId) {
+        const rows = await this.productRepository.listProductReviews(productId);
+        return rows.map((r) => ({
+            id: r.id,
+            rating: r.rating,
+            body: r.body,
+            date: r.created_at,
+            userName: r.user_name,
+            avatar_url: r.avatar_url,
+        }));
+    }
+
+    normalize(row) {
+        const sellerCurrency = this.normalizeCurrencyCode(row.seller_currency) || 'USD';
+        return {
+            id: row.id, name: row.name, price: parseFloat(row.price),
+            originalPrice: row.original_price ? parseFloat(row.original_price) : null,
+            sellerCurrency,
+            sellerPrice: row.seller_price === null || row.seller_price === undefined
+                ? parseFloat(row.price ?? 0)
+                : parseFloat(row.seller_price),
+            sellerOriginalPrice:
+                row.seller_original_price === null || row.seller_original_price === undefined
+                    ? (row.original_price ? parseFloat(row.original_price) : null)
+                    : parseFloat(row.seller_original_price),
+            discount: row.discount == null ? null : parseInt(row.discount, 10),
+            image: Array.isArray(row.images) ? row.images[0] : null,
+            images: row.images ?? [],
+            rating: parseFloat(row.avg_rating ?? 0),
+            reviewCount: parseInt(row.review_count ?? 0),
+            stock: parseInt(row.stock ?? 0),
+            category: row.category,
+            condition: row.condition ?? 'NEW',
+            conditionNote: row.condition_note ?? null,
+            sellerId: row.seller_id,
+            sellerName: row.seller_name,
+            sellerVerified: row.seller_verified ?? false,
+            escrowFee: parseFloat(row.escrow_fee ?? 2.50),
+        };
+    }
+
+    normalizeDetail(row) {
+        return {
+            ...this.normalize(row),
+            description: row.description,
+            specs: this.normalizeProductTextList(row.specs, []),
+            variants: this.normalizeProductTextList(row.variants, []),
+            sellerRating: parseFloat(row.seller_rating ?? 0),
+            sellerOrders: parseInt(row.seller_orders ?? 0),
+        };
+    }
+}
+
+module.exports = { ProductService };

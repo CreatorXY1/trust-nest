@@ -149,4 +149,6 @@ module.exports = {
     requireSellerAccount,
     requireAdminRoles,
     signToken,
+    hasPermission,
+    PERMISSIONS,
 };
