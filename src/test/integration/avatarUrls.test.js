@@ -52,8 +52,8 @@ async function createTestUser({ name, email, role, sellerType, sellerCanSell, av
 
     await db.query(
         `INSERT INTO users (
-            id, name, email, password_hash, role, seller_type, seller_can_sell, avatar_url
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            id, name, email, password_hash, role, seller_type, seller_can_sell, avatar_url, verification_status
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PENDING')`,
         [id, name, email, passwordHash, role, sellerType, sellerCanSell, avatarUrl]
     );
 

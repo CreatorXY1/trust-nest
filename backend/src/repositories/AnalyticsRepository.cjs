@@ -1,0 +1,766 @@
+'use strict';
+
+class AnalyticsRepository {
+    constructor({ db }) {
+        this.db = db;
+    }
+
+    // ── Dashboard ─────────────────────────────────────────────
+
+    async getOverviewCounts() {
+        const result = await this.db.query(
+            `SELECT
+                (SELECT COUNT(*)::int FROM users WHERE role='buyer' AND deleted_at IS NULL) AS buyers,
+                (SELECT COUNT(*)::int FROM users WHERE role='seller' AND seller_type='business' AND deleted_at IS NULL) AS business_sellers,
+                (SELECT COUNT(*)::int FROM users WHERE role='admin' AND deleted_at IS NULL) AS admins,
+                (SELECT COUNT(*)::int FROM orders) AS total_orders,
+                (SELECT COUNT(*)::int FROM orders WHERE status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY','DISPUTED')) AS active_orders,
+                (SELECT COUNT(*)::int FROM disputes WHERE status IN ('OPEN','IN_REVIEW')) AS open_disputes,
+                (SELECT COUNT(*)::int FROM users WHERE deletion_scheduled_for IS NOT NULL AND deleted_at IS NULL) AS pending_account_deletions`
+        );
+        return result.rows[0] ?? {};
+    }
+
+    async getRecentOrders(limit = 10) {
+        const result = await this.db.query(
+            `SELECT
+                o.id,
+                o.status,
+                o.total,
+                o.created_at,
+                b.name AS buyer_name,
+                COUNT(oi.id)::int AS item_count,
+                COUNT(DISTINCT oi.seller_id)::int AS seller_count
+             FROM orders o
+             JOIN users b ON b.id = o.buyer_id
+             JOIN order_items oi ON oi.order_id = o.id
+             GROUP BY o.id, b.name
+             ORDER BY o.created_at DESC
+             LIMIT $1`,
+            [limit]
+        );
+        return result.rows;
+    }
+
+    async getRecentDisputes(limit = 10) {
+        const result = await this.db.query(
+            `SELECT
+                d.id,
+                d.order_id,
+                d.status,
+                d.created_at,
+                b.name AS buyer_name
+             FROM disputes d
+             JOIN users b ON b.id = d.buyer_id
+             ORDER BY d.created_at DESC
+             LIMIT $1`,
+            [limit]
+        );
+        return result.rows;
+    }
+
+    // ── Finance ───────────────────────────────────────────────
+
+    async getFinanceMetrics() {
+        const result = await this.db.query(
+            `SELECT
+                (SELECT COUNT(*)::int
+                   FROM orders
+                  WHERE status = 'PAYMENT_HELD') AS escrow_held_orders,
+                (SELECT COUNT(*)::int
+                   FROM orders
+                  WHERE status = 'COMPLETED') AS completed_orders,
+                (SELECT COUNT(*)::int
+                   FROM orders
+                  WHERE status = 'REFUNDED') AS refunded_orders,
+                (SELECT COALESCE(SUM(total), 0)::numeric(14,2)
+                   FROM orders
+                  WHERE status = 'DISPUTED') AS disputed_funds,
+                (SELECT COUNT(*)::int
+                   FROM orders
+                  WHERE status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','DISPUTED','COMPLETED')
+                    AND COALESCE(payment_method, '') <> 'COD'
+                    AND COALESCE(payment_intent_id, '') = '') AS payment_exceptions,
+                (SELECT COUNT(*)::int
+                   FROM (
+                     SELECT oi.seller_id
+                       FROM orders o
+                       JOIN order_items oi ON oi.order_id = o.id
+                       JOIN users s ON s.id = oi.seller_id
+                      WHERE o.status = 'COMPLETED'
+                      GROUP BY oi.seller_id, s.payout_method, s.payout_account, s.tax_identification_number
+                     HAVING COALESCE(SUM(oi.quantity * oi.price), 0) > 0
+                        AND COALESCE(s.payout_method, '') <> ''
+                        AND COALESCE(s.payout_account, '') <> ''
+                        AND COALESCE(s.tax_identification_number, '') <> ''
+                   ) payout_ready) AS payout_ready_sellers,
+                (SELECT COALESCE(SUM(total), 0)::numeric(14,2)
+                   FROM orders
+                  WHERE status IN ('PAYMENT_HELD','COMPLETED','REFUNDED','DISPUTED')) AS finance_volume`
+        );
+        return result.rows[0] ?? {};
+    }
+
+    async getEscrowOrders(limit = 40) {
+        const result = await this.db.query(
+            `SELECT
+                o.id,
+                o.status,
+                o.subtotal,
+                o.shipping,
+                o.escrow_fee,
+                o.total,
+                o.payment_method,
+                o.payment_intent_id,
+                o.created_at,
+                o.updated_at,
+                b.name AS buyer_name,
+                b.email AS buyer_email,
+                COUNT(oi.id)::int AS item_count,
+                COUNT(DISTINCT oi.seller_id)::int AS seller_count,
+                COALESCE(string_agg(DISTINCT s.name, ', '), '') AS seller_names
+               FROM orders o
+               JOIN users b ON b.id = o.buyer_id
+               LEFT JOIN order_items oi ON oi.order_id = o.id
+               LEFT JOIN users s ON s.id = oi.seller_id
+              WHERE o.status IN ('PAYMENT_HELD','DISPUTED','REFUNDED','COMPLETED')
+              GROUP BY o.id, b.name, b.email
+              ORDER BY o.updated_at DESC, o.created_at DESC
+              LIMIT $1`,
+            [limit]
+        );
+        return result.rows;
+    }
+
+    async getPayoutReadiness(limit = 40) {
+        const result = await this.db.query(
+            `SELECT
+                s.id AS seller_id,
+                s.name AS seller_name,
+                s.email AS seller_email,
+                s.payout_method,
+                s.payout_account,
+                s.tax_identification_number,
+                COUNT(DISTINCT o.id)::int AS completed_orders,
+                COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2) AS seller_net_amount
+               FROM orders o
+               JOIN order_items oi ON oi.order_id = o.id
+               JOIN users s ON s.id = oi.seller_id
+              WHERE o.status = 'COMPLETED'
+              GROUP BY s.id, s.name, s.email, s.payout_method, s.payout_account, s.tax_identification_number
+             HAVING COALESCE(SUM(oi.quantity * oi.price), 0) > 0
+              ORDER BY seller_net_amount DESC
+              LIMIT $1`,
+            [limit]
+        );
+        return result.rows;
+    }
+
+    async getRiskSignals(limit = 40) {
+        const result = await this.db.query(
+            `SELECT
+                o.id,
+                o.status,
+                o.total,
+                o.payment_method,
+                o.payment_intent_id,
+                o.updated_at,
+                b.name AS buyer_name
+               FROM orders o
+               JOIN users b ON b.id = o.buyer_id
+              WHERE o.status IN ('DISPUTED','REFUNDED','CANCELLED')
+                 OR o.total >= 50000
+                 OR (
+                   o.status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','COMPLETED')
+                   AND COALESCE(o.payment_method, '') <> 'COD'
+                   AND COALESCE(o.payment_intent_id, '') = ''
+                 )
+              ORDER BY o.updated_at DESC, o.created_at DESC
+              LIMIT $1`,
+            [limit]
+        );
+        return result.rows;
+    }
+
+    async getFinanceReporting() {
+        const result = await this.db.query(
+            `SELECT
+                COALESCE(SUM(subtotal), 0)::numeric(14,2) AS subtotal,
+                COALESCE(SUM(escrow_fee), 0)::numeric(14,2) AS escrow_fees,
+                COALESCE(SUM(shipping), 0)::numeric(14,2) AS shipping,
+                COALESCE(SUM(total), 0)::numeric(14,2) AS total_volume,
+                COALESCE(SUM(CASE WHEN status = 'PAYMENT_HELD' THEN total ELSE 0 END), 0)::numeric(14,2) AS pending_release,
+                COALESCE(SUM(CASE WHEN status = 'REFUNDED' THEN total ELSE 0 END), 0)::numeric(14,2) AS refunded_volume,
+                COALESCE(SUM(CASE WHEN status = 'DISPUTED' THEN total ELSE 0 END), 0)::numeric(14,2) AS disputed_volume
+               FROM orders
+              WHERE status IN ('PAYMENT_HELD','COMPLETED','REFUNDED','DISPUTED')`
+        );
+        return result.rows[0] ?? {};
+    }
+
+    // ── Buyer Support ─────────────────────────────────────────
+
+    async getBuyerSupportMetrics() {
+        const result = await this.db.query(
+            `SELECT
+                (SELECT COUNT(*)::int
+                   FROM disputes
+                  WHERE status IN ('OPEN','IN_REVIEW'))
+                +
+                (SELECT COUNT(*)::int
+                   FROM feedback_entries
+                  WHERE role = 'buyer'
+                    AND status = 'open'
+                    AND (
+                      LOWER(CONCAT(COALESCE(category, ''), ' ', title, ' ', message)) LIKE '%question%'
+                      OR LOWER(CONCAT(COALESCE(category, ''), ' ', title, ' ', message)) LIKE '%inquiry%'
+                      OR LOWER(CONCAT(COALESCE(category, ''), ' ', title, ' ', message)) LIKE '%support%'
+                    )) AS open_inquiries,
+                (SELECT COUNT(*)::int
+                   FROM orders
+                  WHERE status IN ('DISPUTED','CANCELLED','REFUNDED')) AS return_refund_cases,
+                (SELECT COUNT(*)::int
+                   FROM orders
+                  WHERE status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY','DISPUTED')) AS active_buyer_orders,
+                ((SELECT COUNT(*)::int
+                    FROM disputes
+                   WHERE status IN ('OPEN','IN_REVIEW'))
+                 +
+                 (SELECT COUNT(*)::int
+                    FROM feedback_entries
+                   WHERE role = 'buyer'
+                     AND status = 'open'
+                     AND LOWER(COALESCE(category, title, '')) LIKE '%complaint%')) AS open_complaints,
+                (SELECT COUNT(*)::int
+                   FROM feedback_entries
+                  WHERE role = 'buyer'
+                    AND status = 'open') AS open_buyer_feedback,
+                (SELECT COUNT(*)::int
+                   FROM disputes
+                  WHERE status = 'RESOLVED'
+                    AND updated_at >= NOW() - INTERVAL '30 days') AS resolved_30_days,
+                (SELECT COUNT(*)::int
+                   FROM users
+                  WHERE role = 'buyer'
+                    AND deleted_at IS NULL) AS active_buyers`
+        );
+        return result.rows[0] ?? {};
+    }
+
+    async getOpenInquiries(limit = 25) {
+        const result = await this.db.query(
+            `SELECT
+                d.id,
+                d.order_id,
+                d.status,
+                d.description,
+                d.created_at,
+                d.updated_at,
+                b.name AS buyer_name,
+                b.email AS buyer_email,
+                COALESCE(string_agg(DISTINCT s.name, ', '), '') AS seller_names
+               FROM disputes d
+               JOIN users b ON b.id = d.buyer_id
+               LEFT JOIN order_items oi ON oi.order_id = d.order_id
+               LEFT JOIN users s ON s.id = oi.seller_id
+              WHERE d.status IN ('OPEN','IN_REVIEW')
+              GROUP BY d.id, b.name, b.email
+              ORDER BY d.created_at DESC
+              LIMIT $1`,
+            [limit]
+        );
+        return result.rows;
+    }
+
+    async getReturnRefundCases(limit = 25) {
+        const result = await this.db.query(
+            `SELECT
+                o.id,
+                o.status,
+                o.total,
+                o.created_at,
+                o.updated_at,
+                b.name AS buyer_name,
+                b.email AS buyer_email,
+                COUNT(oi.id)::int AS item_count,
+                COALESCE(string_agg(DISTINCT s.name, ', '), '') AS seller_names
+               FROM orders o
+               JOIN users b ON b.id = o.buyer_id
+               LEFT JOIN order_items oi ON oi.order_id = o.id
+               LEFT JOIN users s ON s.id = oi.seller_id
+              WHERE o.status IN ('DISPUTED','CANCELLED','REFUNDED','DELIVERED')
+              GROUP BY o.id, b.name, b.email
+              ORDER BY o.updated_at DESC, o.created_at DESC
+              LIMIT $1`,
+            [limit]
+        );
+        return result.rows;
+    }
+
+    async getBuyerFeedback(limit = 25) {
+        const result = await this.db.query(
+            `SELECT
+                f.id,
+                f.title,
+                f.category,
+                f.message,
+                f.status,
+                f.created_at,
+                f.updated_at,
+                u.name AS buyer_name,
+                u.email AS buyer_email
+               FROM feedback_entries f
+               JOIN users u ON u.id = f.user_id
+              WHERE f.role = 'buyer'
+              ORDER BY f.created_at DESC
+              LIMIT $1`,
+            [limit]
+        );
+        return result.rows;
+    }
+
+    // ── Product Category ──────────────────────────────────────
+
+    async getProductCategoryMetrics() {
+        const result = await this.db.query(
+            `SELECT
+                (SELECT COUNT(*)::int
+                   FROM products
+                  WHERE is_active = TRUE
+                    AND archived_at IS NULL
+                    AND purged_at IS NULL) AS active_products,
+                (SELECT COUNT(*)::int
+                   FROM products
+                  WHERE purged_at IS NULL
+                    AND archived_at IS NULL
+                    AND (
+                      description IS NULL OR trim(description) = ''
+                      OR category IS NULL OR trim(category) = ''
+                      OR COALESCE(cardinality(images), 0) = 0
+                    )) AS incomplete_products,
+                (SELECT COUNT(*)::int
+                   FROM products
+                  WHERE is_active = TRUE
+                    AND archived_at IS NULL
+                    AND purged_at IS NULL
+                    AND stock > 0
+                    AND stock <= 5) AS low_stock_products,
+                (SELECT COUNT(*)::int
+                   FROM products
+                  WHERE purged_at IS NULL
+                    AND (
+                      is_active = FALSE
+                      OR archived_at IS NOT NULL
+                    )) AS hidden_or_archived_products,
+                (SELECT COUNT(*)::int
+                   FROM products
+                  WHERE created_at >= NOW() - INTERVAL '7 days'
+                    AND purged_at IS NULL) AS recently_created_products,
+                (SELECT COUNT(*)::int
+                   FROM products
+                  WHERE purged_at IS NULL) AS total_products`
+        );
+        return result.rows[0] ?? {};
+    }
+
+    async getCategoryBreakdown(limit = 12) {
+        const result = await this.db.query(
+            `SELECT
+                COALESCE(NULLIF(trim(category), ''), 'Uncategorized') AS category,
+                COUNT(*)::int AS count
+               FROM products
+              WHERE purged_at IS NULL
+                AND archived_at IS NULL
+              GROUP BY COALESCE(NULLIF(trim(category), ''), 'Uncategorized')
+              ORDER BY count DESC, category ASC
+              LIMIT $1`,
+            [limit]
+        );
+        return result.rows;
+    }
+
+    async getRecentProducts(limit = 10) {
+        const result = await this.db.query(
+            `SELECT
+                p.id,
+                p.name,
+                p.category,
+                p.stock,
+                p.is_active,
+                p.created_at,
+                CASE
+                  WHEN u.seller_can_sell = TRUE
+                   AND u.seller_type = 'business'
+                   AND u.store_name IS NOT NULL
+                   AND trim(u.store_name) != ''
+                  THEN u.store_name
+                  ELSE u.name
+                END AS seller_name
+               FROM products p
+               JOIN users u ON u.id = p.seller_id
+              WHERE p.purged_at IS NULL
+              ORDER BY p.created_at DESC
+              LIMIT $1`,
+            [limit]
+        );
+        return result.rows;
+    }
+
+    async getFilteredProducts({ where, params, limit }) {
+        const result = await this.db.query(
+            `SELECT
+              p.id,
+              p.name,
+              p.description,
+              p.category,
+              p.condition,
+              p.condition_note,
+              p.price,
+              p.seller_price,
+              p.seller_currency,
+              p.stock,
+              p.images,
+              p.is_active,
+              p.archived_at,
+              p.created_at,
+              CASE
+                WHEN u.seller_can_sell = TRUE
+                 AND u.seller_type = 'business'
+                 AND u.store_name IS NOT NULL
+                 AND trim(u.store_name) != ''
+                THEN u.store_name
+                ELSE u.name
+              END AS seller_name,
+              u.email AS seller_email
+           FROM products p
+           JOIN users u ON u.id = p.seller_id
+          WHERE ${where.join(' AND ')}
+          ORDER BY p.updated_at DESC, p.created_at DESC
+          LIMIT $${params.length + 1}`,
+            [...params, limit]
+        );
+        return result.rows;
+    }
+
+    async updateProductActiveStatus(productId, isActive) {
+        const result = await this.db.query(
+            `UPDATE products
+              SET is_active = $1,
+                  updated_at = NOW()
+            WHERE id = $2
+              AND purged_at IS NULL
+            RETURNING *`,
+            [isActive, productId]
+        );
+        return result.rows[0] ?? null;
+    }
+
+    // ── User Administration ───────────────────────────────────
+
+    async getFilteredUsers({ where, params, limit }) {
+        const idx = params.length + 1;
+        const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+        const result = await this.db.query(
+            `SELECT
+              u.id,
+              u.name,
+              u.email,
+              u.role,
+              u.admin_role,
+              u.seller_type,
+              u.is_verified,
+              u.seller_can_sell,
+              u.seller_onboarding_completed,
+              u.business_type,
+              u.store_name,
+              u.business_city,
+              u.business_country,
+              u.government_id_number,
+              u.business_registration_number,
+              u.payout_method,
+              u.payout_account,
+              u.preferred_currency,
+              u.total_orders,
+              u.avg_rating,
+              u.created_at,
+              u.deletion_scheduled_for,
+              u.deleted_at
+           FROM users u
+           ${whereClause}
+           ORDER BY u.created_at DESC
+           LIMIT $${idx}`,
+            [...params, limit]
+        );
+        return result.rows;
+    }
+
+    async updateSellerApproval(sellerId, isVerified, canSell, client) {
+        const result = await client.query(
+            `UPDATE users
+                SET is_verified = $2,
+                    seller_can_sell = $3,
+                    seller_onboarding_completed = CASE WHEN $3 THEN TRUE ELSE seller_onboarding_completed END,
+                    updated_at = NOW()
+              WHERE id = $1
+                AND role = 'seller'
+              RETURNING id, name, email, role, seller_type, is_verified, seller_can_sell, seller_onboarding_completed`,
+            [sellerId, isVerified, canSell]
+        );
+        return result.rows[0] ?? null;
+    }
+
+    async insertSellerAction(actionData, client) {
+        const { id, sellerId, adminId, actionType, note } = actionData;
+        const result = await client.query(
+            `INSERT INTO admin_seller_actions (id, seller_id, admin_id, action_type, note)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id, seller_id, action_type, note, created_at`,
+            [id, sellerId, adminId, actionType, note || null]
+        );
+        return result.rows[0] ?? null;
+    }
+
+    async findSellerById(sellerId, client) {
+        const result = await client.query(
+            `SELECT id FROM users WHERE id = $1 AND role = 'seller' LIMIT 1`,
+            [sellerId]
+        );
+        return result.rows[0] ?? null;
+    }
+
+    async applySellPenalty(sellerId, client) {
+        await client.query(
+            `UPDATE users
+                SET is_verified = FALSE,
+                    seller_can_sell = FALSE,
+                    updated_at = NOW()
+              WHERE id = $1`,
+            [sellerId]
+        );
+    }
+
+    async updateUserVerification(userId, isVerified) {
+        const result = await this.db.query(
+            `UPDATE users
+         SET is_verified = $2,
+             updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, name, email, role, admin_role, seller_type, is_verified`,
+            [userId, isVerified]
+        );
+        return result.rows[0] ?? null;
+    }
+
+    // ── Team Management ───────────────────────────────────────
+
+    async checkAccessCodeExists(hash, client) {
+        const result = await client.query(
+            'SELECT 1 FROM admin_codes WHERE access_code_hash = $1 LIMIT 1',
+            [hash]
+        );
+        return result.rows.length > 0;
+    }
+
+    async checkEmployeeIdInUsers(id, client) {
+        const result = await client.query(
+            'SELECT 1 FROM users WHERE admin_employee_id = $1 LIMIT 1',
+            [id]
+        );
+        return result.rows.length > 0;
+    }
+
+    async checkEmployeeIdInCodes(id, client) {
+        const result = await client.query(
+            'SELECT 1 FROM admin_codes WHERE assigned_employee_id = $1 LIMIT 1',
+            [id]
+        );
+        return result.rows.length > 0;
+    }
+
+    async insertAccessCode(codeData, client) {
+        const { id, adminRole, department, accessCodeHash, assignedEmployeeId, createdBy, expiresHours } = codeData;
+        const params = createdBy
+            ? [id, adminRole, department, accessCodeHash, assignedEmployeeId, createdBy, expiresHours]
+            : [id, adminRole, department, accessCodeHash, assignedEmployeeId, expiresHours];
+        const sql = createdBy
+            ? `INSERT INTO admin_codes (id, admin_role, code_department, access_code_hash, assigned_employee_id, created_by, expires_at)
+               VALUES ($1,$2,$3,$4,$5,$6, NOW() + (($7::text || ' hours')::interval))
+               RETURNING id, admin_role, code_department, assigned_employee_id, created_at, expires_at`
+            : `INSERT INTO admin_codes (id, admin_role, code_department, access_code_hash, assigned_employee_id, expires_at)
+               VALUES ($1,$2,$3,$4,$5, NOW() + (($6::text || ' hours')::interval))
+               RETURNING id, admin_role, code_department, assigned_employee_id, created_at, expires_at`;
+        const result = await client.query(sql, params);
+        return result.rows[0] ?? null;
+    }
+
+    async getFilteredInvites({ where, limit }) {
+        const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+        const result = await this.db.query(
+            `SELECT
+              i.id,
+              i.email,
+              i.admin_role,
+              i.invite_department,
+              i.created_at,
+              i.expires_at,
+              i.used_at,
+              i.revoked_at,
+              creator.id AS created_by_id,
+              creator.name AS created_by_name,
+              used_user.id AS used_by_id,
+              used_user.name AS used_by_name,
+              revoked_user.id AS revoked_by_id,
+              revoked_user.name AS revoked_by_name
+           FROM admin_invites i
+           JOIN users creator ON creator.id = i.created_by
+           LEFT JOIN users used_user ON used_user.id = i.used_by
+           LEFT JOIN users revoked_user ON revoked_user.id = i.revoked_by
+           ${whereClause}
+           ORDER BY i.created_at DESC
+           LIMIT $1`,
+            [limit]
+        );
+        return result.rows;
+    }
+
+    async checkExistingAdmin(email, client) {
+        const result = await client.query(
+            `SELECT id
+               FROM users
+              WHERE email=$1
+                AND role='admin'
+                AND deleted_at IS NULL
+              LIMIT 1`,
+            [email]
+        );
+        return result.rows.length > 0;
+    }
+
+    async checkInviteCodeExists(hash, client) {
+        const result = await client.query(
+            'SELECT 1 FROM admin_invites WHERE invite_code_hash = $1 LIMIT 1',
+            [hash]
+        );
+        return result.rows.length > 0;
+    }
+
+    async checkEmployeeIdInUsersOnly(id, client) {
+        const result = await client.query(
+            'SELECT 1 FROM users WHERE admin_employee_id = $1 LIMIT 1',
+            [id]
+        );
+        return result.rows.length > 0;
+    }
+
+    async revokeActiveInvitesForEmail(email, adminId, client) {
+        await client.query(
+            `UPDATE admin_invites
+                SET revoked_at = NOW(),
+                    revoked_by = $2
+              WHERE email = $1
+                AND used_at IS NULL
+                AND revoked_at IS NULL
+                AND expires_at > NOW()`,
+            [email, adminId]
+        );
+    }
+
+    async insertInvite(inviteData, client) {
+        const { id, email, adminRole, department, accessCodeHash, assignedEmployeeId, createdBy, expiresHours } = inviteData;
+        const result = await client.query(
+            `INSERT INTO admin_invites (
+              id, email, admin_role, invite_department, invite_code_hash, assigned_employee_id, created_by, expires_at
+           )
+           VALUES ($1,$2,$3,$4,$5,$6,$7, NOW() + (($8::text || ' hours')::interval))
+           RETURNING id, email, admin_role, invite_department, assigned_employee_id, created_at, expires_at`,
+            [id, email, adminRole, department, accessCodeHash, assignedEmployeeId, createdBy, expiresHours]
+        );
+        return result.rows[0] ?? null;
+    }
+
+    async revokeInvite(inviteId, adminId) {
+        const result = await this.db.query(
+            `UPDATE admin_invites
+              SET revoked_at = NOW(),
+                  revoked_by = $2
+            WHERE id = $1
+              AND used_at IS NULL
+              AND revoked_at IS NULL
+              AND expires_at > NOW()
+          RETURNING id, email, admin_role, created_at, expires_at, revoked_at`,
+            [inviteId, adminId]
+        );
+        return result.rows[0] ?? null;
+    }
+
+    async getTeamMembers() {
+        const result = await this.db.query(
+            `SELECT
+              id,
+              name,
+              email,
+              admin_role,
+              admin_employee_id,
+              admin_department,
+              created_at
+           FROM users
+           WHERE role='admin'
+             AND deleted_at IS NULL
+           ORDER BY created_at DESC`
+        );
+        return result.rows;
+    }
+
+    // ── Risk & Trust ──────────────────────────────────────────
+
+    async getRiskDashboardOverview() {
+        const result = await this.db.query(`
+            SELECT
+                (SELECT COUNT(*)::int FROM seller_risk_flags WHERE status = 'OPEN') as open_flags,
+                (SELECT COUNT(*)::int FROM seller_risk_flags WHERE status = 'INVESTIGATING') as investigating_flags,
+                (SELECT COUNT(DISTINCT seller_id)::int FROM seller_risk_flags WHERE status IN ('OPEN', 'INVESTIGATING')) as flagged_sellers,
+                (SELECT COUNT(*)::int FROM users WHERE role = 'seller' AND trust_category IN ('RISKY', 'HIGH_RISK') AND deleted_at IS NULL) as high_risk_sellers
+        `);
+        return result.rows[0] ?? {};
+    }
+
+    async getRiskFlags(status) {
+        let query = `
+            SELECT rf.*, u.name as seller_name, u.email as seller_email, u.trust_score
+            FROM seller_risk_flags rf
+            JOIN users u ON rf.seller_id = u.id
+        `;
+        const params = [];
+        if (status) {
+            query += ` WHERE rf.status = $1`;
+            params.push(status);
+        }
+        query += ` ORDER BY rf.created_at DESC`;
+        const result = await this.db.query(query, params);
+        return result.rows;
+    }
+
+    async updateRiskFlagStatus(flagId, status, resolutionNote, resolvedBy) {
+        await this.db.query(
+            `UPDATE seller_risk_flags
+             SET status = $1, resolution_note = $2, resolved_by = $3, resolved_at = NOW(), updated_at = NOW()
+             WHERE id = $4`,
+            [status, resolutionNote || null, resolvedBy, flagId]
+        );
+    }
+
+    async getTrustAnalyticsStats() {
+        const result = await this.db.query(`
+            SELECT
+                AVG(trust_score)::numeric(5,2) as avg_trust_score,
+                (SELECT COUNT(*)::int FROM users WHERE role='seller' AND verification_status='VERIFIED' AND deleted_at IS NULL) as verified_sellers,
+                (SELECT COUNT(*)::int FROM users WHERE role='seller' AND verification_status='PENDING' AND deleted_at IS NULL) as pending_verifications,
+                (SELECT COUNT(*)::int FROM seller_badges WHERE is_active=TRUE) as active_badges_awarded
+            FROM users
+            WHERE role = 'seller' AND deleted_at IS NULL
+        `);
+        return result.rows[0] ?? {};
+    }
+}
+
+module.exports = { AnalyticsRepository };

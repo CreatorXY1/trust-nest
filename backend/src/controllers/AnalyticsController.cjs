@@ -1,0 +1,370 @@
+'use strict';
+
+class AnalyticsController {
+    constructor({ analyticsService, formatError, mapDbError, toInteger, toBoolean, sanitizeText }) {
+        this.analyticsService = analyticsService;
+        this.formatError = formatError;
+        this.mapDbError = mapDbError;
+        this.toInteger = toInteger;
+        this.toBoolean = toBoolean;
+        this.sanitizeText = sanitizeText;
+    }
+
+    // ── Dashboard ─────────────────────────────────────────────
+
+    /**
+     * GET /api/admin/overview
+     */
+    getAdminOverview = async (_req, res) => {
+        try {
+            const data = await this.analyticsService.getAdminOverview();
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminOverview]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to load admin overview' });
+        }
+    };
+
+    // ── Finance ───────────────────────────────────────────────
+
+    /**
+     * GET /api/admin/payments-finance/summary
+     */
+    getPaymentsFinanceSummary = async (_req, res) => {
+        try {
+            const data = await this.analyticsService.getPaymentsFinanceSummary();
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminPaymentsFinanceSummary]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to load payments finance summary' });
+        }
+    };
+
+    // ── Buyer Support ─────────────────────────────────────────
+
+    /**
+     * GET /api/admin/buyer-support/summary
+     */
+    getBuyerSupportSummary = async (_req, res) => {
+        try {
+            const data = await this.analyticsService.getBuyerSupportSummary();
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminBuyerSupportSummary]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to load buyer support summary' });
+        }
+    };
+
+    // ── Product Category ──────────────────────────────────────
+
+    /**
+     * GET /api/admin/product-category/summary
+     */
+    getProductCategorySummary = async (_req, res) => {
+        try {
+            const data = await this.analyticsService.getProductCategorySummary();
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminProductCategorySummary]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to load product category summary' });
+        }
+    };
+
+    /**
+     * GET /api/admin/product-category/products
+     */
+    getProductCategoryProducts = async (req, res) => {
+        const status = req.query?.status;
+        const category = req.query?.category;
+        const q = req.query?.q;
+        const requestedLimit = this.toInteger(req.query?.limit, 150);
+        const limit = Math.min(Math.max(requestedLimit, 1), 250);
+
+        try {
+            const data = await this.analyticsService.getProductCategoryProducts({ status, category, q, limit });
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminProductCategoryProducts]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to load product review queue' });
+        }
+    };
+
+    /**
+     * PATCH /api/admin/product-category/products/:id/review
+     */
+    reviewProduct = async (req, res) => {
+        const isActive = this.toBoolean(req.body?.isActive, true);
+
+        try {
+            const data = await this.analyticsService.reviewProduct(req.params.id, {
+                isActive,
+                reviewNote: req.body?.reviewNote,
+                flags: req.body?.flags,
+            });
+            if (!data) {
+                return res.status(404).json({ message: 'Product not found' });
+            }
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminProductCategoryProductReview]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to update product review status' });
+        }
+    };
+
+    // ── Team Management ───────────────────────────────────────
+
+    /**
+     * POST /api/admin/team/generate-code
+     */
+    generateAccessCode = async (req, res) => {
+        try {
+            const result = await this.analyticsService.generateAccessCode({
+                adminRole: req.body?.adminRole,
+                department: req.body?.department,
+                expiresHours: req.body?.expiresHours,
+                generateEmployeeId: req.body?.generateEmployeeId,
+            }, req.user);
+            if (result.error) {
+                return res.status(result.status).json({ message: result.error });
+            }
+            return res.status(201).json(result);
+        } catch (err) {
+            console.error('[AdminCodeGenerate]', this.formatError(err));
+            const mapped = this.mapDbError(err, 'Failed to generate access code');
+            return res.status(mapped.status).json({ message: mapped.message });
+        }
+    };
+
+    /**
+     * POST /api/admin/team/generate-code-it
+     */
+    generateAccessCodeIT = async (req, res) => {
+        try {
+            const result = await this.analyticsService.generateAccessCodeIT(req.body ?? {});
+            if (result.error) {
+                return res.status(result.status).json({ message: result.error });
+            }
+            return res.status(201).json(result);
+        } catch (err) {
+            console.error('[AdminCodeGenerateIT]', this.formatError(err));
+            const mapped = this.mapDbError(err, 'Failed to generate access code');
+            return res.status(mapped.status).json({ message: mapped.message });
+        }
+    };
+
+    // ── User Administration ───────────────────────────────────
+
+    /**
+     * GET /api/admin/users
+     */
+    listAdminUsers = async (req, res) => {
+        const role = String(req.query?.role ?? '').trim().toLowerCase();
+        const sellerType = String(req.query?.sellerType ?? '').trim().toLowerCase();
+        const q = String(req.query?.q ?? '').trim();
+        const includeDeleted = this.toBoolean(req.query?.includeDeleted, false);
+        const requestedLimit = this.toInteger(req.query?.limit, 100);
+        const limit = Math.min(Math.max(requestedLimit, 1), 300);
+
+        try {
+            const data = await this.analyticsService.listAdminUsers({ role, sellerType, q, includeDeleted, limit });
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminUsersList]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to load admin users' });
+        }
+    };
+
+    /**
+     * PATCH /api/admin/sellers/:id/approval
+     */
+    updateSellerApproval = async (req, res) => {
+        const isVerified = this.toBoolean(req.body?.isVerified, false);
+        const canSell = this.toBoolean(req.body?.canSell, false);
+        const note = this.sanitizeText(req.body?.note, 1000);
+
+        try {
+            const data = await this.analyticsService.updateSellerApproval(
+                req.params.id,
+                { isVerified, canSell, note },
+                req.user.id
+            );
+            if (!data) {
+                return res.status(404).json({ message: 'Seller not found' });
+            }
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminSellerApproval]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to update seller approval' });
+        }
+    };
+
+    /**
+     * POST /api/admin/sellers/:id/actions
+     */
+    recordSellerAction = async (req, res) => {
+        const actionType = String(req.body?.actionType ?? '').trim().toUpperCase();
+        const note = this.sanitizeText(req.body?.note, 1000);
+
+        try {
+            const result = await this.analyticsService.recordSellerAction(
+                req.params.id,
+                { actionType, note },
+                req.user.id
+            );
+            if (result.error) {
+                return res.status(result.status).json({ message: result.error });
+            }
+            return res.status(201).json(result);
+        } catch (err) {
+            console.error('[AdminSellerAction]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to record seller action' });
+        }
+    };
+
+    /**
+     * PATCH /api/admin/users/:id/verify
+     */
+    updateUserVerification = async (req, res) => {
+        const isVerified = this.toBoolean(req.body?.isVerified, false);
+
+        try {
+            const data = await this.analyticsService.updateUserVerification(req.params.id, isVerified);
+            if (!data) {
+                return res.status(404).json({ message: 'User not found' });
+            }
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminUserVerify]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to update verification status' });
+        }
+    };
+
+    /**
+     * GET /api/admin/team/invites
+     */
+    listTeamInvites = async (req, res) => {
+        const status = req.query?.status;
+        const requestedLimit = this.toInteger(req.query?.limit, 100);
+        const limit = Math.min(Math.max(requestedLimit, 1), 300);
+
+        try {
+            const data = await this.analyticsService.listTeamInvites({ status, limit });
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminTeamInvitesList]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to load admin invites' });
+        }
+    };
+
+    /**
+     * POST /api/admin/team/invites
+     */
+    createTeamInvite = async (req, res) => {
+        try {
+            const result = await this.analyticsService.createTeamInvite(req.body ?? {}, req.user);
+            if (result.error) {
+                return res.status(result.status).json({ message: result.error });
+            }
+            return res.status(201).json(result);
+        } catch (err) {
+            console.error('[AdminTeamInviteCreate]', this.formatError(err));
+            const mapped = this.mapDbError(err, 'Failed to create admin invite');
+            return res.status(mapped.status).json({ message: mapped.message });
+        }
+    };
+
+    /**
+     * PATCH /api/admin/team/invites/:id/revoke
+     */
+    revokeTeamInvite = async (req, res) => {
+        try {
+            const data = await this.analyticsService.revokeTeamInvite(req.params.id, req.user);
+            if (data && data.error) {
+                return res.status(data.status).json({ message: data.error });
+            }
+            if (!data) {
+                return res.status(404).json({ message: 'Active invite not found or already consumed' });
+            }
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminTeamInviteRevoke]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to revoke admin invite' });
+        }
+    };
+
+    /**
+     * GET /api/admin/team/members
+     */
+    listTeamMembers = async (_req, res) => {
+        try {
+            const data = await this.analyticsService.listTeamMembers();
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminTeamMembersList]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to load admin members' });
+        }
+    };
+
+    // ── Risk & Trust ──────────────────────────────────────────
+
+    /**
+     * GET /api/admin/risk/dashboard
+     */
+    getRiskDashboard = async (_req, res) => {
+        try {
+            const data = await this.analyticsService.getRiskDashboard();
+            return res.json(data);
+        } catch (err) {
+            console.error('[RiskDashboard]', err);
+            return res.status(500).json({ message: 'Failed to retrieve risk dashboard details.' });
+        }
+    };
+
+    /**
+     * GET /api/admin/risk/flags
+     */
+    listRiskFlags = async (req, res) => {
+        try {
+            const data = await this.analyticsService.listRiskFlags(req.query.status);
+            return res.json(data);
+        } catch (err) {
+            console.error('[GetRiskFlags]', err);
+            return res.status(500).json({ message: 'Failed to fetch risk flags.' });
+        }
+    };
+
+    /**
+     * PATCH /api/admin/risk/flags/:id
+     */
+    updateRiskFlag = async (req, res) => {
+        try {
+            const result = await this.analyticsService.updateRiskFlag(
+                req.params.id,
+                { status: req.body.status, resolutionNote: req.body.resolutionNote },
+                req.user.id
+            );
+            if (result.error) {
+                return res.status(result.status).json({ message: result.error });
+            }
+            return res.json(result);
+        } catch (err) {
+            console.error('[UpdateRiskFlag]', err);
+            return res.status(500).json({ message: 'Failed to update risk flag status.' });
+        }
+    };
+
+    /**
+     * GET /api/admin/trust/analytics
+     */
+    getTrustAnalytics = async (_req, res) => {
+        try {
+            const data = await this.analyticsService.getTrustAnalytics();
+            return res.json(data);
+        } catch (err) {
+            console.error('[TrustAnalytics]', err);
+            return res.status(500).json({ message: 'Failed to load trust analytics.' });
+        }
+    };
+}
+
+module.exports = { AnalyticsController };

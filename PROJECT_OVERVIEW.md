@@ -362,7 +362,30 @@ trust-nest-main/
 │       ├── properties/             # Property-based tests (adminAccessCode, backwardCompatibility, csrf, dataMinimization, errorMessages, logout, profilePicture, sessionManagement, socketInit)
 │       ├── visual/                 # AvatarDemo
 │       └── setup.js                # Vitest global setup
-├── server.cjs                      # Monolithic backend (13,269 lines)
+|-- server.cjs                      # Backend composition plus remaining monolithic route/business logic
+|-- backend/
+|   |-- db.cjs                      # PostgreSQL pool and query diagnostics
+|   |-- utils.cjs                   # Shared backend utility helpers
+|   |-- middleware/                 # Extracted auth/RBAC middleware
+|   |-- sockets/                    # Extracted Socket.IO connection/event registration
+|   |-- jobs/                       # Extracted injectable scheduled job factories
+|   `-- src/                        # Phase 0 Milestone 1 modular backend target
+|       |-- app.cjs                 # Express/CORS/HTTP/Socket.IO construction
+|       |-- config/integrations.cjs # Stripe/AWS/Redis optional integration initialization
+|       |-- middleware/uploads.cjs  # Multer upload middleware and upload constants
+|       |-- routes/                 # Route modules (system/product/notification/buyer/order/seller/escrow/wallet extracted)
+|       |-- controllers/            # Request controllers (product/notification/buyer/order/seller/escrow/wallet extracted)
+|       |-- services/               # Business services (product/notification/buyer/order/seller/escrow/wallet extracted)
+|       |-- repositories/           # SQL/data access repositories (product/notification/buyer/order/seller/escrow/wallet extracted)
+|       |-- middleware/             # Planned middleware home
+|       |-- sockets/                # Planned socket modules
+|       |-- jobs/                   # Planned job modules
+|       |-- config/                 # Planned configuration modules
+|       |-- database/               # Planned database boot/migration modules
+|       |-- validation/             # Planned validation modules
+|       |-- utils/                  # Planned backend utilities
+|       |-- constants/              # Planned constants
+|       `-- errors/                 # Planned error helpers
 ├── schema.sql                      # PostgreSQL schema (889 lines, incl. Phase 3 escrow financial tables)
 ├── admin_system/
 │   ├── admin_app.py                # Desktop application (5,437 lines, Python + Tkinter)
@@ -675,7 +698,7 @@ Based on internal `TODO.md` and project files:
 > Recorded on: 2025-06-12
 
 **Established:**
-- Full monolithic backend (`server.cjs`, 10,771 lines) covering auth, products, orders, disputes, messages, payments, trading, admin, and feedback APIs
+- Full monolithic backend (`server.cjs`, 10,771 lines) covering auth, products, orders, disputes, messages, payments, trading, admin, and feedback APIs (since decomposed in Phase 0A)
 - React 19 frontend with buyer and seller portals
 - PostgreSQL schema with 16 tables, UUID primary keys, auto-updated timestamps
 - Google OAuth 2.0 integration (buyer/seller portal-scoped)
@@ -740,9 +763,92 @@ Based on internal `TODO.md` and project files:
 - Generated `Phase0_Completion_Report.md` describing completed items, remaining debt, and recommended next steps (route extraction, services extraction, and tests).
 
 Notes: The heavy lifting to extract route handlers (`backend/routes/`) and business services (`backend/services/`) remains as follow-up work to fully complete Phase 0.
----
 
-### Phase 8 � Mobile First Upgrade
+### Phase 0 Milestone 1 Addendum - Backend Decomposition Scaffold (2026-06-22)
+
+- Added `docs/phase0-milestone1-backend-decomposition.md` with the required dependency analysis, extraction order, risk assessment, regression checklist, and suggested commit sequence.
+- Added the tracked `backend/src/` target structure for future route/controller/service/repository/middleware/socket/job/config/database/validation/util/constant/error extraction.
+- Extracted Express app construction, CORS configuration, HTTP server creation, Socket.IO construction, and base JSON/urlencoded middleware into `backend/src/app.cjs`.
+- Extracted optional Stripe/AWS/Redis initialization into `backend/src/config/integrations.cjs`.
+- Extracted Multer upload middleware and upload constants into `backend/src/middleware/uploads.cjs`.
+- Extracted system route registration for `/api/chatbot`, `/chatbot`, `/api/health`, and `/api/currency/rates` into `backend/src/routes/system.routes.cjs`.
+- Preserved all existing routes, route order, handlers, SQL, middleware behavior, Socket.IO event names, scheduled jobs, and API response shapes for this checkpoint.
+
+### Phase 0A Batch 1 - Product and Notification Decomposition (2026-06-22)
+
+- Added `docs/phase0a-backend-decomposition-audit.md` with the remaining `server.cjs` inventory, extraction order, dependency map, route/controller/service/repository migration plan, and final target backend folder structure.
+- Extracted public product catalog routes into `backend/src/routes/product.routes.cjs`, with `ProductController`, `ProductService`, and `ProductRepository` layers.
+- Extracted notification routes into `backend/src/routes/notification.routes.cjs`, with `NotificationController`, `NotificationService`, and `NotificationRepository` layers.
+- Removed product and notification SQL from `server.cjs`; those queries now live in repository modules while preserving existing paths, response shapes, and middleware behavior.
+
+### Phase 0A Batch 2 - Buyer Domain Decomposition (2026-06-22)
+
+- Extracted buyer-facing marketplace routes into `backend/src/routes/buyer.routes.cjs`, with `BuyerController`, `BuyerService`, and `BuyerRepository` layers.
+- Moved cart, buyer orders, order escrow detail, tracking map, checkout/payment, Stripe webhook, address management, feedback, evidence, QR handover verification, and order review submission out of inline `server.cjs` handlers.
+- Preserved route paths, HTTP verbs, middleware order, response shapes, Socket.IO order update events, escrow helper integration, QR cache behavior, and existing SQL semantics while keeping buyer SQL in `BuyerRepository`.
+
+### Phase 0A Batch 3 - Order Domain Decomposition (2026-06-22)
+
+- Extracted shared admin/seller marketplace order routes into `backend/src/routes/order.routes.cjs`, with `OrderController`, `OrderService`, and `OrderRepository` layers.
+- Moved admin order list/status updates, admin logistics summary/actions, seller order list, and seller order confirmation out of inline `server.cjs` handlers.
+- Extracted reusable order tracking helpers into `backend/src/utils/orderTracking.cjs`, preserving tracking timeline/location inserts and `order:updated` Socket.IO broadcasts.
+- Preserved route order, authentication/RBAC middleware order, response shapes, escrow helper side effects, seller ownership rules, logistics status transitions, and existing SQL semantics while keeping extracted Order SQL in `OrderRepository`.
+
+### Phase 0A Batch 4 - Seller Domain Decomposition (2026-06-23)
+
+- Extracted 17 seller-facing marketplace routes into `backend/src/routes/seller.routes.cjs`, with `SellerController`, `SellerService`, and `SellerRepository` layers.
+- Moved seller activation, dashboard, product CRUD (create/update/active/archive/restore), product photo upload, customer list, review list, seller messaging (conversations list/detail/reply with Socket.IO `message:received` event), seller onboarding (GET/PUT `/api/auth/seller-onboarding`), and public seller profile (`GET /api/sellers/:id/profile`) out of inline `server.cjs` handlers.
+- Extracted shared seller product helpers into `backend/src/utils/sellerHelpers.cjs` (`calculateDiscountedSellerPrice`, `getProductArchiveExpiryDate`, `normalizeSellerProduct`).
+- Seller onboarding uses a transaction wrapper (`withTransaction`) to atomically update user profile columns, create `seller_verifications` entries, insert `verification_logs`, and trigger trust score recalculation via `updateTrustScoreOnEvent`.
+- Preserved route paths, HTTP verbs, middleware order (auth, `requireSellerType`, `requireQualifiedSeller`), response shapes, and existing SQL semantics while keeping seller SQL in `SellerRepository`.
+
+### Phase 0A Batch 5 - Escrow Domain Decomposition (2026-06-23)
+
+- Extracted all escrow-related route handlers, business logic, SQL, and financial utilities from `server.cjs` into dedicated modules:
+  - `backend/src/routes/escrow.routes.cjs` — `registerAdminEscrowRoutes()` and `registerSellerEscrowRoutes()` wiring
+  - `backend/src/controllers/EscrowController.cjs` — 13 request handler methods (6 admin GET, 5 admin POST, 4 seller GET)
+  - `backend/src/services/EscrowService.cjs` — all escrow orchestration (record/release/refund/freeze/adjust, ledger reads, reports, admin mutations with `withTransaction`)
+  - `backend/src/repositories/EscrowRepository.cjs` — all escrow SQL (wallets, payments, ledger, settlements, refunds, freezes, adjustments, audit trail)
+  - `backend/src/utils/escrowHelpers.cjs` — `normalizeMoney`, `normalizeEscrowLedgerRow`, `normalizeEscrowPaymentRow`
+- Removed ~280 lines of inline admin and seller escrow route handlers from `server.cjs`; replaced with `registerAdminEscrowRoutes(app, escrowDeps)` and `registerSellerEscrowRoutes(app, escrowDeps)`.
+- `server.cjs` retains bound escrow service methods (`recordPaymentHeld`, `releaseOrderEscrow`, `freezeOrderEscrow`, `refundOrderPayments`, `refundEscrowPayment`) as bridge references for non-escrow consumers (order flows, dispute service, background jobs).
+- Preserved exact route paths, HTTP verbs, middleware order, RBAC checks, response shapes, status codes, logging prefixes, and audit/ledger side effects.
+
+### Phase 0A Batch 6 - Wallet Domain Decomposition (2026-06-23)
+
+- Extracted the seller wallet route into `backend/src/routes/wallet.routes.cjs`, with `WalletController`, `WalletService`, and `WalletRepository` layers.
+- Moved `GET /api/seller/wallet` out of inline `server.cjs` handler; replaced with `registerWalletRoutes(app, walletDeps)`.
+- Extracted reusable wallet utility helpers into `backend/src/utils/walletHelpers.cjs` (`normalizeWalletBalance`, `buildDefaultWallet`, `calculateWithdrawableBalance`, `buildWalletSummary`).
+- Removed the `loadSellerWallet` bridge binding from `server.cjs` (was only used by the inline wallet route).
+- `EscrowRepository.loadSellerWallet` and `EscrowService.loadSellerWallet` remain intact for escrow domain internal use.
+- Preserved route path, HTTP verb, middleware order (`auth`, `requireSellerType('business')`), response shape (`{ wallet }`), and existing fallback behavior.
+
+### Phase 0A Batch 7 - Dispute Domain Decomposition (2026-06-23)
+
+- Extracted 13 dispute-related routes (8 user-facing, 5 admin) from inline `server.cjs` handlers into `backend/src/routes/dispute.routes.cjs`.
+- Implemented a clean Controller-Service-Repository architecture with dependency injection:
+  - `backend/src/controllers/DisputeController.cjs` — handles transportation, parameter parsing, and serialization.
+  - `backend/src/services/DisputeService.cjs` — handles dispute lifecycle state transitions, appeals, resolutions, evidence, and coordinates with `EscrowService` and `appendOrderTrackingEvent`.
+  - `backend/src/repositories/DisputeRepository.cjs` — owns database persistence and SQL query execution.
+  - `backend/src/utils/disputeHelpers.cjs` — contains domain mapping helpers (`normalizeDispute`, `normalizeEvidence`, etc.).
+- Fixed a bug in S3 evidence uploading by changing the undefined `uploadToS3` method to `uploadFile` inside `DisputeService`.
+- Preserved route order, authentication/RBAC middleware checks, and socket events (`order:updated`).
+
+### Phase 0A Batch 8 - Analytics & Admin Domain Extraction (2026-06-23)
+
+- Extracted 20 admin analytics, reporting, user administration, team management, and risk monitoring routes from inline `server.cjs` handlers into `backend/src/routes/analytics.routes.cjs`.
+- Implemented a clean Controller-Service-Repository architecture with dependency injection:
+  - `backend/src/controllers/AnalyticsController.cjs` — handles HTTP transportation, parameter parsing, and serialization.
+  - `backend/src/services/AnalyticsService.cjs` — handles business logic mapping, department authorization checks, role generation rules, and invite creation.
+  - `backend/src/repositories/AnalyticsRepository.cjs` — owns database persistence and SQL query execution.
+  - `backend/src/utils/analyticsHelpers.cjs` — contains data normalization helpers (`normalizeAdminOverview`, `normalizeSupportTicket`, etc.).
+- Registered routes via two clean entrypoints: `registerAnalyticsAdminRoutes` (16 routes) and `registerAnalyticsRiskRoutes` (4 routes) at their original locations inside `server.cjs`.
+- Cleaned up the monolithic `server.cjs` file, removing over 1,500 lines of legacy inline analytics and admin reporting logic.
+- Preserved route order, authentication/RBAC checks, and database transaction structures.
+
+--- 
+
+### Phase 8 � Mobile First Upgrade
 
 > Recorded on: 2026-06-15
 
@@ -767,8 +873,8 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 - material-dark.css: Media queries at 768px and 1024px
 
 **Files changed:**
-- `src/components/ui/Button.jsx` � increased touch target padding
-- `src/index.css` � increased form-input padding, added overflow-x: hidden
+- `src/components/ui/Button.jsx` � increased touch target padding
+- `src/index.css` � increased form-input padding, added overflow-x: hidden
 
 **Success Criteria Met:**
 - All major TrustNest pages are usable on mobile devices

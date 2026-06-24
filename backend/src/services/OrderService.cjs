@@ -1,0 +1,286 @@
+'use strict';
+
+const ADMIN_ORDER_STATUSES = new Set([
+    'PENDING',
+    'PAYMENT_HELD',
+    'CONFIRMED',
+    'PROCESSING',
+    'SHIPPED',
+    'OUT_FOR_DELIVERY',
+    'DELIVERED',
+    'HANDOVER_VERIFIED',
+    'COMPLETED',
+    'DISPUTED',
+    'CANCELLED',
+    'REFUNDED',
+]);
+
+const FINANCE_ORDER_STATUSES = new Set(['PAYMENT_HELD', 'COMPLETED', 'REFUNDED', 'CANCELLED']);
+
+class OrderServiceError extends Error {
+    constructor(message, status = 500, payload = null) {
+        super(message);
+        this.status = status;
+        this.payload = payload;
+    }
+}
+
+class OrderService {
+    constructor({
+        orderRepository,
+        appendOrderTrackingEvent,
+        releaseOrderEscrow,
+        freezeOrderEscrow,
+        refundOrderPayments,
+        ensureAdminRole,
+        uuid,
+    }) {
+        this.orderRepository = orderRepository;
+        this.appendOrderTrackingEvent = appendOrderTrackingEvent;
+        this.releaseOrderEscrow = releaseOrderEscrow;
+        this.freezeOrderEscrow = freezeOrderEscrow;
+        this.refundOrderPayments = refundOrderPayments;
+        this.ensureAdminRole = ensureAdminRole;
+        this.uuid = uuid;
+    }
+
+    async listAdminOrders(query) {
+        const status = String(query?.status ?? '').trim().toUpperCase();
+        const q = String(query?.q ?? '').trim();
+        const requestedLimit = parseInt(query?.limit ?? '100', 10);
+        const limit = Math.min(Math.max(Number.isFinite(requestedLimit) ? requestedLimit : 100, 1), 200);
+        const rows = await this.orderRepository.listAdminOrders({ status, q, limit });
+
+        return {
+            orders: rows.map((row) => ({
+                id: row.id,
+                status: row.status,
+                total: parseFloat(row.total ?? 0),
+                createdAt: row.created_at,
+                updatedAt: row.updated_at,
+                buyerId: row.buyer_id,
+                buyerName: row.buyer_name,
+                buyerEmail: row.buyer_email,
+                itemCount: parseInt(row.item_count ?? 0, 10),
+                sellerCount: parseInt(row.seller_count ?? 0, 10),
+                sellerNames: row.seller_names,
+                courierPartner: row.courier_partner || null,
+                courierTrackingId: row.courier_tracking_id || null,
+                courierLabelUrl: row.courier_label_url || null,
+                pickupRequestedAt: row.pickup_requested_at,
+                estimatedDeliveryDate: row.estimated_delivery_date,
+            })),
+        };
+    }
+
+    async updateAdminOrderStatus({ orderId, status, note, user, ip, userAgent }) {
+        const normalizedStatus = String(status ?? '').trim().toUpperCase();
+        const normalizedNote = String(note ?? '').trim();
+
+        if (!ADMIN_ORDER_STATUSES.has(normalizedStatus)) {
+            throw new OrderServiceError('Unsupported order status for admin update', 400);
+        }
+
+        const adminRole = this.ensureAdminRole(user);
+        if (
+            ['PAYMENT_SETTLEMENT_OFFICER', 'ESCROW_RELEASE_OFFICER'].includes(adminRole)
+            && !FINANCE_ORDER_STATUSES.has(normalizedStatus)
+        ) {
+            throw new OrderServiceError('Finance admins can only apply approved finance order statuses.', 403);
+        }
+
+        return this.orderRepository.withTransaction(async (client) => {
+            const order = await this.orderRepository.findOrderById(client, orderId);
+            if (!order) throw new OrderServiceError('Order not found', 404);
+
+            await this.orderRepository.updateOrderStatus(client, orderId, normalizedStatus);
+            if (normalizedStatus === 'HANDOVER_VERIFIED' || normalizedStatus === 'COMPLETED') {
+                await this.releaseOrderEscrow(client, order, 'ADMIN_OVERRIDE', {
+                    performedBy: user.id,
+                    ip,
+                    userAgent,
+                });
+            }
+            if (normalizedStatus === 'DISPUTED') {
+                await this.freezeOrderEscrow(client, order, {
+                    performedBy: user.id,
+                    ip,
+                    userAgent,
+                    reason: normalizedNote || 'Order disputed by admin',
+                });
+            }
+            if (normalizedStatus === 'REFUNDED') {
+                await this.refundOrderPayments(client, order, 'FULL', {
+                    performedBy: user.id,
+                    ip,
+                    userAgent,
+                    reason: normalizedNote || 'Order refunded by admin',
+                });
+            }
+            await this.appendOrderTrackingEvent(client, {
+                orderId,
+                status: normalizedStatus,
+                note: normalizedNote || `Admin updated order status to ${normalizedStatus.replaceAll('_', ' ')}`,
+            });
+
+            return { success: true, status: normalizedStatus };
+        });
+    }
+
+    async getLogisticsSummary() {
+        const { counts, lowStock, recent } = await this.orderRepository.getLogisticsSummary();
+        return {
+            metrics: {
+                awaitingPickup: counts.awaiting_pickup ?? 0,
+                inTransit: counts.in_transit ?? 0,
+                delivered: counts.delivered ?? 0,
+                handoverVerified: counts.handover_verified ?? 0,
+                exceptionOrders: counts.exception_orders ?? 0,
+                lowStockProducts: lowStock.low_stock_products ?? 0,
+            },
+            recentOrders: recent.map((row) => ({
+                id: row.id,
+                status: row.status,
+                createdAt: row.created_at,
+                buyerName: row.buyer_name,
+                sellerNames: row.seller_names,
+                courierPartner: row.courier_partner || null,
+                courierTrackingId: row.courier_tracking_id || null,
+            })),
+        };
+    }
+
+    async updateOrderLogistics({ orderId, action, courierPartner, trackingId }) {
+        const normalizedAction = String(action ?? '').trim().toLowerCase();
+        const normalizedCourierPartner = String(courierPartner ?? 'TrustNest Logistics').trim();
+        const requestedTrackingId = String(trackingId ?? '').trim() || null;
+
+        if (!['pickup_request', 'shipping_label'].includes(normalizedAction)) {
+            throw new OrderServiceError('Unsupported logistics action', 400);
+        }
+
+        return this.orderRepository.withTransaction(async (client) => {
+            const order = await this.orderRepository.findOrderLogisticsForUpdate(client, orderId);
+            if (!order) throw new OrderServiceError('Order not found', 404);
+
+            const currentStatus = String(order.status ?? '').trim().toUpperCase();
+            const generatedTrackingId = requestedTrackingId || order.courier_tracking_id || `TN-${this.uuid().slice(0, 8).toUpperCase()}`;
+            const labelUrl = `https://trustnest-589r.onrender.com/labels/${orderId}.pdf`;
+            const estimatedDeliveryDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+
+            let newStatus = currentStatus;
+            let note = '';
+            const fields = [];
+
+            if (normalizedAction === 'pickup_request') {
+                if (['PENDING', 'PAYMENT_HELD', 'CONFIRMED', 'PROCESSING'].includes(currentStatus)) {
+                    newStatus = 'SHIPPED';
+                }
+                note = `Pickup requested with ${normalizedCourierPartner}. Tracking: ${generatedTrackingId}`;
+                fields.push(['courier_partner', normalizedCourierPartner]);
+                fields.push(['courier_tracking_id', generatedTrackingId]);
+                fields.push(['pickup_requested_at', '__NOW__']);
+                fields.push(['estimated_delivery_date', '__THREE_DAYS__']);
+            } else if (normalizedAction === 'shipping_label') {
+                if (['PENDING', 'PAYMENT_HELD', 'CONFIRMED', 'PROCESSING', 'SHIPPED'].includes(currentStatus)) {
+                    newStatus = 'OUT_FOR_DELIVERY';
+                }
+                note = `Shipping label created. Label URL assigned. Tracking: ${generatedTrackingId}`;
+                fields.push(['courier_partner', normalizedCourierPartner]);
+                fields.push(['courier_tracking_id', generatedTrackingId]);
+                fields.push(['courier_label_url', labelUrl]);
+                fields.push(['estimated_delivery_date', '__THREE_DAYS__']);
+            }
+
+            if (newStatus !== currentStatus) {
+                fields.push(['status', newStatus]);
+            }
+
+            await this.orderRepository.updateOrderLogistics(client, { orderId, fields });
+            await this.appendOrderTrackingEvent(client, { orderId, status: newStatus, note });
+
+            return {
+                success: true,
+                logistics: {
+                    courierPartner: normalizedCourierPartner,
+                    courierTrackingId: generatedTrackingId,
+                    courierLabelUrl: normalizedAction === 'shipping_label' ? labelUrl : null,
+                    estimatedDeliveryDate,
+                },
+                status: newStatus,
+            };
+        });
+    }
+
+    async listSellerOrders({ sellerId, status }) {
+        const rows = await this.orderRepository.listSellerOrders({ sellerId, status });
+        return {
+            orders: rows.map((row) => ({
+                id: row.id,
+                status: row.status,
+                total: parseFloat(row.total ?? 0),
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+                shipping_address: row.shipping_address,
+                buyer_name: row.buyer_name,
+                buyer_email: row.buyer_email,
+                buyer_phone: row.buyer_phone,
+                total_items: parseInt(row.total_items ?? 0, 10),
+                seller_subtotal: parseFloat(row.seller_subtotal ?? 0),
+                items: Array.isArray(row.items) ? row.items : [],
+            })),
+        };
+    }
+
+    async updateSellerOrderStatus({ orderId, sellerId, status, note }) {
+        const normalizedStatus = String(status ?? '').trim().toUpperCase();
+        const normalizedNote = String(note ?? '').trim();
+
+        if (normalizedStatus !== 'CONFIRMED') {
+            throw new OrderServiceError(
+                'Sellers can only confirm orders. Logistics & Fulfillment handles later status updates.',
+                400
+            );
+        }
+
+        return this.orderRepository.withTransaction(async (client) => {
+            const ownership = await this.orderRepository.getSellerOrderOwnership(client, { orderId, sellerId });
+
+            if (!ownership?.item_count) throw new OrderServiceError('Order not found', 404);
+            if (!ownership.has_access) throw new OrderServiceError('You do not have access to this order', 403);
+            if (ownership.seller_count > 1) {
+                throw new OrderServiceError('This order has multiple sellers and requires admin handling', 400);
+            }
+
+            const order = await this.orderRepository.findOrderStatus(client, orderId);
+            if (!order) throw new OrderServiceError('Order not found', 404);
+
+            const currentStatus = String(order.status ?? '').toUpperCase();
+            if (currentStatus === 'CONFIRMED') {
+                return { success: true, status: 'CONFIRMED', broadcast: false };
+            }
+            if (!['PENDING', 'PAYMENT_HELD'].includes(currentStatus)) {
+                throw new OrderServiceError(
+                    'This order has already moved beyond seller confirmation. Logistics & Fulfillment must handle the next status.',
+                    400
+                );
+            }
+
+            await this.orderRepository.updateOrderStatus(client, orderId, normalizedStatus);
+            await this.appendOrderTrackingEvent(client, {
+                orderId,
+                status: normalizedStatus,
+                note: normalizedNote || `Seller updated order status to ${normalizedStatus.replaceAll('_', ' ')}`,
+            });
+
+            return { success: true, status: normalizedStatus, broadcast: true };
+        });
+    }
+}
+
+module.exports = {
+    ADMIN_ORDER_STATUSES,
+    FINANCE_ORDER_STATUSES,
+    OrderService,
+    OrderServiceError,
+};
