@@ -70,6 +70,19 @@ GOOGLE_CLIENT_SECRET=REDACTED_GOOGLE_OAUTH_CLIENT_SECRET
 SERVER_URL=https://trust-nest.onrender.com  # Update for production
 ```
 
+If you are seeing `redirect_uri_mismatch` errors, you can explicitly set the exact
+redirect URI that you registered in Google Cloud Console using the
+`GOOGLE_REDIRECT_URI` environment variable. This is useful when your public
+frontend and backend URLs differ or if the console requires a specific canonical
+URI (including or excluding trailing slash).
+
+Example (explicit):
+
+```bash
+# Exact redirect URI registered in Google Console
+GOOGLE_REDIRECT_URI=https://trustnest-589r.onrender.com/api/auth/google/callback
+```
+
 For production, update `SERVER_URL` to your actual domain:
 ```bash
 SERVER_URL=https://trust-nest.onrender.com

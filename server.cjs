@@ -82,6 +82,10 @@ const RESEND_API_KEY = process.env.RESEND_API_KEY ?? '';
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? '';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET ?? '';
 const SERVER_URL = (process.env.SERVER_URL ?? `http://localhost:${PORT}`).replace(/\/+$/, '');
+// Optional: allow explicitly configuring the exact redirect URI that was registered
+// in Google Cloud Console. If not set, fall back to the conventional path on
+// `SERVER_URL` so existing setups continue to work.
+const GOOGLE_REDIRECT_URI = (process.env.GOOGLE_REDIRECT_URI ?? `${SERVER_URL}/api/auth/google/callback`).replace(/\/+$/, '');
 const CURRENCY_RATES_BASE = 'PHP';
 const CURRENCY_RATES_PROVIDER_URL = process.env.CURRENCY_RATES_PROVIDER_URL ?? 'https://open.er-api.com/v6/latest';
 const CURRENCY_RATES_TTL_MS = Math.max(
@@ -3069,7 +3073,7 @@ registerSystemRoutes(app, {
 function buildGoogleAuthUrl(state) {
     const params = new URLSearchParams({
         client_id: GOOGLE_CLIENT_ID,
-        redirect_uri: `${SERVER_URL}/api/auth/google/callback`,
+        redirect_uri: GOOGLE_REDIRECT_URI,
         response_type: 'code',
         scope: 'openid email profile',
         state: state,
@@ -3077,7 +3081,9 @@ function buildGoogleAuthUrl(state) {
         prompt: 'select_account'
     });
 
-    return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    const url = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    console.log(`[GoogleAuth] Using redirect URI: ${GOOGLE_REDIRECT_URI}`);
+    return url;
 }
 
 async function exchangeCodeForTokens(code) {
@@ -3090,7 +3096,7 @@ async function exchangeCodeForTokens(code) {
                 client_secret: GOOGLE_CLIENT_SECRET,
                 code: code,
                 grant_type: 'authorization_code',
-                redirect_uri: `${SERVER_URL}/api/auth/google/callback`
+                redirect_uri: GOOGLE_REDIRECT_URI
             })
         });
 
