@@ -2158,6 +2158,10 @@ These changes were made to resolve Render deployment failures caused by SQL synt
 
 ## �23. Mobile-First Design
 
+## Changelog
+
+- 2026-06-24 — Added optional `GOOGLE_REDIRECT_URI` environment variable and updated server to use it when present to avoid `redirect_uri_mismatch` errors. See `server.cjs` and `GOOGLE_OAUTH_SETUP.md` for details. (Author: Jeffrey Autentico)
+
 TrustNest uses a mobile-first approach with responsive TailwindCSS classes. Key design decisions:
 
 ### �23.1 Breakpoints
