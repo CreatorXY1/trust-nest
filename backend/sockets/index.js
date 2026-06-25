@@ -26,21 +26,12 @@ function initSockets(io) {
 
         // Join user's personal room
         socket.join(`user:${socket.user.id}`);
-        // Join trading personal room for trading notifications
-        socket.join(`trading:user:${socket.user.id}`);
 
         socket.on('conversation:join', (convId) => {
             socket.join(`conv:${convId}`);
         });
         socket.on('conversation:leave', (convId) => {
             socket.leave(`conv:${convId}`);
-        });
-
-        socket.on('trading:join_chat', (conversationId) => {
-            socket.join(`trading:chat:${conversationId}`);
-        });
-        socket.on('trading:leave_chat', (conversationId) => {
-            socket.leave(`trading:chat:${conversationId}`);
         });
 
         socket.on('message:send', async ({ conversationId, content }) => {

@@ -1,0 +1,64 @@
+'use strict';
+
+const { ChatRepository } = require('../repositories/ChatRepository.cjs');
+const { MessagingService } = require('../services/MessagingService.cjs');
+const { ChatController } = require('../controllers/ChatController.cjs');
+const { 
+    normalizeConversation,
+    normalizeMessage,
+    normalizeAttachment,
+    normalizeParticipant,
+    buildConversationSummary,
+    mapUnreadCounts
+} = require('../utils/chatHelpers.cjs');
+
+function registerChatRoutes(app, deps) {
+    const {
+        db,
+        auth,
+        requireBuyerAccount,
+        requireSellerType,
+        uuid,
+        io,
+        uploadFile,
+        messageAttachmentUpload,
+        createNotification,
+        formatError,
+        resolveSenderRole
+    } = deps;
+
+    const chatRepository = new ChatRepository({ db });
+    const messagingService = new MessagingService({
+        chatRepository,
+        io,
+        uuid,
+        createNotification,
+        resolveSenderRole,
+        normalizeConversation,
+        normalizeMessage,
+        normalizeAttachment,
+        normalizeParticipant,
+        buildConversationSummary,
+        mapUnreadCounts
+    });
+    const chatController = new ChatController({ messagingService, formatError });
+
+    // Buyer routes
+    app.get('/api/messages/conversations', auth, requireBuyerAccount, chatController.listBuyerConversations);
+    app.post('/api/messages/conversations', auth, requireBuyerAccount, chatController.createConversation);
+    app.get('/api/messages/conversations/:id', auth, requireBuyerAccount, chatController.getBuyerMessages);
+    app.post('/api/messages/conversations/:id', auth, requireBuyerAccount, chatController.sendBuyerMessage);
+    app.post('/api/messages/conversations/:id/attachments', auth, requireBuyerAccount, (req, res, next) => {
+        req.uploadFile = uploadFile;
+        messageAttachmentUpload.single('file')(req, res, next);
+    }, chatController.uploadAttachment);
+    app.patch('/api/messages/:id', auth, chatController.editMessage);
+    app.delete('/api/messages/:id', auth, chatController.deleteMessage);
+
+    // Seller routes
+    app.get('/api/seller/messages/conversations', auth, requireSellerType('business'), chatController.listSellerConversations);
+    app.get('/api/seller/messages/conversations/:id', auth, requireSellerType('business'), chatController.getSellerMessages);
+    app.post('/api/seller/messages/conversations/:id', auth, requireSellerType('business'), chatController.sendSellerMessage);
+}
+
+module.exports = { registerChatRoutes };

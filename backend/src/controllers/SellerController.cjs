@@ -10,8 +10,6 @@ class SellerController {
         productImageUpload,
         maxProductImages,
         mapProductPhotoUploadError,
-        resolveSenderRole,
-        io,
     }) {
         this.sellerService = sellerService;
         this.formatError = formatError;
@@ -19,8 +17,6 @@ class SellerController {
         this.productImageUpload = productImageUpload;
         this.maxProductImages = maxProductImages;
         this.mapProductPhotoUploadError = mapProductPhotoUploadError;
-        this.resolveSenderRole = resolveSenderRole;
-        this.io = io;
     }
 
     activateSeller = async (req, res) => {
@@ -164,49 +160,6 @@ class SellerController {
         } catch (err) {
             console.error('[SellerReviewsList]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to load seller reviews' });
-        }
-    };
-
-    listMessageConversations = async (req, res) => {
-        try {
-            return res.json(await this.sellerService.listMessageConversations(req.user.id));
-        } catch (err) {
-            console.error('[SellerMessagesList]', this.formatError(err));
-            return res.status(500).json({ conversations: [] });
-        }
-    };
-
-    getConversationMessages = async (req, res) => {
-        try {
-            return res.json(await this.sellerService.getConversationMessages({
-                conversationId: req.params.id,
-                sellerId: req.user.id,
-            }));
-        } catch (err) {
-            if (err instanceof SellerServiceError && err.status === 404) return res.status(404).json({ message: err.message });
-            console.error('[SellerMessagesDetail]', this.formatError(err));
-            return res.status(500).json({ messages: [] });
-        }
-    };
-
-    sendConversationMessage = async (req, res) => {
-        try {
-            const payload = await this.sellerService.sendConversationMessage({
-                conversationId: req.params.id,
-                sellerId: req.user.id,
-                content: req.body?.content,
-            });
-            this.io.to(`conv:${req.params.id}`).emit('message:received', {
-                ...payload.message,
-                senderRole: this.resolveSenderRole(req.user),
-                conversationId: req.params.id,
-            });
-            return res.status(201).json(payload);
-        } catch (err) {
-            if (err instanceof SellerServiceError && err.status === 400) return res.status(400).json({ message: err.message });
-            if (err instanceof SellerServiceError && err.status === 404) return res.status(404).json({ message: err.message });
-            console.error('[SellerMessagesSend]', this.formatError(err));
-            return res.status(500).json({ message: 'Failed to send message' });
         }
     };
 
