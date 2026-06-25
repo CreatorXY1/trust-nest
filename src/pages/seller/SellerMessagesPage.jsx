@@ -169,20 +169,24 @@ export default function SellerMessagesPage() {
           if (prev.find((m) => m.id === msg.id)) return prev;
           return [...prev, msg];
         });
-        setConvs((prev) => prev.map((c) => c.id === activeId ? { ...c, last_message: msg.content, last_at: msg.created_at, unread: 0 } : c));
+        setConversations((prev) => prev.map((c) => c.id === activeId ? { ...c, last_message: msg.content, last_at: msg.created_at, unread: 0 } : c));
       }
     };
     const onUpdated = (msg) => {
       if (msg.conversation_id === activeId || msg.conversationId === activeId) {
-        setMessages((prev) => prev.map((m) => m.id === msg.id ? { ...m, content: msg.content, edited_at: msg.editedAt, deleted_at: msg.deletedAt } : m));
+        setMessages((prev) => prev.map((m) => m.id === (msg.id || msg.messageId) ? { ...m, content: msg.content, edited_at: msg.editedAt, deleted_at: msg.deletedAt } : m));
       }
     };
     socket.on('message:received', onNew);
     socket.on('message:updated', onUpdated);
+    socket.on('message:edited', onUpdated);
+    socket.on('message:deleted', onUpdated);
     return () => {
       socket.emit('conversation:leave', activeId);
       socket.off('message:received', onNew);
       socket.off('message:updated', onUpdated);
+      socket.off('message:edited', onUpdated);
+      socket.off('message:deleted', onUpdated);
     };
   }, [socket, activeId]);
 
