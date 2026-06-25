@@ -35,8 +35,6 @@ function createSellerController(deps) {
         productImageUpload: deps.productImageUpload,
         maxProductImages: deps.maxProductImages,
         mapProductPhotoUploadError: deps.mapProductPhotoUploadError,
-        resolveSenderRole: deps.resolveSenderRole,
-        io: deps.io,
     });
 }
 
@@ -66,9 +64,6 @@ function registerSellerEngagementRoutes(app, deps) {
 
     app.get('/api/seller/customers', auth, requireSellerType('business'), controller.listCustomers);
     app.get('/api/seller/reviews', auth, requireSellerType('business'), controller.listReviews);
-    app.get('/api/seller/messages/conversations', auth, requireSellerType('business'), controller.listMessageConversations);
-    app.get('/api/seller/messages/conversations/:id', auth, requireSellerType('business'), controller.getConversationMessages);
-    app.post('/api/seller/messages/conversations/:id', auth, requireSellerType('business'), controller.sendConversationMessage);
 }
 
 function registerSellerRoutes(app, deps) {

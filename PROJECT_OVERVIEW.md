@@ -1,8 +1,8 @@
 # TrustNest — Project Overview
 
-> **Document Version:** 1.1.0
+> **Document Version:** 1.2.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-06-15
+> **Last Updated:** 2026-06-25
 > **Status:** Active Development
 
 ---
@@ -27,7 +27,7 @@
 
 ## 1. Project Summary
 
-**TrustNest** is a full-stack, escrow-protected buy-and-sell marketplace platform focused on home essentials and tools, designed primarily for the Philippine market. It provides a secure transactional environment for buyers and business sellers — backed by an escrow payment system, real-time messaging, dispute resolution, and a peer-to-peer (P2P) trading market.
+**TrustNest** is a full-stack, escrow-protected buy-and-sell marketplace platform focused on home essentials and tools, designed primarily for the Philippine market. It provides a secure transactional environment for buyers and business sellers — backed by an escrow payment system, real-time messaging, and dispute resolution.
 
 The platform is composed of:
 
@@ -46,7 +46,6 @@ The platform is composed of:
 - **Trust through escrow:** Payments are held in escrow and released only after confirmed delivery, protecting both buyer and seller.
 - **Verified sellers:** Sellers go through an identity and document verification process before being permitted to list products.
 - **Dispute resolution:** A structured dispute workflow allows buyers and sellers to submit evidence; admin staff make resolution decisions.
-- **P2P Trading Market:** Beyond the standard marketplace, TrustNest includes a peer-to-peer trading section where users can post, negotiate, and transact directly.
 - **Multi-portal architecture:** Buyers, sellers, and admins each have a dedicated interface and set of permissions.
 - **Scalable deployment:** Designed for free-tier cloud deployment (Render + Neon Postgres) with a path to paid/enterprise-scale infrastructure.
 
@@ -61,7 +60,6 @@ The platform is composed of:
 - Tracks order status with real-time updates and GPS map
 - Views "Protected by TrustNest Escrow" status on each order — funds secured, awaiting delivery, or released *(Phase 3)*
 - Files disputes and submits evidence
-- Participates in P2P trading market
 - Messages sellers directly
 - Manages saved addresses and profile
 
@@ -187,32 +185,18 @@ PENDING → PAYMENT_HELD → CONFIRMED → PROCESSING → SHIPPED → OUT_FOR_DE
 - Message edit and delete (soft with tombstone)
 - Seller message panel mirrors the buyer panel
 
-### 4.7 P2P Trading Market
-
-- Users post trading listings with category, price, location, fulfillment method
-- Comment and reply threading on posts
-- P2P chat per trading post (buyer ↔ seller negotiation)
-- **Trade offer system** — submit, accept, or decline offers
-- **Contract workflow** — buyer initiates → seller responds → inspection branch → payment method → fulfillment
-- **Inspection** — result submission triggers contract progression
-- **Stripe payment** for trading transactions (escrow-protected)
-- **Payment release** — confirm receipt releases funds to seller
-- Real-time events: `trading:message_new`, `trading:offer_received`, `trading:offer_accepted`, `trading:offer_declined`, `trading:payment_held`, `trading:payment_released`, `trading:transaction_updated`
-
-### 4.8 Real-Time (Socket.IO)
+### 4.7 Real-Time (Socket.IO)
 
 Socket rooms:
 | Room | Purpose |
 |---|---|
 | `user:{id}` | Personal user notifications |
-| `trading:user:{id}` | Trading-specific personal notifications |
 | `conv:{id}` | Buyer-seller conversation |
-| `trading:chat:{id}` | P2P trading conversation |
 | `order:{id}` | Order status updates |
 
-Client events: `conversation:join`, `conversation:leave`, `trading:join_chat`, `trading:leave_chat`, `message:send`, `typing`, `order:join`
+Client events: `conversation:join`, `conversation:leave`, `message:send`, `typing`, `order:join`
 
-### 4.9 Seller Onboarding
+### 4.8 Seller Onboarding
 
 Five-step onboarding:
 1. Business Information (Type, address, city, country)
@@ -373,17 +357,17 @@ trust-nest-main/
 |       |-- app.cjs                 # Express/CORS/HTTP/Socket.IO construction
 |       |-- config/integrations.cjs # Stripe/AWS/Redis optional integration initialization
 |       |-- middleware/uploads.cjs  # Multer upload middleware and upload constants
-|       |-- routes/                 # Route modules (system/product/notification/buyer/order/seller/escrow/wallet extracted)
-|       |-- controllers/            # Request controllers (product/notification/buyer/order/seller/escrow/wallet extracted)
-|       |-- services/               # Business services (product/notification/buyer/order/seller/escrow/wallet extracted)
-|       |-- repositories/           # SQL/data access repositories (product/notification/buyer/order/seller/escrow/wallet extracted)
+|       |-- routes/                 # Route modules (system/product/notification/buyer/order/seller/escrow/wallet/dispute/analytics/verification extracted)
+|       |-- controllers/            # Request controllers (product/notification/buyer/order/seller/escrow/wallet/dispute/analytics/verification extracted)
+|       |-- services/               # Business services (product/notification/buyer/order/seller/escrow/wallet/dispute/analytics/verification extracted)
+|       |-- repositories/           # SQL/data access repositories (product/notification/buyer/order/seller/escrow/wallet/dispute/analytics/verification extracted)
 |       |-- middleware/             # Planned middleware home
 |       |-- sockets/                # Planned socket modules
 |       |-- jobs/                   # Planned job modules
 |       |-- config/                 # Planned configuration modules
 |       |-- database/               # Planned database boot/migration modules
 |       |-- validation/             # Planned validation modules
-|       |-- utils/                  # Planned backend utilities
+|       |-- utils/                  # Backend utilities (verificationHelpers.cjs for verification/trust logic)
 |       |-- constants/              # Planned constants
 |       `-- errors/                 # Planned error helpers
 ├── schema.sql                      # PostgreSQL schema (889 lines, incl. Phase 3 escrow financial tables)
@@ -656,7 +640,6 @@ Based on internal `TODO.md` and project files:
 - [ ] Email is using console fallback in development (no real emails sent)
 - [ ] `ComingSoonPage.jsx` and `ComingSoonPanel.jsx` suggest some features are still being built
 - [ ] *(Phase 3)* No dedicated automated tests for `seller_wallets` / `escrow_ledger` / `releaseEscrowFundsJob` / escrow API endpoints
-- [ ] *(Phase 3)* P2P Trading payment flow (`/api/trading/payment/*`) is not yet integrated into the unified `seller_wallets`/`escrow_ledger` system
 - [ ] *(Phase 3)* `EscrowBardge.jsx` filename typo — exports are correctly named, but the file itself should be renamed to `EscrowBadge.jsx` (3 import sites + 1 test mock to update)
 - [ ] *(Phase 3)* `releaseEscrowFundsJob` runs on a single in-process `setInterval`; a multi-instance deployment would run it redundantly on every instance (safe due to idempotency, but wasteful — consider a leader-election or external scheduler for horizontal scaling)
 
@@ -704,7 +687,6 @@ Based on internal `TODO.md` and project files:
 - Google OAuth 2.0 integration (buyer/seller portal-scoped)
 - Stripe escrow payment integration with webhook support
 - Socket.IO real-time messaging and order updates
-- P2P Trading Market with contract, offer, and inspection workflow
 - Admin desktop application (Python + Tkinter, 5,437 lines)
 - Chatbot microservice (Flask + Gemini 2.0 Flash with auto-reply fallback)
 - AWS S3 integration for media uploads (with local fallback)
@@ -845,6 +827,34 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 - Registered routes via two clean entrypoints: `registerAnalyticsAdminRoutes` (16 routes) and `registerAnalyticsRiskRoutes` (4 routes) at their original locations inside `server.cjs`.
 - Cleaned up the monolithic `server.cjs` file, removing over 1,500 lines of legacy inline analytics and admin reporting logic.
 - Preserved route order, authentication/RBAC checks, and database transaction structures.
+
+### Phase 0A Batch 9 - Verification & Trust Domain Extraction (2026-06-24)
+
+- Extracted all verification and trust-related route handlers, business logic, SQL, and utilities from `server.cjs` into dedicated modules:
+  - `backend/src/routes/verification.routes.cjs` — `registerVerificationRoutes()` wiring (12 routes total)
+  - `backend/src/controllers/VerificationController.cjs` — request handlers for verification, trust score, and admin trust score endpoints
+  - `backend/src/services/VerificationService.cjs` — verification lifecycle (submit/resubmit/review/suspend/reinstate), trust score calculation, badge evaluation, risk flag checks
+  - `backend/src/repositories/VerificationRepository.cjs` — SQL for verifications, trust scores, badges, risk flags, and related tables
+  - `backend/src/utils/verificationHelpers.cjs` — normalization functions for verification, trust score, trust badge, and verification timeline
+- All 12 routes are registered at their original positions in `server.cjs` via `registerVerificationRoutes(app, deps)`, preserving route precedence.
+- `updateTrustScoreOnEvent` is exposed on `deps` for other domains to trigger trust score recalculation.
+- Preserved all existing API behavior, error handling, notifications, and database semantics.
+- `server.cjs` now delegates all verification/trust logic to the modularized layers, removing the last major inline domain logic block.
+
+### Phase 0A Batch 10 - Messaging & Communication Domain Extraction (2026-06-25)
+
+- Extracted all messaging and communication-related route handlers, business logic, SQL, and utilities from `server.cjs` into dedicated modules:
+  - `backend/src/utils/chatHelpers.cjs` — normalization functions (`normalizeConversation`, `normalizeMessage`, `normalizeAttachment`, `normalizeParticipant`, `buildConversationSummary`, `mapUnreadCounts`)
+  - `backend/src/repositories/ChatRepository.cjs` — all SQL for conversations, messages, participants, and unread counts
+  - `backend/src/services/MessagingService.cjs` — business logic, Socket.IO event broadcasting, and message lifecycle (create, edit, delete)
+  - `backend/src/controllers/ChatController.cjs` — HTTP request handlers for both buyer and seller messaging endpoints
+  - `backend/src/routes/chat.routes.cjs` — `registerChatRoutes()` wiring (all messaging endpoints in one place)
+- Updated `SellerService.cjs`, `SellerRepository.cjs`, `SellerController.cjs`, and `seller.routes.cjs` to remove all messaging-related code
+- Registered routes in `server.cjs` via `registerChatRoutes(app, chatDeps)` at the original positions of buyer and seller messaging routes
+- Cleaned up `server.cjs` by removing ~1,000 lines of inline messaging code
+- Removed duplicate functions `formatError` and `resolveSenderRole` from `server.cjs` (now using the centralized versions from `backend/utils.cjs`)
+- Removed duplicate `normalizeAdminRole` and `ensureAdminRole` from `server.cjs`
+- Preserved all existing API behavior, Socket.IO events (`message:received`, `message:updated`), attachment upload flow, and database semantics
 
 --- 
 

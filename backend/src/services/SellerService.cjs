@@ -6,6 +6,8 @@ const {
     normalizeSellerProduct,
 } = require('../utils/sellerHelpers.cjs');
 
+const { evaluateSellerQualification } = require('../utils/verificationHelpers.cjs');
+
 class SellerServiceError extends Error {
     constructor(message, status = 500, payload = null) {
         super(message);
@@ -321,35 +323,6 @@ class SellerService {
                 buyerAvatar: row.buyer_avatar,
             })),
         };
-    }
-
-    async listMessageConversations(sellerId) {
-        return { conversations: await this.sellerRepository.listMessageConversations(sellerId) };
-    }
-
-    async getConversationMessages({ conversationId, sellerId }) {
-        const conversation = await this.sellerRepository.findSellerConversation(conversationId, sellerId);
-        if (!conversation) throw new SellerServiceError('Conversation not found', 404);
-        const messages = await this.sellerRepository.listConversationMessages(conversationId, sellerId);
-        await this.sellerRepository.markConversationRead(conversationId, sellerId);
-        return { messages };
-    }
-
-    async sendConversationMessage({ conversationId, sellerId, content }) {
-        const normalizedContent = String(content ?? '').trim();
-        if (!normalizedContent) throw new SellerServiceError('Message cannot be empty', 400);
-
-        const conversation = await this.sellerRepository.findSellerConversation(conversationId, sellerId);
-        if (!conversation) throw new SellerServiceError('Conversation not found', 404);
-
-        const message = await this.sellerRepository.createMessage({
-            id: this.uuid(),
-            conversationId,
-            senderId: sellerId,
-            content: normalizedContent,
-        });
-        await this.sellerRepository.touchConversation(conversationId);
-        return { message };
     }
 
     async getSellerOnboarding(userId) {

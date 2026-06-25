@@ -1,8 +1,8 @@
 # TrustNest — Technical Architecture
 
-> **Document Version:** 1.1.0
+> **Document Version:** 1.2.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-06-15
+> **Last Updated:** 2026-06-25
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 ---
@@ -20,7 +20,6 @@
 9. [Real-Time Communication (Socket.IO)](#9-real-time-communication-socketio)
 10. [Payment & Escrow System](#10-payment--escrow-system)
 11. [File Upload Architecture](#11-file-upload-architecture)
-12. [P2P Trading System](#12-p2p-trading-system)
 13. [Admin System Architecture](#13-admin-system-architecture)
 14. [Chatbot Architecture](#14-chatbot-architecture)
 15. [Background Jobs](#15-background-jobs)
@@ -36,7 +35,7 @@
 
 ## 1. System Architecture Overview
 
-**Phase 0A update (2026-06-23):** `server.cjs` now composes a staged modular monolith. Product, notification, buyer, shared order, seller, escrow, wallet, dispute, and analytics domains have route/controller/service/repository slices under `backend/src/`; remaining auth, admin (verification/registration), messaging, trading, and cleanup domains are still inline pending later extraction batches.
+**Phase 0A update (2026-06-25):** `server.cjs` now composes a staged modular monolith. Product, notification, buyer, shared order, seller, escrow, wallet, dispute, analytics, verification/trust, and messaging/communication domains have route/controller/service/repository slices under `backend/src/`; remaining auth and cleanup domains are still inline pending later extraction batches.
 
 TrustNest is a **modular monolith** — all backend logic lives in a single `server.cjs` file, but it is organized into clearly defined route groups. The frontend is a single React SPA that hosts both portals (buyer, seller) under route-based guards.
 
@@ -60,8 +59,8 @@ TrustNest is a **modular monolith** — all backend logic lives in a single `ser
 │   │              Port 4000 (dev) / PORT env (prod)                   │  │
 │   │                                                                  │  │
 │   │  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────────────┐  │  │
-│   │  │   Auth   │ │ Products │ │  Orders  │ │ P2P Trading      │  │  │
-│   │  │  Routes  │ │  Routes  │ │  Routes  │ │ Routes           │  │  │
+│   │  │   Auth   │ │ Products │ │  Orders  │ │   Escrow &       │  │  │
+│   │  │  Routes  │ │  Routes  │ │  Routes  │ │   Payments       │  │  │
 │   │  └──────────┘ └──────────┘ └──────────┘ └──────────────────┘  │  │
 │   │  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────────────┐  │  │
 │   │  │ Disputes │ │ Messages │ │  Seller  │ │  Admin Routes    │  │  │
@@ -109,7 +108,6 @@ graph TB
         SELLER_R["/api/seller/*\nSeller Operations"]
         DISPUTES_R["/api/disputes/*\nDispute Resolution"]
         MESSAGES_R["/api/messages/*\nMessaging"]
-        TRADING_R["/api/trading/*\nP2P Trading Market"]
         ADMIN_R["/api/admin/*\nAdmin Operations"]
         PAYMENTS_R["/api/payments/*\nEscrow & Payments"]
         CHATBOT_R["/api/chatbot\nChatbot Auto-reply"]
@@ -159,10 +157,6 @@ graph TB
     PAYMENTS_R --> STRIPE_EXT
     WEBHOOKS_R --> STRIPE_EXT
 
-    TRADING_R --> PG
-    TRADING_R --> STRIPE_EXT
-    TRADING_R --> S3_EXT
-
     MESSAGES_R --> PG
     MESSAGES_R --> S3_EXT
 
@@ -203,8 +197,8 @@ graph TB
 │                      BACKEND — server.cjs (Express 5)                       │
 │                                                                             │
 │  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌────────────────┐ │
-│  │/api/auth │ │/api/     │ │/api/     │ │/api/     │ │ /api/trading/* │ │
-│  │JWT/OAuth │ │products  │ │orders    │ │payments  │ │ P2P Market     │ │
+│  │/api/auth │ │/api/     │ │/api/     │ │/api/     │ │ /api/admin/*   │ │
+│  │JWT/OAuth │ │products  │ │orders    │ │payments  │ │ Admin Ops      │ │
 │  └──────────┘ └──────────┘ └──────────┘ └──────────┘ └────────────────┘ │
 │  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌────────────────┐ │
 │  │/api/     │ │/api/     │ │/api/     │ │/api/     │ │ Socket.IO      │ │
@@ -229,8 +223,8 @@ graph TB
          │  addresses             │   │  · Stripe  — Payments/Webhooks   │
          │  admin_codes /         │   │  · AWS S3  — Media Storage       │
          │    admin_invites       │   │  · Google  — OAuth 2.0           │
-         │  trading_posts /       │   │  · SendGrid — Email              │
-         │    trading_*           │   │  · ui-avatars.com — Avatars      │
+         │  evidence_files        │   │  · SendGrid — Email              │
+         │  addresses             │   │  · ui-avatars.com — Avatars      │
          │  evidence_files        │   │  · FX Provider — Currency Rates  │
          └────────────────────────┘   └──────────────────────────────────┘
 ```
@@ -255,10 +249,6 @@ erDiagram
     users ||--o{ admin_codes : "created_by"
     users ||--o{ admin_invites : "created_by"
     users ||--o{ admin_seller_actions : "performed_on"
-    users ||--o{ trading_posts : "posts"
-    users ||--o{ trading_post_comments : "comments"
-    users ||--o{ trading_transactions : "buyer"
-    users ||--o{ trading_transactions : "seller"
 
     products ||--o{ order_items : "in"
     products ||--o{ reviews : "reviewed in"
@@ -271,9 +261,6 @@ erDiagram
     orders ||--o{ evidence_files : "has evidence"
 
     conversations ||--o{ messages : "has"
-
-    trading_posts ||--o{ trading_post_comments : "has"
-    trading_posts ||--o{ trading_transactions : "involves"
 
     users ||--o| seller_wallets : "owns"
     orders ||--o{ escrow_payments : "secures"
@@ -428,38 +415,6 @@ erDiagram
         UUID used_by FK
     }
 
-    trading_posts {
-        UUID id PK
-        UUID seller_id FK
-        TEXT title
-        TEXT category
-        TEXT condition
-        NUMERIC price
-        TEXT currency
-        TEXT fulfillment_method
-        TEXT payment_method
-        TEXT location
-        TEXT status
-        TEXT_ARRAY images
-        TIMESTAMPTZ created_at
-    }
-
-    trading_transactions {
-        UUID id PK
-        UUID post_id FK
-        UUID seller_id FK
-        UUID buyer_id FK
-        UUID conversation_id FK
-        TEXT contract_type
-        TEXT status
-        TEXT inspection_status
-        TEXT fulfillment_method
-        TEXT payment_intent_id
-        TIMESTAMPTZ contract_signed_at
-        TIMESTAMPTZ agreement_completed_at
-        TIMESTAMPTZ created_at
-    }
-
     evidence_files {
         UUID id PK
         TEXT order_id FK
@@ -597,21 +552,20 @@ erDiagram
        ▼              ▼              ▼                ▼                ▼
 ┌─────────────┐ ┌──────────┐ ┌───────────────┐ ┌──────────┐ ┌──────────────┐
 │  PRODUCTS   │ │  ORDERS  │ │ CONVERSATIONS │ │ TRADING  │ │  ADDRESSES   │
-│ seller_id   │ │ buyer_id │ │ buyer_id      │ │  POSTS   │ │  user_id     │
-│ name/price  │ │ status   │ │ seller_id     │ │ seller_id│ │  label       │
-│ images/specs│ │ subtotal │ │ product_id    │ │ price    │ │  is_default  │
-│ stock/rating│ │ total    │ │ order_id      │ │ status   │ └──────────────┘
-└──────┬──────┘ └────┬─────┘ └──────┬────────┘ └────┬─────┘
-       │1:N          │1:N           │1:N             │1:N
-       ▼             ▼              ▼                ▼
-┌────────────┐ ┌───────────────┐ ┌──────────┐ ┌───────────────────────────┐
-│ ORDER_ITEMS│ │ORDER_TRACKING │ │ MESSAGES │ │  TRADING_TRANSACTIONS     │
-│ order_id   │ │   + LOCATIONS │ │conv_id   │ │  post_id · buyer_id       │
-│ product_id │ │ order_id      │ │sender_id │ │  seller_id · status       │
-│ seller_id  │ │ status/note   │ │content   │ │  contract_type            │
-│ qty/price  │ │ lat/lng       │ │attachment│ │  fulfillment_method       │
-└────────────┘ └───────────────┘ └──────────┘ │  payment_intent_id        │
-                     │1:N                      └───────────────────────────┘
+│ seller_id   │ │ buyer_id │ │ buyer_id      │ │  user_id     │
+│ name/price  │ │ status   │ │ seller_id     │ │  label       │
+│ images/specs│ │ subtotal │ │ product_id    │ │  is_default  │
+│ stock/rating│ │ total    │ │ order_id      │ └──────────────┘
+└──────┬──────┘ └────┬─────┘ └──────┬────────┘
+       │1:N          │1:N           │1:N
+       ▼             ▼              ▼
+┌────────────┐ ┌───────────────┐ ┌──────────┐
+│ ORDER_ITEMS│ │ORDER_TRACKING │ │ MESSAGES │
+│ order_id   │ │   + LOCATIONS │ │conv_id   │
+│ product_id │ │ order_id      │ │sender_id │
+│ seller_id  │ │ status/note   │ │content   │
+│ qty/price  │ │ lat/lng       │ │attachment│
+└────────────┘ └───────────────┘ └──────────┘
                      ▼
               ┌─────────────┐   ┌──────────────┐   ┌──────────────────────┐
               │  DISPUTES   │   │   REVIEWS    │   │   EVIDENCE_FILES     │
@@ -740,14 +694,14 @@ erDiagram
 | `server.cjs` — Auth Routes | 3416–4730 | Register, login, me, logout, profile, avatar, password, Google OAuth, account deletion |
 | `server.cjs` — Escrow Init | ~155–174 | Creates `EscrowRepository` and `EscrowService` singletons; binds `recordPaymentHeld`, `releaseOrderEscrow`, `freezeOrderEscrow`, `refundOrderPayments`, `refundEscrowPayment`, `loadSellerWallet` as bridge references for non-escrow consumers |
 | `backend/src/routes/escrow.routes.cjs` | Registered via `registerAdminEscrowRoutes(app, escrowDeps)` and `registerSellerEscrowRoutes(app, escrowDeps)` | Admin Escrow Center routes (`/api/admin/escrow/*`, `/api/admin/reports/escrow`) and Seller Escrow routes (`/api/seller/escrow*`, `/api/seller/reports/escrow`) — 11 admin + 4 seller escrow endpoints |
-| `server.cjs` — Remaining Admin Routes | ~7300–7600 | Verification reviews, suspensions, and reinstatements (auth-related admin registration is inline under Auth Routes) |
+| `backend/src/routes/verification.routes.cjs` | Registered via `registerVerificationRoutes(app, deps)` | Verification lifecycle routes (submit, resubmit, status, detail), admin verification routes (list, detail, review, suspend, reinstate), and trust score routes (own trust score, public trust score, admin recalculate) — 12 routes total |
 | `backend/src/routes/product.routes.cjs` | Registered via `registerProductRoutes(app, deps)` | Public catalog browse, detail, reviews |
 | `backend/src/routes/wallet.routes.cjs` | Registered via `registerWalletRoutes(app, walletDeps)` | Seller wallet route (`/api/seller/wallet`) |
-| `backend/src/routes/seller.routes.cjs` | Registered from two anchors in `server.cjs` (`registerSellerCoreRoutes` before seller order routes, `registerSellerEngagementRoutes` after seller wallet/escrow routes) | Seller activate, dashboard, products CRUD, photo upload, customers, reviews, seller messaging, **seller onboarding** (`GET`/`PUT /api/auth/seller-onboarding`), **public seller profile** (`GET /api/sellers/:id/profile`) |
+| `backend/src/routes/seller.routes.cjs` | Registered from two anchors in `server.cjs` (`registerSellerCoreRoutes` before seller order routes, `registerSellerEngagementRoutes` after seller wallet/escrow routes) | Seller activate, dashboard, products CRUD, photo upload, customers, reviews, **seller onboarding** (`GET`/`PUT /api/auth/seller-onboarding`), **public seller profile** (`GET /api/sellers/:id/profile`) |
+| `backend/src/routes/chat.routes.cjs` | Registered via `registerChatRoutes(app, chatDeps)` | All buyer and seller messaging endpoints: buyer conversations/list/detail/send/attachments/edit/delete, seller conversations/list/detail/send — 10 routes total |
 | `backend/src/routes/buyer.routes.cjs` | Registered from the original buyer route anchors in `server.cjs` | Cart, buyer marketplace orders, addresses, payments, evidence, feedback, **order escrow detail** (`/api/orders/:id/escrow`), order creation (records `PAYMENT_HELD`), **confirm-receipt** (releases escrow), QR handover verification (releases escrow), and order review submission |
 | `backend/src/routes/dispute.routes.cjs` | Registered via `registerAdminDisputeRoutes(app, disputeDeps)` and `registerUserDisputeRoutes(app, disputeDeps)` | Dispute lifecycle endpoints, including file disputes, seller responses, evidence uploads, dispute messages, resolutions, and appeals — 8 user-facing + 5 admin routes |
 | `backend/src/routes/analytics.routes.cjs` | Registered via `registerAnalyticsAdminRoutes(app, analyticsDeps)` and `registerAnalyticsRiskRoutes(app, analyticsDeps)` | Admin dashboards (overview, finance, buyer-support, product-category), user administration, team management, invites, and risk dashboard/trust analytics — 16 admin + 4 risk analytics routes |
-| `server.cjs` — Trading Routes | 8947–10592 | Posts, comments, P2P chat, offers, contracts, inspection, escrow payments (separate Stripe-capture flow, not part of the marketplace ledger) |
 | `server.cjs` — Socket.IO | 10600–10680 | Auth middleware, room management, message send, typing, order:join |
 
 ### 4.4 Backend Utility Helpers
@@ -765,6 +719,8 @@ Phase 0A extracted backend slices currently include:
 | Wallet | `backend/src/routes/wallet.routes.cjs` | `WalletController.cjs` | `WalletService.cjs` | `WalletRepository.cjs`, `utils/walletHelpers.cjs` |
 | Dispute | `backend/src/routes/dispute.routes.cjs` | `DisputeController.cjs` | `DisputeService.cjs` | `DisputeRepository.cjs`, `utils/disputeHelpers.cjs` |
 | Analytics | `backend/src/routes/analytics.routes.cjs` | `AnalyticsController.cjs` | `AnalyticsService.cjs` | `AnalyticsRepository.cjs`, `utils/analyticsHelpers.cjs` |
+| Verification & Trust | `backend/src/routes/verification.routes.cjs` | `VerificationController.cjs` | `VerificationService.cjs` | `VerificationRepository.cjs`, `utils/verificationHelpers.cjs` |
+| Messaging & Communication | `backend/src/routes/chat.routes.cjs` | `ChatController.cjs` | `MessagingService.cjs` | `ChatRepository.cjs`, `utils/chatHelpers.cjs` |
 
 | Utility / Helper | Purpose |
 |---|---|
@@ -783,7 +739,6 @@ Phase 0A extracted backend slices currently include:
 | `createMemoryRedisFallback()` | Returns a Map-backed object with `get/set/setex/del/exists` interface |
 | `processDueAccountDeletions()` | Background: anonymizes and hard-deletes due accounts |
 | `processExpiredArchivedProducts()` | Background: purges products past their archive grace period |
-| `ensureTradingTransactionForConversation(convId)` | Finds or creates a `trading_transactions` row for a P2P conversation |
 | `ensureSellerWallet(client, sellerId)` | Idempotently creates a `seller_wallets` row for a seller (`ON CONFLICT DO NOTHING`) |
 | `getWalletForUpdate(client, sellerId)` | Reads a seller's wallet with `FOR UPDATE` row lock for safe balance mutation |
 | `getEscrowPaymentForUpdate(client, orderId, sellerId)` | Reads an `escrow_payments` row with `FOR UPDATE` row lock |
@@ -936,7 +891,6 @@ API modules exported:
 - `paymentsAPI` — payment intent, confirm
 - `addressesAPI` — CRUD, set default
 - `feedbackAPI` — submit, mine
-- `tradingAPI` — posts, comments, P2P chat, offers, contracts, payments
 
 ### 5.5 Component Hierarchy
 
@@ -974,7 +928,7 @@ Page Components
 3. Create Express app + HTTP server + Socket.IO server
 4. Register middleware: CORS, express.json(), express.urlencoded()
 5. Register all routes (auth, products, orders, disputes, messages,
-   seller, admin, trading, payments, webhooks)
+   seller, admin, payments, webhooks)
 6. Configure Socket.IO authentication middleware (JWT)
 7. Register Socket.IO connection handler
 8. Start HTTP server on PORT
@@ -999,7 +953,7 @@ Page Components
 | `requireSellerType(...types)` | Enforces `seller_type` (`business`) |
 | `requireQualifiedSeller` | Enforces `req.user.seller_can_sell === true` |
 | `requireAdminRoles(...adminRoles)` | Enforces specific admin sub-roles |
-| `multer` variants | File upload parsing (product images, avatars, attachments, trading media) |
+| `multer` variants | File upload parsing (product images, avatars, attachments, dispute evidence) |
 
 ### 6.3 Route Group Organization
 
@@ -1015,7 +969,6 @@ server.cjs (10,771 lines)
 ├── Database Ensure Functions / Migrations (lines 836–1800)
 │   ├── ensureUserProfileColumns()
 │   ├── ensureAdminSystemTables()
-│   ├── ensureTradingTables()
 │   ├── ensureGoogleOAuthColumns()
 │   ├── ensureProductColumns()
 │   ├── ensureMessageColumns()
@@ -1039,8 +992,7 @@ server.cjs (10,771 lines)
 │   │   ├── Cart, Orders, Disputes, Messages
 │   │   ├── Addresses, Payments, QR
 │   │   └── Evidence
-│   └── Trading (lines 8947–10592)
-├── Socket.IO Setup (lines 10600–10680)
+├── Socket.IO Setup
 ├── Normalize Helpers (lines 10680–10750)
 └── Server Listen + Startup (lines 10750–10771)
 
@@ -1054,7 +1006,7 @@ server.cjs (10,771 lines)
   - `backend/jobs/escrowRelease.js` — job factory for `releaseEscrowFundsJob` that accepts dependencies (e.g., `db`, `releaseOrderEscrow`) to avoid duplicating business logic.
   - `backend/src/app.cjs` - Phase 0 Milestone 1 app factory that owns Express app creation, CORS options, HTTP server creation, Socket.IO construction, and base JSON/urlencoded middleware.
   - `backend/src/config/integrations.cjs` - optional Stripe/AWS/Redis initialization with the existing in-memory Redis fallback behavior.
-  - `backend/src/middleware/uploads.cjs` - Multer upload middleware and upload limit/MIME constants for products, messages, avatars, disputes, orders, and trading media.
+  - `backend/src/middleware/uploads.cjs` - Multer upload middleware and upload limit/MIME constants for products, messages, avatars, disputes, and orders.
   - `backend/src/routes/system.routes.cjs` - system route registration for chatbot, health, and currency-rate endpoints while preserving existing helper logic.
   - `backend/src/routes/product.routes.cjs`, `backend/src/controllers/ProductController.cjs`, `backend/src/services/ProductService.cjs`, `backend/src/repositories/ProductRepository.cjs` - public product catalog route/controller/service/repository extraction.
   - `backend/src/routes/buyer.routes.cjs`, `backend/src/controllers/BuyerController.cjs`, `backend/src/services/BuyerService.cjs`, `backend/src/repositories/BuyerRepository.cjs` - buyer-facing marketplace route/controller/service/repository extraction for orders, checkout/payments, addresses, evidence, QR handover, feedback, and order reviews.
@@ -1122,10 +1074,7 @@ users ────────────────────────�
   ├─< admin_invites (created_by, used_by, revoked_by)                    │
   ├─< admin_seller_actions (seller_id, admin_id)                        │
   │                                                                       │
-  └─< trading_posts (seller_id)                                          │
-        ├─< trading_post_comments (post_id, author_id)                   │
-        └─< trading_transactions (post_id, buyer_id, seller_id,          │
-                                  conversation_id)                        │
+  └─< seller_wallets (seller_id)                                         │
 ```
 
 ### 7.2 Table Definitions
@@ -1251,15 +1200,6 @@ users ────────────────────────�
 | `content` | TEXT | |
 | `attachment_url` | TEXT | S3 URL |
 | `deleted_at` | TIMESTAMPTZ | Soft delete |
-
-#### `trading_posts`
-| Column | Type | Notes |
-|---|---|---|
-| `id` | UUID PK | |
-| `seller_id` | UUID FK → users | |
-| `title`, `description` | TEXT NOT NULL | |
-| `price` | NUMERIC(12,2) | |
-| `status` | TEXT | active\|sold\|deleted |
 
 #### `seller_wallets` *(Phase 3)*
 | Column | Type | Constraints | Notes |
@@ -1389,7 +1329,6 @@ The `ensure*()` functions run on server startup (idempotent `ALTER TABLE ... ADD
 |---|---|
 | `ensureUserProfileColumns()` | Extended profile fields, deletion tracking, OAuth columns |
 | `ensureAdminSystemTables()` | `admin_codes`, `admin_invites`, `admin_seller_actions` schema updates |
-| `ensureTradingTables()` | Creates `trading_posts`, `trading_post_comments`, `trading_transactions` |
 | `ensureGoogleOAuthColumns()` | Adds `google_id` to users |
 | `ensureProductColumns()` | Multi-currency columns, archive columns |
 | `ensureMessageColumns()` | Attachment fields, edit/delete fields |
@@ -1503,9 +1442,7 @@ io.use((socket, next) => {
 ```
 Rooms:
   user:{userId}           → Personal notifications (all auth users)
-  trading:user:{userId}   → Trading-specific personal notifications
   conv:{conversationId}   → Buyer-seller conversation
-  trading:chat:{convId}   → P2P trading chat
   order:{orderId}         → Order status updates
 ```
 
@@ -1516,7 +1453,6 @@ Rooms:
 |---|---|---|---|
 | `message:received` | `conv:{id}` | Message object | New message |
 | `order:updated` | `order:{id}` | `{ orderId, status }` | Order status change |
-| `trading:message_new` | `trading:chat:{id}` | Message object | New P2P trade chat message |
 
 ---
 
@@ -1695,21 +1631,8 @@ Both endpoints reuse the same `escrow_ledger`/`settlement_releases` aggregation 
 | `productImageUpload` | Product photos |
 | `messageAttachmentUpload` | Message attachments |
 | `profileAvatarUpload` | Avatar upload |
-| `tradingMediaUpload` | Trading post media |
 
 All use `multer.memoryStorage()` — files buffered in memory, then streamed to S3 or local directory.
-
----
-
-## 12. P2P Trading System
-
-### 12.1 Trading Post Lifecycle
-
-- **Create:** User posts items for trade.
-- **Negotiate:** Buyer/seller chat and exchange offers.
-- **Contract:** Parties sign binding contract (Type A or B).
-- **Payment:** Escrow held by Stripe until inspection and confirmation.
-- **Complete:** Post marked as sold, funds released.
 
 ---
 
@@ -1847,36 +1770,7 @@ Finds orders in `DELIVERED` or `HANDOVER_VERIFIED` status whose `updated_at` is 
 | POST | `/api/admin/escrow/adjustment` | JWT + admin (`ACCESS_CONTROL_ADMIN`, `PAYMENT_SETTLEMENT_OFFICER`, `COMPLIANCE_AUDITOR`) | CREDIT/DEBIT adjustment to a seller's escrow payment *(Phase 3)* |
 | GET | `/api/admin/reports/escrow` | JWT + admin | Monthly financial report (gross volume, released/refund totals, settlement metrics) *(Phase 3)* |
 
-### 17.7 Trading Endpoints
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/api/trading/posts` | None | Browse posts |
-| POST | `/api/trading/posts` | JWT | Create post |
-| GET | `/api/trading/posts/:id` | None | Post detail + comments |
-| PUT | `/api/trading/posts/:id` | JWT | Edit own post |
-| DELETE | `/api/trading/posts/:id` | JWT | Delete own post |
-| PATCH | `/api/trading/posts/:id/status` | JWT | Mark as sold |
-| GET | `/api/trading/my-posts` | JWT | Own posts |
-| POST | `/api/trading/posts/:id/comments` | JWT | Add comment |
-| POST | `/api/trading/posts/:id/comments/:cid/reply` | JWT | Reply to comment |
-| POST | `/api/trading/posts/media` | JWT | Upload media |
-| POST | `/api/trading/chat` | JWT | Create/resume P2P chat |
-| GET | `/api/trading/conversations` | JWT | List trading conversations |
-| GET | `/api/trading/chat/:conversationId` | JWT | Get chat messages |
-| POST | `/api/trading/chat/:conversationId/message` | JWT | Send message |
-| POST | `/api/trading/chat/:conversationId/offer` | JWT | Submit trade offer |
-| PATCH | `/api/trading/chat/:conversationId/offer/:offerId` | JWT | Accept/decline offer |
-| POST | `/api/trading/chat/:conversationId/contract` | JWT | Initiate/respond to contract |
-| POST | `/api/trading/chat/:conversationId/inspection-branch` | JWT | Select inspection branch |
-| POST | `/api/trading/chat/:conversationId/payment-method` | JWT | Select payment method |
-| POST | `/api/trading/chat/:conversationId/fulfillment` | JWT | Select fulfillment |
-| POST | `/api/trading/inspection/:transactionId/result` | JWT | Submit inspection result |
-| POST | `/api/trading/payment/intent` | JWT | Create trading payment intent |
-| POST | `/api/trading/payment/confirm-receipt` | JWT | Confirm receipt + release payment |
-| GET | `/api/trading/orders` | JWT + buyer | Buyer's trading orders |
-
-### 17.8 Seller Wallet & Escrow Endpoints *(Phase 3)*
+### 17.7 Seller Wallet & Escrow Endpoints *(Phase 3)*
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
@@ -2148,7 +2042,6 @@ These changes were made to resolve Render deployment failures caused by SQL synt
 | No APM/monitoring | Observability | Medium | No error tracking (e.g., Sentry) |
 | Windows-only admin .exe | Platform | Low | Cross-platform packaging not implemented |
 | `EscrowBardge.jsx` filename typo | Code Quality | Low | Component file is misspelled (`Bardge` vs `Badge`); exports are correctly named `EscrowBadge`/`TrustRow` and all imports are consistent, but the filename should eventually be corrected across `CheckoutPage.jsx`, `ProductDetailPage.jsx`, and the test mock in `checkoutLocationAutofill.test.jsx` |
-| P2P Trading escrow not on unified ledger | Architecture | Low | `/api/trading/payment/*` uses a separate Stripe-capture flow (`trading_transactions.payment_intent_id` + direct `paymentIntents.capture()`) and does **not** write to `seller_wallets`/`escrow_ledger`. Marketplace orders (Phase 3 scope) are fully covered; P2P trading financial activity is not yet part of the unified financial ledger or Admin Escrow Center reports |
 | No dedicated automated tests for escrow/wallet/ledger | Testing | Medium | `src/test/` has no unit/integration tests covering `releaseEscrowPayment`, `refundEscrowPayment`, `releaseEscrowFundsJob`, or the new `/api/seller/escrow*` / `/api/admin/escrow/*` endpoints |
 
 ---
