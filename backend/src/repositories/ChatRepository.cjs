@@ -180,12 +180,26 @@ class ChatRepository {
         return result.rows[0] ?? null;
     }
 
+    async findMessageByIdWithSender(messageId) {
+        const result = await this.db.query(
+            `SELECT
+                m.*,
+                u.avatar_url AS sender_avatar_url,
+                u.name AS sender_name
+            FROM messages m
+            JOIN users u ON u.id = m.sender_id
+            WHERE m.id = $1`,
+            [messageId]
+        );
+        return result.rows[0] ?? null;
+    }
+
     async updateMessageContent(messageId, content) {
         const result = await this.db.query(
             `UPDATE messages
              SET content = $2, edited_at = NOW()
              WHERE id = $1
-             RETURNING id, content, edited_at`,
+             RETURNING *`,
             [messageId, content]
         );
         return result.rows[0];
@@ -196,7 +210,7 @@ class ChatRepository {
             `UPDATE messages
              SET deleted_at = NOW()
              WHERE id = $1
-             RETURNING id, deleted_at`,
+             RETURNING *`,
             [messageId]
         );
         return result.rows[0];

@@ -129,12 +129,11 @@ class MessagingService {
             err.status = 400;
             throw err;
         }
-        const updatedMessage = await this.chatRepository.updateMessageContent(messageId, trimmedContent);
-        this.io.to(`conv:${message.conversation_id}`).emit('message:edited', {
-            messageId: updatedMessage.id,
-            content: updatedMessage.content,
-            editedAt: updatedMessage.edited_at
-        });
+        await this.chatRepository.updateMessageContent(messageId, trimmedContent);
+        const updatedMessage = await this.chatRepository.findMessageByIdWithSender(messageId);
+        const normalizedMessage = this.normalizeMessage(updatedMessage);
+        this.io.to(`conv:${message.conversation_id}`).emit('message:updated', normalizedMessage);
+        this.io.to(`conv:${message.conversation_id}`).emit('message:edited', normalizedMessage);
         return updatedMessage;
     }
 
@@ -150,10 +149,10 @@ class MessagingService {
             err.status = 403;
             throw err;
         }
-        const deletedMessage = await this.chatRepository.softDeleteMessage(messageId);
-        this.io.to(`conv:${message.conversation_id}`).emit('message:deleted', {
-            messageId: deletedMessage.id
-        });
+        await this.chatRepository.softDeleteMessage(messageId);
+        const deletedMessage = await this.chatRepository.findMessageByIdWithSender(messageId);
+        const normalizedMessage = this.normalizeMessage(deletedMessage);
+        this.io.to(`conv:${message.conversation_id}`).emit('message:deleted', normalizedMessage);
         return { success: true };
     }
 

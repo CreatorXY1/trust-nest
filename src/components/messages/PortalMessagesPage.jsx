@@ -295,16 +295,27 @@ export default function PortalMessagesPage({
         setEditDraft('');
       }
     };
+    const onMessageDeleted = (payload) => {
+      const next = normalizeMessage(payload);
+      if (!next.conversationId) return;
+      setConversations((prev) => updateConversationPreview(prev, next));
+      if (next.conversationId !== activeConversationId) return;
+      setMessages((prev) => upsertMessage(prev, next));
+    };
     const onTyping = (payload) => {
       if (payload?.conversationId !== activeConversationId) return;
       setIsOtherTyping(Boolean(payload?.isTyping));
     };
     socket.on('message:received', onMessageReceived);
     socket.on('message:updated', onMessageUpdated);
+    socket.on('message:edited', onMessageUpdated);
+    socket.on('message:deleted', onMessageDeleted);
     socket.on('typing', onTyping);
     return () => {
       socket.off('message:received', onMessageReceived);
       socket.off('message:updated', onMessageUpdated);
+      socket.off('message:edited', onMessageUpdated);
+      socket.off('message:deleted', onMessageDeleted);
       socket.off('typing', onTyping);
       socketEvents.leaveConversation(activeConversationId);
       setIsOtherTyping(false);
