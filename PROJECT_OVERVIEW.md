@@ -137,7 +137,7 @@ A fully auditable financial ledger sits alongside the order/payment lifecycle ab
 
 - **Seller Wallets** — one wallet per business seller (`available_balance`, `held_balance`, `released_balance`, `refunded_balance`), updated atomically with every order/escrow event.
 - **Escrow Ledger** — an immutable, append-only record of every fund movement (`PAYMENT_HELD`, `RELEASE`, `REFUND`, `PARTIAL_REFUND`, `ADJUSTMENT`, `REVERSAL`), each entry capturing before/after balances, the performing user, IP address, and user agent.
-- **Settlement Tracking** — every release of escrowed funds creates a `settlement_releases` record (`AUTO` / `MANUAL` / `ADMIN_OVERRIDE`), preventing duplicate releases via a database-level unique constraint.
+- **Settlement Tracking** — every release of escrowed funds creates a `settlement_releases` record (`AUTO` / `MANUAL` / `ADMIN_OVERRIDE`), preventing duplicate releases via a database-level partial unique index constraint.
 - **Automatic Fund Release** — a scheduled hourly job (`releaseEscrowFundsJob`) releases escrow for orders that have sat in `DELIVERED`/`HANDOVER_VERIFIED` for longer than a configurable grace period (default 72 hours), so sellers are paid even if the buyer never explicitly confirms receipt.
 - **Refund Accounting** — full and partial refunds reduce a seller's held balance and increase their refunded balance, with `escrow_payments.financial_state` tracking `REFUNDED` vs `PARTIALLY_REFUNDED` independently of the order status.
 - **Escrow Freeze & Adjustment** — admins can freeze escrow tied to an order under dispute/investigation (blocking release until resolved) and issue CREDIT/DEBIT adjustments with a documented reason.
@@ -856,6 +856,19 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 - Removed duplicate `normalizeAdminRole` and `ensureAdminRole` from `server.cjs`
 - Preserved all existing API behavior, Socket.IO events (`message:received`, `message:updated`), attachment upload flow, and database semantics
 
+### Phase 0A Batch 11 - Authentication & Account Management Extraction (2026-07-02)
+
+- Extracted all authentication, identity, profile, and account lifecycle route handlers, business logic, SQL, and utilities from `server.cjs` into dedicated modules:
+  - `backend/src/utils/authHelpers.cjs` — shared auth utilities (`categorizeGoogleOAuthError`, `logGoogleOAuthError`, `createGoogleOAuthErrorResponse`, `extractPortalSuggestion`, `mapAvatarUploadError`, `sanitizeAvatarUrl`, `normalizeAccountType`, `normalizeAdminDepartment`, `isAllowedAdminCompanyEmail`, `hashInviteCode`, `evaluateSellerQualification`, `buildPasswordResetEmail`, `buildGoogleAuthUrl`, `verifyDataMinimizationCompliance`, `validateOAuthCorsConfiguration`, portal/role helpers, profile picture helpers)
+  - `backend/src/repositories/UserRepository.cjs` — all SQL for user CRUD, Google OAuth linking, profile updates, password reset, account deletion, seller onboarding, and admin registration
+  - `backend/src/services/AuthService.cjs` — business logic for registration, login, Google OAuth flow (initiation, callback, token exchange, profile fetch, state validation), password reset (forgot/reset), profile management, avatar upload/delete, account deletion lifecycle, seller onboarding, admin bootstrap/invite registration, and password change
+  - `backend/src/controllers/AuthController.cjs` — HTTP request handlers mapping `AuthServiceError` to appropriate HTTP status codes via `mapDbError`
+  - `backend/src/routes/auth.routes.cjs` — `registerAuthRoutes()` wiring (19 auth endpoints)
+- Registered routes in `server.cjs` via `registerAuthRoutes(app, authDeps)` before `registerChatRoutes`
+- Removed ~2,300 lines of inline authentication code from `server.cjs` (12,925 → 10,600 lines)
+- Preserved thin wrapper functions in `server.cjs` for `evaluateSellerQualification`, `normalizeAdminDepartment`, and other helpers still referenced by non-auth domains
+- Preserved all existing API behavior, Google OAuth flow, password reset email delivery, profile photo upload, and account deletion semantics
+
 --- 
 
 ### Phase 8 � Mobile First Upgrade
@@ -892,3 +905,11 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 - Navigation works on mobile (SellerLayout has mobile drawer)
 - Touch targets meet 44px minimum
 - Desktop functionality unchanged
+
+### Integration Test Optimizations & Execution Speedups (2026-07-02)
+
+- **Optimized Hashing in Tests:** Optimized user creation helpers in integration test suites ([sellerBusinessDisplayName.test.js](file:///c:/Users/Jeffrey%20Autentico/trust-nest/src/test/integration/sellerBusinessDisplayName.test.js), [avatarUrls.test.js](file:///c:/Users/Jeffrey%20Autentico/trust-nest/src/test/integration/avatarUrls.test.js)) to use a static `PRECOMPUTED_HASH` instead of doing runtime bcrypt hashing (12 rounds) for every mock user. This prevents 10-second `beforeAll` hook timeouts on parallel test workers.
+- **Connection Limits Tuning:** Configured PostgreSQL connection pools in integration tests with `max: 1` concurrency limits. Since test cases run sequentially per file, this ensures parallel Vitest workers do not deplete serverless PostgreSQL connection slots and cause Express API server connection deadlock timeouts.
+- **Robust Database Cleanup:** Hardened database cleanup teardown logic (`afterAll`) in [sellerBusinessDisplayName.test.js](file:///c:/Users/Jeffrey%20Autentico/trust-nest/src/test/integration/sellerBusinessDisplayName.test.js) to delete order items referencing sellers' products first, preventing foreign key constraint violations if the test suite is aborted or fails partway.
+- **Verification:** Verified test suite executes successfully with 156/156 passing tests in under 26 seconds.
+

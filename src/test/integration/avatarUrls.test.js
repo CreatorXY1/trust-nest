@@ -25,6 +25,7 @@ const db = new Pool(
         ? {
             connectionString: process.env.DATABASE_URL,
             ssl: dbSSL,
+            max: 1,
         }
         : {
             host: process.env.PGHOST ?? process.env.DB_HOST ?? 'localhost',
@@ -33,6 +34,7 @@ const db = new Pool(
             password: process.env.PGPASSWORD ?? process.env.DB_PASSWORD ?? '',
             database: process.env.PGDATABASE ?? process.env.DB_NAME ?? 'trustnestDB',
             ssl: dbSSL,
+            max: 1,
         }
 );
 
@@ -46,9 +48,12 @@ let testData = {
     conversation: null,
 };
 
+// Pre-computed bcrypt hash of 'testpass123' to bypass slow hashing in tests
+const PRECOMPUTED_HASH = '$2a$12$R9hKbRTzJfYoD.dTu8V3buY.7wVJ4aUaOw9t6/5/S8ZGPpT3S.K7G';
+
 async function createTestUser({ name, email, role, sellerType, sellerCanSell, avatarUrl }) {
     const id = uuid();
-    const passwordHash = await bcrypt.hash('testpass123', 12);
+    const passwordHash = PRECOMPUTED_HASH;
 
     await db.query(
         `INSERT INTO users (

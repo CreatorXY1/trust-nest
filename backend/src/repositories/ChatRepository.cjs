@@ -11,10 +11,18 @@ class ChatRepository {
                 c.id,
                 c.product_id,
                 c.updated_at,
-                COALESCE(NULLIF(u.store_name, ''), u.name) AS name,
+                CASE 
+                    WHEN u.seller_can_sell = TRUE 
+                     AND u.seller_type = 'business' 
+                     AND TRIM(u.store_name) != '' 
+                     AND u.store_name IS NOT NULL
+                    THEN u.store_name
+                    ELSE u.name
+                END AS seller_name,
                 u.id AS seller_id,
-                u.email,
-                u.avatar_url,
+                u.email AS seller_email,
+                u.avatar_url AS seller_avatar_url,
+                u.is_verified AS seller_verified,
                 p.name AS product_name,
                 p.images AS product_images,
                 (SELECT content FROM messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
@@ -36,10 +44,10 @@ class ChatRepository {
                 c.id,
                 c.product_id,
                 c.updated_at,
-                u.name,
-                u.id AS seller_id,
-                u.email,
-                u.avatar_url,
+                u.name AS buyer_name,
+                u.id AS buyer_id,
+                u.email AS buyer_email,
+                u.avatar_url AS buyer_avatar_url,
                 p.name AS product_name,
                 p.images AS product_images,
                 (SELECT content FROM messages WHERE conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message,

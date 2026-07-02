@@ -35,9 +35,9 @@
 
 ## 1. System Architecture Overview
 
-**Phase 0A update (2026-06-25):** `server.cjs` now composes a staged modular monolith. Product, notification, buyer, shared order, seller, escrow, wallet, dispute, analytics, verification/trust, and messaging/communication domains have route/controller/service/repository slices under `backend/src/`; remaining auth and cleanup domains are still inline pending later extraction batches.
+**Phase 0A update (2026-07-02):** `server.cjs` now composes a staged modular monolith. Product, notification, buyer, shared order, seller, escrow, wallet, dispute, analytics, verification/trust, messaging/communication, and authentication/account management domains have route/controller/service/repository slices under `backend/src/`.
 
-TrustNest is a **modular monolith** — all backend logic lives in a single `server.cjs` file, but it is organized into clearly defined route groups. The frontend is a single React SPA that hosts both portals (buyer, seller) under route-based guards.
+TrustNest is a **modular monolith** — all backend logic is organized into clearly defined route groups, with extracted domains modularized under `backend/src/`. The frontend is a single React SPA that hosts both portals (buyer, seller) under route-based guards.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -958,62 +958,36 @@ Page Components
 ### 6.3 Route Group Organization
 
 ```
-server.cjs (10,771 lines)
+server.cjs (10,600 lines)
 │
-├── Config & Initialization (lines 1–152)
-├── Constants & Connection Pools (lines 153–254)
-├── CORS Configuration (lines 255–320)
-├── App & Server Setup (lines 308–321)
-├── Auth Middleware (lines 323–440)
-├── Helpers & Utilities (lines 440–835)
-├── Database Ensure Functions / Migrations (lines 836–1800)
+├── Config & Initialization
+├── Constants & Connection Pools
+├── CORS Configuration
+├── App & Server Setup
+├── Auth Middleware
+├── Helpers & Utilities
+├── Database Ensure Functions / Migrations
 │   ├── ensureUserProfileColumns()
 │   ├── ensureAdminSystemTables()
-│   ├── ensureGoogleOAuthColumns()
-│   ├── ensureProductColumns()
-│   ├── ensureMessageColumns()
-│   ├── ensureOrderTrackingLocationTable()
 │   └── ensureFeedbackTable()
-├── Background Job Functions (lines 539–835)
+├── Background Job Functions
 │   ├── processDueAccountDeletions()
 │   └── processExpiredArchivedProducts()
-├── Currency Exchange Rate System (lines ~1830–2400)
-├── Seller Middleware & Helpers (lines 2407–2558)
-├── ROUTES BLOCK (lines 2558–10600)
-│   ├── Chatbot (line 2661)
-│   ├── Health (line 2668)
-│   ├── Currency Rates (line 2681)
-│   ├── Google OAuth (lines 3416–3668)
-│   ├── Auth (lines 3668–4730)
-│   ├── Admin (lines 4731–6625)
-│   ├── Products (lines 6626–6775)
-│   ├── Seller (lines 6776–7553)
-│   ├── Buyer (lines 8184–8948)
-│   │   ├── Cart, Orders, Disputes, Messages
-│   │   ├── Addresses, Payments, QR
-│   │   └── Evidence
+├── Currency Exchange Rate System
+├── Seller Middleware & Helpers
+├── ROUTES BLOCK
+│   ├── Chatbot
+│   ├── Health
+│   ├── Currency Rates
+│   ├── registerAuthRoutes(app, authDeps)
+│   ├── registerChatRoutes(app, chatDeps)
+│   ├── registerVerificationRoutes(app, verificationDeps)
+│   ├── registerAnalyticsAdminRoutes / registerAnalyticsRiskRoutes
+│   ├── registerProductRoutes(app, productDeps)
+│   ├── registerSellerCoreRoutes / registerSellerEngagementRoutes
+│   └── registerBuyerRoutes(app, buyerDeps)
 ├── Socket.IO Setup
-├── Normalize Helpers (lines 10680–10750)
-└── Server Listen + Startup (lines 10750–10771)
-
-### 6.6 Phase 0 Modularization (Addendum)
-
-- As part of the Phase 0 refactor, core responsibilities were extracted into small modules to reduce `server.cjs` size and improve maintainability while preserving API compatibility:
-  - `backend/db.js` — central PostgreSQL `Pool` creation and export.
-  - `backend/utils.js` — shared helpers (date parsing, account deletion flow, error formatting, admin role helpers).
-  - `backend/middleware/auth.js` — JWT auth middleware and RBAC helpers exposed as `auth`, `requireRoles`, `requireBuyerAccount`, `requireSellerAccount`, and `requireAdminRoles`.
-  - `backend/sockets/index.js` — Socket.IO initialization and handlers; moved out of `server.cjs`.
-  - `backend/jobs/escrowRelease.js` — job factory for `releaseEscrowFundsJob` that accepts dependencies (e.g., `db`, `releaseOrderEscrow`) to avoid duplicating business logic.
-  - `backend/src/app.cjs` - Phase 0 Milestone 1 app factory that owns Express app creation, CORS options, HTTP server creation, Socket.IO construction, and base JSON/urlencoded middleware.
-  - `backend/src/config/integrations.cjs` - optional Stripe/AWS/Redis initialization with the existing in-memory Redis fallback behavior.
-  - `backend/src/middleware/uploads.cjs` - Multer upload middleware and upload limit/MIME constants for products, messages, avatars, disputes, and orders.
-  - `backend/src/routes/system.routes.cjs` - system route registration for chatbot, health, and currency-rate endpoints while preserving existing helper logic.
-  - `backend/src/routes/product.routes.cjs`, `backend/src/controllers/ProductController.cjs`, `backend/src/services/ProductService.cjs`, `backend/src/repositories/ProductRepository.cjs` - public product catalog route/controller/service/repository extraction.
-  - `backend/src/routes/buyer.routes.cjs`, `backend/src/controllers/BuyerController.cjs`, `backend/src/services/BuyerService.cjs`, `backend/src/repositories/BuyerRepository.cjs` - buyer-facing marketplace route/controller/service/repository extraction for orders, checkout/payments, addresses, evidence, QR handover, feedback, and order reviews.
-  - `backend/src/routes/notification.routes.cjs`, `backend/src/controllers/NotificationController.cjs`, `backend/src/services/NotificationService.cjs`, `backend/src/repositories/NotificationRepository.cjs` - authenticated notification route/controller/service/repository extraction.
-  - `backend/src/{routes,controllers,services,repositories,middleware,sockets,jobs,config,database,validation,utils,constants,errors}` - tracked target folders for the zero-functional-change decomposition sequence.
-
-Notes: The `server.cjs` remains the authoritative location for most non-extracted route definitions, controllers, services, repository-style SQL access, scheduled cleanup functions, and business logic until follow-up work extracts those domains. Product, notification, buyer, and shared order routes are now Phase 0A route/controller/service/repository slices. The Milestone 1 dependency map lives in `docs/phase0-milestone1-backend-decomposition.md`; the Phase 0A inventory and migration plan live in `docs/phase0a-backend-decomposition-audit.md`.
+└── Server Listen + Startup
 ```
 
 ### 6.4 Database Connection
@@ -1258,7 +1232,7 @@ users ────────────────────────�
 | `released_at` | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
 | `created_at` / `updated_at` | TIMESTAMPTZ | NOT NULL | |
 
-**Indexes:** `(seller_id, created_at DESC)`, `order_id`, `status`. **Unique partial index** `(order_id, seller_id) WHERE status = 'COMPLETED'` prevents double release for the same order/seller pair.
+**Indexes:** `(seller_id, created_at DESC)`, `order_id`, `status`. **Unique partial index** `(order_id, seller_id) WHERE status = 'COMPLETED'` prevents double release for the same order/seller pair (bootstrapped dynamically as a separate unique index in `server.cjs`).
 
 #### `escrow_refunds` *(Phase 3)*
 | Column | Type | Constraints | Notes |
@@ -1273,7 +1247,7 @@ users ────────────────────────�
 | `performed_by` | UUID FK → users | ON DELETE SET NULL | |
 | `created_at` | TIMESTAMPTZ | NOT NULL | |
 
-**Indexes:** `(order_id, seller_id)`, `created_at DESC`. **Unique partial indexes:** one `FULL` refund per `(order_id, seller_id)`; `PARTIAL` refunds unique by `(order_id, seller_id, amount)` — prevents accidental duplicate refund submissions.
+**Indexes:** `(order_id, seller_id)`, `created_at DESC`. **Unique partial indexes:** one `FULL` refund per `(order_id, seller_id)` and `PARTIAL` refunds unique by `(order_id, seller_id, amount)` (both bootstrapped dynamically in `server.cjs`) — prevents accidental duplicate refund submissions.
 
 #### `escrow_freezes` *(Phase 3)*
 | Column | Type | Constraints | Notes |
@@ -1287,7 +1261,7 @@ users ────────────────────────�
 | `resolved_at` / `resolved_by` | TIMESTAMPTZ / UUID FK → users | | |
 | `created_at` | TIMESTAMPTZ | NOT NULL | |
 
-**Indexes:** `(order_id, seller_id)`, `status`. **Unique partial index** `(order_id, seller_id) WHERE status = 'FROZEN'` — only one active freeze per escrow payment.
+**Indexes:** `(order_id, seller_id)`, `status`. **Unique partial index** `(order_id, seller_id) WHERE status = 'FROZEN'` (bootstrapped dynamically in `server.cjs`) — only one active freeze per escrow payment.
 
 #### `escrow_adjustments` *(Phase 3)*
 | Column | Type | Constraints | Notes |
@@ -1884,6 +1858,13 @@ src/test/
 - `localStorage` mock
 - `crypto.getRandomValues` polyfill
 - `window.location` mock
+
+### 19.4 Database Test Optimization
+
+To prevent resource exhaustion and timeout failures when executing integration tests concurrently against PostgreSQL:
+- **Pre-computed Password Hashing:** Integration tests bypass runtime bcrypt CPU cost by using a `PRECOMPUTED_HASH` constant instead of computing slow bcrypt hashes on the fly during `beforeAll` setups. This resolves 10,000ms hook timeout errors under high parallel load.
+- **Database Connection Limits:** Postgres pools (`Pool` from `pg`) inside test files are configured with `max: 1` since integration test suites run test cases sequentially. This prevents Vitest worker processes from depleting PostgreSQL connection slots and deadlocking the API server.
+- **Robust Teardown:** The `afterAll` hooks clean up dependency chains robustly (e.g., deleting `order_items` referencing test products or sellers first) to prevent foreign key constraint violations if the test suite is interrupted or fails partway.
 
 ---
 
