@@ -1,0 +1,90 @@
+[
+  {
+    "sellerId": "fc248efb-d57e-484e-ae34-53b036b35eba",
+    "email": "seller-f761ae0d-7b40-421f-b8cd-3a0b4a150953@test.com",
+    "name": "Test Seller",
+    "storeName": null,
+    "productsDeleted": 1,
+    "deletedAt": "2026-07-02T09:55:14.846Z"
+  },
+  {
+    "sellerId": "60572ddd-38dd-48ee-9f41-4212e571b473",
+    "email": "seller-e4b5e085-696e-4274-b314-b1b253a9915b@test.com",
+    "name": "Test Seller",
+    "storeName": null,
+    "productsDeleted": 1,
+    "deletedAt": "2026-07-02T09:55:17.410Z"
+  },
+  {
+    "sellerId": "63516a36-049f-4efa-85a6-b3f428e5d4a8",
+    "email": "seller-725be67d-218c-4196-8009-1794d547d01e@test.com",
+    "name": "Test Seller",
+    "storeName": null,
+    "productsDeleted": 1,
+    "deletedAt": "2026-07-02T09:55:18.954Z"
+  },
+  {
+    "sellerId": "311c6f66-074e-49f2-99de-7e1b1bbacfea",
+    "email": "seller-fa865dd2-23eb-49ad-8d30-dafb380a6822@test.com",
+    "name": "Test Seller",
+    "storeName": null,
+    "productsDeleted": 1,
+    "deletedAt": "2026-07-02T09:55:20.701Z"
+  },
+  {
+    "sellerId": "dde48e82-bd04-43e3-b452-ff1647085a8d",
+    "email": "seller-b2e4a009-2289-4f73-bc77-440aec5d0b1a@test.com",
+    "name": "Test Seller",
+    "storeName": null,
+    "productsDeleted": 1,
+    "deletedAt": "2026-07-02T09:55:22.468Z"
+  },
+  {
+    "sellerId": "31517967-a516-4dac-8df8-20fd400954f6",
+    "email": "qualified-seller-1782227522796@test.com",
+    "name": "John Doe",
+    "storeName": "TechCorp Store",
+    "productsDeleted": 0,
+    "deletedAt": "2026-07-02T09:55:23.855Z"
+  },
+  {
+    "sellerId": "eb26d0b3-f5b6-4b6d-b70b-cf3c40c506d5",
+    "email": "unqualified-seller-1782966518215@test.com",
+    "name": "Jane Smith",
+    "storeName": "SmithCo Store",
+    "productsDeleted": 1,
+    "deletedAt": "2026-07-02T09:55:25.545Z"
+  },
+  {
+    "sellerId": "f9e53e37-0a53-408a-89c2-253ede6e8031",
+    "email": "qualified-seller-1782966514386@test.com",
+    "name": "John Doe",
+    "storeName": "TechCorp Store",
+    "productsDeleted": 1,
+    "deletedAt": "2026-07-02T09:55:27.503Z"
+  },
+  {
+    "sellerId": "0d7a6846-4e40-47f8-b849-d5be7f57b728",
+    "email": "seller-41971c93-936d-48d7-8671-ae76e92319b5@test.com",
+    "name": "Test Seller",
+    "storeName": null,
+    "productsDeleted": 0,
+    "deletedAt": "2026-07-02T09:55:28.731Z"
+  },
+  {
+    "sellerId": "1fe4bceb-05f5-4a60-a37b-992d656e55dc",
+    "email": "seller-eced3dc3-2887-4f44-9fb3-991581d6865b@test.com",
+    "name": "Test Seller",
+    "storeName": null,
+    "productsDeleted": 1,
+    "deletedAt": "2026-07-02T09:55:30.496Z"
+  },
+  {
+    "sellerId": "f9b7873a-5e4c-4188-a0dc-6d7d7d88c851",
+    "email": "seller-d7752593-afc2-4f1b-af0b-e38174467240@test.com",
+    "name": "Test Seller",
+    "storeName": null,
+    "productsDeleted": 1,
+    "deletedAt": "2026-07-02T09:55:32.239Z"
+  }
+]
