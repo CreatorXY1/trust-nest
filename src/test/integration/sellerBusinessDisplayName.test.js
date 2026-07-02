@@ -32,6 +32,7 @@ const db = new Pool(
         ? {
             connectionString: process.env.DATABASE_URL,
             ssl: dbSSL,
+            max: 1,
         }
         : {
             host: process.env.PGHOST ?? process.env.DB_HOST ?? 'localhost',
@@ -40,6 +41,7 @@ const db = new Pool(
             password: process.env.PGPASSWORD ?? process.env.DB_PASSWORD ?? '',
             database: process.env.PGDATABASE ?? process.env.DB_NAME ?? 'trustnestDB',
             ssl: dbSSL,
+            max: 1,
         }
 );
 
@@ -59,9 +61,12 @@ let testData = {
 /**
  * Helper: Create a test user
  */
+// Pre-computed bcrypt hash of 'testpass123' to bypass slow hashing in tests
+const PRECOMPUTED_HASH = '$2a$12$R9hKbRTzJfYoD.dTu8V3buY.7wVJ4aUaOw9t6/5/S8ZGPpT3S.K7G';
+
 async function createTestUser({ name, email, role, sellerType, sellerCanSell, storeName }) {
     const id = uuid();
-    const passwordHash = await bcrypt.hash('testpass123', 12);
+    const passwordHash = PRECOMPUTED_HASH;
 
     await db.query(
         `INSERT INTO users (
@@ -241,7 +246,14 @@ describe('Seller Business Display Name - Integration Tests', () => {
 
         if (userIds.length > 0) {
             await db.query('DELETE FROM conversations WHERE buyer_id = ANY($1) OR seller_id = ANY($1)', [userIds]);
-            await db.query('DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE buyer_id = ANY($1))', [userIds]);
+            // Delete order items that are either part of the buyer's orders, belong to our sellers, or reference our sellers' products
+            await db.query(
+                `DELETE FROM order_items 
+                 WHERE order_id IN (SELECT id FROM orders WHERE buyer_id = ANY($1)) 
+                    OR seller_id = ANY($1)
+                    OR product_id IN (SELECT id FROM products WHERE seller_id = ANY($1))`, 
+                [userIds]
+            );
             await db.query('DELETE FROM orders WHERE buyer_id = ANY($1)', [userIds]);
             await db.query('DELETE FROM products WHERE seller_id = ANY($1)', [userIds]);
             await db.query('DELETE FROM users WHERE id = ANY($1)', [userIds]);
