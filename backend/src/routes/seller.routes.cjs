@@ -42,9 +42,6 @@ function registerSellerCoreRoutes(app, deps) {
     const controller = createSellerController(deps);
     const { auth, requireSellerType, requireQualifiedSeller } = deps;
 
-    app.get('/api/auth/seller-onboarding', auth, controller.getSellerOnboarding);
-    app.put('/api/auth/seller-onboarding', auth, controller.updateSellerOnboarding);
-
     app.post('/api/seller/activate', auth, controller.activateSeller);
     app.get('/api/seller/dashboard', auth, requireSellerType('business'), controller.getDashboard);
     app.get('/api/seller/products', auth, requireSellerType('business'), controller.listProducts);
