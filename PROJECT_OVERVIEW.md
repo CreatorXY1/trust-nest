@@ -1,8 +1,8 @@
 # TrustNest — Project Overview
 
-> **Document Version:** 1.2.0
+> **Document Version:** 1.4.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-06-25
+> **Last Updated:** 2026-07-23
 > **Status:** Active Development
 
 ---
@@ -22,6 +22,7 @@
 11. [Chatbot System](#11-chatbot-system)
 12. [Known TODOs & Work In Progress](#12-known-todos--work-in-progress)
 13. [Changelog / Development History](#13-changelog--development-history)
+14. [Architecture Documentation (Source of Truth)](#14-architecture-documentation-source-of-truth)
 
 ---
 
@@ -40,6 +41,10 @@ The platform is composed of:
 | **Chatbot** | Python + Flask microservice powered by Google Gemini (with auto-reply fallback) |
 
 ---
+
+## Curated Commerce Boundary
+
+TrustNest supports catalog browsing, cart, checkout, order tracking, disputes, reviews, and buyer-seller messaging only through approved local-business sellers. Sellers manage products, inventory, fulfillment, orders, and settlements. Department-scoped administration governs seller verification, financial operations, and RBAC. Private buyer-to-buyer commerce is not part of the product architecture.
 
 ## 2. Vision & Goals
 
@@ -346,7 +351,7 @@ trust-nest-main/
 │       ├── properties/             # Property-based tests (adminAccessCode, backwardCompatibility, csrf, dataMinimization, errorMessages, logout, profilePicture, sessionManagement, socketInit)
 │       ├── visual/                 # AvatarDemo
 │       └── setup.js                # Vitest global setup
-|-- server.cjs                      # Backend composition plus remaining monolithic route/business logic
+|-- server.cjs                      # Backend bootstrap, configuration, database initialization, dependency composition, static serving, and graceful shutdown
 |-- backend/
 |   |-- db.cjs                      # PostgreSQL pool and query diagnostics
 |   |-- utils.cjs                   # Shared backend utility helpers
@@ -559,6 +564,8 @@ The Docker image uses a **multi-stage build**:
 
 ## 10. Admin System (Desktop App)
 
+> **Detailed reference:** [`docs/admin-system.md`](docs/admin-system.md) · [`docs/department-structure.md`](docs/department-structure.md) · [`docs/department-roles-and-responsibilities.md`](docs/department-roles-and-responsibilities.md) · [`docs/production-workflow.md`](docs/production-workflow.md) · [`docs/business-model-and-operational-flow.md`](docs/business-model-and-operational-flow.md)
+
 ### Overview
 
 The Admin System is a standalone **Windows desktop application** built with Python + Tkinter, packaged as a `.exe` via PyInstaller. It communicates with the TrustNest backend API over HTTPS.
@@ -647,6 +654,16 @@ Based on internal `TODO.md` and project files:
 
 ## 13. Changelog / Development History
 
+### v1.3.0 — Architecture Source-of-Truth Documentation
+
+> Recorded on: 2026-07-21
+
+**Added:**
+- Five canonical architecture documents under `docs/` covering the admin system, department structure, production workflow, department responsibilities, and business/operational flow
+- §14 Architecture Documentation index in this document
+
+---
+
 ### v1.1.0 — Phase 3: Escrow Settlement & Financial Management System
 
 > Recorded on: 2026-06-14
@@ -672,7 +689,7 @@ Based on internal `TODO.md` and project files:
 **Notes:**
 - `server.cjs` grew from 10,771 → 13,269 lines; `schema.sql` grew to 889 lines
 - All financial mutations (`recordPaymentHeld`, `releaseEscrowPayment`, `refundEscrowPayment`, `freezeEscrowPayment`, `adjustEscrowPayment`) run inside `BEGIN`/`COMMIT` transactions with `FOR UPDATE` row locking on both `escrow_payments` and `seller_wallets`
-- See `TECHNICAL_ARCHITECTURE.md` §10.3–10.9 for the full financial architecture (state machine, ledger semantics, release flows, refund accounting, concurrency guarantees, and reporting queries) and §22 for newly identified technical debt (untested escrow code paths, P2P trading ledger integration gap, `EscrowBardge.jsx` filename typo)
+- See `TECHNICAL_ARCHITECTURE.md` §10.3–10.9 for the full financial architecture (state machine, ledger semantics, release flows, refund accounting, concurrency guarantees, and reporting queries) and §22 for newly identified technical debt (untested escrow code paths, outstanding escrow test coverage, `EscrowBardge.jsx` filename typo)
 
 ---
 
@@ -681,7 +698,7 @@ Based on internal `TODO.md` and project files:
 > Recorded on: 2025-06-12
 
 **Established:**
-- Full monolithic backend (`server.cjs`, 10,771 lines) covering auth, products, orders, disputes, messages, payments, trading, admin, and feedback APIs (since decomposed in Phase 0A)
+- Full monolithic backend (`server.cjs`, 10,771 lines) covering auth, products, orders, disputes, messages, payments, administration, and feedback APIs (since decomposed in Phase 0A)
 - React 19 frontend with buyer and seller portals
 - PostgreSQL schema with 16 tables, UUID primary keys, auto-updated timestamps
 - Google OAuth 2.0 integration (buyer/seller portal-scoped)
@@ -706,10 +723,6 @@ Based on internal `TODO.md` and project files:
   - **§2 Data Flow & Architecture Diagram** — Mermaid graph + ASCII fallback covering all system tiers
   - **§3 Database ER Diagram** — Mermaid `erDiagram` + ASCII fallback covering all 16+ tables
   - **§4 Key Components** — Frontend pages, React contexts, backend route groups, utility helpers, admin desktop modules, chatbot modules
-
----
-
-*This document should be updated whenever features are added, modified, deprecated, or removed. See `TECHNICAL_ARCHITECTURE.md` for system design details, data models, API contracts, and infrastructure diagrams.*
 
 ---
 
@@ -913,3 +926,55 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 - **Robust Database Cleanup:** Hardened database cleanup teardown logic (`afterAll`) in [sellerBusinessDisplayName.test.js](file:///c:/Users/Jeffrey%20Autentico/trust-nest/src/test/integration/sellerBusinessDisplayName.test.js) to delete order items referencing sellers' products first, preventing foreign key constraint violations if the test suite is aborted or fails partway.
 - **Verification:** Verified test suite executes successfully with 156/156 passing tests in under 26 seconds.
 
+### Phase 0A Runtime Integration (2026-07-21)
+
+- Added backend/src/bootstrap/registerRoutes.cjs as the active composition root for the extracted system, auth, product, buyer, order, seller, wallet, escrow, dispute, verification, analytics, notification, and messaging HTTP domains.
+- The composition root creates one EscrowService instance and injects its transactional methods into buyer, order, dispute, admin, and escrow routes; payment holds, releases, refunds, and freezes no longer use route-local financial implementations.
+- Restored the established verification HTTP contracts before activation: seller resubmission remains POST, review/suspend remain PATCH, and the original role boundaries remain enforced.
+- Moved account-deletion/archive maintenance work and interval lifecycle management into backend/jobs/maintenance.cjs and backend/jobs/index.cjs; server shutdown now stops jobs and closes Socket.IO, Redis, and PostgreSQL connections.
+- Socket.IO now verifies conversation and order ownership before joining rooms, sending messages, or broadcasting typing events.
+- Verified with CommonJS syntax checks, startup plus GET /api/health (200) against an isolated unavailable database, and focused checkout/review tests (4 passing).
+
+### Phase 0A Milestone 3 - Legacy Cleanup & Final Validation (2026-07-23)
+
+- Removed the remaining unreachable inline HTTP handlers from `server.cjs`. All API endpoints are now declared once by the extracted route modules registered through `backend/src/bootstrap/registerRoutes.cjs`.
+- Removed the unreferenced legacy messaging, escrow/wallet/settlement, reporting, and admin-route helper implementations that remained after route extraction; the shared `EscrowService` is the sole active financial orchestration path.
+- Preserved the storage adapter required by modular services and retained static SPA/public-upload serving after API registration.
+- Validation confirmed 139 unique endpoint declarations with no duplicate route declarations, backend syntax and lint success, a live `/api/health` and chatbot smoke test (both HTTP 200), a Vite production build, and Python Admin System compilation.
+- See `docs/phase0a-milestone3-legacy-cleanup-validation.md` for the audit evidence, residual non-blocking risks, and completion assessment.
+
+---
+
+## 14. Architecture Documentation (Source of Truth)
+
+Canonical organizational, operational, and business architecture lives in `docs/`. These documents supplement this overview and `TECHNICAL_ARCHITECTURE.md` with department structure, admin workflows, and marketplace operations — they should be updated whenever admin RBAC, order/escrow lifecycle, or deployment topology changes.
+
+| Document | Scope |
+|---|---|
+| [`docs/admin-system.md`](docs/admin-system.md) | Python desktop admin app — IT panel, invite onboarding, tab RBAC, API client, build/distribution |
+| [`docs/department-structure.md`](docs/department-structure.md) | Eight departments, nine admin roles, invite hierarchy, department normalization |
+| [`docs/department-roles-and-responsibilities.md`](docs/department-roles-and-responsibilities.md) | Per-department missions, dashboards, escalation paths, escrow permission matrix |
+| [`docs/production-workflow.md`](docs/production-workflow.md) | Marketplace order/escrow lifecycle and Render/Neon platform deployment workflow |
+| [`docs/business-model-and-operational-flow.md`](docs/business-model-and-operational-flow.md) | B2C marketplace model, revenue flow, buyer/seller/admin operational journeys |
+
+**How the documents relate:**
+
+```mermaid
+graph LR
+    BM["business-model-and-operational-flow.md\nWhy & who"]
+    PW["production-workflow.md\nWhat happens end-to-end"]
+    DS["department-structure.md\nOrg chart & roles"]
+    DR["department-roles-and-responsibilities.md\nWho does what"]
+    AS["admin-system.md\nHow staff operate the platform"]
+
+    BM --> PW
+    DS --> DR
+    DR --> AS
+    PW --> DR
+```
+
+Also see §10 (Admin System) and `TECHNICAL_ARCHITECTURE.md` §13 (Admin System Architecture) and §24 (Architecture Documentation index) for technical RBAC constants and API route groups.
+
+---
+
+*This document should be updated every time a new feature, portal, or significant architectural decision is introduced. See `TECHNICAL_ARCHITECTURE.md` for implementation-level detail.*

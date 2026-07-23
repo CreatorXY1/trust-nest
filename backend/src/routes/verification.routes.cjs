@@ -27,19 +27,36 @@ function registerVerificationRoutes(app, deps) {
     const { auth, requireRoles, requireAdminRoles } = deps;
 
     app.post('/api/verification/submit', auth, requireRoles('seller'), verificationController.submitVerification);
-    app.get('/api/verification/status', auth, verificationController.getVerificationStatus);
+    app.get('/api/verification/status', auth, requireRoles('seller'), verificationController.getVerificationStatus);
     app.get('/api/verification/:id', auth, verificationController.getVerificationById);
-    app.put('/api/verification/:id/resubmit', auth, requireRoles('seller'), verificationController.resubmitVerification);
+    app.post('/api/verification/:id/resubmit', auth, requireRoles('seller'), verificationController.resubmitVerification);
 
-    app.get('/api/admin/verifications', auth, requireAdminRoles(), verificationController.listAdminVerifications);
-    app.get('/api/admin/verifications/:id', auth, requireAdminRoles(), verificationController.getAdminVerificationById);
-    app.post('/api/admin/verifications/:id/review', auth, requireAdminRoles(), verificationController.reviewVerification);
-    app.post('/api/admin/verifications/:id/suspend', auth, requireAdminRoles(), verificationController.suspendVerification);
-    app.post('/api/admin/verifications/:id/reinstate', auth, requireAdminRoles(), verificationController.reinstateVerification);
+    const verificationAdmins = requireAdminRoles(
+        'SELLER_VERIFICATION_SPECIALIST',
+        'TRUST_AND_SAFETY_ANALYST',
+        'ACCESS_CONTROL_ADMIN'
+    );
+    app.get('/api/admin/verifications', auth, requireRoles('admin'), verificationAdmins, verificationController.listAdminVerifications);
+    app.get('/api/admin/verifications/:id', auth, requireRoles('admin'), verificationAdmins, verificationController.getAdminVerificationById);
+    app.patch('/api/admin/verifications/:id/review', auth, requireRoles('admin'), verificationAdmins, verificationController.reviewVerification);
+    app.patch(
+        '/api/admin/verifications/:id/suspend',
+        auth,
+        requireRoles('admin'),
+        requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'),
+        verificationController.suspendVerification
+    );
+    app.post('/api/admin/verifications/:id/reinstate', auth, requireRoles('admin'), verificationAdmins, verificationController.reinstateVerification);
 
-    app.get('/api/trust/score/me', auth, verificationController.getOwnTrustScore);
+    app.get('/api/trust/score/me', auth, requireRoles('seller'), verificationController.getOwnTrustScore);
     app.get('/api/trust/score/:sellerId', verificationController.getPublicTrustScore);
-    app.post('/api/admin/trust/score/:sellerId/recalculate', auth, requireAdminRoles(), verificationController.recalculateTrustScore);
+    app.post(
+        '/api/trust/score/:sellerId/recalculate',
+        auth,
+        requireRoles('admin'),
+        requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'),
+        verificationController.recalculateTrustScore
+    );
 }
 
 module.exports = { registerVerificationRoutes };

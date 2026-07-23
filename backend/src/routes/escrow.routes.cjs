@@ -5,9 +5,8 @@ const { EscrowService } = require('../services/EscrowService.cjs');
 const { EscrowController } = require('../controllers/EscrowController.cjs');
 
 function createEscrowController(deps) {
-    const escrowRepository = new EscrowRepository({ db: deps.db });
-    const escrowService = new EscrowService({
-        escrowRepository,
+    const escrowService = deps.escrowService || new EscrowService({
+        escrowRepository: new EscrowRepository({ db: deps.db }),
         uuid: deps.uuid,
         autoReleaseHours: deps.autoReleaseHours,
         largeTransactionThreshold: deps.largeTransactionThreshold,

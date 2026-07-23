@@ -5,7 +5,38 @@ const utils = require('../utils.cjs');
 
 const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-in-prod';
 
-function initSockets(io) {
+function initSockets(io, { database = db } = {}) {
+    async function isConversationParticipant(conversationId, userId) {
+        const result = await database.query(
+            `SELECT 1
+               FROM conversations
+              WHERE id = $1
+                AND (buyer_id = $2 OR seller_id = $2)`,
+            [conversationId, userId]
+        );
+        return result.rowCount > 0;
+    }
+
+    async function canAccessOrder(orderId, userId, role) {
+        if (String(role).toLowerCase() === 'admin') return true;
+        const result = await database.query(
+            `SELECT 1
+               FROM orders o
+              WHERE o.id = $1
+                AND (
+                    o.buyer_id = $2
+                    OR EXISTS (
+                        SELECT 1
+                          FROM order_items oi
+                         WHERE oi.order_id = o.id
+                           AND oi.seller_id = $2
+                    )
+                )`,
+            [orderId, userId]
+        );
+        return result.rowCount > 0;
+    }
+
     io.use((socket, next) => {
         const token = socket.handshake.auth?.token;
         if (!token) return next(new Error('Unauthorized'));
@@ -27,7 +58,10 @@ function initSockets(io) {
         // Join user's personal room
         socket.join(`user:${socket.user.id}`);
 
-        socket.on('conversation:join', (convId) => {
+        socket.on('conversation:join', async (convId) => {
+            if (!await isConversationParticipant(convId, socket.user.id)) {
+                return socket.emit('error', { message: 'Conversation access denied' });
+            }
             socket.join(`conv:${convId}`);
         });
         socket.on('conversation:leave', (convId) => {
@@ -35,20 +69,24 @@ function initSockets(io) {
         });
 
         socket.on('message:send', async ({ conversationId, content }) => {
-            if (!content?.trim()) return;
+            const normalizedContent = String(content || '').trim();
+            if (!conversationId || !normalizedContent || normalizedContent.length > 5000) return;
             try {
+                if (!await isConversationParticipant(conversationId, socket.user.id)) {
+                    return socket.emit('error', { message: 'Conversation access denied' });
+                }
                 const msgId = uuid();
-                await db.query(
+                await database.query(
                     'INSERT INTO messages (id,conversation_id,sender_id,content) VALUES ($1,$2,$3,$4)',
-                    [msgId, conversationId, socket.user.id, content.trim()]
+                    [msgId, conversationId, socket.user.id, normalizedContent]
                 );
-                await db.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [conversationId]);
+                await database.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [conversationId]);
                 io.to(`conv:${conversationId}`).emit('message:received', {
                     id: msgId,
                     conversationId,
                     senderId: socket.user.id,
                     senderRole: utils.resolveSenderRole(socket.user),
-                    content: content.trim(),
+                    content: normalizedContent,
                     createdAt: new Date().toISOString(),
                 });
             } catch (err) {
@@ -56,11 +94,17 @@ function initSockets(io) {
             }
         });
 
-        socket.on('typing', ({ conversationId, isTyping }) => {
+        socket.on('typing', async ({ conversationId, isTyping }) => {
+            if (!await isConversationParticipant(conversationId, socket.user.id)) return;
             socket.to(`conv:${conversationId}`).emit('typing', { conversationId, isTyping, userId: socket.user.id });
         });
 
-        socket.on('order:join', (orderId) => socket.join(`order:${orderId}`));
+        socket.on('order:join', async (orderId) => {
+            if (!await canAccessOrder(orderId, socket.user.id, socket.user.role)) {
+                return socket.emit('error', { message: 'Order access denied' });
+            }
+            socket.join(`order:${orderId}`);
+        });
 
         socket.on('disconnect', () => {
             try {
