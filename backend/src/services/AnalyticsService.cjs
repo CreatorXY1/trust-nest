@@ -408,6 +408,9 @@ class AnalyticsService {
     }
 
     async generateAccessCodeIT({ itPassword, department, adminRole, expiresHours, generateEmployeeId }) {
+        if (!this.itMasterPassword) {
+            return { error: 'IT master password is not configured.', status: 503 };
+        }
         if (!itPassword || itPassword !== this.itMasterPassword) {
             return { error: 'Invalid IT master password.', status: 401 };
         }

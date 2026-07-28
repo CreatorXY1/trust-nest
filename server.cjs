@@ -18,18 +18,42 @@ const { Pool } = require('pg');
 const { v4: uuid } = require('uuid');
 const path = require('path');
 const fs = require('fs');
+const helmet = require('helmet');
 
 // ── Optional integrations (graceful fallback if not configured) ──
 let stripe, AWS, redis;
 
 function createMemoryRedisFallback() {
     const store = new Map();
+    const timers = new Map();
+    const expireKey = (k, ttl) => {
+        if (timers.has(k)) clearTimeout(timers.get(k));
+        timers.set(k, setTimeout(() => {
+            store.delete(k);
+            timers.delete(k);
+        }, ttl * 1000));
+    };
     return {
         get: (k) => Promise.resolve(store.get(k) ?? null),
         set: (k, v, ...args) => { store.set(k, v); return Promise.resolve('OK'); },
-        setex: (k, ttl, v) => { store.set(k, v); setTimeout(() => store.delete(k), ttl * 1000); return Promise.resolve('OK'); },
-        del: (k) => { store.delete(k); return Promise.resolve(1); },
+        setex: (k, ttl, v) => { store.set(k, v); expireKey(k, ttl); return Promise.resolve('OK'); },
+        del: (k) => {
+            const existed = store.delete(k);
+            if (timers.has(k)) clearTimeout(timers.get(k));
+            timers.delete(k);
+            return Promise.resolve(existed ? 1 : 0);
+        },
         exists: (k) => Promise.resolve(store.has(k) ? 1 : 0),
+        incr: (k) => {
+            const next = Number.parseInt(store.get(k) ?? '0', 10) + 1;
+            store.set(k, String(next));
+            return Promise.resolve(next);
+        },
+        expire: (k, ttl) => {
+            if (!store.has(k)) return Promise.resolve(0);
+            expireKey(k, ttl);
+            return Promise.resolve(1);
+        },
     };
 }
 
@@ -177,6 +201,11 @@ const RESEND_API_KEY = process.env.RESEND_API_KEY ?? '';
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? '';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET ?? '';
 const SERVER_URL = (process.env.SERVER_URL ?? `http://localhost:${PORT}`).replace(/\/+$/, '');
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN ?? '7d';
+const JWT_ISSUER = process.env.JWT_ISSUER ?? '';
+const JWT_AUDIENCE = process.env.JWT_AUDIENCE ?? '';
+const JSON_BODY_LIMIT = process.env.JSON_BODY_LIMIT ?? '1mb';
+const URL_ENCODED_BODY_LIMIT = process.env.URL_ENCODED_BODY_LIMIT ?? '1mb';
 const CURRENCY_RATES_BASE = 'PHP';
 const CURRENCY_RATES_PROVIDER_URL = process.env.CURRENCY_RATES_PROVIDER_URL ?? 'https://open.er-api.com/v6/latest';
 const CURRENCY_RATES_TTL_MS = Math.max(
@@ -200,7 +229,7 @@ const ESCROW_LARGE_TRANSACTION_THRESHOLD = Math.max(1, Number.parseFloat(process
 const ADMIN_BOOTSTRAP_KEY = process.env.ADMIN_BOOTSTRAP_KEY ?? '';
 const ADMIN_COMPANY_EMAIL_DOMAIN = String(process.env.ADMIN_COMPANY_EMAIL_DOMAIN ?? '').trim().toLowerCase();
 const ADMIN_INVITE_TTL_HOURS = parseInt(process.env.ADMIN_INVITE_TTL_HOURS ?? '168', 10);
-const IT_MASTER_PASSWORD = process.env.IT_MASTER_PASSWORD ?? '0927975484309241923660';
+const IT_MASTER_PASSWORD = process.env.IT_MASTER_PASSWORD ?? '';
 const DELIVERY_TRACKING_ROUTE_STEPS = [
     'PAYMENT_HELD',
     'CONFIRMED',
@@ -247,6 +276,14 @@ if (process.env.DATABASE_URL?.includes(':password@')) {
     console.warn('[DB] ⚠ DATABASE_URL appears to use a placeholder password. Update .env with your real PostgreSQL credentials.');
 }
 
+if (process.env.NODE_ENV === 'production' && JWT_SECRET === 'dev-secret-change-in-prod') {
+    throw new Error('JWT_SECRET must be set to a strong production secret.');
+}
+
+if (process.env.NODE_ENV === 'production' && !process.env.IT_MASTER_PASSWORD) {
+    console.warn('[Security] IT_MASTER_PASSWORD is not configured; /api/admin/team/generate-code-it will be unavailable.');
+}
+
 // ── Database (centralized) ───────────────────────────────
 const { db } = require('./backend/db.cjs');
 
@@ -258,6 +295,13 @@ const { createMaintenanceJobs } = require('./backend/jobs/maintenance.cjs');
 const { createReleaseEscrowJob } = require('./backend/jobs/escrowRelease.cjs');
 const { createJobRegistry } = require('./backend/jobs/index.cjs');
 const { normalizeSellerProduct } = require('./backend/src/utils/sellerHelpers.cjs');
+const {
+    createRateLimitKey,
+    createRateLimiter,
+    createRequestIdMiddleware,
+    createSecurityHeaderMiddleware,
+    createSecurityLogger,
+} = require('./backend/src/middleware/security.cjs');
 const {
     categorizeGoogleOAuthError: _categorizeGoogleOAuthError,
     logGoogleOAuthError: _logGoogleOAuthError,
@@ -338,6 +382,7 @@ const corsOptions = {
 
 // ── App & Server ──────────────────────────────────────────
 const app = express();
+app.set('trust proxy', process.env.TRUST_PROXY ?? (process.env.NODE_ENV === 'production' ? 1 : 'loopback'));
 const server = http.createServer(app);
 const io = new Server(server, {
     cors: {
@@ -348,11 +393,32 @@ const io = new Server(server, {
 });
 let backgroundJobs = null;
 let shutdownStarted = false;
+const securityLogger = createSecurityLogger({ logger: console });
+const apiRateLimiter = createRateLimiter({
+    redis,
+    logger: securityLogger,
+    namespace: 'api_general',
+    windowMs: 60 * 1000,
+    max: parseInt(process.env.API_RATE_LIMIT_PER_MINUTE ?? '600', 10),
+    message: 'Too many API requests. Please slow down and try again shortly.',
+});
 
 // ── Enhanced Middleware ───────────────────────────────────
+app.use(createRequestIdMiddleware());
+app.use(createSecurityHeaderMiddleware({
+    helmet,
+    clientOrigin: CLIENT_ORIGIN,
+    serverUrl: SERVER_URL,
+    isProduction: process.env.NODE_ENV === 'production',
+}));
 app.use(cors(corsOptions));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+const jsonParser = express.json({ limit: JSON_BODY_LIMIT });
+app.use((req, res, next) => {
+    if (req.originalUrl?.startsWith('/api/webhooks/stripe')) return next();
+    return jsonParser(req, res, next);
+});
+app.use(express.urlencoded({ extended: true, limit: URL_ENCODED_BODY_LIMIT }));
+app.use('/api', apiRateLimiter);
 
 
 // auth, RBAC and helpers are provided by backend modules (see backend/middleware and backend/utils)
@@ -370,7 +436,11 @@ const signToken = (user) =>
             sellerCanSell: Boolean(user.seller_can_sell),
         },
         JWT_SECRET,
-        { expiresIn: '7d' }
+        {
+            expiresIn: JWT_EXPIRES_IN,
+            ...(JWT_ISSUER ? { issuer: JWT_ISSUER } : {}),
+            ...(JWT_AUDIENCE ? { audience: JWT_AUDIENCE } : {}),
+        }
     );
 
 const dbOk = async () => {
@@ -2264,6 +2334,9 @@ const modularRuntime = registerModularRoutes(app, {
     redis,
     stripe,
     uuid,
+    createRateLimiter,
+    createRateLimitKey,
+    securityLogger,
     auth,
     requireRoles,
     requireBuyerAccount,
@@ -2361,6 +2434,23 @@ if (SERVE_STATIC_BUILD) {
         console.warn('[Web] SERVE_STATIC_BUILD is enabled but dist/index.html was not found');
     }
 }
+
+app.use((err, req, res, next) => {
+    if (!err) return next();
+
+    if (err.type === 'entity.too.large') {
+        securityLogger.warn('request_payload_too_large', req, { limit: err.limit, length: err.length });
+        return res.status(413).json({ message: 'Request payload is too large.' });
+    }
+
+    if (err instanceof SyntaxError && 'body' in err) {
+        securityLogger.warn('request_malformed_json', req, { message: err.message });
+        return res.status(400).json({ message: 'Malformed JSON payload.' });
+    }
+
+    securityLogger.error('request_unhandled_error', req, { message: err.message, code: err.code });
+    return res.status(500).json({ message: 'Server error' });
+});
 
 // ============================================================
 const { initSockets } = require('./backend/sockets/index.cjs');

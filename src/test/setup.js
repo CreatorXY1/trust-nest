@@ -29,6 +29,12 @@ beforeAll(() => {
         clear: vi.fn(),
     };
     global.localStorage = localStorageMock;
+    global.sessionStorage = {
+        getItem: vi.fn(),
+        setItem: vi.fn(),
+        removeItem: vi.fn(),
+        clear: vi.fn(),
+    };
 
     // Mock window.location
     delete window.location;

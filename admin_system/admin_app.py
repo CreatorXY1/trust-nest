@@ -31,8 +31,11 @@ except ImportError:
     # dotenv is optional; os.getenv still reads system environment variables.
     pass
 
-# IT Department master password (provided by project owner)
-IT_DEPT_PASSWORD = "0927975484309241923660"
+IT_DEPT_PASSWORD_ENV = "IT_MASTER_PASSWORD"
+
+
+def _configured_it_password() -> str:
+    return os.getenv(IT_DEPT_PASSWORD_ENV, "").strip()
 
 
 def _admin_session_path() -> Path:
@@ -1171,6 +1174,7 @@ class AdminSystemApp(tk.Tk):
             value="No employee ID generated yet.")
         # Whether the IT panel was unlocked with the local IT password
         self.it_unlocked: bool = False
+        self.it_unlocked_password: str = ""
         # Department selector for IT generators
         self.it_department_var = tk.StringVar(
             value=self.ACCESS_CODE_DEPARTMENT_OPTIONS[0]
@@ -1609,7 +1613,13 @@ class AdminSystemApp(tk.Tk):
             messagebox.showwarning(
                 "Missing Password", "Please enter the IT password.")
             return
-        if pwd != IT_DEPT_PASSWORD:
+        configured_password = _configured_it_password()
+        if not configured_password:
+            messagebox.showerror(
+                "IT Password Not Configured",
+                f"Set {IT_DEPT_PASSWORD_ENV} before using the IT Department panel.")
+            return
+        if pwd != configured_password:
             messagebox.showerror("Access Denied", "Invalid IT password.")
             return
 
@@ -1627,6 +1637,7 @@ class AdminSystemApp(tk.Tk):
 
         def _done(_):
             self.it_unlocked = True
+            self.it_unlocked_password = pwd
             if win is not None:
                 try:
                     win.destroy()
@@ -1725,7 +1736,7 @@ class AdminSystemApp(tk.Tk):
                 )
             else:
                 return self.api.generate_admin_code_it(
-                    it_password=IT_DEPT_PASSWORD,
+                    it_password=self.it_unlocked_password,
                     department=dept,
                     admin_role="ACCESS_CONTROL_ADMIN",
                     expires_hours=168,

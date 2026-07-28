@@ -44,6 +44,7 @@ describe('Property 10: Session Management Consistency', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         localStorage.clear();
+        sessionStorage.clear();
     });
 
 
@@ -85,7 +86,7 @@ describe('Property 10: Session Management Consistency', () => {
     });
 
 
-    it('should store tokens in identical localStorage location regardless of authentication method', () => {
+    it('should store tokens in identical sessionStorage location regardless of authentication method', () => {
         fc.assert(fc.property(
             userArbitrary,
             authMethodArbitrary,
@@ -94,17 +95,19 @@ describe('Property 10: Session Management Consistency', () => {
                 const STORAGE_KEY = 'tn_token';
 
                 // Simulate token storage for both auth methods
-                localStorage.setItem(STORAGE_KEY, token);
+                sessionStorage.setItem(STORAGE_KEY, token);
+                localStorage.removeItem(STORAGE_KEY);
 
                 // Verify storage location is consistent
-                expect(localStorage.setItem).toHaveBeenCalledWith(STORAGE_KEY, token);
+                expect(sessionStorage.setItem).toHaveBeenCalledWith(STORAGE_KEY, token);
+                expect(localStorage.removeItem).toHaveBeenCalledWith(STORAGE_KEY);
 
                 // Verify retrieval works the same way
-                localStorage.getItem.mockReturnValue(token);
-                const retrievedToken = localStorage.getItem(STORAGE_KEY);
+                sessionStorage.getItem.mockReturnValue(token);
+                const retrievedToken = sessionStorage.getItem(STORAGE_KEY);
 
                 expect(retrievedToken).toBe(token);
-                expect(localStorage.getItem).toHaveBeenCalledWith(STORAGE_KEY);
+                expect(sessionStorage.getItem).toHaveBeenCalledWith(STORAGE_KEY);
             }
         ), { numRuns: 20 });
 
@@ -166,22 +169,23 @@ describe('Property 10: Session Management Consistency', () => {
                 const newToken = `new.token.${authMethod}.${user.id}`;
 
                 // Simulate existing token
-                localStorage.setItem(STORAGE_KEY, oldToken);
+                sessionStorage.setItem(STORAGE_KEY, oldToken);
 
-                // Mock localStorage.getItem to return the old token initially
-                const getItemSpy = vi.spyOn(localStorage, 'getItem');
+                // Mock sessionStorage.getItem to return the old token initially
+                const getItemSpy = vi.spyOn(sessionStorage, 'getItem');
                 getItemSpy.mockReturnValueOnce(oldToken);
-                expect(localStorage.getItem(STORAGE_KEY)).toBe(oldToken);
+                expect(sessionStorage.getItem(STORAGE_KEY)).toBe(oldToken);
 
                 // Simulate token refresh (same process for both auth methods)
-                localStorage.setItem(STORAGE_KEY, newToken);
+                sessionStorage.setItem(STORAGE_KEY, newToken);
+                localStorage.removeItem(STORAGE_KEY);
 
                 // Verify new token is stored in same location
-                expect(localStorage.setItem).toHaveBeenLastCalledWith(STORAGE_KEY, newToken);
+                expect(sessionStorage.setItem).toHaveBeenLastCalledWith(STORAGE_KEY, newToken);
 
                 // Verify new token retrieval
                 getItemSpy.mockReturnValueOnce(newToken);
-                expect(localStorage.getItem(STORAGE_KEY)).toBe(newToken);
+                expect(sessionStorage.getItem(STORAGE_KEY)).toBe(newToken);
 
                 getItemSpy.mockRestore();
             }
@@ -199,16 +203,20 @@ describe('Property 10: Session Management Consistency', () => {
                 const token = `token.${authMethod}.${user.id}`;
 
                 // Set up session
-                localStorage.setItem(STORAGE_KEY, token);
+                sessionStorage.setItem(STORAGE_KEY, token);
 
                 // Simulate logout (same process for both auth methods)
+                sessionStorage.removeItem(STORAGE_KEY);
                 localStorage.removeItem(STORAGE_KEY);
 
                 // Verify cleanup is consistent
+                expect(sessionStorage.removeItem).toHaveBeenCalledWith(STORAGE_KEY);
                 expect(localStorage.removeItem).toHaveBeenCalledWith(STORAGE_KEY);
 
                 // Verify token is actually removed
+                sessionStorage.getItem.mockReturnValue(null);
                 localStorage.getItem.mockReturnValue(null);
+                expect(sessionStorage.getItem(STORAGE_KEY)).toBe(null);
                 expect(localStorage.getItem(STORAGE_KEY)).toBe(null);
             }
         ), { numRuns: 20 });

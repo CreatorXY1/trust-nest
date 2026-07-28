@@ -4,12 +4,13 @@ const { AuthServiceError } = require('../services/AuthService.cjs');
 const { mapAvatarUploadError } = require('../utils/authHelpers.cjs');
 
 class AuthController {
-    constructor({ authService, formatError, mapDbError, profileAvatarUpload, PROFILE_AVATAR_MAX_FILE_SIZE_BYTES }) {
+    constructor({ authService, formatError, mapDbError, profileAvatarUpload, PROFILE_AVATAR_MAX_FILE_SIZE_BYTES, securityLogger }) {
         this.authService = authService;
         this.formatError = formatError;
         this.mapDbError = mapDbError;
         this.profileAvatarUpload = profileAvatarUpload;
         this.PROFILE_AVATAR_MAX_FILE_SIZE_BYTES = PROFILE_AVATAR_MAX_FILE_SIZE_BYTES;
+        this.securityLogger = securityLogger;
     }
 
     // ── Registration & Login ─────────────────────────────
@@ -17,9 +18,11 @@ class AuthController {
     register = async (req, res) => {
         try {
             const result = await this.authService.register(req.body);
+            this.securityLogger?.info('auth_register_success', req, { userId: result.user?.id, role: result.user?.role });
             return res.status(201).json(result);
         } catch (err) {
             if (err instanceof AuthServiceError) {
+                this.securityLogger?.warn('auth_register_failure', req, { status: err.status, reason: err.message });
                 return res.status(err.status).json({ message: err.message });
             }
             console.error('[Register]', err.message);
@@ -31,9 +34,11 @@ class AuthController {
     login = async (req, res) => {
         try {
             const result = await this.authService.login(req.body);
+            this.securityLogger?.info('auth_login_success', req, { userId: result.user?.id, role: result.user?.role });
             return res.json(result);
         } catch (err) {
             if (err instanceof AuthServiceError) {
+                this.securityLogger?.warn('auth_login_failure', req, { status: err.status, reason: err.message, email: req.body?.email });
                 return res.status(err.status).json({ message: err.message });
             }
             console.error('[Login]', err.message);
@@ -43,6 +48,7 @@ class AuthController {
     };
 
     logout = (req, res) => {
+        this.securityLogger?.info('auth_logout', req, { userId: req.user?.id });
         return res.json({ success: true });
     };
 
@@ -65,9 +71,11 @@ class AuthController {
     bootstrapAdmin = async (req, res) => {
         try {
             const result = await this.authService.bootstrapAdmin(req.body ?? {});
+            this.securityLogger?.warn('admin_bootstrap_register_success', req, { userId: result.user?.id, email: result.user?.email });
             return res.status(201).json(result);
         } catch (err) {
             if (err instanceof AuthServiceError) {
+                this.securityLogger?.warn('admin_bootstrap_register_failure', req, { status: err.status, reason: err.message, email: req.body?.email });
                 return res.status(err.status).json({ message: err.message });
             }
             console.error('[AdminBootstrapRegister]', this.formatError(err));
@@ -79,9 +87,11 @@ class AuthController {
     registerAdmin = async (req, res) => {
         try {
             const result = await this.authService.registerAdmin(req.body ?? {});
+            this.securityLogger?.warn('admin_register_success', req, { userId: result.user?.id, email: result.user?.email, adminRole: result.user?.admin_role });
             return res.status(201).json(result);
         } catch (err) {
             if (err instanceof AuthServiceError) {
+                this.securityLogger?.warn('admin_register_failure', req, { status: err.status, reason: err.message, email: req.body?.email });
                 return res.status(err.status).json({ message: err.message });
             }
             console.error('[AdminRegister]', this.formatError(err));
@@ -95,9 +105,11 @@ class AuthController {
     forgotPassword = async (req, res) => {
         try {
             const result = await this.authService.forgotPassword(req.body);
+            this.securityLogger?.info('password_reset_requested', req, { email: req.body?.email });
             return res.json(result);
         } catch (err) {
             if (err instanceof AuthServiceError) {
+                this.securityLogger?.warn('password_reset_request_failure', req, { status: err.status, reason: err.message, email: req.body?.email });
                 return res.status(err.status).json({ message: err.message });
             }
             console.error('[ForgotPassword]', err.message);
@@ -108,9 +120,11 @@ class AuthController {
     resetPassword = async (req, res) => {
         try {
             const result = await this.authService.resetPassword(req.body);
+            this.securityLogger?.warn('password_reset_completed', req);
             return res.json(result);
         } catch (err) {
             if (err instanceof AuthServiceError) {
+                this.securityLogger?.warn('password_reset_failure', req, { status: err.status, reason: err.message });
                 return res.status(err.status).json({ message: err.message });
             }
             console.error('[ResetPassword]', err.message);
@@ -123,9 +137,11 @@ class AuthController {
     changePassword = async (req, res) => {
         try {
             const result = await this.authService.changePassword(req.user.id, req.body);
+            this.securityLogger?.warn('password_change_success', req, { userId: req.user.id });
             return res.json(result);
         } catch (err) {
             if (err instanceof AuthServiceError) {
+                this.securityLogger?.warn('password_change_failure', req, { status: err.status, reason: err.message, userId: req.user?.id });
                 return res.status(err.status).json({ message: err.message });
             }
             return res.status(500).json({ message: 'Password change failed' });
@@ -269,6 +285,7 @@ class AuthController {
         } catch (err) {
             const { createGoogleOAuthErrorResponse } = require('../utils/authHelpers.cjs');
             const errorResponse = createGoogleOAuthErrorResponse(err, portal || 'buyer', 'oauth_init');
+            this.securityLogger?.warn('oauth_init_failure', req, { portal, reason: errorResponse.type });
 
             const errorParams = new URLSearchParams({
                 portal: portal || 'buyer',
@@ -291,6 +308,11 @@ class AuthController {
         };
 
         const result = await this.authService.handleGoogleCallback(code, state, error, context);
+        if (result.url.includes('/login?')) {
+            this.securityLogger?.warn('oauth_callback_failure', req, { statePresent: Boolean(state), providerError: Boolean(error) });
+        } else {
+            this.securityLogger?.info('oauth_callback_success', req, { statePresent: Boolean(state) });
+        }
 
         // The service always returns a redirect result (success or error)
         return res.redirect(result.url);

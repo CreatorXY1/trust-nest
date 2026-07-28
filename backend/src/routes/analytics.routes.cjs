@@ -34,6 +34,7 @@ function createAnalyticsController(deps) {
         toInteger: deps.toInteger,
         toBoolean: deps.toBoolean,
         sanitizeText: deps.sanitizeText,
+        securityLogger: deps.securityLogger,
     });
 }
 
@@ -46,6 +47,18 @@ function createAnalyticsController(deps) {
 function registerAnalyticsAdminRoutes(app, deps) {
     const controller = createAnalyticsController(deps);
     const { auth, requireRoles, requireAdminRoles } = deps;
+    const pass = (_req, _res, next) => next();
+    const itAccessCodeLimiter = deps.createRateLimiter
+        ? deps.createRateLimiter({
+            redis: deps.redis,
+            logger: deps.securityLogger,
+            namespace: 'admin_it_access_code',
+            windowMs: 15 * 60 * 1000,
+            max: 5,
+            keyGenerator: (req) => deps.createRateLimitKey(req, ['department', 'adminRole']),
+            message: 'Too many IT access-code attempts. Please wait before trying again.',
+        })
+        : pass;
 
     // ── Dashboard ─────────────────────────────────────────
     app.get('/api/admin/overview', auth, requireRoles('admin'), controller.getAdminOverview);
@@ -69,7 +82,7 @@ function registerAnalyticsAdminRoutes(app, deps) {
         requireAdminRoles('ACCESS_CONTROL_ADMIN'),
         controller.generateAccessCode
     );
-    app.post('/api/admin/team/generate-code-it', controller.generateAccessCodeIT);
+    app.post('/api/admin/team/generate-code-it', itAccessCodeLimiter, controller.generateAccessCodeIT);
 
     // ── User Administration ───────────────────────────────
     app.get('/api/admin/users', auth, requireRoles('admin'), controller.listAdminUsers);

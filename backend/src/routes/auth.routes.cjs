@@ -47,7 +47,55 @@ function registerAuthRoutes(app, deps) {
         RESEND_API_KEY,
         PROFILE_AVATAR_MAX_FILE_SIZE_BYTES,
         normalizeAdminRole,
+        createRateLimiter,
+        createRateLimitKey,
+        securityLogger,
     } = deps;
+    const pass = (_req, _res, next) => next();
+    const limiter = (options) => createRateLimiter
+        ? createRateLimiter({ redis, logger: securityLogger, ...options })
+        : pass;
+
+    const loginLimiter = limiter({
+        namespace: 'auth_login',
+        windowMs: 15 * 60 * 1000,
+        max: 8,
+        keyGenerator: (req) => createRateLimitKey(req, ['email']),
+        message: 'Too many login attempts. Please wait before trying again.',
+    });
+    const registrationLimiter = limiter({
+        namespace: 'auth_registration',
+        windowMs: 60 * 60 * 1000,
+        max: 12,
+        message: 'Too many registration attempts. Please wait before trying again.',
+    });
+    const passwordResetRequestLimiter = limiter({
+        namespace: 'auth_password_reset_request',
+        windowMs: 15 * 60 * 1000,
+        max: 5,
+        keyGenerator: (req) => createRateLimitKey(req, ['email']),
+        message: 'Too many password reset requests. Please wait before trying again.',
+    });
+    const passwordResetSubmitLimiter = limiter({
+        namespace: 'auth_password_reset_submit',
+        windowMs: 15 * 60 * 1000,
+        max: 10,
+        message: 'Too many password reset attempts. Please wait before trying again.',
+    });
+    const oauthLimiter = limiter({
+        namespace: 'auth_oauth',
+        windowMs: 10 * 60 * 1000,
+        max: 30,
+        keyGenerator: (req) => createRateLimitKey(req, ['state', 'portal']),
+        message: 'Too many OAuth attempts. Please wait before trying again.',
+    });
+    const adminRegistrationLimiter = limiter({
+        namespace: 'admin_registration',
+        windowMs: 60 * 60 * 1000,
+        max: 6,
+        keyGenerator: (req) => createRateLimitKey(req, ['email']),
+        message: 'Too many admin registration attempts. Please wait before trying again.',
+    });
 
     const userRepository = new UserRepository({ db });
 
@@ -99,24 +147,25 @@ function registerAuthRoutes(app, deps) {
         mapDbError,
         profileAvatarUpload,
         PROFILE_AVATAR_MAX_FILE_SIZE_BYTES,
+        securityLogger,
     });
 
     // Google OAuth
-    app.get('/api/auth/google', authController.initiateGoogleOAuth);
-    app.get('/api/auth/google/callback', authController.handleGoogleCallback);
+    app.get('/api/auth/google', oauthLimiter, authController.initiateGoogleOAuth);
+    app.get('/api/auth/google/callback', oauthLimiter, authController.handleGoogleCallback);
 
     // Registration & Login
-    app.post('/api/auth/register', authController.register);
-    app.post('/api/auth/login', authController.login);
+    app.post('/api/auth/register', registrationLimiter, authController.register);
+    app.post('/api/auth/login', loginLimiter, authController.login);
     app.post('/api/auth/logout', auth, authController.logout);
 
     // Admin Registration
-    app.post('/api/admin/bootstrap-register', authController.bootstrapAdmin);
-    app.post('/api/admin/register', authController.registerAdmin);
+    app.post('/api/admin/bootstrap-register', adminRegistrationLimiter, authController.bootstrapAdmin);
+    app.post('/api/admin/register', adminRegistrationLimiter, authController.registerAdmin);
 
     // Password Reset
-    app.post('/api/auth/forgot-password', authController.forgotPassword);
-    app.post('/api/auth/reset-password', authController.resetPassword);
+    app.post('/api/auth/forgot-password', passwordResetRequestLimiter, authController.forgotPassword);
+    app.post('/api/auth/reset-password', passwordResetSubmitLimiter, authController.resetPassword);
 
     // Authenticated Profile
     app.get('/api/auth/me', auth, authController.getMe);
