@@ -1,8 +1,8 @@
-# TrustNest — Project Overview
+# TrustNest ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Project Overview
 
-> **Document Version:** 1.4.0
+> **Document Version:** 1.4.1
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-07-23
+> **Last Updated:** 2026-07-24
 > **Status:** Active Development
 
 ---
@@ -28,7 +28,7 @@
 
 ## 1. Project Summary
 
-**TrustNest** is a full-stack, escrow-protected buy-and-sell marketplace platform focused on home essentials and tools, designed primarily for the Philippine market. It provides a secure transactional environment for buyers and business sellers — backed by an escrow payment system, real-time messaging, and dispute resolution.
+**TrustNest** is a full-stack, escrow-protected buy-and-sell marketplace platform focused on home essentials and tools, designed primarily for the Philippine market. It provides a secure transactional environment for buyers and business sellers ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â backed by an escrow payment system, real-time messaging, and dispute resolution.
 
 The platform is composed of:
 
@@ -63,7 +63,7 @@ TrustNest supports catalog browsing, cart, checkout, order tracking, disputes, r
 - Browses and searches products across categories
 - Adds items to cart and checks out via Stripe escrow
 - Tracks order status with real-time updates and GPS map
-- Views "Protected by TrustNest Escrow" status on each order — funds secured, awaiting delivery, or released *(Phase 3)*
+- Views "Protected by TrustNest Escrow" status on each order ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â funds secured, awaiting delivery, or released *(Phase 3)*
 - Files disputes and submits evidence
 - Messages sellers directly
 - Manages saved addresses and profile
@@ -74,7 +74,7 @@ TrustNest supports catalog browsing, cart, checkout, order tracking, disputes, r
 - Lists products with images, specs, variants, pricing, stock
 - Manages inventory and archives listings
 - Views analytics (revenue, orders, ratings)
-- Processes orders and updates statuses (CONFIRMED → SHIPPED → DELIVERED)
+- Processes orders and updates statuses (CONFIRMED ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ SHIPPED ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ DELIVERED)
 - Manages buyer conversations
 - Views wallet balances (available, held, released, refunded), escrow activity ledger, pending settlements, and monthly financial reports via the **Escrow dashboard** *(Phase 3)*
 
@@ -93,15 +93,15 @@ Admin accounts belong to departments with specific roles:
 - `LEGAL_AND_COMPLIANCE`
 
 **Admin Roles:**
-- `ACCESS_CONTROL_ADMIN` — creates and revokes admin invites; manages team
-- `PAYMENT_SETTLEMENT_OFFICER` — handles payment/finance dashboard; force-release, refund, partial-refund, and adjust escrow *(Phase 3)*
-- `ESCROW_RELEASE_OFFICER` — manages escrow release and freeze operations *(Phase 3)*
-- `DISPUTE_RESOLUTION_SPECIALIST` — reviews and resolves disputes; can refund/freeze escrow tied to a dispute *(Phase 3)*
-- `TRUST_AND_SAFETY_ANALYST` — monitors users and platform safety; can freeze escrow *(Phase 3)*
-- `SELLER_VERIFICATION_SPECIALIST` — approves/rejects seller verifications
-- `CUSTOMER_SUPPORT_SPECIALIST` — handles buyer support tickets
-- `COMPLIANCE_AUDITOR` — auditing and compliance checks; can refund/adjust escrow and view all reports *(Phase 3)*
-- `AUDIT_VIEWER` — read-only access to audit data
+- `ACCESS_CONTROL_ADMIN` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â creates and revokes admin invites; manages team
+- `PAYMENT_SETTLEMENT_OFFICER` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â handles payment/finance dashboard; force-release, refund, partial-refund, and adjust escrow *(Phase 3)*
+- `ESCROW_RELEASE_OFFICER` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â manages escrow release and freeze operations *(Phase 3)*
+- `DISPUTE_RESOLUTION_SPECIALIST` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â reviews and resolves disputes; can refund/freeze escrow tied to a dispute *(Phase 3)*
+- `TRUST_AND_SAFETY_ANALYST` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â monitors users and platform safety; can freeze escrow *(Phase 3)*
+- `SELLER_VERIFICATION_SPECIALIST` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â approves/rejects seller verifications
+- `CUSTOMER_SUPPORT_SPECIALIST` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â handles buyer support tickets
+- `COMPLIANCE_AUDITOR` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â auditing and compliance checks; can refund/adjust escrow and view all reports *(Phase 3)*
+- `AUDIT_VIEWER` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â read-only access to audit data
 
 In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/admin/escrow`) is available in the React frontend for escrow overview, ledger browsing, settlement tracking, monitoring, audit trail review, and the force-release/freeze/refund/adjustment actions listed above *(Phase 3)*.
 
@@ -112,13 +112,13 @@ In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/a
 ### 4.1 Authentication & Security
 
 - **JWT-based authentication** with `Bearer` token in `Authorization` header
-- **Google OAuth 2.0** — portal-specific login (buyer/seller); automatic account creation or linking; profile picture import
-- **Forgot/Reset Password** — token-based email flow (SendGrid or console fallback)
-- **CSRF protection** — state parameter validation in OAuth flow
+- **Google OAuth 2.0** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â portal-specific login (buyer/seller); automatic account creation or linking; profile picture import
+- **Forgot/Reset Password** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â token-based email flow (SendGrid or console fallback)
+- **CSRF protection** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â state parameter validation in OAuth flow
 - **bcrypt password hashing** (rounds: 10)
-- **Role-based access control** — middleware enforces `buyer`, `seller`, `admin` roles and sub-roles
-- **Account deletion** — soft-delete with 30-day recovery window; scheduled background cleanup
-- **Session token stored in** `localStorage` via `authSession.js` utility
+- **Role-based access control** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â middleware enforces `buyer`, `seller`, `admin` roles and sub-roles
+- **Account deletion** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â soft-delete with 30-day recovery window; scheduled background cleanup
+- **Session token stored in** `sessionStorage` via `authSession.js` utility (legacy `localStorage` tokens are migrated and removed on first load)
 
 ### 4.2 Product Catalog
 
@@ -132,7 +132,7 @@ In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/a
 
 - **Stripe integration** for payment intent creation and confirmation
 - **Stripe webhook** handler (`/api/webhooks/stripe`) for async payment lifecycle events
-- Payment flow: `PAYMENT_HELD` → order confirmed → `COMPLETED` after buyer confirmation or verified delivery
+- Payment flow: `PAYMENT_HELD` ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ order confirmed ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ `COMPLETED` after buyer confirmation or verified delivery
 - QR code generation for delivery handover verification (`/api/orders/:id/qr`)
 - Order receipts confirmation endpoint
 
@@ -140,27 +140,27 @@ In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/a
 
 A fully auditable financial ledger sits alongside the order/payment lifecycle above, answering "how much money is held, per seller, released, refunded, and what's pending settlement?" at any time:
 
-- **Seller Wallets** — one wallet per business seller (`available_balance`, `held_balance`, `released_balance`, `refunded_balance`), updated atomically with every order/escrow event.
-- **Escrow Ledger** — an immutable, append-only record of every fund movement (`PAYMENT_HELD`, `RELEASE`, `REFUND`, `PARTIAL_REFUND`, `ADJUSTMENT`, `REVERSAL`), each entry capturing before/after balances, the performing user, IP address, and user agent.
-- **Settlement Tracking** — every release of escrowed funds creates a `settlement_releases` record (`AUTO` / `MANUAL` / `ADMIN_OVERRIDE`), preventing duplicate releases via a database-level partial unique index constraint.
-- **Automatic Fund Release** — a scheduled hourly job (`releaseEscrowFundsJob`) releases escrow for orders that have sat in `DELIVERED`/`HANDOVER_VERIFIED` for longer than a configurable grace period (default 72 hours), so sellers are paid even if the buyer never explicitly confirms receipt.
-- **Refund Accounting** — full and partial refunds reduce a seller's held balance and increase their refunded balance, with `escrow_payments.financial_state` tracking `REFUNDED` vs `PARTIALLY_REFUNDED` independently of the order status.
-- **Escrow Freeze & Adjustment** — admins can freeze escrow tied to an order under dispute/investigation (blocking release until resolved) and issue CREDIT/DEBIT adjustments with a documented reason.
-- **Seller Escrow Dashboard** (`/seller/escrow`) — wallet balance cards, a filterable escrow activity ledger, and a pending-settlements list with expected release dates.
-- **Admin Escrow Center** (`/admin/escrow`) — platform-wide overview, global ledger, settlement history, monitoring (large transactions, suspicious refund rates, repeated seller issues, high-risk accounts), and a global audit trail, plus force-release/freeze/refund/adjustment actions.
-- **Financial Reporting** — monthly seller reports (revenue/released/held/refund totals) and admin reports (gross marketplace volume, total held/released funds, refund volume, settlement metrics).
-- **Audit Trail** — every escrow-affecting action (payment held, fund released, refund issued, settlement override, escrow frozen/adjusted) is logged with user, action, order, amount, timestamp, and IP address.
+- **Seller Wallets** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â one wallet per business seller (`available_balance`, `held_balance`, `released_balance`, `refunded_balance`), updated atomically with every order/escrow event.
+- **Escrow Ledger** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â an immutable, append-only record of every fund movement (`PAYMENT_HELD`, `RELEASE`, `REFUND`, `PARTIAL_REFUND`, `ADJUSTMENT`, `REVERSAL`), each entry capturing before/after balances, the performing user, IP address, and user agent.
+- **Settlement Tracking** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â every release of escrowed funds creates a `settlement_releases` record (`AUTO` / `MANUAL` / `ADMIN_OVERRIDE`), preventing duplicate releases via a database-level partial unique index constraint.
+- **Automatic Fund Release** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â a scheduled hourly job (`releaseEscrowFundsJob`) releases escrow for orders that have sat in `DELIVERED`/`HANDOVER_VERIFIED` for longer than a configurable grace period (default 72 hours), so sellers are paid even if the buyer never explicitly confirms receipt.
+- **Refund Accounting** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â full and partial refunds reduce a seller's held balance and increase their refunded balance, with `escrow_payments.financial_state` tracking `REFUNDED` vs `PARTIALLY_REFUNDED` independently of the order status.
+- **Escrow Freeze & Adjustment** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â admins can freeze escrow tied to an order under dispute/investigation (blocking release until resolved) and issue CREDIT/DEBIT adjustments with a documented reason.
+- **Seller Escrow Dashboard** (`/seller/escrow`) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â wallet balance cards, a filterable escrow activity ledger, and a pending-settlements list with expected release dates.
+- **Admin Escrow Center** (`/admin/escrow`) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â platform-wide overview, global ledger, settlement history, monitoring (large transactions, suspicious refund rates, repeated seller issues, high-risk accounts), and a global audit trail, plus force-release/freeze/refund/adjustment actions.
+- **Financial Reporting** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â monthly seller reports (revenue/released/held/refund totals) and admin reports (gross marketplace volume, total held/released funds, refund volume, settlement metrics).
+- **Audit Trail** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â every escrow-affecting action (payment held, fund released, refund issued, settlement override, escrow frozen/adjusted) is logged with user, action, order, amount, timestamp, and IP address.
 
-These six financial states (`HELD`, `PENDING_RELEASE`, `RELEASED`, `REFUNDED`, `PARTIALLY_REFUNDED`, `FROZEN`) are tracked per `(order, seller)` pair in `escrow_payments`, separately from the order status lifecycle below — see `TECHNICAL_ARCHITECTURE.md` §10.3–10.9 for full detail on the data model, release flows, concurrency guarantees, and reporting queries.
+These six financial states (`HELD`, `PENDING_RELEASE`, `RELEASED`, `REFUNDED`, `PARTIALLY_REFUNDED`, `FROZEN`) are tracked per `(order, seller)` pair in `escrow_payments`, separately from the order status lifecycle below ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â see `TECHNICAL_ARCHITECTURE.md` Ãƒâ€šÃ‚Â§10.3ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“10.9 for full detail on the data model, release flows, concurrency guarantees, and reporting queries.
 
 ### 4.4 Order Management
 
 Order status lifecycle:
 ```
-PENDING → PAYMENT_HELD → CONFIRMED → PROCESSING → SHIPPED → OUT_FOR_DELIVERY → DELIVERED → HANDOVER_VERIFIED → COMPLETED
-                                                                                           → DISPUTED
-                                                                             → CANCELLED
-                                                                             → REFUNDED
+PENDING ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ PAYMENT_HELD ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ CONFIRMED ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ PROCESSING ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ SHIPPED ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ OUT_FOR_DELIVERY ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ DELIVERED ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ HANDOVER_VERIFIED ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ COMPLETED
+                                                                                           ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ DISPUTED
+                                                                             ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ CANCELLED
+                                                                             ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ REFUNDED
 ```
 
 - Real-time status updates via Socket.IO (`order:updated` events)
@@ -172,7 +172,7 @@ PENDING → PAYMENT_HELD → CONFIRMED → PROCESSING → SHIPPED → OUT_FOR_DE
 
 - Buyers open disputes tied to an order with categories (e.g., WRONG_ITEM, DAMAGED_PRODUCT).
 - Escrow integration: When a dispute is opened, related escrow funds are frozen automatically.
-- Status workflow: `OPEN → UNDER_REVIEW → WAITING_FOR_SELLER_RESPONSE → INVESTIGATION → RESOLUTION_PENDING → RESOLVED → CLOSED`.
+- Status workflow: `OPEN ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ UNDER_REVIEW ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ WAITING_FOR_SELLER_RESPONSE ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ INVESTIGATION ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ RESOLUTION_PENDING ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ RESOLVED ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ CLOSED`.
 - Evidence Management: Secure evidence storage for images/videos with size and type validation.
 - Seller Response System: Sellers have a configurable window to respond, submit evidence, or offer refunds.
 - Admin Investigation Center: Admins review cases, request info, escalate, or finalize resolutions.
@@ -184,7 +184,7 @@ PENDING → PAYMENT_HELD → CONFIRMED → PROCESSING → SHIPPED → OUT_FOR_DE
 
 ### 4.6 Messaging System
 
-- Buyer–Seller conversations (1-to-1)
+- BuyerÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Seller conversations (1-to-1)
 - Real-time via Socket.IO (`message:received`, `typing` events)
 - Attachment support: images, videos, documents, ZIP (up to 20 MB)
 - Message edit and delete (soft with tombstone)
@@ -239,7 +239,7 @@ Sellers cannot list products until `seller_can_sell = true` (set by admin verifi
 | State | React Context API (Auth, Cart, Socket, Currency, Theme) |
 | Real-time | Socket.IO Client v4 |
 | HTTP Client | Native `fetch` via custom `api.js` service layer |
-| Testing | Vitest + @testing-library/react + MSW + fast-check |
+| Testing | Vitest + @vitest/coverage-v8 + @testing-library/react + MSW + fast-check |
 | Linting | ESLint 9 |
 
 ### Backend
@@ -265,7 +265,7 @@ Sellers cannot list products until `seller_can_sell = true` (set by admin verifi
 | Layer | Technology |
 |---|---|
 | Primary DB | PostgreSQL (Neon for production) |
-| Schema | `schema.sql` — plain SQL migrations |
+| Schema | `schema.sql` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â plain SQL migrations |
 | Extensions | `pgcrypto` (UUID generation) |
 | Triggers | `set_updated_at` trigger on all mutable tables |
 
@@ -306,51 +306,51 @@ Sellers cannot list products until `seller_can_sell = true` (set by admin verifi
 
 ```
 trust-nest-main/
-├── src/                            # React frontend source
-│   ├── main.jsx                    # Application entry point
-│   ├── App.jsx                     # Root router and provider tree
-│   ├── App.css / index.css         # Global styles
-│   ├── assets/                     # Static assets (icons, SVGs)
-│   ├── components/
-│   │   ├── auth/                   # GoogleSignInButton
-│   │   ├── buyer/                  # ProductCard, EscrowBadge
-│   │   ├── layout/                 # Navbar, Footer, Layout, SellerLayout, BrandLogo
-│   │   ├── messages/               # PortalMessagesPage (shared)
-│   │   └── ui/                     # Avatar, Badge, Button, Input, Modal, Spinner, ThemeToggle, ComingSoonPanel
-│   ├── context/
-│   │   ├── AuthContext.jsx         # JWT auth state + Google OAuth
-│   │   ├── CartContext.jsx         # Shopping cart state
-│   │   ├── CurrencyContext.jsx     # Live FX rates + currency conversion
-│   │   ├── SocketContext.jsx       # Socket.IO connection lifecycle
-│   │   └── ThemeContext.jsx        # Dark/light mode toggle
-│   ├── pages/
-│   │   ├── auth/                   # Login, Register, ForgotPassword, ResetPassword, OAuthCallback
-│   │   ├── cart/                   # CartPage
-│   │   ├── checkout/               # CheckoutPage
-│   │   ├── disputes/               # DisputesPage
-│   │   ├── feedback/               # FeedbackPage
-│   │   ├── messages/               # MessagesPage
-│   │   ├── orders/                 # OrderListPage, OrderDetailPage
-│   │   ├── products/               # ProductListPage, ProductDetailPage
-│   │   ├── profile/                # ProfilePage (shared buyer/seller)
-│   │   ├── admin/                  # AdminEscrowCenterPage, AdminDisputesPage (Phase 4)
-│   │   └── seller/                 # Dashboard, Products, Listings, Orders, Messages, Analytics, Inventory, Appearance, Feedback, Onboarding, Escrow, Disputes (Phase 4)
-│   ├── services/
-│   │   ├── api.js                  # Typed fetch wrapper + all API call functions (incl. sellerAPI wallet/escrow, adminEscrowAPI)
-│   │   └── socket.js               # Socket.IO client init/disconnect
-│   ├── constants/                  # productCategories, countryCurrency, chatEmojis, sellerCompanies
-│   ├── utils/
-│   │   ├── authSession.js          # localStorage token helpers
-│   │   ├── formatters.js           # Currency, date, number formatters
-│   │   ├── googleAuthErrors.js     # OAuth error message mapper
-│   │   ├── location.js             # Geolocation utilities
-│   │   └── messages.js             # Message formatting helpers
-│   └── test/
-│       ├── unit/                   # Avatar, oauthService, reviewsEndpoint
-│       ├── integration/            # avatarUrls, checkoutLocationAutofill, oauthFlow, sellerBusinessDisplayName
-│       ├── properties/             # Property-based tests (adminAccessCode, backwardCompatibility, csrf, dataMinimization, errorMessages, logout, profilePicture, sessionManagement, socketInit)
-│       ├── visual/                 # AvatarDemo
-│       └── setup.js                # Vitest global setup
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ src/                            # React frontend source
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ main.jsx                    # Application entry point
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ App.jsx                     # Root router and provider tree
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ App.css / index.css         # Global styles
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ assets/                     # Static assets (icons, SVGs)
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ components/
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ auth/                   # GoogleSignInButton
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ buyer/                  # ProductCard, EscrowBadge
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ layout/                 # Navbar, Footer, Layout, SellerLayout, BrandLogo
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ messages/               # PortalMessagesPage (shared)
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ ui/                     # Avatar, Badge, Button, Input, Modal, Spinner, ThemeToggle, ComingSoonPanel
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ context/
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ AuthContext.jsx         # JWT auth state + Google OAuth
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ CartContext.jsx         # Shopping cart state
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ CurrencyContext.jsx     # Live FX rates + currency conversion
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ SocketContext.jsx       # Socket.IO connection lifecycle
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ ThemeContext.jsx        # Dark/light mode toggle
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ pages/
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ auth/                   # Login, Register, ForgotPassword, ResetPassword, OAuthCallback
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ cart/                   # CartPage
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ checkout/               # CheckoutPage
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ disputes/               # DisputesPage
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ feedback/               # FeedbackPage
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ messages/               # MessagesPage
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ orders/                 # OrderListPage, OrderDetailPage
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ products/               # ProductListPage, ProductDetailPage
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ profile/                # ProfilePage (shared buyer/seller)
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ admin/                  # AdminEscrowCenterPage, AdminDisputesPage (Phase 4)
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ seller/                 # Dashboard, Products, Listings, Orders, Messages, Analytics, Inventory, Appearance, Feedback, Onboarding, Escrow, Disputes (Phase 4)
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ services/
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ api.js                  # Typed fetch wrapper + all API call functions (incl. sellerAPI wallet/escrow, adminEscrowAPI)
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ socket.js               # Socket.IO client init/disconnect
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ constants/                  # productCategories, countryCurrency, chatEmojis, sellerCompanies
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ utils/
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ authSession.js          # localStorage token helpers
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ formatters.js           # Currency, date, number formatters
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ googleAuthErrors.js     # OAuth error message mapper
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ location.js             # Geolocation utilities
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ messages.js             # Message formatting helpers
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ test/
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡       ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ unit/                   # Avatar, oauthService, reviewsEndpoint
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡       ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ integration/            # avatarUrls, checkoutLocationAutofill, oauthFlow, sellerBusinessDisplayName
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡       ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ properties/             # Property-based tests (adminAccessCode, backwardCompatibility, csrf, dataMinimization, errorMessages, logout, profilePicture, sessionManagement, socketInit)
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡       ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ visual/                 # AvatarDemo
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡       ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ setup.js                # Vitest global setup
 |-- server.cjs                      # Backend bootstrap, configuration, database initialization, dependency composition, static serving, and graceful shutdown
 |-- backend/
 |   |-- db.cjs                      # PostgreSQL pool and query diagnostics
@@ -375,32 +375,32 @@ trust-nest-main/
 |       |-- utils/                  # Backend utilities (verificationHelpers.cjs for verification/trust logic)
 |       |-- constants/              # Planned constants
 |       `-- errors/                 # Planned error helpers
-├── schema.sql                      # PostgreSQL schema (889 lines, incl. Phase 3 escrow financial tables)
-├── admin_system/
-│   ├── admin_app.py                # Desktop application (5,437 lines, Python + Tkinter)
-│   ├── TrustNestAdminSystem.spec   # PyInstaller build spec
-│   └── build/ / dist/              # PyInstaller build artifacts
-├── trustnest_chatbot/
-│   ├── app.py                      # Flask chatbot microservice
-│   └── requirements.txt            # Python dependencies
-├── scripts/
-│   ├── promote-admin.cjs           # CLI: promote user to admin by email
-│   ├── query_user.cjs              # CLI: query user by email
-│   └── query_user.js               # ESM version
-├── public/                         # Static frontend assets (images, etc.)
-├── index.html                      # Vite entry HTML
-├── package.json                    # Node.js dependencies + scripts
-├── vite.config.js                  # Vite + Tailwind + proxy config
-├── vitest.config.js                # Test runner configuration
-├── eslint.config.js                # ESLint flat config
-├── Dockerfile                      # Multi-stage Docker build
-├── render.yaml                     # Render.com blueprint
-├── aws.env                         # AWS environment variable template
-├── README.md                       # Developer setup and API reference
-├── TODO.md                         # Task tracking (in-progress)
-├── ADMIN_REGISTRATION_FIX.md       # Fix notes for admin registration
-├── GOOGLE_OAUTH_SETUP.md           # Google OAuth configuration guide
-└── verify-task-2.3.md              # Verification notes for task 2.3
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ schema.sql                      # PostgreSQL schema (889 lines, incl. Phase 3 escrow financial tables)
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ admin_system/
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ admin_app.py                # Desktop application (5,437 lines, Python + Tkinter)
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ TrustNestAdminSystem.spec   # PyInstaller build spec
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ build/ / dist/              # PyInstaller build artifacts
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ trustnest_chatbot/
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ app.py                      # Flask chatbot microservice
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ requirements.txt            # Python dependencies
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ scripts/
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ promote-admin.cjs           # CLI: promote user to admin by email
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ query_user.cjs              # CLI: query user by email
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬Å¡   ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ query_user.js               # ESM version
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ public/                         # Static frontend assets (images, etc.)
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ index.html                      # Vite entry HTML
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ package.json                    # Node.js dependencies + scripts
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ vite.config.js                  # Vite + Tailwind + proxy config
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ vitest.config.js                # Test runner configuration
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ eslint.config.js                # ESLint flat config
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Dockerfile                      # Multi-stage Docker build
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ render.yaml                     # Render.com blueprint
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ aws.env                         # AWS environment variable template
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ README.md                       # Developer setup and API reference
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ TODO.md                         # Task tracking (in-progress)
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ ADMIN_REGISTRATION_FIX.md       # Fix notes for admin registration
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ GOOGLE_OAUTH_SETUP.md           # Google OAuth configuration guide
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ verify-task-2.3.md              # Verification notes for task 2.3
 ```
 
 ---
@@ -432,17 +432,17 @@ SERVER_URL=http://localhost:4000               # OAuth redirect base URL
 # Frontend / CORS
 CLIENT_ORIGIN=http://localhost:5173
 
-# AWS S3 (optional — falls back to local storage)
+# AWS S3 (optional ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â falls back to local storage)
 AWS_ACCESS_KEY_ID=...
 AWS_SECRET_ACCESS_KEY=...
 AWS_REGION=ap-southeast-1
 AWS_BUCKET_NAME=trustnest-media
 
-# Stripe (optional — falls back to mock mode)
+# Stripe (optional ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â falls back to mock mode)
 STRIPE_SECRET_KEY=sk_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 
-# Redis (optional — falls back to in-memory)
+# Redis (optional ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â falls back to in-memory)
 REDIS_URL=redis://...
 
 # Email (optional)
@@ -451,11 +451,11 @@ SENDGRID_API_KEY=...
 PASSWORD_RESET_EMAIL_FROM=no-reply@trustnest.com
 PASSWORD_RESET_EMAIL_FROM_NAME=TrustNest
 
-# Chatbot (optional — for standalone Flask service)
+# Chatbot (optional ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â for standalone Flask service)
 GOOGLE_API_KEY=...
 CHATBOT_PORT=5000
 
-# Escrow Settlement & Financial Management (optional — sensible defaults provided)
+# Escrow Settlement & Financial Management (optional ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â sensible defaults provided)
 ESCROW_AUTO_RELEASE_HOURS=72                   # Hours after DELIVERED/HANDOVER_VERIFIED before auto-release
 ESCROW_RELEASE_JOB_INTERVAL_MS=3600000         # How often releaseEscrowFundsJob runs (default: 1 hour)
 ESCROW_LARGE_TRANSACTION_THRESHOLD=50000       # Ledger amount (PHP) flagged in Admin Escrow Center monitoring
@@ -528,8 +528,8 @@ npm run admin:app
 
 1. Create a Neon PostgreSQL project and run `schema.sql`
 2. Push repo to GitHub
-3. In Render: **New → Blueprint** → connect repo
-4. Render reads `render.yaml` → creates `trustnest` web service
+3. In Render: **New ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Blueprint** ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ connect repo
+4. Render reads `render.yaml` ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ creates `trustnest` web service
 5. Set environment variables in Render dashboard (see section 7)
 6. Redeploy
 
@@ -564,7 +564,7 @@ The Docker image uses a **multi-stage build**:
 
 ## 10. Admin System (Desktop App)
 
-> **Detailed reference:** [`docs/admin-system.md`](docs/admin-system.md) · [`docs/department-structure.md`](docs/department-structure.md) · [`docs/department-roles-and-responsibilities.md`](docs/department-roles-and-responsibilities.md) · [`docs/production-workflow.md`](docs/production-workflow.md) · [`docs/business-model-and-operational-flow.md`](docs/business-model-and-operational-flow.md)
+> **Detailed reference:** [`docs/admin-system.md`](docs/admin-system.md) Ãƒâ€šÃ‚Â· [`docs/department-structure.md`](docs/department-structure.md) Ãƒâ€šÃ‚Â· [`docs/department-roles-and-responsibilities.md`](docs/department-roles-and-responsibilities.md) Ãƒâ€šÃ‚Â· [`docs/production-workflow.md`](docs/production-workflow.md) Ãƒâ€šÃ‚Â· [`docs/business-model-and-operational-flow.md`](docs/business-model-and-operational-flow.md)
 
 ### Overview
 
@@ -574,10 +574,10 @@ The Admin System is a standalone **Windows desktop application** built with Pyth
 
 ```
 admin_system/
-├── admin_app.py                  # Full application source (5,437 lines)
-├── TrustNestAdminSystem.spec     # PyInstaller spec
-├── TrustNestAdminSystem_latest.spec
-└── dist/TrustNestAdminSystem.exe # Built executable
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ admin_app.py                  # Full application source (5,437 lines)
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ TrustNestAdminSystem.spec     # PyInstaller spec
+ÃƒÂ¢Ã¢â‚¬ÂÃ…â€œÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ TrustNestAdminSystem_latest.spec
+ÃƒÂ¢Ã¢â‚¬ÂÃ¢â‚¬ÂÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ dist/TrustNestAdminSystem.exe # Built executable
 ```
 
 ### Admin Onboarding Flow
@@ -632,7 +632,7 @@ Kiana provides internal app links, explains escrow, guides dispute workflows, an
 
 ### Integration
 
-The backend (`server.cjs`) also handles chatbot requests at `POST /api/chatbot` / `POST /chatbot` as a passthrough or fallback. The standalone Flask service is optional — the Express server can serve the auto-reply logic directly.
+The backend (`server.cjs`) also handles chatbot requests at `POST /api/chatbot` / `POST /chatbot` as a passthrough or fallback. The standalone Flask service is optional ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â the Express server can serve the auto-reply logic directly.
 
 ---
 
@@ -646,54 +646,84 @@ Based on internal `TODO.md` and project files:
 - [ ] Redis is using in-memory fallback in development (rate limiting not persistent)
 - [ ] Email is using console fallback in development (no real emails sent)
 - [ ] `ComingSoonPage.jsx` and `ComingSoonPanel.jsx` suggest some features are still being built
-- [ ] *(Phase 3)* No dedicated automated tests for `seller_wallets` / `escrow_ledger` / `releaseEscrowFundsJob` / escrow API endpoints
-- [ ] *(Phase 3)* `EscrowBardge.jsx` filename typo — exports are correctly named, but the file itself should be renamed to `EscrowBadge.jsx` (3 import sites + 1 test mock to update)
-- [ ] *(Phase 3)* `releaseEscrowFundsJob` runs on a single in-process `setInterval`; a multi-instance deployment would run it redundantly on every instance (safe due to idempotency, but wasteful — consider a leader-election or external scheduler for horizontal scaling)
+- [x] *(Phase 0B)* Dedicated service-level financial verification tests now cover `seller_wallets`, `escrow_payments`, `escrow_ledger`, refunds, freezes, release idempotency, disputes, and `releaseEscrowFundsJob`; remaining gaps are isolated PostgreSQL and HTTP/RBAC financial integration tests.
+- [ ] *(Phase 3)* `EscrowBardge.jsx` filename typo ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â exports are correctly named, but the file itself should be renamed to `EscrowBadge.jsx` (3 import sites + 1 test mock to update)
+- [ ] *(Phase 3)* `releaseEscrowFundsJob` runs on a single in-process `setInterval`; a multi-instance deployment would run it redundantly on every instance (safe due to idempotency, but wasteful ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â consider a leader-election or external scheduler for horizontal scaling)
+- [x] *(Phase 0C)* Security hardening complete: Helmet.js headers, per-endpoint rate limiting, brute-force throttles on all auth/admin/OAuth/IT endpoints, sessionStorage token migration, IT_MASTER_PASSWORD env-only (no fallback), production JWT secret validation, Socket.IO claim binding, structured SecurityAudit logging, and malformed-payload error handling.
+- [ ] *(Phase 0C remaining)* Bearer JWT is still accessible to JavaScript (XSS risk); future phase should evaluate httpOnly SameSite cookies + CSRF protection.
+- [ ] *(Phase 0C remaining)* Rate-limit state is in-memory; configure persistent Redis in production for multi-instance correctness.
+- [ ] *(Phase 0C remaining)* Security logs are console-only; forward to a centralized log drain or SIEM.
 
 ---
 
 ## 13. Changelog / Development History
 
-### v1.3.0 — Architecture Source-of-Truth Documentation
+### Phase 0C Milestone 1-7 - Security Hardening & Information Security Assurance (2026-07-28)
+
+- Installed `helmet` and configured Helmet at the Express edge with CSP, HSTS (production), X-Frame-Options DENY, X-Content-Type-Options, and Referrer-Policy.
+- Added per-endpoint brute-force throttles for login (8/15min), registration (12/hr), password reset (5-10/15min), OAuth (30/10min), admin bootstrap (6/hr), and IT access-code generation (5/15min).
+- Added a global `/api/*` rate limiter (default 600 req/min, configurable via `API_RATE_LIMIT_PER_MINUTE`).
+- Migrated browser token storage from persistent `localStorage` to session-scoped `sessionStorage`; one-time migration removes legacy tokens on load.
+- Removed the hardcoded IT_MASTER_PASSWORD fallback from the backend; code path returns HTTP 503 when the env var is absent.
+- Updated the Python admin desktop app to read `IT_MASTER_PASSWORD` from the environment and hold the credential only for the current session.
+- Production startup now rejects the development JWT secret fallback (`dev-secret-change-in-prod`) and halts with a clear error.
+- Added optional `JWT_ISSUER` and `JWT_AUDIENCE` claim binding enforced by both HTTP auth middleware and Socket.IO.
+- Socket.IO handshake validation aligned with HTTP auth (issuer/audience, structured logging for room access denials).
+- Added `[SecurityAudit]` structured JSON logging for: auth failures, token errors, permission denials, admin actions, IT code generation, seller/risk admin actions, rate-limit events, malformed payloads.
+- Sensitive field redaction (password, token, inviteCode, accessCode, bootstrapKey, itPassword) applied uniformly by shared security logger.
+- Global JSON and URL-encoded body limits (`JSON_BODY_LIMIT`, `URL_ENCODED_BODY_LIMIT`) with safe 400/413 error responses.
+- Stripe webhook raw-body preservation maintained by excluding `/api/webhooks/stripe` from global JSON parser.
+- Request IDs added to all responses for correlating logs.
+- New unit tests: `authSessionStorage.test.js`, `securityMiddleware.test.js`; updated `oauthFlow.test.jsx`, `sessionManagement.test.js`, `setup.js`.
+- See `docs/phase0c-security-hardening-report.md` for full audit findings, changes, and validation evidence.
+
+### Phase 0B Milestone 1 - Financial Test & Verification Hardening (2026-07-24)
+
+- Added a dedicated financial verification suite under `src/test/financial/` using the real `EscrowService`, `BuyerService`, `DisputeService`, and `releaseEscrowFundsJob` with isolated in-memory financial repositories.
+- Added transaction rollback, deterministic financial fixtures, duplicate release/refund retry checks, auto-release job checks, ledger/audit traceability assertions, and Vitest V8 coverage support without touching production or shared database data.
+- Captured four current financial risks as expected-failing tests: partial-refund remainder release, targeted admin force-release amount handling, dispute-open audit/ledger bypass, and seller-wins unfreeze behavior.
+- See `docs/phase0b-financial-verification-report.md` for the coverage report, verification evidence, risk findings, and final assessment.
+
+### v1.3.0 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Architecture Source-of-Truth Documentation
 
 > Recorded on: 2026-07-21
 
 **Added:**
 - Five canonical architecture documents under `docs/` covering the admin system, department structure, production workflow, department responsibilities, and business/operational flow
-- §14 Architecture Documentation index in this document
+- Ãƒâ€šÃ‚Â§14 Architecture Documentation index in this document
 
 ---
 
-### v1.1.0 — Phase 3: Escrow Settlement & Financial Management System
+### v1.1.0 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Phase 3: Escrow Settlement & Financial Management System
 
 > Recorded on: 2026-06-14
 
 **Established:**
-- **Seller Wallets** (`seller_wallets`) — per-seller `available_balance`, `held_balance`, `released_balance`, `refunded_balance`, all DB-constrained to `>= 0`
-- **Escrow Ledger** (`escrow_ledger`) — immutable, append-only record of every fund movement (`PAYMENT_HELD`, `RELEASE`, `REFUND`, `PARTIAL_REFUND`, `ADJUSTMENT`, `REVERSAL`) with before/after balances, performer, IP, and user agent
-- **Escrow Payments** (`escrow_payments`) — per `(order, seller)` financial state tracking (`HELD`, `PENDING_RELEASE`, `RELEASED`, `REFUNDED`, `PARTIALLY_REFUNDED`, `FROZEN`), independent of `orders.status`
-- **Settlement Releases** (`settlement_releases`) — `AUTO`/`MANUAL`/`ADMIN_OVERRIDE` release records with a unique-completed constraint preventing double release
-- **Escrow Refunds, Freezes, and Adjustments** (`escrow_refunds`, `escrow_freezes`, `escrow_adjustments`) — full/partial refund accounting, admin freeze/unfreeze, and CREDIT/DEBIT corrections, each with full ledger + audit trail entries
-- **Audit Trail** (`audit_trail`) — platform-wide action log (`PAYMENT_HELD`, `FUND_RELEASED`, `REFUND_ISSUED`, `ESCROW_FROZEN`, `ESCROW_ADJUSTED`) with user, action, order, amount, timestamp, IP, and metadata
-- **Automatic Fund Release Job** (`releaseEscrowFundsJob`) — hourly job auto-releases escrow for orders past `ESCROW_AUTO_RELEASE_HOURS` (default 72h) in `DELIVERED`/`HANDOVER_VERIFIED` status
-- **Seller Escrow Dashboard** (`/seller/escrow`, `SellerEscrowPage.jsx`) — wallet summary cards, filterable escrow activity ledger, pending settlements list
-- **Admin Escrow Center** (`/admin/escrow`, `AdminEscrowCenterPage.jsx`) — Overview / Ledger / Settlements / Monitoring / Audit tabs with Force Release, Freeze, Issue Refund, and Create Adjustment actions, RBAC-gated per `admin_role`
-- **Buyer Escrow Transparency** — `GET /api/orders/:id/escrow` + "Protected by TrustNest Escrow" panel on the Order Detail page
-- **Financial Reporting** — `GET /api/seller/reports/escrow` and `GET /api/admin/reports/escrow`, both supporting an optional `?month=YYYY-MM` filter
-- 12 new/extended API endpoints across seller, buyer, and admin routes (see `TECHNICAL_ARCHITECTURE.md` §17.6, §17.8, and buyer escrow row in §17.5)
+- **Seller Wallets** (`seller_wallets`) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â per-seller `available_balance`, `held_balance`, `released_balance`, `refunded_balance`, all DB-constrained to `>= 0`
+- **Escrow Ledger** (`escrow_ledger`) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â immutable, append-only record of every fund movement (`PAYMENT_HELD`, `RELEASE`, `REFUND`, `PARTIAL_REFUND`, `ADJUSTMENT`, `REVERSAL`) with before/after balances, performer, IP, and user agent
+- **Escrow Payments** (`escrow_payments`) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â per `(order, seller)` financial state tracking (`HELD`, `PENDING_RELEASE`, `RELEASED`, `REFUNDED`, `PARTIALLY_REFUNDED`, `FROZEN`), independent of `orders.status`
+- **Settlement Releases** (`settlement_releases`) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â `AUTO`/`MANUAL`/`ADMIN_OVERRIDE` release records with a unique-completed constraint preventing double release
+- **Escrow Refunds, Freezes, and Adjustments** (`escrow_refunds`, `escrow_freezes`, `escrow_adjustments`) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â full/partial refund accounting, admin freeze/unfreeze, and CREDIT/DEBIT corrections, each with full ledger + audit trail entries
+- **Audit Trail** (`audit_trail`) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â platform-wide action log (`PAYMENT_HELD`, `FUND_RELEASED`, `REFUND_ISSUED`, `ESCROW_FROZEN`, `ESCROW_ADJUSTED`) with user, action, order, amount, timestamp, IP, and metadata
+- **Automatic Fund Release Job** (`releaseEscrowFundsJob`) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â hourly job auto-releases escrow for orders past `ESCROW_AUTO_RELEASE_HOURS` (default 72h) in `DELIVERED`/`HANDOVER_VERIFIED` status
+- **Seller Escrow Dashboard** (`/seller/escrow`, `SellerEscrowPage.jsx`) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â wallet summary cards, filterable escrow activity ledger, pending settlements list
+- **Admin Escrow Center** (`/admin/escrow`, `AdminEscrowCenterPage.jsx`) ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Overview / Ledger / Settlements / Monitoring / Audit tabs with Force Release, Freeze, Issue Refund, and Create Adjustment actions, RBAC-gated per `admin_role`
+- **Buyer Escrow Transparency** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â `GET /api/orders/:id/escrow` + "Protected by TrustNest Escrow" panel on the Order Detail page
+- **Financial Reporting** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â `GET /api/seller/reports/escrow` and `GET /api/admin/reports/escrow`, both supporting an optional `?month=YYYY-MM` filter
+- 12 new/extended API endpoints across seller, buyer, and admin routes (see `TECHNICAL_ARCHITECTURE.md` Ãƒâ€šÃ‚Â§17.6, Ãƒâ€šÃ‚Â§17.8, and buyer escrow row in Ãƒâ€šÃ‚Â§17.5)
 - New environment variables: `ESCROW_AUTO_RELEASE_HOURS`, `ESCROW_RELEASE_JOB_INTERVAL_MS`, `ESCROW_LARGE_TRANSACTION_THRESHOLD`
 
 **Fixed:**
 - `POST /api/orders/verify-qr` (QR delivery handover verification) previously called the escrow release logic outside of a database transaction, using the connection pool directly. This bypassed the `SELECT ... FOR UPDATE` row locks the rest of the financial system relies on, creating a risk of double-release or partial-failure inconsistency under concurrent QR scans. The endpoint now wraps the order lookup, status transition, escrow release, and tracking event in a single `BEGIN`/`COMMIT` transaction with `FOR UPDATE` locking on the order row, matching the pattern used by every other escrow mutation.
 
 **Notes:**
-- `server.cjs` grew from 10,771 → 13,269 lines; `schema.sql` grew to 889 lines
+- `server.cjs` grew from 10,771 ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ 13,269 lines; `schema.sql` grew to 889 lines
 - All financial mutations (`recordPaymentHeld`, `releaseEscrowPayment`, `refundEscrowPayment`, `freezeEscrowPayment`, `adjustEscrowPayment`) run inside `BEGIN`/`COMMIT` transactions with `FOR UPDATE` row locking on both `escrow_payments` and `seller_wallets`
-- See `TECHNICAL_ARCHITECTURE.md` §10.3–10.9 for the full financial architecture (state machine, ledger semantics, release flows, refund accounting, concurrency guarantees, and reporting queries) and §22 for newly identified technical debt (untested escrow code paths, outstanding escrow test coverage, `EscrowBardge.jsx` filename typo)
+- See `TECHNICAL_ARCHITECTURE.md` Ãƒâ€šÃ‚Â§10.3ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“10.9 for the full financial architecture (state machine, ledger semantics, release flows, refund accounting, concurrency guarantees, and reporting queries) and Ãƒâ€šÃ‚Â§22 for newly identified technical debt (untested escrow code paths, outstanding escrow test coverage, `EscrowBardge.jsx` filename typo)
 
 ---
 
-### v1.0.0 — Initial Production Build (Baseline)
+### v1.0.0 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Initial Production Build (Baseline)
 
 > Recorded on: 2025-06-12
 
@@ -714,19 +744,19 @@ Based on internal `TODO.md` and project files:
 - Admin invite-based registration system with department/role enforcement
 
 **Documentation added:**
-- `ADMIN_REGISTRATION_FIX.md` — admin registration troubleshooting
-- `GOOGLE_OAUTH_SETUP.md` — Google OAuth setup guide
-- `README.md` — developer setup and full API reference
-- `TODO.md` — task tracking file
-- `PROJECT_OVERVIEW.md` — this document *(new)*
-- `TECHNICAL_ARCHITECTURE.md` — technical deep-dive *(new)* — contains 22 sections including:
-  - **§2 Data Flow & Architecture Diagram** — Mermaid graph + ASCII fallback covering all system tiers
-  - **§3 Database ER Diagram** — Mermaid `erDiagram` + ASCII fallback covering all 16+ tables
-  - **§4 Key Components** — Frontend pages, React contexts, backend route groups, utility helpers, admin desktop modules, chatbot modules
+- `ADMIN_REGISTRATION_FIX.md` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â admin registration troubleshooting
+- `GOOGLE_OAUTH_SETUP.md` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Google OAuth setup guide
+- `README.md` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â developer setup and full API reference
+- `TODO.md` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â task tracking file
+- `PROJECT_OVERVIEW.md` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â this document *(new)*
+- `TECHNICAL_ARCHITECTURE.md` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â technical deep-dive *(new)* ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â contains 22 sections including:
+  - **Ãƒâ€šÃ‚Â§2 Data Flow & Architecture Diagram** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Mermaid graph + ASCII fallback covering all system tiers
+  - **Ãƒâ€šÃ‚Â§3 Database ER Diagram** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Mermaid `erDiagram` + ASCII fallback covering all 16+ tables
+  - **Ãƒâ€šÃ‚Â§4 Key Components** ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Frontend pages, React contexts, backend route groups, utility helpers, admin desktop modules, chatbot modules
 
 ---
 
-### v1.1.1 — Phase 2: Deployment & DB fixes
+### v1.1.1 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Phase 2: Deployment & DB fixes
 
 > Recorded on: 2026-06-15
 
@@ -738,22 +768,22 @@ Based on internal `TODO.md` and project files:
 - Converted a long-running CommonJS job to `.cjs` and required it explicitly from `server.cjs` to avoid ES module parsing errors when `package.json` sets `type: "module"`.
 
 **Files changed (high level):**
-- `backend/db.cjs` — SSL handling, query wrapper, initial health check
-- `server.cjs` — partial-unique index fixes, concurrent index creation fallback, improved DB error logging, `.cjs` require updates
-- `backend/jobs/escrowRelease.cjs` — added CommonJS job file and switched require
+- `backend/db.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â SSL handling, query wrapper, initial health check
+- `server.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â partial-unique index fixes, concurrent index creation fallback, improved DB error logging, `.cjs` require updates
+- `backend/jobs/escrowRelease.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â added CommonJS job file and switched require
 
 **Notes:**
 - These changes address Render deployment startup failures (syntax errors from partial indexes, ES module errors for CommonJS files, and connection diagnostics). They are non-destructive and do not change runtime feature behavior.
 
-### Phase 0 Addendum — Modularization & Reseller Removal (2026-06-15)
+### Phase 0 Addendum ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Modularization & Reseller Removal (2026-06-15)
 
 - Performed Phase 0 refactor to improve maintainability and remove residual `reseller` references.
 - Key backend modularization:
-  - `backend/db.js` — centralized DB `Pool` for Postgres connections.
-  - `backend/utils.js` — shared utility helpers (date parsing, account deletion flow, role helpers, error formatting).
-  - `backend/middleware/auth.js` — JWT auth middleware and centralized RBAC helpers (exposes `auth`, `requireRoles`, etc.).
-  - `backend/sockets/index.js` — Socket.IO initialization and event handlers (moved out of `server.cjs`).
-  - `backend/jobs/escrowRelease.js` — injectable escrow release job factory wired into startup via `setInterval`.
+  - `backend/db.js` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â centralized DB `Pool` for Postgres connections.
+  - `backend/utils.js` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â shared utility helpers (date parsing, account deletion flow, role helpers, error formatting).
+  - `backend/middleware/auth.js` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â JWT auth middleware and centralized RBAC helpers (exposes `auth`, `requireRoles`, etc.).
+  - `backend/sockets/index.js` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Socket.IO initialization and event handlers (moved out of `server.cjs`).
+  - `backend/jobs/escrowRelease.js` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â injectable escrow release job factory wired into startup via `setInterval`.
 - `server.cjs` was rewired to use these modules; API endpoints and database behavior were preserved to maintain backward compatibility.
 - Generated `Phase0_Completion_Report.md` describing completed items, remaining debt, and recommended next steps (route extraction, services extraction, and tests).
 
@@ -800,11 +830,11 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 ### Phase 0A Batch 5 - Escrow Domain Decomposition (2026-06-23)
 
 - Extracted all escrow-related route handlers, business logic, SQL, and financial utilities from `server.cjs` into dedicated modules:
-  - `backend/src/routes/escrow.routes.cjs` — `registerAdminEscrowRoutes()` and `registerSellerEscrowRoutes()` wiring
-  - `backend/src/controllers/EscrowController.cjs` — 13 request handler methods (6 admin GET, 5 admin POST, 4 seller GET)
-  - `backend/src/services/EscrowService.cjs` — all escrow orchestration (record/release/refund/freeze/adjust, ledger reads, reports, admin mutations with `withTransaction`)
-  - `backend/src/repositories/EscrowRepository.cjs` — all escrow SQL (wallets, payments, ledger, settlements, refunds, freezes, adjustments, audit trail)
-  - `backend/src/utils/escrowHelpers.cjs` — `normalizeMoney`, `normalizeEscrowLedgerRow`, `normalizeEscrowPaymentRow`
+  - `backend/src/routes/escrow.routes.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â `registerAdminEscrowRoutes()` and `registerSellerEscrowRoutes()` wiring
+  - `backend/src/controllers/EscrowController.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â 13 request handler methods (6 admin GET, 5 admin POST, 4 seller GET)
+  - `backend/src/services/EscrowService.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â all escrow orchestration (record/release/refund/freeze/adjust, ledger reads, reports, admin mutations with `withTransaction`)
+  - `backend/src/repositories/EscrowRepository.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â all escrow SQL (wallets, payments, ledger, settlements, refunds, freezes, adjustments, audit trail)
+  - `backend/src/utils/escrowHelpers.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â `normalizeMoney`, `normalizeEscrowLedgerRow`, `normalizeEscrowPaymentRow`
 - Removed ~280 lines of inline admin and seller escrow route handlers from `server.cjs`; replaced with `registerAdminEscrowRoutes(app, escrowDeps)` and `registerSellerEscrowRoutes(app, escrowDeps)`.
 - `server.cjs` retains bound escrow service methods (`recordPaymentHeld`, `releaseOrderEscrow`, `freezeOrderEscrow`, `refundOrderPayments`, `refundEscrowPayment`) as bridge references for non-escrow consumers (order flows, dispute service, background jobs).
 - Preserved exact route paths, HTTP verbs, middleware order, RBAC checks, response shapes, status codes, logging prefixes, and audit/ledger side effects.
@@ -822,10 +852,10 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 
 - Extracted 13 dispute-related routes (8 user-facing, 5 admin) from inline `server.cjs` handlers into `backend/src/routes/dispute.routes.cjs`.
 - Implemented a clean Controller-Service-Repository architecture with dependency injection:
-  - `backend/src/controllers/DisputeController.cjs` — handles transportation, parameter parsing, and serialization.
-  - `backend/src/services/DisputeService.cjs` — handles dispute lifecycle state transitions, appeals, resolutions, evidence, and coordinates with `EscrowService` and `appendOrderTrackingEvent`.
-  - `backend/src/repositories/DisputeRepository.cjs` — owns database persistence and SQL query execution.
-  - `backend/src/utils/disputeHelpers.cjs` — contains domain mapping helpers (`normalizeDispute`, `normalizeEvidence`, etc.).
+  - `backend/src/controllers/DisputeController.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â handles transportation, parameter parsing, and serialization.
+  - `backend/src/services/DisputeService.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â handles dispute lifecycle state transitions, appeals, resolutions, evidence, and coordinates with `EscrowService` and `appendOrderTrackingEvent`.
+  - `backend/src/repositories/DisputeRepository.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â owns database persistence and SQL query execution.
+  - `backend/src/utils/disputeHelpers.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â contains domain mapping helpers (`normalizeDispute`, `normalizeEvidence`, etc.).
 - Fixed a bug in S3 evidence uploading by changing the undefined `uploadToS3` method to `uploadFile` inside `DisputeService`.
 - Preserved route order, authentication/RBAC middleware checks, and socket events (`order:updated`).
 
@@ -833,10 +863,10 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 
 - Extracted 20 admin analytics, reporting, user administration, team management, and risk monitoring routes from inline `server.cjs` handlers into `backend/src/routes/analytics.routes.cjs`.
 - Implemented a clean Controller-Service-Repository architecture with dependency injection:
-  - `backend/src/controllers/AnalyticsController.cjs` — handles HTTP transportation, parameter parsing, and serialization.
-  - `backend/src/services/AnalyticsService.cjs` — handles business logic mapping, department authorization checks, role generation rules, and invite creation.
-  - `backend/src/repositories/AnalyticsRepository.cjs` — owns database persistence and SQL query execution.
-  - `backend/src/utils/analyticsHelpers.cjs` — contains data normalization helpers (`normalizeAdminOverview`, `normalizeSupportTicket`, etc.).
+  - `backend/src/controllers/AnalyticsController.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â handles HTTP transportation, parameter parsing, and serialization.
+  - `backend/src/services/AnalyticsService.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â handles business logic mapping, department authorization checks, role generation rules, and invite creation.
+  - `backend/src/repositories/AnalyticsRepository.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â owns database persistence and SQL query execution.
+  - `backend/src/utils/analyticsHelpers.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â contains data normalization helpers (`normalizeAdminOverview`, `normalizeSupportTicket`, etc.).
 - Registered routes via two clean entrypoints: `registerAnalyticsAdminRoutes` (16 routes) and `registerAnalyticsRiskRoutes` (4 routes) at their original locations inside `server.cjs`.
 - Cleaned up the monolithic `server.cjs` file, removing over 1,500 lines of legacy inline analytics and admin reporting logic.
 - Preserved route order, authentication/RBAC checks, and database transaction structures.
@@ -844,11 +874,11 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 ### Phase 0A Batch 9 - Verification & Trust Domain Extraction (2026-06-24)
 
 - Extracted all verification and trust-related route handlers, business logic, SQL, and utilities from `server.cjs` into dedicated modules:
-  - `backend/src/routes/verification.routes.cjs` — `registerVerificationRoutes()` wiring (12 routes total)
-  - `backend/src/controllers/VerificationController.cjs` — request handlers for verification, trust score, and admin trust score endpoints
-  - `backend/src/services/VerificationService.cjs` — verification lifecycle (submit/resubmit/review/suspend/reinstate), trust score calculation, badge evaluation, risk flag checks
-  - `backend/src/repositories/VerificationRepository.cjs` — SQL for verifications, trust scores, badges, risk flags, and related tables
-  - `backend/src/utils/verificationHelpers.cjs` — normalization functions for verification, trust score, trust badge, and verification timeline
+  - `backend/src/routes/verification.routes.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â `registerVerificationRoutes()` wiring (12 routes total)
+  - `backend/src/controllers/VerificationController.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â request handlers for verification, trust score, and admin trust score endpoints
+  - `backend/src/services/VerificationService.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â verification lifecycle (submit/resubmit/review/suspend/reinstate), trust score calculation, badge evaluation, risk flag checks
+  - `backend/src/repositories/VerificationRepository.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â SQL for verifications, trust scores, badges, risk flags, and related tables
+  - `backend/src/utils/verificationHelpers.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â normalization functions for verification, trust score, trust badge, and verification timeline
 - All 12 routes are registered at their original positions in `server.cjs` via `registerVerificationRoutes(app, deps)`, preserving route precedence.
 - `updateTrustScoreOnEvent` is exposed on `deps` for other domains to trigger trust score recalculation.
 - Preserved all existing API behavior, error handling, notifications, and database semantics.
@@ -857,11 +887,11 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 ### Phase 0A Batch 10 - Messaging & Communication Domain Extraction (2026-06-25)
 
 - Extracted all messaging and communication-related route handlers, business logic, SQL, and utilities from `server.cjs` into dedicated modules:
-  - `backend/src/utils/chatHelpers.cjs` — normalization functions (`normalizeConversation`, `normalizeMessage`, `normalizeAttachment`, `normalizeParticipant`, `buildConversationSummary`, `mapUnreadCounts`)
-  - `backend/src/repositories/ChatRepository.cjs` — all SQL for conversations, messages, participants, and unread counts
-  - `backend/src/services/MessagingService.cjs` — business logic, Socket.IO event broadcasting, and message lifecycle (create, edit, delete)
-  - `backend/src/controllers/ChatController.cjs` — HTTP request handlers for both buyer and seller messaging endpoints
-  - `backend/src/routes/chat.routes.cjs` — `registerChatRoutes()` wiring (all messaging endpoints in one place)
+  - `backend/src/utils/chatHelpers.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â normalization functions (`normalizeConversation`, `normalizeMessage`, `normalizeAttachment`, `normalizeParticipant`, `buildConversationSummary`, `mapUnreadCounts`)
+  - `backend/src/repositories/ChatRepository.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â all SQL for conversations, messages, participants, and unread counts
+  - `backend/src/services/MessagingService.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â business logic, Socket.IO event broadcasting, and message lifecycle (create, edit, delete)
+  - `backend/src/controllers/ChatController.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â HTTP request handlers for both buyer and seller messaging endpoints
+  - `backend/src/routes/chat.routes.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â `registerChatRoutes()` wiring (all messaging endpoints in one place)
 - Updated `SellerService.cjs`, `SellerRepository.cjs`, `SellerController.cjs`, and `seller.routes.cjs` to remove all messaging-related code
 - Registered routes in `server.cjs` via `registerChatRoutes(app, chatDeps)` at the original positions of buyer and seller messaging routes
 - Cleaned up `server.cjs` by removing ~1,000 lines of inline messaging code
@@ -872,19 +902,19 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 ### Phase 0A Batch 11 - Authentication & Account Management Extraction (2026-07-02)
 
 - Extracted all authentication, identity, profile, and account lifecycle route handlers, business logic, SQL, and utilities from `server.cjs` into dedicated modules:
-  - `backend/src/utils/authHelpers.cjs` — shared auth utilities (`categorizeGoogleOAuthError`, `logGoogleOAuthError`, `createGoogleOAuthErrorResponse`, `extractPortalSuggestion`, `mapAvatarUploadError`, `sanitizeAvatarUrl`, `normalizeAccountType`, `normalizeAdminDepartment`, `isAllowedAdminCompanyEmail`, `hashInviteCode`, `evaluateSellerQualification`, `buildPasswordResetEmail`, `buildGoogleAuthUrl`, `verifyDataMinimizationCompliance`, `validateOAuthCorsConfiguration`, portal/role helpers, profile picture helpers)
-  - `backend/src/repositories/UserRepository.cjs` — all SQL for user CRUD, Google OAuth linking, profile updates, password reset, account deletion, seller onboarding, and admin registration
-  - `backend/src/services/AuthService.cjs` — business logic for registration, login, Google OAuth flow (initiation, callback, token exchange, profile fetch, state validation), password reset (forgot/reset), profile management, avatar upload/delete, account deletion lifecycle, seller onboarding, admin bootstrap/invite registration, and password change
-  - `backend/src/controllers/AuthController.cjs` — HTTP request handlers mapping `AuthServiceError` to appropriate HTTP status codes via `mapDbError`
-  - `backend/src/routes/auth.routes.cjs` — `registerAuthRoutes()` wiring (19 auth endpoints)
+  - `backend/src/utils/authHelpers.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â shared auth utilities (`categorizeGoogleOAuthError`, `logGoogleOAuthError`, `createGoogleOAuthErrorResponse`, `extractPortalSuggestion`, `mapAvatarUploadError`, `sanitizeAvatarUrl`, `normalizeAccountType`, `normalizeAdminDepartment`, `isAllowedAdminCompanyEmail`, `hashInviteCode`, `evaluateSellerQualification`, `buildPasswordResetEmail`, `buildGoogleAuthUrl`, `verifyDataMinimizationCompliance`, `validateOAuthCorsConfiguration`, portal/role helpers, profile picture helpers)
+  - `backend/src/repositories/UserRepository.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â all SQL for user CRUD, Google OAuth linking, profile updates, password reset, account deletion, seller onboarding, and admin registration
+  - `backend/src/services/AuthService.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â business logic for registration, login, Google OAuth flow (initiation, callback, token exchange, profile fetch, state validation), password reset (forgot/reset), profile management, avatar upload/delete, account deletion lifecycle, seller onboarding, admin bootstrap/invite registration, and password change
+  - `backend/src/controllers/AuthController.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â HTTP request handlers mapping `AuthServiceError` to appropriate HTTP status codes via `mapDbError`
+  - `backend/src/routes/auth.routes.cjs` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â `registerAuthRoutes()` wiring (19 auth endpoints)
 - Registered routes in `server.cjs` via `registerAuthRoutes(app, authDeps)` before `registerChatRoutes`
-- Removed ~2,300 lines of inline authentication code from `server.cjs` (12,925 → 10,600 lines)
+- Removed ~2,300 lines of inline authentication code from `server.cjs` (12,925 ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ 10,600 lines)
 - Preserved thin wrapper functions in `server.cjs` for `evaluateSellerQualification`, `normalizeAdminDepartment`, and other helpers still referenced by non-auth domains
 - Preserved all existing API behavior, Google OAuth flow, password reset email delivery, profile photo upload, and account deletion semantics
 
 --- 
 
-### Phase 8 � Mobile First Upgrade
+### Phase 8 ÃƒÂ¯Ã‚Â¿Ã‚Â½ Mobile First Upgrade
 
 > Recorded on: 2026-06-15
 
@@ -909,8 +939,8 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 - material-dark.css: Media queries at 768px and 1024px
 
 **Files changed:**
-- `src/components/ui/Button.jsx` � increased touch target padding
-- `src/index.css` � increased form-input padding, added overflow-x: hidden
+- `src/components/ui/Button.jsx` ÃƒÂ¯Ã‚Â¿Ã‚Â½ increased touch target padding
+- `src/index.css` ÃƒÂ¯Ã‚Â¿Ã‚Â½ increased form-input padding, added overflow-x: hidden
 
 **Success Criteria Met:**
 - All major TrustNest pages are usable on mobile devices
@@ -947,11 +977,11 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 
 ## 14. Architecture Documentation (Source of Truth)
 
-Canonical organizational, operational, and business architecture lives in `docs/`. These documents supplement this overview and `TECHNICAL_ARCHITECTURE.md` with department structure, admin workflows, and marketplace operations — they should be updated whenever admin RBAC, order/escrow lifecycle, or deployment topology changes.
+Canonical organizational, operational, and business architecture lives in `docs/`. These documents supplement this overview and `TECHNICAL_ARCHITECTURE.md` with department structure, admin workflows, and marketplace operations ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â they should be updated whenever admin RBAC, order/escrow lifecycle, or deployment topology changes.
 
 | Document | Scope |
 |---|---|
-| [`docs/admin-system.md`](docs/admin-system.md) | Python desktop admin app — IT panel, invite onboarding, tab RBAC, API client, build/distribution |
+| [`docs/admin-system.md`](docs/admin-system.md) | Python desktop admin app ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â IT panel, invite onboarding, tab RBAC, API client, build/distribution |
 | [`docs/department-structure.md`](docs/department-structure.md) | Eight departments, nine admin roles, invite hierarchy, department normalization |
 | [`docs/department-roles-and-responsibilities.md`](docs/department-roles-and-responsibilities.md) | Per-department missions, dashboards, escalation paths, escrow permission matrix |
 | [`docs/production-workflow.md`](docs/production-workflow.md) | Marketplace order/escrow lifecycle and Render/Neon platform deployment workflow |
@@ -973,7 +1003,7 @@ graph LR
     PW --> DR
 ```
 
-Also see §10 (Admin System) and `TECHNICAL_ARCHITECTURE.md` §13 (Admin System Architecture) and §24 (Architecture Documentation index) for technical RBAC constants and API route groups.
+Also see Ãƒâ€šÃ‚Â§10 (Admin System) and `TECHNICAL_ARCHITECTURE.md` Ãƒâ€šÃ‚Â§13 (Admin System Architecture) and Ãƒâ€šÃ‚Â§24 (Architecture Documentation index) for technical RBAC constants and API route groups.
 
 ---
 

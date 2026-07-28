@@ -1,13 +1,14 @@
 'use strict';
 
 class AnalyticsController {
-    constructor({ analyticsService, formatError, mapDbError, toInteger, toBoolean, sanitizeText }) {
+    constructor({ analyticsService, formatError, mapDbError, toInteger, toBoolean, sanitizeText, securityLogger }) {
         this.analyticsService = analyticsService;
         this.formatError = formatError;
         this.mapDbError = mapDbError;
         this.toInteger = toInteger;
         this.toBoolean = toBoolean;
         this.sanitizeText = sanitizeText;
+        this.securityLogger = securityLogger;
     }
 
     // ── Dashboard ─────────────────────────────────────────────
@@ -125,8 +126,15 @@ class AnalyticsController {
                 generateEmployeeId: req.body?.generateEmployeeId,
             }, req.user);
             if (result.error) {
+                this.securityLogger?.warn('admin_access_code_generate_denied', req, { status: result.status, reason: result.error });
                 return res.status(result.status).json({ message: result.error });
             }
+            this.securityLogger?.warn('admin_access_code_generated', req, {
+                adminRole: result.code?.adminRole,
+                department: result.code?.department,
+                expiresAt: result.code?.expiresAt,
+                generatedBy: req.user?.id,
+            });
             return res.status(201).json(result);
         } catch (err) {
             console.error('[AdminCodeGenerate]', this.formatError(err));
@@ -142,8 +150,14 @@ class AnalyticsController {
         try {
             const result = await this.analyticsService.generateAccessCodeIT(req.body ?? {});
             if (result.error) {
+                this.securityLogger?.warn('admin_it_access_code_generate_denied', req, { status: result.status, reason: result.error });
                 return res.status(result.status).json({ message: result.error });
             }
+            this.securityLogger?.warn('admin_it_access_code_generated', req, {
+                adminRole: result.code?.adminRole,
+                department: result.code?.department,
+                expiresAt: result.code?.expiresAt,
+            });
             return res.status(201).json(result);
         } catch (err) {
             console.error('[AdminCodeGenerateIT]', this.formatError(err));
@@ -191,6 +205,7 @@ class AnalyticsController {
             if (!data) {
                 return res.status(404).json({ message: 'Seller not found' });
             }
+            this.securityLogger?.warn('admin_seller_approval_updated', req, { sellerId: req.params.id, isVerified, canSell });
             return res.json(data);
         } catch (err) {
             console.error('[AdminSellerApproval]', this.formatError(err));
@@ -214,6 +229,7 @@ class AnalyticsController {
             if (result.error) {
                 return res.status(result.status).json({ message: result.error });
             }
+            this.securityLogger?.warn('admin_seller_action_recorded', req, { sellerId: req.params.id, actionType });
             return res.status(201).json(result);
         } catch (err) {
             console.error('[AdminSellerAction]', this.formatError(err));
@@ -232,6 +248,7 @@ class AnalyticsController {
             if (!data) {
                 return res.status(404).json({ message: 'User not found' });
             }
+            this.securityLogger?.warn('admin_user_verification_updated', req, { targetUserId: req.params.id, isVerified });
             return res.json(data);
         } catch (err) {
             console.error('[AdminUserVerify]', this.formatError(err));
@@ -263,8 +280,15 @@ class AnalyticsController {
         try {
             const result = await this.analyticsService.createTeamInvite(req.body ?? {}, req.user);
             if (result.error) {
+                this.securityLogger?.warn('admin_team_invite_create_denied', req, { status: result.status, reason: result.error });
                 return res.status(result.status).json({ message: result.error });
             }
+            this.securityLogger?.warn('admin_team_invite_created', req, {
+                email: result.invite?.email,
+                adminRole: result.invite?.adminRole,
+                department: result.invite?.department,
+                expiresAt: result.invite?.expiresAt,
+            });
             return res.status(201).json(result);
         } catch (err) {
             console.error('[AdminTeamInviteCreate]', this.formatError(err));
@@ -285,6 +309,7 @@ class AnalyticsController {
             if (!data) {
                 return res.status(404).json({ message: 'Active invite not found or already consumed' });
             }
+            this.securityLogger?.warn('admin_team_invite_revoked', req, { inviteId: req.params.id });
             return res.json(data);
         } catch (err) {
             console.error('[AdminTeamInviteRevoke]', this.formatError(err));
@@ -346,6 +371,7 @@ class AnalyticsController {
             if (result.error) {
                 return res.status(result.status).json({ message: result.error });
             }
+            this.securityLogger?.warn('admin_risk_flag_updated', req, { flagId: req.params.id, status: result.status });
             return res.json(result);
         } catch (err) {
             console.error('[UpdateRiskFlag]', err);

@@ -131,6 +131,7 @@ describe('Integration: Complete OAuth Flow', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         localStorage.clear();
+        sessionStorage.clear();
     });
 
     afterEach(() => {
@@ -153,11 +154,11 @@ describe('Integration: Complete OAuth Flow', () => {
         expect(signInButton).not.toBeDisabled();
     });
 
-    it('should store token in localStorage when OAuth callback succeeds', async () => {
+    it('should store token in sessionStorage when OAuth callback succeeds', async () => {
         renderCallbackPage('?token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.mock-jwt-token&portal=buyer');
 
         await waitFor(() => {
-            expect(localStorage.setItem).toHaveBeenCalledWith(
+            expect(sessionStorage.setItem).toHaveBeenCalledWith(
                 'tn_token',
                 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.mock-jwt-token'
             );
@@ -196,23 +197,23 @@ describe('Integration: Complete OAuth Flow', () => {
         });
     });
 
-    it('should handle OAuth callback with missing token - no localStorage write', async () => {
+    it('should handle OAuth callback with missing token - no sessionStorage write', async () => {
         // Render callback page with no token param
         renderCallbackPage('?portal=buyer');
 
-        // Without a token, localStorage should not be set with tn_token
+        // Without a token, sessionStorage should not be set with tn_token
         await waitFor(() => {
-            const calls = localStorage.setItem.mock.calls;
+            const calls = sessionStorage.setItem.mock.calls;
             const tokenCalls = calls.filter(([key]) => key === 'tn_token');
             expect(tokenCalls.length).toBe(0);
         }, { timeout: 3000 });
     });
 
-    it('should handle OAuth callback with valid token - stores in localStorage', async () => {
+    it('should handle OAuth callback with valid token - stores in sessionStorage', async () => {
         renderCallbackPage('?token=valid-jwt-token&portal=buyer');
 
         await waitFor(() => {
-            expect(localStorage.setItem).toHaveBeenCalledWith('tn_token', 'valid-jwt-token');
+            expect(sessionStorage.setItem).toHaveBeenCalledWith('tn_token', 'valid-jwt-token');
         }, { timeout: 3000 });
     });
 
@@ -221,19 +222,22 @@ describe('Integration: Complete OAuth Flow', () => {
 
         await waitFor(() => {
             // Should not store a token on error
-            expect(localStorage.setItem).not.toHaveBeenCalledWith('tn_token', expect.anything());
+            expect(sessionStorage.setItem).not.toHaveBeenCalledWith('tn_token', expect.anything());
         }, { timeout: 3000 });
     });
 
-    it('should not store Google access tokens in localStorage', async () => {
+    it('should not store Google access tokens in browser storage', async () => {
         renderCallbackPage('?token=session-test-token&portal=buyer');
 
         await waitFor(() => {
-            expect(localStorage.setItem).toHaveBeenCalledWith('tn_token', 'session-test-token');
+            expect(sessionStorage.setItem).toHaveBeenCalledWith('tn_token', 'session-test-token');
         }, { timeout: 3000 });
 
         // Should never store Google-specific tokens
-        const allSetItemCalls = localStorage.setItem.mock.calls;
+        const allSetItemCalls = [
+            ...localStorage.setItem.mock.calls,
+            ...sessionStorage.setItem.mock.calls,
+        ];
         const storedKeys = allSetItemCalls.map(([key]) => key);
         expect(storedKeys).not.toContain('google_token');
         expect(storedKeys).not.toContain('oauth_state');
@@ -261,7 +265,7 @@ describe('Integration: Complete OAuth Flow', () => {
         renderCallbackPage('?token=seller-jwt-token&portal=seller');
 
         await waitFor(() => {
-            expect(localStorage.setItem).toHaveBeenCalledWith('tn_token', 'seller-jwt-token');
+            expect(sessionStorage.setItem).toHaveBeenCalledWith('tn_token', 'seller-jwt-token');
         }, { timeout: 3000 });
     });
 
@@ -271,7 +275,7 @@ describe('Integration: Complete OAuth Flow', () => {
 
         // Should not store a token when there's an error
         await waitFor(() => {
-            const calls = localStorage.setItem.mock.calls;
+            const calls = sessionStorage.setItem.mock.calls;
             const tokenCalls = calls.filter(([key]) => key === 'tn_token');
             expect(tokenCalls.length).toBe(0);
         }, { timeout: 3000 });

@@ -2,8 +2,12 @@ const jwt = require('jsonwebtoken');
 const { db } = require('../db.cjs');
 const { v4: uuid } = require('uuid');
 const utils = require('../utils.cjs');
+const { createSecurityLogger } = require('../src/middleware/security.cjs');
 
 const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-in-prod';
+const JWT_ISSUER = process.env.JWT_ISSUER ?? '';
+const JWT_AUDIENCE = process.env.JWT_AUDIENCE ?? '';
+const securityLogger = createSecurityLogger({ logger: console });
 
 function initSockets(io, { database = db } = {}) {
     async function isConversationParticipant(conversationId, userId) {
@@ -39,11 +43,21 @@ function initSockets(io, { database = db } = {}) {
 
     io.use((socket, next) => {
         const token = socket.handshake.auth?.token;
-        if (!token) return next(new Error('Unauthorized'));
+        const req = socket.request ?? {};
+        req.method = 'SOCKET';
+        req.originalUrl = '/socket.io';
+        if (!token) {
+            securityLogger.warn('socket_missing_token', req);
+            return next(new Error('Unauthorized'));
+        }
         try {
-            socket.user = jwt.verify(token, JWT_SECRET);
+            socket.user = jwt.verify(token, JWT_SECRET, {
+                ...(JWT_ISSUER ? { issuer: JWT_ISSUER } : {}),
+                ...(JWT_AUDIENCE ? { audience: JWT_AUDIENCE } : {}),
+            });
             next();
         } catch {
+            securityLogger.warn('socket_invalid_token', req);
             next(new Error('Invalid token'));
         }
     });
@@ -60,6 +74,7 @@ function initSockets(io, { database = db } = {}) {
 
         socket.on('conversation:join', async (convId) => {
             if (!await isConversationParticipant(convId, socket.user.id)) {
+                securityLogger.warn('socket_conversation_access_denied', socket.request, { conversationId: convId, userId: socket.user.id });
                 return socket.emit('error', { message: 'Conversation access denied' });
             }
             socket.join(`conv:${convId}`);
@@ -73,6 +88,7 @@ function initSockets(io, { database = db } = {}) {
             if (!conversationId || !normalizedContent || normalizedContent.length > 5000) return;
             try {
                 if (!await isConversationParticipant(conversationId, socket.user.id)) {
+                    securityLogger.warn('socket_message_access_denied', socket.request, { conversationId, userId: socket.user.id });
                     return socket.emit('error', { message: 'Conversation access denied' });
                 }
                 const msgId = uuid();
@@ -101,6 +117,7 @@ function initSockets(io, { database = db } = {}) {
 
         socket.on('order:join', async (orderId) => {
             if (!await canAccessOrder(orderId, socket.user.id, socket.user.role)) {
+                securityLogger.warn('socket_order_access_denied', socket.request, { orderId, userId: socket.user.id, role: socket.user.role });
                 return socket.emit('error', { message: 'Order access denied' });
             }
             socket.join(`order:${orderId}`);

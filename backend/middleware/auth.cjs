@@ -1,18 +1,30 @@
 const jwt = require('jsonwebtoken');
 const { db } = require('../db.cjs');
 const utils = require('../utils.cjs');
+const { createSecurityLogger } = require('../src/middleware/security.cjs');
 
 const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-in-prod';
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN ?? '7d';
+const JWT_ISSUER = process.env.JWT_ISSUER ?? '';
+const JWT_AUDIENCE = process.env.JWT_AUDIENCE ?? '';
+const securityLogger = createSecurityLogger({ logger: console });
 
 async function auth(req, res, next) {
     const header = req.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-    if (!token) return res.status(401).json({ message: 'Authentication required' });
+    if (!token) {
+        securityLogger.warn('auth_missing_token', req);
+        return res.status(401).json({ message: 'Authentication required' });
+    }
 
     let decoded;
     try {
-        decoded = jwt.verify(token, JWT_SECRET);
+        decoded = jwt.verify(token, JWT_SECRET, {
+            ...(JWT_ISSUER ? { issuer: JWT_ISSUER } : {}),
+            ...(JWT_AUDIENCE ? { audience: JWT_AUDIENCE } : {}),
+        });
     } catch {
+        securityLogger.warn('auth_invalid_token', req);
         return res.status(401).json({ message: 'Invalid or expired token' });
     }
 
@@ -24,14 +36,19 @@ async function auth(req, res, next) {
             [decoded.id]
         );
         const account = userRes.rows[0];
-        if (!account) return res.status(401).json({ message: 'Account not found' });
+        if (!account) {
+            securityLogger.warn('auth_account_not_found', req, { userId: decoded.id });
+            return res.status(401).json({ message: 'Account not found' });
+        }
 
         if (account.deleted_at) {
+            securityLogger.warn('auth_deleted_account', req, { userId: account.id });
             return res.status(403).json({ message: 'This account has been permanently deleted.' });
         }
 
         if (utils.isDateDue(account.deletion_scheduled_for)) {
             await utils.finalizeAccountDeletion(account.id);
+            securityLogger.warn('auth_deletion_due_account', req, { userId: account.id });
             return res.status(403).json({
                 message: 'This account has been permanently deleted after the 30-day recovery window.',
             });
@@ -49,6 +66,7 @@ async function auth(req, res, next) {
         };
         return next();
     } catch (err) {
+        securityLogger.error('auth_validation_error', req, { message: err?.message, code: err?.code });
         console.error('[AuthMiddleware]', utils.formatError(err));
         return res.status(500).json({ message: 'Failed to validate session' });
     }
@@ -74,9 +92,11 @@ function hasPermission(role, permission) {
 function requirePermission(permission) {
     return (req, res, next) => {
         if (!req.user) {
+            securityLogger.warn('permission_missing_user', req, { permission });
             return res.status(401).json({ message: 'Authentication required' });
         }
         if (!hasPermission(req.user.role, permission)) {
+            securityLogger.warn('permission_denied', req, { permission, role: req.user.role });
             return res.status(403).json({ message: 'You do not have access to this resource' });
         }
         return next();
@@ -85,7 +105,10 @@ function requirePermission(permission) {
 
 function requireRoles(...allowedRoles) {
     return (req, res, next) => {
-        if (!req.user) return res.status(401).json({ message: 'Authentication required' });
+        if (!req.user) {
+            securityLogger.warn('role_missing_user', req, { allowedRoles });
+            return res.status(401).json({ message: 'Authentication required' });
+        }
         const userRole = String(req.user.role).toLowerCase();
 
         let allowed = false;
@@ -100,6 +123,7 @@ function requireRoles(...allowedRoles) {
             }
         }
         if (!allowed) {
+            securityLogger.warn('role_denied', req, { allowedRoles, role: req.user.role });
             return res.status(403).json({ message: 'You do not have access to this resource' });
         }
         return next();
@@ -118,10 +142,12 @@ function requireAdminRoles(...allowedAdminRoles) {
     const normalized = allowedAdminRoles.map((role) => utils.normalizeAdminRole(role));
     return (req, res, next) => {
         if (!req.user || !hasPermission(req.user.role, PERMISSIONS.ACCESS_ADMIN)) {
+            securityLogger.warn('admin_access_denied', req, { allowedAdminRoles });
             return res.status(403).json({ message: 'Admin access required' });
         }
         const role = utils.ensureAdminRole(req.user);
         if (!normalized.includes(role)) {
+            securityLogger.warn('admin_role_denied', req, { allowedAdminRoles: normalized, adminRole: role });
             return res.status(403).json({ message: 'Your admin role does not allow this action' });
         }
         return next();
@@ -139,7 +165,11 @@ const signToken = (user) =>
             sellerCanSell: Boolean(user.seller_can_sell),
         },
         JWT_SECRET,
-        { expiresIn: '7d' }
+        {
+            expiresIn: JWT_EXPIRES_IN,
+            ...(JWT_ISSUER ? { issuer: JWT_ISSUER } : {}),
+            ...(JWT_AUDIENCE ? { audience: JWT_AUDIENCE } : {}),
+        }
     );
 
 module.exports = {
