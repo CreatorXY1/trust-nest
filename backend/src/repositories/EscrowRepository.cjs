@@ -250,6 +250,21 @@ class EscrowRepository {
         );
     }
 
+    async resolveEscrowFreeze(client, { orderId, sellerId, resolvedBy }) {
+        const result = await client.query(
+            `UPDATE escrow_freezes
+                SET status = 'RESOLVED',
+                    resolved_at = NOW(),
+                    resolved_by = $3
+              WHERE order_id = $1
+                AND seller_id = $2
+                AND status = 'FROZEN'
+              RETURNING *`,
+            [orderId, sellerId, resolvedBy ?? null]
+        );
+        return result.rows[0] ?? null;
+    }
+
     async insertEscrowAdjustment(client, { id, orderId, sellerId, amount, direction, reason, performedBy }) {
         await client.query(
             `INSERT INTO escrow_adjustments

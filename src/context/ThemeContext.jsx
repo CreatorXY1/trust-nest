@@ -9,7 +9,7 @@ export function ThemeProvider({ children }) {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored === 'light' || stored === 'dark') return stored;
-    } catch { }
+    } catch { /* localStorage may be unavailable in privacy mode */ }
     return 'light';
   });
 
@@ -17,7 +17,7 @@ export function ThemeProvider({ children }) {
     document.documentElement.setAttribute('data-theme', theme);
     try {
       localStorage.setItem(STORAGE_KEY, theme);
-    } catch { }
+    } catch { /* localStorage may be unavailable in privacy mode */ }
   }, [theme]);
 
   const setTheme = useCallback((next) => {

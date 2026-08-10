@@ -21,6 +21,18 @@ class EscrowService {
 
     // --- Transactional Logic (used by external callers like confirmReceipt, verifyQr, etc.) ---
 
+    calculateReleasableAmount(payment) {
+        const originalAmount = normalizeMoney(payment.amount);
+        const refundedAmount = normalizeMoney(payment.refunded_amount);
+        const remainingAmount = normalizeMoney((originalAmount - refundedAmount).toFixed(2));
+
+        if (remainingAmount < -0.000001) {
+            throw new Error('Escrow refunded amount exceeds original payment amount');
+        }
+
+        return Math.max(0, remainingAmount);
+    }
+
     async recordPaymentHeld(client, order, { performedBy, ip, userAgent }) {
         const sellers = await this.escrowRepository.getOrderSellers(client, order.id);
         const held = [];
@@ -89,15 +101,18 @@ class EscrowService {
         if (payment.financial_state === 'FROZEN' && releaseMethod !== 'ADMIN_OVERRIDE') {
             throw new Error('Frozen escrow requires admin override to release');
         }
-        if (['REFUNDED', 'PARTIALLY_REFUNDED'].includes(payment.financial_state)) {
-            throw new Error('Released funds cannot be processed for a refunded escrow payment');
+        if (payment.financial_state === 'REFUNDED') {
+            return null;
         }
 
         const existingSettlement = await this.escrowRepository.getCompletedSettlement(client, order.id, sellerId);
         if (existingSettlement) return null;
 
-        const releaseAmount = normalizeMoney(amount, normalizeMoney(payment.amount));
-        if (releaseAmount <= 0 || releaseAmount > normalizeMoney(payment.amount)) {
+        const releaseAmount = this.calculateReleasableAmount(payment);
+        if (releaseAmount <= 0) {
+            return null;
+        }
+        if (amount != null && normalizeMoney(amount) > 0 && releaseAmount > normalizeMoney(amount)) {
             throw new Error('Invalid escrow release amount');
         }
 
@@ -164,7 +179,7 @@ class EscrowService {
 
         for (const seller of sellers) {
             if (!seller.amount) continue;
-            const settlement = await this.releaseEscrowPayment(client, order, seller.sellerId, seller.amount, releaseMethod, auditContext);
+            const settlement = await this.releaseEscrowPayment(client, order, seller.sellerId, null, releaseMethod, auditContext);
             if (settlement) releases.push(settlement);
         }
 
@@ -330,6 +345,56 @@ class EscrowService {
         });
 
         return { freezeId, amount: heldBalance };
+    }
+
+    async unfreezeEscrowPayment(client, order, sellerId, { performedBy, ip, userAgent, reason }) {
+        const payment = await this.escrowRepository.getEscrowPaymentForUpdate(client, order.id, sellerId);
+        if (!payment) throw new Error('Escrow payment not found');
+        if (payment.financial_state !== 'FROZEN') return null;
+
+        const walletId = this.uuid();
+        await this.escrowRepository.ensureSellerWallet(client, walletId, sellerId);
+        const wallet = await this.escrowRepository.getWalletForUpdate(client, sellerId);
+        const heldBalance = normalizeMoney(wallet.held_balance);
+
+        const freeze = await this.escrowRepository.resolveEscrowFreeze(client, {
+            orderId: order.id,
+            sellerId,
+            resolvedBy: performedBy,
+        });
+
+        await this.escrowRepository.updateEscrowPaymentState(client, order.id, sellerId, 'HELD');
+
+        const ledgerId = this.uuid();
+        await this.escrowRepository.appendEscrowLedger(client, {
+            id: ledgerId,
+            orderId: order.id,
+            sellerId,
+            buyerId: order.buyer_id,
+            transactionType: 'ADJUSTMENT',
+            amount: 0,
+            balanceBefore: heldBalance,
+            balanceAfter: heldBalance,
+            referenceId: freeze?.id ?? order.id,
+            notes: reason || 'Escrow unfrozen after dispute resolution',
+            performedBy,
+            ip,
+            userAgent,
+        });
+
+        const auditId = this.uuid();
+        await this.escrowRepository.appendEscrowAudit(client, {
+            id: auditId,
+            userId: performedBy,
+            action: 'ESCROW_UNFROZEN',
+            orderId: order.id,
+            amount: 0,
+            ip,
+            userAgent,
+            metadata: { sellerId, freezeId: freeze?.id ?? null },
+        });
+
+        return { freezeId: freeze?.id ?? null, amount: heldBalance };
     }
 
     async freezeOrderEscrow(client, order, auditContext) {
@@ -626,7 +691,7 @@ class EscrowService {
             if (!order) throw new Error('Order not found');
 
             const releases = sellerId
-                ? [await this.releaseEscrowPayment(client, order, sellerId, 0, 'ADMIN_OVERRIDE', {
+                ? [await this.releaseEscrowPayment(client, order, sellerId, null, 'ADMIN_OVERRIDE', {
                     performedBy: userId,
                     ip,
                     userAgent,

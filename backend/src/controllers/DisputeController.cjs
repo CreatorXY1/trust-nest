@@ -91,7 +91,9 @@ class DisputeController {
                 category,
                 description,
                 requestedResolution,
-                userId: req.user.id
+                userId: req.user.id,
+                ip: req.ip,
+                userAgent: req.headers['user-agent']
             });
             return res.status(201).json(result);
         } catch (err) {

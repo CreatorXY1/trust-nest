@@ -70,7 +70,7 @@ class DisputeService {
         };
     }
 
-    async createDispute({ orderId, category, description, requestedResolution, userId }) {
+    async createDispute({ orderId, category, description, requestedResolution, userId, ip, userAgent }) {
         return this.disputeRepository.withTransaction(async (client) => {
             const order = await this.disputeRepository.getOrderBuyerId(client, orderId, userId);
             if (!order) {
@@ -98,14 +98,12 @@ class DisputeService {
             });
 
             await this.disputeRepository.updateOrderStatus(client, orderId, 'DISPUTED');
-
-            await this.disputeRepository.insertEscrowFreeze(client, {
-                orderId,
-                sellerId,
-                performedBy: userId
+            await this.escrowService.freezeEscrowPayment(client, order, sellerId, {
+                performedBy: userId,
+                ip,
+                userAgent,
+                reason: 'Dispute Opened',
             });
-
-            await this.disputeRepository.updateEscrowPaymentState(client, orderId, sellerId, 'FROZEN');
 
             const buyerClaimsCount = await this.disputeRepository.countBuyerDisputes(client, userId);
             if (buyerClaimsCount > 3) {
@@ -255,9 +253,11 @@ class DisputeService {
 
                 await this.disputeRepository.adjustSellerTrustScore(client, dispute.seller_id, -10, 0);
             } else if (resolutionType === 'SELLER_WINS') {
-                await this.disputeRepository.updateEscrowFreezeStatus(client, dispute.order_id, dispute.seller_id, {
-                    status: 'RESOLVED',
-                    resolvedBy: adminId
+                await this.escrowService.unfreezeEscrowPayment(client, order, dispute.seller_id, {
+                    performedBy: adminId,
+                    ip,
+                    userAgent,
+                    reason: 'Dispute resolved in favor of seller',
                 });
 
                 await this.disputeRepository.updateOrderStatus(client, dispute.order_id, 'DELIVERED');

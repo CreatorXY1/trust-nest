@@ -286,7 +286,7 @@ describe('Phase 0B escrow and wallet verification', () => {
         })).rejects.toThrow('Frozen escrow requires admin override to release');
     });
 
-    it.fails('releases the non-refunded remainder after a partial refund', async () => {
+    it('releases the non-refunded remainder after a partial refund', async () => {
         const order = await createHeldEscrow(env, { amount: 1000 });
 
         await env.harness.withTransaction(async (client) => {
@@ -303,9 +303,74 @@ describe('Phase 0B escrow and wallet verification', () => {
             released_balance: 700,
             refunded_balance: 300,
         });
+        expect(payment(env)).toMatchObject({
+            financial_state: 'RELEASED',
+            refunded_amount: 300,
+        });
+        expect(env.state.settlements).toMatchObject([{ release_method: 'MANUAL', amount: 700 }]);
+        expect(env.state.ledger.map((row) => row.transaction_type)).toEqual(['PAYMENT_HELD', 'PARTIAL_REFUND', 'RELEASE']);
     });
 
-    it.fails('admin single-seller override release defaults to the full held amount', async () => {
+    it('releases the non-refunded remainder after multiple partial refunds', async () => {
+        const order = await createHeldEscrow(env, { amount: 1000 });
+
+        await env.harness.withTransaction(async (client) => {
+            await env.escrowService.refundEscrowPayment(client, order, 'seller-1', 200, 'PARTIAL', auditContext);
+        });
+        await env.harness.withTransaction(async (client) => {
+            await env.escrowService.refundEscrowPayment(client, order, 'seller-1', 125, 'PARTIAL', auditContext);
+        });
+
+        await env.harness.withTransaction(async (client) => {
+            await env.escrowService.releaseOrderEscrow(client, order, 'MANUAL', auditContext);
+        });
+
+        expect(wallet(env)).toMatchObject({
+            held_balance: 0,
+            available_balance: 675,
+            released_balance: 675,
+            refunded_balance: 325,
+        });
+        expect(payment(env)).toMatchObject({
+            financial_state: 'RELEASED',
+            refunded_amount: 325,
+        });
+        expect(env.state.settlements).toMatchObject([{ release_method: 'MANUAL', amount: 675 }]);
+    });
+
+    it('auto-releases the non-refunded remainder after a partial refund', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-07-24T00:00:00.000Z'));
+        const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+        try {
+            const order = await createHeldEscrow(env, {
+                amount: 1000,
+                status: 'DELIVERED',
+                updatedAt: new Date('2026-07-19T00:00:00.000Z').toISOString(),
+            });
+
+            await env.harness.withTransaction(async (client) => {
+                await env.escrowService.refundEscrowPayment(client, order, 'seller-1', 250, 'PARTIAL', auditContext);
+            });
+
+            await env.releaseEscrowFundsJob();
+
+            expect(payment(env)).toMatchObject({ financial_state: 'RELEASED', refunded_amount: 250 });
+            expect(wallet(env)).toMatchObject({
+                held_balance: 0,
+                available_balance: 750,
+                released_balance: 750,
+                refunded_balance: 250,
+            });
+            expect(env.state.settlements).toMatchObject([{ release_method: 'AUTO', amount: 750 }]);
+        } finally {
+            consoleSpy.mockRestore();
+            vi.useRealTimers();
+        }
+    });
+
+    it('admin single-seller override release defaults to the full held amount', async () => {
         const order = await createHeldEscrow(env, { amount: 600 });
 
         await env.harness.withTransaction(async (client) => {
@@ -324,6 +389,9 @@ describe('Phase 0B escrow and wallet verification', () => {
         });
 
         expect(payment(env).financial_state).toBe('RELEASED');
+        expect(wallet(env)).toMatchObject({ held_balance: 0, available_balance: 600, released_balance: 600 });
+        expect(env.state.settlements).toMatchObject([{ release_method: 'ADMIN_OVERRIDE', amount: 600 }]);
+        expect(env.state.audit.at(-1)).toMatchObject({ action: 'FUND_RELEASED', user_id: 'admin-1', amount: 600 });
     });
 });
 
@@ -462,7 +530,7 @@ describe('Phase 0B dispute integration verification', () => {
         expect(env.state.disputes[disputeId]).toMatchObject({ status: 'CLOSED', admin_id: 'admin-2' });
     });
 
-    it.fails('writes ledger and audit records when a buyer opens a dispute freeze', async () => {
+    it('writes ledger and audit records when a buyer opens a dispute freeze', async () => {
         const order = await createHeldEscrow(env, { amount: 800 });
         const startingLedgerCount = env.state.ledger.length;
         const startingAuditCount = env.state.audit.length;
@@ -477,10 +545,16 @@ describe('Phase 0B dispute integration verification', () => {
 
         expect(env.state.ledger).toHaveLength(startingLedgerCount + 1);
         expect(env.state.audit).toHaveLength(startingAuditCount + 1);
+        expect(env.state.ledger.at(-1)).toMatchObject({
+            transaction_type: 'ADJUSTMENT',
+            amount: 0,
+            balance_before: 800,
+            balance_after: 800,
+        });
         expect(env.state.audit.at(-1)).toMatchObject({ action: 'ESCROW_FROZEN' });
     });
 
-    it.fails('unfreezes escrow financial state when a seller wins a dispute', async () => {
+    it('unfreezes escrow financial state when a seller wins a dispute', async () => {
         const order = await createHeldEscrow(env, { amount: 500 });
         const { disputeId } = await env.disputeService.createDispute({
             orderId: order.id,
@@ -501,6 +575,54 @@ describe('Phase 0B dispute integration verification', () => {
         expect(payment(env).financial_state).toBe('HELD');
         expect(env.state.freezes[0].status).toBe('RESOLVED');
         expect(env.state.orders[order.id].status).toBe('DELIVERED');
+        expect(env.state.ledger.at(-1)).toMatchObject({
+            transaction_type: 'ADJUSTMENT',
+            amount: 0,
+            balance_before: 500,
+            balance_after: 500,
+        });
+        expect(env.state.audit.at(-1)).toMatchObject({ action: 'ESCROW_UNFROZEN', user_id: 'admin-1' });
+    });
+
+    it('auto-releases escrow after seller wins a dispute and funds are unfrozen', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-07-24T00:00:00.000Z'));
+        const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+        try {
+            const order = await createHeldEscrow(env, {
+                amount: 500,
+                status: 'DELIVERED',
+                updatedAt: new Date('2026-07-19T00:00:00.000Z').toISOString(),
+            });
+            const { disputeId } = await env.disputeService.createDispute({
+                orderId: order.id,
+                category: 'DAMAGED_PRODUCT',
+                description: 'Item arrived damaged',
+                requestedResolution: 'REFUND',
+                userId: order.buyer_id,
+            });
+
+            await env.disputeService.resolveDispute({
+                disputeId,
+                resolutionType: 'SELLER_WINS',
+                decisionSummary: 'Seller evidence accepted',
+                refundAmount: 0,
+                adminId: 'admin-1',
+                ip: '127.0.0.1',
+                userAgent: 'admin-dispute',
+            });
+
+            env.state.orders[order.id].updated_at = new Date('2026-07-19T00:00:00.000Z').toISOString();
+            await env.releaseEscrowFundsJob();
+
+            expect(payment(env).financial_state).toBe('RELEASED');
+            expect(wallet(env)).toMatchObject({ held_balance: 0, available_balance: 500, released_balance: 500 });
+            expect(env.state.settlements).toMatchObject([{ release_method: 'AUTO', amount: 500 }]);
+        } finally {
+            consoleSpy.mockRestore();
+            vi.useRealTimers();
+        }
     });
 });
 

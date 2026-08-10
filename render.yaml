@@ -3,7 +3,7 @@ services:
     name: trustnest
     runtime: node
     plan: free
-    buildCommand: npm install --include=dev && npm run build
+    buildCommand: npm ci && npm run build
     startCommand: node server.cjs
     healthCheckPath: /api/health
     envVars:
@@ -13,14 +13,40 @@ services:
         value: "false"
       - key: SERVE_STATIC_BUILD
         value: "true"
+      - key: PORT
+        value: "10000"
       - key: JWT_SECRET
         generateValue: true
+      - key: JWT_ISSUER
+        sync: false
+      - key: JWT_AUDIENCE
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: CLIENT_ORIGIN
         value: https://trustnest-589r.onrender.com
       - key: PASSWORD_RESET_EMAIL_PROVIDER
-        value: console
+        value: sendgrid
+      - key: SENDGRID_API_KEY
+        sync: false
+      - key: PASSWORD_RESET_EMAIL_FROM
+        sync: false
+      - key: REQUIRE_STRIPE_IN_PRODUCTION
+        value: "true"
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: REQUIRE_S3_IN_PRODUCTION
+        value: "false"
+      - key: REQUIRE_REDIS_IN_PRODUCTION
+        value: "false"
+      - key: REDIS_URL
+        sync: false
+      - key: VITE_API_BASE
+        value: /api
+      - key: VITE_CHATBOT_API_URL
+        value: /api/chatbot
       # Google OAuth — set these in the Render dashboard
       - key: GOOGLE_CLIENT_ID
         sync: false

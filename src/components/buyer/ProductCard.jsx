@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
-import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../ui/Button';
 import TrustBadge from '../../components/ui/TrustBadge';
 import { getPortalHome, isBuyerUser } from '../../utils/authSession';
@@ -11,7 +10,6 @@ export default function ProductCard({ product }) {
   const { addItem } = useCart();
   const { isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
-  const { formatAmount } = useCurrency();
   const [added, setAdded] = useState(false);
   const [imgError, setImgError] = useState(false);
 

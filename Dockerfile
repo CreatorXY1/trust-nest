@@ -14,7 +14,7 @@ WORKDIR /app
 
 # Copy only dependency files first to leverage Docker layer caching
 COPY package.json package-lock.json ./
-RUN npm install --include=dev
+RUN npm ci --include=dev
 COPY . .
 RUN npm run build
 
@@ -25,9 +25,10 @@ ENV NODE_ENV=production
 
 # Copy only what is needed to run the server
 COPY --from=build /app/package*.json ./
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server.cjs ./
+COPY --from=build /app/backend ./backend
 
-EXPOSE 3000
+EXPOSE 4000
 CMD ["node", "server.cjs"]
