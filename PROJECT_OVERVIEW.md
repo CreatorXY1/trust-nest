@@ -1056,3 +1056,9 @@ Also see §10 (Admin System) and `TECHNICAL_ARCHITECTURE.md` §13 (Admin System 
 - CI now waits for the production image's Docker `HEALTHCHECK`, records container identity/network/port evidence, and executes `scripts/production-smoke.cjs` with `docker exec` inside `trustnest-ci` against `http://127.0.0.1:4000`.
 - Smoke mode is explicit: `SMOKE_MODE=full` is for local/CI controlled environments and retains the Stripe webhook probe; `SMOKE_MODE=production-safe` performs read-only checks and reports `NOT RUN — MUTATING PRODUCTION OPERATION` for the webhook.
 - Full mode refuses to run against a recognized production target, while production-safe mode is selected automatically for Render hosts when no mode is supplied. No production deployment or webhook request is performed by this phase.
+
+## Phase 0D-G.2 - GitHub Actions PostgreSQL Initialization Failure Diagnosis (2026-08-10)
+
+- The isolated-service start command now uses Docker Compose `--wait --wait-timeout 60`, so the declared PostgreSQL and Redis healthchecks complete before `npm run test:db:reset` runs.
+- Local reproduction confirmed the prior immediate-start sequence could hit PostgreSQL during the image entrypoint bootstrap shutdown/restart and fail with `Connection terminated unexpectedly`; the exact reset command then passed after the deterministic wait.
+- The correction does not change `schema.sql`, financial services, test database guards, or any database URL. Live GitHub Actions rerun evidence remains pending authenticated repository access; the release status remains **BLOCKED**, not production-ready.
