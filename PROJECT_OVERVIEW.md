@@ -390,7 +390,7 @@ trust-nest-main/
 ├── scripts/
 │   ├── financial-http-rbac-smoke.cjs # HTTP financial/RBAC integration smoke test
 │   ├── init-test-db.cjs              # Isolated PostgreSQL schema initializer
-│   ├── production-smoke.cjs          # Read-only production smoke checks
+│   ├── production-smoke.cjs          # Mode-aware safe/full smoke checks
 │   ├── check-secret-leaks.cjs        # Tracked-file secret-pattern scan
 │   ├── validate-production-config.cjs # Secret-safe config validation
 │   └── verify-production-build.cjs   # Static artifact and backend syntax checks
@@ -1050,3 +1050,9 @@ Also see §10 (Admin System) and `TECHNICAL_ARCHITECTURE.md` §13 (Admin System 
 - `backend/db.cjs` preserves production PostgreSQL TLS by default and accepts `DB_SSL=false` only for disposable local non-TLS test services; CI supplies that test-only override.
 - `scripts/validate-production-config.cjs` now reports status-only coverage for reset-email sender settings, Google OAuth credentials, the IT master password, and the optional IT service-account pair; it validates paired credentials without exposing values, and a production validation context enforces production flags even when `NODE_ENV` is missing.
 - Live GitHub Actions execution and actual Render/CI secret validation remain unavailable. Current release status is **BLOCKED**, not production-ready. See [`docs/phase0d-r-production-blocker-remediation-report.md`](docs/phase0d-r-production-blocker-remediation-report.md).
+
+## Phase 0D-G.1 - CI Docker Smoke & Production Smoke Gate Correction (2026-08-10)
+
+- CI now waits for the production image's Docker `HEALTHCHECK`, records container identity/network/port evidence, and executes `scripts/production-smoke.cjs` with `docker exec` inside `trustnest-ci` against `http://127.0.0.1:4000`.
+- Smoke mode is explicit: `SMOKE_MODE=full` is for local/CI controlled environments and retains the Stripe webhook probe; `SMOKE_MODE=production-safe` performs read-only checks and reports `NOT RUN — MUTATING PRODUCTION OPERATION` for the webhook.
+- Full mode refuses to run against a recognized production target, while production-safe mode is selected automatically for Render hosts when no mode is supplied. No production deployment or webhook request is performed by this phase.

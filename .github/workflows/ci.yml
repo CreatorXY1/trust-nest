@@ -85,6 +85,8 @@ jobs:
       - name: Start production Docker container
         env:
           APP_JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+          APP_STRIPE_SECRET_KEY: ${{ secrets.CI_STRIPE_SECRET_KEY }}
+          APP_STRIPE_WEBHOOK_SECRET: ${{ secrets.CI_STRIPE_WEBHOOK_SECRET }}
         run: |
           mkdir -p .ci-artifacts
           docker run --detach --name trustnest-ci --network trustnest-test_default --publish 4010:4000 \
@@ -97,16 +99,21 @@ jobs:
             --env SERVER_URL=http://127.0.0.1:4010 \
             --env SERVE_STATIC_BUILD=true \
             --env PASSWORD_RESET_EMAIL_PROVIDER=console \
-            --env STRIPE_SECRET_KEY= \
-            --env STRIPE_WEBHOOK_SECRET= \
+            --env STRIPE_SECRET_KEY="$APP_STRIPE_SECRET_KEY" \
+            --env STRIPE_WEBHOOK_SECRET="$APP_STRIPE_WEBHOOK_SECRET" \
             --env REDIS_URL=redis://redis:6379 \
             trustnest:${GITHUB_SHA} > .ci-artifacts/container-id
 
       - name: Verify Docker runtime and health
         run: |
           for attempt in $(seq 1 60); do
-            if curl --silent --fail http://127.0.0.1:4010/api/health > /dev/null; then
+            health=$(docker inspect --format '{{.State.Health.Status}}' trustnest-ci 2>/dev/null || true)
+            if [ "$health" = "healthy" ]; then
               exit 0
+            fi
+            if [ "$health" = "unhealthy" ]; then
+              docker logs trustnest-ci
+              exit 1
             fi
             sleep 1
           done
@@ -114,12 +121,14 @@ jobs:
           exit 1
 
       - name: Production smoke tests
-        env:
-          SMOKE_BASE_URL: http://127.0.0.1:4010
-          SMOKE_FRONTEND_URL: http://127.0.0.1:4010
-          REDIS_URL: redis://127.0.0.1:56379
         run: |
-          npm run smoke:production 2>&1 | tee .ci-artifacts/smoke-tests.log
+          docker inspect --format 'container={{.Name}} id={{.Id}} network={{range $key, $value := .NetworkSettings.Networks}}{{$key}}={{$value.IPAddress}} {{end}} ports={{json .NetworkSettings.Ports}}' trustnest-ci > .ci-artifacts/container-inspection.log
+          docker exec \
+            --env SMOKE_BASE_URL=http://127.0.0.1:4000 \
+            --env SMOKE_FRONTEND_URL=http://127.0.0.1:4000 \
+            --env SMOKE_MODE=full \
+            --env SMOKE_TARGET_ENV=ci \
+            trustnest-ci node /app/scripts/production-smoke.cjs 2>&1 | tee .ci-artifacts/smoke-tests.log
 
       - name: Secret leakage scan
         run: npm run security:secrets 2>&1 | tee .ci-artifacts/secret-scan.log

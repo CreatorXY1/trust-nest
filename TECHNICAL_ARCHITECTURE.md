@@ -1999,7 +1999,7 @@ The deployment target remains Render, as defined in `render.yaml`. CI and CD are
 3. CI publishes test/audit/server diagnostics without `.env` files or secret values.
 4. The main/production job is a deployment gate only. It does not call Render or trigger production deployment; an explicit, separately authorized Render action is required after green CI.
 
-Production smoke checks cover `/api/health` with database status, authentication availability, core products API availability, escrow authorization boundary, Stripe webhook endpoint availability, Socket.IO handshake, and frontend static serving. They do not create or mutate production financial transactions.
+Production smoke checks cover `/api/health` with database status, authentication availability, core products API availability, escrow authorization boundary, Socket.IO handshake, and frontend static serving. The mode-aware `scripts/production-smoke.cjs` runs the Stripe webhook POST only in controlled `SMOKE_MODE=full` local/CI targets; `SMOKE_MODE=production-safe` reports `NOT RUN — MUTATING PRODUCTION OPERATION`, and full mode refuses recognized production targets. CI executes the smoke script inside the built Docker container against its internal port 4000.
 
 ## 21. Environment Variables Reference
 
@@ -2182,3 +2182,9 @@ The current release-remediation state supersedes the Phase 0D-V release verdict 
 - GitHub Actions and actual Render environment values remain unverified due to missing authenticated access. The release verdict is **BLOCKED** until those external gates produce direct evidence.
 
 See `docs/phase0d-r-production-blocker-remediation-report.md` for the current evidence matrix, failure classifications, residual debt, and next required action.
+
+## Phase 0D-G.1 - CI Docker Smoke & Production Smoke Gate Correction (2026-08-10)
+
+The Docker verification boundary is explicit: CI builds the production image, starts `trustnest-ci`, waits for its Docker healthcheck to report `healthy`, records its network/port identity, and runs `/app/scripts/production-smoke.cjs` via `docker exec` with `SMOKE_BASE_URL=http://127.0.0.1:4000`. The in-container target removes ambiguity between the runner and the application process; the host-published port remains available for diagnostics.
+
+The smoke CLI has two modes. `full` is restricted to local/CI controlled targets and retains the existing Stripe webhook POST probe. `production-safe` performs only read-only GET/handshake/frontend/Redis checks and explicitly reports the webhook as `NOT RUN — MUTATING PRODUCTION OPERATION`. Render hosts are recognized as production by default, and an explicit production target cannot use full mode.
