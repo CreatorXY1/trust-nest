@@ -14,7 +14,7 @@ function createReleaseEscrowJob(deps) {
                       SELECT 1
                         FROM escrow_payments ep
                        WHERE ep.order_id = o.id
-                         AND ep.financial_state IN ('HELD', 'PENDING_RELEASE')
+                         AND ep.financial_state IN ('HELD', 'PENDING_RELEASE', 'PARTIALLY_REFUNDED')
                     )
                   ORDER BY o.updated_at ASC
                   LIMIT 200`,

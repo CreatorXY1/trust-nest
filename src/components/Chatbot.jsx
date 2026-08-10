@@ -98,7 +98,7 @@ function getAccountProfilePath(user) {
 function getRoutePath(link) {
   try {
     return new URL(link, 'http://trustnest.local').pathname;
-  } catch (e) {
+  } catch {
     return link;
   }
 }

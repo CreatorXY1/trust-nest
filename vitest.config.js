@@ -8,6 +8,9 @@ export default defineConfig({
         environment: 'jsdom',
         setupFiles: ['./src/test/setup.js'],
         include: ['src/**/*.{test,spec}.{js,jsx}'],
+        fileParallelism: false,
+        maxWorkers: 1,
+        minWorkers: 1,
         coverage: {
             reporter: ['text', 'json', 'html'],
             exclude: [

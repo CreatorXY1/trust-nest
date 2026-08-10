@@ -1,11 +1,17 @@
 const { Pool } = require('pg');
 
-// Determine SSL settings. In production, default to rejecting unauthorized=false
-// but also enable SSL when the DATABASE_URL explicitly requests it (e.g. ?sslmode=require)
-let dbSSL = false;
-if (process.env.NODE_ENV === 'production') {
-    dbSSL = { rejectUnauthorized: false };
-} else if (process.env.DATABASE_URL && /sslmode=(require|verify-full|verify-ca|prefer|disable)/i.test(process.env.DATABASE_URL)) {
+// Determine SSL settings. Production defaults to managed-PostgreSQL TLS, while
+// isolated local CI/test services may explicitly opt out with DB_SSL=false.
+const dbSslOverride = String(process.env.DB_SSL ?? '').trim().toLowerCase();
+let dbSSL = dbSslOverride === 'false' || dbSslOverride === '0'
+    ? false
+    : { rejectUnauthorized: false };
+
+if (!['true', '1'].includes(dbSslOverride) && process.env.NODE_ENV !== 'production') {
+    dbSSL = false;
+}
+
+if (!dbSslOverride && process.env.NODE_ENV !== 'production' && process.env.DATABASE_URL && /sslmode=(require|verify-full|verify-ca|prefer|disable)/i.test(process.env.DATABASE_URL)) {
     // If the connection string contains sslmode, let pg use SSL. We set rejectUnauthorized=false
     // so that managed DBs without client certs (like Neon) still work.
     dbSSL = { rejectUnauthorized: false };

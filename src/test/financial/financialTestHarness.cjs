@@ -131,7 +131,7 @@ class FinancialHarness {
                 .filter((order) => ['DELIVERED', 'HANDOVER_VERIFIED'].includes(order.status))
                 .filter((order) => new Date(order.updated_at).getTime() <= thresholdMs)
                 .filter((order) => Object.values(this.state.payments).some((payment) => (
-                    payment.order_id === order.id && ['HELD', 'PENDING_RELEASE'].includes(payment.financial_state)
+                    payment.order_id === order.id && ['HELD', 'PENDING_RELEASE', 'PARTIALLY_REFUNDED'].includes(payment.financial_state)
                 )))
                 .sort((a, b) => new Date(a.updated_at) - new Date(b.updated_at))
                 .slice(0, 200);
@@ -338,6 +338,15 @@ class InMemoryEscrowRepository {
             performed_by: performedBy ?? null,
             created_at: new Date().toISOString(),
         });
+    }
+
+    async resolveEscrowFreeze(client, { orderId, sellerId, resolvedBy }) {
+        const freeze = this.state.freezes.find((row) => row.order_id === orderId && row.seller_id === sellerId && row.status === 'FROZEN');
+        if (!freeze) return null;
+        freeze.status = 'RESOLVED';
+        freeze.resolved_by = resolvedBy ?? null;
+        freeze.resolved_at = new Date().toISOString();
+        return freeze;
     }
 
     async insertEscrowAdjustment(client, { id, orderId, sellerId, amount, direction, reason, performedBy }) {
