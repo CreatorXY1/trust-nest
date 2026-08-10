@@ -2,7 +2,7 @@
 
 > **Document Version:** 1.4.2
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-09
+> **Last Updated:** 2026-08-11
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 ---
@@ -2194,3 +2194,9 @@ The smoke CLI has two modes. `full` is restricted to local/CI controlled targets
 The CI service lifecycle now runs `docker compose -f docker-compose.test.yml up -d --wait --wait-timeout 60 postgres redis` before the existing `npm run test:db:reset` command. This makes the Compose healthchecks an explicit workflow barrier rather than relying on detached startup timing. Local PostgreSQL 16 reproduction showed that the previous sequence could overlap the Postgres image's bootstrap server shutdown/final-server restart; the reset then received `Connection terminated unexpectedly`. After the wait barrier, the unchanged `scripts/init-test-db.cjs` command initialized `schema.sql` successfully against the disposable `trustnest_test` database.
 
 No financial service, schema, repository, database guard, Redis implementation, or production deployment behavior changed. The workflow still uses the isolated `TEST_DATABASE_URL` boundary; `CI_DATABASE_URL` remains limited to the later production-configuration validation step. The live GitHub Actions rerun is still required before this gate can be called fixed.
+
+## Phase 0D-G.3 - Google OAuth Credential Remediation (2026-08-11)
+
+The tracked-file secret scanner now detects the Google OAuth client-secret format found during the release evidence audit (`GOCSPX-...`) and non-placeholder `GOOGLE_CLIENT_SECRET` assignments wherever they occur in tracked files. Findings report only file, line, and category; secret values are never emitted. Existing private-key, Stripe, webhook, and AWS patterns remain active.
+
+`GOOGLE_OAUTH_SETUP.md` contains only non-secret examples and instructs operators to supply the real value through the local/deployment environment. The remediation does not change runtime configuration, production data, or deployment behavior. The credential-shaped value remains in reachable Git history; the credential was rotated outside the repository, while history remediation requires a separate controlled owner-authorized operation.

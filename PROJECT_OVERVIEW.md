@@ -2,7 +2,7 @@
 
 > **Document Version:** 1.4.2
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-09
+> **Last Updated:** 2026-08-11
 > **Status:** Active Development
 
 ---
@@ -391,7 +391,7 @@ trust-nest-main/
 │   ├── financial-http-rbac-smoke.cjs # HTTP financial/RBAC integration smoke test
 │   ├── init-test-db.cjs              # Isolated PostgreSQL schema initializer
 │   ├── production-smoke.cjs          # Mode-aware safe/full smoke checks
-│   ├── check-secret-leaks.cjs        # Tracked-file secret-pattern scan
+│   ├── check-secret-leaks.cjs        # Tracked-file secret-pattern scan, including Google OAuth client secrets
 │   ├── validate-production-config.cjs # Secret-safe config validation
 │   └── verify-production-build.cjs   # Static artifact and backend syntax checks
 │   ├── promote-admin.cjs           # CLI: promote user to admin by email
@@ -1062,3 +1062,9 @@ Also see §10 (Admin System) and `TECHNICAL_ARCHITECTURE.md` §13 (Admin System 
 - The isolated-service start command now uses Docker Compose `--wait --wait-timeout 60`, so the declared PostgreSQL and Redis healthchecks complete before `npm run test:db:reset` runs.
 - Local reproduction confirmed the prior immediate-start sequence could hit PostgreSQL during the image entrypoint bootstrap shutdown/restart and fail with `Connection terminated unexpectedly`; the exact reset command then passed after the deterministic wait.
 - The correction does not change `schema.sql`, financial services, test database guards, or any database URL. Live GitHub Actions rerun evidence remains pending authenticated repository access; the release status remains **BLOCKED**, not production-ready.
+
+## Phase 0D-G.3 - Google OAuth Credential Remediation (2026-08-11)
+
+- Removed the Google OAuth client-secret-shaped value from `GOOGLE_OAUTH_SETUP.md` and documented environment-based secret delivery.
+- Extended `scripts/check-secret-leaks.cjs` to detect Google OAuth client-secret-shaped values without printing secret values; synthetic regression coverage is in `src/test/unit/secretScanner.test.js`.
+- Reachable Git history still contains the historical credential-shaped value. The credential was rotated outside the repository; history rewriting is intentionally out of scope and requires a separate controlled owner-authorized operation.
