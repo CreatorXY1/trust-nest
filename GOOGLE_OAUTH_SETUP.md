@@ -66,7 +66,7 @@ Update your `.env` file with the credentials from Step 4:
 ```bash
 # Google OAuth Configuration
 GOOGLE_CLIENT_ID=119525369742-fkp8k0391udem8h262sos0auni4u8afk.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=REDACTED_GOOGLE_OAUTH_CLIENT_SECRET
+GOOGLE_CLIENT_SECRET=YOUR_GOOGLE_CLIENT_SECRET
 SERVER_URL=https://trust-nest.onrender.com  # Update for production
 ```
 
@@ -99,6 +99,7 @@ SERVER_URL=https://trust-nest.onrender.com
 ## Security Notes
 
 - **Never commit** your `GOOGLE_CLIENT_SECRET` to version control
+- Supply `GOOGLE_CLIENT_SECRET` through the deployment environment or local `.env` file; use a non-secret placeholder in documentation and examples
 - Use different OAuth credentials for development and production
 - Regularly rotate your client secret for security
 - Monitor OAuth usage in Google Cloud Console
