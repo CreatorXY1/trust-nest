@@ -2,7 +2,7 @@
 
 > **Document Version:** 1.4.2
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-11
+> **Last Updated:** 2026-08-12
 > **Status:** Active Development
 
 ---
@@ -1068,3 +1068,11 @@ Also see §10 (Admin System) and `TECHNICAL_ARCHITECTURE.md` §13 (Admin System 
 - Removed the Google OAuth client-secret-shaped value from `GOOGLE_OAUTH_SETUP.md` and documented environment-based secret delivery.
 - Extended `scripts/check-secret-leaks.cjs` to detect Google OAuth client-secret-shaped values without printing secret values; synthetic regression coverage is in `src/test/unit/secretScanner.test.js`.
 - Reachable Git history still contains the historical credential-shaped value. The credential was rotated outside the repository; history rewriting is intentionally out of scope and requires a separate controlled owner-authorized operation.
+
+## Phase 0D-G.4-D.1 - CI Diagnostics Artifact Remediation (2026-08-12)
+
+- CI diagnostics now use the normal `ci-artifacts/` directory through the shared `CI_ARTIFACT_DIR` workflow variable, avoiding hidden-directory exclusion by `actions/upload-artifact@v4`.
+- The diagnostics directory is initialized immediately after checkout, and dependency installation, service startup, schema initialization, and CI configuration validation now retain command output for early-failure analysis.
+- PostgreSQL, Redis, and safe Docker/container status diagnostics are collected on every workflow exit path. Upload now uses `if-no-files-found: error`, while the initialization record ensures legitimate early failures still produce an explicit artifact rather than a false missing-file condition.
+- Existing quality/security gates, application behavior, financial logic, production configuration, and Render deployment boundaries are unchanged.
+- Full remediation evidence is recorded in [`docs/phase0d-g4d1-ci-diagnostics-artifact-remediation-report.md`](docs/phase0d-g4d1-ci-diagnostics-artifact-remediation-report.md); hosted GitHub Actions artifact verification remains pending authenticated rerun access.
