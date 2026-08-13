@@ -2,7 +2,7 @@
 
 > **Document Version:** 1.4.2
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-11
+> **Last Updated:** 2026-08-12
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 ---
@@ -2200,3 +2200,11 @@ No financial service, schema, repository, database guard, Redis implementation, 
 The tracked-file secret scanner now detects the Google OAuth client-secret format found during the release evidence audit (`GOCSPX-...`) and non-placeholder `GOOGLE_CLIENT_SECRET` assignments wherever they occur in tracked files. Findings report only file, line, and category; secret values are never emitted. Existing private-key, Stripe, webhook, and AWS patterns remain active.
 
 `GOOGLE_OAUTH_SETUP.md` contains only non-secret examples and instructs operators to supply the real value through the local/deployment environment. The remediation does not change runtime configuration, production data, or deployment behavior. The credential-shaped value remains in reachable Git history; the credential was rotated outside the repository, while history remediation requires a separate controlled owner-authorized operation.
+
+## Phase 0D-G.4-D.1 - CI Diagnostics Artifact Remediation (2026-08-12)
+
+The CI workflow now declares `CI_ARTIFACT_DIR=ci-artifacts` and uses that variable for all diagnostic producers and the `actions/upload-artifact@v4` path. The directory is created immediately after checkout, before Node setup and dependency installation, so failures in dependency installation, isolated PostgreSQL/Redis startup, schema initialization, or CI configuration validation retain an initialization record and stage output where available.
+
+The workflow continues to execute the existing lint, unit/property, frontend, financial/PostgreSQL, build, Docker, smoke, secret-scan, npm-audit, graceful-shutdown, cleanup, and deployment-gate boundaries. On every quality-gate exit path it additionally captures PostgreSQL and Redis Compose logs plus a constrained Docker/container record containing only identity, status, health, network, and port metadata; unrestricted Docker inspection and environment dumps are not used. Artifact upload now fails visibly when the configured path has no files (`if-no-files-found: error`), while the early initialization file makes that requirement safe for legitimate failures before later producers run.
+
+The phase report is [`docs/phase0d-g4d1-ci-diagnostics-artifact-remediation-report.md`](docs/phase0d-g4d1-ci-diagnostics-artifact-remediation-report.md). Local static and synthetic lifecycle checks passed; hosted GitHub Actions artifact availability remains unverified until an authenticated rerun is performed on a new commit.
