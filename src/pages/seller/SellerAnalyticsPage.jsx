@@ -1,28 +1,37 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { sellerAPI } from '../../services/api';
 import {
-  analyticsRevenueData,
-  analyticsRevenueSummary,
-  analyticsRevenueLabels,
-  analyticsDateFilters,
-  ordersTrendData,
-  ordersTrendLabels,
-  ordersTrendSummary,
-  conversionRate,
-  inventoryHealth,
-  revenueByCategory,
-  bestSellingProducts,
-} from './data/sellerMockData';
+  ANALYTICS_RANGE_OPTIONS,
+  buildCategoryBars,
+  buildCompletionRate,
+  buildRevenueSummary,
+  chartMaxValue,
+  formatSellerAmount,
+  getStockLevel,
+  normalizeChartRows,
+  sampleChartLabels,
+  stockBarPercent,
+  sumChartValues,
+} from '../../utils/sellerDashboard';
+import { getOrderStatus, timeAgo } from '../../utils/formatters';
 
-/* ============================================================
-   SVG Line Chart (reusable)
-   ============================================================ */
 function LineChart({ data, width = 1000, height = 300, showArea = true, color = 'var(--md-primary)', id = 'default' }) {
+  const rows = normalizeChartRows(data);
+  const max = chartMaxValue(rows);
   const padX = 20;
   const padY = 20;
-  const max = Math.max(...data.map((d) => d.value));
 
-  const points = data.map((d, i) => {
-    const x = padX + (i * (width - padX * 2)) / Math.max(1, data.length - 1);
+  if (!rows.length) {
+    return (
+      <div style={{ padding: '2rem 1rem', textAlign: 'center', color: '#9ca3af' }}>
+        No data for this period.
+      </div>
+    );
+  }
+
+  const points = rows.map((d, i) => {
+    const x = padX + (i * (width - padX * 2)) / Math.max(1, rows.length - 1);
     const y = height - padY - ((d.value / max) * (height - padY * 2));
     return { x, y };
   });
@@ -38,7 +47,6 @@ function LineChart({ data, width = 1000, height = 300, showArea = true, color = 
           <stop offset="100%" stopColor="rgba(0,229,255,0)" />
         </linearGradient>
       </defs>
-      {/* Grid lines */}
       {[0.25, 0.5, 0.75].map((pct) => (
         <line
           key={pct}
@@ -58,7 +66,6 @@ function LineChart({ data, width = 1000, height = 300, showArea = true, color = 
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {/* Dots */}
       {points.map((p, i) => (
         <circle
           key={i}
@@ -74,60 +81,49 @@ function LineChart({ data, width = 1000, height = 300, showArea = true, color = 
   );
 }
 
-/* ============================================================
-   Revenue Over Time Section
-   ============================================================ */
-function RevenueChart() {
-  const [activeFilter, setActiveFilter] = useState('7D');
+function RevenueChart({ revenueByDay, formatAmount, loading }) {
+  const summary = useMemo(
+    () => buildRevenueSummary(revenueByDay, formatAmount),
+    [revenueByDay, formatAmount],
+  );
+  const labels = useMemo(() => sampleChartLabels(revenueByDay), [revenueByDay]);
 
   return (
     <section className="md-section-card md-revenue-chart">
       <div className="md-revenue-chart__glow" />
 
-      {/* Stats header */}
       <div className="md-revenue-chart__stats">
         <div>
           <p className="md-revenue-chart__main-label">Revenue Over Time</p>
           <div className="md-revenue-chart__main-value">
-            <span className="md-revenue-chart__amount">{analyticsRevenueSummary.total}</span>
-            <div className="md-revenue-chart__badge">
-              <i className="ti ti-trending-up" />
-              <span>{analyticsRevenueSummary.change}</span>
-            </div>
+            <span className="md-revenue-chart__amount">
+              {loading ? '…' : summary.total}
+            </span>
           </div>
         </div>
 
         <div className="md-revenue-chart__side-stats">
           <div className="md-revenue-chart__side-stat">
             <p className="md-revenue-chart__side-stat-label">Peak Daily</p>
-            <p className="md-revenue-chart__side-stat-value">{analyticsRevenueSummary.peakDaily}</p>
-          </div>
-          <div className="md-revenue-chart__side-divider" />
-          <div className="md-revenue-chart__side-stat">
-            <p className="md-revenue-chart__side-stat-label">Projected</p>
-            <p className="md-revenue-chart__side-stat-value md-revenue-chart__side-stat-value--pink">
-              {analyticsRevenueSummary.projected}
+            <p className="md-revenue-chart__side-stat-value">
+              {loading ? '…' : summary.peakDaily}
             </p>
           </div>
         </div>
       </div>
 
-      {/* SVG Chart */}
       <div className="md-revenue-chart__svg-area">
-        <LineChart data={analyticsRevenueData} width={1000} height={300} id="revenue" />
-        {/* Tooltip */}
-        <div className="md-revenue-chart__tooltip">
-          <p className="md-revenue-chart__tooltip-date">Monday, Oct 14</p>
-          <div className="md-revenue-chart__tooltip-value">
-            <div className="md-revenue-chart__tooltip-dot" />
-            <span className="md-revenue-chart__tooltip-amount">$12,490.00</span>
+        {loading ? (
+          <div style={{ padding: '3rem 1rem', textAlign: 'center', color: '#9ca3af' }}>
+            Loading revenue chart…
           </div>
-        </div>
+        ) : (
+          <LineChart data={revenueByDay} width={1000} height={300} id="revenue" />
+        )}
       </div>
 
-      {/* Date labels */}
       <div className="md-revenue-chart__date-labels">
-        {analyticsRevenueLabels.map((label) => (
+        {labels.map((label) => (
           <span key={label}>{label}</span>
         ))}
       </div>
@@ -135,17 +131,17 @@ function RevenueChart() {
   );
 }
 
-/* ============================================================
-   Orders Trend Section
-   ============================================================ */
-function OrdersTrend() {
+function OrdersTrend({ ordersByDay, loading }) {
+  const total = sumChartValues(ordersByDay);
+  const labels = sampleChartLabels(ordersByDay, 5);
+
   return (
     <div className="md-section-card md-orders-trend">
       <div className="md-orders-trend__header">
         <div>
           <p className="md-orders-trend__label">Orders Trend</p>
           <p className="md-orders-trend__value">
-            {ordersTrendSummary.total} <span>{ordersTrendSummary.change}</span>
+            {loading ? '…' : total.toLocaleString()} <span>orders in period</span>
           </p>
         </div>
         <div className="md-orders-trend__icon">
@@ -154,11 +150,17 @@ function OrdersTrend() {
       </div>
 
       <div className="md-orders-trend__chart">
-        <LineChart data={ordersTrendData} width={600} height={120} showArea={false} id="orders" />
+        {loading ? (
+          <div style={{ padding: '2rem 1rem', textAlign: 'center', color: '#9ca3af' }}>
+            Loading…
+          </div>
+        ) : (
+          <LineChart data={ordersByDay} width={600} height={120} showArea={false} id="orders" />
+        )}
       </div>
 
       <div className="md-orders-trend__labels">
-        {ordersTrendLabels.map((label) => (
+        {labels.map((label) => (
           <span key={label}>{label}</span>
         ))}
       </div>
@@ -166,10 +168,10 @@ function OrdersTrend() {
   );
 }
 
-/* ============================================================
-   Conversion Rate Section
-   ============================================================ */
-function ConversionRateCard() {
+function OrderCompletionCard({ metrics, ordersByStatus, loading }) {
+  const completion = buildCompletionRate(metrics);
+  const statusRows = normalizeChartRows(ordersByStatus).slice(0, 4);
+
   return (
     <div className="md-section-card md-conversion">
       <div className="md-conversion__bg-icon">
@@ -177,108 +179,117 @@ function ConversionRateCard() {
       </div>
 
       <div>
-        <p className="md-conversion__label">Conversion Rate</p>
-        <p className="md-conversion__value">{conversionRate.rate}</p>
+        <p className="md-conversion__label">Order Completion Rate</p>
+        <p className="md-conversion__value">{loading ? '…' : completion.rate}</p>
 
         <div className="md-conversion__progress">
           <div
             className="md-conversion__progress-fill"
-            style={{ width: `${conversionRate.progressPercent}%` }}
+            style={{ width: `${completion.progressPercent}%` }}
           />
         </div>
         <div className="md-conversion__progress-labels">
-          <span>Current Period</span>
-          <span>Target: {conversionRate.target}</span>
+          <span>{loading ? '…' : `${completion.completed} completed`}</span>
+          <span>{loading ? '…' : `${completion.active} active`}</span>
         </div>
       </div>
 
       <div className="md-conversion__devices">
-        <div className="md-conversion__device">
-          <p className="md-conversion__device-label">Desktop</p>
-          <p className="md-conversion__device-value">{conversionRate.desktop}</p>
-        </div>
-        <div className="md-conversion__device">
-          <p className="md-conversion__device-label">Mobile</p>
-          <p className="md-conversion__device-value">{conversionRate.mobile}</p>
-        </div>
+        {statusRows.length ? statusRows.map((row) => (
+          <div key={row.label} className="md-conversion__device">
+            <p className="md-conversion__device-label">{getOrderStatus(row.label).label}</p>
+            <p className="md-conversion__device-value">{row.value}</p>
+          </div>
+        )) : (
+          <p style={{ color: '#9ca3af', fontSize: '0.875rem' }}>No order status breakdown yet.</p>
+        )}
       </div>
     </div>
   );
 }
 
-/* ============================================================
-   Inventory Health Section
-   ============================================================ */
-function InventoryHealthCard() {
+function InventoryHealthCard({ lowStockProducts, loading }) {
+  const items = normalizeChartRows(lowStockProducts);
+  const criticalCount = items.filter((item) => getStockLevel(item.value) === 'critical').length;
+
   return (
     <div className="md-section-card md-inventory">
       <div className="md-inventory__header">
         <h3 className="md-inventory__title">Inventory Health</h3>
-        <span className="md-inventory__alert-badge">3 Critical Alerts</span>
+        {criticalCount > 0 && (
+          <span className="md-inventory__alert-badge">
+            {criticalCount} Critical Alert{criticalCount === 1 ? '' : 's'}
+          </span>
+        )}
       </div>
 
       <div className="md-inventory__list">
-        {inventoryHealth.map((item) => (
-          <div key={item.name} className="md-inventory__item">
-            <div className="md-inventory__item-image">
-              <img src={item.image} alt={item.name} loading="lazy" />
-            </div>
-            <div className="md-inventory__item-info">
-              <div className="md-inventory__item-top">
-                <span className="md-inventory__item-name">{item.name}</span>
-                <span className={`md-inventory__item-stock md-inventory__item-stock--${item.level}`}>
-                  {item.stock} left
-                </span>
+        {loading ? (
+          <p style={{ padding: '1rem', color: '#9ca3af' }}>Loading inventory…</p>
+        ) : !items.length ? (
+          <p style={{ padding: '1rem', color: '#9ca3af' }}>No low-stock products right now.</p>
+        ) : items.map((item) => {
+          const level = getStockLevel(item.value);
+          return (
+            <div key={item.label} className="md-inventory__item">
+              <div
+                className="md-inventory__item-image"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: 'rgba(0,229,255,0.08)',
+                }}
+              >
+                <i className="ti ti-package" style={{ fontSize: '1.25rem', color: 'var(--md-primary)' }} />
               </div>
-              <div className="md-inventory__item-bar">
-                <div
-                  className={`md-inventory__item-bar-fill md-inventory__item-bar-fill--${item.level}`}
-                  style={{ width: `${item.barPercent}%` }}
-                />
+              <div className="md-inventory__item-info">
+                <div className="md-inventory__item-top">
+                  <span className="md-inventory__item-name">{item.label}</span>
+                  <span className={`md-inventory__item-stock md-inventory__item-stock--${level}`}>
+                    {item.value} left
+                  </span>
+                </div>
+                <div className="md-inventory__item-bar">
+                  <div
+                    className={`md-inventory__item-bar-fill md-inventory__item-bar-fill--${level}`}
+                    style={{ width: `${stockBarPercent(item.value)}%` }}
+                  />
+                </div>
               </div>
             </div>
-            <button
-              type="button"
-              className="md-inventory__restock-btn"
-              aria-label={`Restock ${item.name}`}
-              title="Restock"
-            >
-              <i className="ti ti-plus" />
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
 }
 
-/* ============================================================
-   Revenue by Category Section
-   ============================================================ */
-function RevenueByCategoryCard() {
+function ProductsByCategoryCard({ productsByCategory, loading }) {
+  const categories = useMemo(
+    () => buildCategoryBars(productsByCategory),
+    [productsByCategory],
+  );
+
   return (
     <div className="md-section-card md-category-revenue">
       <div className="md-category-revenue__header">
-        <h3 className="md-category-revenue__title">Revenue by Category</h3>
-        <button
-          type="button"
-          className="md-category-revenue__menu-btn"
-          aria-label="More options"
-          title="More options"
-        >
-          <i className="ti ti-dots-vertical" />
-        </button>
+        <h3 className="md-category-revenue__title">Products by Category</h3>
       </div>
 
       <div className="md-category-revenue__list">
-        {revenueByCategory.map((cat) => (
+        {loading ? (
+          <p style={{ padding: '1rem', color: '#9ca3af' }}>Loading categories…</p>
+        ) : !categories.length ? (
+          <p style={{ padding: '1rem', color: '#9ca3af' }}>No categorized products yet.</p>
+        ) : categories.map((cat) => (
           <div key={cat.name} className="md-category-revenue__item">
             <div className="md-category-revenue__item-labels">
               <span className={`md-category-revenue__item-name md-category-revenue__item-name--${cat.color}`}>
                 {cat.name}
               </span>
               <span className={`md-category-revenue__item-value md-category-revenue__item-value--${cat.color}`}>
-                {cat.value}
+                {cat.displayValue} products
               </span>
             </div>
             <div className="md-category-revenue__bar">
@@ -294,158 +305,133 @@ function RevenueByCategoryCard() {
   );
 }
 
-/* ============================================================
-   Best Selling Products Section
-   ============================================================ */
-function BestSellersTable() {
-  const growthIcon = (direction) => {
-    if (direction === 'up') return 'ti-trending-up';
-    if (direction === 'down') return 'ti-trending-down';
-    return 'ti-minus';
-  };
-
-  const growthClass = (direction) => {
-    if (direction === 'up') return 'md-best-sellers__growth--up';
-    if (direction === 'down') return 'md-best-sellers__growth--down';
-    return 'md-best-sellers__growth--flat';
-  };
-
-  const growthText = (growth, direction) => {
-    if (direction === 'flat') return '0%';
-    return `${growth > 0 ? '+' : ''}${growth}%`;
-  };
-
+function BestSellersPlaceholder() {
   return (
     <section className="md-section-card">
       <div className="md-best-sellers__header">
         <div>
           <h3 className="md-best-sellers__title">Best Selling Products</h3>
           <p className="md-best-sellers__subtitle">
-            Products driving the highest revenue in the current period.
+            Product-level sales rankings will appear here once reporting is extended for alpha.
           </p>
         </div>
-        <button type="button" className="md-best-sellers__report-btn">
-          <span>Detailed Report</span>
-          <i className="ti ti-arrow-up-right" />
-        </button>
       </div>
-
-      <div style={{ overflowX: 'auto' }}>
-        <table className="md-best-sellers__table">
-          <thead>
-            <tr>
-              <th>Product Details</th>
-              <th>Category</th>
-              <th>Units Sold</th>
-              <th>Revenue</th>
-              <th style={{ textAlign: 'right' }}>Growth</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bestSellingProducts.map((product) => (
-              <tr key={product.sku}>
-                <td>
-                  <div className="md-best-sellers__product-cell">
-                    <div className="md-best-sellers__product-image">
-                      <img src={product.image} alt={product.name} loading="lazy" />
-                    </div>
-                    <div>
-                      <div className="md-best-sellers__product-name">{product.name}</div>
-                      <div className="md-best-sellers__product-sku">{product.sku}</div>
-                    </div>
-                  </div>
-                </td>
-                <td>
-                  <span className="md-best-sellers__category-badge">{product.category}</span>
-                </td>
-                <td>
-                  <span className="md-best-sellers__units">
-                    {product.unitsSold} <span>units</span>
-                  </span>
-                </td>
-                <td>
-                  <span className="md-best-sellers__revenue">{product.revenue}</span>
-                </td>
-                <td>
-                  <span className={`md-best-sellers__growth ${growthClass(product.growthDirection)}`}>
-                    <i className={`ti ${growthIcon(product.growthDirection)}`} />
-                    <span>{growthText(product.growth, product.growthDirection)}</span>
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="md-best-sellers__load-more">
-        <button type="button" className="md-best-sellers__load-more-btn">
-          <span>Load More Data</span>
-          <i className="ti ti-chevron-down" />
-        </button>
+      <div style={{ padding: '2rem 1.5rem', color: '#9ca3af', textAlign: 'center' }}>
+        <i className="ti ti-chart-bar" style={{ fontSize: '2rem', display: 'block', marginBottom: '0.75rem' }} />
+        No best-seller report is available yet for this alpha release.
       </div>
     </section>
   );
 }
 
-/* ============================================================
-   Analytics Page
-   ============================================================ */
 export default function SellerAnalyticsPage() {
-  const [activeFilter, setActiveFilter] = useState('7D');
+  const { user } = useAuth();
+  const currencyCode = user?.preferred_currency ?? user?.preferredCurrency ?? 'PHP';
+
+  const [activeFilter, setActiveFilter] = useState(7);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [dashboard, setDashboard] = useState(null);
+  const [lastFetchedAt, setLastFetchedAt] = useState(null);
+
+  const formatAmount = useCallback(
+    (amount) => formatSellerAmount(amount, currencyCode),
+    [currencyCode],
+  );
+
+  useEffect(() => {
+    let ignore = false;
+    (async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const data = await sellerAPI.dashboard({ range: activeFilter });
+        if (ignore) return;
+        setDashboard(data);
+        setLastFetchedAt(new Date());
+      } catch (e) {
+        if (!ignore) setError(e.message ?? 'Failed to load analytics.');
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    })();
+    return () => { ignore = true; };
+  }, [activeFilter]);
+
+  const charts = dashboard?.charts ?? {};
+  const metrics = dashboard?.metrics ?? {};
 
   return (
     <>
-      {/* Page Header */}
       <div className="md-analytics-header">
         <div>
           <h1>Performance Insights</h1>
           <p>
             <span className="md-dot" />
-            Deep-dive analysis of your store&rsquo;s performance across all channels.
+            {loading
+              ? 'Loading store performance…'
+              : lastFetchedAt
+                ? `Updated ${timeAgo(lastFetchedAt)}`
+                : 'Deep-dive analysis of your store performance.'}
           </p>
         </div>
 
         <div className="md-time-filter" style={{ boxShadow: '0 8px 24px rgba(0,0,0,0.25)' }}>
-          {analyticsDateFilters.map((filter) => (
+          {ANALYTICS_RANGE_OPTIONS.map(({ label, value }) => (
             <button
-              key={filter}
+              key={label}
               type="button"
-              className={`md-time-filter__btn${activeFilter === filter ? ' md-time-filter__btn--active' : ''}`}
-              onClick={() => setActiveFilter(filter)}
+              className={`md-time-filter__btn${activeFilter === value ? ' md-time-filter__btn--active' : ''}`}
+              onClick={() => setActiveFilter(value)}
+              disabled={loading}
             >
-              {filter}
+              {label}
             </button>
           ))}
-          <div className="md-time-filter__divider" />
-          <button
-            type="button"
-            className="md-time-filter__btn"
-            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-          >
-            <i className="ti ti-calendar" style={{ fontSize: '0.875rem' }} />
-            <span>Custom</span>
-          </button>
         </div>
       </div>
 
-      {/* Revenue Over Time */}
-      <RevenueChart />
+      {error && (
+        <div
+          style={{
+            padding: '0.875rem 1rem',
+            borderRadius: 10,
+            background: 'rgba(239,68,68,0.12)',
+            border: '1px solid rgba(239,68,68,0.25)',
+            color: '#fca5a5',
+          }}
+        >
+          {error}
+        </div>
+      )}
 
-      {/* Orders Trend + Conversion Rate */}
+      <RevenueChart
+        revenueByDay={charts.revenueByDay ?? []}
+        formatAmount={formatAmount}
+        loading={loading && !dashboard}
+      />
+
       <div className="md-analytics-mid-grid">
-        <OrdersTrend />
-        <ConversionRateCard />
+        <OrdersTrend ordersByDay={charts.ordersByDay ?? []} loading={loading && !dashboard} />
+        <OrderCompletionCard
+          metrics={metrics}
+          ordersByStatus={charts.ordersByStatus ?? []}
+          loading={loading && !dashboard}
+        />
       </div>
 
-      {/* Inventory Health + Revenue by Category */}
       <div className="md-analytics-bottom-grid">
-        <InventoryHealthCard />
-        <RevenueByCategoryCard />
+        <InventoryHealthCard
+          lowStockProducts={charts.lowStockProducts ?? []}
+          loading={loading && !dashboard}
+        />
+        <ProductsByCategoryCard
+          productsByCategory={charts.productsByCategory ?? []}
+          loading={loading && !dashboard}
+        />
       </div>
 
-      {/* Best Selling Products */}
-      <BestSellersTable />
+      <BestSellersPlaceholder />
     </>
   );
 }
