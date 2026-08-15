@@ -637,13 +637,13 @@ erDiagram
 | `ResetPasswordPage.jsx` | `src/pages/auth/` | Complete password reset |
 | `OAuthCallbackPage.jsx` | `src/pages/auth/` | Google OAuth token ingestion + role redirect |
 | `SellerOnboardingPage.jsx` | `src/pages/seller/` | 5-step seller onboarding wizard |
-| `SellerDashboardPage.jsx` | `src/pages/seller/` | Seller home — revenue metrics, recent orders |
+| `SellerDashboardPage.jsx` | `src/pages/seller/` | Seller home — live KPIs, revenue chart, and recent orders from `GET /api/seller/dashboard` |
 | `SellerProductsPage.jsx` | `src/pages/seller/` | Product management (My Listings, Add/Edit Product, Inventory) |
 | `SellerListingsPage.jsx` | `src/pages/seller/` | Legacy active/archived listing management (wrapper for SellerProductsPage) |
 | `SellerOrdersPage.jsx` | `src/pages/seller/` | Seller order queue + status updates |
 | `SellerInventoryPage.jsx` | `src/pages/seller/` | Legacy stock/inventory management |
 | `SellerCustomersPage.jsx` | `src/pages/seller/` | Seller CRM — customer directory and ratings feed |
-| `SellerAnalyticsPage.jsx` | `src/pages/seller/` | Revenue, order, and rating analytics charts |
+| `SellerAnalyticsPage.jsx` | `src/pages/seller/` | Live performance charts from `GET /api/seller/dashboard` (revenue, orders, inventory, categories) |
 | `SellerMessagesPage.jsx` | `src/pages/seller/` | Seller messaging hub (uses `PortalMessagesPage`) |
 | `SellerFeedbackPage.jsx` | `src/pages/seller/` | Legacy seller-received feedback view |
 | `SellerAppearancePage.jsx` | `src/pages/seller/` | Legacy dark/light theme toggle for seller portal |
@@ -668,6 +668,14 @@ erDiagram
 | `Spinner.jsx` | `src/components/ui/` | Loading spinner |
 | `ThemeToggle.jsx` | `src/components/ui/` | Dark/light mode switch |
 | `ComingSoonPanel.jsx` | `src/components/ui/` | Placeholder for unreleased features |
+
+### 4.1.1 Frontend Utility Modules
+
+| Module | Path | Purpose |
+|---|---|---|
+| `formatters.js` | `src/utils/` | Currency, date/time, order status labels, initials |
+| `authSession.js` | `src/utils/` | Session-scoped JWT storage and legacy localStorage migration |
+| `sellerDashboard.js` | `src/utils/` | Seller dashboard/analytics chart normalization, currency formatting, KPI summaries (`buildRevenueSummary`, `buildCompletionRate`, `buildCategoryBars`) consumed by `SellerDashboardPage` and `SellerAnalyticsPage` |
 
 ### 4.2 React Context Providers
 
@@ -1748,7 +1756,13 @@ Finds orders in `DELIVERED` or `HANDOVER_VERIFIED` status whose `updated_at` is 
 | POST | `/api/admin/escrow/adjustment` | JWT + admin (`ACCESS_CONTROL_ADMIN`, `PAYMENT_SETTLEMENT_OFFICER`, `COMPLIANCE_AUDITOR`) | CREDIT/DEBIT adjustment to a seller's escrow payment *(Phase 3)* |
 | GET | `/api/admin/reports/escrow` | JWT + admin | Monthly financial report (gross volume, released/refund totals, settlement metrics) *(Phase 3)* |
 
-### 17.7 Seller Wallet & Escrow Endpoints *(Phase 3)*
+### 17.7 Seller Operations Endpoints
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/api/seller/dashboard` | JWT + seller (business) | Seller KPIs, recent orders, and chart series (`?range=7|14|30|365`) |
+
+### 17.8 Seller Wallet & Escrow Endpoints *(Phase 3)*
 
 | Method | Path | Auth | Description |
 |---|---|---|---|

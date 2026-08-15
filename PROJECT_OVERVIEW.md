@@ -1,8 +1,8 @@
 # TrustNest — Project Overview
 
-> **Document Version:** 1.4.2
+> **Document Version:** 1.4.3
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-12
+> **Last Updated:** 2026-08-15
 > **Status:** Active Development
 
 ---
@@ -653,6 +653,7 @@ The backend (`server.cjs`) also handles chatbot requests at `POST /api/chatbot` 
 Based on internal `TODO.md` and project files:
 
 - [x] *(Phase 0D)* GitHub Actions CI defines scoped lint, unit/property/frontend tests, service and PostgreSQL financial tests, configuration validation, production build verification, Docker build/runtime/health, security audit, smoke tests, and diagnostic artifact upload. It does not trigger Render deployment automatically; live execution remains a Phase 0D-V release gate.
+- [x] Seller dashboard and analytics pages consume live `GET /api/seller/dashboard` data (mock seller analytics removed)
 - [ ] Admin system produces `.exe` for Windows only; cross-platform packaging not yet set up
 - [x] `SellerDashboardPage.jsx` had syntax/style bugs (resolved per TODO.md)
 - [ ] Redis is using in-memory fallback in development (rate limiting not persistent)
@@ -669,6 +670,14 @@ Based on internal `TODO.md` and project files:
 ---
 
 ## 13. Changelog / Development History
+
+### P1 — Seller Analytics Live Data (2026-08-15)
+
+- Wired `SellerDashboardPage.jsx` and `SellerAnalyticsPage.jsx` to `GET /api/seller/dashboard` via `sellerAPI.dashboard()` instead of `sellerMockData.js`.
+- Added `src/utils/sellerDashboard.js` for chart normalization, currency formatting, and dashboard summary helpers.
+- Dashboard shows live KPIs, revenue chart, and recent orders; analytics supports `7D` / `30D` / `1Y` ranges with order completion and inventory panels from real API data.
+- Removed mock conversion-rate and best-seller tables; best-seller reporting remains a deferred alpha follow-up.
+- Added `src/test/unit/sellerDashboard.test.js` for dashboard helper coverage; `npm run build` and `npm run test:unit` pass locally.
 
 ### Phase 0D - Production CI/CD & Deployment Readiness (2026-08-09)
 
