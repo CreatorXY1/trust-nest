@@ -70,6 +70,7 @@ function registerBuyerAddressPaymentRoutes(app, deps) {
     app.delete('/api/addresses/:id', auth, requireBuyerAccount, controller.deleteAddress);
     app.post('/api/payments/intent', auth, requireBuyerAccount, controller.createPaymentIntent);
     app.post('/api/payments/confirm', auth, requireBuyerAccount, controller.confirmPayment);
+    app.post('/api/payments/cancel', auth, requireBuyerAccount, controller.cancelPayment);
     app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), controller.handleStripeWebhook);
 }
 

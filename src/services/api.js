@@ -235,6 +235,7 @@ export const addressesAPI = {
 export const paymentsAPI = {
   createIntent: (orderId) => request('/payments/intent', { method: 'POST', body: { orderId }, auth: true }),
   confirm: (data) => request('/payments/confirm', { method: 'POST', body: data, auth: true }),
+  cancel: (orderId) => request('/payments/cancel', { method: 'POST', body: { orderId }, auth: true }),
 };
 
 export const adminDisputesAPI = {

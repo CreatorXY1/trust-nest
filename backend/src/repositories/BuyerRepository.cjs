@@ -66,7 +66,15 @@ class BuyerRepository {
     }
 
     async findBuyerOrderOnClient(client, orderId, buyerId) {
-        const result = await client.query('SELECT * FROM orders WHERE id=$1 AND buyer_id=$2', [orderId, buyerId]);
+        const result = await client.query('SELECT * FROM orders WHERE id=$1 AND buyer_id=$2 FOR UPDATE', [orderId, buyerId]);
+        return result.rows[0] ?? null;
+    }
+
+    async findOrderByCheckoutKey(client, buyerId, checkoutKey) {
+        const result = await client.query(
+            'SELECT * FROM orders WHERE buyer_id=$1 AND checkout_key=$2 FOR UPDATE',
+            [buyerId, checkoutKey]
+        );
         return result.rows[0] ?? null;
     }
 
@@ -134,17 +142,17 @@ class BuyerRepository {
 
     async findActiveProductsForOrder(client, productIds) {
         const result = await client.query(
-            'SELECT * FROM products WHERE id = ANY($1) AND is_active = true AND archived_at IS NULL AND purged_at IS NULL',
+            'SELECT * FROM products WHERE id = ANY($1) AND is_active = true AND archived_at IS NULL AND purged_at IS NULL FOR UPDATE',
             [productIds]
         );
         return result.rows;
     }
 
-    async createOrder(client, { orderId, buyerId, subtotal, shipping, escrowFee, total, shippingAddress, paymentMethod }) {
+    async createOrder(client, { orderId, buyerId, checkoutKey, subtotal, shipping, escrowFee, total, shippingAddress, paymentMethod }) {
         await client.query(
-            `INSERT INTO orders (id, buyer_id, status, subtotal, shipping, escrow_fee, total, shipping_address, payment_method)
-       VALUES ($1,$2,'PAYMENT_HELD',$3,$4,$5,$6,$7,$8)`,
-            [orderId, buyerId, subtotal, shipping, escrowFee, total, JSON.stringify(shippingAddress), paymentMethod]
+            `INSERT INTO orders (id, buyer_id, status, subtotal, shipping, escrow_fee, total, shipping_address, payment_method, checkout_key)
+       VALUES ($1,$2,'PENDING',$3,$4,$5,$6,$7,$8,$9)`,
+            [orderId, buyerId, subtotal, shipping, escrowFee, total, JSON.stringify(shippingAddress), paymentMethod, checkoutKey]
         );
     }
 
@@ -159,19 +167,24 @@ class BuyerRepository {
         await client.query('UPDATE products SET stock = stock - $1 WHERE id = $2', [quantity, productId]);
     }
 
+    async incrementProductStock(client, productId, quantity) {
+        await client.query('UPDATE products SET stock = stock + $1 WHERE id = $2', [quantity, productId]);
+    }
+
     async updateOrderStatus(client, orderId, status) {
         await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2', [status, orderId]);
     }
 
     async updateOrderPaymentIntent(orderId, paymentIntentId) {
-        await this.db.query('UPDATE orders SET payment_intent_id=$1 WHERE id=$2', [paymentIntentId, orderId]);
+        await this.db.query('UPDATE orders SET payment_intent_id=$1, updated_at=NOW() WHERE id=$2', [paymentIntentId, orderId]);
     }
 
     async markPaymentHeld(client, { orderId, buyerId, paymentIntentId }) {
-        await client.query(
-            "UPDATE orders SET status='PAYMENT_HELD', payment_intent_id=$1, updated_at=NOW() WHERE id=$2 AND buyer_id=$3",
+        const result = await client.query(
+            "UPDATE orders SET status='PAYMENT_HELD', payment_intent_id=$1, updated_at=NOW() WHERE id=$2 AND buyer_id=$3 AND status='PENDING' RETURNING *",
             [paymentIntentId, orderId, buyerId]
         );
+        return result.rows[0] ?? null;
     }
 
     async findOrderByIdOnClient(client, orderId) {
@@ -179,8 +192,24 @@ class BuyerRepository {
         return result.rows[0] ?? null;
     }
 
-    async markPendingOrderPaymentHeld(client, orderId) {
-        await client.query("UPDATE orders SET status='PAYMENT_HELD', updated_at=NOW() WHERE id=$1 AND status='PENDING'", [orderId]);
+    async markPendingOrderPaymentHeld(client, { orderId, paymentIntentId }) {
+        const result = await client.query(
+            "UPDATE orders SET status='PAYMENT_HELD', payment_intent_id=$2, updated_at=NOW() WHERE id=$1 AND status='PENDING' AND (payment_intent_id IS NULL OR payment_intent_id=$2) RETURNING *",
+            [orderId, paymentIntentId]
+        );
+        return result.rows[0] ?? null;
+    }
+
+    async cancelPendingOrder(client, orderId) {
+        const items = await client.query('SELECT product_id, quantity FROM order_items WHERE order_id=$1', [orderId]);
+        for (const item of items.rows) {
+            await this.incrementProductStock(client, item.product_id, item.quantity);
+        }
+        const result = await client.query(
+            "UPDATE orders SET status='CANCELLED', updated_at=NOW() WHERE id=$1 AND status='PENDING' RETURNING *",
+            [orderId]
+        );
+        return result.rows[0] ?? null;
     }
 
     async listAddresses(userId) {

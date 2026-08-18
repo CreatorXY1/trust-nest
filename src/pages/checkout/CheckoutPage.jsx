@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
@@ -8,7 +8,7 @@ import Input from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import EscrowBadge from '../../components/buyer/EscrowBardge';
 import Spinner from '../../components/ui/Spinner';
-import { addressesAPI, ordersAPI } from '../../services/api';
+import { addressesAPI, ordersAPI, paymentsAPI } from '../../services/api';
 import {
   getLocationMapEmbedUrl,
   requestCurrentPosition,
@@ -33,11 +33,13 @@ function formatInCurrency(amount, currencyCode) {
 }
 
 const PAYMENT_METHODS = [
-  { value: 'CARD', title: 'Card Payment', note: 'Pay with a debit or credit card.' },
-  { value: 'BANK_ACCOUNT', title: 'Bank Account', note: 'Pay from a bank account or bank transfer.' },
-  { value: 'E_WALLET', title: 'E-wallet', note: 'Pay using your preferred digital wallet.' },
-  { value: 'COD', title: 'Cash on Delivery (COD)', note: 'Pay in cash when the order is delivered.' },
+  { value: 'CARD', title: 'Card Payment', note: 'Pay securely through Stripe.' },
 ];
+
+function newCheckoutKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 
 function getItemPricing(item) {
   const finalUnit = Number(item.price) || 0;
@@ -85,6 +87,8 @@ export default function CheckoutPage() {
   const [loadingAddresses, setLoadingAddresses] = useState(true);
   const [savingAddress, setSavingAddress] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
+  const [confirmingPayment, setConfirmingPayment] = useState(false);
+  const [paymentSession, setPaymentSession] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('CARD');
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
@@ -92,6 +96,8 @@ export default function CheckoutPage() {
   const [locationError, setLocationError] = useState('');
   const [detectedLocation, setDetectedLocation] = useState(null);
   const [error, setError] = useState('');
+  const stripeElementsRef = useRef(null);
+  const checkoutKeyRef = useRef(null);
 
   const shipping = isEmpty ? 0 : SHIPPING_FEE;
   const total = subtotal + escrowFees + shipping;
@@ -99,6 +105,56 @@ export default function CheckoutPage() {
     () => getLocationMapEmbedUrl(detectedLocation),
     [detectedLocation]
   );
+
+  const checkoutFingerprint = useMemo(
+    () => JSON.stringify({
+      items: items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
+      addressId: selectedAddressId,
+      paymentMethod,
+    }),
+    [items, selectedAddressId, paymentMethod]
+  );
+
+  useEffect(() => {
+    try {
+      const savedFingerprint = sessionStorage.getItem('tn_checkout_fingerprint');
+      if (savedFingerprint !== checkoutFingerprint || !sessionStorage.getItem('tn_checkout_key')) {
+        sessionStorage.setItem('tn_checkout_fingerprint', checkoutFingerprint);
+        sessionStorage.setItem('tn_checkout_key', newCheckoutKey());
+      }
+      checkoutKeyRef.current = sessionStorage.getItem('tn_checkout_key');
+    } catch {
+      checkoutKeyRef.current ??= newCheckoutKey();
+    }
+  }, [checkoutFingerprint]);
+
+  useEffect(() => {
+    if (!paymentSession || paymentSession.mock) return undefined;
+    if (!paymentSession.clientSecret) {
+      setError('Payment setup did not return a client secret.');
+      return undefined;
+    }
+    if (!window.Stripe) {
+      setError('Stripe checkout is unavailable. Configure the frontend Stripe publishable key.');
+      return undefined;
+    }
+    const publishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
+    if (!publishableKey) {
+      setError('Stripe checkout is unavailable. Configure the frontend Stripe publishable key.');
+      return undefined;
+    }
+
+    const stripe = window.Stripe(publishableKey);
+    const elements = stripe.elements({ clientSecret: paymentSession.clientSecret });
+    const paymentElement = elements.create('payment');
+    paymentElement.mount('#stripe-payment-element');
+    stripeElementsRef.current = { stripe, elements, paymentElement };
+
+    return () => {
+      paymentElement.destroy();
+      stripeElementsRef.current = null;
+    };
+  }, [paymentSession]);
 
   useEffect(() => {
     let ignore = false;
@@ -212,7 +268,26 @@ export default function CheckoutPage() {
     setLocationModalOpen(false);
   }
 
+  function finishCheckout(orderId) {
+    try {
+      sessionStorage.removeItem('tn_checkout_key');
+      sessionStorage.removeItem('tn_checkout_fingerprint');
+    } catch { /* session storage is optional */ }
+    clearCart();
+    navigate(`/orders/${orderId}`, { replace: true });
+  }
+
+  async function handleConfirmedPayment(orderId, paymentIntentId) {
+    const data = await paymentsAPI.confirm({ orderId, paymentIntentId });
+    if (data.status !== 'PAYMENT_HELD') throw new Error('Payment was not secured in escrow.');
+    finishCheckout(orderId);
+  }
+
   async function handlePlaceOrder() {
+    if (paymentSession) {
+      await handleConfirmPayment();
+      return;
+    }
     if (isEmpty) {
       setError('Your cart is empty.');
       return;
@@ -243,15 +318,70 @@ export default function CheckoutPage() {
           country: selectedAddress.country,
         },
         paymentMethod,
+        checkoutKey: checkoutKeyRef.current ?? newCheckoutKey(),
       };
 
       const data = await ordersAPI.create(payload);
-      clearCart();
-      navigate(`/orders/${data.orderId}`, { replace: true });
+      if (data.status === 'PAYMENT_HELD') {
+        finishCheckout(data.orderId);
+        return;
+      }
+
+      const intent = await paymentsAPI.createIntent(data.orderId);
+      if (intent.status === 'PAYMENT_HELD') {
+        finishCheckout(data.orderId);
+        return;
+      }
+      setPaymentSession({
+        orderId: data.orderId,
+        paymentIntentId: intent.paymentIntentId,
+        clientSecret: intent.clientSecret,
+        mock: Boolean(intent.mock),
+      });
+      if (intent.mock) await handleConfirmedPayment(data.orderId, intent.paymentIntentId);
     } catch (err) {
       setError(err.message ?? 'Failed to place order.');
     } finally {
       setPlacingOrder(false);
+    }
+  }
+
+  async function handleConfirmPayment() {
+    if (!paymentSession) return;
+    try {
+      setConfirmingPayment(true);
+      setError('');
+      if (paymentSession.mock) {
+        await handleConfirmedPayment(paymentSession.orderId, paymentSession.paymentIntentId);
+        return;
+      }
+      const current = stripeElementsRef.current;
+      if (!current) throw new Error('Payment form is not ready yet.');
+      const result = await current.stripe.confirmPayment({
+        elements: current.elements,
+        redirect: 'if_required',
+      });
+      if (result.error) throw new Error(result.error.message ?? 'Stripe payment confirmation failed.');
+      if (result.paymentIntent?.status !== 'succeeded') throw new Error('Stripe payment was not completed.');
+      await handleConfirmedPayment(paymentSession.orderId, result.paymentIntent.id);
+    } catch (err) {
+      setError(err.message ?? 'Payment confirmation failed.');
+    } finally {
+      setConfirmingPayment(false);
+    }
+  }
+
+  async function handleCancelPayment() {
+    if (!paymentSession) return;
+    try {
+      setConfirmingPayment(true);
+      await paymentsAPI.cancel(paymentSession.orderId);
+      setPaymentSession(null);
+      navigate('/cart', { replace: true });
+    } catch (err) {
+      setError(err.message ?? 'Failed to cancel payment.');
+    } finally {
+      setConfirmingPayment(false);
     }
   }
 
@@ -453,6 +583,12 @@ export default function CheckoutPage() {
               </label>
             ))}
           </div>
+          {paymentSession && !paymentSession.mock ? (
+            <div className="mt-5 space-y-3 border-t border-gray-200 pt-4">
+              <p className="text-sm text-slate-muted">Complete the Stripe payment before the order is secured in escrow.</p>
+              <div id="stripe-payment-element" className="rounded-xl border border-gray-200 bg-white p-4" />
+            </div>
+          ) : null}
         </article>
       </section>
 
@@ -515,13 +651,19 @@ export default function CheckoutPage() {
 
         <EscrowBadge size="lg" />
 
-        <Button fullWidth size="lg" loading={placingOrder} onClick={handlePlaceOrder}>
-          Place Order
+        <Button fullWidth size="lg" loading={placingOrder || confirmingPayment} onClick={handlePlaceOrder}>
+          {paymentSession ? 'Pay securely' : 'Continue to payment'}
         </Button>
 
-        <Link to="/cart" className="block text-center text-sm text-slate-muted hover:text-slate-text">
-          Back to cart
-        </Link>
+        {paymentSession ? (
+          <button type="button" onClick={handleCancelPayment} className="block w-full text-center text-sm text-slate-muted hover:text-slate-text">
+            Cancel payment
+          </button>
+        ) : (
+          <Link to="/cart" className="block text-center text-sm text-slate-muted hover:text-slate-text">
+            Back to cart
+          </Link>
+        )}
       </aside>
 
       <Modal

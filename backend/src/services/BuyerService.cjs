@@ -140,14 +140,42 @@ class BuyerService {
         };
     }
 
-    async createOrder({ userId, items, shippingAddress, paymentMethod, ip, userAgent }) {
+    async createOrder({ userId, items, shippingAddress, paymentMethod, checkoutKey, ip, userAgent }) {
         if (!items?.length) throw new BuyerServiceError('Order must have at least one item', 400);
+        if (!checkoutKey || typeof checkoutKey !== 'string' || checkoutKey.length < 16 || checkoutKey.length > 200) {
+            throw new BuyerServiceError('A valid checkout idempotency key is required', 400);
+        }
         const normalizedPaymentMethod = this.normalizeOrderPaymentMethod(paymentMethod);
         if (!normalizedPaymentMethod) {
             throw new BuyerServiceError('Payment method must be Card Payment, Bank Account, E-wallet, or Cash on Delivery (COD).', 400);
         }
+        if (normalizedPaymentMethod !== 'CARD') {
+            throw new BuyerServiceError('Only card payment is available through the verified Stripe checkout flow.', 400);
+        }
+
+        const seenProductIds = new Set();
+        for (const item of items) {
+            if (!item?.productId || seenProductIds.has(item.productId)) {
+                throw new BuyerServiceError('Cart contains an invalid or duplicate product', 400);
+            }
+            const quantity = Number(item.quantity);
+            if (!Number.isInteger(quantity) || quantity < 1) {
+                throw new BuyerServiceError('Cart quantity must be a positive whole number', 400);
+            }
+            seenProductIds.add(item.productId);
+        }
 
         return this.buyerRepository.withTransaction(async (client) => {
+            const existingOrder = await this.buyerRepository.findOrderByCheckoutKey(client, userId, checkoutKey);
+            if (existingOrder) {
+                return {
+                    orderId: existingOrder.id,
+                    total: parseFloat(existingOrder.total),
+                    status: existingOrder.status,
+                    existing: true,
+                };
+            }
+
             const productIds = items.map((i) => i.productId);
             const products = await this.buyerRepository.findActiveProductsForOrder(client, productIds);
             const productsMap = Object.fromEntries(products.map((p) => [p.id, p]));
@@ -166,11 +194,12 @@ class BuyerService {
 
             const shipping = 0;
             const total = subtotal + shipping + escrowFee;
-            const orderId = `ORD-${Date.now().toString(36).toUpperCase()}`;
+            const orderId = `ORD-${Date.now().toString(36).toUpperCase()}-${this.uuid()}`;
 
             await this.buyerRepository.createOrder(client, {
                 orderId,
                 buyerId: userId,
+                checkoutKey,
                 subtotal,
                 shipping,
                 escrowFee,
@@ -194,17 +223,11 @@ class BuyerService {
 
             await this.appendOrderTrackingEvent(client, {
                 orderId,
-                status: 'PAYMENT_HELD',
-                note: 'Payment secured in escrow',
+                status: 'PENDING',
+                note: 'Order created; awaiting payment confirmation',
             });
 
-            await this.recordPaymentHeld(client, { id: orderId, buyer_id: userId }, {
-                performedBy: userId,
-                ip,
-                userAgent,
-            });
-
-            return { orderId, total, status: 'PAYMENT_HELD' };
+            return { orderId, total, status: 'PENDING' };
         });
     }
 
@@ -282,26 +305,111 @@ class BuyerService {
     async createPaymentIntent({ orderId, userId }) {
         const order = await this.buyerRepository.findBuyerOrder(orderId, userId);
         if (!order) throw new BuyerServiceError('Order not found', 404);
+        if (order.payment_method !== 'CARD') throw new BuyerServiceError('Only card payment is available through the verified Stripe checkout flow.', 400);
+        if (order.status === 'PAYMENT_HELD') {
+            return {
+                paymentIntentId: order.payment_intent_id,
+                clientSecret: null,
+                amount: parseFloat(order.total),
+                status: order.status,
+            };
+        }
+        if (order.status !== 'PENDING') throw new BuyerServiceError(`Cannot pay an order in status: ${order.status}`, 400);
 
         if (this.stripe) {
-            const intent = await this.stripe.paymentIntents.create({
+            let intent = null;
+            if (order.payment_intent_id) {
+                intent = await this.stripe.paymentIntents.retrieve(order.payment_intent_id);
+                if (
+                    intent.metadata?.orderId !== orderId
+                    || intent.metadata?.buyerId !== userId
+                    || intent.amount !== Math.round(parseFloat(order.total) * 100)
+                    || intent.currency !== 'usd'
+                ) {
+                    throw new BuyerServiceError('Payment intent does not belong to this order', 400);
+                }
+                if (intent.status === 'succeeded') {
+                    return {
+                        paymentIntentId: intent.id,
+                        clientSecret: intent.client_secret,
+                        amount: parseFloat(order.total),
+                        status: intent.status,
+                    };
+                }
+                if (!['canceled', 'requires_payment_method'].includes(intent.status)) {
+                    return {
+                        paymentIntentId: intent.id,
+                        clientSecret: intent.client_secret,
+                        amount: parseFloat(order.total),
+                        status: intent.status,
+                    };
+                }
+            }
+
+            intent = await this.stripe.paymentIntents.create({
                 amount: Math.round(parseFloat(order.total) * 100),
                 currency: 'usd',
                 metadata: { orderId, buyerId: userId },
                 automatic_payment_methods: { enabled: true },
-            });
+            }, { idempotencyKey: order.payment_intent_id
+                ? `trustnest-order-${orderId}-retry-${this.uuid()}`
+                : `trustnest-order-${orderId}` });
             await this.buyerRepository.updateOrderPaymentIntent(orderId, intent.id);
-            return { clientSecret: intent.client_secret, amount: parseFloat(order.total) };
+            return {
+                paymentIntentId: intent.id,
+                clientSecret: intent.client_secret,
+                amount: parseFloat(order.total),
+                status: intent.status,
+            };
         }
 
-        return { clientSecret: `pi_mock_${this.uuid()}_secret_${this.uuid()}`, amount: parseFloat(order.total), mock: true };
+        const paymentIntentId = order.payment_intent_id ?? `pi_mock_${this.uuid()}`;
+        await this.buyerRepository.updateOrderPaymentIntent(orderId, paymentIntentId);
+        return {
+            paymentIntentId,
+            clientSecret: `${paymentIntentId}_secret_${this.uuid()}`,
+            amount: parseFloat(order.total),
+            status: 'succeeded',
+            mock: true,
+        };
     }
 
     async confirmPayment({ paymentIntentId, orderId, userId, ip, userAgent }) {
+        if (!paymentIntentId || !orderId) throw new BuyerServiceError('Payment intent and order are required', 400);
+
+        const initialOrder = await this.buyerRepository.findBuyerOrder(orderId, userId);
+        if (!initialOrder) throw new BuyerServiceError('Order not found', 404);
+        if (initialOrder.status === 'PAYMENT_HELD') {
+            if (initialOrder.payment_intent_id !== paymentIntentId) throw new BuyerServiceError('Payment intent does not belong to this order', 400);
+            return { success: true, status: 'PAYMENT_HELD', idempotent: true };
+        }
+        if (initialOrder.status !== 'PENDING') throw new BuyerServiceError(`Cannot confirm payment for order in status: ${initialOrder.status}`, 400);
+
+        if (this.stripe) {
+            const intent = await this.stripe.paymentIntents.retrieve(paymentIntentId);
+            if (
+                intent.id !== initialOrder.payment_intent_id
+                || intent.metadata?.orderId !== orderId
+                || intent.metadata?.buyerId !== userId
+                || intent.amount !== Math.round(parseFloat(initialOrder.total) * 100)
+                || intent.currency !== 'usd'
+            ) {
+                throw new BuyerServiceError('Payment intent does not match this order', 400);
+            }
+            if (intent.status !== 'succeeded') {
+                throw new BuyerServiceError('Payment has not been successfully confirmed', 400);
+            }
+        } else if (initialOrder.payment_intent_id !== paymentIntentId || !paymentIntentId.startsWith('pi_mock_')) {
+            throw new BuyerServiceError('Payment intent does not match this order', 400);
+        }
+
         return this.buyerRepository.withTransaction(async (client) => {
             const order = await this.buyerRepository.findBuyerOrderOnClient(client, orderId, userId);
             if (!order) throw new BuyerServiceError('Order not found', 404);
-            await this.buyerRepository.markPaymentHeld(client, { orderId, buyerId: userId, paymentIntentId });
+            if (order.status === 'PAYMENT_HELD') return { success: true, status: 'PAYMENT_HELD', idempotent: true };
+            if (order.payment_intent_id !== paymentIntentId) throw new BuyerServiceError('Payment intent does not match this order', 400);
+            const markedOrder = await this.buyerRepository.markPaymentHeld(client, { orderId, buyerId: userId, paymentIntentId });
+            if (!markedOrder) return { success: true, status: 'PAYMENT_HELD', idempotent: true };
             await this.recordPaymentHeld(client, order, {
                 performedBy: userId,
                 ip,
@@ -316,6 +424,26 @@ class BuyerService {
         });
     }
 
+    async cancelPayment({ orderId, userId }) {
+        const order = await this.buyerRepository.findBuyerOrder(orderId, userId);
+        if (!order) throw new BuyerServiceError('Order not found', 404);
+        if (order.status !== 'PENDING') throw new BuyerServiceError(`Cannot cancel order in status: ${order.status}`, 400);
+        if (this.stripe && order.payment_intent_id) {
+            const intent = await this.stripe.paymentIntents.retrieve(order.payment_intent_id);
+            if (intent.status === 'succeeded') throw new BuyerServiceError('A successful payment cannot be cancelled', 400);
+            if (!['canceled', 'requires_payment_method'].includes(intent.status)) {
+                await this.stripe.paymentIntents.cancel(order.payment_intent_id);
+            }
+        }
+        return this.buyerRepository.withTransaction(async (client) => {
+            const lockedOrder = await this.buyerRepository.findBuyerOrderOnClient(client, orderId, userId);
+            if (!lockedOrder) throw new BuyerServiceError('Order not found', 404);
+            if (lockedOrder.status !== 'PENDING') throw new BuyerServiceError(`Cannot cancel order in status: ${lockedOrder.status}`, 400);
+            await this.buyerRepository.cancelPendingOrder(client, orderId);
+            return { success: true, status: 'CANCELLED' };
+        });
+    }
+
     async handleStripeWebhook({ body, signature, webhookSecret }) {
         if (!this.stripe || !webhookSecret) return { received: true };
         const event = this.stripe.webhooks.constructEvent(body, signature, webhookSecret);
@@ -324,12 +452,27 @@ class BuyerService {
             if (orderId) {
                 await this.buyerRepository.withTransaction(async (client) => {
                     const order = await this.buyerRepository.findOrderByIdOnClient(client, orderId);
-                    if (order) {
-                        await this.buyerRepository.markPendingOrderPaymentHeld(client, orderId);
-                        await this.recordPaymentHeld(client, order, {
+                    if (
+                        order
+                        && (order.payment_intent_id == null || order.payment_intent_id === event.data.object.id)
+                        && event.data.object.metadata?.buyerId === order.buyer_id
+                        && event.data.object.amount === Math.round(parseFloat(order.total) * 100)
+                        && event.data.object.currency === 'usd'
+                    ) {
+                        const markedOrder = await this.buyerRepository.markPendingOrderPaymentHeld(client, {
+                            orderId,
+                            paymentIntentId: event.data.object.id,
+                        });
+                        if (!markedOrder) return;
+                        await this.recordPaymentHeld(client, markedOrder, {
                             performedBy: null,
                             ip: null,
                             userAgent: 'stripe-webhook',
+                        });
+                        await this.appendOrderTrackingEvent(client, {
+                            orderId,
+                            status: 'PAYMENT_HELD',
+                            note: 'Payment secured in escrow by Stripe webhook',
                         });
                     }
                 });
