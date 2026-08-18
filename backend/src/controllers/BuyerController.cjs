@@ -51,16 +51,17 @@ class BuyerController {
 
     createOrder = async (req, res) => {
         try {
-            const { items, shippingAddress, paymentMethod } = req.body;
+            const { items, shippingAddress, paymentMethod, checkoutKey } = req.body;
             const payload = await this.buyerService.createOrder({
                 userId: req.user.id,
                 items,
                 shippingAddress,
                 paymentMethod,
+                checkoutKey,
                 ip: req.ip,
                 userAgent: req.get('user-agent'),
             });
-            this.io.to(`order:${payload.orderId}`).emit('order:updated', { orderId: payload.orderId, status: 'PAYMENT_HELD' });
+            this.io.to(`order:${payload.orderId}`).emit('order:updated', { orderId: payload.orderId, status: payload.status });
             return res.status(201).json(payload);
         } catch (err) {
             console.error('[CreateOrder]', err.message);
@@ -131,7 +132,7 @@ class BuyerController {
                 userId: req.user.id,
             }));
         } catch (err) {
-            if (err instanceof BuyerServiceError && err.status === 404) return res.status(404).json({ message: err.message });
+            if (err instanceof BuyerServiceError) return res.status(err.status).json({ message: err.message });
             console.error('[Stripe]', err.message);
             return res.status(500).json({ message: 'Payment setup failed' });
         }
@@ -147,9 +148,22 @@ class BuyerController {
                 userAgent: req.get('user-agent'),
             }));
         } catch (err) {
-            if (err instanceof BuyerServiceError && err.status === 404) return res.status(404).json({ message: err.message });
+            if (err instanceof BuyerServiceError) return res.status(err.status).json({ message: err.message });
             console.error('[PaymentsConfirm]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to confirm payment' });
+        }
+    };
+
+    cancelPayment = async (req, res) => {
+        try {
+            return res.json(await this.buyerService.cancelPayment({
+                orderId: req.body.orderId,
+                userId: req.user.id,
+            }));
+        } catch (err) {
+            if (err instanceof BuyerServiceError) return res.status(err.status).json({ message: err.message });
+            console.error('[PaymentsCancel]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to cancel payment' });
         }
     };
 

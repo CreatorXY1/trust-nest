@@ -1165,6 +1165,15 @@ async function ensureOrderTrackingLocationTable() {
   `);
 }
 
+async function ensureOrderCheckoutKeyColumn() {
+    await db.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS checkout_key TEXT');
+    await db.query(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_buyer_checkout_key
+        ON orders (buyer_id, checkout_key)
+        WHERE checkout_key IS NOT NULL
+    `);
+}
+
 async function ensureFeedbackTable() {
     await db.query(`
     CREATE OR REPLACE FUNCTION set_updated_at()
@@ -2473,6 +2482,7 @@ server.listen(PORT, () => {
             await ensureProductColumns();
             await ensureMessageColumns();
             await ensureOrderTrackingLocationTable();
+            await ensureOrderCheckoutKeyColumn();
             await ensureFeedbackTable();
             await ensureTrustSystemTables();
             await ensureAdminSystemTables();

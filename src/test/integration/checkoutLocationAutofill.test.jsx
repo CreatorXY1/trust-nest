@@ -8,6 +8,9 @@ const listAddressesMock = vi.fn();
 const createAddressMock = vi.fn();
 const setDefaultAddressMock = vi.fn();
 const createOrderMock = vi.fn();
+const createIntentMock = vi.fn();
+const confirmPaymentMock = vi.fn();
+const cancelPaymentMock = vi.fn();
 const clearCartMock = vi.fn();
 const originalGeolocation = window.navigator.geolocation;
 
@@ -55,6 +58,11 @@ vi.mock('../../services/api', () => ({
   },
   ordersAPI: {
     create: (...args) => createOrderMock(...args),
+  },
+  paymentsAPI: {
+    createIntent: (...args) => createIntentMock(...args),
+    confirm: (...args) => confirmPaymentMock(...args),
+    cancel: (...args) => cancelPaymentMock(...args),
   },
 }));
 
@@ -147,5 +155,52 @@ describe('CheckoutPage location autofill', () => {
     expect(getField(/^Province$/)).toHaveValue('Davao del Sur');
     expect(getField(/^ZIP$/)).toHaveValue('8000');
     expect(getField(/^Country$/)).toHaveValue('Philippines');
+  });
+
+  it('creates a pending order, confirms its payment, and clears the cart only after escrow confirmation', async () => {
+    const user = userEvent.setup();
+    listAddressesMock.mockResolvedValue({
+      addresses: [{
+        id: 'address-1',
+        full_name: 'Jeffrey Autentico',
+        phone: '09170000000',
+        line1: '1 Trust Street',
+        city: 'Davao',
+        province: 'Davao del Sur',
+        zip: '8000',
+        country: 'Philippines',
+        is_default: true,
+      }],
+    });
+    createOrderMock.mockResolvedValue({ orderId: 'ORD-1', status: 'PENDING' });
+    createIntentMock.mockResolvedValue({
+      paymentIntentId: 'pi_mock_1',
+      clientSecret: 'pi_mock_1_secret_test',
+      mock: true,
+      status: 'succeeded',
+    });
+    confirmPaymentMock.mockResolvedValue({ success: true, status: 'PAYMENT_HELD' });
+
+    render(
+      <MemoryRouter>
+        <CheckoutPage />
+      </MemoryRouter>
+    );
+
+    await screen.findByText(/1 Trust Street/);
+    await user.click(screen.getByRole('button', { name: /Continue to payment/i }));
+
+    await waitFor(() => {
+      expect(createOrderMock).toHaveBeenCalledWith(expect.objectContaining({
+        checkoutKey: expect.any(String),
+        paymentMethod: 'CARD',
+      }));
+      expect(createIntentMock).toHaveBeenCalledWith('ORD-1');
+      expect(confirmPaymentMock).toHaveBeenCalledWith({
+        orderId: 'ORD-1',
+        paymentIntentId: 'pi_mock_1',
+      });
+      expect(clearCartMock).toHaveBeenCalledTimes(1);
+    });
   });
 });

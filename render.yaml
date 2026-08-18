@@ -45,6 +45,8 @@ services:
         sync: false
       - key: VITE_API_BASE
         value: /api
+      - key: VITE_STRIPE_PUBLISHABLE_KEY
+        sync: false
       - key: VITE_CHATBOT_API_URL
         value: /api/chatbot
       # Google OAuth — set these in the Render dashboard

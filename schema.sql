@@ -331,6 +331,7 @@ CREATE TABLE IF NOT EXISTS orders (
   shipping_address JSONB NOT NULL,
   payment_method TEXT NOT NULL DEFAULT 'CARD',
   payment_intent_id TEXT,
+  checkout_key TEXT,
   courier_partner TEXT,
   courier_tracking_id TEXT,
   courier_label_url TEXT,
@@ -349,6 +350,8 @@ FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE INDEX IF NOT EXISTS idx_orders_buyer_id ON orders (buyer_id);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status);
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders (created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_buyer_checkout_key
+  ON orders (buyer_id, checkout_key) WHERE checkout_key IS NOT NULL;
 
 -- ============================================================
 --  Escrow Financial Management
