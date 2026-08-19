@@ -1,5 +1,15 @@
 'use strict';
 
+const { toMoneyMinorUnits } = require('../utils/escrowHelpers.cjs');
+
+const REUSABLE_PAYMENT_INTENT_STATUSES = new Set([
+    'requires_payment_method',
+    'requires_confirmation',
+    'requires_action',
+    'processing',
+    'succeeded',
+]);
+
 class BuyerServiceError extends Error {
     constructor(message, status = 500) {
         super(message);
@@ -323,7 +333,7 @@ class BuyerService {
                 if (
                     intent.metadata?.orderId !== orderId
                     || intent.metadata?.buyerId !== userId
-                    || intent.amount !== Math.round(parseFloat(order.total) * 100)
+                    || intent.amount !== Number(toMoneyMinorUnits(order.total))
                     || intent.currency !== 'usd'
                 ) {
                     throw new BuyerServiceError('Payment intent does not belong to this order', 400);
@@ -336,7 +346,7 @@ class BuyerService {
                         status: intent.status,
                     };
                 }
-                if (!['canceled', 'requires_payment_method'].includes(intent.status)) {
+                if (REUSABLE_PAYMENT_INTENT_STATUSES.has(intent.status)) {
                     return {
                         paymentIntentId: intent.id,
                         clientSecret: intent.client_secret,
@@ -344,10 +354,13 @@ class BuyerService {
                         status: intent.status,
                     };
                 }
+                if (intent.status !== 'canceled') {
+                    throw new BuyerServiceError(`Payment intent cannot be reused in status: ${intent.status}`, 400);
+                }
             }
 
             intent = await this.stripe.paymentIntents.create({
-                amount: Math.round(parseFloat(order.total) * 100),
+                amount: Number(toMoneyMinorUnits(order.total)),
                 currency: 'usd',
                 metadata: { orderId, buyerId: userId },
                 automatic_payment_methods: { enabled: true },
@@ -391,7 +404,7 @@ class BuyerService {
                 intent.id !== initialOrder.payment_intent_id
                 || intent.metadata?.orderId !== orderId
                 || intent.metadata?.buyerId !== userId
-                || intent.amount !== Math.round(parseFloat(initialOrder.total) * 100)
+                || intent.amount !== Number(toMoneyMinorUnits(initialOrder.total))
                 || intent.currency !== 'usd'
             ) {
                 throw new BuyerServiceError('Payment intent does not match this order', 400);
@@ -456,7 +469,7 @@ class BuyerService {
                         order
                         && (order.payment_intent_id == null || order.payment_intent_id === event.data.object.id)
                         && event.data.object.metadata?.buyerId === order.buyer_id
-                        && event.data.object.amount === Math.round(parseFloat(order.total) * 100)
+                        && event.data.object.amount === Number(toMoneyMinorUnits(order.total))
                         && event.data.object.currency === 'usd'
                     ) {
                         const markedOrder = await this.buyerRepository.markPendingOrderPaymentHeld(client, {

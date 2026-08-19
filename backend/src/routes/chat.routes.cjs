@@ -43,15 +43,17 @@ function registerChatRoutes(app, deps) {
     });
     const chatController = new ChatController({ messagingService, formatError });
 
+    const attachmentUpload = (req, res, next) => {
+        req.uploadFile = uploadFile;
+        return messageAttachmentUpload.single('file')(req, res, next);
+    };
+
     // Buyer routes
     app.get('/api/messages/conversations', auth, requireBuyerAccount, chatController.listBuyerConversations);
     app.post('/api/messages/conversations', auth, requireBuyerAccount, chatController.createConversation);
     app.get('/api/messages/conversations/:id', auth, requireBuyerAccount, chatController.getBuyerMessages);
     app.post('/api/messages/conversations/:id', auth, requireBuyerAccount, chatController.sendBuyerMessage);
-    app.post('/api/messages/conversations/:id/attachments', auth, requireBuyerAccount, (req, res, next) => {
-        req.uploadFile = uploadFile;
-        messageAttachmentUpload.single('file')(req, res, next);
-    }, chatController.uploadAttachment);
+    app.post('/api/messages/conversations/:id/attachments', auth, requireBuyerAccount, attachmentUpload, chatController.uploadAttachment);
     app.patch('/api/messages/:id', auth, chatController.editMessage);
     app.delete('/api/messages/:id', auth, chatController.deleteMessage);
 
@@ -59,6 +61,7 @@ function registerChatRoutes(app, deps) {
     app.get('/api/seller/messages/conversations', auth, requireSellerType('business'), chatController.listSellerConversations);
     app.get('/api/seller/messages/conversations/:id', auth, requireSellerType('business'), chatController.getSellerMessages);
     app.post('/api/seller/messages/conversations/:id', auth, requireSellerType('business'), chatController.sendSellerMessage);
+    app.post('/api/seller/messages/conversations/:id/attachments', auth, requireSellerType('business'), attachmentUpload, chatController.uploadAttachment);
 }
 
 module.exports = { registerChatRoutes };

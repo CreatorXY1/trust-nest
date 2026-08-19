@@ -2,6 +2,10 @@
 
 const {
     normalizeMoney,
+    normalizeMoneyDecimal,
+    addMoney,
+    subtractMoney,
+    compareMoney,
     normalizeEscrowLedgerRow,
     normalizeEscrowPaymentRow,
 } = require('../utils/escrowHelpers.cjs');
@@ -22,15 +26,15 @@ class EscrowService {
     // --- Transactional Logic (used by external callers like confirmReceipt, verifyQr, etc.) ---
 
     calculateReleasableAmount(payment) {
-        const originalAmount = normalizeMoney(payment.amount);
-        const refundedAmount = normalizeMoney(payment.refunded_amount);
-        const remainingAmount = normalizeMoney((originalAmount - refundedAmount).toFixed(2));
+        const originalAmount = normalizeMoneyDecimal(payment.amount);
+        const refundedAmount = normalizeMoneyDecimal(payment.refunded_amount);
+        const remainingAmount = subtractMoney(originalAmount, refundedAmount);
 
-        if (remainingAmount < -0.000001) {
+        if (compareMoney(remainingAmount, '0') < 0) {
             throw new Error('Escrow refunded amount exceeds original payment amount');
         }
 
-        return Math.max(0, remainingAmount);
+        return remainingAmount;
     }
 
     async recordPaymentHeld(client, order, { performedBy, ip, userAgent }) {
@@ -44,9 +48,9 @@ class EscrowService {
             const walletId = this.uuid();
             await this.escrowRepository.ensureSellerWallet(client, walletId, seller.sellerId);
             const wallet = await this.escrowRepository.getWalletForUpdate(client, seller.sellerId);
-            const amount = seller.amount;
-            const balanceBefore = normalizeMoney(wallet.held_balance);
-            const balanceAfter = balanceBefore + amount;
+            const amount = normalizeMoneyDecimal(seller.amount);
+            const balanceBefore = normalizeMoneyDecimal(wallet.held_balance);
+            const balanceAfter = addMoney(balanceBefore, amount);
 
             await this.escrowRepository.updateWalletHeldBalance(client, seller.sellerId, balanceAfter, balanceBefore);
             
@@ -109,24 +113,24 @@ class EscrowService {
         if (existingSettlement) return null;
 
         const releaseAmount = this.calculateReleasableAmount(payment);
-        if (releaseAmount <= 0) {
+        if (compareMoney(releaseAmount, '0') <= 0) {
             return null;
         }
-        if (amount != null && normalizeMoney(amount) > 0 && releaseAmount > normalizeMoney(amount)) {
+        if (amount != null && compareMoney(amount, '0') > 0 && compareMoney(releaseAmount, amount) > 0) {
             throw new Error('Invalid escrow release amount');
         }
 
         const walletId = this.uuid();
         await this.escrowRepository.ensureSellerWallet(client, walletId, sellerId);
         const wallet = await this.escrowRepository.getWalletForUpdate(client, sellerId);
-        const heldBefore = normalizeMoney(wallet.held_balance);
-        if (heldBefore + 0.000001 < releaseAmount) {
+        const heldBefore = normalizeMoneyDecimal(wallet.held_balance);
+        if (compareMoney(heldBefore, releaseAmount) < 0) {
             throw new Error('Insufficient held escrow balance');
         }
 
-        const heldAfter = heldBefore - releaseAmount;
-        const availableAfter = normalizeMoney(wallet.available_balance) + releaseAmount;
-        const releasedAfter = normalizeMoney(wallet.released_balance) + releaseAmount;
+        const heldAfter = subtractMoney(heldBefore, releaseAmount);
+        const availableAfter = addMoney(wallet.available_balance, releaseAmount);
+        const releasedAfter = addMoney(wallet.released_balance, releaseAmount);
 
         await this.escrowRepository.updateWalletReleased(client, sellerId, heldAfter, availableAfter, releasedAfter, releaseAmount);
 
@@ -178,7 +182,7 @@ class EscrowService {
         const releases = [];
 
         for (const seller of sellers) {
-            if (!seller.amount) continue;
+            if (compareMoney(seller.amount, '0') <= 0) continue;
             const settlement = await this.releaseEscrowPayment(client, order, seller.sellerId, null, releaseMethod, auditContext);
             if (settlement) releases.push(settlement);
         }
@@ -200,27 +204,30 @@ class EscrowService {
             throw new Error('Released escrow funds cannot be refunded');
         }
 
+        const paymentAmount = normalizeMoneyDecimal(payment.amount);
+        const refundedAmount = normalizeMoneyDecimal(payment.refunded_amount);
+        const remainingAmount = subtractMoney(paymentAmount, refundedAmount);
         const refundAmount = refundType === 'FULL'
-            ? normalizeMoney(payment.amount) - normalizeMoney(payment.refunded_amount)
-            : normalizeMoney(amount);
+            ? remainingAmount
+            : normalizeMoneyDecimal(amount);
 
-        if (refundAmount <= 0) throw new Error('Refund amount must be greater than zero');
-        if (refundAmount > normalizeMoney(payment.amount) - normalizeMoney(payment.refunded_amount)) {
+        if (compareMoney(refundAmount, '0') <= 0) throw new Error('Refund amount must be greater than zero');
+        if (compareMoney(refundAmount, remainingAmount) > 0) {
             throw new Error('Refund amount exceeds remaining held escrow balance');
         }
 
         const walletId = this.uuid();
         await this.escrowRepository.ensureSellerWallet(client, walletId, sellerId);
         const wallet = await this.escrowRepository.getWalletForUpdate(client, sellerId);
-        const heldBefore = normalizeMoney(wallet.held_balance);
-        if (heldBefore + 0.000001 < refundAmount) {
+        const heldBefore = normalizeMoneyDecimal(wallet.held_balance);
+        if (compareMoney(heldBefore, refundAmount) < 0) {
             throw new Error('Insufficient held escrow balance for refund');
         }
 
-        const heldAfter = heldBefore - refundAmount;
-        const refundedAfter = normalizeMoney(wallet.refunded_balance) + refundAmount;
-        const refundedPaymentAfter = normalizeMoney(payment.refunded_amount) + refundAmount;
-        const nextFinancialState = refundedPaymentAfter + 0.000001 >= normalizeMoney(payment.amount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+        const heldAfter = subtractMoney(heldBefore, refundAmount);
+        const refundedAfter = addMoney(wallet.refunded_balance, refundAmount);
+        const refundedPaymentAfter = addMoney(refundedAmount, refundAmount);
+        const nextFinancialState = compareMoney(refundedPaymentAfter, paymentAmount) >= 0 ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
         const ledgerType = refundType === 'FULL' ? 'REFUND' : 'PARTIAL_REFUND';
 
         await this.escrowRepository.updateWalletRefunded(client, sellerId, heldAfter, refundedAfter, refundAmount);
@@ -302,7 +309,7 @@ class EscrowService {
         const walletId = this.uuid();
         await this.escrowRepository.ensureSellerWallet(client, walletId, sellerId);
         const wallet = await this.escrowRepository.getWalletForUpdate(client, sellerId);
-        const heldBalance = normalizeMoney(wallet.held_balance);
+        const heldBalance = normalizeMoneyDecimal(wallet.held_balance);
         const freezeId = this.uuid();
 
         await this.escrowRepository.insertEscrowFreeze(client, {
@@ -355,7 +362,7 @@ class EscrowService {
         const walletId = this.uuid();
         await this.escrowRepository.ensureSellerWallet(client, walletId, sellerId);
         const wallet = await this.escrowRepository.getWalletForUpdate(client, sellerId);
-        const heldBalance = normalizeMoney(wallet.held_balance);
+        const heldBalance = normalizeMoneyDecimal(wallet.held_balance);
 
         const freeze = await this.escrowRepository.resolveEscrowFreeze(client, {
             orderId: order.id,
@@ -414,26 +421,30 @@ class EscrowService {
         if (!payment) throw new Error('Escrow payment not found');
         if (payment.financial_state === 'RELEASED') throw new Error('Released escrow cannot be adjusted');
 
-        const adjustmentAmount = normalizeMoney(amount);
-        if (adjustmentAmount <= 0) throw new Error('Adjustment amount must be greater than zero');
+        const adjustmentAmount = normalizeMoneyDecimal(amount);
+        if (compareMoney(adjustmentAmount, '0') <= 0) throw new Error('Adjustment amount must be greater than zero');
         const directions = new Set(['CREDIT', 'DEBIT']);
         if (!directions.has(direction)) throw new Error('Invalid adjustment direction');
 
         const walletId = this.uuid();
         await this.escrowRepository.ensureSellerWallet(client, walletId, sellerId);
         const wallet = await this.escrowRepository.getWalletForUpdate(client, sellerId);
-        const heldBefore = normalizeMoney(wallet.held_balance);
-        const paymentAmount = normalizeMoney(payment.amount);
-        const delta = direction === 'CREDIT' ? adjustmentAmount : -adjustmentAmount;
-        const heldAfter = heldBefore + delta;
+        const heldBefore = normalizeMoneyDecimal(wallet.held_balance);
+        const paymentAmount = normalizeMoneyDecimal(payment.amount);
+        const heldAfter = direction === 'CREDIT'
+            ? addMoney(heldBefore, adjustmentAmount)
+            : subtractMoney(heldBefore, adjustmentAmount);
+        const nextPaymentAmount = direction === 'CREDIT'
+            ? addMoney(paymentAmount, adjustmentAmount)
+            : subtractMoney(paymentAmount, adjustmentAmount);
 
-        if (heldAfter < -0.000001) throw new Error('Adjustment would create a negative escrow balance');
-        if (direction === 'DEBIT' && adjustmentAmount >= paymentAmount) {
+        if (compareMoney(heldAfter, '0') < 0) throw new Error('Adjustment would create a negative escrow balance');
+        if (direction === 'DEBIT' && compareMoney(adjustmentAmount, paymentAmount) >= 0) {
             throw new Error('Debit adjustment cannot reduce escrow payment to zero');
         }
 
         await this.escrowRepository.updateWalletAdjustment(client, sellerId, heldAfter);
-        await this.escrowRepository.updateEscrowPaymentAmount(client, order.id, sellerId, Math.max(0, paymentAmount + delta));
+        await this.escrowRepository.updateEscrowPaymentAmount(client, order.id, sellerId, nextPaymentAmount);
 
         const adjustmentId = this.uuid();
         await this.escrowRepository.insertEscrowAdjustment(client, {

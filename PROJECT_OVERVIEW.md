@@ -1,8 +1,8 @@
 # TrustNest — Project Overview
 
-> **Document Version:** 1.4.3
+> **Document Version:** 1.4.5
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-15
+> **Last Updated:** 2026-08-19
 > **Status:** Active Development
 
 ---
@@ -135,8 +135,14 @@ In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/a
 ### 4.3 Escrow & Payments
 
 - **Stripe integration** for payment intent creation and confirmation
+- **Two-step buyer checkout:** order creation reserves inventory in `PENDING`; escrow is recorded only after a matching successful Stripe/mock payment is confirmed as `PAYMENT_HELD`.
+- **Checkout idempotency:** buyer-scoped `checkoutKey` values prevent repeated checkout submissions from creating duplicate orders; payment-intent retries validate order ownership, amount, currency, and metadata.
+- **Stripe Elements checkout:** the buyer checkout page mounts the Stripe Payment Element using the build-time `VITE_STRIPE_PUBLISHABLE_KEY`; mock mode remains available when the backend Stripe secret is absent.
+- **Payment cancellation:** buyers can cancel a pending payment session; reserved order-item stock is restored and the order becomes `CANCELLED`.
+- **Financial arithmetic integrity:** escrow wallet, release, refund, adjustment, and ledger balance mutations use exact cent-based decimal operations before PostgreSQL `NUMERIC(14,2)` persistence; PostgreSQL numeric values are never concatenated as JavaScript strings.
+- **PaymentIntent lifecycle reuse:** valid stored intents are reused through `requires_payment_method`, `requires_confirmation`, `requires_action`, `processing`, and `succeeded`; a new intent is created only when the stored intent is `canceled`, while ownership, amount, currency, and metadata checks remain enforced.
 - **Stripe webhook** handler (`/api/webhooks/stripe`) for async payment lifecycle events
-- Payment flow: `PAYMENT_HELD` → order confirmed → `COMPLETED` after buyer confirmation or verified delivery
+- Payment flow: `PENDING` → `PAYMENT_HELD` → order confirmed → `COMPLETED` after buyer confirmation or verified delivery
 - QR code generation for delivery handover verification (`/api/orders/:id/qr`)
 - Order receipts confirmation endpoint
 
@@ -168,6 +174,7 @@ PENDING → PAYMENT_HELD → CONFIRMED → PROCESSING → SHIPPED → OUT_FOR_DE
 ```
 
 - Real-time status updates via Socket.IO (`order:updated` events)
+- Checkout-created orders emit their actual status (`PENDING` before payment, `PAYMENT_HELD` after confirmation) rather than assuming payment is already secured.
 - GPS-based tracking map (latitude/longitude waypoints stored in `order_tracking_locations`)
 - Courier partner integration fields (tracking ID, label URL, pickup request)
 - Evidence file upload for disputes
@@ -191,6 +198,8 @@ PENDING → PAYMENT_HELD → CONFIRMED → PROCESSING → SHIPPED → OUT_FOR_DE
 - Buyer–Seller conversations (1-to-1)
 - Real-time via Socket.IO (`message:received`, `typing` events)
 - Attachment support: images, videos, documents, ZIP (up to 20 MB)
+- Buyer attachments use `/api/messages/conversations/:id/attachments`; business sellers use `/api/seller/messages/conversations/:id/attachments`. Both routes require authentication, the matching portal RBAC middleware, and service-level conversation participation authorization before storage.
+- Attachment upload returns storage metadata to the portal, which then persists the rich attachment message through the existing participant-checked text-message endpoint.
 - Message edit and delete (soft with tombstone)
 - Seller message panel mirrors the buyer panel
 
@@ -204,6 +213,8 @@ Socket rooms:
 | `order:{id}` | Order status updates |
 
 Client events: `conversation:join`, `conversation:leave`, `message:send`, `typing`, `order:join`
+
+Authenticated notifications are loaded through `/api/notifications` and `/api/notifications/unread-count`, with read state persisted through the existing read endpoints. `NotificationProvider` owns the user-scoped state at the application root and consumes `notification_received` from the authenticated personal room, deduplicating by persisted notification ID and rejecting payloads for another user. The event retains `type`, `title`, `message`, and `data`, and now also carries `id`, `userId`, `isRead`, `readAt`, and `createdAt` so the buyer and seller notification bells can render and mark the exact persisted row.
 
 ### 4.8 Seller Onboarding
 
@@ -666,10 +677,51 @@ Based on internal `TODO.md` and project files:
 - [ ] *(Phase 0C remaining)* Bearer JWT is still accessible to JavaScript; future phase should evaluate httpOnly SameSite cookies plus CSRF protection.
 - [ ] *(Phase 0C remaining)* Rate-limit state is in-memory; configure persistent Redis in production for multi-instance correctness.
 - [ ] *(Phase 0C remaining)* Security logs are console-only; forward to a centralized log drain or SIEM.
+- [ ] *(Update 86)* Stripe Elements requires `VITE_STRIPE_PUBLISHABLE_KEY` in the frontend/build environment; hosted payment configuration still requires direct deployment verification.
 
 ---
 
 ## 13. Changelog / Development History
+
+### P1.3 — Frontend Notifications (2026-08-19)
+
+- Added the shared root-level `NotificationProvider` and `NotificationBell` used by the buyer `Navbar` and seller `SellerLayout`.
+- Wired initial notification retrieval, server unread counts, realtime `notification_received`, duplicate prevention, user-identity filtering, and persisted read/read-all actions through the existing notification API and authenticated Socket.IO client.
+- Added the buyer-side notification path for seller messages and included `MESSAGE` in the notification type constraint; message delivery and realtime message behavior remain unchanged when notification persistence fails.
+- Extended the persisted event payload with row identity/read/timestamp fields needed for safe client deduplication and read-state presentation.
+- Focused notification, Socket.IO regression, and message-notification tests pass; browser/runtime verification is reported separately.
+
+### P1.3-FIX — MESSAGE Notification Sender Identity (2026-08-19)
+
+- Corrected the active JWT authentication context to retain the persisted `users.name` needed by the server-side messaging service.
+- MESSAGE notifications now use the authenticated sender identity for both buyer-to-seller and seller-to-buyer flows; a missing identity is rejected before message persistence instead of producing malformed `undefined` content.
+- Preserved conversation participant authorization, notification recipient scoping, persisted notification row identity, personal Socket.IO rooms, and client deduplication by notification ID.
+- Added focused sender-identity and persistence-contract regression coverage; full P1.3-R runtime verification remains a separate follow-up.
+
+### P1.1-FIX — Financial Wallet and PaymentIntent Correctness (2026-08-19)
+
+- Corrected seller wallet and escrow balance arithmetic by using exact cent-based operations for consecutive holds, releases, refunds, freeze/unfreeze ledger entries, adjustments, and audit/ledger before/after values.
+- Added regression coverage for first/second/third holds, decimal amounts, multiple sellers, release/refund after multiple holds, rollback, and concurrent holds. The PostgreSQL suite includes the required `100.00 + 100.00 = 200.00` runtime scenario and remains gated on `TEST_DATABASE_URL`.
+- Corrected Stripe PaymentIntent reuse so a valid existing intent is returned for reusable non-canceled states; canceled intents receive a new retry intent. Existing ownership, amount, currency, metadata, and confirmation validation remains active.
+- Added payment lifecycle regression coverage for reusable states, failed retry, canceled retry, succeeded reuse, duplicate confirmation, ownership, amount, and currency validation. Stripe TEST MODE execution is environment-dependent and is not inferred from local tests.
+
+### P1.2 — Seller Attachment Messaging Authorization (2026-08-19)
+
+- Added the seller attachment endpoint at `POST /api/seller/messages/conversations/:id/attachments` and changed the seller API helper to call that route.
+- Reused the existing buyer/seller conversation ownership queries in `MessagingService.uploadAttachment()`, so only the buyer or seller stored on the conversation can upload; unrelated participants are rejected before storage.
+- Restored the seller middleware's admin-role predicate using the existing `ACCESS_ADMIN` permission model, keeping seller text and attachment routes operational without broadening seller access.
+- Restored the seller middleware's parameterized live-user lookup used to validate business seller access and qualification data.
+- Restored the upload response contract consumed by both portals (`url`, `fileName`, `mimeType`, `size`, `kind`) and preserved the existing 20 MB, single-file, MIME allowlist controls.
+- Added focused authorization, route, seller-text regression, buyer-attachment regression, and upload-validation tests. Runtime/browser verification remains environment-dependent and is reported separately from source/unit evidence.
+
+### Update 86 — Buyer Checkout and Payment Boundary (2026-08-18)
+
+- Changed checkout order creation to produce `PENDING` orders and reserve product stock before payment confirmation; escrow wallet/ledger entries are created only after a matching successful payment is confirmed.
+- Added buyer-scoped `checkout_key` idempotency with a partial unique index, duplicate/invalid-cart validation, UUID-suffixed order IDs, and row locks on the buyer order and active products during transactional checkout work.
+- Added Stripe Payment Element mounting, publishable-key configuration, payment-intent ownership/amount/currency/metadata validation, idempotent confirmation, repeated webhook protection, and a buyer payment-cancellation flow that restores reserved stock.
+- Added `POST /api/payments/cancel`, `paymentsAPI.cancel()`, and focused regression coverage in `src/test/integration/buyerPaymentFlow.test.js` plus the checkout integration test. This records coverage added by the commit; hosted CI execution is not inferred here.
+- Added `VITE_STRIPE_PUBLISHABLE_KEY` to `.env.example` and the Render blueprint, and added the Stripe.js browser script to `index.html`.
+- Remote record basis: commit `941e71e4d15544de2d8486f9118d1ed21ac40023` (`Update 86`). The commit also adds a `trust-nest` gitlink entry pointing at an older repository commit; this is retained as a repository-integrity follow-up rather than treated as application functionality.
 
 ### P1 — Seller Analytics Live Data (2026-08-15)
 

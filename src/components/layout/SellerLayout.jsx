@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { PageLoader } from '../ui/Spinner';
 import { initials } from '../../utils/formatters';
 import BrandLogo from './BrandLogo';
+import NotificationBell from '../notifications/NotificationBell';
 import '../../pages/seller/styles/material-dark.css';
 
 /* ============================================================
@@ -189,13 +190,7 @@ function SellerShell({ children }) {
 
         <div className="md-header__actions">
           <div className="md-header__icons">
-            <button
-              type="button"
-              className="md-header__icon-btn md-header__icon-btn--notify"
-              aria-label="Notifications"
-            >
-              <i className="ti ti-bell" />
-            </button>
+            <NotificationBell buttonClassName="md-header__icon-btn" iconClassName="ti ti-bell" />
             <button
               type="button"
               className="md-header__icon-btn"

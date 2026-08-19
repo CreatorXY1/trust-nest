@@ -1,5 +1,15 @@
 'use strict';
 
+function getAuthenticatedSenderName(user) {
+    const senderName = String(user?.name ?? '').trim();
+    if (!senderName) {
+        const error = new Error('Authenticated sender identity is unavailable');
+        error.code = 'SENDER_IDENTITY_UNAVAILABLE';
+        throw error;
+    }
+    return senderName;
+}
+
 class MessagingService {
     constructor({ 
         chatRepository, 
@@ -63,6 +73,7 @@ class MessagingService {
             err.status = 404;
             throw err;
         }
+        const senderName = getAuthenticatedSenderName(user);
         const id = this.uuid();
         const message = await this.chatRepository.createMessage({ id, conversationId, senderId: buyerId, content: trimmedContent });
         await this.chatRepository.touchConversation(conversationId);
@@ -70,20 +81,24 @@ class MessagingService {
             ...message,
             sender_role: this.resolveSenderRole(user),
             sender_avatar_url: user.avatar_url,
-            sender_name: user.name
+            sender_name: senderName
         });
         this.io.to(`conv:${conversationId}`).emit('message:received', normalizedMessage);
         this.io.to(`user:${conversation.seller_id}`).emit('conversation:updated', { conversationId });
         try {
-            await this.createNotification(conversation.seller_id, 'MESSAGE', 'New Message', `You have a new message from ${user.name}`);
+            await this.createNotification(conversation.seller_id, 'MESSAGE', 'New Message', `You have a new message from ${senderName}`);
         } catch (e) {
             // Ignore notification failure
         }
         return normalizedMessage;
     }
 
-    async uploadAttachment({ conversationId, buyerId, file, uploadFile }) {
-        const conversation = await this.chatRepository.findBuyerConversation(conversationId, buyerId);
+    async uploadAttachment({ conversationId, userId, user, buyerId, file, uploadFile }) {
+        const senderId = userId ?? buyerId;
+        const senderRole = user ? this.resolveSenderRole(user) : 'buyer';
+        const conversation = senderRole === 'seller'
+            ? await this.chatRepository.findSellerConversation(conversationId, senderId)
+            : await this.chatRepository.findBuyerConversation(conversationId, senderId);
         if (!conversation) {
             const err = new Error('Conversation not found');
             err.status = 404;
@@ -98,17 +113,13 @@ class MessagingService {
             err.status = 500;
             throw err;
         }
-        const id = this.uuid();
-        const message = await this.chatRepository.createAttachmentMessage({ id, conversationId, senderId: buyerId, attachmentUrl });
-        await this.chatRepository.touchConversation(conversationId);
-        const normalizedMessage = this.normalizeMessage({
-            ...message,
-            sender_role: 'buyer',
-            sender_avatar_url: null,
-            sender_name: null
-        });
-        this.io.to(`conv:${conversationId}`).emit('message:received', normalizedMessage);
-        return normalizedMessage;
+        return {
+            url: attachmentUrl,
+            fileName: file.originalname,
+            mimeType: file.mimetype,
+            size: file.size,
+            kind: String(file.mimetype || '').toLowerCase().startsWith('image/') ? 'image' : 'file'
+        };
     }
 
     async editMessage({ messageId, userId, content }) {
@@ -186,6 +197,7 @@ class MessagingService {
             err.status = 404;
             throw err;
         }
+        const senderName = getAuthenticatedSenderName(user);
         const id = this.uuid();
         const message = await this.chatRepository.createMessage({ id, conversationId, senderId: sellerId, content: trimmedContent });
         await this.chatRepository.touchConversation(conversationId);
@@ -193,10 +205,20 @@ class MessagingService {
             ...message,
             sender_role: this.resolveSenderRole(user),
             sender_avatar_url: user.avatar_url,
-            sender_name: user.name
+            sender_name: senderName
         });
         this.io.to(`conv:${conversationId}`).emit('message:received', normalizedMessage);
         this.io.to(`user:${conversation.buyer_id}`).emit('conversation:updated', { conversationId });
+        try {
+            await this.createNotification(
+                conversation.buyer_id,
+                'MESSAGE',
+                'New Message',
+                `You have a new message from ${senderName}`
+            );
+        } catch (e) {
+            // A notification failure must not roll back a persisted message.
+        }
         return normalizedMessage;
     }
 }

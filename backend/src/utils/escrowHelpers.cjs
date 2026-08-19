@@ -9,6 +9,59 @@ function normalizeMoney(value, fallback = 0) {
     return Number.isFinite(amount) ? amount : fallback;
 }
 
+/**
+ * Convert a database/API monetary value to exact minor units without using
+ * JavaScript floating-point arithmetic. Financial tables use NUMERIC(..., 2),
+ * so values are normalized to cents before service-side calculations.
+ */
+function toMoneyMinorUnits(value, fallback = '0') {
+    let raw = String(value ?? fallback).trim();
+    if (!/^[+-]?\d+(?:\.\d+)?$/.test(raw)) {
+        raw = String(fallback).trim();
+    }
+    if (!/^[+-]?\d+(?:\.\d+)?$/.test(raw)) {
+        return 0n;
+    }
+
+    const negative = raw.startsWith('-');
+    const unsigned = raw.replace(/^[+-]/, '');
+    const [wholePart, fractionPart = ''] = unsigned.split('.');
+    const centsText = (fractionPart + '00').slice(0, 2);
+    let cents = (BigInt(wholePart) * 100n) + BigInt(centsText);
+
+    // Match NUMERIC(14,2) rounding for values supplied with more than two
+    // decimal places, without converting through Number.
+    if (fractionPart.length > 2 && fractionPart[2] >= '5') cents += 1n;
+    return negative ? -cents : cents;
+}
+
+function formatMoneyMinorUnits(minorUnits) {
+    const cents = typeof minorUnits === 'bigint' ? minorUnits : BigInt(minorUnits);
+    const negative = cents < 0n;
+    const absolute = negative ? -cents : cents;
+    const whole = absolute / 100n;
+    const fraction = String(absolute % 100n).padStart(2, '0');
+    return `${negative ? '-' : ''}${whole}.${fraction}`;
+}
+
+function normalizeMoneyDecimal(value, fallback = '0') {
+    return formatMoneyMinorUnits(toMoneyMinorUnits(value, fallback));
+}
+
+function addMoney(left, right) {
+    return formatMoneyMinorUnits(toMoneyMinorUnits(left) + toMoneyMinorUnits(right));
+}
+
+function subtractMoney(left, right) {
+    return formatMoneyMinorUnits(toMoneyMinorUnits(left) - toMoneyMinorUnits(right));
+}
+
+function compareMoney(left, right) {
+    const leftMinorUnits = toMoneyMinorUnits(left);
+    const rightMinorUnits = toMoneyMinorUnits(right);
+    return leftMinorUnits === rightMinorUnits ? 0 : leftMinorUnits > rightMinorUnits ? 1 : -1;
+}
+
 function normalizeAuditIp(value) {
     const ip = String(value ?? '').replace(/^::ffff:/, '').trim();
     return ip || null;
@@ -94,6 +147,11 @@ module.exports = {
     ESCROW_REFUND_TYPES,
     ESCROW_ADJUSTMENT_DIRECTIONS,
     normalizeMoney,
+    toMoneyMinorUnits,
+    normalizeMoneyDecimal,
+    addMoney,
+    subtractMoney,
+    compareMoney,
     normalizeAuditIp,
     getAuditContext,
     normalizeEscrowLedgerRow,

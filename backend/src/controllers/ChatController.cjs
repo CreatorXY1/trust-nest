@@ -87,11 +87,12 @@ class ChatController {
         try {
             const message = await this.messagingService.uploadAttachment({
                 conversationId: req.params.id,
-                buyerId: req.user.id,
+                userId: req.user.id,
+                user: req.user,
                 file: req.file,
                 uploadFile: req.uploadFile
             });
-            return res.status(201).json({ message });
+            return res.status(201).json({ ...message, attachment: message });
         } catch (err) {
             if (err.status) {
                 return res.status(err.status).json({ message: err.message });

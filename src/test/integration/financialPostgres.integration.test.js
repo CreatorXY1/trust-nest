@@ -134,6 +134,27 @@ async function createFixture({ amount = 1000, status = 'PENDING', hold = true } 
     return { ...runtime, buyerId, sellerId, adminId, order, orderId };
 }
 
+async function createAdditionalOrder({ sellerId, buyerId, amount, status = 'PENDING' }) {
+    const productId = randomUUID();
+    const orderId = `${runPrefix}-${randomUUID()}`;
+    await db.query(
+        `INSERT INTO products (id, seller_id, name, price, stock, category, condition, is_active)
+         VALUES ($1, $2, 'Phase 0D Additional Test Product', $3, 10, 'Test', 'NEW', TRUE)`,
+        [productId, sellerId, amount]
+    );
+    await db.query(
+        `INSERT INTO orders (id, buyer_id, status, subtotal, total, shipping_address, payment_method)
+         VALUES ($1, $2, $3, $4, $4, $5::jsonb, 'CARD')`,
+        [orderId, buyerId, status, amount, JSON.stringify({ city: 'Test City', country: 'Philippines' })]
+    );
+    await db.query(
+        `INSERT INTO order_items (id, order_id, product_id, seller_id, quantity, price)
+         VALUES ($1, $2, $3, $4, 1, $5)`,
+        [randomUUID(), orderId, productId, sellerId, amount]
+    );
+    return (await db.query('SELECT * FROM orders WHERE id = $1', [orderId])).rows[0];
+}
+
 async function readFinancialState(orderId, sellerId) {
     const [payment, wallet, ledger, audit, settlements] = await Promise.all([
         db.query('SELECT * FROM escrow_payments WHERE order_id=$1 AND seller_id=$2', [orderId, sellerId]),
@@ -212,6 +233,42 @@ suite('Phase 0D PostgreSQL financial integration', () => {
         expect(state.ledger.map((row) => row.transaction_type)).toEqual(['PAYMENT_HELD', 'PARTIAL_REFUND', 'PARTIAL_REFUND', 'REFUND']);
         expect(state.audit.map((row) => row.action)).toEqual(['PAYMENT_HELD', 'REFUND_ISSUED', 'REFUND_ISSUED', 'REFUND_ISSUED']);
         expect(state.ledger.at(-1).balance_after).toBe('0.00');
+    });
+
+    it('reproduces consecutive PostgreSQL numeric holds without wallet or ledger corruption', async () => {
+        const first = await createFixture({ amount: '100.00' });
+        const secondOrder = await createAdditionalOrder({ sellerId: first.sellerId, buyerId: first.buyerId, amount: '100.00' });
+        const thirdOrder = await createAdditionalOrder({ sellerId: first.sellerId, buyerId: first.buyerId, amount: '50.25' });
+
+        await first.escrowRepository.withTransaction((client) => first.escrowService.recordPaymentHeld(client, secondOrder, {
+            performedBy: first.buyerId, ip: '127.0.0.1', userAgent: 'p1.1-fix-two-hold-test',
+        }));
+        await first.escrowRepository.withTransaction((client) => first.escrowService.recordPaymentHeld(client, thirdOrder, {
+            performedBy: first.buyerId, ip: '127.0.0.1', userAgent: 'p1.1-fix-three-hold-test',
+        }));
+
+        const walletAfterHolds = (await db.query('SELECT held_balance, available_balance, released_balance, refunded_balance FROM seller_wallets WHERE seller_id=$1', [first.sellerId])).rows[0];
+        const secondState = await readFinancialState(secondOrder.id, first.sellerId);
+        const thirdState = await readFinancialState(thirdOrder.id, first.sellerId);
+        expect(walletAfterHolds).toMatchObject({ held_balance: '250.25', available_balance: '0.00', released_balance: '0.00', refunded_balance: '0.00' });
+        expect(secondState.payment).toMatchObject({ amount: '100.00', financial_state: 'HELD' });
+        expect(secondState.ledger.find((row) => row.transaction_type === 'PAYMENT_HELD')).toMatchObject({ amount: '100.00', balance_before: '100.00', balance_after: '200.00' });
+        expect(secondState.audit.find((row) => row.action === 'PAYMENT_HELD')).toMatchObject({ amount: '100.00' });
+        expect(thirdState.payment).toMatchObject({ amount: '50.25', financial_state: 'HELD' });
+        expect(thirdState.ledger.find((row) => row.transaction_type === 'PAYMENT_HELD')).toMatchObject({ amount: '50.25', balance_before: '200.00', balance_after: '250.25' });
+
+        await first.escrowRepository.withTransaction((client) => first.escrowService.releaseEscrowPayment(client, thirdOrder, first.sellerId, null, 'MANUAL', {
+            performedBy: first.buyerId, ip: '127.0.0.1', userAgent: 'p1.1-fix-release-test',
+        }));
+        await first.escrowRepository.withTransaction((client) => first.escrowService.refundEscrowPayment(client, first.order, first.sellerId, 0, 'FULL', {
+            performedBy: first.adminId, ip: '127.0.0.1', userAgent: 'p1.1-fix-refund-test', reason: 'P1.1-FIX runtime refund',
+        }));
+        await first.escrowRepository.withTransaction((client) => first.escrowService.refundEscrowPayment(client, secondOrder, first.sellerId, 0, 'FULL', {
+            performedBy: first.adminId, ip: '127.0.0.1', userAgent: 'p1.1-fix-refund-test', reason: 'P1.1-FIX runtime refund',
+        }));
+
+        const walletAfterSettlement = (await db.query('SELECT held_balance, available_balance, released_balance, refunded_balance FROM seller_wallets WHERE seller_id=$1', [first.sellerId])).rows[0];
+        expect(walletAfterSettlement).toMatchObject({ held_balance: '0.00', available_balance: '50.25', released_balance: '50.25', refunded_balance: '200.00' });
     });
 
     it('validates manual release, QR release, and automatic release', async () => {

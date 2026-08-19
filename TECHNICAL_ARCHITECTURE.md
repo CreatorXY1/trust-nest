@@ -1,8 +1,8 @@
 # TrustNest — Technical Architecture
 
-> **Document Version:** 1.4.2
+> **Document Version:** 1.4.4
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-12
+> **Last Updated:** 2026-08-19
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 ---
@@ -329,7 +329,9 @@ erDiagram
         NUMERIC escrow_fee
         NUMERIC total
         JSONB shipping_address
+        TEXT payment_method
         TEXT payment_intent_id
+        TEXT checkout_key
         TEXT courier_tracking_id
         TIMESTAMPTZ created_at
     }
@@ -624,7 +626,7 @@ erDiagram
 | `ProductListPage.jsx` | `src/pages/products/` | Browse & filter product catalog with multi-currency display |
 | `ProductDetailPage.jsx` | `src/pages/products/` | Full product view — images, specs, variants, reviews, Add to Cart |
 | `CartPage.jsx` | `src/pages/cart/` | Shopping cart — quantity management, totals |
-| `CheckoutPage.jsx` | `src/pages/checkout/` | Stripe payment form, address selection, order summary |
+| `CheckoutPage.jsx` | `src/pages/checkout/` | Address selection, checkout fingerprint/idempotency key, Stripe Payment Element, payment confirmation/cancellation, and order summary |
 | `OrderListPage.jsx` | `src/pages/orders/` | Buyer order history with status badges |
 | `OrderDetailPage.jsx` | `src/pages/orders/` | Order detail — tracking map, QR, evidence upload |
 | `DisputesPage.jsx` | `src/pages/disputes/` | Open and track disputes; evidence upload |
@@ -653,6 +655,7 @@ erDiagram
 | `Chatbot.jsx` | `src/components/` | Floating AI assistant widget (calls `/api/chatbot`) |
 | `TusUploader.jsx` | `src/components/` | Resumable file upload using tus-js-client protocol |
 | `Navbar.jsx` | `src/components/layout/` | Top navigation — logo, links, auth controls, theme toggle |
+| `NotificationBell.jsx` | `src/components/notifications/` | Shared buyer/seller notification trigger, unread badge, notification content, and read actions |
 | `Footer.jsx` | `src/components/layout/` | Site footer |
 | `Layout.jsx` | `src/components/layout/` | Public layout + `BuyerProtectedLayout` + `ProtectedLayout` guards |
 | `SellerLayout.jsx` | `src/components/layout/` | Seller sidebar layout + `SellerProtectedLayout` guard |
@@ -685,6 +688,7 @@ erDiagram
 | `CartContext` | `src/context/CartContext.jsx` | `items[]` (localStorage persisted) | `addItem`, `removeItem`, `updateQty`, `clearCart` |
 | `CurrencyContext` | `src/context/CurrencyContext.jsx` | `currency`, `rates`, `loading` | `convertPrice(amount, fromCurrency)`, `setCurrency` |
 | `SocketContext` | `src/context/SocketContext.jsx` | Socket.IO client instance | `socket` (exposed via `useContext`) |
+| `NotificationContext` | `src/context/NotificationContext.jsx` | Current authenticated user's notifications and unread count | `markRead`, `markAllRead` |
 | `ThemeContext` | `src/context/ThemeContext.jsx` | `theme` (localStorage persisted) | `toggleTheme`, `setTheme` |
 
 ### 4.3 Backend Route Groups & Middleware
@@ -816,10 +820,11 @@ main.jsx
                     └── ThemeProvider   ← dark/light mode (localStorage)
                           └── CurrencyProvider  ← live FX rates + conversion
                                 └── CartProvider  ← shopping cart (in-memory)
-                                      └── SocketProvider  ← Socket.IO lifecycle
-                                            └── Routes
-                                                  └── ... page components
-                                            └── <Chatbot />  ← floating widget
+                                       └── SocketProvider  ← Socket.IO lifecycle
+                                             └── NotificationProvider  ← user-scoped API + realtime state
+                                                   └── Routes
+                                                         └── ... page components
+                                                   └── <Chatbot />  ← floating widget
 ```
 
 ### 5.2 Routing Architecture
@@ -878,6 +883,12 @@ main.jsx
 - **Manages** Socket.IO client lifecycle — connects on login, disconnects on logout
 - **Exposes** `socket` instance for child components to `useContext` and attach listeners
 
+#### `NotificationContext`
+- **Bootstrap:** For the authenticated `user.id`, requests `GET /api/notifications` and `GET /api/notifications/unread-count`.
+- **Realtime:** Subscribes to `notification_received` on the existing authenticated socket; the payload's `userId` must equal the current authenticated user before it is displayed.
+- **State:** Keeps notifications above layout/component remounts, merges by persisted notification `id`, and maintains unread count without duplicating repeated deliveries.
+- **Read state:** `markRead()` calls `PATCH /api/notifications/:id/read`; `markAllRead()` calls `PATCH /api/notifications/read-all` and updates the local presentation optimistically.
+
 #### `ThemeContext`
 - **State:** `theme` — `'light'` | `'dark'`
 - **Persistence:** `localStorage`
@@ -896,6 +907,7 @@ API modules exported:
 - `sellerAPI` — dashboard, products (CRUD), orders, messages, analytics, listings
 - `ordersAPI` — list, detail, create, confirm receipt, tracking
 - `disputesAPI` — list, get, create, evidence
+- `notificationsAPI` — list, unread count, mark one read, mark all read
 - `messagesAPI` — conversations, send, attachments
 - `paymentsAPI` — payment intent, confirm
 - `addressesAPI` — CRUD, set default
@@ -1315,6 +1327,7 @@ The `ensure*()` functions run on server startup (idempotent `ALTER TABLE ... ADD
 | `ensureGoogleOAuthColumns()` | Adds `google_id` to users |
 | `ensureProductColumns()` | Multi-currency columns, archive columns |
 | `ensureMessageColumns()` | Attachment fields, edit/delete fields |
+| `ensureOrderCheckoutKeyColumn()` | Adds `orders.checkout_key` and the buyer-scoped partial unique index used for checkout idempotency |
 | `ensureEscrowFinancialTables()` *(Phase 3)* | Creates `seller_wallets`, `escrow_payments`, `escrow_ledger`, `settlement_releases`, `escrow_refunds`, `escrow_freezes`, `escrow_adjustments`, `audit_trail`, the `escrow_records` view, their indexes, and the `seller_wallets` `updated_at` trigger — idempotent, safe to run even if `schema.sql` already created these tables |
 
 ---
@@ -1436,6 +1449,9 @@ Rooms:
 |---|---|---|---|
 | `message:received` | `conv:{id}` | Message object | New message |
 | `order:updated` | `order:{id}` | `{ orderId, status }` | Order status change |
+| `notification_received` | `user:{userId}` | `{ id, userId, type, title, message, data, isRead, readAt, createdAt }` | Persisted notification for the authenticated room user |
+
+Notification persistence is owned by `notifications.user_id`; verification/trust events target sellers, and buyer/seller messaging can target the other conversation participant with `type = MESSAGE`. The active JWT middleware hydrates the persisted `users.name` into the authenticated server-side request context, and `MessagingService` uses that value for MESSAGE notification content in both directions, rejecting an absent identity before message persistence. The notification repository applies `user_id` to list, unread-count, and read mutations, so a user cannot read another user's row through the API. Socket.IO authentication verifies the JWT before joining `user:{id}`; the client identity check is an additional display guard.
 
 ---
 
@@ -1447,22 +1463,33 @@ Rooms:
 Buyer selects items
   │
   ▼
+POST /api/orders
+  │ → Validate CARD payment, checkout key, unique products, and positive quantities
+  │ → BEGIN transaction; lock active product rows
+  │ → Reserve stock and create order with status = PENDING
+  │ → Append PENDING tracking event; COMMIT
+  │
+  ▼
 POST /api/payments/intent
-  │ → Calculate total
-  │ → stripe.paymentIntents.create
-  │ → Return { clientSecret }
+  │ → Validate buyer ownership and PENDING status
+  │ → Reuse/validate an existing intent or create a Stripe PaymentIntent
+  │ → Return { paymentIntentId, clientSecret, status }
   │
   ▼
-Client completes Stripe Elements payment form
+Client completes Stripe Payment Element payment form
   │
   ▼
-POST /api/orders { items, shippingAddress, paymentMethod }
-  │ → Create order row, status = PAYMENT_HELD
+POST /api/payments/confirm
+  │ → Validate intent ownership, order/buyer metadata, amount, and currency
+  │ → Require Stripe status = succeeded (or the matching mock intent)
+  │ → BEGIN transaction and lock the order row
+  │ → Transition PENDING → PAYMENT_HELD
   │ → recordPaymentHeld(): for each seller on the order —
   │     • seller_wallets.held_balance += seller's share
   │     • escrow_payments row created (financial_state = HELD)
   │     • escrow_ledger entry (PAYMENT_HELD) + audit_trail entry
-  │ → Emit order:updated via Socket.IO
+  │ → Append PAYMENT_HELD tracking event; COMMIT
+  │ → Emit order:updated with the actual status
   │
   ▼
 Seller: PATCH /api/seller/orders/:id/status
@@ -1470,12 +1497,16 @@ Seller: PATCH /api/seller/orders/:id/status
   │   (escrow financial_state is independent of order.status)
 ```
 
-> **Phase 3 note:** Payment capture (Stripe) and order-status lifecycle were built in Phases 0–2 and are unchanged. Phase 3 adds the **financial bookkeeping layer** — `seller_wallets` and `escrow_payments`/`escrow_ledger` — that runs alongside order creation and every subsequent status transition that moves money.
+`POST /api/payments/cancel` cancels a buyer-owned pending checkout and restores the quantities reserved in `order_items`; it cannot cancel an order already in `PAYMENT_HELD` or beyond.
+
+> **Update 86 note:** Order creation no longer records escrow. The shared `recordPaymentHeld()` financial operation runs only after payment confirmation or a validated successful Stripe webhook, preserving the distinction between inventory reservation (`PENDING`) and secured funds (`PAYMENT_HELD`).
 
 ### 10.2 Stripe Integration Notes
 
 - **Mock mode:** If `STRIPE_SECRET_KEY` not set, payment routes exist but Stripe calls are skipped.
 - **Webhook endpoint:** `POST /api/webhooks/stripe` — used to handle async Stripe status changes.
+- **PaymentIntent reuse:** `BuyerService.createPaymentIntent()` validates stored intent metadata, amount, and currency before reuse. `requires_payment_method`, `requires_confirmation`, `requires_action`, `processing`, and `succeeded` are reusable for the same pending order; `canceled` requires a new retry intent. Unknown states are rejected rather than blindly reused.
+- **Exact Stripe amount validation:** order totals are converted to integer minor units without binary floating-point arithmetic before Stripe create/retrieve/webhook comparisons.
 
 ---
 
@@ -1506,6 +1537,8 @@ escrow_payments.financial_state:
 #### Seller Wallet Model (`seller_wallets`)
 
 Each business seller has exactly one wallet row (created lazily by `ensureSellerWallet()`), with four running totals:
+
+Escrow service mutations use exact cent-based decimal helpers backed by `BigInt` minor units, then pass canonical decimal strings to PostgreSQL `NUMERIC(14,2)` columns. The locked wallet row remains the transaction boundary for balance changes, and the same computed before/after values are written to `escrow_ledger`; this prevents PostgreSQL numeric strings from producing JavaScript concatenation such as `100100.00`.
 
 ```
 available_balance   → withdrawable funds (released + not yet paid out)
@@ -1716,8 +1749,18 @@ Finds orders in `DELIVERED` or `HANDOVER_VERIFIED` status whose `updated_at` is 
 | PATCH | `/api/addresses/:id/default` | JWT + buyer | Set default address |
 | POST | `/api/payments/intent` | JWT + buyer | Create payment intent |
 | POST | `/api/payments/confirm` | JWT + buyer | Confirm payment |
+| POST | `/api/payments/cancel` | JWT + buyer | Cancel a pending payment and restore reserved stock |
 | POST | `/api/feedback` | JWT | Submit feedback |
 | GET | `/api/feedback/mine` | JWT | My feedback |
+
+### 17.5.1 Notification Endpoints
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/api/notifications` | JWT | List the authenticated user's latest 50 notifications |
+| GET | `/api/notifications/unread-count` | JWT | Count unread notifications for the authenticated user |
+| PATCH | `/api/notifications/:id/read` | JWT | Mark one notification read when its `id` and `user_id` match |
+| PATCH | `/api/notifications/read-all` | JWT | Mark all unread notifications for the authenticated user read |
 
 ### 17.6 Admin Endpoints
 
@@ -1761,6 +1804,12 @@ Finds orders in `DELIVERED` or `HANDOVER_VERIFIED` status whose `updated_at` is 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/api/seller/dashboard` | JWT + seller (business) | Seller KPIs, recent orders, and chart series (`?range=7|14|30|365`) |
+| GET | `/api/seller/messages/conversations` | JWT + seller (business) | Seller conversation list |
+| GET | `/api/seller/messages/conversations/:id` | JWT + seller (business) | Seller conversation detail; service checks `conversations.seller_id` |
+| POST | `/api/seller/messages/conversations/:id` | JWT + seller (business) | Send seller message; service checks `conversations.seller_id` |
+| POST | `/api/seller/messages/conversations/:id/attachments` | JWT + seller (business) | Upload attachment after seller ownership check; returns storage metadata for the rich message POST |
+
+Seller messaging routes retain the existing `requireSellerType('business')` middleware. Its parameterized live-user lookup validates seller type, its administrator bypass is evaluated through the shared `ACCESS_ADMIN` permission model, and the messaging service still requires the authenticated sender to match the conversation's stored buyer or seller participant before any attachment storage occurs.
 
 ### 17.8 Seller Wallet & Escrow Endpoints *(Phase 3)*
 
@@ -1895,6 +1944,7 @@ To prevent resource exhaustion and timeout failures when executing integration t
 - **Pre-computed Password Hashing:** Integration tests bypass runtime bcrypt CPU cost by using a `PRECOMPUTED_HASH` constant instead of computing slow bcrypt hashes on the fly during `beforeAll` setups. This resolves 10,000ms hook timeout errors under high parallel load.
 - **Database Connection Limits:** Postgres pools (`Pool` from `pg`) inside test files are configured with `max: 1` since integration test suites run test cases sequentially. This prevents Vitest worker processes from depleting PostgreSQL connection slots and deadlocking the API server.
 - **Robust Teardown:** The `afterAll` hooks clean up dependency chains robustly (e.g., deleting `order_items` referencing test products or sellers first) to prevent foreign key constraint violations if the test suite is interrupted or fails partway.
+- **Buyer payment boundary coverage:** `src/test/integration/buyerPaymentFlow.test.js` covers pending order creation, checkout-key idempotency, mock/Stripe payment confirmation, repeated webhook delivery, invalid payment attempts, and invalid cart quantities. `checkoutLocationAutofill.test.jsx` also covers the pending-order → payment-confirmation UI flow.
 
 ### 19.5 Phase 0D Integration and Release Gates
 
@@ -2051,6 +2101,7 @@ Production smoke checks cover `/api/health` with database status, authentication
 | `PRODUCT_ARCHIVE_GRACE_DAYS` | ❌ | 30 | Days before archived product purge |
 | `PRODUCT_ARCHIVE_CHECK_INTERVAL_MS` | ❌ | 3600000 | Archive check interval |
 | `VITE_API_BASE` | ❌ | /api | Frontend API base URL (build-time) |
+| `VITE_STRIPE_PUBLISHABLE_KEY` | ❌ | — | Stripe.js publishable key used by the frontend Payment Element; required for hosted Stripe checkout |
 | `VITE_CHATBOT_API_URL` | ❌ | — | Chatbot service URL (build-time) |
 | `REQUIRE_STRIPE_IN_PRODUCTION` | ❌ | true in CI/production validation | Require Stripe secret and webhook configuration |
 | `REQUIRE_S3_IN_PRODUCTION` | ❌ | false | Require S3 credentials/bucket during production validation |
@@ -2085,12 +2136,40 @@ Production smoke checks cover `/api/health` with database status, authentication
 | Isolated PostgreSQL execution evidence | QA/Release | High | Must pass in GitHub Actions or a local Docker-enabled environment before declaring Phase 0D production-ready |
 | Full repository lint baseline | Code Quality | Medium | `lint:full` still reports legacy/test-tree findings; CI uses the documented scoped production-source lint command |
 | Dependency audit findings | Security | High | High/critical `npm audit` results block CI and require remediation before release |
+| Update 86 `trust-nest` gitlink | Repository Integrity | Medium | The remote commit adds a nested-repository gitlink pointing to an older TrustNest commit; confirm whether it was intentional and remove or document it before treating the repository tree as canonical |
 
 The status-only production configuration validator also checks `PASSWORD_RESET_EMAIL_FROM`, `PASSWORD_RESET_EMAIL_FROM_NAME`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `IT_MASTER_PASSWORD`, `IT_SERVICE_EMAIL`, and `IT_SERVICE_PASSWORD`. Incomplete OAuth or IT service-account pairs are reported as invalid; the optional pairs become blocking only when their corresponding `REQUIRE_*_IN_PRODUCTION` policy is enabled. `CONFIG_VALIDATION_CONTEXT=production` activates production-required checks even if `NODE_ENV` is absent, so a context-only validation cannot silently downgrade the policy.
 
 ---
 
 *This document should be updated every time a new feature, architectural decision, API endpoint, table, or significant code change is introduced. See `PROJECT_OVERVIEW.md` for the product-level history and changelog.*
+
+## P1.3-FIX — MESSAGE Notification Sender Identity (2026-08-19)
+
+- `backend/middleware/auth.cjs` and the legacy-compatible `auth.js` path now include the persisted `users.name` in `req.user`, closing the identity gap between JWT authentication and messaging.
+- `MessagingService.sendBuyerMessage()` and `sendSellerMessage()` validate and reuse that server-side identity for the MESSAGE notification message while retaining the existing conversation ownership checks, recipient IDs, notification persistence, personal Socket.IO room, and event payload contract.
+- Focused tests cover both directions, missing-identity rejection, recipient isolation, persistence shape, realtime notification consumption, and notification deduplication. Broader P1.3-R runtime verification remains outside this fix.
+
+## P1.1-FIX — Financial Wallet and PaymentIntent Correctness (2026-08-19)
+
+- `backend/src/utils/escrowHelpers.cjs` provides exact cent-based decimal operations for financial service calculations while retaining numeric read-model normalization for API compatibility.
+- `EscrowService` normalizes PostgreSQL `NUMERIC` seller amounts before hold arithmetic and applies the same exact operations to release, refund, adjustment, and ledger before/after calculations without changing row locks or transaction boundaries.
+- `BuyerService.createPaymentIntent()` reuses validated existing intents in reusable states and creates a new intent only for `canceled`; Stripe amount checks use exact minor-unit conversion.
+- `src/test/financial/financialSystemVerification.test.js` and `src/test/integration/financialPostgres.integration.test.js` cover consecutive holds, decimals, multiple sellers, release/refund, rollback, concurrency, ledger/audit values, and the PostgreSQL runtime reproduction. `src/test/integration/buyerPaymentFlow.test.js` covers PaymentIntent lifecycle reuse/retry and validation boundaries. PostgreSQL and Stripe TEST MODE execution remain environment-gated.
+
+## Update 86 — Buyer Checkout and Payment Boundary (2026-08-18)
+
+Commit `941e71e4d15544de2d8486f9118d1ed21ac40023` changes the buyer checkout boundary as follows:
+
+- `BuyerService.createOrder()` now requires a 16–200 character checkout idempotency key, accepts only normalized `CARD` payment, rejects duplicate products and non-positive quantities, locks active product rows, decrements stock, and creates an order in `PENDING` without creating escrow financial rows.
+- `orders.checkout_key` is added to `schema.sql` with a unique partial index on `(buyer_id, checkout_key)`; `server.cjs` bootstraps the same column/index through `ensureOrderCheckoutKeyColumn()` for existing databases.
+- `createPaymentIntent()` validates the buyer-owned order and payment method, reuses or validates stored Stripe intents, returns payment metadata/status, and supports a deterministic mock intent when Stripe is not configured.
+- `confirmPayment()` verifies intent ownership, buyer/order metadata, amount, currency, and success status before locking the order and transitioning `PENDING` to `PAYMENT_HELD`. Escrow wallet, payment, ledger, and audit mutations remain behind the shared `recordPaymentHeld()` boundary and are idempotent under repeated confirmation/webhook delivery.
+- `cancelPayment()` and `POST /api/payments/cancel` cancel only pending orders and restore reserved `order_items` quantities. Buyer controller errors now consistently return `BuyerServiceError.status` for payment endpoints.
+- `CheckoutPage.jsx` persists a checkout fingerprint/key in `sessionStorage`, starts payment after order creation, mounts Stripe Elements through the Stripe.js browser script and `VITE_STRIPE_PUBLISHABLE_KEY`, confirms payment before clearing the cart, and offers payment cancellation. `render.yaml` and `.env.example` expose the new publishable-key configuration.
+- Regression coverage was added in `src/test/integration/buyerPaymentFlow.test.js` and `src/test/integration/checkoutLocationAutofill.test.jsx`. The commit’s test additions are recorded here; no hosted CI result is inferred from the commit alone.
+
+The same remote commit also adds a `trust-nest` mode-160000 gitlink pointing at an older repository commit. This is recorded as a repository-integrity follow-up, not as an application dependency or runtime component.
 
 ## Phase 0A Runtime Integration and Legacy Cleanup (2026-07-21 to 2026-07-23)
 

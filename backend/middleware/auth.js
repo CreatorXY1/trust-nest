@@ -18,7 +18,7 @@ async function auth(req, res, next) {
 
     try {
         const userRes = await db.query(
-            `SELECT id, email, role, admin_role, admin_employee_id, admin_department, seller_type, seller_can_sell, deletion_scheduled_for, deleted_at
+            `SELECT id, name, email, role, admin_role, admin_employee_id, admin_department, seller_type, seller_can_sell, deletion_scheduled_for, deleted_at
                FROM users
               WHERE id = $1`,
             [decoded.id]
@@ -39,6 +39,7 @@ async function auth(req, res, next) {
 
         req.user = {
             id: account.id,
+            name: account.name,
             email: account.email,
             role: account.role,
             admin_role: account.admin_role,
