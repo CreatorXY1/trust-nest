@@ -182,7 +182,10 @@ class InMemoryEscrowRepository {
         for (const item of this.state.orderItems.filter((entry) => entry.order_id === orderId)) {
             totals[item.seller_id] = money((totals[item.seller_id] ?? 0) + Number(item.quantity) * Number(item.price));
         }
-        return Object.entries(totals).map(([sellerId, amount]) => ({ sellerId, amount }));
+        // PostgreSQL's NUMERIC columns are returned by pg as strings. Keep
+        // this harness aligned with that runtime contract so string
+        // concatenation regressions fail here as well as in PostgreSQL.
+        return Object.entries(totals).map(([sellerId, amount]) => ({ sellerId, amount: amount.toFixed(2) }));
     }
 
     async appendEscrowAudit(client, entry) {

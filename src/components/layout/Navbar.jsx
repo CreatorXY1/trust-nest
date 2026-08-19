@@ -7,6 +7,7 @@ import { initials } from '../../utils/formatters';
 import { CountBadge } from '../ui/Badge';
 import ThemeToggle from '../ui/ThemeToggle';
 import BrandLogo from './BrandLogo';
+import NotificationBell from '../notifications/NotificationBell';
 
 export default function Navbar() {
   const { user, logout, isAuthenticated } = useAuth();
@@ -131,6 +132,8 @@ export default function Navbar() {
 
             {/* Theme Toggle */}
             <ThemeToggle />
+
+            {isAuthenticated && <NotificationBell />}
 
             <Link
               to="/cart"

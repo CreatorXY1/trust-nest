@@ -113,6 +113,86 @@ describe('Phase 0B escrow and wallet verification', () => {
         expect(wallet(env).held_balance).toBe(1000);
     });
 
+    it('adds consecutive decimal holds numerically and records exact ledger balances', async () => {
+        const firstOrder = await createHeldEscrow(env, { orderId: 'ORD-HOLD-1', amount: '100.00' });
+        const secondOrder = await createHeldEscrow(env, { orderId: 'ORD-HOLD-2', amount: '100.00' });
+        const thirdOrder = await createHeldEscrow(env, { orderId: 'ORD-HOLD-3', amount: '50.25' });
+
+        expect(firstOrder.id).toBe('ORD-HOLD-1');
+        expect(secondOrder.id).toBe('ORD-HOLD-2');
+        expect(thirdOrder.id).toBe('ORD-HOLD-3');
+        expect(wallet(env)).toMatchObject({ held_balance: 250.25 });
+        expect(env.state.ledger.map(({ balance_before, balance_after }) => [balance_before, balance_after])).toEqual([
+            [0, 100],
+            [100, 200],
+            [200, 250.25],
+        ]);
+        expect(env.state.payments['ORD-HOLD-2:seller-1']).toMatchObject({ amount: 100, financial_state: 'HELD' });
+        expect(env.state.audit.map(({ action, amount }) => [action, amount])).toEqual([
+            ['PAYMENT_HELD', 100],
+            ['PAYMENT_HELD', 100],
+            ['PAYMENT_HELD', 50.25],
+        ]);
+    });
+
+    it('releases and refunds balances correctly after multiple holds', async () => {
+        const firstOrder = await createHeldEscrow(env, { orderId: 'ORD-MULTI-1', amount: '100.00' });
+        const secondOrder = await createHeldEscrow(env, { orderId: 'ORD-MULTI-2', amount: '100.00' });
+
+        await env.harness.withTransaction((client) => env.escrowService.refundEscrowPayment(
+            client,
+            firstOrder,
+            'seller-1',
+            '25.25',
+            'PARTIAL',
+            auditContext,
+        ));
+        expect(wallet(env)).toMatchObject({ held_balance: 174.75, refunded_balance: 25.25 });
+        expect(env.state.ledger.at(-1)).toMatchObject({ balance_before: 200, balance_after: 174.75 });
+
+        await env.harness.withTransaction((client) => env.escrowService.releaseEscrowPayment(
+            client,
+            secondOrder,
+            'seller-1',
+            null,
+            'MANUAL',
+            auditContext,
+        ));
+        expect(wallet(env)).toMatchObject({ held_balance: 74.75, available_balance: 100, released_balance: 100 });
+        expect(env.state.ledger.at(-1)).toMatchObject({ balance_before: 174.75, balance_after: 74.75 });
+
+        await env.harness.withTransaction((client) => env.escrowService.refundEscrowPayment(
+            client,
+            firstOrder,
+            'seller-1',
+            0,
+            'FULL',
+            auditContext,
+        ));
+        expect(wallet(env)).toMatchObject({ held_balance: 0, available_balance: 100, released_balance: 100, refunded_balance: 100 });
+        expect(env.state.ledger.at(-1)).toMatchObject({ balance_before: 74.75, balance_after: 0 });
+    });
+
+    it('keeps held balances and ledgers isolated across multiple sellers', async () => {
+        const order = env.harness.seedOrder({ orderId: 'ORD-MULTI-SELLER', amount: '100.00', sellerId: 'seller-1' });
+        env.state.orderItems.push({
+            id: 'item-seller-2',
+            order_id: order.id,
+            seller_id: 'seller-2',
+            quantity: 1,
+            price: '50.25',
+        });
+
+        await env.harness.withTransaction((client) => env.escrowService.recordPaymentHeld(client, order, auditContext));
+
+        expect(wallet(env, 'seller-1')).toMatchObject({ held_balance: 100 });
+        expect(wallet(env, 'seller-2')).toMatchObject({ held_balance: 50.25 });
+        expect(env.state.ledger.map(({ seller_id, balance_before, balance_after }) => [seller_id, balance_before, balance_after])).toEqual([
+            ['seller-1', 0, 100],
+            ['seller-2', 0, 50.25],
+        ]);
+    });
+
     it('releases escrow through buyer receipt confirmation exactly once', async () => {
         const order = await createHeldEscrow(env, { amount: 450, status: 'DELIVERED' });
 
@@ -631,6 +711,22 @@ describe('Phase 0B concurrency and audit safety verification', () => {
 
     beforeEach(() => {
         env = createFinancialHarness();
+    });
+
+    it('serializes concurrent holds for one seller without losing a balance update', async () => {
+        const first = env.harness.seedOrder({ orderId: 'ORD-CONCURRENT-1', amount: '100.00' });
+        const second = env.harness.seedOrder({ orderId: 'ORD-CONCURRENT-2', amount: '100.00' });
+
+        await Promise.all([
+            env.harness.withTransaction((client) => env.escrowService.recordPaymentHeld(client, first, auditContext)),
+            env.harness.withTransaction((client) => env.escrowService.recordPaymentHeld(client, second, auditContext)),
+        ]);
+
+        expect(wallet(env)).toMatchObject({ held_balance: 200 });
+        expect(env.state.ledger.map(({ balance_before, balance_after }) => [balance_before, balance_after])).toEqual([
+            [0, 100],
+            [100, 200],
+        ]);
     });
 
     it('prevents double release under concurrent release requests', async () => {

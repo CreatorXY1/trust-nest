@@ -1373,7 +1373,7 @@ async function ensureTrustSystemTables() {
             type TEXT NOT NULL
                 CHECK (type IN ('VERIFICATION_SUBMITTED','VERIFICATION_APPROVED','VERIFICATION_REJECTED',
                                  'TRUST_SCORE_CHANGED','BADGE_EARNED','BADGE_LOST','RISK_WARNING',
-                                 'VERIFICATION_EXPIRING','INFO_REQUESTED','GENERAL')),
+                                 'VERIFICATION_EXPIRING','INFO_REQUESTED','MESSAGE','GENERAL')),
             title TEXT NOT NULL,
             message TEXT NOT NULL,
             data JSONB,
@@ -1381,6 +1381,13 @@ async function ensureTrustSystemTables() {
             read_at TIMESTAMPTZ,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
+    `);
+    await db.query(`ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check`);
+    await db.query(`
+        ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
+        CHECK (type IN ('VERIFICATION_SUBMITTED','VERIFICATION_APPROVED','VERIFICATION_REJECTED',
+                        'TRUST_SCORE_CHANGED','BADGE_EARNED','BADGE_LOST','RISK_WARNING',
+                        'VERIFICATION_EXPIRING','INFO_REQUESTED','MESSAGE','GENERAL'))
     `);
 
     // Indices
@@ -1409,18 +1416,26 @@ async function getTrustScoreCategory(score) {
 
 async function createNotification(userId, type, title, message, data = null) {
     try {
-        await db.query(
+        const notificationId = uuid();
+        const result = await db.query(
             `INSERT INTO notifications (id, user_id, type, title, message, data)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
-            [uuid(), userId, type, title, message, data ? JSON.stringify(data) : null]
+             VALUES ($1, $2, $3, $4, $5, $6)
+             RETURNING id, user_id, type, title, message, data, is_read, read_at, created_at`,
+            [notificationId, userId, type, title, message, data ? JSON.stringify(data) : null]
         );
         // Broadcast via socket to room user:userId
         if (typeof io !== 'undefined') {
+            const notification = result.rows[0];
             io.to(`user:${userId}`).emit('notification_received', {
-                type,
-                title,
-                message,
-                data
+                id: notification.id,
+                userId: notification.user_id,
+                type: notification.type,
+                title: notification.title,
+                message: notification.message,
+                data: notification.data,
+                isRead: notification.is_read,
+                readAt: notification.read_at,
+                createdAt: notification.created_at,
             });
         }
     } catch (err) {
@@ -2134,6 +2149,15 @@ const ESCROW_ADJUSTMENT_DIRECTIONS = new Set(['CREDIT', 'DEBIT']);
 function normalizeMoney(value, fallback = 0) {
     const amount = Number.parseFloat(String(value ?? fallback));
     return Number.isFinite(amount) ? amount : fallback;
+}
+
+async function getUserById(userId) {
+    const result = await db.query('SELECT * FROM users WHERE id = $1', [userId]);
+    return result.rows[0] ?? null;
+}
+
+function isAdminRole(user) {
+    return hasPermission(user?.role, PERMISSIONS.ACCESS_ADMIN);
 }
 
 function requireSellerType(...allowedTypes) {

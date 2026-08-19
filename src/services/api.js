@@ -214,7 +214,7 @@ export const sellerAPI = {
   uploadConversationAttachment: (conversationId, file) => {
     const form = new FormData();
     form.append('file', file);
-    return request(`/messages/conversations/${conversationId}/attachments`, {
+    return request(`/seller/messages/conversations/${conversationId}/attachments`, {
       method: 'POST',
       body: form,
       auth: true,
@@ -276,6 +276,15 @@ export const currencyAPI = {
 export const feedbackAPI = {
   submit: (data) => request('/feedback', { method: 'POST', body: data, auth: true }),
   mine: () => request('/feedback/mine', { auth: true }),
+};
+
+export const notificationsAPI = {
+  list: () => request('/notifications', { auth: true }),
+  unreadCount: () => request('/notifications/unread-count', { auth: true }),
+  markRead: (notificationId) =>
+    request(`/notifications/${notificationId}/read`, { method: 'PATCH', auth: true }),
+  markAllRead: () =>
+    request('/notifications/read-all', { method: 'PATCH', auth: true }),
 };
 
 export const api = {

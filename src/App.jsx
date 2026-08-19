@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { SocketProvider } from './context/SocketContext';
+import { NotificationProvider } from './context/NotificationContext';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { ThemeProvider } from './context/ThemeContext';
 
@@ -64,7 +65,8 @@ export default function App() {
           <CurrencyProvider>
             <CartProvider>
               <SocketProvider>
-                <Routes>
+                <NotificationProvider>
+                  <Routes>
                   {/* ── Public routes ── */}
                   <Route element={<Layout />}>
                     <Route path="/" element={<HomePage />} />
@@ -120,9 +122,10 @@ export default function App() {
                     <Route path="/seller/appearance" element={<Navigate to="/seller/settings?tab=appearance" replace />} />
                     <Route path="/seller/profile" element={<Navigate to="/seller/settings?tab=profile" replace />} />
                   </Route>
-                </Routes>
+                  </Routes>
 
-                <Chatbot />
+                  <Chatbot />
+                </NotificationProvider>
               </SocketProvider>
             </CartProvider>
           </CurrencyProvider>

@@ -9,7 +9,7 @@ function makeRepository() {
     withTransaction: (work) => work(repo),
     findOrderByCheckoutKey: async (_client, buyerId, checkoutKey) => [...repo.orders.values()].find((order) => order.buyer_id === buyerId && order.checkout_key === checkoutKey) ?? null,
     findActiveProductsForOrder: async () => repo.products,
-    createOrder: async (_client, data) => repo.orders.set(data.orderId, { id: data.orderId, buyer_id: data.buyerId, total: String(data.total), status: 'PENDING', payment_intent_id: null, checkout_key: data.checkoutKey }),
+    createOrder: async (_client, data) => repo.orders.set(data.orderId, { id: data.orderId, buyer_id: data.buyerId, total: String(data.total), status: 'PENDING', payment_method: data.paymentMethod, payment_intent_id: null, checkout_key: data.checkoutKey }),
     createOrderItem: async (_client, data) => repo.orderItems.set(data.orderId, [{ product_id: data.productId, quantity: data.quantity, seller_id: data.sellerId }]),
     decrementProductStock: async (_client, productId, quantity) => { repo.products.find((product) => product.id === productId).stock -= quantity; },
     findBuyerOrder: async (orderId, buyerId) => { const order = repo.orders.get(orderId); return order?.buyer_id === buyerId ? { ...order } : null; },
@@ -107,6 +107,119 @@ describe('buyer payment/order boundary', () => {
 
     await expect(service.confirmPayment({ orderId: order.orderId, userId: 'buyer-1', paymentIntentId: payment.paymentIntentId })).resolves.toMatchObject({ status: 'PAYMENT_HELD' });
     expect(recordPaymentHeld).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses a requires_payment_method intent after a failed payment attempt', async () => {
+    let intent;
+    const stripe = {
+      paymentIntents: {
+        create: vi.fn(async (params) => {
+          intent = { id: 'pi_retry_same', client_secret: 'secret_retry', status: 'requires_payment_method', ...params };
+          return intent;
+        }),
+        retrieve: vi.fn(async () => intent),
+      },
+    };
+    const { service } = makeService({ stripe });
+    const order = await createPending(service);
+    const first = await service.createPaymentIntent({ orderId: order.orderId, userId: 'buyer-1' });
+
+    await expect(service.confirmPayment({ orderId: order.orderId, userId: 'buyer-1', paymentIntentId: first.paymentIntentId }))
+      .rejects.toThrow('Payment has not been successfully confirmed');
+    const retry = await service.createPaymentIntent({ orderId: order.orderId, userId: 'buyer-1' });
+
+    expect(retry.paymentIntentId).toBe(first.paymentIntentId);
+    expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
+    expect(stripe.paymentIntents.retrieve).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['requires_confirmation', 'requires_action', 'processing'])('reuses a %s intent', async (status) => {
+    let intent;
+    const stripe = {
+      paymentIntents: {
+        create: vi.fn(async (params) => {
+          intent = { id: `pi_${status}`, client_secret: `secret_${status}`, status, ...params };
+          return intent;
+        }),
+        retrieve: vi.fn(async () => intent),
+      },
+    };
+    const { service } = makeService({ stripe });
+    const order = await createPending(service);
+    const first = await service.createPaymentIntent({ orderId: order.orderId, userId: 'buyer-1' });
+    const second = await service.createPaymentIntent({ orderId: order.orderId, userId: 'buyer-1' });
+
+    expect(second).toMatchObject({ paymentIntentId: first.paymentIntentId, status });
+    expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates a new intent only when the stored intent is canceled', async () => {
+    let createCount = 0;
+    let intent;
+    const stripe = {
+      paymentIntents: {
+        create: vi.fn(async (params) => {
+          createCount += 1;
+          intent = {
+            id: `pi_canceled_retry_${createCount}`,
+            client_secret: `secret_${createCount}`,
+            status: createCount === 1 ? 'canceled' : 'requires_payment_method',
+            ...params,
+          };
+          return intent;
+        }),
+        retrieve: vi.fn(async () => intent),
+      },
+    };
+    const { service } = makeService({ stripe });
+    const order = await createPending(service);
+    const first = await service.createPaymentIntent({ orderId: order.orderId, userId: 'buyer-1' });
+    const retry = await service.createPaymentIntent({ orderId: order.orderId, userId: 'buyer-1' });
+
+    expect(first.paymentIntentId).not.toBe(retry.paymentIntentId);
+    expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('reuses a succeeded intent without creating another one', async () => {
+    let intent;
+    const stripe = {
+      paymentIntents: {
+        create: vi.fn(async (params) => {
+          intent = { id: 'pi_succeeded_existing', client_secret: 'secret_succeeded', status: 'succeeded', ...params };
+          return intent;
+        }),
+        retrieve: vi.fn(async () => intent),
+      },
+    };
+    const { service } = makeService({ stripe });
+    const order = await createPending(service);
+    const first = await service.createPaymentIntent({ orderId: order.orderId, userId: 'buyer-1' });
+    const second = await service.createPaymentIntent({ orderId: order.orderId, userId: 'buyer-1' });
+
+    expect(second).toMatchObject({ paymentIntentId: first.paymentIntentId, status: 'succeeded' });
+    expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects stored intents with an incorrect amount or currency', async () => {
+    let intent;
+    const stripe = {
+      paymentIntents: {
+        create: vi.fn(async (params) => {
+          intent = { id: 'pi_validation', client_secret: 'secret_validation', status: 'requires_payment_method', ...params };
+          return intent;
+        }),
+        retrieve: vi.fn(async () => intent),
+      },
+    };
+    const { service } = makeService({ stripe });
+    const order = await createPending(service);
+    await service.createPaymentIntent({ orderId: order.orderId, userId: 'buyer-1' });
+
+    intent.amount = 999;
+    await expect(service.createPaymentIntent({ orderId: order.orderId, userId: 'buyer-1' })).rejects.toThrow('does not belong');
+    intent.amount = 10250;
+    intent.currency = 'eur';
+    await expect(service.createPaymentIntent({ orderId: order.orderId, userId: 'buyer-1' })).rejects.toThrow('does not belong');
   });
 
   it('processes a successful Stripe webhook once even when delivered repeatedly', async () => {

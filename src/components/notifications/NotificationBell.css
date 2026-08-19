@@ -1,0 +1,125 @@
+.tn-notification {
+  position: relative;
+}
+
+.tn-notification__trigger {
+  position: relative;
+}
+
+.tn-notification__trigger > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.tn-notification__badge {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.45rem;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.2rem;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  background: #d97706;
+  color: #fff;
+  font: 700 0.625rem/0.7rem system-ui, sans-serif;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tn-notification__panel {
+  position: absolute;
+  top: calc(100% + 0.75rem);
+  right: 0;
+  z-index: 100;
+  width: min(22rem, calc(100vw - 2rem));
+  overflow: hidden;
+  border: 1px solid #d1d5db;
+  border-radius: 0.85rem;
+  background: #fff;
+  color: #172033;
+  box-shadow: 0 16px 40px rgb(15 23 42 / 18%);
+}
+
+.tn-notification__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.tn-notification__header h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.tn-notification__header button {
+  border: 0;
+  background: transparent;
+  color: #b45309;
+  cursor: pointer;
+  font-size: 0.75rem;
+}
+
+.tn-notification__header button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.tn-notification__status {
+  margin: 0;
+  padding: 1.25rem 1rem;
+  color: #6b7280;
+  font-size: 0.85rem;
+}
+
+.tn-notification__list {
+  max-height: 24rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.tn-notification__item {
+  display: grid;
+  width: 100%;
+  gap: 0.2rem;
+  padding: 0.85rem 1rem;
+  border: 0;
+  border-bottom: 1px solid #f1f5f9;
+  background: #fff;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tn-notification__item:hover,
+.tn-notification__item:focus-visible {
+  background: #fffbeb;
+  outline: none;
+}
+
+.tn-notification__item--unread {
+  border-left: 3px solid #d97706;
+  background: #fffbeb;
+}
+
+.tn-notification__item-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.tn-notification__item-message {
+  color: #4b5563;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.tn-notification__item-date {
+  color: #9ca3af;
+  font-size: 0.7rem;
+}
