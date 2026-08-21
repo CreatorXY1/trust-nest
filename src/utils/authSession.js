@@ -58,7 +58,7 @@ export function getUserPortal(user) {
 export function getPortalHome(user) {
   const portal = getUserPortal(user);
   if (portal === 'seller') return '/seller/dashboard';
-  return '/';
+  return '/buyer/dashboard';
 }
 
 export function isBuyerUser(user) {

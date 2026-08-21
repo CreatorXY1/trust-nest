@@ -90,12 +90,13 @@ class UserRepository {
               tax_identification_number,
               payout_method,
               payout_account,
-              preferred_currency
+              preferred_currency,
+              verification_status
            )
            VALUES (
               $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
               $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
-              $21
+              $21,$22
            )
            RETURNING ${userPublicSelect}`,
             [
@@ -120,6 +121,7 @@ class UserRepository {
                 data.payoutMethod,
                 data.payoutAccount,
                 data.preferredCurrency,
+                data.verificationStatus,
             ]
         );
         return result.rows[0];

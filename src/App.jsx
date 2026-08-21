@@ -83,6 +83,8 @@ export default function App() {
 
                   {/* ── Buyer-only routes ── */}
                   <Route element={<BuyerProtectedLayout />}>
+                    <Route path="/buyer" element={<Navigate to="/buyer/dashboard" replace />} />
+                    <Route path="/buyer/dashboard" element={<HomePage />} />
                     <Route path="/checkout" element={<CheckoutPage />} />
                     <Route path="/orders" element={<OrderListPage />} />
                     <Route path="/orders/:id" element={<OrderDetailPage />} />

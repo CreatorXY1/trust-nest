@@ -123,6 +123,8 @@ In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/a
 - **Account deletion** — soft-delete with 30-day recovery window; scheduled background cleanup
 - **Session token stored in** `sessionStorage` via `authSession.js` utility; legacy `localStorage` tokens are migrated and removed on first load
 - **Production JWT guardrails** — startup rejects the development JWT secret fallback; optional `JWT_ISSUER` and `JWT_AUDIENCE` are enforced when configured
+- **Registration recovery hardening** — buyer signup now lands on `/buyer/dashboard`, seller signup validates every required onboarding field client-side before submit, backend registration persists `users.verification_status = 'UNVERIFIED'`, and the startup/schema reconciliation resets the `users_verification_status_check` constraint so new buyer/seller rows can be inserted safely
+- **Registration regression coverage** — `src/test/integration/registerFlow.test.jsx` now exercises buyer signup redirect, seller step validation, and the successful seller-to-onboarding handoff so the repaired flow stays covered
 
 ### 4.2 Product Catalog
 
@@ -362,7 +364,7 @@ trust-nest-main/
 │   │   └── messages.js             # Message formatting helpers
 │   └── test/
 │       ├── unit/                   # Avatar, oauthService, reviewsEndpoint
-│       ├── integration/            # avatarUrls, checkoutLocationAutofill, oauthFlow, sellerBusinessDisplayName
+│       ├── integration/            # avatarUrls, checkoutLocationAutofill, oauthFlow, registerFlow, sellerBusinessDisplayName
 │       ├── properties/             # Property-based tests (adminAccessCode, backwardCompatibility, csrf, dataMinimization, errorMessages, logout, profilePicture, sessionManagement, socketInit)
 │       ├── visual/                 # AvatarDemo
 │       └── setup.js                # Vitest global setup
@@ -1187,3 +1189,13 @@ Also see §10 (Admin System) and `TECHNICAL_ARCHITECTURE.md` §13 (Admin System 
 - Alpha email delivery is explicitly controlled by `ALPHA_EMAIL_MODE`. Render configuration is console-only by default; external provider delivery requires `allowlist` mode and a non-empty `ALPHA_EMAIL_ALLOWLIST`. Unknown, disabled, missing-list, malformed, and non-allowlisted destinations fail closed without provider calls.
 - Regression coverage is in `src/test/unit/p152SafetyBoundaries.test.js`; it uses synthetic storage/provider doubles and sends no external email. The final P1.5 gate has not been run.
 - Full evidence is recorded in [`docs/p152-alpha-safety-boundary-remediation-report.md`](docs/p152-alpha-safety-boundary-remediation-report.md). Remediation status is **READY FOR FINAL P1.5 RERUN**, not Controlled Alpha readiness.
+
+## P1.5.3 Infrastructure & Operational Evidence Closure (2026-08-21)
+
+- Docker Desktop control-plane commands initially timed out because the Docker Desktop update-recovery state had left the WSL2 Linux engine stopped; logs reported insufficient staging space. After host-space remediation and a process-safe Docker Desktop reinitialization, `docker desktop status`, `docker version`, `docker info`, `docker ps`, and `docker compose version` returned normally against the `desktop-linux` context.
+- The disposable `docker-compose.test.yml` PostgreSQL 16 and Redis 7 services started healthy on ports `55432` and `56379`. A PostgreSQL marker survived a restart of only the disposable PostgreSQL container, and the test database was initialized through the guarded `TEST_DATABASE_URL` boundary.
+- The real TrustNest server was started twice against the disposable database. A due account-deletion probe was processed during startup, then a second due probe inserted while the server was stopped was processed after process restart. The restarted server returned `/api/health` with `db:true`.
+- The focused PostgreSQL financial suite exposed and corrected a test-teardown ordering defect: `dispute_resolutions.resolved_by` is `ON DELETE RESTRICT`, so fixture resolution rows are now removed before fixture users. This is test cleanup only; application financial behavior and production schema constraints were not weakened.
+- Direct local evidence now covers Docker responsiveness, disposable PostgreSQL restart persistence, and scheduled maintenance recovery after process restart. Actual hosted Render, S3 target/policy acceptance, external email delivery, hosted Redis, centralized monitoring/retention, and provider configuration remain **NOT VERIFIED**. This workstream does not run or replace the final P1.5 Controlled Alpha Gate.
+
+See [`docs/p153-infrastructure-operational-evidence-closure-report.md`](docs/p153-infrastructure-operational-evidence-closure-report.md) for the command-level evidence and remaining external boundaries.

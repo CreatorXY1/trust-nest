@@ -204,6 +204,9 @@ suite('Phase 0D PostgreSQL financial integration', () => {
                     await db.query('DELETE FROM orders WHERE id = ANY($1::text[])', [orderIds]);
                 }
                 await db.query('DELETE FROM products WHERE seller_id = ANY($1::uuid[])', [userIds]);
+                // dispute_resolutions.resolved_by intentionally uses ON DELETE RESTRICT;
+                // remove fixture resolutions before deleting their resolved-by users.
+                await db.query('DELETE FROM dispute_resolutions WHERE resolved_by = ANY($1::uuid[])', [userIds]);
                 await db.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [userIds]);
             }
             await db.query('COMMIT');

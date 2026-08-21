@@ -634,7 +634,7 @@ erDiagram
 | `ProfilePage.jsx` | `src/pages/profile/` | Shared profile — account, password, avatar, seller qualification |
 | `FeedbackPage.jsx` | `src/pages/feedback/` | Platform feedback submission |
 | `LoginPage.jsx` | `src/pages/auth/` | Email/password + Google Sign-In login |
-| `RegisterPage.jsx` | `src/pages/auth/` | Buyer / Seller registration |
+| `RegisterPage.jsx` | `src/pages/auth/` | Buyer / Seller registration with step-aligned client validation for required seller business, verification, and payout fields |
 | `ForgotPasswordPage.jsx` | `src/pages/auth/` | Initiate password reset |
 | `ResetPasswordPage.jsx` | `src/pages/auth/` | Complete password reset |
 | `OAuthCallbackPage.jsx` | `src/pages/auth/` | Google OAuth token ingestion + role redirect |
@@ -840,6 +840,7 @@ main.jsx
 | `/forgot-password` | `Layout` | Public | Password reset request |
 | `/reset-password` | `Layout` | Public | Password reset form |
 | `/auth/callback` | `Layout` | Public | Google OAuth callback |
+| `/buyer/dashboard` | `BuyerProtectedLayout` | `buyer` role | Authenticated buyer landing page (renders the buyer home experience after login/registration) |
 | `/checkout` | `BuyerProtectedLayout` | `buyer` role | Checkout page |
 | `/orders` | `BuyerProtectedLayout` | `buyer` role | Order list |
 | `/orders/:id` | `BuyerProtectedLayout` | `buyer` role | Order detail |
@@ -1904,6 +1905,7 @@ src/test/
 │   ├── avatarUrls.test.js          → Avatar URL resolution chain
 │   ├── checkoutLocationAutofill.test.jsx → Autofill behavior
 │   ├── oauthFlow.test.jsx          → Full OAuth flow simulation
+│   ├── registerFlow.test.jsx       → Buyer/seller registration redirect and validation coverage
 │   └── sellerBusinessDisplayName.test.js → Display name logic
 │
 ├── properties/             # Property-based / invariant tests
@@ -2397,3 +2399,23 @@ Password-reset delivery is controlled by `ALPHA_EMAIL_MODE`. `console` never inv
 Regression coverage is in `src/test/unit/p152SafetyBoundaries.test.js`. This remediation does not authorize a Controlled Alpha declaration or replace the final P1.5 gate.
 
 The complete remediation evidence matrix is recorded in [`docs/p152-alpha-safety-boundary-remediation-report.md`](docs/p152-alpha-safety-boundary-remediation-report.md). Current status is **READY FOR FINAL P1.5 RERUN**.
+
+## P1.5.3 Infrastructure & Operational Evidence Closure (2026-08-21)
+
+### Docker and disposable infrastructure
+
+The local Docker boundary uses Docker Desktop's `desktop-linux` context with WSL2. The prior CLI hang was isolated to the Docker Desktop control plane: the Linux engine was stopped, its named pipe was absent, and Docker logs recorded an update-recovery staging-space failure. After freeing host space and reinitializing only Docker Desktop processes, the backend and Linux engine pipes returned; Docker Engine 29.4.3, Compose v5.1.4, `docker info`, and `docker ps` were directly responsive.
+
+`docker-compose.test.yml` remains the disposable integration boundary: PostgreSQL 16 is published on `55432`, Redis 7 on `56379`, and PostgreSQL data remains in the named `trustnest_test_pgdata` volume. A marker row survived a PostgreSQL container restart. No Docker prune, factory reset, volume deletion, or unrelated-project container teardown was used.
+
+### Scheduled-job restart evidence
+
+`server.cjs` constructs `createJobRegistry()` after database initialization. `runStartup()` executes account deletion, archive cleanup, and escrow release once before `start()` installs the recurring intervals; `shutdown()` stops those timers before closing Redis, PostgreSQL, Socket.IO, and HTTP resources. Against the disposable database, a due account-deletion record was finalized during initial startup and a second due record inserted while the process was stopped was finalized during the restarted process startup. The restarted `/api/health` response reported `db:true`.
+
+### Test teardown integrity
+
+The PostgreSQL financial integration teardown now deletes fixture `dispute_resolutions` rows before fixture users because `dispute_resolutions.resolved_by` intentionally uses `ON DELETE RESTRICT`. This preserves the production referential-integrity constraint and fixes only test-fixture cleanup ordering.
+
+Local evidence is complete for the Docker control plane, disposable PostgreSQL restart persistence, and scheduled maintenance recovery after process restart. Hosted Render behavior/configuration, private S3 target and policy acceptance, external email delivery, hosted Redis durability, and centralized monitoring/alerting/retention remain **NOT VERIFIED** and require separate owner/provider evidence. This section is not a Controlled Alpha readiness decision and does not replace the final P1.5 gate.
+
+See [`docs/p153-infrastructure-operational-evidence-closure-report.md`](docs/p153-infrastructure-operational-evidence-closure-report.md).

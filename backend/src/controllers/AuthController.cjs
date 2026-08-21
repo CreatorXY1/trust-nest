@@ -23,10 +23,23 @@ class AuthController {
             return res.status(201).json(result);
         } catch (err) {
             if (err instanceof AuthServiceError) {
-                this.securityLogger?.warn('auth_register_failure', req, { status: err.status, reason: err.message });
+                this.securityLogger?.warn('auth_register_failure', req, {
+                    status: err.status,
+                    reason: err.message,
+                    email: req.body?.email,
+                    accountType: req.body?.accountType,
+                });
                 return res.status(err.status).json({ message: err.message });
             }
-            console.error('[Register]', err.message);
+            this.securityLogger?.error('auth_register_unexpected_error', req, {
+                email: req.body?.email,
+                accountType: req.body?.accountType,
+                message: err?.message,
+                code: err?.code,
+                detail: err?.detail,
+                constraint: err?.constraint,
+            });
+            console.error('[Register]', this.formatError(err));
             const mapped = this.mapDbError(err, 'Registration failed. Please try again.');
             return res.status(mapped.status).json({ message: mapped.message });
         }

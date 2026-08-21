@@ -106,10 +106,40 @@ export default function RegisterPage() {
     return '';
   }
 
+  function validateSellerStep(step) {
+    if (step === 1) return validateCore();
+    if (step === 2) {
+      if (!form.businessType.trim()) return 'Business type is required.';
+      if (!form.storeName.trim()) return 'Store or brand name is required.';
+      if (!form.businessAddress.trim()) return 'Business address is required.';
+      if (!form.businessCity.trim()) return 'Business city is required.';
+      if (!form.businessCountry.trim()) return 'Business country is required.';
+      return '';
+    }
+    if (step === 3) {
+      const hasVerificationNumber = [
+        form.governmentIdNumber,
+        form.businessRegistrationNumber,
+        form.taxIdentificationNumber,
+      ].some((value) => String(value ?? '').trim());
+
+      if (!hasVerificationNumber) {
+        return 'Provide at least one verification number to continue.';
+      }
+      return '';
+    }
+    if (step === 4) {
+      if (!form.payoutMethod.trim()) return 'Payout method is required.';
+      if (!form.payoutAccount.trim()) return 'Payout account details are required.';
+      if (!form.preferredCurrency.trim()) return 'Preferred currency is required.';
+    }
+    return '';
+  }
+
   function handleNextStep() {
-    const coreError = validateCore();
-    if (currentStep === 1 && coreError) {
-      setError(coreError);
+    const stepError = isBuyer ? validateCore() : validateSellerStep(currentStep);
+    if (stepError) {
+      setError(stepError);
       return;
     }
     setError('');
@@ -123,20 +153,24 @@ export default function RegisterPage() {
     setCurrentStep((prev) => Math.max(1, prev - 1));
   }
 
-  function handleSkipStep() {
-    if (currentStep >= totalSteps) return;
-    setInfo(`Step ${currentStep} skipped for now. You can complete it later in onboarding.`);
-    setError('');
-    setCurrentStep((prev) => Math.min(totalSteps, prev + 1));
-  }
-
   async function handleSubmit(event) {
     event.preventDefault();
 
-    const coreError = validateCore();
-    if (coreError) {
-      setError(coreError);
-      return;
+    if (isBuyer) {
+      const coreError = validateCore();
+      if (coreError) {
+        setError(coreError);
+        return;
+      }
+    } else {
+      for (let step = 1; step <= totalSteps; step += 1) {
+        const stepError = validateSellerStep(step);
+        if (stepError) {
+          setError(stepError);
+          setCurrentStep(step);
+          return;
+        }
+      }
     }
 
     try {
@@ -169,7 +203,7 @@ export default function RegisterPage() {
       await register(payload);
 
       if (form.accountType === 'buyer') {
-        navigate('/', { replace: true });
+        navigate('/buyer/dashboard', { replace: true });
         return;
       }
       navigate('/seller/onboarding', { replace: true });
@@ -352,32 +386,37 @@ export default function RegisterPage() {
               <div className="grid gap-3 md:grid-cols-2">
                 <Select
                   label="Business Type"
+                  required
                   value={form.businessType}
                   onChange={(event) => setForm((prev) => ({ ...prev, businessType: event.target.value }))}
                 >
-                  <option value="">Select type (optional now)</option>
+                  <option value="">Select business type</option>
                   <option value="individual">Individual</option>
                   <option value="company">Company</option>
                 </Select>
                 <Input
                   label="Store / Brand Name"
+                  required
                   value={form.storeName}
                   onChange={(event) => setForm((prev) => ({ ...prev, storeName: event.target.value }))}
                 />
               </div>
               <Input
                 label="Business Address"
+                required
                 value={form.businessAddress}
                 onChange={(event) => setForm((prev) => ({ ...prev, businessAddress: event.target.value }))}
               />
               <div className="grid gap-3 md:grid-cols-2">
                 <Input
                   label="Business City"
+                  required
                   value={form.businessCity}
                   onChange={(event) => setForm((prev) => ({ ...prev, businessCity: event.target.value }))}
                 />
                 <Input
                   label="Business Country"
+                  required
                   value={form.businessCountry}
                   onChange={(event) => setForm((prev) => ({ ...prev, businessCountry: event.target.value }))}
                 />
@@ -411,6 +450,7 @@ export default function RegisterPage() {
               <div className="grid gap-3 md:grid-cols-2">
                 <Select
                   label="Payout Method"
+                  required
                   value={form.payoutMethod}
                   onChange={(event) => setForm((prev) => ({ ...prev, payoutMethod: event.target.value }))}
                 >
@@ -422,12 +462,14 @@ export default function RegisterPage() {
                 </Select>
                 <Input
                   label="Preferred Currency"
+                  required
                   value={form.preferredCurrency}
                   onChange={(event) => setForm((prev) => ({ ...prev, preferredCurrency: event.target.value.toUpperCase() }))}
                 />
               </div>
               <Input
                 label="Bank / Processor Account Details"
+                required
                 value={form.payoutAccount}
                 onChange={(event) => setForm((prev) => ({ ...prev, payoutAccount: event.target.value }))}
               />
@@ -444,12 +486,6 @@ export default function RegisterPage() {
             {!isBuyer && currentStep < totalSteps && (
               <Button type="button" variant="secondary" onClick={handleNextStep}>
                 Next Step
-              </Button>
-            )}
-
-            {!isBuyer && currentStep > 1 && currentStep < totalSteps && (
-              <Button type="button" variant="ghost" onClick={handleSkipStep}>
-                Skip For Now
               </Button>
             )}
 

@@ -43,7 +43,6 @@ function normalizePortal(value) {
 
 function isPortalMatchUser(portal, user) {
   const role = String(user?.role ?? '').toLowerCase();
-  const sellerType = String(user?.seller_type ?? '').toLowerCase();
 
   if (portal === 'buyer') return role === 'buyer';
   if (portal === 'seller') return role === 'admin' || role === 'seller';
@@ -52,7 +51,7 @@ function isPortalMatchUser(portal, user) {
 
 function getPortalHome(portal) {
   if (portal === 'seller') return '/seller/dashboard';
-  return '/';
+  return '/buyer/dashboard';
 }
 
 function portalFromPath(path) {
@@ -61,7 +60,7 @@ function portalFromPath(path) {
     const p = String(path).split('?')[0];
     if (p.startsWith('/seller')) return 'seller';
     return 'buyer';
-  } catch (e) {
+  } catch {
     return 'buyer';
   }
 }
@@ -178,7 +177,6 @@ export default function LoginPage() {
 
         // Determine the correct portal for better error messaging
         const userRole = user.role?.toLowerCase();
-        const sellerType = user.seller_type?.toLowerCase();
         let correctPortal = 'buyer';
 
         if (userRole === 'seller') {

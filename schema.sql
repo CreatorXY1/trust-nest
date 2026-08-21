@@ -856,6 +856,14 @@ CREATE INDEX IF NOT EXISTS idx_evidence_files_uploader_id ON evidence_files (upl
 ALTER TABLE users ADD COLUMN IF NOT EXISTS trust_score INTEGER DEFAULT 50 CHECK (trust_score BETWEEN 0 AND 100);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS trust_category TEXT DEFAULT 'MODERATE' CHECK (trust_category IN ('EXCELLENT','GOOD','MODERATE','RISKY','HIGH_RISK'));
 ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_status TEXT DEFAULT 'UNVERIFIED' CHECK (verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED'));
+ALTER TABLE users ALTER COLUMN verification_status SET DEFAULT 'UNVERIFIED';
+UPDATE users
+   SET verification_status = 'UNVERIFIED'
+ WHERE verification_status IS NULL
+    OR trim(verification_status) = '';
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_verification_status_check;
+ALTER TABLE users ADD CONSTRAINT users_verification_status_check
+  CHECK (verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED'));
 ALTER TABLE users ADD COLUMN IF NOT EXISTS response_time_avg INTEGER;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ;
 

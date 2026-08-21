@@ -121,6 +121,61 @@ class AuthService {
         this.normalizeAdminRole = normalizeAdminRole;
     }
 
+    validateRegistrationPayload(data = {}, normalizedAccountType) {
+        const name = String(data.name ?? '').trim();
+        const email = String(data.email ?? '').trim();
+        const password = String(data.password ?? '');
+        const isSellerRegistration = normalizedAccountType !== 'buyer';
+
+        if (!name || !email || !password) {
+            throw new AuthServiceError('Name, email, and password are required', 400);
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            throw new AuthServiceError('Please enter a valid email address', 400);
+        }
+        if (password.length < 8) {
+            throw new AuthServiceError('Password must be at least 8 characters', 400);
+        }
+        if (!isSellerRegistration) {
+            return;
+        }
+
+        if (!String(data.storeName ?? '').trim()) {
+            throw new AuthServiceError('Store or brand name is required for seller registration', 400);
+        }
+        if (!String(data.businessType ?? '').trim()) {
+            throw new AuthServiceError('Business type is required for seller registration', 400);
+        }
+        if (!String(data.businessAddress ?? '').trim()) {
+            throw new AuthServiceError('Business address is required for seller registration', 400);
+        }
+        if (!String(data.businessCity ?? '').trim()) {
+            throw new AuthServiceError('Business city is required for seller registration', 400);
+        }
+        if (!String(data.businessCountry ?? '').trim()) {
+            throw new AuthServiceError('Business country is required for seller registration', 400);
+        }
+
+        const hasVerificationDocument = [
+            data.governmentIdNumber,
+            data.businessRegistrationNumber,
+            data.taxIdentificationNumber,
+        ].some((value) => String(value ?? '').trim());
+
+        if (!hasVerificationDocument) {
+            throw new AuthServiceError('Provide at least one verification number for seller registration', 400);
+        }
+        if (!String(data.payoutMethod ?? '').trim()) {
+            throw new AuthServiceError('Payout method is required for seller registration', 400);
+        }
+        if (!String(data.payoutAccount ?? '').trim()) {
+            throw new AuthServiceError('Payout account details are required for seller registration', 400);
+        }
+        if (!String(data.preferredCurrency ?? '').trim()) {
+            throw new AuthServiceError('Preferred currency is required for seller registration', 400);
+        }
+    }
+
     // ── Registration ─────────────────────────────────────
 
     async register(data) {
@@ -135,13 +190,7 @@ class AuthService {
         const normalizedAccountType = normalizeAccountType(accountType ?? role ?? sellerType);
         const accountRole = normalizedAccountType === 'buyer' ? 'buyer' : 'seller';
         const normalizedSellerType = normalizedAccountType === 'buyer' ? null : 'business';
-
-        if (!name || !email || !password) {
-            throw new AuthServiceError('Name, email, and password are required', 400);
-        }
-        if (password.length < 8) {
-            throw new AuthServiceError('Password must be at least 8 characters', 400);
-        }
+        this.validateRegistrationPayload(data, normalizedAccountType);
 
         const normalizedEmail = this.normalizeEmail(email);
         const exists = await this.userRepository.emailExists(normalizedEmail);
@@ -193,6 +242,7 @@ class AuthService {
             payoutMethod: payload.payout_method,
             payoutAccount: payload.payout_account,
             preferredCurrency: payload.preferred_currency,
+            verificationStatus: 'UNVERIFIED',
         }, this.USER_PUBLIC_SELECT);
 
         return {
