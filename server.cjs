@@ -1267,6 +1267,25 @@ async function ensureTrustSystemTables() {
             ADD COLUMN IF NOT EXISTS response_time_avg INTEGER,
             ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ
     `).catch(() => { });
+    await db.query(`
+        ALTER TABLE users
+            ALTER COLUMN verification_status SET DEFAULT 'UNVERIFIED'
+    `).catch(() => { });
+    await db.query(`
+        UPDATE users
+           SET verification_status = 'UNVERIFIED'
+         WHERE verification_status IS NULL
+            OR trim(verification_status) = ''
+    `).catch(() => { });
+    await db.query(`
+        ALTER TABLE users
+            DROP CONSTRAINT IF EXISTS users_verification_status_check
+    `).catch(() => { });
+    await db.query(`
+        ALTER TABLE users
+            ADD CONSTRAINT users_verification_status_check
+            CHECK (verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED'))
+    `).catch(() => { });
 
     // 2. Seller Verifications Table
     await db.query(`

@@ -3,6 +3,24 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Spinner from '../../components/ui/Spinner';
 
+function getPortalDashboard(portalName, user) {
+    if (portalName) {
+        switch (portalName) {
+            case 'seller':
+                return '/seller/dashboard';
+            case 'buyer':
+            default:
+                return '/buyer/dashboard';
+        }
+    }
+
+    if (user?.role === 'seller') {
+        return '/seller/dashboard';
+    }
+
+    return '/buyer/dashboard';
+}
+
 export default function OAuthCallbackPage() {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
@@ -44,24 +62,6 @@ export default function OAuthCallbackPage() {
 
         processCallback();
     }, [searchParams, navigate, handleGoogleCallback]);
-
-    const getPortalDashboard = (portalName, user) => {
-        if (portalName) {
-            switch (portalName) {
-                case 'seller':
-                    return '/seller/dashboard';
-                case 'buyer':
-                default:
-                    return '/';
-            }
-        }
-
-        if (user?.role === 'seller') {
-            return '/seller/dashboard';
-        }
-
-        return '/';
-    };
 
     if (processing) {
         return (
