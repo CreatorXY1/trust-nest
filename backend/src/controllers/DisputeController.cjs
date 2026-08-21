@@ -9,10 +9,12 @@ class DisputeController {
         // Bind all methods to preserve context
         this.getDisputeAnalytics = this.getDisputeAnalytics.bind(this);
         this.listDisputes = this.listDisputes.bind(this);
+        this.listAdminDisputes = this.listAdminDisputes.bind(this);
         this.getDisputeDetails = this.getDisputeDetails.bind(this);
         this.updateDisputeAdminStatus = this.updateDisputeAdminStatus.bind(this);
         this.createDispute = this.createDispute.bind(this);
         this.uploadEvidence = this.uploadEvidence.bind(this);
+        this.getEvidenceFile = this.getEvidenceFile.bind(this);
         this.submitSellerResponse = this.submitSellerResponse.bind(this);
         this.sendDisputeMessage = this.sendDisputeMessage.bind(this);
         this.resolveDispute = this.resolveDispute.bind(this);
@@ -127,6 +129,23 @@ class DisputeController {
         }
     }
 
+    async getEvidenceFile(req, res) {
+        try {
+            const file = await this.disputeService.getEvidenceFile({
+                disputeId: req.params.id,
+                evidenceId: req.params.evidenceId,
+                userId: req.user.id,
+                role: req.user.role,
+            });
+            res.set('Cache-Control', 'private, no-store');
+            res.type(file.contentType);
+            return res.send(file.body);
+        } catch (err) {
+            const status = err.status || 404;
+            return res.status(status).json({ message: err.message || 'Evidence not found' });
+        }
+    }
+
     async submitSellerResponse(req, res) {
         const { sellerResponse, note } = req.body;
         try {
@@ -171,6 +190,7 @@ class DisputeController {
                 decisionSummary,
                 refundAmount,
                 adminId: req.user.id,
+                adminRole: req.user.admin_role,
                 ip: req.ip,
                 userAgent: req.headers['user-agent']
             });
@@ -215,7 +235,8 @@ class DisputeController {
                 disputeId: req.params.id,
                 status,
                 finalDecisionNote,
-                adminId: req.user.id
+                adminId: req.user.id,
+                adminRole: req.user.admin_role
             });
             return res.json({ message: 'Appeal resolved' });
         } catch (err) {
@@ -260,6 +281,7 @@ class DisputeController {
                 resolutionNote,
                 orderStatus,
                 adminId: req.user.id,
+                adminRole: req.user.admin_role,
                 ip: req.ip,
                 userAgent: req.get('user-agent')
             });

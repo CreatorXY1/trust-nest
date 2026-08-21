@@ -1,18 +1,47 @@
 'use strict';
 
+const DISPUTE_RESOLUTION_ADMIN_ROLES = Object.freeze([
+    'ACCESS_CONTROL_ADMIN',
+    'DISPUTE_RESOLUTION_SPECIALIST',
+]);
+
+const DISPUTE_FREEZE_ADMIN_ROLES = Object.freeze([
+    ...DISPUTE_RESOLUTION_ADMIN_ROLES,
+    'ESCROW_RELEASE_OFFICER',
+    'TRUST_AND_SAFETY_ANALYST',
+    'COMPLIANCE_AUDITOR',
+]);
+
+function isAdminRoleAllowed(adminRole, allowedRoles) {
+    return allowedRoles.includes(String(adminRole ?? '').trim().toUpperCase());
+}
+
+function authorizationError(message = 'Your admin role does not allow this dispute action') {
+    const error = new Error(message);
+    error.status = 403;
+    return error;
+}
+
 class DisputeService {
     constructor({
         disputeRepository,
         escrowService,
         appendOrderTrackingEvent,
         uploadFile,
+        uploadSensitiveFile = uploadFile,
+        downloadSensitiveFile = async () => {
+            const error = new Error('Private evidence storage is unavailable; uploads are disabled.');
+            error.status = 503;
+            throw error;
+        },
         uuid,
         io
     }) {
         this.disputeRepository = disputeRepository;
         this.escrowService = escrowService;
         this.appendOrderTrackingEvent = appendOrderTrackingEvent;
-        this.uploadFile = uploadFile;
+        this.uploadSensitiveFile = uploadSensitiveFile;
+        this.downloadSensitiveFile = downloadSensitiveFile;
         this.uuid = uuid;
         this.io = io;
     }
@@ -62,7 +91,10 @@ class DisputeService {
 
         return {
             dispute,
-            evidence,
+            evidence: evidence.map((row) => ({
+                ...row,
+                file_url: `/api/disputes/${dispute.id}/evidence/${row.id}`,
+            })),
             messages,
             statusLogs,
             resolutions,
@@ -134,10 +166,21 @@ class DisputeService {
             throw error;
         }
 
-        const fileKey = `disputes/${dispute.id}/${this.uuid()}-${file.originalname}`;
-        const fileUrl = await this.uploadFile(file.buffer, file.mimetype, fileKey);
-
         const id = this.uuid();
+        const fileKey = `disputes/${dispute.id}/${id}-${file.originalname}`;
+        try {
+            await this.uploadSensitiveFile(file.buffer, file.mimetype, fileKey);
+        } catch (err) {
+            const error = new Error(
+                err?.status === 503
+                    ? 'Private evidence storage is unavailable; evidence uploads are disabled.'
+                    : 'Evidence upload failed'
+            );
+            error.status = err?.status === 503 ? 503 : 500;
+            throw error;
+        }
+
+        const fileUrl = `/api/disputes/${dispute.id}/evidence/${id}`;
         await this.disputeRepository.insertDisputeEvidence(null, {
             id,
             disputeId: dispute.id,
@@ -149,6 +192,38 @@ class DisputeService {
         });
 
         return { fileUrl };
+    }
+
+    async getEvidenceFile({ disputeId, evidenceId, userId, role }) {
+        const dispute = await this.disputeRepository.findDisputeAccess(null, disputeId, userId, role);
+        if (!dispute) {
+            const error = new Error('Evidence not found');
+            error.status = 404;
+            throw error;
+        }
+
+        const file = await this.disputeRepository.getEvidenceById(disputeId, evidenceId);
+        if (!file) {
+            const error = new Error('Evidence not found');
+            error.status = 404;
+            throw error;
+        }
+
+        try {
+            const object = await this.downloadSensitiveFile(file.s3_key);
+            return {
+                body: object.Body,
+                contentType: object.ContentType || file.file_type || 'application/octet-stream',
+            };
+        } catch (err) {
+            const error = new Error(
+                err?.status === 503
+                    ? 'Private evidence storage is unavailable.'
+                    : 'Evidence could not be retrieved'
+            );
+            error.status = err?.status === 503 ? 503 : 404;
+            throw error;
+        }
     }
 
     async submitSellerResponse({ disputeId, sellerId, sellerResponse, note }) {
@@ -188,12 +263,21 @@ class DisputeService {
         return { success: true };
     }
 
-    async resolveDispute({ disputeId, resolutionType, decisionSummary, refundAmount, adminId, ip, userAgent }) {
+    async resolveDispute({ disputeId, resolutionType, decisionSummary, refundAmount, adminId, adminRole, ip, userAgent }) {
+        if (!isAdminRoleAllowed(adminRole, DISPUTE_RESOLUTION_ADMIN_ROLES)) {
+            throw authorizationError();
+        }
+
         return this.disputeRepository.withTransaction(async (client) => {
             const dispute = await this.disputeRepository.getDisputeByIdForUpdate(client, disputeId);
             if (!dispute) {
                 const error = new Error('Dispute not found');
                 error.status = 404;
+                throw error;
+            }
+            if (['RESOLVED', 'CLOSED'].includes(String(dispute.status).toUpperCase())) {
+                const error = new Error('Dispute has already been resolved');
+                error.status = 409;
                 throw error;
             }
 
@@ -313,7 +397,10 @@ class DisputeService {
         return { success: true };
     }
 
-    async resolveAppeal({ disputeId, status, finalDecisionNote, adminId }) {
+    async resolveAppeal({ disputeId, status, finalDecisionNote, adminId, adminRole }) {
+        if (!isAdminRoleAllowed(adminRole, DISPUTE_RESOLUTION_ADMIN_ROLES)) {
+            throw authorizationError();
+        }
         const appeals = await this.disputeRepository.getAppealsByDisputeId(disputeId);
         if (!appeals.length) {
             const error = new Error('Appeal not found');
@@ -335,7 +422,20 @@ class DisputeService {
         return { success: true };
     }
 
-    async updateDisputeAdminStatus({ disputeId, status, resolutionNote, orderStatus, adminId, ip, userAgent }) {
+    async updateDisputeAdminStatus({ disputeId, status, resolutionNote, orderStatus, adminId, adminRole, ip, userAgent }) {
+        const normalizedOrderStatus = String(orderStatus ?? '').trim().toUpperCase();
+        const normalizedStatus = String(status ?? '').trim().toUpperCase();
+        if (
+            normalizedOrderStatus === 'REFUNDED'
+            || ['RESOLVED', 'CLOSED'].includes(normalizedStatus)
+        ) {
+            if (!isAdminRoleAllowed(adminRole, DISPUTE_RESOLUTION_ADMIN_ROLES)) {
+                throw authorizationError();
+            }
+        } else if (normalizedOrderStatus === 'DISPUTED' && !isAdminRoleAllowed(adminRole, DISPUTE_FREEZE_ADMIN_ROLES)) {
+            throw authorizationError('Your admin role does not allow dispute escrow freezes');
+        }
+
         return this.disputeRepository.withTransaction(async (client) => {
             const dispute = await this.disputeRepository.getDisputeByIdForUpdate(client, disputeId);
             if (!dispute) {
@@ -397,4 +497,8 @@ class DisputeService {
     }
 }
 
-module.exports = { DisputeService };
+module.exports = {
+    DisputeService,
+    DISPUTE_RESOLUTION_ADMIN_ROLES,
+    DISPUTE_FREEZE_ADMIN_ROLES,
+};

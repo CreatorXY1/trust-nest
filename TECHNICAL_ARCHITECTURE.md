@@ -1360,6 +1360,7 @@ Client                           Server
   "email": "user@example.com",
   "role": "buyer|seller|admin",
   "adminRole": "ACCESS_CONTROL_ADMIN|null",
+  "jti": "unique-token-id",
   "sellerType": "business|null",
   "sellerCanSell": true,
   "iat": 1234567890,
@@ -1407,7 +1408,7 @@ Browser                   Express Server               Google
 | Manage own products | ✗ | ✓ | ✗ | ✗ |
 | Seller dashboard | ✗ | ✓ | ✗ | ✗ |
 | Admin dashboard | ✗ | ✗ | ✓ | ✗ |
-| Resolve disputes | ✗ | ✗ | ✓ | ✗ |
+| Resolve disputes | ✗ | ✗ | `ACCESS_CONTROL_ADMIN` or `DISPUTE_RESOLUTION_SPECIALIST` | ✗ |
 | Verify sellers | ✗ | ✗ | ✓ | ✗ |
 | Create admin invites | ✗ | ✗ | ACCESS_CONTROL_ADMIN only | ✗ |
 
@@ -1772,7 +1773,7 @@ Finds orders in `DELIVERED` or `HANDOVER_VERIFIED` status whose `updated_at` is 
 | GET | `/api/admin/orders` | JWT + admin | All orders |
 | PATCH | `/api/admin/orders/:id/status` | JWT + admin | Update order status |
 | GET | `/api/admin/disputes` | JWT + admin | All disputes |
-| PATCH | `/api/admin/disputes/:id` | JWT + admin | Resolve dispute |
+| PATCH | `/api/admin/disputes/:id` | JWT + admin (role-specific for financial status changes) | Update dispute status; resolution/refund paths require `ACCESS_CONTROL_ADMIN` or `DISPUTE_RESOLUTION_SPECIALIST` |
 | GET | `/api/admin/users` | JWT + admin | All users |
 | PATCH | `/api/admin/users/:id/verify` | JWT + admin | Toggle seller verification |
 | GET | `/api/admin/team/members` | JWT + admin | Admin team list |
@@ -2093,6 +2094,8 @@ Production smoke checks cover `/api/health` with database status, authentication
 | `IT_SERVICE_EMAIL` | ❌ | — | Auto-login IT service account email |
 | `IT_SERVICE_PASSWORD` | ❌ | — | Auto-login IT service account password |
 | `PASSWORD_RESET_EMAIL_PROVIDER` | ❌ | console | `sendgrid` or `console` |
+| `ALPHA_EMAIL_MODE` | ❌ | disabled | `console`, `allowlist`, or `disabled`; external delivery requires `allowlist` |
+| `ALPHA_EMAIL_ALLOWLIST` | ❌ | — | Comma-separated normalized recipients for Alpha allowlist mode |
 | `SENDGRID_API_KEY` | ❌ | — | SendGrid API key |
 | `PASSWORD_RESET_EMAIL_FROM` | ❌ | — | From address for reset emails |
 | `PASSWORD_RESET_EMAIL_FROM_NAME` | ❌ | TrustNest | From name for reset emails |
@@ -2105,6 +2108,8 @@ Production smoke checks cover `/api/health` with database status, authentication
 | `VITE_CHATBOT_API_URL` | ❌ | — | Chatbot service URL (build-time) |
 | `REQUIRE_STRIPE_IN_PRODUCTION` | ❌ | true in CI/production validation | Require Stripe secret and webhook configuration |
 | `REQUIRE_S3_IN_PRODUCTION` | ❌ | false | Require S3 credentials/bucket during production validation |
+| `SENSITIVE_EVIDENCE_STORAGE_MODE` | ❌ | disabled | `s3-private` is required to enable sensitive evidence storage |
+| `SENSITIVE_EVIDENCE_S3_BUCKET` | ❌ | — | Dedicated private S3 bucket for sensitive evidence |
 | `REQUIRE_REDIS_IN_PRODUCTION` | ❌ | false | Require Redis URL during production validation |
 | `REQUIRE_GOOGLE_OAUTH_IN_PRODUCTION` | ❌ | false | Require both Google OAuth credentials during production validation when OAuth is a release requirement |
 | `REQUIRE_IT_SERVICE_CREDENTIALS_IN_PRODUCTION` | ❌ | false | Require the optional IT service-account email/password pair during production validation |
@@ -2149,6 +2154,35 @@ The status-only production configuration validator also checks `PASSWORD_RESET_E
 - `backend/middleware/auth.cjs` and the legacy-compatible `auth.js` path now include the persisted `users.name` in `req.user`, closing the identity gap between JWT authentication and messaging.
 - `MessagingService.sendBuyerMessage()` and `sendSellerMessage()` validate and reuse that server-side identity for the MESSAGE notification message while retaining the existing conversation ownership checks, recipient IDs, notification persistence, personal Socket.IO room, and event payload contract.
 - Focused tests cover both directions, missing-identity rejection, recipient isolation, persistence shape, realtime notification consumption, and notification deduplication. Broader P1.3-R runtime verification remains outside this fix.
+
+## P1.4 — Realtime Recovery / Resilience (2026-08-20)
+
+The active runtime is `server.cjs` plus `backend/sockets/index.cjs`; the legacy-compatible
+`backend/sockets/index.js` is not the active bootstrap path. The current recovery model is
+**reconnect plus application-state synchronization**, not durable offline replay:
+
+- Socket.IO uses JWT handshake middleware. Each connection is assigned only to its authenticated
+  `user:{userId}` room. `conversation:join` checks `conversations.buyer_id` or `seller_id`, and
+  `order:join` checks buyer/order-item seller ownership (with the existing admin exception).
+- The active `new Server(server, ...)` configuration does not set `connectionStateRecovery`. A
+  disconnected socket therefore loses server-side conversation/order room membership and does not
+  receive events emitted while it is offline.
+- `src/services/socket.js` tracks only the currently requested conversation/order rooms and emits
+  their validated join requests on each `connect`. It clears those intents when replacing or
+  deliberately disconnecting the authenticated session.
+- On reconnect, `NotificationContext` reloads `/api/notifications` and
+  `/api/notifications/unread-count`, treating the persisted unread count as authoritative so stale
+  over-counts are corrected. `PortalMessagesPage` and `SellerMessagesPage` reload conversation
+  summaries and active persisted message history. Existing persisted-ID upserts prevent duplicate
+  notification/message presentation when API synchronization overlaps with realtime delivery.
+- Notification rows and messages remain PostgreSQL-backed application state. An event emitted while
+  a user is offline is **lost from the Socket.IO stream**, but the corresponding notification or
+  message can be found by authenticated API synchronization if it was persisted successfully. This
+  is not classified as durable offline replay or Socket.IO connection-state recovery.
+- P1.4 verification coverage is in `src/test/unit/socketRecovery.test.js`,
+  `src/test/integration/socketRecovery.test.js`, and the reconnect case in
+  `src/test/integration/notifications.test.jsx`. No escrow settlement, wallet calculation, ledger,
+  payment confirmation, refund, or seller payout path is part of this change.
 
 ## P1.1-FIX — Financial Wallet and PaymentIntent Correctness (2026-08-19)
 
@@ -2301,3 +2335,65 @@ The CI workflow now declares `CI_ARTIFACT_DIR=ci-artifacts` and uses that variab
 The workflow continues to execute the existing lint, unit/property, frontend, financial/PostgreSQL, build, Docker, smoke, secret-scan, npm-audit, graceful-shutdown, cleanup, and deployment-gate boundaries. On every quality-gate exit path it additionally captures PostgreSQL and Redis Compose logs plus a constrained Docker/container record containing only identity, status, health, network, and port metadata; unrestricted Docker inspection and environment dumps are not used. Artifact upload now fails visibly when the configured path has no files (`if-no-files-found: error`), while the early initialization file makes that requirement safe for legitimate failures before later producers run.
 
 The phase report is [`docs/phase0d-g4d1-ci-diagnostics-artifact-remediation-report.md`](docs/phase0d-g4d1-ci-diagnostics-artifact-remediation-report.md). Local static and synthetic lifecycle checks passed; hosted GitHub Actions artifact availability remains unverified until an authenticated rerun is performed on a new commit.
+
+## P1.5 Security & Financial Authorization Remediation (2026-08-20)
+
+### QR handover trust boundary
+
+`BuyerService.getQr()` issues a short-lived HMAC-signed compact payload using `QR_SIGNING_SECRET` (falling back to the existing JWT secret unless explicitly configured). The payload is not an authorization grant by itself: its SHA-256 hash, authenticated buyer ID, order ID, expiry, and consumption state are stored in `order_handover_tokens`. `verifyQr()` verifies the signature and expiry, compares the signed buyer ID with the authenticated server identity and locked order owner, locks and consumes the token, then performs the `HANDOVER_VERIFIED`/escrow release transaction. A consumed token cannot be replayed; tampering with buyer or order identity invalidates the signature.
+
+### Dispute authorization matrix
+
+| Operation | Allowed actors |
+|---|---|
+| View admin dispute analytics/list/detail | Any authenticated `admin`, including `AUDIT_VIEWER` |
+| Resolve dispute / resolve appeal / issue resolution refund | `ACCESS_CONTROL_ADMIN`, `DISPUTE_RESOLUTION_SPECIALIST` |
+| Freeze escrow through the admin dispute update path | `ACCESS_CONTROL_ADMIN`, `DISPUTE_RESOLUTION_SPECIALIST`, `ESCROW_RELEASE_OFFICER`, `TRUST_AND_SAFETY_ANALYST`, `COMPLIANCE_AUDITOR` |
+| View/respond as buyer or seller | Existing resource-owner and portal rules |
+| Any administrative resolution as `AUDIT_VIEWER` | Denied; read-only |
+
+The route middleware and `DisputeService` both enforce the resolution boundary. Financial writes occur only after the service authorization check and inside the existing shared `EscrowService` transaction.
+
+### Logout and credential lifecycle
+
+TrustNest uses stateless JWT access tokens and has no refresh-token endpoint. `POST /api/auth/logout` hashes and stores only the current bearer credential in the existing Redis-backed or process-local fallback store until its JWT expiry; API and Socket.IO authentication reject that credential thereafter. This is current-token revocation, not global account-session invalidation. If the revocation store cannot accept the record, logout returns an error and does not claim revocation.
+
+### Dispute schema reconciliation
+
+The active dispute admin update contract requires `disputes.resolution_note` and `disputes.resolved_by`. Both columns are now present in `schema.sql`, added idempotently by startup reconciliation, and included in `scripts/migrations/20260820_p15_security_authorization.sql`; this removes the repository/schema drift that caused admin dispute listing and updates to fail with SQL errors.
+
+## P1.5.1 Alpha Gate Closure Remediation (2026-08-21)
+
+### Admin dispute handler binding
+
+`DisputeController.listAdminDisputes` normalizes query parameters through an instance helper before entering its `try` block. Because Express passes the method as a route callback, the method is explicitly bound in the controller constructor. The regression test at `src/test/unit/adminDisputeList.test.js` calls the route-style handler and verifies the returned mapping, `AUDIT_VIEWER` read access, invalid-query defaults, and non-admin denial. This closes the observed `Cannot read properties of undefined (reading 'toInteger')` failure without changing the dispute authorization matrix.
+
+### Validation boundary and financial state
+
+The disposable HTTP workflow verified the following state transitions against PostgreSQL: `PENDING` order creation, payment-held escrow, buyer-created dispute, `DISPUTED`/`FROZEN` state, authorized resolution to refund, idempotent duplicate resolution rejection, one refund, no settlement, and the expected ledger records. PostgreSQL restart preserved the order, dispute, escrow, and ledger state. The real Stripe test-mode run verified payment-intent confirmation, declined-payment safety, cryptographically signed local test webhook handling, invalid-signature rejection, duplicate webhook idempotency, and metadata/order isolation. A generated local signed fixture is not evidence of external webhook delivery.
+
+### Runtime safety restrictions
+
+- **Object storage — `NOT VERIFIED`:** runtime initialization checks AWS credentials but does not verify the bucket target or policy. Without AWS, `server.cjs` writes uploads to `public_uploads`, and that directory is mounted through `express.static`. Controlled Alpha must provide a dedicated private non-production S3 bucket, verified target and least-privilege policy, or disable/fail closed on evidence uploads before enabling the flow.
+- **Email — `NOT VERIFIED`:** a SendGrid provider is present in the local configuration, but no external delivery or destination safety was exercised. Controlled Alpha must use the console provider or an allowlisted sandbox sink until sender, provider, and recipient controls are directly verified.
+- **Credential lifecycle:** logout stores a hash of the current JWT in Redis when available and rejects the token through API and Socket.IO middleware. Redis outage behavior is fail-closed for protected authentication; durability of the revocation record after a full backend/Redis restart remains `NOT VERIFIED`. There is no refresh-token flow.
+- **Notifications:** the notification API and UI exist, but automatic order/payment/delivery/dispute lifecycle notifications are outside the current Alpha scope. The scope uses in-product order/dispute pages and messaging; this is a documented restriction, not a claimed delivery guarantee.
+- **Jobs and monitoring:** escrow auto-release and duplicate execution are covered by financial tests. Job startup/scheduling and structured security/application logs are present, and `/api/health` checks database reachability; maintenance-job execution after restart, centralized metrics, alerting, and log-retention controls remain `NOT VERIFIED`.
+
+See [`docs/p1511-alpha-gate-closure-remediation-report.md`](docs/p1511-alpha-gate-closure-remediation-report.md) for the evidence matrix and the final-rerun boundary. The remediation status is **READY FOR FINAL P1.5 RERUN**; it is not a Controlled Alpha readiness declaration.
+
+## P1.5.2 Alpha Safety Boundary Remediation (2026-08-21)
+
+### Private evidence storage boundary
+
+`server.cjs` retains the local `public_uploads` fallback only for public product/avatar media and serves only the `products_*` and `avatars_*` filename classes. Buyer order evidence, dispute evidence, and conversation attachments use `backend/src/storage/privateEvidenceStorage.cjs`. That adapter requires explicit `SENSITIVE_EVIDENCE_STORAGE_MODE=s3-private` and `SENSITIVE_EVIDENCE_S3_BUCKET`; otherwise it throws a controlled 503 before any file is written or database evidence row is inserted. The S3 upload requests `ACL=private` and server-side AES256 encryption.
+
+Evidence rows expose authenticated API retrieval paths instead of direct object URLs. Buyer retrieval verifies order ownership; dispute retrieval verifies buyer/seller participation or administrator read access; both return private, non-cacheable responses. Existing legacy sensitive filenames under `public_uploads` are denied by the public-media allowlist.
+
+### Alpha email boundary
+
+Password-reset delivery is controlled by `ALPHA_EMAIL_MODE`. `console` never invokes a provider, `allowlist` requires a non-empty normalized `ALPHA_EMAIL_ALLOWLIST` and an exact recipient match before SendGrid/Resend delivery, and any other mode fails closed. Render configuration explicitly selects `ALPHA_EMAIL_MODE=console` and `PASSWORD_RESET_EMAIL_PROVIDER=console`; provider credentials alone cannot bypass the Alpha restriction. Password-reset logs do not emit recipient addresses or reset URLs.
+
+Regression coverage is in `src/test/unit/p152SafetyBoundaries.test.js`. This remediation does not authorize a Controlled Alpha declaration or replace the final P1.5 gate.
+
+The complete remediation evidence matrix is recorded in [`docs/p152-alpha-safety-boundary-remediation-report.md`](docs/p152-alpha-safety-boundary-remediation-report.md). Current status is **READY FOR FINAL P1.5 RERUN**.

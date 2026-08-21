@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => {
   socket.off = vi.fn((event, handler) => {
     if (socket.handlers.get(event) === handler) socket.handlers.delete(event);
   });
+  socket.emitConnect = () => socket.handlers.get('connect')?.();
   socket.emitNotification = (payload) => socket.handlers.get('notification_received')?.(payload);
 
   return {
@@ -103,6 +104,26 @@ describe('frontend notifications', () => {
     await user.click(screen.getByRole('button', { name: /Notifications, 1 unread/i }));
     expect(screen.getAllByText('Realtime update')).toHaveLength(1);
     expect(screen.queryByText('seller-only')).not.toBeInTheDocument();
+  });
+
+  it('resynchronizes persisted notifications and exact unread count after reconnect', async () => {
+    mocks.notificationsAPI.list
+      .mockResolvedValueOnce({ notifications: [notification()] })
+      .mockResolvedValueOnce({ notifications: [notification({ is_read: true })] });
+    mocks.notificationsAPI.unreadCount
+      .mockResolvedValueOnce({ count: 2 })
+      .mockResolvedValueOnce({ count: 0 });
+
+    renderBell();
+    await waitFor(() => expect(mocks.notificationsAPI.list).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: /Notifications, 2 unread/i })).toBeInTheDocument();
+
+    mocks.socket.emitConnect();
+
+    await waitFor(() => {
+      expect(mocks.notificationsAPI.list).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+    });
   });
 
   it('marks one notification read and updates unread state without changing the server contract', async () => {

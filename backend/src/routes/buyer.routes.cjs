@@ -12,6 +12,8 @@ function createBuyerController(deps) {
         uuid: deps.uuid,
         stripe: deps.stripe,
         redis: deps.redis,
+        qrSigningSecret: deps.qrSigningSecret,
+        qrTtlSeconds: deps.qrTtlSeconds,
         normalizeMoney: deps.normalizeMoney,
         normalizeOrderPaymentMethod: deps.normalizeOrderPaymentMethod,
         buildSyntheticTrackingPoint: deps.buildSyntheticTrackingPoint,
@@ -19,6 +21,8 @@ function createBuyerController(deps) {
         recordPaymentHeld: deps.recordPaymentHeld,
         releaseOrderEscrow: deps.releaseOrderEscrow,
         uploadFile: deps.uploadFile,
+        uploadSensitiveFile: deps.uploadSensitiveFile,
+        downloadSensitiveFile: deps.downloadSensitiveFile,
         sanitizeText: deps.sanitizeText,
         resolveSenderRole: deps.resolveSenderRole,
         updateTrustScoreOnEvent: deps.updateTrustScoreOnEvent,
@@ -80,6 +84,7 @@ function registerBuyerEvidenceQrRoutes(app, deps) {
 
     app.post('/api/orders/:id/evidence', auth, requireBuyerAccount, upload.single('file'), controller.uploadEvidence);
     app.get('/api/evidence/:orderId', auth, requireBuyerAccount, controller.listEvidence);
+    app.get('/api/evidence/:orderId/:evidenceId', auth, requireBuyerAccount, controller.getEvidenceFile);
     app.get('/api/orders/:id/qr', auth, requireBuyerAccount, controller.getQr);
     app.post('/api/orders/verify-qr', auth, requireBuyerAccount, controller.verifyQr);
     app.patch('/api/addresses/:id/default', auth, requireBuyerAccount, controller.setDefaultAddress);

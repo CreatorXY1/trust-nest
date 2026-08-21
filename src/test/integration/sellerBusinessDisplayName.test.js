@@ -19,34 +19,16 @@ import { v4 as uuid } from 'uuid';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import dotenv from 'dotenv';
+import { TEST_DATABASE_URL, TEST_HTTP_BASE_URL, TEST_JWT_SECRET } from './testRuntimeConfig.js';
 
 // Load environment variables
 dotenv.config();
 
 // Database connection - use same config as server.cjs
 const dbSSL = process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false;
-const hasDatabaseUrl = Boolean(process.env.DATABASE_URL?.trim());
-
-const db = new Pool(
-    hasDatabaseUrl
-        ? {
-            connectionString: process.env.DATABASE_URL,
-            ssl: dbSSL,
-            max: 1,
-        }
-        : {
-            host: process.env.PGHOST ?? process.env.DB_HOST ?? 'localhost',
-            port: parseInt(process.env.PGPORT ?? process.env.DB_PORT ?? '5432', 10),
-            user: process.env.PGUSER ?? process.env.DB_USER ?? 'postgres',
-            password: process.env.PGPASSWORD ?? process.env.DB_PASSWORD ?? '',
-            database: process.env.PGDATABASE ?? process.env.DB_NAME ?? 'trustnestDB',
-            ssl: dbSSL,
-            max: 1,
-        }
-);
-
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-prod';
-const API_BASE = process.env.API_BASE || 'http://localhost:4000';
+const db = new Pool({ connectionString: TEST_DATABASE_URL, ssl: dbSSL, max: 1 });
+const JWT_SECRET = TEST_JWT_SECRET;
+const API_BASE = TEST_HTTP_BASE_URL;
 
 // Test data IDs
 let testData = {

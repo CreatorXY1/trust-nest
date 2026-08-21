@@ -1,7 +1,10 @@
 'use strict';
 
 const { DisputeRepository } = require('../repositories/DisputeRepository.cjs');
-const { DisputeService } = require('../services/DisputeService.cjs');
+const {
+    DisputeService,
+    DISPUTE_RESOLUTION_ADMIN_ROLES,
+} = require('../services/DisputeService.cjs');
 const { DisputeController } = require('../controllers/DisputeController.cjs');
 
 function createDisputeController(deps) {
@@ -11,6 +14,8 @@ function createDisputeController(deps) {
         escrowService: deps.escrowService,
         appendOrderTrackingEvent: deps.appendOrderTrackingEvent,
         uploadFile: deps.uploadFile,
+        uploadSensitiveFile: deps.uploadSensitiveFile,
+        downloadSensitiveFile: deps.downloadSensitiveFile,
         uuid: deps.uuid,
         io: deps.io
     });
@@ -64,6 +69,7 @@ function registerAdminDisputeRoutes(app, deps) {
         '/api/admin/disputes/:id/resolve',
         auth,
         requireRoles('admin'),
+        requireAdminRoles(...DISPUTE_RESOLUTION_ADMIN_ROLES),
         controller.resolveDispute
     );
 
@@ -71,6 +77,7 @@ function registerAdminDisputeRoutes(app, deps) {
         '/api/admin/disputes/:id/appeal/resolve',
         auth,
         requireRoles('admin'),
+        requireAdminRoles(...DISPUTE_RESOLUTION_ADMIN_ROLES),
         controller.resolveAppeal
     );
 }
@@ -101,6 +108,12 @@ function registerUserDisputeRoutes(app, deps) {
         '/api/disputes/:id',
         auth,
         controller.getDisputeDetails
+    );
+
+    app.get(
+        '/api/disputes/:id/evidence/:evidenceId',
+        auth,
+        controller.getEvidenceFile
     );
 
     app.post(

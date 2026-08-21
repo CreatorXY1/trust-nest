@@ -21,6 +21,7 @@ function registerChatRoutes(app, deps) {
         uuid,
         io,
         uploadFile,
+        uploadSensitiveFile,
         messageAttachmentUpload,
         createNotification,
         formatError,
@@ -44,7 +45,10 @@ function registerChatRoutes(app, deps) {
     const chatController = new ChatController({ messagingService, formatError });
 
     const attachmentUpload = (req, res, next) => {
-        req.uploadFile = uploadFile;
+        // Conversation attachments are private user files. Keep the fallback
+        // for isolated unit tests, but production composition must use the
+        // fail-closed sensitive-storage adapter.
+        req.uploadFile = uploadSensitiveFile ?? uploadFile;
         return messageAttachmentUpload.single('file')(req, res, next);
     };
 

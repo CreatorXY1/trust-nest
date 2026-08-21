@@ -29,10 +29,9 @@ export function NotificationProvider({ children }) {
       return undefined;
     }
 
-    setLoading(true);
-    setError(null);
-
     const loadNotifications = async () => {
+      setLoading(true);
+      setError(null);
       try {
         const [listPayload, countPayload] = await Promise.all([
           notificationsAPI.list(),
@@ -50,7 +49,9 @@ export function NotificationProvider({ children }) {
           return {
             userId,
             notifications: mergeNotifications(previousForUser.notifications, notifications),
-            unreadCount: Math.max(serverUnreadCount, previousForUser.unreadCount),
+            // The persisted count is authoritative during recovery. Keeping
+            // the previous value here would preserve stale over-counts.
+            unreadCount: serverUnreadCount,
           };
         });
       } catch (requestError) {
@@ -67,6 +68,12 @@ export function NotificationProvider({ children }) {
         cancelled = true;
       };
     }
+
+    const onConnect = () => {
+      // A reconnect creates a new server-side socket. Re-read durable state
+      // instead of treating the socket event stream as an offline queue.
+      void loadNotifications();
+    };
 
     const onNotificationReceived = (payload) => {
       const notification = normalizeNotification(payload);
@@ -92,9 +99,11 @@ export function NotificationProvider({ children }) {
       });
     };
 
+    socket.on('connect', onConnect);
     socket.on('notification_received', onNotificationReceived);
     return () => {
       cancelled = true;
+      socket.off('connect', onConnect);
       socket.off('notification_received', onNotificationReceived);
     };
   }, [socket, userId]);

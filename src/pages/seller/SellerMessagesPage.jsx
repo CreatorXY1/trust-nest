@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { sellerAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
+import { socketEvents } from '../../services/socket';
 import { initials, dateTime } from '../../utils/formatters';
 
 /* ── helpers ── */
@@ -16,6 +17,9 @@ function isFileMsgPayload(content) {
 }
 function parseFilePayload(content) {
   try { return JSON.parse(content); } catch { return null; }
+}
+function appendMessageOnce(list, message) {
+  return list.some((item) => item.id === message?.id) ? list : [...list, message];
 }
 
 /* ── Avatar ── */
@@ -162,7 +166,7 @@ export default function SellerMessagesPage() {
   /* Socket: live messages */
   useEffect(() => {
     if (!socket || !activeId) return;
-    socket.emit('conversation:join', activeId);
+    socketEvents.joinConversation(activeId);
     const onNew = (msg) => {
       if (msg.conversation_id === activeId || msg.conversationId === activeId) {
         setMessages((prev) => {
@@ -181,12 +185,26 @@ export default function SellerMessagesPage() {
     socket.on('message:updated', onUpdated);
     socket.on('message:edited', onUpdated);
     socket.on('message:deleted', onUpdated);
+    const onConnect = async () => {
+      try {
+        const [conversationData, messageData] = await Promise.all([
+          sellerAPI.listConversations(),
+          sellerAPI.getConversationMessages(activeId),
+        ]);
+        setConvs(conversationData.conversations ?? []);
+        setMessages(messageData.messages ?? []);
+      } catch (e) {
+        setError(e.message ?? 'Failed to synchronize messages after reconnect.');
+      }
+    };
+    socket.on('connect', onConnect);
     return () => {
-      socket.emit('conversation:leave', activeId);
+      socketEvents.leaveConversation(activeId);
       socket.off('message:received', onNew);
       socket.off('message:updated', onUpdated);
       socket.off('message:edited', onUpdated);
       socket.off('message:deleted', onUpdated);
+      socket.off('connect', onConnect);
     };
   }, [socket, activeId]);
 
@@ -196,7 +214,7 @@ export default function SellerMessagesPage() {
     try {
       setSending(true); setError('');
       const d = await sellerAPI.sendConversationMessage(activeId, content);
-      setMessages((prev) => [...prev, d.message]);
+      setMessages((prev) => appendMessageOnce(prev, d.message));
       setConvs((prev) => prev.map((c) => c.id === activeId ? { ...c, last_message: content } : c));
       setDraft('');
     } catch (e) { setError(e.message ?? 'Failed to send message.'); }
@@ -212,7 +230,7 @@ export default function SellerMessagesPage() {
       const d = await sellerAPI.uploadConversationAttachment(activeId, file);
       const payload = JSON.stringify({ __tn_attachment: true, url: d.url, fileName: d.fileName, mimeType: d.mimeType, size: d.size, kind: d.kind });
       const d2 = await sellerAPI.sendConversationMessage(activeId, payload);
-      setMessages((prev) => [...prev, d2.message]);
+      setMessages((prev) => appendMessageOnce(prev, d2.message));
     } catch (e) { setError(e.message ?? 'Failed to upload file.'); }
     finally { setUploading(false); }
   }

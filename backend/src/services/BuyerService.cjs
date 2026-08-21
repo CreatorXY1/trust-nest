@@ -1,6 +1,7 @@
 'use strict';
 
 const { toMoneyMinorUnits } = require('../utils/escrowHelpers.cjs');
+const { createQrToken, verifyQrToken, hashQrToken } = require('../utils/qrToken.cjs');
 
 const REUSABLE_PAYMENT_INTENT_STATUSES = new Set([
     'requires_payment_method',
@@ -23,6 +24,8 @@ class BuyerService {
         uuid,
         stripe,
         redis,
+        qrSigningSecret,
+        qrTtlSeconds = 3600,
         normalizeMoney,
         normalizeOrderPaymentMethod,
         buildSyntheticTrackingPoint,
@@ -30,6 +33,12 @@ class BuyerService {
         recordPaymentHeld,
         releaseOrderEscrow,
         uploadFile,
+        uploadSensitiveFile = uploadFile,
+        downloadSensitiveFile = async () => {
+            const error = new Error('Private evidence storage is unavailable; uploads are disabled.');
+            error.status = 503;
+            throw error;
+        },
         sanitizeText,
         resolveSenderRole,
         updateTrustScoreOnEvent,
@@ -38,13 +47,16 @@ class BuyerService {
         this.uuid = uuid;
         this.stripe = stripe;
         this.redis = redis;
+        this.qrSigningSecret = qrSigningSecret;
+        this.qrTtlSeconds = qrTtlSeconds;
         this.normalizeMoney = normalizeMoney;
         this.normalizeOrderPaymentMethod = normalizeOrderPaymentMethod;
         this.buildSyntheticTrackingPoint = buildSyntheticTrackingPoint;
         this.appendOrderTrackingEvent = appendOrderTrackingEvent;
         this.recordPaymentHeld = recordPaymentHeld;
         this.releaseOrderEscrow = releaseOrderEscrow;
-        this.uploadFile = uploadFile;
+        this.uploadSensitiveFile = uploadSensitiveFile;
+        this.downloadSensitiveFile = downloadSensitiveFile;
         this.sanitizeText = sanitizeText;
         this.resolveSenderRole = resolveSenderRole;
         this.updateTrustScoreOnEvent = updateTrustScoreOnEvent;
@@ -499,55 +511,123 @@ class BuyerService {
         const order = await this.buyerRepository.findBuyerOrder(orderId, userId);
         if (!order) throw new BuyerServiceError('Order not found', 404);
 
+        const evidenceId = this.uuid();
         const key = `evidence/${orderId}/${this.uuid()}`;
-        const url = await this.uploadFile(file.buffer, file.mimetype, key);
+        try {
+            await this.uploadSensitiveFile(file.buffer, file.mimetype, key);
+        } catch (err) {
+            throw new BuyerServiceError(
+                err?.status === 503
+                    ? 'Private evidence storage is unavailable; evidence uploads are disabled.'
+                    : 'Evidence upload failed',
+                err?.status === 503 ? 503 : 500
+            );
+        }
         const isVideo = file.mimetype.startsWith('video/');
         await this.buyerRepository.insertEvidenceFile({
-            id: this.uuid(),
+            id: evidenceId,
             orderId,
             uploaderId: userId,
-            fileUrl: url,
+            fileUrl: `/api/evidence/${orderId}/${evidenceId}`,
             fileType: isVideo ? 'video' : 'image',
             s3Key: key,
         });
-        return { success: true, url, type: isVideo ? 'video' : 'image' };
+        return { success: true, url: `/api/evidence/${orderId}/${evidenceId}`, type: isVideo ? 'video' : 'image' };
     }
 
-    async listEvidence(orderId) {
-        return { files: await this.buyerRepository.listEvidenceFiles(orderId) };
+    async listEvidence(orderId, userId) {
+        const order = await this.buyerRepository.findBuyerOrder(orderId, userId);
+        if (!order) throw new BuyerServiceError('Order not found', 404);
+
+        const files = await this.buyerRepository.listEvidenceFiles(orderId);
+        return {
+            files: files.map((file) => ({
+                ...file,
+                file_url: `/api/evidence/${orderId}/${file.id}`,
+            })),
+        };
+    }
+
+    async getEvidenceFile({ orderId, evidenceId, userId }) {
+        const order = await this.buyerRepository.findBuyerOrder(orderId, userId);
+        if (!order) throw new BuyerServiceError('Evidence not found', 404);
+
+        const file = await this.buyerRepository.getEvidenceFile(orderId, evidenceId);
+        if (!file) throw new BuyerServiceError('Evidence not found', 404);
+
+        try {
+            const object = await this.downloadSensitiveFile(file.s3_key);
+            return {
+                body: object.Body,
+                contentType: object.ContentType || (file.file_type === 'video' ? 'video/mp4' : 'image/jpeg'),
+            };
+        } catch (err) {
+            throw new BuyerServiceError(
+                err?.status === 503
+                    ? 'Private evidence storage is unavailable.'
+                    : 'Evidence could not be retrieved',
+                err?.status === 503 ? 503 : 404
+            );
+        }
     }
 
     async getQr(orderId, userId) {
         const order = await this.buyerRepository.findBuyerOrder(orderId, userId);
         if (!order) throw new BuyerServiceError('Order not found', 404);
 
-        const cacheKey = `qr:${orderId}`;
-        const cached = await this.redis.get(cacheKey);
-        if (cached) return { qrData: cached, orderId };
-        const payload = JSON.stringify({ orderId, buyerId: userId, ts: Date.now() });
-        const qrData = Buffer.from(payload).toString('base64');
-        await this.redis.setex(cacheKey, 3600, qrData);
+        const qrData = createQrToken({
+            orderId,
+            buyerId: userId,
+            secret: this.qrSigningSecret,
+            ttlSeconds: this.qrTtlSeconds,
+        });
+        const payload = verifyQrToken(qrData, { secret: this.qrSigningSecret });
+        await this.buyerRepository.withTransaction(async (client) => {
+            await this.buyerRepository.issueHandoverToken(client, {
+                id: this.uuid(),
+                orderId,
+                buyerId: userId,
+                tokenHash: hashQrToken(qrData),
+                expiresAt: new Date(payload.exp * 1000),
+            });
+        });
         return { qrData, orderId };
     }
 
     async verifyQr({ qrPayload, userId, ip, userAgent }) {
         let decoded;
         try {
-            decoded = JSON.parse(Buffer.from(qrPayload, 'base64').toString());
-        } catch {
+            decoded = verifyQrToken(qrPayload, { secret: this.qrSigningSecret });
+        } catch (err) {
+            if (err instanceof BuyerServiceError) throw err;
             throw new BuyerServiceError('Invalid QR payload', 400);
         }
-        const { orderId } = decoded ?? {};
-        if (!orderId) throw new BuyerServiceError('Invalid QR payload', 400);
+
+        if (decoded.buyerId !== String(userId)) {
+            throw new BuyerServiceError('You are not authorized to verify this order', 403);
+        }
 
         return this.buyerRepository.withTransaction(async (client) => {
-            const order = await this.buyerRepository.findOrderForUpdate(client, orderId);
+            const order = await this.buyerRepository.findOrderForUpdate(client, decoded.orderId);
             if (!order) throw new BuyerServiceError('Order not found', 404);
+            if (String(order.buyer_id) !== String(userId) || String(order.buyer_id) !== decoded.buyerId) {
+                throw new BuyerServiceError('You are not authorized to verify this order', 403);
+            }
             if (!['DELIVERED', 'OUT_FOR_DELIVERY', 'SHIPPED'].includes(order.status)) {
                 throw new BuyerServiceError(`Cannot verify order in status: ${order.status}`, 400);
             }
 
-            await this.buyerRepository.updateOrderStatus(client, orderId, 'HANDOVER_VERIFIED');
+            const token = await this.buyerRepository.findHandoverTokenForUpdate(client, {
+                orderId: decoded.orderId,
+                buyerId: decoded.buyerId,
+                tokenHash: hashQrToken(qrPayload),
+            });
+            if (!token) throw new BuyerServiceError('QR token is expired or has already been used', 409);
+
+            const consumed = await this.buyerRepository.consumeHandoverToken(client, token.id);
+            if (!consumed) throw new BuyerServiceError('QR token is expired or has already been used', 409);
+
+            await this.buyerRepository.updateOrderStatus(client, decoded.orderId, 'HANDOVER_VERIFIED');
             const updatedOrder = { ...order, status: 'HANDOVER_VERIFIED' };
 
             await this.releaseOrderEscrow(client, updatedOrder, 'MANUAL', {
@@ -557,13 +637,12 @@ class BuyerService {
             });
 
             await this.appendOrderTrackingEvent(client, {
-                orderId,
+                orderId: decoded.orderId,
                 status: 'HANDOVER_VERIFIED',
                 note: 'Verified via QR scan',
             });
 
-            await this.redis.del(`qr:${orderId}`);
-            return { success: true, status: 'HANDOVER_VERIFIED', orderId };
+            return { success: true, status: 'HANDOVER_VERIFIED', orderId: decoded.orderId };
         });
     }
 

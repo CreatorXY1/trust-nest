@@ -71,6 +71,14 @@ class DisputeRepository {
         return result.rows;
     }
 
+    async getEvidenceById(disputeId, evidenceId) {
+        const result = await this.db.query(
+            'SELECT * FROM dispute_evidence WHERE dispute_id=$1 AND id=$2',
+            [disputeId, evidenceId]
+        );
+        return result.rows[0] ?? null;
+    }
+
     async getMessagesByDisputeId(disputeId) {
         const result = await this.db.query(
             'SELECT m.*, u.name as sender_name FROM dispute_messages m JOIN users u ON u.id=m.sender_id WHERE m.dispute_id=$1 ORDER BY m.created_at ASC',

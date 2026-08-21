@@ -32,6 +32,7 @@ function createInitialState() {
         disputes: {},
         disputeResolutions: [],
         disputeAppeals: [],
+        handoverTokens: {},
         buyerRiskFlags: [],
         trustScores: {},
         trackingEvents: [],
@@ -550,8 +551,46 @@ class InMemoryBuyerRepository {
         return order?.buyer_id === userId ? order : null;
     }
 
+    async findBuyerOrder(orderId, userId) {
+        const order = this.state.orders[orderId];
+        return order?.buyer_id === userId ? order : null;
+    }
+
     async findOrderForUpdate(client, orderId) {
         return this.state.orders[orderId] ?? null;
+    }
+
+    async issueHandoverToken(client, { id, orderId, buyerId, tokenHash, expiresAt }) {
+        for (const [tokenId, token] of Object.entries(this.state.handoverTokens)) {
+            if (token.order_id === orderId && token.buyer_id === buyerId && !token.consumed_at) {
+                delete this.state.handoverTokens[tokenId];
+            }
+        }
+        this.state.handoverTokens[id] = {
+            id,
+            order_id: orderId,
+            buyer_id: buyerId,
+            token_hash: tokenHash,
+            expires_at: new Date(expiresAt).toISOString(),
+            consumed_at: null,
+        };
+    }
+
+    async findHandoverTokenForUpdate(client, { orderId, buyerId, tokenHash }) {
+        return Object.values(this.state.handoverTokens).find((token) => (
+            token.order_id === orderId
+            && token.buyer_id === buyerId
+            && token.token_hash === tokenHash
+            && !token.consumed_at
+            && new Date(token.expires_at).getTime() > Date.now()
+        )) ?? null;
+    }
+
+    async consumeHandoverToken(client, tokenId) {
+        const token = this.state.handoverTokens[tokenId];
+        if (!token || token.consumed_at) return null;
+        token.consumed_at = new Date().toISOString();
+        return token;
     }
 
     async updateOrderStatus(client, orderId, status) {
@@ -590,6 +629,8 @@ function createFinancialHarness() {
             setex: async () => {},
             del: async (key) => harness.state.redisDeletes.push(key),
         },
+        qrSigningSecret: 'test-only-qr-signing-secret',
+        qrTtlSeconds: 3600,
         normalizeMoney: money,
         normalizeOrderPaymentMethod: (value) => value,
         buildSyntheticTrackingPoint: () => ({ label: 'Test point', latitude: 0, longitude: 0 }),

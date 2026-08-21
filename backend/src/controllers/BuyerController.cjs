@@ -195,9 +195,26 @@ class BuyerController {
 
     listEvidence = async (req, res) => {
         try {
-            return res.json(await this.buyerService.listEvidence(req.params.orderId));
-        } catch {
+            return res.json(await this.buyerService.listEvidence(req.params.orderId, req.user.id));
+        } catch (err) {
+            if (err instanceof BuyerServiceError) return res.status(err.status).json({ message: err.message });
             return res.status(500).json({ message: 'Failed to fetch evidence' });
+        }
+    };
+
+    getEvidenceFile = async (req, res) => {
+        try {
+            const file = await this.buyerService.getEvidenceFile({
+                orderId: req.params.orderId,
+                evidenceId: req.params.evidenceId,
+                userId: req.user.id,
+            });
+            res.set('Cache-Control', 'private, no-store');
+            res.type(file.contentType);
+            return res.send(file.body);
+        } catch (err) {
+            if (err instanceof BuyerServiceError) return res.status(err.status).json({ message: err.message });
+            return res.status(404).json({ message: 'Evidence not found' });
         }
     };
 

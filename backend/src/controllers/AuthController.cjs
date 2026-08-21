@@ -4,13 +4,14 @@ const { AuthServiceError } = require('../services/AuthService.cjs');
 const { mapAvatarUploadError } = require('../utils/authHelpers.cjs');
 
 class AuthController {
-    constructor({ authService, formatError, mapDbError, profileAvatarUpload, PROFILE_AVATAR_MAX_FILE_SIZE_BYTES, securityLogger }) {
+    constructor({ authService, formatError, mapDbError, profileAvatarUpload, PROFILE_AVATAR_MAX_FILE_SIZE_BYTES, securityLogger, revokeToken }) {
         this.authService = authService;
         this.formatError = formatError;
         this.mapDbError = mapDbError;
         this.profileAvatarUpload = profileAvatarUpload;
         this.PROFILE_AVATAR_MAX_FILE_SIZE_BYTES = PROFILE_AVATAR_MAX_FILE_SIZE_BYTES;
         this.securityLogger = securityLogger;
+        this.revokeToken = revokeToken;
     }
 
     // ── Registration & Login ─────────────────────────────
@@ -47,9 +48,16 @@ class AuthController {
         }
     };
 
-    logout = (req, res) => {
-        this.securityLogger?.info('auth_logout', req, { userId: req.user?.id });
-        return res.json({ success: true });
+    logout = async (req, res) => {
+        try {
+            if (typeof this.revokeToken !== 'function') throw new Error('Token revocation is not configured');
+            await this.revokeToken(req.authToken, req.authTokenPayload?.exp);
+            this.securityLogger?.info('auth_logout', req, { userId: req.user?.id });
+            return res.json({ success: true, revoked: true });
+        } catch (err) {
+            this.securityLogger?.error('auth_logout_failed', req, { message: err?.message });
+            return res.status(503).json({ message: 'Logout could not be completed safely' });
+        }
     };
 
     // ── Get Me ───────────────────────────────────────────
@@ -105,11 +113,11 @@ class AuthController {
     forgotPassword = async (req, res) => {
         try {
             const result = await this.authService.forgotPassword(req.body);
-            this.securityLogger?.info('password_reset_requested', req, { email: req.body?.email });
+            this.securityLogger?.info('password_reset_requested', req, { emailPresent: Boolean(req.body?.email) });
             return res.json(result);
         } catch (err) {
             if (err instanceof AuthServiceError) {
-                this.securityLogger?.warn('password_reset_request_failure', req, { status: err.status, reason: err.message, email: req.body?.email });
+                this.securityLogger?.warn('password_reset_request_failure', req, { status: err.status, reason: err.message, emailPresent: Boolean(req.body?.email) });
                 return res.status(err.status).json({ message: err.message });
             }
             console.error('[ForgotPassword]', err.message);

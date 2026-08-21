@@ -19,6 +19,7 @@ const { v4: uuid } = require('uuid');
 const path = require('path');
 const fs = require('fs');
 const helmet = require('helmet');
+const { createPrivateEvidenceStorage } = require('./backend/src/storage/privateEvidenceStorage.cjs');
 
 // ── Optional integrations (graceful fallback if not configured) ──
 let stripe, AWS, redis;
@@ -75,7 +76,7 @@ if (process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) {
     });
     console.log('[AWS S3] ✓ Configured');
 } else {
-    console.warn('[AWS S3] ⚠ AWS credentials not set — uploads use local storage');
+    console.warn('[AWS S3] ⚠ AWS credentials not set — public media uses local storage; sensitive uploads are disabled');
 }
 
 // Redis
@@ -198,12 +199,23 @@ const PASSWORD_RESET_EMAIL_FROM_NAME = process.env.PASSWORD_RESET_EMAIL_FROM_NAM
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY ?? '';
 const TWILIO_SENDGRID_API_KEY = process.env.TWILIO_SENDGRID_API_KEY ?? '';
 const RESEND_API_KEY = process.env.RESEND_API_KEY ?? '';
+const ALPHA_EMAIL_MODE = String(process.env.ALPHA_EMAIL_MODE ?? 'disabled').trim().toLowerCase();
+const ALPHA_EMAIL_ALLOWLIST = String(process.env.ALPHA_EMAIL_ALLOWLIST ?? '')
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+const SENSITIVE_EVIDENCE_STORAGE_MODE = String(
+    process.env.SENSITIVE_EVIDENCE_STORAGE_MODE ?? 'disabled'
+).trim().toLowerCase();
+const SENSITIVE_EVIDENCE_S3_BUCKET = String(process.env.SENSITIVE_EVIDENCE_S3_BUCKET ?? '').trim();
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? '';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET ?? '';
 const SERVER_URL = (process.env.SERVER_URL ?? `http://localhost:${PORT}`).replace(/\/+$/, '');
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN ?? '7d';
 const JWT_ISSUER = process.env.JWT_ISSUER ?? '';
 const JWT_AUDIENCE = process.env.JWT_AUDIENCE ?? '';
+const QR_TOKEN_TTL_SECONDS = Math.max(60, parseInt(process.env.QR_TOKEN_TTL_SECONDS ?? '3600', 10));
+const QR_SIGNING_SECRET = process.env.QR_SIGNING_SECRET ?? JWT_SECRET;
 const JSON_BODY_LIMIT = process.env.JSON_BODY_LIMIT ?? '1mb';
 const URL_ENCODED_BODY_LIMIT = process.env.URL_ENCODED_BODY_LIMIT ?? '1mb';
 const CURRENCY_RATES_BASE = 'PHP';
@@ -289,7 +301,19 @@ const { db } = require('./backend/db.cjs');
 
 // Utilities and middleware extracted to backend modules
 const utils = require('./backend/utils.cjs');
-const { auth, requireRoles, requireBuyerAccount, requireSellerAccount, requireAdminRoles, hasPermission, PERMISSIONS } = require('./backend/middleware/auth.cjs');
+const {
+    auth,
+    configureTokenRevocation,
+    isTokenRevoked,
+    revokeToken,
+    requireRoles,
+    requireBuyerAccount,
+    requireSellerAccount,
+    requireAdminRoles,
+    hasPermission,
+    PERMISSIONS,
+} = require('./backend/middleware/auth.cjs');
+configureTokenRevocation({ redis });
 const { registerModularRoutes } = require('./backend/src/bootstrap/registerRoutes.cjs');
 const { createMaintenanceJobs } = require('./backend/jobs/maintenance.cjs');
 const { createReleaseEscrowJob } = require('./backend/jobs/escrowRelease.cjs');
@@ -428,6 +452,7 @@ app.use('/api', apiRateLimiter);
 const signToken = (user) =>
     jwt.sign(
         {
+            jti: uuid(),
             id: user.id,
             email: user.email,
             role: user.role ?? 'buyer',
@@ -1172,6 +1197,27 @@ async function ensureOrderCheckoutKeyColumn() {
         ON orders (buyer_id, checkout_key)
         WHERE checkout_key IS NOT NULL
     `);
+}
+
+async function ensureP15AuthorizationSchema() {
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS order_handover_tokens (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+          buyer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          token_hash TEXT NOT NULL UNIQUE,
+          expires_at TIMESTAMPTZ NOT NULL,
+          consumed_at TIMESTAMPTZ,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`
+        CREATE INDEX IF NOT EXISTS idx_order_handover_tokens_active
+          ON order_handover_tokens (order_id, buyer_id, expires_at)
+          WHERE consumed_at IS NULL
+    `);
+    await db.query('ALTER TABLE disputes ADD COLUMN IF NOT EXISTS resolution_note TEXT');
+    await db.query('ALTER TABLE disputes ADD COLUMN IF NOT EXISTS resolved_by UUID REFERENCES users(id) ON DELETE SET NULL');
 }
 
 async function ensureFeedbackTable() {
@@ -2323,6 +2369,25 @@ async function uploadFile(buffer, mimetype, key) {
     return result.Location;
 }
 
+const privateEvidenceStorage = createPrivateEvidenceStorage({
+    mode: SENSITIVE_EVIDENCE_STORAGE_MODE,
+    bucket: SENSITIVE_EVIDENCE_S3_BUCKET,
+    createClient: () => (AWS ? new AWS.S3() : null),
+});
+
+async function uploadSensitiveFile(buffer, mimetype, key) {
+    return privateEvidenceStorage.upload({ buffer, mimetype, key });
+}
+
+async function downloadSensitiveFile(key) {
+    return privateEvidenceStorage.download(key);
+}
+
+function isPublicMediaFile(filePath) {
+    const filename = path.basename(decodeURIComponent(String(filePath ?? '')));
+    return /^(?:products|avatars)_[^/]+$/i.test(filename);
+}
+
 const USER_PUBLIC_SELECT = `
   id,
   name,
@@ -2365,6 +2430,9 @@ const modularRuntime = registerModularRoutes(app, {
     db,
     io,
     redis,
+    revokeToken,
+    qrSigningSecret: QR_SIGNING_SECRET,
+    qrTtlSeconds: QR_TOKEN_TTL_SECONDS,
     stripe,
     uuid,
     createRateLimiter,
@@ -2394,6 +2462,8 @@ const modularRuntime = registerModularRoutes(app, {
     accountDeletionInfo: utils.accountDeletionInfo,
     getDeletionScheduleDate: utils.getDeletionScheduleDate,
     uploadFile,
+    uploadSensitiveFile,
+    downloadSensitiveFile,
     upload,
     productImageUpload,
     profileAvatarUpload,
@@ -2416,6 +2486,8 @@ const modularRuntime = registerModularRoutes(app, {
     SENDGRID_API_KEY,
     TWILIO_SENDGRID_API_KEY,
     RESEND_API_KEY,
+    ALPHA_EMAIL_MODE,
+    ALPHA_EMAIL_ALLOWLIST,
     PROFILE_AVATAR_MAX_FILE_SIZE_BYTES,
     maxProductImages: MAX_PRODUCT_IMAGES,
     productArchiveGraceDays: PRODUCT_ARCHIVE_GRACE_DAYS,
@@ -2455,7 +2527,12 @@ const modularRuntime = registerModularRoutes(app, {
 });
 
 // Static assets and SPA fallback must be registered after every API route.
-app.use('/public_uploads', express.static(path.join(__dirname, 'public_uploads')));
+// Only product photos and profile avatars are public media. Sensitive upload
+// prefixes from current and legacy local fallbacks are never served here.
+app.use('/public_uploads', (req, res, next) => {
+    if (!isPublicMediaFile(req.path)) return res.status(404).send('Not found');
+    return express.static(path.join(__dirname, 'public_uploads'))(req, res, next);
+});
 
 if (SERVE_STATIC_BUILD) {
     const distDir = path.join(__dirname, 'dist');
@@ -2487,7 +2564,7 @@ app.use((err, req, res, next) => {
 
 // ============================================================
 const { initSockets } = require('./backend/sockets/index.cjs');
-initSockets(io);
+initSockets(io, { isTokenRevoked });
 
 // ── Start ─────────────────────────────────────────────────
 server.listen(PORT, () => {
@@ -2507,6 +2584,7 @@ server.listen(PORT, () => {
             await ensureMessageColumns();
             await ensureOrderTrackingLocationTable();
             await ensureOrderCheckoutKeyColumn();
+            await ensureP15AuthorizationSchema();
             await ensureFeedbackTable();
             await ensureTrustSystemTables();
             await ensureAdminSystemTables();

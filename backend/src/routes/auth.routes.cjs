@@ -8,6 +8,7 @@ function registerAuthRoutes(app, deps) {
     const {
         db,
         auth,
+        revokeToken,
         bcrypt,
         crypto,
         uuid,
@@ -45,6 +46,8 @@ function registerAuthRoutes(app, deps) {
         SENDGRID_API_KEY,
         TWILIO_SENDGRID_API_KEY,
         RESEND_API_KEY,
+        ALPHA_EMAIL_MODE,
+        ALPHA_EMAIL_ALLOWLIST,
         PROFILE_AVATAR_MAX_FILE_SIZE_BYTES,
         normalizeAdminRole,
         createRateLimiter,
@@ -137,6 +140,8 @@ function registerAuthRoutes(app, deps) {
         SENDGRID_API_KEY,
         TWILIO_SENDGRID_API_KEY,
         RESEND_API_KEY,
+        ALPHA_EMAIL_MODE,
+        ALPHA_EMAIL_ALLOWLIST,
         PROFILE_AVATAR_MAX_FILE_SIZE_BYTES,
         normalizeAdminRole,
     });
@@ -148,6 +153,7 @@ function registerAuthRoutes(app, deps) {
         profileAvatarUpload,
         PROFILE_AVATAR_MAX_FILE_SIZE_BYTES,
         securityLogger,
+        revokeToken,
     });
 
     // Google OAuth

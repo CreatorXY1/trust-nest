@@ -69,6 +69,8 @@ class AuthService {
         SENDGRID_API_KEY,
         TWILIO_SENDGRID_API_KEY,
         RESEND_API_KEY,
+        ALPHA_EMAIL_MODE = 'disabled',
+        ALPHA_EMAIL_ALLOWLIST = [],
         PROFILE_AVATAR_MAX_FILE_SIZE_BYTES,
         normalizeAdminRole,
     }) {
@@ -109,6 +111,12 @@ class AuthService {
         this.SENDGRID_API_KEY = SENDGRID_API_KEY;
         this.TWILIO_SENDGRID_API_KEY = TWILIO_SENDGRID_API_KEY;
         this.RESEND_API_KEY = RESEND_API_KEY;
+        this.ALPHA_EMAIL_MODE = String(ALPHA_EMAIL_MODE ?? 'disabled').trim().toLowerCase();
+        this.ALPHA_EMAIL_ALLOWLIST = (Array.isArray(ALPHA_EMAIL_ALLOWLIST)
+            ? ALPHA_EMAIL_ALLOWLIST
+            : String(ALPHA_EMAIL_ALLOWLIST ?? '').split(','))
+            .map((value) => String(value).trim().toLowerCase())
+            .filter(Boolean);
         this.PROFILE_AVATAR_MAX_FILE_SIZE_BYTES = PROFILE_AVATAR_MAX_FILE_SIZE_BYTES;
         this.normalizeAdminRole = normalizeAdminRole;
     }
@@ -454,7 +462,7 @@ class AuthService {
                 });
                 sentByEmail = result.provider !== 'console';
                 if (sentByEmail) {
-                    console.log(`[Auth] Password reset email sent to ${user.email} via ${result.provider}${result.messageId ? ` (messageId: ${result.messageId})` : ''}`);
+                    console.log(`[Auth] Password reset email sent via ${result.provider}${result.messageId ? ' with provider message id' : ''}`);
                 }
             } catch (emailErr) {
                 const details = this.formatError(emailErr);
@@ -462,7 +470,7 @@ class AuthService {
             }
 
             if (!sentByEmail) {
-                console.log(`[Auth] Password reset requested for ${user.email}: ${resetUrl}`);
+                console.log('[Auth] Password reset prepared without external delivery.');
                 if (isDevelopment) {
                     response.resetToken = resetToken;
                     response.resetUrl = resetUrl;
@@ -1292,6 +1300,27 @@ class AuthService {
     // ── Private: Password Reset Email ────────────────────
 
     async _sendPasswordResetEmail({ email, resetUrl, expiresSeconds }) {
+        const normalizedEmail = String(email ?? '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+            throw new Error('Password reset email recipient is invalid');
+        }
+
+        if (this.ALPHA_EMAIL_MODE === 'console') {
+            return { provider: 'console' };
+        }
+
+        if (this.ALPHA_EMAIL_MODE !== 'allowlist') {
+            throw new Error('Alpha email delivery is disabled until a safe mode is configured');
+        }
+
+        if (this.ALPHA_EMAIL_ALLOWLIST.length === 0) {
+            throw new Error('Alpha email allowlist is required for external delivery');
+        }
+
+        if (!this.ALPHA_EMAIL_ALLOWLIST.includes(normalizedEmail)) {
+            throw new Error('Password reset recipient is not allowlisted for Alpha email delivery');
+        }
+
         if (typeof fetch !== 'function') {
             throw new Error('Global fetch is not available in this Node runtime');
         }
@@ -1316,7 +1345,7 @@ class AuthService {
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({
-                    personalizations: [{ to: [{ email }] }],
+                    personalizations: [{ to: [{ email: normalizedEmail }] }],
                     from: { email: this.PASSWORD_RESET_EMAIL_FROM, name: this.PASSWORD_RESET_EMAIL_FROM_NAME },
                     subject,
                     content: [
@@ -1344,7 +1373,7 @@ class AuthService {
                     Authorization: `Bearer ${this.RESEND_API_KEY}`,
                     'Content-Type': 'application/json',
                 },
-                body: JSON.stringify({ from, to: [email], subject, text, html }),
+                body: JSON.stringify({ from, to: [normalizedEmail], subject, text, html }),
             });
 
             if (!response.ok) {
