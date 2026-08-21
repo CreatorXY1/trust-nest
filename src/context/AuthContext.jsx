@@ -45,10 +45,17 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
-  const logout = useCallback(() => {
-    clearAuthToken();
-    disconnectSocket();
-    setUser(null);
+  const logout = useCallback(async () => {
+    try {
+      if (getAuthToken()) await authAPI.logout();
+    } catch {
+      // Local cleanup still runs if the network is unavailable; the server
+      // revocation endpoint remains authoritative when it can be reached.
+    } finally {
+      clearAuthToken();
+      disconnectSocket();
+      setUser(null);
+    }
   }, []);
 
   const updateUser = useCallback(async (payload) => {

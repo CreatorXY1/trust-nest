@@ -113,7 +113,7 @@ In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/a
 
 - **JWT-based authentication** with `Bearer` token in `Authorization` header
 - **Google OAuth 2.0** — portal-specific login (buyer/seller); automatic account creation or linking; profile picture import
-- **Forgot/Reset Password** — token-based email flow (SendGrid or console fallback)
+- **Forgot/Reset Password** — token-based email flow with explicit Alpha console/allowlist controls
 - **CSRF protection** — state parameter validation in OAuth flow
 - **Helmet security headers** — CSP, HSTS in production, X-Frame-Options, X-Content-Type-Options, and Referrer-Policy
 - **Per-endpoint brute-force throttling** — auth, password reset, OAuth, admin bootstrap, and IT access-code routes
@@ -455,11 +455,15 @@ SERVER_URL=http://localhost:4000               # OAuth redirect base URL
 # Frontend / CORS
 CLIENT_ORIGIN=http://localhost:5173
 
-# AWS S3 (optional — falls back to local storage)
+# AWS S3 public media (optional — falls back to local public-media storage)
 AWS_ACCESS_KEY_ID=...
 AWS_SECRET_ACCESS_KEY=...
 AWS_REGION=ap-southeast-1
 AWS_BUCKET_NAME=trustnest-media
+
+# Sensitive evidence storage (disabled unless a private target is explicitly configured)
+SENSITIVE_EVIDENCE_STORAGE_MODE=disabled  # or "s3-private"
+SENSITIVE_EVIDENCE_S3_BUCKET=...
 
 # Stripe (optional — falls back to mock mode)
 STRIPE_SECRET_KEY=sk_...
@@ -468,8 +472,10 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 # Redis (optional — falls back to in-memory)
 REDIS_URL=redis://...
 
-# Email (optional)
-PASSWORD_RESET_EMAIL_PROVIDER=sendgrid        # or "console"
+# Email (Alpha-safe default is console-only)
+ALPHA_EMAIL_MODE=console                      # console, allowlist, or disabled
+ALPHA_EMAIL_ALLOWLIST=approved@example.test   # only used by allowlist mode
+PASSWORD_RESET_EMAIL_PROVIDER=console         # external providers require allowlist mode
 SENDGRID_API_KEY=...
 PASSWORD_RESET_EMAIL_FROM=no-reply@trustnest.com
 PASSWORD_RESET_EMAIL_FROM_NAME=TrustNest
@@ -698,6 +704,24 @@ Based on internal `TODO.md` and project files:
 - Preserved conversation participant authorization, notification recipient scoping, persisted notification row identity, personal Socket.IO rooms, and client deduplication by notification ID.
 - Added focused sender-identity and persistence-contract regression coverage; full P1.3-R runtime verification remains a separate follow-up.
 
+### P1.4 — Realtime Recovery / Resilience (2026-08-20)
+
+- The active Socket.IO implementation is classified as **reconnect plus API resynchronization**:
+  the authenticated socket reconnects, the personal `user:{id}` room is assigned by the server, and
+  the client restores its currently requested `conv:{id}` and `order:{id}` rooms after each new
+  connection.
+- Socket.IO `connectionStateRecovery` is not enabled. Notifications and messages are not treated as
+  a durable Socket.IO event queue. After reconnect, `NotificationProvider` reloads the authenticated
+  notification list and exact unread count, while both buyer and seller messaging portals reload
+  conversation summaries and the active conversation's persisted messages.
+- Realtime notifications and message updates remain deduplicated by persisted IDs. Socket server
+  middleware verifies JWTs before the personal room is joined, and conversation/order join handlers
+  re-check participant or order ownership on every connection.
+- A message or notification emitted while a user is disconnected is therefore **not automatically
+  replayed** by Socket.IO; it is recoverable only when its durable PostgreSQL-backed state is
+  resynchronized through the authenticated APIs. No financial, escrow, wallet, ledger, payment,
+  refund, or payout logic was changed.
+
 ### P1.1-FIX — Financial Wallet and PaymentIntent Correctness (2026-08-19)
 
 - Corrected seller wallet and escrow balance arithmetic by using exact cent-based operations for consecutive holds, releases, refunds, freeze/unfreeze ledger entries, adjustments, and audit/ledger before/after values.
@@ -903,7 +927,7 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 
 - Extracted buyer-facing marketplace routes into `backend/src/routes/buyer.routes.cjs`, with `BuyerController`, `BuyerService`, and `BuyerRepository` layers.
 - Moved cart, buyer orders, order escrow detail, tracking map, checkout/payment, Stripe webhook, address management, feedback, evidence, QR handover verification, and order review submission out of inline `server.cjs` handlers.
-- Preserved route paths, HTTP verbs, middleware order, response shapes, Socket.IO order update events, escrow helper integration, QR cache behavior, and existing SQL semantics while keeping buyer SQL in `BuyerRepository`.
+- Preserved route paths, HTTP verbs, middleware order, response shapes, Socket.IO order update events, escrow helper integration, and existing SQL semantics while keeping buyer SQL in `BuyerRepository`; QR handover now uses the P1.5 signed one-time token boundary described below.
 
 ### Phase 0A Batch 3 - Order Domain Decomposition (2026-06-22)
 
@@ -1137,3 +1161,29 @@ Also see §10 (Admin System) and `TECHNICAL_ARCHITECTURE.md` §13 (Admin System 
 - PostgreSQL, Redis, and safe Docker/container status diagnostics are collected on every workflow exit path. Upload now uses `if-no-files-found: error`, while the initialization record ensures legitimate early failures still produce an explicit artifact rather than a false missing-file condition.
 - Existing quality/security gates, application behavior, financial logic, production configuration, and Render deployment boundaries are unchanged.
 - Full remediation evidence is recorded in [`docs/phase0d-g4d1-ci-diagnostics-artifact-remediation-report.md`](docs/phase0d-g4d1-ci-diagnostics-artifact-remediation-report.md); hosted GitHub Actions artifact verification remains pending authenticated rerun access.
+
+## P1.5 Security & Financial Authorization Remediation (2026-08-20)
+
+- QR handover verification now uses a short-lived HMAC-signed payload containing the order and buyer binding, plus a server-side SHA-256 token record in `order_handover_tokens`. The token is issued only for the authenticated buyer's order and consumed under the locked order transaction before the handover transition and escrow release. Forged identities, forged order IDs, malformed tokens, cross-user scans, expired tokens, and replayed tokens cannot authorize a financial mutation.
+- Admin dispute reads remain available to authenticated administrators, while dispute resolution and appeal resolution require `ACCESS_CONTROL_ADMIN` or `DISPUTE_RESOLUTION_SPECIALIST`. The same role check is enforced in `DisputeService`; administrative refund/status updates are checked before the transaction can mutate order, escrow, refund, settlement, or ledger state. `AUDIT_VIEWER` is read-only for these financial actions.
+- Logout now revokes the current bearer credential by its one-way hash in the existing Redis-backed (or process-local fallback) store until JWT expiry. Auth middleware and Socket.IO reject the revoked credential. TrustNest has no refresh-token flow; logout semantics are current-token revocation only, and a failed revocation store returns an error rather than claiming success.
+- `disputes.resolution_note` and `disputes.resolved_by` are now declared in `schema.sql`, reconciled during startup, and covered by `scripts/migrations/20260820_p15_security_authorization.sql`, matching the admin dispute repository and controller contract.
+
+## P1.5.1 Alpha Gate Closure Remediation (2026-08-21)
+
+- Fixed the blocking `GET /api/admin/disputes` 500: `DisputeController.listAdminDisputes` is now bound in the constructor before Express receives the handler. The focused regression suite covers administrator and `AUDIT_VIEWER` reads, invalid query normalization, and buyer denial.
+- The disposable end-to-end dispute workflow passed: buyer dispute creation froze escrow, authorized resolution produced one refund and the expected ledger state, duplicate resolution was rejected, and unauthorized resolution did not mutate financial state. PostgreSQL restart persistence and the browser login/reload/logout/re-login path also passed.
+- The real Stripe test-mode matrix passed for successful payment, declined payment safety, signed webhook acceptance, invalid signature rejection, duplicate webhook idempotency, and unrelated-order isolation. This is test-mode/local-fixture evidence only; it is not production-provider or live webhook delivery evidence.
+- Alpha storage is restricted pending direct verification. The AWS/S3 target, bucket policy, and credential environment were not verified; the no-AWS fallback writes to publicly mounted `public_uploads`, so dispute evidence must use a dedicated private non-production S3 target or uploads must fail closed. External email delivery was not exercised; Alpha must use console-only or an allowlisted sandbox destination.
+- JWT logout revocation, Socket.IO rejection, and Redis fail-closed behavior were exercised. Revocation durability across a full backend/Redis restart remains `NOT VERIFIED`; this is current-token revocation, not refresh-token/session management.
+- Escrow auto-release and duplicate-job idempotence remain covered by the financial suite. Maintenance job execution/restart behavior, centralized alerting, and automatic commerce-lifecycle notifications are not claimed. Notifications are explicitly outside the current Alpha scope; order/dispute operation relies on the in-product pages and messaging paths.
+- Final remediation evidence and the exact remaining restrictions are recorded in [`docs/p1511-alpha-gate-closure-remediation-report.md`](docs/p1511-alpha-gate-closure-remediation-report.md). Current status is **READY FOR FINAL P1.5 RERUN**, not Controlled Alpha readiness.
+
+## P1.5.2 Alpha Safety Boundary Remediation (2026-08-21)
+
+- Sensitive evidence and conversation attachments now use a separate private-storage adapter. The default `SENSITIVE_EVIDENCE_STORAGE_MODE=disabled` fails closed with HTTP 503 when private storage is unavailable; it never writes sensitive files to the public-media fallback.
+- Public local media remains limited to product photos and profile avatars. The `/public_uploads` mount serves only `products_*` and `avatars_*` filenames; legacy sensitive prefixes are not served.
+- Buyer and dispute evidence responses now expose authenticated API paths rather than raw object URLs. Retrieval checks the authenticated buyer, dispute participant, or administrator before reading the private object and sends `Cache-Control: private, no-store`.
+- Alpha email delivery is explicitly controlled by `ALPHA_EMAIL_MODE`. Render configuration is console-only by default; external provider delivery requires `allowlist` mode and a non-empty `ALPHA_EMAIL_ALLOWLIST`. Unknown, disabled, missing-list, malformed, and non-allowlisted destinations fail closed without provider calls.
+- Regression coverage is in `src/test/unit/p152SafetyBoundaries.test.js`; it uses synthetic storage/provider doubles and sends no external email. The final P1.5 gate has not been run.
+- Full evidence is recorded in [`docs/p152-alpha-safety-boundary-remediation-report.md`](docs/p152-alpha-safety-boundary-remediation-report.md). Remediation status is **READY FOR FINAL P1.5 RERUN**, not Controlled Alpha readiness.

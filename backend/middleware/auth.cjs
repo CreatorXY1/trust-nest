@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const { db } = require('../db.cjs');
 const utils = require('../utils.cjs');
 const { createSecurityLogger } = require('../src/middleware/security.cjs');
@@ -8,6 +9,41 @@ const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN ?? '7d';
 const JWT_ISSUER = process.env.JWT_ISSUER ?? '';
 const JWT_AUDIENCE = process.env.JWT_AUDIENCE ?? '';
 const securityLogger = createSecurityLogger({ logger: console });
+let revocationRedis = null;
+const localRevocations = new Map();
+
+function tokenRevocationKey(token) {
+    return `auth:revoked:${crypto.createHash('sha256').update(String(token)).digest('hex')}`;
+}
+
+function configureTokenRevocation({ redis } = {}) {
+    revocationRedis = redis ?? null;
+}
+
+async function isTokenRevoked(token) {
+    const key = tokenRevocationKey(token);
+    if (revocationRedis?.get) return Boolean(await revocationRedis.get(key));
+
+    const expiresAt = localRevocations.get(key);
+    if (!expiresAt) return false;
+    if (expiresAt <= Date.now()) {
+        localRevocations.delete(key);
+        return false;
+    }
+    return true;
+}
+
+async function revokeToken(token, expiresAt) {
+    if (!token) throw new Error('Authenticated token is missing');
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const ttlSeconds = Math.max(1, Math.ceil(Number(expiresAt ?? nowSeconds + 1) - nowSeconds));
+    const key = tokenRevocationKey(token);
+    if (revocationRedis?.setex) {
+        await revocationRedis.setex(key, ttlSeconds, '1');
+        return;
+    }
+    localRevocations.set(key, Date.now() + ttlSeconds * 1000);
+}
 
 async function auth(req, res, next) {
     const header = req.headers.authorization ?? '';
@@ -26,6 +62,16 @@ async function auth(req, res, next) {
     } catch {
         securityLogger.warn('auth_invalid_token', req);
         return res.status(401).json({ message: 'Invalid or expired token' });
+    }
+
+    try {
+        if (await isTokenRevoked(token)) {
+            securityLogger.warn('auth_revoked_token', req);
+            return res.status(401).json({ message: 'Invalid or expired token' });
+        }
+    } catch (err) {
+        securityLogger.error('auth_revocation_check_failed', req, { message: err?.message });
+        return res.status(503).json({ message: 'Authentication service temporarily unavailable' });
     }
 
     try {
@@ -65,6 +111,8 @@ async function auth(req, res, next) {
             seller_type: account.seller_type,
             seller_can_sell: Boolean(account.seller_can_sell),
         };
+        req.authToken = token;
+        req.authTokenPayload = decoded;
         return next();
     } catch (err) {
         securityLogger.error('auth_validation_error', req, { message: err?.message, code: err?.code });
@@ -175,6 +223,9 @@ const signToken = (user) =>
 
 module.exports = {
     auth,
+    configureTokenRevocation,
+    isTokenRevoked,
+    revokeToken,
     requireRoles,
     requireBuyerAccount,
     requireSellerAccount,

@@ -83,6 +83,48 @@ class BuyerRepository {
         return result.rows[0] ?? null;
     }
 
+    async issueHandoverToken(client, { id, orderId, buyerId, tokenHash, expiresAt }) {
+        await client.query(
+            `DELETE FROM order_handover_tokens
+              WHERE order_id = $1
+                AND buyer_id = $2
+                AND consumed_at IS NULL`,
+            [orderId, buyerId]
+        );
+        await client.query(
+            `INSERT INTO order_handover_tokens
+                (id, order_id, buyer_id, token_hash, expires_at)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [id, orderId, buyerId, tokenHash, expiresAt]
+        );
+    }
+
+    async findHandoverTokenForUpdate(client, { orderId, buyerId, tokenHash }) {
+        const result = await client.query(
+            `SELECT *
+               FROM order_handover_tokens
+              WHERE order_id = $1
+                AND buyer_id = $2
+                AND token_hash = $3
+                AND consumed_at IS NULL
+              FOR UPDATE`,
+            [orderId, buyerId, tokenHash]
+        );
+        return result.rows[0] ?? null;
+    }
+
+    async consumeHandoverToken(client, tokenId) {
+        const result = await client.query(
+            `UPDATE order_handover_tokens
+                SET consumed_at = NOW()
+              WHERE id = $1
+                AND consumed_at IS NULL
+            RETURNING *`,
+            [tokenId]
+        );
+        return result.rows[0] ?? null;
+    }
+
     async listEscrowPayments(orderId) {
         const result = await this.db.query(
             `SELECT ep.*,
@@ -259,6 +301,14 @@ class BuyerRepository {
     async listEvidenceFiles(orderId) {
         const result = await this.db.query('SELECT * FROM evidence_files WHERE order_id=$1 ORDER BY created_at DESC', [orderId]);
         return result.rows;
+    }
+
+    async getEvidenceFile(orderId, evidenceId) {
+        const result = await this.db.query(
+            'SELECT * FROM evidence_files WHERE order_id=$1 AND id=$2',
+            [orderId, evidenceId]
+        );
+        return result.rows[0] ?? null;
     }
 
     async createFeedback({ id, userId, role, title, category, message }) {

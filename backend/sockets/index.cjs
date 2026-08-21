@@ -9,7 +9,7 @@ const JWT_ISSUER = process.env.JWT_ISSUER ?? '';
 const JWT_AUDIENCE = process.env.JWT_AUDIENCE ?? '';
 const securityLogger = createSecurityLogger({ logger: console });
 
-function initSockets(io, { database = db } = {}) {
+function initSockets(io, { database = db, isTokenRevoked = async () => false } = {}) {
     async function isConversationParticipant(conversationId, userId) {
         const result = await database.query(
             `SELECT 1
@@ -41,7 +41,7 @@ function initSockets(io, { database = db } = {}) {
         return result.rowCount > 0;
     }
 
-    io.use((socket, next) => {
+    io.use(async (socket, next) => {
         const token = socket.handshake.auth?.token;
         const req = socket.request ?? {};
         req.method = 'SOCKET';
@@ -51,12 +51,17 @@ function initSockets(io, { database = db } = {}) {
             return next(new Error('Unauthorized'));
         }
         try {
-            socket.user = jwt.verify(token, JWT_SECRET, {
+            const decoded = jwt.verify(token, JWT_SECRET, {
                 ...(JWT_ISSUER ? { issuer: JWT_ISSUER } : {}),
                 ...(JWT_AUDIENCE ? { audience: JWT_AUDIENCE } : {}),
             });
+            if (await isTokenRevoked(token)) {
+                securityLogger.warn('socket_revoked_token', req);
+                return next(new Error('Invalid or expired token'));
+            }
+            socket.user = decoded;
             next();
-        } catch {
+        } catch (err) {
             securityLogger.warn('socket_invalid_token', req);
             next(new Error('Invalid token'));
         }

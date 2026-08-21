@@ -109,8 +109,12 @@ class MessagingService {
             const key = `attachments/${conversationId}/${this.uuid()}`;
             attachmentUrl = await uploadFile(file.buffer, file.mimetype, key);
         } catch (e) {
-            const err = new Error('Failed to upload file');
-            err.status = 500;
+            const err = new Error(
+                e?.status === 503
+                    ? 'Private file storage is unavailable; attachments are disabled.'
+                    : 'Failed to upload file'
+            );
+            err.status = e?.status === 503 ? 503 : 500;
             throw err;
         }
         return {

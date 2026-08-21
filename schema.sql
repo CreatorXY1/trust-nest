@@ -353,6 +353,23 @@ CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders (created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_buyer_checkout_key
   ON orders (buyer_id, checkout_key) WHERE checkout_key IS NOT NULL;
 
+-- One-time server-issued delivery handover tokens. The signed QR payload is
+-- never trusted by itself; this row binds its hash to the buyer/order and is
+-- consumed inside the same transaction as the handover and escrow release.
+CREATE TABLE IF NOT EXISTS order_handover_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  buyer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_order_handover_tokens_active
+  ON order_handover_tokens (order_id, buyer_id, expires_at)
+  WHERE consumed_at IS NULL;
+
 -- ============================================================
 --  Escrow Financial Management
 -- ============================================================
@@ -595,6 +612,8 @@ CREATE TABLE IF NOT EXISTS disputes (
   seller_response_note TEXT,
   seller_response_deadline TIMESTAMPTZ,
   admin_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  resolution_note TEXT,
+  resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

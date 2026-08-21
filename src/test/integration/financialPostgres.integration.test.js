@@ -57,6 +57,8 @@ function createRuntime() {
         uuid: randomUUID,
         stripe: null,
         redis: createRedisStub(),
+        qrSigningSecret: 'test-only-qr-signing-secret',
+        qrTtlSeconds: 3600,
         normalizeMoney,
         normalizeOrderPaymentMethod: (value) => value,
         buildSyntheticTrackingPoint: () => null,
@@ -100,7 +102,7 @@ async function createFixture({ amount = 1000, status = 'PENDING', hold = true } 
     );
     await db.query(
         `INSERT INTO users (id, name, email, password_hash, role, admin_role, admin_department)
-         VALUES ($1, 'Phase 0D Admin', $2, 'test-only', 'admin', 'PAYMENT_SETTLEMENT_OFFICER', 'PAYMENTS_AND_FINANCE')`,
+         VALUES ($1, 'Phase 0D Admin', $2, 'test-only', 'admin', 'DISPUTE_RESOLUTION_SPECIALIST', 'BUYER_SUPPORT_AND_CUSTOMER_SERVICE')`,
         [adminId, adminEmail]
     );
 
@@ -279,7 +281,7 @@ suite('Phase 0D PostgreSQL financial integration', () => {
         expect((await readFinancialState(manual.orderId, manual.sellerId)).settlements[0].release_method).toBe('MANUAL');
 
         const qr = await createFixture({ amount: 275, status: 'OUT_FOR_DELIVERY' });
-        const qrPayload = Buffer.from(JSON.stringify({ orderId: qr.orderId, buyerId: qr.buyerId })).toString('base64');
+        const { qrData: qrPayload } = await qr.buyerService.getQr(qr.orderId, qr.buyerId);
         await qr.buyerService.verifyQr({ qrPayload, userId: qr.buyerId, ip: '127.0.0.1', userAgent: 'qr-test' });
         const qrState = await readFinancialState(qr.orderId, qr.sellerId);
         expect(qrState.payment.financial_state).toBe('RELEASED');
@@ -315,6 +317,38 @@ suite('Phase 0D PostgreSQL financial integration', () => {
         expect((await readFinancialState(automatic.orderId, automatic.sellerId)).settlements[0].release_method).toBe('AUTO');
     });
 
+    it('rejects PostgreSQL-backed QR authorization attacks without financial mutation or replay effects', async () => {
+        const env = await createFixture({ amount: 325, status: 'OUT_FOR_DELIVERY' });
+        const { qrData } = await env.buyerService.getQr(env.orderId, env.buyerId);
+        const [signedBody, signature] = qrData.split('.');
+        const signedPayload = JSON.parse(Buffer.from(signedBody, 'base64url').toString('utf8'));
+        const forgedBuyerQr = `${Buffer.from(JSON.stringify({ ...signedPayload, buyerId: randomUUID() })).toString('base64url')}.${signature}`;
+        const forgedOrderQr = `${Buffer.from(JSON.stringify({ ...signedPayload, orderId: `${env.orderId}-forged` })).toString('base64url')}.${signature}`;
+        const before = {
+            order: (await db.query('SELECT * FROM orders WHERE id = $1', [env.orderId])).rows[0],
+            financial: await readFinancialState(env.orderId, env.sellerId),
+        };
+
+        await expect(env.buyerService.verifyQr({ qrPayload: qrData, userId: randomUUID() }))
+            .rejects.toMatchObject({ status: 403 });
+        await expect(env.buyerService.verifyQr({ qrPayload: forgedBuyerQr, userId: env.buyerId }))
+            .rejects.toMatchObject({ status: 400 });
+        await expect(env.buyerService.verifyQr({ qrPayload: forgedOrderQr, userId: env.buyerId }))
+            .rejects.toMatchObject({ status: 400 });
+        await expect(env.buyerService.verifyQr({ qrPayload: 'not-a-qr', userId: env.buyerId }))
+            .rejects.toMatchObject({ status: 400 });
+
+        expect({
+            order: (await db.query('SELECT * FROM orders WHERE id = $1', [env.orderId])).rows[0],
+            financial: await readFinancialState(env.orderId, env.sellerId),
+        }).toEqual(before);
+
+        await env.buyerService.verifyQr({ qrPayload: qrData, userId: env.buyerId });
+        await expect(env.buyerService.verifyQr({ qrPayload: qrData, userId: env.buyerId }))
+            .rejects.toMatchObject({ status: expect.any(Number) });
+        expect((await readFinancialState(env.orderId, env.sellerId)).settlements).toHaveLength(1);
+    });
+
     it('validates admin force-release and duplicate release idempotency', async () => {
         const env = await createFixture({ amount: 600 });
         const first = await env.escrowService.releaseOrderEscrowFromAdmin({ orderId: env.orderId, sellerId: env.sellerId, userId: env.adminId, ip: '127.0.0.1', userAgent: 'admin-test' });
@@ -340,7 +374,7 @@ suite('Phase 0D PostgreSQL financial integration', () => {
         const sellerWins = await createFixture({ amount: 500 });
         const dispute = await sellerWins.disputeService.createDispute({ orderId: sellerWins.orderId, category: 'DAMAGED_PRODUCT', description: 'Test dispute', requestedResolution: 'REFUND', userId: sellerWins.buyerId, ip: '127.0.0.1', userAgent: 'dispute-test' });
         expect((await readFinancialState(sellerWins.orderId, sellerWins.sellerId)).payment.financial_state).toBe('FROZEN');
-        await sellerWins.disputeService.resolveDispute({ disputeId: dispute.disputeId, resolutionType: 'SELLER_WINS', decisionSummary: 'Seller evidence accepted', refundAmount: 0, adminId: sellerWins.adminId, ip: '127.0.0.1', userAgent: 'dispute-admin' });
+        await sellerWins.disputeService.resolveDispute({ disputeId: dispute.disputeId, resolutionType: 'SELLER_WINS', decisionSummary: 'Seller evidence accepted', refundAmount: 0, adminId: sellerWins.adminId, adminRole: 'DISPUTE_RESOLUTION_SPECIALIST', ip: '127.0.0.1', userAgent: 'dispute-admin' });
         const sellerState = await readFinancialState(sellerWins.orderId, sellerWins.sellerId);
         expect(sellerState.payment.financial_state).toBe('HELD');
         expect(sellerState.ledger.at(-1).transaction_type).toBe('ADJUSTMENT');
@@ -348,8 +382,56 @@ suite('Phase 0D PostgreSQL financial integration', () => {
 
         const buyerWins = await createFixture({ amount: 800 });
         const buyerDispute = await buyerWins.disputeService.createDispute({ orderId: buyerWins.orderId, category: 'DAMAGED_PRODUCT', description: 'Test refund dispute', requestedResolution: 'REFUND', userId: buyerWins.buyerId, ip: '127.0.0.1', userAgent: 'dispute-test' });
-        await buyerWins.disputeService.resolveDispute({ disputeId: buyerDispute.disputeId, resolutionType: 'BUYER_WINS', decisionSummary: 'Buyer evidence accepted', refundAmount: 800, adminId: buyerWins.adminId, ip: '127.0.0.1', userAgent: 'dispute-admin' });
+        await buyerWins.disputeService.resolveDispute({ disputeId: buyerDispute.disputeId, resolutionType: 'BUYER_WINS', decisionSummary: 'Buyer evidence accepted', refundAmount: 800, adminId: buyerWins.adminId, adminRole: 'DISPUTE_RESOLUTION_SPECIALIST', ip: '127.0.0.1', userAgent: 'dispute-admin' });
         expect((await readFinancialState(buyerWins.orderId, buyerWins.sellerId)).payment.financial_state).toBe('REFUNDED');
+    });
+
+    it('validates admin dispute listing/detail persistence and duplicate resolution safety', async () => {
+        const env = await createFixture({ amount: 400 });
+        const dispute = await env.disputeService.createDispute({
+            orderId: env.orderId,
+            category: 'DAMAGED_PRODUCT',
+            description: 'Admin listing and detail test',
+            requestedResolution: 'REFUND',
+            userId: env.buyerId,
+        });
+
+        const listed = await env.disputeService.listAdminDisputes('', 100);
+        expect(listed.find((row) => row.id === dispute.disputeId)).toMatchObject({
+            id: dispute.disputeId,
+            order_id: env.orderId,
+            status: 'OPEN',
+            resolution_note: null,
+        });
+        const detail = await env.disputeService.getDisputeDetails(dispute.disputeId, env.adminId, 'admin');
+        expect(detail.dispute).toMatchObject({ id: dispute.disputeId, order_id: env.orderId, status: 'OPEN' });
+        expect(detail.resolutions).toHaveLength(0);
+
+        await env.disputeService.resolveDispute({
+            disputeId: dispute.disputeId,
+            resolutionType: 'BUYER_WINS',
+            decisionSummary: 'PostgreSQL persistence test',
+            refundAmount: 400,
+            adminId: env.adminId,
+            adminRole: 'DISPUTE_RESOLUTION_SPECIALIST',
+            ip: '127.0.0.1',
+            userAgent: 'dispute-admin',
+        });
+        const financialCounts = await readFinancialState(env.orderId, env.sellerId);
+
+        await expect(env.disputeService.resolveDispute({
+            disputeId: dispute.disputeId,
+            resolutionType: 'BUYER_WINS',
+            decisionSummary: 'Duplicate PostgreSQL resolution',
+            refundAmount: 400,
+            adminId: env.adminId,
+            adminRole: 'DISPUTE_RESOLUTION_SPECIALIST',
+        })).rejects.toMatchObject({ status: 409 });
+
+        expect(await readFinancialState(env.orderId, env.sellerId)).toEqual(financialCounts);
+        const resolvedDetail = await env.disputeService.getDisputeDetails(dispute.disputeId, env.adminId, 'admin');
+        expect(resolvedDetail.dispute).toMatchObject({ id: dispute.disputeId, status: 'RESOLVED' });
+        expect(resolvedDetail.resolutions).toHaveLength(1);
     });
 
     it('validates transaction rollback without leaving financial rows behind', async () => {

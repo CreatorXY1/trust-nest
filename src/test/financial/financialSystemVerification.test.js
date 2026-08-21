@@ -224,7 +224,7 @@ describe('Phase 0B escrow and wallet verification', () => {
 
     it('releases escrow through QR handover verification in the same transaction', async () => {
         const order = await createHeldEscrow(env, { amount: 275, status: 'OUT_FOR_DELIVERY' });
-        const qrPayload = Buffer.from(JSON.stringify({ orderId: order.id, buyerId: order.buyer_id })).toString('base64');
+        const { qrData: qrPayload } = await env.buyerService.getQr(order.id, order.buyer_id);
 
         const result = await env.buyerService.verifyQr({
             qrPayload,
@@ -236,8 +236,49 @@ describe('Phase 0B escrow and wallet verification', () => {
         expect(result).toEqual({ success: true, status: 'HANDOVER_VERIFIED', orderId: order.id });
         expect(payment(env).financial_state).toBe('RELEASED');
         expect(env.state.orders[order.id].status).toBe('COMPLETED');
-        expect(env.state.redisDeletes).toEqual([`qr:${order.id}`]);
+        expect(Object.values(env.state.handoverTokens)).toMatchObject([{ consumed_at: expect.any(String) }]);
         expect(env.state.settlements).toMatchObject([{ release_method: 'MANUAL', amount: 275 }]);
+    });
+
+    it('rejects cross-user, forged, malformed, and replayed QR attempts without financial side effects', async () => {
+        const order = await createHeldEscrow(env, { amount: 325, status: 'OUT_FOR_DELIVERY' });
+        const { qrData } = await env.buyerService.getQr(order.id, order.buyer_id);
+        const [signedBody, signature] = qrData.split('.');
+        const signedPayload = JSON.parse(Buffer.from(signedBody, 'base64url').toString('utf8'));
+        const forgedBuyerQr = `${Buffer.from(JSON.stringify({ ...signedPayload, buyerId: 'attacker-buyer' })).toString('base64url')}.${signature}`;
+        const forgedOrderQr = `${Buffer.from(JSON.stringify({ ...signedPayload, orderId: 'ORD-FORGED' })).toString('base64url')}.${signature}`;
+        const before = JSON.stringify({
+            order: env.state.orders[order.id],
+            payment: env.state.payments[env.paymentKey(order.id, 'seller-1')],
+            settlements: env.state.settlements,
+            ledger: env.state.ledger,
+            refunds: env.state.refunds,
+        });
+
+        await expect(env.buyerService.verifyQr({ qrPayload: qrData, userId: 'attacker-buyer' }))
+            .rejects.toMatchObject({ status: 403 });
+        await expect(env.buyerService.verifyQr({ qrPayload: forgedBuyerQr, userId: order.buyer_id }))
+            .rejects.toMatchObject({ status: 400 });
+        await expect(env.buyerService.verifyQr({ qrPayload: forgedOrderQr, userId: order.buyer_id }))
+            .rejects.toMatchObject({ status: 400 });
+        await expect(env.buyerService.verifyQr({ qrPayload: `${qrData.slice(0, -1)}x`, userId: order.buyer_id }))
+            .rejects.toMatchObject({ status: 400 });
+        await expect(env.buyerService.verifyQr({ qrPayload: 'not-a-qr', userId: order.buyer_id }))
+            .rejects.toMatchObject({ status: 400 });
+
+        expect(JSON.stringify({
+            order: env.state.orders[order.id],
+            payment: env.state.payments[env.paymentKey(order.id, 'seller-1')],
+            settlements: env.state.settlements,
+            ledger: env.state.ledger,
+            refunds: env.state.refunds,
+        })).toBe(before);
+
+        await env.buyerService.verifyQr({ qrPayload: qrData, userId: order.buyer_id });
+        await expect(env.buyerService.verifyQr({ qrPayload: qrData, userId: order.buyer_id }))
+            .rejects.toMatchObject({ status: expect.any(Number) });
+        expect(env.state.settlements).toHaveLength(1);
+        expect(env.state.refunds).toHaveLength(0);
     });
 
     it('allows admin override release for frozen escrow and records settlement/audit attribution', async () => {
@@ -526,6 +567,7 @@ describe('Phase 0B dispute integration verification', () => {
             decisionSummary: 'Evidence supports buyer',
             refundAmount: 0,
             adminId: 'admin-1',
+            adminRole: 'DISPUTE_RESOLUTION_SPECIALIST',
             ip: '127.0.0.1',
             userAgent: 'admin-dispute',
         });
@@ -537,6 +579,81 @@ describe('Phase 0B dispute integration verification', () => {
         expect(env.state.disputeResolutions).toMatchObject([{ resolution_type: 'BUYER_WINS' }]);
         expect(env.state.ledger.at(-1)).toMatchObject({ transaction_type: 'REFUND', amount: 800 });
         expect(env.state.audit.at(-1)).toMatchObject({ action: 'REFUND_ISSUED', user_id: 'admin-1' });
+
+        const financialCounts = {
+            refunds: env.state.refunds.length,
+            settlements: env.state.settlements.length,
+            ledger: env.state.ledger.length,
+            audit: env.state.audit.length,
+        };
+        await expect(env.disputeService.resolveDispute({
+            disputeId,
+            resolutionType: 'BUYER_WINS',
+            decisionSummary: 'Duplicate resolution attempt',
+            refundAmount: 800,
+            adminId: 'admin-1',
+            adminRole: 'DISPUTE_RESOLUTION_SPECIALIST',
+        })).rejects.toMatchObject({ status: 409 });
+        expect({
+            refunds: env.state.refunds.length,
+            settlements: env.state.settlements.length,
+            ledger: env.state.ledger.length,
+            audit: env.state.audit.length,
+        }).toEqual(financialCounts);
+    });
+
+    it('rejects unauthorized dispute resolution before any financial mutation', async () => {
+        const order = await createHeldEscrow(env, { amount: 700 });
+        const { disputeId } = await env.disputeService.createDispute({
+            orderId: order.id,
+            category: 'DAMAGED_PRODUCT',
+            description: 'Unauthorized resolution test',
+            requestedResolution: 'REFUND',
+            userId: order.buyer_id,
+        });
+        const before = JSON.stringify({
+            order: env.state.orders[order.id],
+            payment: env.state.payments[env.paymentKey(order.id, 'seller-1')],
+            freezes: env.state.freezes,
+            refunds: env.state.refunds,
+            settlements: env.state.settlements,
+            ledger: env.state.ledger,
+            dispute: env.state.disputes[disputeId],
+        });
+
+        await expect(env.disputeService.resolveDispute({
+            disputeId,
+            resolutionType: 'BUYER_WINS',
+            decisionSummary: 'Audit viewer must not resolve',
+            refundAmount: 700,
+            adminId: 'audit-viewer-1',
+            adminRole: 'AUDIT_VIEWER',
+        })).rejects.toMatchObject({ status: 403 });
+        await expect(env.disputeService.resolveDispute({
+            disputeId,
+            resolutionType: 'BUYER_WINS',
+            decisionSummary: 'Payment officer must not resolve without dispute role',
+            refundAmount: 700,
+            adminId: 'finance-admin-1',
+            adminRole: 'PAYMENT_SETTLEMENT_OFFICER',
+        })).rejects.toMatchObject({ status: 403 });
+        await expect(env.disputeService.resolveDispute({
+            disputeId,
+            resolutionType: 'BUYER_WINS',
+            decisionSummary: 'Buyer cannot resolve as an administrator',
+            refundAmount: 700,
+            adminId: order.buyer_id,
+        })).rejects.toMatchObject({ status: 403 });
+
+        expect(JSON.stringify({
+            order: env.state.orders[order.id],
+            payment: env.state.payments[env.paymentKey(order.id, 'seller-1')],
+            freezes: env.state.freezes,
+            refunds: env.state.refunds,
+            settlements: env.state.settlements,
+            ledger: env.state.ledger,
+            dispute: env.state.disputes[disputeId],
+        })).toBe(before);
     });
 
     it('resolves partial settlements with partial refund accounting and completed order status', async () => {
@@ -555,6 +672,7 @@ describe('Phase 0B dispute integration verification', () => {
             decisionSummary: 'Partial settlement approved',
             refundAmount: 250,
             adminId: 'admin-1',
+            adminRole: 'DISPUTE_RESOLUTION_SPECIALIST',
             ip: '127.0.0.1',
             userAgent: 'admin-dispute',
         });
@@ -580,6 +698,7 @@ describe('Phase 0B dispute integration verification', () => {
             decisionSummary: 'Seller evidence accepted',
             refundAmount: 0,
             adminId: 'admin-1',
+            adminRole: 'DISPUTE_RESOLUTION_SPECIALIST',
         });
 
         await env.disputeService.submitAppeal({
@@ -604,6 +723,7 @@ describe('Phase 0B dispute integration verification', () => {
             status: 'DENIED',
             finalDecisionNote: 'Original decision stands',
             adminId: 'admin-2',
+            adminRole: 'DISPUTE_RESOLUTION_SPECIALIST',
         });
 
         expect(env.state.disputeAppeals[0]).toMatchObject({ status: 'DENIED', reviewed_by: 'admin-2' });
@@ -650,6 +770,7 @@ describe('Phase 0B dispute integration verification', () => {
             decisionSummary: 'Seller evidence accepted',
             refundAmount: 0,
             adminId: 'admin-1',
+            adminRole: 'DISPUTE_RESOLUTION_SPECIALIST',
         });
 
         expect(payment(env).financial_state).toBe('HELD');
@@ -689,6 +810,7 @@ describe('Phase 0B dispute integration verification', () => {
                 decisionSummary: 'Seller evidence accepted',
                 refundAmount: 0,
                 adminId: 'admin-1',
+                adminRole: 'DISPUTE_RESOLUTION_SPECIALIST',
                 ip: '127.0.0.1',
                 userAgent: 'admin-dispute',
             });

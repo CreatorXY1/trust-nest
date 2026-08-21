@@ -323,6 +323,43 @@ export default function PortalMessagesPage({
   }, [socket, activeConversationId, editingMessageId]);
 
   useEffect(() => {
+    if (!socket) return undefined;
+
+    let cancelled = false;
+    const synchronizeAfterReconnect = async () => {
+      try {
+        const [conversationData, messageData] = await Promise.all([
+          listConversations(),
+          activeConversationId ? getConversationMessages(activeConversationId) : Promise.resolve(null),
+        ]);
+        if (cancelled) return;
+
+        setConversations(conversationData?.conversations ?? []);
+        if (activeConversationId && messageData) {
+          setMessages((messageData.messages ?? []).map(normalizeMessage));
+          setConversations((previous) => previous.map((item) => (
+            item.id === activeConversationId ? { ...item, unread: 0 } : item
+          )));
+        }
+      } catch (err) {
+        if (!cancelled) setMessageError(err.message ?? 'Failed to synchronize messages after reconnect.');
+      }
+    };
+
+    const onConnect = () => {
+      // Durable conversation/message state is the recovery source. Socket.IO
+      // room restoration is handled by the socket service separately.
+      void synchronizeAfterReconnect();
+    };
+
+    socket.on('connect', onConnect);
+    return () => {
+      cancelled = true;
+      socket.off('connect', onConnect);
+    };
+  }, [socket, activeConversationId, getConversationMessages, listConversations]);
+
+  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [messages, activeConversationId]);
 
