@@ -4,6 +4,14 @@ export default function TrustBadge({ score, category, isVerified, size = 'sm', c
     const s = typeof score === 'number' ? score : null;
     const cat = (category || '').toUpperCase();
 
+    // No real verification data to show: render nothing rather than a badge-shaped
+    // element carrying no actual signal. A "Trust" pill with nothing behind it
+    // borrows credibility from genuinely verified sellers shown elsewhere on the
+    // same page — on a trust-first platform that's worse than showing no badge.
+    if (!isVerified && !cat && s == null) {
+        return null;
+    }
+
     // Determine label and color
     let label = 'Trust';
     let color = 'bg-gray-200 text-gray-800';
