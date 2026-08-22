@@ -70,13 +70,13 @@ export default function HomePage() {
       <section className="home-hero relative overflow-hidden rounded-3xl border border-gray-200 bg-gradient-to-br from-white via-gray-50 to-white p-6 shadow-card md:p-10">
         <div className="max-w-3xl">
           <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-gold-600">
-            Secure Home Essentials
+            Verified Local Deals on Home Essentials
           </p>
           <h1 className="mb-4 text-3xl font-display font-bold leading-tight md:text-5xl">
-            Shop home essentials from trusted local stores.
+            Appliances, furniture, and tools — at prices worth comparing.
           </h1>
           <p className="max-w-2xl text-base text-slate-muted md:text-lg">
-            TrustNest helps buyers compare appliances, furniture, and tools while keeping payments protected through escrow, delivery tracking, and evidence-based dispute support.
+            Browse verified local stores, compare real prices, and check out knowing your payment stays protected until the item&apos;s actually in your hands.
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">

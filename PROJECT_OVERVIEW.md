@@ -1,8 +1,8 @@
 # TrustNest — Project Overview
 
-> **Document Version:** 1.4.5
+> **Document Version:** 1.4.6
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-19
+> **Last Updated:** 2026-08-22
 > **Status:** Active Development
 
 ---
@@ -686,6 +686,7 @@ Based on internal `TODO.md` and project files:
 - [ ] *(Phase 0C remaining)* Rate-limit state is in-memory; configure persistent Redis in production for multi-instance correctness.
 - [ ] *(Phase 0C remaining)* Security logs are console-only; forward to a centralized log drain or SIEM.
 - [ ] *(Update 86)* Stripe Elements requires `VITE_STRIPE_PUBLISHABLE_KEY` in the frontend/build environment; hosted payment configuration still requires direct deployment verification.
+- [ ] *(P1.6)* `Footer.jsx` social row renders placeholder single-letter icons linking to `href="#"` (no real Facebook/Twitter/Instagram URLs). Flagged during UX review as a trust-integrity concern for an escrow-focused platform; needs either real profile links or removal of the row.
 
 ---
 
@@ -1199,3 +1200,11 @@ Also see §10 (Admin System) and `TECHNICAL_ARCHITECTURE.md` §13 (Admin System 
 - Direct local evidence now covers Docker responsiveness, disposable PostgreSQL restart persistence, and scheduled maintenance recovery after process restart. Actual hosted Render, S3 target/policy acceptance, external email delivery, hosted Redis, centralized monitoring/retention, and provider configuration remain **NOT VERIFIED**. This workstream does not run or replace the final P1.5 Controlled Alpha Gate.
 
 See [`docs/p153-infrastructure-operational-evidence-closure-report.md`](docs/p153-infrastructure-operational-evidence-closure-report.md) for the command-level evidence and remaining external boundaries.
+
+## P1.6 — Homepage UX & Trust-Signal Hierarchy Remediation (2026-08-22)
+
+- `HomePage.jsx` hero copy changed from a security-led opening ("Secure Home Essentials" / "Shop home essentials from trusted local stores") to a customer-intent-led opening ("Verified Local Deals on Home Essentials" / "Appliances, furniture, and tools — at prices worth comparing"). The escrow/payment-protection message is retained verbatim in the existing hero infobox, now positioned as reassurance after the value proposition rather than as the opening claim. No routing, data-fetch, or layout structure changed.
+- `Navbar.jsx`: added `flex-shrink-0` to the right-action button cluster (theme toggle, notification bell, cart, avatar/login, hamburger) to prevent icon/button compression on narrow authenticated viewports, where all elements are present simultaneously. Added `aria-label` and `aria-expanded` to the mobile hamburger `<button>`, which previously had neither. No navigation links, routes, or auth logic changed.
+- `TrustBadge.jsx`: removed the fallback path that rendered a gray "Trust" badge with no underlying verification data (`isVerified` false, no `category`, no `score`). The component now returns `null` in that case. Sellers with real verification status, category, or score are unaffected. This is a scope reduction (fewer badges render), not a new data dependency — no API contract change.
+- `index.css`: recolored `.trust-badge` (the per-product "Escrow" pill in `ProductCard.jsx`) from emerald to an info-teal identity (`#007185` light / `#38bdf8` dark), so it no longer shares a color with `TrustBadge.jsx`'s emerald "Verified"/"Excellent" seller badge. The two badges answer different questions (transaction protection vs. seller standing) and previously rendered in the same color with no visual hierarchy between them.
+- Scope of this pass: `HomePage.jsx`, `Navbar.jsx`, `TrustBadge.jsx`, `index.css` only, based on a design review of those files plus `App.jsx`, `Layout.jsx`, `Footer.jsx`, `ProductCard.jsx`, `Button.jsx`, `BrandLogo.jsx`. `Footer.jsx`'s placeholder social-icon links (`href="#"`, single-letter glyphs) were flagged in review but **not changed** — pending a decision on real social URLs vs. removing the row. Not yet verified against a live build or the Render deployment; the live site screenshot reviewed earlier in this workstream did not match the rating-display logic already present in the uploaded `ProductCard.jsx`, suggesting the deployed build may lag the current source — worth confirming as part of the existing CI/Render release blocker.

@@ -1,8 +1,8 @@
 # TrustNest — Technical Architecture
 
-> **Document Version:** 1.4.4
+> **Document Version:** 1.4.5
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-19
+> **Last Updated:** 2026-08-22
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 ---
@@ -936,6 +936,22 @@ Page Components
 ├── Auth: GoogleSignInButton
 └── Messages: PortalMessagesPage (shared buyer/seller)
 ```
+
+### 5.6 UI/UX Design System & Component Conventions
+
+**Design tokens** (`src/index.css`, Tailwind v4 `@theme`): an Amazon-style palette — `navy-950`→`navy-100` for text/surfaces, `gold-600`→`gold-100` for the primary accent/CTA color, plus semantic tokens `trust-green`, `danger`, `warning`, `info`. Typography is `font-display: "Poppins"` for headings and `font-body: "Inter"` for body text. Dark mode is a parallel override layer keyed on `[data-theme="dark"]` (not a separate token set), toggled by `ThemeContext` and persisted to `localStorage`.
+
+**Trust-signal color convention (established P1.6):** the platform renders two distinct badge types that must never share a color, because they answer different questions:
+- `TrustBadge.jsx` (seller-level — "is this seller good?"): emerald (`bg-emerald-100 text-emerald-800`) for verified/excellent/good, yellow for moderate, red for risky. Renders `null` when there is no real `isVerified`, `category`, or `score` behind it — the component does not render a placeholder trust signal.
+- `.trust-badge` in `index.css` (transaction-level — "is this purchase protected?"), used by `ProductCard.jsx`'s "Escrow" pill: info-teal (`#007185` light / `#38bdf8` dark). Previously emerald, which visually collided with `TrustBadge.jsx`'s verified-seller color on the same card.
+
+**Hero/marketing copy convention (established P1.6):** homepage and landing copy leads with customer intent (product category, price, comparison value) rather than platform security messaging. Escrow/payment-protection claims are retained as supporting reassurance positioned after the primary value proposition (e.g., the hero infobox beneath the CTA row in `HomePage.jsx`), not as the opening headline.
+
+**Responsive nav-cluster convention (established P1.6):** any group of fixed-size interactive elements in the navbar (icon buttons, avatar, hamburger) carries `flex-shrink-0` so the browser reflows rather than compresses them when the group's authenticated-state width (theme toggle + notification bell + cart + avatar) approaches the viewport width. Only intentionally fluid elements (the search input) are allowed to shrink.
+
+**Interactive-toggle accessibility convention (established P1.6):** buttons that toggle a panel's visibility (mobile hamburger, dropdown triggers) require both `aria-label` (or equivalent accessible name) and `aria-expanded` reflecting current state — `Navbar.jsx`'s hamburger button is the reference implementation.
+
+**Reference mockup:** a standalone `trustnest-ui-mockup.html` (dark-theme exploratory pass, produced during design review) documents an alternate card anatomy — rating/sold-count line, seller row, escrow-seal corner treatment — not yet implemented in `ProductCard.jsx`. Treat it as a design reference, not a shipped pattern; the shipped light/dark theme in `index.css` remains the source of truth for production styling.
 
 ---
 
