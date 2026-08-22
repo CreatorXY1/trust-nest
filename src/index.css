@@ -155,18 +155,23 @@ button {
   background-clip: text;
 }
 
-/* ========== TRUST BADGE ========== */
+/* ========== ESCROW BADGE ==========
+   Distinct from the emerald seller-verification badge (TrustBadge.jsx) on
+   purpose: this answers "is this transaction protected?" while TrustBadge
+   answers "is this seller good?" — two different claims that were previously
+   both rendered in the same emerald, so neither read as more important than
+   the other on a card that shows both at once. */
 .trust-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  background: rgba(16, 185, 129, 0.08);
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  background: rgba(0, 113, 133, 0.08);
+  border: 1px solid rgba(0, 113, 133, 0.3);
   border-radius: 20px;
   font-size: 12px;
   font-weight: 500;
-  color: #047857;
+  color: #007185;
 }
 
 /* ========== ANIMATIONS ========== */
@@ -786,7 +791,7 @@ button {
   font-weight: 600;
 }
 
-.seller-profile-dropdown > button,
+.seller-profile-dropdown>button,
 .seller-profile-dropdown__theme {
   width: 100%;
   min-height: 38px;
@@ -803,11 +808,11 @@ button {
   text-align: left;
 }
 
-.seller-profile-dropdown > button {
+.seller-profile-dropdown>button {
   cursor: pointer;
 }
 
-.seller-profile-dropdown > button:hover {
+.seller-profile-dropdown>button:hover {
   background: var(--sv-bg-section);
 }
 
@@ -816,7 +821,7 @@ button {
   color: var(--sv-muted);
 }
 
-.seller-profile-dropdown > .seller-profile-dropdown__danger {
+.seller-profile-dropdown>.seller-profile-dropdown__danger {
   color: var(--sv-danger);
 }
 
@@ -1359,9 +1364,9 @@ button {
 }
 
 [data-theme="dark"] .trust-badge {
-  background: rgba(16, 185, 129, 0.12);
-  border-color: rgba(16, 185, 129, 0.3);
-  color: #10b981;
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.3);
+  color: #38bdf8;
 }
 
 /* Dark-mode overrides for buyer layout shell */

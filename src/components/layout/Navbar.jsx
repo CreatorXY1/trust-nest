@@ -128,7 +128,10 @@ export default function Navbar() {
           </form>
 
           {/* ── Right Actions ──────────────────────────────── */}
-          <div className="flex items-center gap-1 ml-auto">
+          {/* flex-shrink-0: on narrow authenticated views (avatar + notification bell +
+              cart badge all present), this group must reflow rather than compress —
+              icons/buttons collapsing into each other was a reported visual bug. */}
+          <div className="flex items-center gap-1 ml-auto flex-shrink-0">
 
             {/* Theme Toggle */}
             <ThemeToggle />
@@ -242,8 +245,11 @@ export default function Navbar() {
             )}
 
             {/* Mobile hamburger */}
-            <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2 rounded-xl text-gray-500 hover:text-navy-950 hover:bg-gray-100 transition-colors">
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileMenuOpen}
+              className="md:hidden p-2 rounded-xl text-gray-500 hover:text-navy-950 hover:bg-gray-100 transition-colors flex-shrink-0">
               <div className="w-5 h-4 flex flex-col justify-between">
                 <span className={`h-0.5 bg-current rounded transition-all ${mobileMenuOpen ? 'rotate-45 translate-y-[7px]' : ''}`} />
                 <span className={`h-0.5 bg-current rounded transition-all ${mobileMenuOpen ? 'opacity-0' : ''}`} />
