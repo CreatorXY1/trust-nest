@@ -137,6 +137,7 @@ describe('Integration: Complete OAuth Flow', () => {
         vi.clearAllMocks();
         localStorage.clear();
         sessionStorage.clear();
+        server.resetHandlers();
     });
 
     afterEach(() => {

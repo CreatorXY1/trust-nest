@@ -1,6 +1,35 @@
 import '@testing-library/jest-dom';
 import { beforeAll, afterEach, afterAll } from 'vitest';
 import { cleanup } from '@testing-library/react';
+function createStorageMock() {
+    const values = new Map();
+    const storage = {};
+
+    const getItem = vi.fn((key) => values.get(String(key)) ?? null);
+    const setItem = vi.fn((key, value) => {
+        const storageKey = String(key);
+        const storageValue = String(value);
+        values.set(storageKey, storageValue);
+        Object.defineProperty(storage, storageKey, {
+            configurable: true,
+            enumerable: true,
+            value: storageValue,
+            writable: true,
+        });
+    });
+    const removeItem = vi.fn((key) => {
+        const storageKey = String(key);
+        values.delete(storageKey);
+        delete storage[storageKey];
+    });
+    const clear = vi.fn(() => {
+        for (const key of values.keys()) delete storage[key];
+        values.clear();
+    });
+
+    Object.assign(storage, { getItem, setItem, removeItem, clear });
+    return storage;
+}
 
 // Cleanup after each test case
 afterEach(() => {
@@ -22,19 +51,8 @@ beforeAll(() => {
     }
 
     // Mock localStorage
-    const localStorageMock = {
-        getItem: vi.fn(),
-        setItem: vi.fn(),
-        removeItem: vi.fn(),
-        clear: vi.fn(),
-    };
-    global.localStorage = localStorageMock;
-    global.sessionStorage = {
-        getItem: vi.fn(),
-        setItem: vi.fn(),
-        removeItem: vi.fn(),
-        clear: vi.fn(),
-    };
+    global.localStorage = createStorageMock();
+    global.sessionStorage = createStorageMock();
 
     // Mock window.location
     delete window.location;
