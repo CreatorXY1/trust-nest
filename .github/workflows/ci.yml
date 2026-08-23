@@ -42,13 +42,19 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci 2>&1 | tee "$CI_ARTIFACT_DIR/npm-ci.log"
+        run: |
+          set -o pipefail
+          npm ci 2>&1 | tee "$CI_ARTIFACT_DIR/npm-ci.log"
 
       - name: Start isolated test services
-        run: docker compose -f docker-compose.test.yml up -d --wait --wait-timeout 60 postgres redis 2>&1 | tee "$CI_ARTIFACT_DIR/test-services-startup.log"
+        run: |
+          set -o pipefail
+          docker compose -f docker-compose.test.yml up -d --wait --wait-timeout 60 postgres redis 2>&1 | tee "$CI_ARTIFACT_DIR/test-services-startup.log"
 
       - name: Initialize isolated PostgreSQL schema
-        run: npm run test:db:reset 2>&1 | tee "$CI_ARTIFACT_DIR/schema-initialization.log"
+        run: |
+          set -o pipefail
+          npm run test:db:reset 2>&1 | tee "$CI_ARTIFACT_DIR/schema-initialization.log"
 
       - name: Validate CI environment requirements
         env:
@@ -67,26 +73,39 @@ jobs:
           SENDGRID_API_KEY: ${{ secrets.CI_SENDGRID_API_KEY }}
           PASSWORD_RESET_EMAIL_FROM: ci@trustnest.invalid
           PASSWORD_RESET_EMAIL_FROM_NAME: TrustNest CI
-        run: npm run validate:production-config 2>&1 | tee "$CI_ARTIFACT_DIR/ci-environment-validation.log"
+        run: |
+          set -o pipefail
+          npm run validate:production-config 2>&1 | tee "$CI_ARTIFACT_DIR/ci-environment-validation.log"
 
       - name: Lint
         run: |
+          set -o pipefail
           npm run lint 2>&1 | tee "$CI_ARTIFACT_DIR/lint.log"
 
       - name: Unit and property tests
-        run: npm run test:unit 2>&1 | tee "$CI_ARTIFACT_DIR/unit-tests.log"
+        run: |
+          set -o pipefail
+          npm run test:unit 2>&1 | tee "$CI_ARTIFACT_DIR/unit-tests.log"
 
       - name: Frontend tests
-        run: npm run test:frontend 2>&1 | tee "$CI_ARTIFACT_DIR/frontend-tests.log"
+        run: |
+          set -o pipefail
+          npm run test:frontend 2>&1 | tee "$CI_ARTIFACT_DIR/frontend-tests.log"
 
       - name: Financial service and PostgreSQL integration tests
-        run: npm run test:financial 2>&1 | tee "$CI_ARTIFACT_DIR/financial-tests.log"
+        run: |
+          set -o pipefail
+          npm run test:financial 2>&1 | tee "$CI_ARTIFACT_DIR/financial-tests.log"
 
       - name: Build frontend
-        run: npm run build 2>&1 | tee "$CI_ARTIFACT_DIR/frontend-build.log"
+        run: |
+          set -o pipefail
+          npm run build 2>&1 | tee "$CI_ARTIFACT_DIR/frontend-build.log"
 
       - name: Verify production build and backend syntax
-        run: npm run verify:production-build 2>&1 | tee "$CI_ARTIFACT_DIR/build-verification.log"
+        run: |
+          set -o pipefail
+          npm run verify:production-build 2>&1 | tee "$CI_ARTIFACT_DIR/build-verification.log"
 
       - name: Build Docker image
         run: |
@@ -141,7 +160,9 @@ jobs:
             trustnest-ci node /app/scripts/production-smoke.cjs 2>&1 | tee "$CI_ARTIFACT_DIR/smoke-tests.log"
 
       - name: Secret leakage scan
-        run: npm run security:secrets 2>&1 | tee "$CI_ARTIFACT_DIR/secret-scan.log"
+        run: |
+          set -o pipefail
+          npm run security:secrets 2>&1 | tee "$CI_ARTIFACT_DIR/secret-scan.log"
 
       - name: Dependency audit (high and critical findings block)
         id: npm-audit
