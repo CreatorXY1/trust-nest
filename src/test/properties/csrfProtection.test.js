@@ -116,7 +116,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
     it('should validate state parameters correctly and reject invalid states', () => {
         fc.assert(fc.property(
             invalidOAuthStateArbitrary,
-            (invalidState) => {
+            async (invalidState) => {
                 const stateKey = `oauth_state:${invalidState.nonce}`;
 
                 // Simulate state validation
@@ -154,7 +154,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
                 // Should not retrieve state data for invalid states
                 if (!isValid) {
                     mockRedis.get.mockResolvedValue(null);
-                    expect(mockRedis.get(stateKey)).resolves.toBe(null);
+                    await expect(mockRedis.get(stateKey)).resolves.toBe(null);
                 }
             }
         ), { numRuns: 20 });
