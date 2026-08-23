@@ -89,7 +89,9 @@ jobs:
         run: npm run verify:production-build 2>&1 | tee "$CI_ARTIFACT_DIR/build-verification.log"
 
       - name: Build Docker image
-        run: docker build --tag trustnest:${GITHUB_SHA} --build-arg VITE_API_BASE=/api --build-arg VITE_CHATBOT_API_URL=/api/chatbot . 2>&1 | tee "$CI_ARTIFACT_DIR/docker-build.log"
+        run: |
+          set -o pipefail
+          docker build --tag trustnest:${GITHUB_SHA} --build-arg VITE_API_BASE=/api --build-arg VITE_CHATBOT_API_URL=/api/chatbot . 2>&1 | tee "$CI_ARTIFACT_DIR/docker-build.log"
 
       - name: Start production Docker container
         env:

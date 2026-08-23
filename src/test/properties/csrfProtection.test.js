@@ -272,7 +272,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
                 createdAt: fc.integer({ min: Date.now() - 86400000, max: Date.now() }), // Up to 24 hours ago
                 expirationMinutes: fc.integer({ min: 1, max: 60 }) // 1 to 60 minutes
             }),
-            (stateConfig) => {
+            async (stateConfig) => {
                 const stateKey = `oauth_state:${stateConfig.nonce}`;
                 const expirationTime = stateConfig.expirationMinutes * 60; // Convert to seconds
                 const isExpired = (Date.now() - stateConfig.createdAt) > (expirationTime * 1000);
@@ -283,7 +283,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
                     mockRedis.exists.mockResolvedValue(0);
 
                     const result = mockRedis.get(stateKey);
-                    expect(result).resolves.toBe(null);
+                    await expect(result).resolves.toBe(null);
                 } else {
                     // Valid state should be retrievable
                     const stateData = {
@@ -296,7 +296,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
                     mockRedis.exists.mockResolvedValue(1);
 
                     const result = mockRedis.get(stateKey);
-                    expect(result).resolves.toBe(JSON.stringify(stateData), { numRuns: 20 });
+                    await expect(result).resolves.toBe(JSON.stringify(stateData));
 
                 }
 
