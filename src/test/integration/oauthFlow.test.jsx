@@ -130,7 +130,7 @@ function renderCallbackPage(search) {
 
 describe('Integration: Complete OAuth Flow', () => {
     beforeAll(() => {
-        server.listen({ onUnhandledRequest: 'warn' });
+        server.listen({ onUnhandledRequest: 'error' });
     });
 
     beforeEach(() => {
