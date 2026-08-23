@@ -165,7 +165,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
     it('should prevent state reuse attacks by consuming state tokens', () => {
         fc.assert(fc.property(
             validOAuthStateArbitrary,
-            (stateData) => {
+            async (stateData) => {
                 const state = stateData.nonce;
                 const stateKey = `oauth_state:${state}`;
 
@@ -175,7 +175,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
 
                 // First use - should succeed
                 const firstUse = mockRedis.get(stateKey);
-                expect(firstUse).resolves.toBe(JSON.stringify(stateData));
+                await expect(firstUse).resolves.toBe(JSON.stringify(stateData));
 
                 // Consume the state (delete after use)
                 mockRedis.del(stateKey);
@@ -186,7 +186,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
                 mockRedis.exists.mockResolvedValue(0);
 
                 const secondUse = mockRedis.get(stateKey);
-                expect(secondUse).resolves.toBe(null);
+                await expect(secondUse).resolves.toBe(null);
 
                 // Verify state cannot be reused
                 expect(mockRedis.del).toHaveBeenCalledWith(stateKey);
