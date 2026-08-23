@@ -44,6 +44,10 @@ const THEME = `
 .tn *{box-sizing:border-box;}
 .tn-settings-grid{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:flex-start;}
 @media (max-width: 780px){.tn-settings-grid{grid-template-columns:1fr;}}
+.tn-settings-nav{display:flex;flex-direction:column;gap:4px;}
+@media (max-width: 780px){
+  .tn-settings-nav{flex-direction:row;overflow-x:auto;gap:4px;}
+}
 .tn-navbtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;border-radius:10px;border:none;background:transparent;color:var(--sv-muted);font-size:13px;font-weight:700;font-family:var(--md-font-display);cursor:pointer;border-left:2px solid transparent;}
 .tn-navbtn.active{background:var(--sv-accent-pale);color:var(--sv-accent);border-left:2px solid var(--sv-accent);}
 .tn-navbtn:hover:not(.active){background:var(--sv-surface-soft);color:var(--sv-text);}
@@ -260,7 +264,7 @@ export default function SellerSettingsPage() {
       )}
 
       <div className="tn-settings-grid">
-        <nav style={{ ...T.card, padding: 8, display: 'flex', flexDirection: 'row', overflowX: 'auto', gap: 4 }} className="tn-settings-nav">
+        <nav style={{ ...T.card, padding: 10 }} className="tn-settings-nav">
           {nav.map((t) => (
             <button
               key={t.id} type="button" className={`tn-navbtn${activeTab === t.id ? ' active' : ''}`}
