@@ -24,9 +24,9 @@ function appendMessageOnce(list, message) {
 
 /* ── Avatar ── */
 function Avatar({ name, avatarUrl, size = 36 }) {
-  if (avatarUrl) return <img src={avatarUrl} alt={name ?? ''} style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--sv-border-dim)' }} />;
+  if (avatarUrl) return <img src={avatarUrl} alt={name ?? ''} style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--sv-border-dim)', boxShadow: '0 1px 3px rgba(0,0,0,.08)' }} />;
   return (
-    <div style={{ width: size, height: size, borderRadius: '50%', background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sv-accent)', fontWeight: 800, fontSize: size * 0.33, fontFamily: 'var(--md-font-display)', flexShrink: 0 }}>
+    <div style={{ width: size, height: size, borderRadius: '50%', background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--sv-accent)', fontWeight: 800, fontSize: size * 0.33, fontFamily: 'var(--md-font-display)', flexShrink: 0, boxShadow: '0 1px 3px rgba(0,0,0,.06)' }}>
       {initials(name)}
     </div>
   );
@@ -49,15 +49,16 @@ function Bubble({ msg, isMine }) {
         : 'var(--sv-surface-soft)',
     color: isDeleted ? 'var(--sv-dim)' : isMine ? '#000' : 'var(--sv-text)',
     fontSize: 13.5,
-    lineHeight: 1.5,
+    lineHeight: 1.55,
     border: isDeleted ? '1px dashed var(--sv-border-dim)' : isMine ? 'none' : '1px solid var(--sv-border-dim)',
     fontStyle: isDeleted ? 'italic' : 'normal',
-    transition: 'background .25s',
+    boxShadow: isDeleted ? 'none' : isMine ? '0 2px 10px -4px var(--sv-accent-pale), 0 1px 2px rgba(0,0,0,.05)' : '0 1px 4px rgba(0,0,0,.04)',
+    transition: 'background .25s, box-shadow .18s, transform .12s',
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: isMine ? 'flex-end' : 'flex-start', gap: 3 }}>
-      <div style={bubbleStyle}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: isMine ? 'flex-end' : 'flex-start', gap: 4 }}>
+      <div className={isDeleted ? '' : 'sv-bubble-hover'} style={bubbleStyle}>
         {isDeleted ? (
           <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <i className="ti ti-ban" style={{ fontSize: 13 }} /> Message deleted
@@ -93,12 +94,12 @@ function ConvRow({ conv, isActive, onClick }) {
   const hasUnread = Number(conv.unread) > 0;
 
   return (
-    <button type="button" onClick={onClick} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '13px 16px', border: 'none', background: isActive ? 'var(--sv-accent-pale)' : 'transparent', borderLeft: `3px solid ${isActive ? 'var(--sv-accent)' : 'transparent'}`, cursor: 'pointer', transition: 'background .15s, border-color .15s', textAlign: 'left' }}>
+    <button type="button" onClick={onClick} className="sv-conv-row" style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '13px 16px', border: 'none', background: isActive ? 'var(--sv-accent-pale)' : 'transparent', borderLeft: `3px solid ${isActive ? 'var(--sv-accent)' : 'transparent'}`, cursor: 'pointer', transition: 'background .15s, border-color .15s', textAlign: 'left' }}>
       <Avatar name={name} avatarUrl={conv.buyer_avatar_url} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
           <p style={{ fontSize: 13.5, fontWeight: hasUnread ? 800 : 600, color: 'var(--sv-text)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'var(--md-font-display)' }}>{name}</p>
-          {hasUnread && <span style={{ background: 'var(--sv-accent)', color: '#000', fontSize: 10, fontWeight: 800, borderRadius: 9999, padding: '1px 7px', flexShrink: 0 }}>{conv.unread}</span>}
+          {hasUnread && <span style={{ background: 'var(--sv-accent)', color: '#000', fontSize: 10, fontWeight: 800, borderRadius: 9999, padding: '1px 7px', flexShrink: 0, boxShadow: '0 0 0 3px var(--sv-accent-pale)' }}>{conv.unread}</span>}
         </div>
         <p style={{ fontSize: 12.5, color: 'var(--sv-muted)', margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: hasUnread ? 600 : 400 }}>
           {conv.product_name && <span style={{ color: 'var(--sv-dim)', marginRight: 4 }}>[{conv.product_name}]</span>}
@@ -255,11 +256,11 @@ export default function SellerMessagesPage() {
         <div style={{ padding: '11px 16px', borderRadius: 10, background: 'rgba(239,68,68,.08)', border: '1px solid rgba(239,68,68,.25)', color: 'var(--sv-danger-text-color)', fontSize: 13.5 }}>{error}</div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: 16, minHeight: '65vh' }}>
+      <div className="seller-messages-grid" style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: 16, minHeight: '65vh' }}>
         {/* ── Left panel: conversation list ── */}
         <div style={{ ...panelCard }}>
           <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)' }}>
-            <p style={{ fontSize: 13, fontWeight: 800, color: 'var(--sv-text)', margin: 0, fontFamily: 'var(--md-font-display)' }}>Conversations</p>
+            <p style={{ fontSize: 13, fontWeight: 800, color: 'var(--sv-text)', margin: 0, fontFamily: 'var(--md-font-display)', letterSpacing: '.01em' }}>Conversations</p>
           </div>
           <div style={{ flex: 1, overflowY: 'auto' }}>
             {loadingConvs ? (
@@ -267,7 +268,10 @@ export default function SellerMessagesPage() {
                 <i className="ti ti-loader-2" style={{ fontSize: 24, color: 'var(--sv-accent)', animation: 'spin 1s linear infinite' }} />
               </div>
             ) : convs.length === 0 ? (
-              <div style={{ padding: '24px 16px', textAlign: 'center', fontSize: 13.5, color: 'var(--sv-muted)' }}>No buyer messages yet.</div>
+              <div style={{ padding: '28px 16px', textAlign: 'center', fontSize: 13.5, color: 'var(--sv-muted)' }}>
+                <i className="ti ti-message-2-off" style={{ fontSize: 26, display: 'block', marginBottom: 8, opacity: .6 }} />
+                No buyer messages yet.
+              </div>
             ) : (
               convs.map((conv) => (
                 <ConvRow key={conv.id} conv={conv} isActive={activeId === conv.id} onClick={() => { setActiveId(conv.id); setError(''); }} />
@@ -279,7 +283,7 @@ export default function SellerMessagesPage() {
         {/* ── Right panel: message thread ── */}
         <div style={{ ...panelCard }}>
           {/* Chat header */}
-          <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)', display: 'flex', alignItems: 'center', gap: 12, minHeight: 62 }}>
             {activeConv ? (
               <>
                 <Avatar name={activeConv.buyer_name || 'Buyer'} avatarUrl={activeConv.buyer_avatar_url} size={34} />
@@ -294,11 +298,11 @@ export default function SellerMessagesPage() {
           </div>
 
           {/* Messages */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ flex: 1, overflowY: 'auto', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
             {!activeId ? (
               <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <div style={{ textAlign: 'center', color: 'var(--sv-dim)' }}>
-                  <i className="ti ti-messages" style={{ fontSize: 36, marginBottom: 10, display: 'block' }} />
+                  <i className="ti ti-messages" style={{ fontSize: 36, marginBottom: 10, display: 'block', opacity: .7 }} />
                   <p style={{ fontSize: 14, margin: 0 }}>Pick a buyer conversation to start replying.</p>
                 </div>
               </div>
@@ -312,7 +316,7 @@ export default function SellerMessagesPage() {
               messages.map((msg) => {
                 const isMine = msg.sender_id === user?.id || msg.sender_role === 'seller' || msg.senderRole === 'seller';
                 return (
-                  <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: isMine ? 'flex-end' : 'flex-start', gap: 4 }}>
+                  <div key={msg.id} className="sv-msg-in" style={{ display: 'flex', flexDirection: 'column', alignItems: isMine ? 'flex-end' : 'flex-start', gap: 4 }}>
                     {!isMine && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
                         <Avatar name={msg.sender_name || 'Buyer'} avatarUrl={msg.sender_avatar_url} size={22} />
@@ -329,7 +333,7 @@ export default function SellerMessagesPage() {
 
           {/* Compose bar */}
           {activeId && (
-            <div style={{ padding: '12px 16px', borderTop: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)', display: 'flex', alignItems: 'flex-end', gap: 10 }}>
+            <div style={{ padding: '13px 16px', borderTop: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)', display: 'flex', alignItems: 'flex-end', gap: 10 }}>
               <input
                 ref={fileRef}
                 type="file"
@@ -342,7 +346,8 @@ export default function SellerMessagesPage() {
                 title="Attach file"
                 onClick={() => fileRef.current?.click()}
                 disabled={uploading}
-                style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 9, background: 'var(--sv-surface-soft)', border: '1px solid var(--sv-border-dim)', color: 'var(--sv-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'color .15s, border-color .15s' }}
+                className="sv-attach-btn"
+                style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 9, background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border-dim)', color: 'var(--sv-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'color .15s, border-color .15s' }}
               >
                 {uploading
                   ? <i className="ti ti-loader-2" style={{ animation: 'spin 1s linear infinite', fontSize: 16 }} />
@@ -356,14 +361,16 @@ export default function SellerMessagesPage() {
                 onKeyDown={handleKeyDown}
                 placeholder="Type your reply… (Enter to send)"
                 rows={1}
-                style={{ flex: 1, background: 'var(--sv-input-bg)', border: '1px solid var(--sv-input-border)', borderRadius: 10, padding: '9px 13px', fontSize: 13.5, color: 'var(--sv-input-text)', fontFamily: 'var(--md-font-body)', outline: 'none', resize: 'none', lineHeight: 1.5, maxHeight: 120, overflowY: 'auto', transition: 'border-color .18s, background .25s' }}
+                className="sv-composer-input"
+                style={{ flex: 1, background: 'var(--sv-input-bg)', border: '1px solid var(--sv-input-border)', borderRadius: 12, padding: '10px 14px', fontSize: 13.5, color: 'var(--sv-input-text)', fontFamily: 'var(--md-font-body)', outline: 'none', resize: 'none', lineHeight: 1.5, maxHeight: 120, overflowY: 'auto', transition: 'border-color .18s, background .25s, box-shadow .18s' }}
               />
 
               <button
                 type="button"
                 onClick={handleSend}
                 disabled={!draft.trim() || sending}
-                style={{ flexShrink: 0, width: 38, height: 38, borderRadius: 10, background: !draft.trim() || sending ? 'var(--sv-surface-soft)' : 'var(--sv-accent)', border: '1px solid var(--sv-border-dim)', color: !draft.trim() || sending ? 'var(--sv-dim)' : '#000', cursor: !draft.trim() || sending ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all .15s', boxShadow: !draft.trim() || sending ? 'none' : 'var(--md-shadow-btn-cyan)' }}
+                className="sv-send-btn"
+                style={{ flexShrink: 0, width: 38, height: 38, borderRadius: 10, background: !draft.trim() || sending ? 'var(--sv-bg-card)' : 'var(--sv-accent)', border: '1px solid var(--sv-border-dim)', color: !draft.trim() || sending ? 'var(--sv-dim)' : '#000', cursor: !draft.trim() || sending ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all .15s', boxShadow: !draft.trim() || sending ? 'none' : 'var(--md-shadow-btn-cyan)' }}
               >
                 {sending
                   ? <i className="ti ti-loader-2" style={{ animation: 'spin 1s linear infinite', fontSize: 17 }} />
@@ -377,6 +384,13 @@ export default function SellerMessagesPage() {
 
       <style>{`
         @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes sv-fade-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+        .sv-msg-in { animation: sv-fade-up .2s ease; }
+        .sv-conv-row:hover { background: var(--sv-surface-soft); }
+        .sv-bubble-hover:hover { transform: translateY(-1px); }
+        .sv-attach-btn:hover:not(:disabled) { color: var(--sv-accent); border-color: var(--sv-border-bright); }
+        .sv-send-btn:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+        .sv-composer-input:focus { border-color: var(--sv-accent); box-shadow: 0 0 0 3px var(--sv-accent-pale); }
         @media (max-width: 768px) {
           .seller-messages-grid { grid-template-columns: 1fr !important; }
         }

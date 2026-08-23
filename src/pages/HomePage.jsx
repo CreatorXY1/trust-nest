@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ProductCard from '../components/buyer/ProductCard';
 import Button from '../components/ui/Button';
+import SocialProofStrip from '../components/home/SocialProofStrip';
+import CategoryQuickLinks from '../components/home/CategoryQuickLinks';
+import SellerSpotlight from '../components/home/SellerSpotlight';
 import { useAuth } from '../context/AuthContext';
 import { productsAPI } from '../services/api';
 
@@ -65,6 +68,20 @@ export default function HomePage() {
     return () => { ignore = true; };
   }, []);
 
+  // Pick one real seller to spotlight from products already loaded for this
+  // page ??? prefer an explicitly verified seller, otherwise the highest
+  // trust-scored one. Returns null (nothing to spotlight) if neither exists,
+  // so we never fabricate a seller narrative with no data behind it.
+  const spotlightProduct = useMemo(() => {
+    if (!products.length) return null;
+    const verified = products.find((p) => p.sellerVerified);
+    if (verified) return verified;
+    const scored = [...products]
+      .filter((p) => typeof p.sellerTrustScore === 'number')
+      .sort((a, b) => b.sellerTrustScore - a.sellerTrustScore);
+    return scored[0] ?? null;
+  }, [products]);
+
   return (
     <div className="space-y-12 pb-8">
       <section className="home-hero relative overflow-hidden rounded-3xl border border-gray-200 bg-gradient-to-br from-white via-gray-50 to-white p-6 shadow-card md:p-10">
@@ -99,6 +116,10 @@ export default function HomePage() {
         <div className="pointer-events-none absolute -left-24 -bottom-24 h-60 w-60 rounded-full bg-info/10 blur-3xl" />
       </section>
 
+      <SocialProofStrip />
+
+      <CategoryQuickLinks />
+
       <section className="grid gap-4 md:grid-cols-3">
         {HIGHLIGHTS.map((item) => (
           <article key={item.title} className="glass rounded-2xl p-5">
@@ -107,6 +128,8 @@ export default function HomePage() {
           </article>
         ))}
       </section>
+
+      <SellerSpotlight product={spotlightProduct} />
 
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-4">
