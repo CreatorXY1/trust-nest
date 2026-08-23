@@ -73,6 +73,16 @@ const THEME = `
 .tn-theme-card{display:flex;flex-direction:column;align-items:center;background:var(--sv-surface-soft);border-radius:12px;padding:12px;cursor:pointer;width:100%;transition:border-color .15s ease,transform .1s ease;}
 .tn-theme-card:hover{transform:translateY(-1px);}
 
+.tn-banner{animation:tn-fade-in .18s ease;}
+.tn-dismiss{background:none;border:none;color:inherit;opacity:.6;cursor:pointer;padding:2px;display:flex;align-items:center;border-radius:6px;flex-shrink:0;transition:opacity .15s ease;}
+.tn-dismiss:hover{opacity:1;}
+
+.tn-photo-row{display:flex;align-items:center;gap:20px;}
+@media (max-width: 480px){
+  .tn-photo-row{flex-direction:column;align-items:flex-start;}
+}
+
+@keyframes tn-fade-in{from{opacity:0;transform:translateY(-4px);}to{opacity:1;transform:translateY(0);}}
 @keyframes tn-spin{to{transform:rotate(360deg);}}
 `;
 
@@ -272,14 +282,22 @@ export default function SellerSettingsPage() {
       </div>
 
       {(error || success) && (
-        <div style={{
+        <div className="tn-banner" style={{
           padding: '12px 16px', borderRadius: 12, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 8,
           background: error ? 'rgba(241,101,101,.08)' : 'rgba(45,216,160,.08)',
           border: `1px solid ${error ? 'rgba(241,101,101,.25)' : 'rgba(45,216,160,.25)'}`,
           color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
         }}>
           <i className={`ti ${error ? 'ti-alert-circle' : 'ti-circle-check'}`} style={{ fontSize: 16, flexShrink: 0 }} />
-          {error || success}
+          <span style={{ flex: 1 }}>{error || success}</span>
+          <button
+            type="button"
+            className="tn-dismiss"
+            aria-label="Dismiss"
+            onClick={() => { setError(''); setSuccess(''); }}
+          >
+            <i className="ti ti-x" style={{ fontSize: 14 }} />
+          </button>
         </div>
       )}
 
@@ -361,12 +379,16 @@ export default function SellerSettingsPage() {
                   placeholder={payoutForm.payoutMethod === 'GCash' ? 'e.g. 0917XXXXXXX' : 'Enter account details'}
                   value={payoutForm.payoutAccount}
                   onChange={(e) => setPayoutForm(p => ({ ...p, payoutAccount: e.target.value }))}
+                  helper={payoutForm.payoutMethod === 'GCash' ? '11-digit mobile number linked to your GCash account.' : undefined}
                 />
-                <Input
-                  label="Preferred currency"
-                  value={payoutForm.preferredCurrency}
-                  onChange={(e) => setPayoutForm(p => ({ ...p, preferredCurrency: e.target.value.toUpperCase() }))}
-                />
+                <div style={{ maxWidth: 160 }}>
+                  <Input
+                    label="Preferred currency"
+                    maxLength={3}
+                    value={payoutForm.preferredCurrency}
+                    onChange={(e) => setPayoutForm(p => ({ ...p, preferredCurrency: e.target.value.toUpperCase() }))}
+                  />
+                </div>
                 <div style={{ paddingTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
                   <Button type="submit" variant="primary" loading={saving}>Save payout setup</Button>
                 </div>
@@ -377,7 +399,7 @@ export default function SellerSettingsPage() {
           {activeTab === 'profile' && (
             <>
               <SectionCard icon="ti-camera" title="Profile photo">
-                <div style={{ ...T.cardBody, flexDirection: 'row', alignItems: 'center', gap: 20 }}>
+                <div className="tn-photo-row" style={{ ...T.cardBody }}>
                   <div className="tn-avatar-wrap" style={{ position: 'relative', width: 72, height: 72, flexShrink: 0 }}>
                     <div style={{
                       width: 72, height: 72, borderRadius: '50%', overflow: 'hidden', background: 'var(--sv-accent-pale)',
