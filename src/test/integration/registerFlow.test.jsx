@@ -121,7 +121,7 @@ describe('RegisterPage registration flow', () => {
       expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({
         accountType: 'business_seller',
         businessType: 'company',
-        storeName: 'TrustNest Store',
+        storeName: 'Mandaue Foam',
         businessAddress: '123 Seller Street',
         businessCity: 'Davao',
         businessCountry: 'Philippines',

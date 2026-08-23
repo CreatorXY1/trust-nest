@@ -1,87 +1,126 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { authAPI } from '../../services/api';
 import { useSellerTheme } from '../../components/layout/SellerLayout';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
-import Spinner from '../../components/ui/Spinner';
 import { initials } from '../../utils/formatters';
 
+/* ──────────────────────────────────────────────────────────────
+   Same refined theme tokens as the redesigned Products page.
+   If you've already dropped that page's THEME block into a
+   shared file, remove this copy and import it instead — keeping
+   one source of truth avoids the two pages drifting apart.
+   ────────────────────────────────────────────────────────────── */
+const THEME = `
+.tn {
+  --sv-bg-card: #101815;
+  --sv-surface-soft: #0C1310;
+  --sv-surface: #0A0F0D;
+  --sv-border: rgba(255,255,255,.09);
+  --sv-border-dim: rgba(255,255,255,.06);
+  --sv-border-bright: rgba(45,216,160,.35);
+  --sv-text: #EAF2EE;
+  --sv-muted: #93A69E;
+  --sv-dim: #63756D;
+  --sv-label-color: #7C8F86;
+  --sv-accent: #2DD8A0;
+  --sv-accent-pale: rgba(45,216,160,.12);
+  --sv-money: #F2C14E;
+  --sv-danger: #F16565;
+  --sv-danger-text-color: #F58484;
+  --sv-success-text-color: #2DD8A0;
+  --sv-btn-primary-bg: #F2C14E;
+  --sv-btn-primary-text: #16211B;
+  --md-shadow-card: 0 1px 2px rgba(0,0,0,.35);
+  --md-font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --md-font-body: 'Inter', system-ui, sans-serif;
+  --md-amber: #F0B429;
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  font-family: var(--md-font-body);
+}
+.tn *{box-sizing:border-box;}
+.tn-settings-grid{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:flex-start;}
+@media (max-width: 780px){.tn-settings-grid{grid-template-columns:1fr;}}
+.tn-navbtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;border-radius:10px;border:none;background:transparent;color:var(--sv-muted);font-size:13px;font-weight:700;font-family:var(--md-font-display);cursor:pointer;border-left:2px solid transparent;}
+.tn-navbtn.active{background:var(--sv-accent-pale);color:var(--sv-accent);border-left:2px solid var(--sv-accent);}
+.tn-navbtn:hover:not(.active){background:var(--sv-surface-soft);color:var(--sv-text);}
+.tn-paymethod{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;border-radius:12px;border:1px solid var(--sv-border-dim);background:var(--sv-surface-soft);cursor:pointer;text-align:left;}
+.tn-paymethod.active{border-color:var(--sv-border-bright);background:var(--sv-accent-pale);}
+@keyframes tn-spin{to{transform:rotate(360deg);}}
+`;
+
 const T = {
-  card: {
-    background: 'var(--sv-bg-card)',
-    border: '1px solid var(--sv-border)',
-    borderRadius: 18,
-    overflow: 'hidden',
-    boxShadow: 'var(--md-shadow-card)',
-    transition: 'background .25s, border-color .25s',
-  },
-  cardHeader: {
-    padding: '16px 22px',
-    borderBottom: '1px solid var(--sv-border-dim)',
-    background: 'var(--sv-surface-soft)',
-    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-    transition: 'background .25s, border-color .25s',
-  },
-  cardBody: { padding: '22px', display: 'flex', flexDirection: 'column', gap: 16 },
-  label: { fontSize: 12, fontWeight: 600, color: 'var(--sv-label-color)', letterSpacing: '.04em', display: 'block', marginBottom: 5 },
+  card: { background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border)', borderRadius: 18, overflow: 'hidden', boxShadow: 'var(--md-shadow-card)' },
+  cardHeader: { padding: '16px 22px', borderBottom: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
+  cardBody: { padding: 22, display: 'flex', flexDirection: 'column', gap: 16 },
+  sectionLabel: { fontSize: 12, fontWeight: 700, color: 'var(--sv-label-color)', letterSpacing: '.05em', textTransform: 'uppercase', margin: '0 0 12px' },
 };
 
-/* ── Theme preview card (from SellerAppearancePage) ── */
+function SectionCard({ icon, title, children, note }) {
+  return (
+    <section style={T.card}>
+      <div style={T.cardHeader}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+          <i className={`ti ${icon}`} style={{ fontSize: 16, color: 'var(--sv-accent)' }} />
+          <span style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--sv-text)', fontFamily: 'var(--md-font-display)' }}>{title}</span>
+        </div>
+      </div>
+      {note && (
+        <div style={{ padding: '12px 22px', borderBottom: '1px solid var(--sv-border-dim)', fontSize: 12.5, color: 'var(--sv-muted)', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+          <i className="ti ti-info-circle" style={{ fontSize: 15, marginTop: 1, flexShrink: 0, color: 'var(--sv-dim)' }} />
+          <span>{note}</span>
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
 function ThemeCard({ themeKey, label, isActive, onClick }) {
   return (
     <button
       type="button"
-      className={`md-theme-option${isActive ? ' md-theme-option--active' : ''}`}
       onClick={() => onClick(themeKey)}
       aria-pressed={isActive}
       aria-label={`Switch to ${label}`}
       style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        background: 'var(--sv-surface-soft)',
+        display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'var(--sv-surface-soft)',
         border: isActive ? '2px solid var(--sv-accent)' : '1px solid var(--sv-border-dim)',
-        borderRadius: 12,
-        padding: 12,
-        cursor: 'pointer',
-        width: '100%',
-        transition: 'all 0.2s',
+        borderRadius: 12, padding: 12, cursor: 'pointer', width: '100%', transition: 'all .15s',
       }}
     >
-      <div className={`md-theme-option__preview md-theme-option__preview--${themeKey}`} style={{
-        width: '100%',
-        height: 60,
-        borderRadius: 8,
-        background: themeKey === 'dark' ? '#0F1115' : '#F0F2F8',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'center',
-        gap: 6,
-        padding: 10,
-        marginBottom: 8
+      <div style={{
+        width: '100%', height: 60, borderRadius: 8, background: themeKey === 'dark' ? '#0A0F0D' : '#F0F2F8',
+        display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6, padding: 10, marginBottom: 8,
       }}>
-        <div style={{ width: '40%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#2D323B' : '#DDE1EC' }} />
-        <div style={{ width: '70%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#2D323B' : '#DDE1EC' }} />
+        <div style={{ width: '40%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#22302A' : '#DDE1EC' }} />
+        <div style={{ width: '70%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#22302A' : '#DDE1EC' }} />
       </div>
       <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)' }}>{label}</span>
     </button>
   );
 }
 
+const PAYOUT_METHODS = [
+  { id: 'GCash', label: 'GCash', icon: 'ti-device-mobile', hint: 'Mobile wallet' },
+  { id: 'Bank', label: 'Bank account', icon: 'ti-building-bank', hint: 'Local transfer' },
+  { id: 'PayPal', label: 'PayPal', icon: 'ti-brand-paypal', hint: 'International' },
+  { id: 'Stripe', label: 'Stripe', icon: 'ti-credit-card', hint: 'Card payouts' },
+];
+
 export default function SellerSettingsPage() {
   const { user, updateUser, refreshUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'business';
-
   const { theme, toggle: toggleTheme, isDark } = useSellerTheme();
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Form states
   const [businessForm, setBusinessForm] = useState({
     businessType: user?.business_type ?? '',
     storeName: user?.store_name ?? '',
@@ -99,501 +138,310 @@ export default function SellerSettingsPage() {
     preferredCurrency: user?.preferred_currency ?? 'PHP',
   });
 
-  const [profileForm, setProfileForm] = useState({
-    name: user?.name ?? '',
-    phone: user?.phone ?? '',
-  });
-
-  const [passwordForm, setPasswordForm] = useState({
-    currentPassword: '',
-    newPassword: '',
-    confirmNewPassword: '',
-  });
-
+  const [profileForm, setProfileForm] = useState({ name: user?.name ?? '', phone: user?.phone ?? '' });
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
-  // Sync user details when they load
   useEffect(() => {
     if (user) {
       setBusinessForm({
-        businessType: user.business_type ?? '',
-        storeName: user.store_name ?? '',
-        businessAddress: user.business_address ?? '',
-        businessCity: user.business_city ?? '',
-        businessCountry: user.business_country ?? '',
-        governmentIdNumber: user.government_id_number ?? '',
+        businessType: user.business_type ?? '', storeName: user.store_name ?? '',
+        businessAddress: user.business_address ?? '', businessCity: user.business_city ?? '',
+        businessCountry: user.business_country ?? '', governmentIdNumber: user.government_id_number ?? '',
         businessRegistrationNumber: user.business_registration_number ?? '',
         taxIdentificationNumber: user.tax_identification_number ?? '',
       });
       setPayoutForm({
-        payoutMethod: user.payout_method ?? '',
-        payoutAccount: user.payout_account ?? '',
+        payoutMethod: user.payout_method ?? '', payoutAccount: user.payout_account ?? '',
         preferredCurrency: user.preferred_currency ?? 'PHP',
       });
-      setProfileForm({
-        name: user.name ?? '',
-        phone: user.phone ?? '',
-      });
+      setProfileForm({ name: user.name ?? '', phone: user.phone ?? '' });
     }
   }, [user]);
 
-  const switchTheme = useCallback(
-    (key) => {
-      if (key !== theme) toggleTheme();
-    },
-    [theme, toggleTheme]
-  );
+  const switchTheme = useCallback((key) => { if (key !== theme) toggleTheme(); }, [theme, toggleTheme]);
 
   async function handleSaveBusiness(e) {
     e.preventDefault();
     try {
-      setSaving(true);
-      setError('');
-      setSuccess('');
-      await authAPI.updateSellerOnboarding({
-        accountType: 'business_seller',
-        ...businessForm,
-        ...payoutForm,
-      });
+      setSaving(true); setError(''); setSuccess('');
+      await authAPI.updateSellerOnboarding({ accountType: 'business_seller', ...businessForm, ...payoutForm });
       await refreshUser();
-      setSuccess('Business details updated successfully.');
-    } catch (err) {
-      setError(err.message ?? 'Failed to update business details.');
-    } finally {
-      setSaving(false);
-    }
+      setSuccess('Business details updated.');
+    } catch (err) { setError(err.message ?? 'Failed to update business details.'); }
+    finally { setSaving(false); }
   }
 
   async function handleSavePayout(e) {
     e.preventDefault();
     try {
-      setSaving(true);
-      setError('');
-      setSuccess('');
-      await authAPI.updateSellerOnboarding({
-        accountType: 'business_seller',
-        ...businessForm,
-        ...payoutForm,
-      });
+      setSaving(true); setError(''); setSuccess('');
+      await authAPI.updateSellerOnboarding({ accountType: 'business_seller', ...businessForm, ...payoutForm });
       await refreshUser();
-      setSuccess('Payout accounts updated successfully.');
-    } catch (err) {
-      setError(err.message ?? 'Failed to update payout accounts.');
-    } finally {
-      setSaving(false);
-    }
+      setSuccess('Payout accounts updated.');
+    } catch (err) { setError(err.message ?? 'Failed to update payout accounts.'); }
+    finally { setSaving(false); }
   }
 
   async function handleSaveProfile(e) {
     e.preventDefault();
     try {
-      setSaving(true);
-      setError('');
-      setSuccess('');
-      await updateUser({
-        name: profileForm.name,
-        phone: profileForm.phone,
-      });
-      setSuccess('Profile details updated successfully.');
-    } catch (err) {
-      setError(err.message ?? 'Failed to update profile.');
-    } finally {
-      setSaving(false);
-    }
+      setSaving(true); setError(''); setSuccess('');
+      await updateUser({ name: profileForm.name, phone: profileForm.phone });
+      setSuccess('Profile details updated.');
+    } catch (err) { setError(err.message ?? 'Failed to update profile.'); }
+    finally { setSaving(false); }
   }
 
   async function handleChangePassword(e) {
     e.preventDefault();
-    if (passwordForm.newPassword !== passwordForm.confirmNewPassword) {
-      setError('New passwords do not match.');
-      return;
-    }
-    if (passwordForm.newPassword.length < 8) {
-      setError('New password must be at least 8 characters long.');
-      return;
-    }
+    if (passwordForm.newPassword !== passwordForm.confirmNewPassword) { setError('New passwords do not match.'); return; }
+    if (passwordForm.newPassword.length < 8) { setError('New password must be at least 8 characters long.'); return; }
     try {
-      setSaving(true);
-      setError('');
-      setSuccess('');
-      await authAPI.changePassword({
-        currentPassword: passwordForm.currentPassword,
-        newPassword: passwordForm.newPassword,
-      });
+      setSaving(true); setError(''); setSuccess('');
+      await authAPI.changePassword({ currentPassword: passwordForm.currentPassword, newPassword: passwordForm.newPassword });
       setPasswordForm({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
-      setSuccess('Password updated successfully.');
-    } catch (err) {
-      setError(err.message ?? 'Failed to update password.');
-    } finally {
-      setSaving(false);
-    }
+      setSuccess('Password updated.');
+    } catch (err) { setError(err.message ?? 'Failed to update password.'); }
+    finally { setSaving(false); }
   }
 
   async function handleAvatarUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      setUploadingAvatar(true);
-      setError('');
-      setSuccess('');
+      setUploadingAvatar(true); setError(''); setSuccess('');
       await authAPI.uploadProfilePhoto(file);
       await refreshUser();
       setSuccess('Profile picture updated.');
-    } catch (err) {
-      setError(err.message ?? 'Avatar upload failed.');
-    } finally {
-      setUploadingAvatar(false);
-    }
+    } catch (err) { setError(err.message ?? 'Avatar upload failed.'); }
+    finally { setUploadingAvatar(false); }
   }
 
   async function handleAvatarDelete() {
     if (!window.confirm('Remove profile picture?')) return;
     try {
-      setUploadingAvatar(true);
-      setError('');
-      setSuccess('');
+      setUploadingAvatar(true); setError(''); setSuccess('');
       await authAPI.removeProfilePhoto();
       await refreshUser();
       setSuccess('Profile picture removed.');
-    } catch (err) {
-      setError(err.message ?? 'Failed to remove avatar.');
-    } finally {
-      setUploadingAvatar(false);
-    }
+    } catch (err) { setError(err.message ?? 'Failed to remove avatar.'); }
+    finally { setUploadingAvatar(false); }
   }
 
-  const tabs = [
-    { id: 'business', label: 'Business Profile', icon: 'ti-briefcase' },
-    { id: 'payout', label: 'Payout / GCash', icon: 'ti-wallet' },
-    { id: 'profile', label: 'Personal Profile', icon: 'ti-user' },
-    { id: 'appearance', label: 'Appearance & Theme', icon: 'ti-palette' },
+  const nav = [
+    { id: 'business', label: 'Business profile', icon: 'ti-briefcase' },
+    { id: 'payout', label: 'Payout & GCash', icon: 'ti-wallet' },
+    { id: 'profile', label: 'Personal profile', icon: 'ti-user' },
+    { id: 'appearance', label: 'Appearance', icon: 'ti-palette' },
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingBottom: 32 }}>
-      {/* Page Header */}
+    <div className="tn" style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingBottom: 32, padding: 20, borderRadius: 20 }}>
+      <style>{THEME}</style>
+
       <div>
-        <h1 className="seller-portal-page-title">Store Settings</h1>
-        <p style={{ fontSize: 14, color: 'var(--sv-muted)', marginTop: 4 }}>
-          Manage your business information, payout configurations, profile, and theme preferences.
+        <h1 style={{ fontFamily: 'var(--md-font-display)', fontSize: 24, fontWeight: 700, margin: 0, color: 'var(--sv-text)' }}>Store settings</h1>
+        <p style={{ fontSize: 13.5, color: 'var(--sv-muted)', margin: '4px 0 0' }}>
+          Business details, payouts, your profile, and how the portal looks.
         </p>
       </div>
 
-      {/* Tabs Header */}
-      <div className="flex gap-2 border-b pb-4 mb-2" style={{ borderColor: 'var(--sv-border-dim)', flexWrap: 'wrap' }}>
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={`seller-tab ${activeTab === t.id ? 'active' : ''}`}
-            onClick={() => {
-              setSearchParams({ tab: t.id });
-              setError('');
-              setSuccess('');
-            }}
-          >
-            <i className={`ti ${t.icon}`} style={{ marginRight: 6 }} />
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Alerts */}
       {(error || success) && (
         <div style={{
-          padding: '12px 16px', borderRadius: 12, fontSize: 13.5,
-          background: error ? 'rgba(239,68,68,.08)' : 'rgba(34,197,94,.08)',
-          border: `1px solid ${error ? 'rgba(239,68,68,.25)' : 'rgba(34,197,94,.25)'}`,
+          padding: '12px 16px', borderRadius: 12, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 8,
+          background: error ? 'rgba(241,101,101,.08)' : 'rgba(45,216,160,.08)',
+          border: `1px solid ${error ? 'rgba(241,101,101,.25)' : 'rgba(45,216,160,.25)'}`,
           color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
         }}>
+          <i className={`ti ${error ? 'ti-alert-circle' : 'ti-circle-check'}`} style={{ fontSize: 16 }} />
           {error || success}
         </div>
       )}
 
-      {/* TAB CONTENT PANELS */}
+      <div className="tn-settings-grid">
+        <nav style={{ ...T.card, padding: 8, display: 'flex', flexDirection: 'row', overflowX: 'auto', gap: 4 }} className="tn-settings-nav">
+          {nav.map((t) => (
+            <button
+              key={t.id} type="button" className={`tn-navbtn${activeTab === t.id ? ' active' : ''}`}
+              onClick={() => { setSearchParams({ tab: t.id }); setError(''); setSuccess(''); }}
+              style={{ whiteSpace: 'nowrap' }}
+            >
+              <i className={`ti ${t.icon}`} style={{ fontSize: 15 }} /> {t.label}
+            </button>
+          ))}
+        </nav>
 
-      {/* TAB 1: Business Profile */}
-      {activeTab === 'business' && (
-        <section style={T.card}>
-          <div style={T.cardHeader}>
-            <div className="flex items-center gap-2">
-              <i className="ti ti-briefcase text-lg text-[var(--sv-accent)]" />
-              <span className="font-bold text-sm text-[var(--sv-text)]">Edit Business Information</span>
-            </div>
-          </div>
-          <form onSubmit={handleSaveBusiness} style={T.cardBody}>
-            <div className="grid gap-3 md:grid-cols-2">
-              <Select
-                label="Business Type"
-                value={businessForm.businessType}
-                onChange={(e) => setBusinessForm(p => ({ ...p, businessType: e.target.value }))}
-              >
-                <option value="">Select</option>
-                <option value="individual">Individual</option>
-                <option value="company">Company</option>
-              </Select>
-              <Input
-                label="Store / Brand Name"
-                value={businessForm.storeName}
-                onChange={(e) => setBusinessForm(p => ({ ...p, storeName: e.target.value }))}
-              />
-            </div>
-            <Input
-              label="Business Address"
-              value={businessForm.businessAddress}
-              onChange={(e) => setBusinessForm(p => ({ ...p, businessAddress: e.target.value }))}
-            />
-            <div className="grid gap-3 md:grid-cols-2">
-              <Input
-                label="Business City"
-                value={businessForm.businessCity}
-                onChange={(e) => setBusinessForm(p => ({ ...p, businessCity: e.target.value }))}
-              />
-              <Input
-                label="Business Country"
-                value={businessForm.businessCountry}
-                onChange={(e) => setBusinessForm(p => ({ ...p, businessCountry: e.target.value }))}
-              />
-            </div>
-            <div className="border-t pt-4 my-2" style={{ borderColor: 'var(--sv-border-dim)' }}>
-              <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)', marginBottom: 12 }}>Verification Documents</p>
-              <div className="grid gap-3 md:grid-cols-2">
-                <Input
-                  label="Government ID Number"
-                  value={businessForm.governmentIdNumber}
-                  onChange={(e) => setBusinessForm(p => ({ ...p, governmentIdNumber: e.target.value }))}
-                />
-                <Input
-                  label="Business Registration Number"
-                  value={businessForm.businessRegistrationNumber}
-                  onChange={(e) => setBusinessForm(p => ({ ...p, businessRegistrationNumber: e.target.value }))}
-                />
-              </div>
-              <div className="mt-3">
-                <Input
-                  label="Tax Identification Number (TIN)"
-                  value={businessForm.taxIdentificationNumber}
-                  onChange={(e) => setBusinessForm(p => ({ ...p, taxIdentificationNumber: e.target.value }))}
-                />
-              </div>
-            </div>
-            <div style={{ paddingTop: 6 }}>
-              <Button type="submit" variant="primary" loading={saving}>
-                Save Business Details
-              </Button>
-            </div>
-          </form>
-        </section>
-      )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 22, minWidth: 0 }}>
+          {activeTab === 'business' && (
+            <SectionCard icon="ti-briefcase" title="Business information">
+              <form onSubmit={handleSaveBusiness} style={T.cardBody}>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Select label="Business type" value={businessForm.businessType} onChange={(e) => setBusinessForm(p => ({ ...p, businessType: e.target.value }))}>
+                    <option value="">Select</option>
+                    <option value="individual">Individual</option>
+                    <option value="company">Company</option>
+                  </Select>
+                  <Input label="Store / brand name" value={businessForm.storeName} onChange={(e) => setBusinessForm(p => ({ ...p, storeName: e.target.value }))} />
+                </div>
+                <Input label="Business address" value={businessForm.businessAddress} onChange={(e) => setBusinessForm(p => ({ ...p, businessAddress: e.target.value }))} />
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Input label="Business city" value={businessForm.businessCity} onChange={(e) => setBusinessForm(p => ({ ...p, businessCity: e.target.value }))} />
+                  <Input label="Business country" value={businessForm.businessCountry} onChange={(e) => setBusinessForm(p => ({ ...p, businessCountry: e.target.value }))} />
+                </div>
 
-      {/* TAB 2: Payout & GCash */}
-      {activeTab === 'payout' && (
-        <section style={T.card}>
-          <div style={T.cardHeader}>
-            <div className="flex items-center gap-2">
-              <i className="ti ti-wallet text-lg text-[var(--sv-accent)]" />
-              <span className="font-bold text-sm text-[var(--sv-text)]">Payout Details & Currencies</span>
-            </div>
-          </div>
-          <form onSubmit={handleSavePayout} style={T.cardBody}>
-            <div className="grid gap-3 md:grid-cols-2">
-              <Select
-                label="Payout Method"
-                value={payoutForm.payoutMethod}
-                onChange={(e) => setPayoutForm(p => ({ ...p, payoutMethod: e.target.value }))}
-              >
-                <option value="">Select method</option>
-                <option value="GCash">GCash E-Wallet</option>
-                <option value="Bank">Bank Account</option>
-                <option value="PayPal">PayPal</option>
-                <option value="Stripe">Stripe</option>
-              </Select>
-              <Input
-                label="Preferred Currency"
-                value={payoutForm.preferredCurrency}
-                onChange={(e) => setPayoutForm(p => ({ ...p, preferredCurrency: e.target.value.toUpperCase() }))}
-              />
-            </div>
-            <Input
-              label="Payout Account Details / GCash Number"
-              placeholder={payoutForm.payoutMethod === 'GCash' ? 'Enter GCash mobile number (e.g. 0917XXXXXXX)' : 'Enter Account Details'}
-              value={payoutForm.payoutAccount}
-              onChange={(e) => setPayoutForm(p => ({ ...p, payoutAccount: e.target.value }))}
-            />
-            <div style={{ paddingTop: 6 }}>
-              <Button type="submit" variant="primary" loading={saving}>
-                Save Payout Setup
-              </Button>
-            </div>
-          </form>
-        </section>
-      )}
+                <div style={{ borderTop: '1px solid var(--sv-border-dim)', paddingTop: 16, marginTop: 2 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                    <i className="ti ti-shield-check" style={{ fontSize: 15, color: 'var(--sv-accent)' }} />
+                    <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)', margin: 0 }}>Verification documents</p>
+                  </div>
+                  <p style={{ fontSize: 12, color: 'var(--sv-muted)', margin: '0 0 14px' }}>
+                    Used to verify your store and enable escrow-protected payouts. Never shown to buyers.
+                  </p>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <Input label="Government ID number" value={businessForm.governmentIdNumber} onChange={(e) => setBusinessForm(p => ({ ...p, governmentIdNumber: e.target.value }))} />
+                    <Input label="Business registration number" value={businessForm.businessRegistrationNumber} onChange={(e) => setBusinessForm(p => ({ ...p, businessRegistrationNumber: e.target.value }))} />
+                  </div>
+                  <div style={{ marginTop: 12 }}>
+                    <Input label="Tax identification number (TIN)" value={businessForm.taxIdentificationNumber} onChange={(e) => setBusinessForm(p => ({ ...p, taxIdentificationNumber: e.target.value }))} />
+                  </div>
+                </div>
 
-      {/* TAB 3: Personal Profile */}
-      {activeTab === 'profile' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-          {/* Avatar / Photo Management */}
-          <section style={T.card}>
-            <div style={T.cardHeader}>
-              <span className="font-bold text-sm text-[var(--sv-text)]">Profile Photo</span>
-            </div>
-            <div style={{ ...T.cardBody, flexDirection: 'row', alignItems: 'center', gap: 20 }}>
-              <div style={{
-                width: 64, height: 64, borderRadius: '50%', overflow: 'hidden',
-                background: 'var(--sv-accent-pale)', border: '1px solid var(--sv-border-bright)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: 'var(--sv-accent)', fontWeight: 800, fontSize: 20
-              }}>
-                {user?.avatar_url ? (
-                  <img src={user.avatar_url} alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                ) : (
-                  initials(user?.name ?? 'Seller')
-                )}
-              </div>
-              <div className="flex gap-2">
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700, fontFamily: 'var(--md-font-display)', cursor: uploadingAvatar ? 'not-allowed' : 'pointer', background: 'var(--sv-btn-primary-bg)', color: 'var(--sv-btn-primary-text)', opacity: uploadingAvatar ? .55 : 1 }}>
-                  <input type="file" accept="image/*" disabled={uploadingAvatar} onChange={handleAvatarUpload} style={{ display: 'none' }} />
-                  {uploadingAvatar ? 'Uploading…' : 'Upload New Photo'}
-                </label>
-                {user?.avatar_url && (
-                  <Button type="button" variant="danger" disabled={uploadingAvatar} onClick={handleAvatarDelete}>
-                    Remove
-                  </Button>
-                )}
-              </div>
-            </div>
-          </section>
+                <div style={{ paddingTop: 6 }}>
+                  <Button type="submit" variant="primary" loading={saving}>Save business details</Button>
+                </div>
+              </form>
+            </SectionCard>
+          )}
 
-          {/* Profile form */}
-          <section style={T.card}>
-            <div style={T.cardHeader}>
-              <span className="font-bold text-sm text-[var(--sv-text)]">Personal Details</span>
-            </div>
-            <form onSubmit={handleSaveProfile} style={T.cardBody}>
-              <div className="grid gap-3 md:grid-cols-2">
-                <Input
-                  label="Full Name"
-                  required
-                  value={profileForm.name}
-                  onChange={(e) => setProfileForm(p => ({ ...p, name: e.target.value }))}
-                />
-                <Input
-                  label="Phone Number"
-                  value={profileForm.phone}
-                  onChange={(e) => setProfileForm(p => ({ ...p, phone: e.target.value }))}
-                />
-              </div>
-              <Input
-                label="Email Address"
-                value={user?.email ?? ''}
-                disabled
-                helper="Login email cannot be modified."
-              />
-              <div style={{ paddingTop: 6 }}>
-                <Button type="submit" variant="primary" loading={saving}>
-                  Save Profile Info
-                </Button>
-              </div>
-            </form>
-          </section>
+          {activeTab === 'payout' && (
+            <SectionCard icon="ti-wallet" title="Payout method" note="Payouts release automatically once a buyer confirms delivery and the escrow window closes.">
+              <form onSubmit={handleSavePayout} style={T.cardBody}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+                  {PAYOUT_METHODS.map((m) => (
+                    <button
+                      key={m.id} type="button"
+                      className={`tn-paymethod${payoutForm.payoutMethod === m.id ? ' active' : ''}`}
+                      onClick={() => setPayoutForm(p => ({ ...p, payoutMethod: m.id }))}
+                    >
+                      <i className={`ti ${m.icon}`} style={{ fontSize: 20, color: payoutForm.payoutMethod === m.id ? 'var(--sv-accent)' : 'var(--sv-muted)' }} />
+                      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)' }}>{m.label}</span>
+                      <span style={{ fontSize: 11, color: 'var(--sv-dim)' }}>{m.hint}</span>
+                    </button>
+                  ))}
+                </div>
 
-          {/* Password Reset */}
-          <section style={T.card}>
-            <div style={T.cardHeader}>
-              <span className="font-bold text-sm text-[var(--sv-text)]">Change Password</span>
-            </div>
-            <form onSubmit={handleChangePassword} style={T.cardBody}>
-              <Input
-                type="password"
-                label="Current Password"
-                required
-                value={passwordForm.currentPassword}
-                onChange={(e) => setPasswordForm(p => ({ ...p, currentPassword: e.target.value }))}
-              />
-              <div className="grid gap-3 md:grid-cols-2">
                 <Input
-                  type="password"
-                  label="New Password"
-                  required
-                  value={passwordForm.newPassword}
-                  onChange={(e) => setPasswordForm(p => ({ ...p, newPassword: e.target.value }))}
+                  label={payoutForm.payoutMethod === 'GCash' ? 'GCash mobile number' : 'Payout account details'}
+                  placeholder={payoutForm.payoutMethod === 'GCash' ? 'e.g. 0917XXXXXXX' : 'Enter account details'}
+                  value={payoutForm.payoutAccount}
+                  onChange={(e) => setPayoutForm(p => ({ ...p, payoutAccount: e.target.value }))}
                 />
                 <Input
-                  type="password"
-                  label="Confirm New Password"
-                  required
-                  value={passwordForm.confirmNewPassword}
-                  onChange={(e) => setPasswordForm(p => ({ ...p, confirmNewPassword: e.target.value }))}
+                  label="Preferred currency"
+                  value={payoutForm.preferredCurrency}
+                  onChange={(e) => setPayoutForm(p => ({ ...p, preferredCurrency: e.target.value.toUpperCase() }))}
                 />
-              </div>
-              <div style={{ paddingTop: 6 }}>
-                <Button type="submit" variant="primary" loading={saving}>
-                  Change Password
-                </Button>
-              </div>
-            </form>
-          </section>
+                <div style={{ paddingTop: 6 }}>
+                  <Button type="submit" variant="primary" loading={saving}>Save payout setup</Button>
+                </div>
+              </form>
+            </SectionCard>
+          )}
+
+          {activeTab === 'profile' && (
+            <>
+              <SectionCard icon="ti-camera" title="Profile photo">
+                <div style={{ ...T.cardBody, flexDirection: 'row', alignItems: 'center', gap: 20 }}>
+                  <div style={{ position: 'relative', width: 72, height: 72, flexShrink: 0 }}>
+                    <div style={{
+                      width: 72, height: 72, borderRadius: '50%', overflow: 'hidden', background: 'var(--sv-accent-pale)',
+                      border: '1px solid var(--sv-border-bright)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      color: 'var(--sv-accent)', fontWeight: 800, fontSize: 22,
+                    }}>
+                      {user?.avatar_url ? (
+                        <img src={user.avatar_url} alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      ) : (initials(user?.name ?? 'Seller'))}
+                    </div>
+                    <label style={{
+                      position: 'absolute', bottom: -2, right: -2, width: 26, height: 26, borderRadius: '50%',
+                      background: 'var(--sv-btn-primary-bg)', color: 'var(--sv-btn-primary-text)', display: 'flex',
+                      alignItems: 'center', justifyContent: 'center', cursor: uploadingAvatar ? 'not-allowed' : 'pointer',
+                      border: '2px solid var(--sv-bg-card)', opacity: uploadingAvatar ? .6 : 1,
+                    }}>
+                      <input type="file" accept="image/*" disabled={uploadingAvatar} onChange={handleAvatarUpload} style={{ display: 'none' }} />
+                      <i className="ti ti-camera" style={{ fontSize: 13 }} />
+                    </label>
+                  </div>
+                  <div>
+                    <p style={{ margin: '0 0 6px', fontSize: 12.5, color: 'var(--sv-muted)' }}>
+                      {uploadingAvatar ? 'Uploading…' : 'Shown next to your store name across the marketplace.'}
+                    </p>
+                    {user?.avatar_url && (
+                      <Button type="button" variant="danger" disabled={uploadingAvatar} onClick={handleAvatarDelete}>Remove photo</Button>
+                    )}
+                  </div>
+                </div>
+              </SectionCard>
+
+              <SectionCard icon="ti-id-badge-2" title="Personal details">
+                <form onSubmit={handleSaveProfile} style={T.cardBody}>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <Input label="Full name" required value={profileForm.name} onChange={(e) => setProfileForm(p => ({ ...p, name: e.target.value }))} />
+                    <Input label="Phone number" value={profileForm.phone} onChange={(e) => setProfileForm(p => ({ ...p, phone: e.target.value }))} />
+                  </div>
+                  <Input label="Email address" value={user?.email ?? ''} disabled helper="Login email cannot be modified." />
+                  <div style={{ paddingTop: 6 }}>
+                    <Button type="submit" variant="primary" loading={saving}>Save profile info</Button>
+                  </div>
+                </form>
+              </SectionCard>
+
+              <SectionCard icon="ti-lock" title="Change password">
+                <form onSubmit={handleChangePassword} style={T.cardBody}>
+                  <Input type="password" label="Current password" required value={passwordForm.currentPassword} onChange={(e) => setPasswordForm(p => ({ ...p, currentPassword: e.target.value }))} />
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <Input type="password" label="New password" required value={passwordForm.newPassword} onChange={(e) => setPasswordForm(p => ({ ...p, newPassword: e.target.value }))} />
+                    <Input type="password" label="Confirm new password" required value={passwordForm.confirmNewPassword} onChange={(e) => setPasswordForm(p => ({ ...p, confirmNewPassword: e.target.value }))} />
+                  </div>
+                  <div style={{ paddingTop: 6 }}>
+                    <Button type="submit" variant="primary" loading={saving}>Change password</Button>
+                  </div>
+                </form>
+              </SectionCard>
+            </>
+          )}
+
+          {activeTab === 'appearance' && (
+            <>
+              <SectionCard icon="ti-palette" title="Color theme">
+                <div style={{ ...T.cardBody, gap: 14 }}>
+                  <p style={{ fontSize: 13, color: 'var(--sv-muted)', margin: 0 }}>Choose the display mode for your seller portal.</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <ThemeCard themeKey="dark" label="Dark mode (default)" isActive={theme === 'dark'} onClick={switchTheme} />
+                    <ThemeCard themeKey="light" label="Light mode" isActive={theme === 'light'} onClick={switchTheme} />
+                  </div>
+                </div>
+              </SectionCard>
+
+              <SectionCard icon="ti-toggle-right" title="Quick toggle">
+                <div style={{ ...T.cardBody, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <div>
+                    <p style={{ margin: 0, fontWeight: 700, fontSize: 13.5, color: 'var(--sv-text)' }}>
+                      {isDark ? 'Dark mode is active' : 'Light mode is active'}
+                    </p>
+                    <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--sv-muted)' }}>Switch between dark and light instantly.</p>
+                  </div>
+                  <label className="md-theme-switch" style={{ flexShrink: 0 }}>
+                    <input type="checkbox" checked={!isDark} onChange={toggleTheme} aria-label="Toggle light/dark theme" />
+                    <span className="md-theme-switch__track" />
+                  </label>
+                </div>
+              </SectionCard>
+            </>
+          )}
         </div>
-      )}
-
-      {/* TAB 4: Portal Appearance */}
-      {activeTab === 'appearance' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-          {/* Theme selector */}
-          <section style={T.card}>
-            <div style={T.cardHeader}>
-              <span className="font-bold text-sm text-[var(--sv-text)]">Color Theme</span>
-            </div>
-            <div style={{ ...T.cardBody, gap: 14 }}>
-              <p style={{ fontSize: 13, color: 'var(--sv-muted)', margin: 0 }}>
-                Select the display mode for your seller portal layout:
-              </p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <ThemeCard
-                  themeKey="dark"
-                  label="Dark Mode (Default)"
-                  isActive={theme === 'dark'}
-                  onClick={switchTheme}
-                />
-                <ThemeCard
-                  themeKey="light"
-                  label="Light Mode"
-                  isActive={theme === 'light'}
-                  onClick={switchTheme}
-                />
-              </div>
-            </div>
-          </section>
-
-          {/* Quick Toggle switch */}
-          <section style={T.card}>
-            <div style={T.cardHeader}>
-              <span className="font-bold text-sm text-[var(--sv-text)]">Theme Quick Toggle</span>
-            </div>
-            <div style={{ ...T.cardBody, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <div>
-                <p style={{ margin: 0, fontWeight: 700, fontSize: 13.5, color: 'var(--sv-text)' }}>
-                  {isDark ? '🌙 Dark Mode is active' : '☀️ Light Mode is active'}
-                </p>
-                <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--sv-muted)' }}>
-                  Quickly switch between dark and light themes.
-                </p>
-              </div>
-              <label className="md-theme-switch" style={{ flexShrink: 0 }}>
-                <input
-                  type="checkbox"
-                  checked={!isDark}
-                  onChange={toggleTheme}
-                  aria-label="Toggle light/dark theme"
-                />
-                <span className="md-theme-switch__track" />
-              </label>
-            </div>
-          </section>
-        </div>
-      )}
-
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+      </div>
     </div>
   );
 }

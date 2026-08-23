@@ -149,6 +149,15 @@ describe('Avatar URLs Integration Tests', () => {
 
         if (userIds.length > 0) {
             await db.query('DELETE FROM conversations WHERE buyer_id = ANY($1) OR seller_id = ANY($1)', [userIds]);
+            await db.query(
+                `DELETE FROM order_items
+                 WHERE order_id IN (SELECT id FROM orders WHERE buyer_id = ANY($1))
+                    OR seller_id = ANY($1)
+                    OR product_id IN (SELECT id FROM products WHERE seller_id = ANY($1))`,
+                [userIds]
+            );
+            await db.query('DELETE FROM reviews WHERE buyer_id = ANY($1)', [userIds]);
+            await db.query('DELETE FROM orders WHERE buyer_id = ANY($1)', [userIds]);
             await db.query('DELETE FROM products WHERE seller_id = ANY($1)', [userIds]);
             await db.query('DELETE FROM users WHERE id = ANY($1)', [userIds]);
         }
@@ -294,6 +303,7 @@ describe('Avatar URLs Integration Tests', () => {
 
         afterAll(async () => {
             await db.query('DELETE FROM reviews WHERE id = $1', [reviewId]);
+            await db.query('DELETE FROM order_items WHERE order_id = $1', [orderId]);
             await db.query('DELETE FROM orders WHERE id = $1', [orderId]);
         });
 
@@ -350,6 +360,7 @@ describe('Avatar URLs Integration Tests', () => {
 
             // Cleanup
             await db.query('DELETE FROM reviews WHERE id = $1', [reviewWithoutAvatar]);
+            await db.query('DELETE FROM order_items WHERE order_id = $1', [orderWithoutAvatar]);
             await db.query('DELETE FROM orders WHERE id = $1', [orderWithoutAvatar]);
             await db.query('DELETE FROM users WHERE id = $1', [buyerWithoutAvatar]);
         });

@@ -1,3 +1,4 @@
+import { createElement } from 'react';
 import { Link } from 'react-router-dom';
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -28,7 +29,7 @@ export default function CategoryQuickLinks() {
         <h2 className="text-lg font-display font-semibold text-navy-950">Shop by Category</h2>
       </div>
       <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
-        {CATEGORIES.map(({ slug, label, Icon }) => (
+        {CATEGORIES.map(({ slug, label, Icon: CategoryIcon }) => (
           <Link
             key={slug}
             to={`/products?category=${slug}`}
@@ -36,7 +37,7 @@ export default function CategoryQuickLinks() {
             style={{ minWidth: '104px' }}
           >
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-100 text-gold-600 transition-colors group-hover:bg-gold-400 group-hover:text-white">
-              <Icon className="h-5 w-5" />
+              {createElement(CategoryIcon, { className: 'h-5 w-5' })}
             </span>
             <span className="text-xs font-medium text-navy-950">{label}</span>
           </Link>
