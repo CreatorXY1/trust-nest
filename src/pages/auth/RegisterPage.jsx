@@ -52,7 +52,9 @@ export default function RegisterPage() {
     taxIdentificationNumber: '',
     payoutMethod: '',
     payoutAccount: '',
-    preferredCurrency: 'USD',
+    // TrustNest's seller onboarding defaults to PHP. Keep registration aligned
+    // with that flow so a new seller has a valid payout currency immediately.
+    preferredCurrency: 'PHP',
   });
 
   const [currentStep, setCurrentStep] = useState(1);
@@ -173,10 +175,20 @@ export default function RegisterPage() {
       }
     }
 
+    if (!isBuyer && !selectedCompany) {
+      setError('Please choose your company before creating a seller account.');
+      return;
+    }
+
     try {
       setSubmitting(true);
       setError('');
       setInfo('');
+
+      const optionalValue = (value) => {
+        const trimmed = String(value ?? '').trim();
+        return trimmed || null;
+      };
 
       const payload = {
         accountType: form.accountType,
@@ -185,19 +197,22 @@ export default function RegisterPage() {
         phone: form.phone.trim(),
         password: form.password,
 
-        businessType: form.businessType || null,
-        storeName: form.storeName || null,
-        businessAddress: form.businessAddress || null,
-        businessCity: form.businessCity || null,
-        businessCountry: form.businessCountry || null,
-        governmentIdNumber: form.governmentIdNumber || null,
-        businessRegistrationNumber: form.businessRegistrationNumber || null,
-        taxIdentificationNumber: form.taxIdentificationNumber || null,
-        payoutMethod: form.payoutMethod || null,
-        payoutAccount: form.payoutAccount || null,
-        preferredCurrency: form.preferredCurrency || null,
+        businessType: optionalValue(form.businessType),
+        // A company seller's store identity must follow the confirmed company.
+        // Keep the company fields in the request as well so the API does not
+        // lose the company context when the registration flow changes.
+        storeName: optionalValue(selectedCompany?.name) ?? optionalValue(form.storeName),
         sellerCompanySlug: selectedCompany?.slug ?? null,
         sellerCompanyName: selectedCompany?.name ?? null,
+        businessAddress: optionalValue(form.businessAddress),
+        businessCity: optionalValue(form.businessCity),
+        businessCountry: optionalValue(form.businessCountry),
+        governmentIdNumber: optionalValue(form.governmentIdNumber),
+        businessRegistrationNumber: optionalValue(form.businessRegistrationNumber),
+        taxIdentificationNumber: optionalValue(form.taxIdentificationNumber),
+        payoutMethod: optionalValue(form.payoutMethod),
+        payoutAccount: optionalValue(form.payoutAccount),
+        preferredCurrency: optionalValue(form.preferredCurrency)?.toUpperCase(),
       };
 
       await register(payload);
