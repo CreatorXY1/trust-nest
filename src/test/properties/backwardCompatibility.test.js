@@ -81,7 +81,7 @@ describe('Property 17: Backward Compatibility Preservation', () => {
         await fc.assert(fc.asyncProperty(
             emailPasswordCredentialsArbitrary,
             existingUserArbitrary,
-            (credentials, existingUser) => {
+            async (credentials, existingUser) => {
                 // Simulate existing email/password login flow
                 const loginRequest = {
                     email: credentials.email,
@@ -299,7 +299,7 @@ describe('Property 17: Backward Compatibility Preservation', () => {
     it('should preserve existing user data and preferences during Google authentication rollout', async () => {
         await fc.assert(fc.asyncProperty(
             existingUserArbitrary,
-            (existingUser) => {
+            async (existingUser) => {
                 // Simulate database migration adding google_id column
                 const migratedUser = {
                     ...existingUser,
