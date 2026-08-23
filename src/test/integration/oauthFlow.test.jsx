@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { setupServer } from 'msw/node';
@@ -8,6 +8,11 @@ import { http, HttpResponse } from 'msw';
 import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
 import OAuthCallbackPage from '../../pages/auth/OAuthCallbackPage';
 import { AuthProvider } from '../../context/AuthContext';
+
+vi.mock('../../services/socket', () => ({
+    initSocket: vi.fn(),
+    disconnectSocket: vi.fn(),
+}));
 
 /**
  * Integration Tests for Complete OAuth Flow
