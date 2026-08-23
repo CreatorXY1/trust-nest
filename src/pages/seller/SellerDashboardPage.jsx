@@ -344,7 +344,7 @@ export default function SellerDashboardPage() {
       {/* Bottom Grid */}
       <div className="md-bottom-grid">
         <RecentActivity />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+        <div style={{ display: 'fle', flexDirection: 'column', gap: '2rem' }}>
           <QuickActions />
           <SellerTierCard />
         </div>
@@ -352,3 +352,4 @@ export default function SellerDashboardPage() {
     </>
   );
 }
+ 
