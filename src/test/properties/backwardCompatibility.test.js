@@ -77,8 +77,8 @@ describe('Property 17: Backward Compatibility Preservation', () => {
     });
 
 
-    it('should maintain identical email/password authentication flow after Google OAuth integration', () => {
-        fc.assert(fc.property(
+    it('should maintain identical email/password authentication flow after Google OAuth integration', async () => {
+        await fc.assert(fc.asyncProperty(
             emailPasswordCredentialsArbitrary,
             existingUserArbitrary,
             (credentials, existingUser) => {
@@ -98,7 +98,7 @@ describe('Property 17: Backward Compatibility Preservation', () => {
 
                 // Simulate password verification
                 const passwordVerificationResult = mockAuth.comparePassword(credentials.password, mockUser.password_hash);
-                expect(passwordVerificationResult).resolves.toBe(true);
+                await expect(passwordVerificationResult).resolves.toBe(true);
 
                 // Simulate JWT generation (same format as before)
                 const expectedToken = mockAuth.generateJWT({
@@ -296,8 +296,8 @@ describe('Property 17: Backward Compatibility Preservation', () => {
     });
 
 
-    it('should preserve existing user data and preferences during Google authentication rollout', () => {
-        fc.assert(fc.property(
+    it('should preserve existing user data and preferences during Google authentication rollout', async () => {
+        await fc.assert(fc.asyncProperty(
             existingUserArbitrary,
             (existingUser) => {
                 // Simulate database migration adding google_id column
@@ -323,7 +323,7 @@ describe('Property 17: Backward Compatibility Preservation', () => {
                 // Existing authentication should still work
                 mockAuth.comparePassword.mockResolvedValue(true);
                 const loginResult = mockAuth.comparePassword('password', migratedUser.password_hash);
-                expect(loginResult).resolves.toBe(true);
+                await expect(loginResult).resolves.toBe(true);
             }
         ), { numRuns: 20 });
 
