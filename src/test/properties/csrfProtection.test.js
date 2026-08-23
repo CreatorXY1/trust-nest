@@ -113,8 +113,8 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
     });
 
 
-    it('should validate state parameters correctly and reject invalid states', () => {
-        fc.assert(fc.property(
+    it('should validate state parameters correctly and reject invalid states', async () => {
+        await fc.assert(fc.asyncProperty(
             invalidOAuthStateArbitrary,
             async (invalidState) => {
                 const stateKey = `oauth_state:${invalidState.nonce}`;
@@ -162,8 +162,8 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
     });
 
 
-    it('should prevent state reuse attacks by consuming state tokens', () => {
-        fc.assert(fc.property(
+    it('should prevent state reuse attacks by consuming state tokens', async () => {
+        await fc.assert(fc.asyncProperty(
             validOAuthStateArbitrary,
             async (stateData) => {
                 const state = stateData.nonce;
@@ -264,8 +264,8 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
     });
 
 
-    it('should enforce state expiration to limit attack window', () => {
-        fc.assert(fc.property(
+    it('should enforce state expiration to limit attack window', async () => {
+        await fc.assert(fc.asyncProperty(
             fc.record({
                 nonce: fc.stringMatching(/^[a-f0-9]{32}$/),
                 portal: fc.constantFrom('buyer', 'seller'),
