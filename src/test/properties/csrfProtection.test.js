@@ -113,10 +113,10 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
     });
 
 
-    it('should validate state parameters correctly and reject invalid states', () => {
-        fc.assert(fc.property(
+    it('should validate state parameters correctly and reject invalid states', async () => {
+        await fc.assert(fc.asyncProperty(
             invalidOAuthStateArbitrary,
-            (invalidState) => {
+            async (invalidState) => {
                 const stateKey = `oauth_state:${invalidState.nonce}`;
 
                 // Simulate state validation
@@ -154,7 +154,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
                 // Should not retrieve state data for invalid states
                 if (!isValid) {
                     mockRedis.get.mockResolvedValue(null);
-                    expect(mockRedis.get(stateKey)).resolves.toBe(null);
+                    await expect(mockRedis.get(stateKey)).resolves.toBe(null);
                 }
             }
         ), { numRuns: 20 });
@@ -162,10 +162,10 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
     });
 
 
-    it('should prevent state reuse attacks by consuming state tokens', () => {
-        fc.assert(fc.property(
+    it('should prevent state reuse attacks by consuming state tokens', async () => {
+        await fc.assert(fc.asyncProperty(
             validOAuthStateArbitrary,
-            (stateData) => {
+            async (stateData) => {
                 const state = stateData.nonce;
                 const stateKey = `oauth_state:${state}`;
 
@@ -175,7 +175,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
 
                 // First use - should succeed
                 const firstUse = mockRedis.get(stateKey);
-                expect(firstUse).resolves.toBe(JSON.stringify(stateData));
+                await expect(firstUse).resolves.toBe(JSON.stringify(stateData));
 
                 // Consume the state (delete after use)
                 mockRedis.del(stateKey);
@@ -186,7 +186,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
                 mockRedis.exists.mockResolvedValue(0);
 
                 const secondUse = mockRedis.get(stateKey);
-                expect(secondUse).resolves.toBe(null);
+                await expect(secondUse).resolves.toBe(null);
 
                 // Verify state cannot be reused
                 expect(mockRedis.del).toHaveBeenCalledWith(stateKey);
@@ -264,15 +264,15 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
     });
 
 
-    it('should enforce state expiration to limit attack window', () => {
-        fc.assert(fc.property(
+    it('should enforce state expiration to limit attack window', async () => {
+        await fc.assert(fc.asyncProperty(
             fc.record({
                 nonce: fc.stringMatching(/^[a-f0-9]{32}$/),
                 portal: fc.constantFrom('buyer', 'seller'),
                 createdAt: fc.integer({ min: Date.now() - 86400000, max: Date.now() }), // Up to 24 hours ago
                 expirationMinutes: fc.integer({ min: 1, max: 60 }) // 1 to 60 minutes
             }),
-            (stateConfig) => {
+            async (stateConfig) => {
                 const stateKey = `oauth_state:${stateConfig.nonce}`;
                 const expirationTime = stateConfig.expirationMinutes * 60; // Convert to seconds
                 const isExpired = (Date.now() - stateConfig.createdAt) > (expirationTime * 1000);
@@ -283,7 +283,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
                     mockRedis.exists.mockResolvedValue(0);
 
                     const result = mockRedis.get(stateKey);
-                    expect(result).resolves.toBe(null);
+                    await expect(result).resolves.toBe(null);
                 } else {
                     // Valid state should be retrievable
                     const stateData = {
@@ -296,7 +296,7 @@ describe('Property 14: CSRF Protection Effectiveness', () => {
                     mockRedis.exists.mockResolvedValue(1);
 
                     const result = mockRedis.get(stateKey);
-                    expect(result).resolves.toBe(JSON.stringify(stateData), { numRuns: 20 });
+                    await expect(result).resolves.toBe(JSON.stringify(stateData));
 
                 }
 

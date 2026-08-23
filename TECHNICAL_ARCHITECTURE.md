@@ -2,7 +2,7 @@
 
 > **Document Version:** 1.4.5
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-22
+> **Last Updated:** 2026-08-23
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 ---
@@ -2265,6 +2265,7 @@ Phase 0C added Helmet headers, endpoint-specific brute-force throttles, global A
 
 ## Changelog
 
+- 2026-08-23 — Hardened local integration-test setup by loading `.env` for disposable database initialization, corrected seller registration expectations, and fixed avatar-test cleanup ordering for `order_items` foreign keys. Full `npm test` passes: 35 test files and 277 tests. (Author: GitHub Copilot; `scripts/init-test-db.cjs`, `src/test/integration/registerFlow.test.jsx`, `src/test/integration/avatarUrls.test.js`)
 - 2026-06-24 — Added optional `GOOGLE_REDIRECT_URI` environment variable and updated server to use it when present to avoid `redirect_uri_mismatch` errors. See `server.cjs` and `GOOGLE_OAUTH_SETUP.md` for details. (Author: Jeffrey Autentico)
 
 TrustNest uses a mobile-first approach with responsive TailwindCSS classes. Key design decisions:

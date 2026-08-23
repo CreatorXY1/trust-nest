@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { Pool } = require('pg');
+require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
 
 const rawUrl = String(process.env.TEST_DATABASE_URL ?? '').trim();
 if (!rawUrl) throw new Error('TEST_DATABASE_URL is required; refusing to use DATABASE_URL for tests.');
