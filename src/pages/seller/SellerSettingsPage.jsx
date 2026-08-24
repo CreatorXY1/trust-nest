@@ -15,28 +15,28 @@ import { initials } from '../../utils/formatters';
    ────────────────────────────────────────────────────────────── */
 const THEME = `
 .tn {
-  --sv-bg-card: #101815;
-  --sv-surface-soft: #0C1310;
-  --sv-surface: #0A0F0D;
-  --sv-border: rgba(255,255,255,.09);
-  --sv-border-dim: rgba(255,255,255,.06);
-  --sv-border-bright: rgba(45,216,160,.35);
-  --sv-text: #EAF2EE;
-  --sv-muted: #93A69E;
-  --sv-dim: #63756D;
-  --sv-label-color: #7C8F86;
-  --sv-accent: #2DD8A0;
-  --sv-accent-pale: rgba(45,216,160,.12);
-  --sv-money: #F2C14E;
-  --sv-danger: #F16565;
-  --sv-danger-text-color: #F58484;
-  --sv-success-text-color: #2DD8A0;
-  --sv-btn-primary-bg: #F2C14E;
-  --sv-btn-primary-text: #16211B;
-  --md-shadow-card: 0 1px 2px rgba(0,0,0,.35);
-  --md-font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --sv-bg-card: #FFFFFF;
+  --sv-surface-soft: #F8FAFC;
+  --sv-surface: #F8FAFC;
+  --sv-border: #E7EBF0;
+  --sv-border-dim: #EEF1F5;
+  --sv-border-bright: rgba(37,99,235,.35);
+  --sv-text: #111827;
+  --sv-muted: #6B7280;
+  --sv-dim: #9CA3AF;
+  --sv-label-color: #6B7280;
+  --sv-accent: #2563EB;
+  --sv-accent-pale: #EFF6FF;
+  --sv-money: #F97316;
+  --sv-danger: #DC2626;
+  --sv-danger-text-color: #DC2626;
+  --sv-success-text-color: #16A34A;
+  --sv-btn-primary-bg: #F97316;
+  --sv-btn-primary-text: #FFFFFF;
+  --md-shadow-card: 0 1px 2px rgba(17,24,39,.05);
+  --md-font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
   --md-font-body: 'Inter', system-ui, sans-serif;
-  --md-amber: #F0B429;
+  --md-amber: #F97316;
   background: var(--sv-surface);
   color: var(--sv-text);
   font-family: var(--md-font-body);
@@ -93,11 +93,12 @@ function ThemeCard({ themeKey, label, isActive, onClick }) {
       }}
     >
       <div style={{
-        width: '100%', height: 60, borderRadius: 8, background: themeKey === 'dark' ? '#0A0F0D' : '#F0F2F8',
+        width: '100%', height: 60, borderRadius: 8, background: themeKey === 'dark' ? '#0F1420' : '#F8FAFC',
         display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6, padding: 10, marginBottom: 8,
+        border: themeKey === 'dark' ? '1px solid #232B3E' : '1px solid #E7EBF0',
       }}>
-        <div style={{ width: '40%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#22302A' : '#DDE1EC' }} />
-        <div style={{ width: '70%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#22302A' : '#DDE1EC' }} />
+        <div style={{ width: '40%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#232B3E' : '#E7EBF0' }} />
+        <div style={{ width: '70%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#232B3E' : '#E7EBF0' }} />
       </div>
       <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)' }}>{label}</span>
     </button>
@@ -250,8 +251,8 @@ export default function SellerSettingsPage() {
       {(error || success) && (
         <div style={{
           padding: '12px 16px', borderRadius: 12, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 8,
-          background: error ? 'rgba(241,101,101,.08)' : 'rgba(45,216,160,.08)',
-          border: `1px solid ${error ? 'rgba(241,101,101,.25)' : 'rgba(45,216,160,.25)'}`,
+          background: error ? 'rgba(220,38,38,.08)' : 'rgba(22,163,74,.08)',
+          border: `1px solid ${error ? 'rgba(220,38,38,.25)' : 'rgba(22,163,74,.25)'}`,
           color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
         }}>
           <i className={`ti ${error ? 'ti-alert-circle' : 'ti-circle-check'}`} style={{ fontSize: 16 }} />
@@ -418,8 +419,8 @@ export default function SellerSettingsPage() {
                 <div style={{ ...T.cardBody, gap: 14 }}>
                   <p style={{ fontSize: 13, color: 'var(--sv-muted)', margin: 0 }}>Choose the display mode for your seller portal.</p>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <ThemeCard themeKey="dark" label="Dark mode (default)" isActive={theme === 'dark'} onClick={switchTheme} />
-                    <ThemeCard themeKey="light" label="Light mode" isActive={theme === 'light'} onClick={switchTheme} />
+                    <ThemeCard themeKey="light" label="Light mode (default)" isActive={theme === 'light'} onClick={switchTheme} />
+                    <ThemeCard themeKey="dark" label="Dark mode" isActive={theme === 'dark'} onClick={switchTheme} />
                   </div>
                 </div>
               </SectionCard>
@@ -433,7 +434,7 @@ export default function SellerSettingsPage() {
                     <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--sv-muted)' }}>Switch between dark and light instantly.</p>
                   </div>
                   <label className="md-theme-switch" style={{ flexShrink: 0 }}>
-                    <input type="checkbox" checked={!isDark} onChange={toggleTheme} aria-label="Toggle light/dark theme" />
+                    <input type="checkbox" checked={isDark} onChange={toggleTheme} aria-label="Toggle light/dark theme" />
                     <span className="md-theme-switch__track" />
                   </label>
                 </div>

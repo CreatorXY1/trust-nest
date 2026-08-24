@@ -14,20 +14,54 @@ import {
 } from './data/sellerMockData';
 
 /* ============================================================
-   Styles — built from the Ledger tokens defined in SellerShell
-   (--ink, --paper, --surface, --brand, --accent, --radius-*,
-   --shadow-*, --font-*). No new base variables introduced; the
-   handful of extra hues below (pink/blue/purple/etc.) are only
-   for category-differentiation, where the design system doesn't
-   define enough distinct colors on its own.
+   Styles — this page previously assumed a set of global "Ledger"
+   tokens (--ink, --paper, --brand, --accent, etc.) would be
+   defined by SellerShell. SellerShell doesn't actually define
+   those names (it uses its own --md-* tokens), so those variables
+   were resolving to nothing and this page was likely rendering
+   unstyled. The token block below defines the same variable
+   NAMES this page already reads, scoped to the .md-analytics
+   wrapper, with values mapped to the seller portal's real brand
+   palette (primary blue / accent orange / light surfaces) so it
+   now matches Dashboard, Layout, Products, and Settings. A small
+   number of extra hues (pink/blue-slate/purple/teal) remain for
+   category-differentiation only, per the original note below —
+   the design system doesn't define enough distinct hues on its
+   own for a categorical chart legend.
    ============================================================ */
 const ANALYTICS_STYLES = `
+.md-analytics {
+  --ink: #111827;
+  --ink-soft: #6B7280;
+  --ink-faint: #9CA3AF;
+  --paper: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-sunken: #F8FAFC;
+  --border: #E7EBF0;
+  --brand: #2563EB;
+  --brand-light: #60A5FA;
+  --accent: #F97316;
+  --accent-dark: #C2410C;
+  --success: #16A34A;
+  --danger: #DC2626;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --shadow-sm: 0 1px 2px rgba(17,24,39,.05);
+  --shadow-md: 0 8px 24px rgba(17,24,39,.07);
+  --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', monospace;
+  --ease: cubic-bezier(0.4,0,0.2,1);
+  color: var(--ink);
+  font-family: var(--font-body);
+}
 .md-analytics-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
 .md-analytics-header h1 { font-family: var(--font-display); font-size: clamp(1.6rem, 2.4vw, 2.1rem); font-weight: 700; color: var(--ink); margin: 0; letter-spacing: -0.01em; }
 .md-analytics-header p { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: 13.5px; margin: 8px 0 0; max-width: 520px; }
 .md-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand-light); flex-shrink: 0; }
 
-.md-time-filter { display: flex; align-items: center; gap: 2px; background: var(--surface); border: 1px solid var(--border); padding: 4px; border-radius: 999px; }
+.md-time-filter { display: flex; align-items: center; gap: 2px; background: var(--surface-sunken); border: 1px solid var(--border); padding: 4px; border-radius: 999px; }
 .md-time-filter__btn {
   border: none; background: transparent; color: var(--ink-soft); padding: 7px 14px; border-radius: 999px;
   font-size: 12.5px; font-weight: 600; cursor: pointer; font-family: var(--font-body);
@@ -44,13 +78,13 @@ const ANALYTICS_STYLES = `
 .md-revenue-chart { position: relative; overflow: hidden; margin-bottom: 24px; }
 .md-revenue-chart__glow {
   position: absolute; top: -40%; right: -8%; width: 320px; height: 320px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(20,92,75,0.12), transparent 70%); pointer-events: none; z-index: 0;
+  background: radial-gradient(circle, rgba(37,99,235,0.12), transparent 70%); pointer-events: none; z-index: 0;
 }
 .md-revenue-chart__stats { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 20px; margin-bottom: 20px; position: relative; z-index: 1; }
 .md-revenue-chart__main-label { color: var(--ink-soft); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 8px; }
 .md-revenue-chart__main-value { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .md-revenue-chart__amount { font-family: var(--font-display); font-size: clamp(1.9rem, 3.6vw, 2.5rem); font-weight: 700; color: var(--ink); letter-spacing: -0.015em; }
-.md-revenue-chart__badge { display: inline-flex; align-items: center; gap: 5px; background: rgba(47,158,100,0.14); color: var(--success); padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
+.md-revenue-chart__badge { display: inline-flex; align-items: center; gap: 5px; background: rgba(22,163,74,0.14); color: var(--success); padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
 .md-revenue-chart__side-stats { display: flex; align-items: center; gap: 20px; }
 .md-revenue-chart__side-stat-label { color: var(--ink-faint); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 4px; }
 .md-revenue-chart__side-stat-value { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; color: var(--ink); margin: 0; }
@@ -98,7 +132,7 @@ const ANALYTICS_STYLES = `
 /* inventory health */
 .md-inventory__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .md-inventory__title { font-family: var(--font-display); font-size: 16px; font-weight: 600; color: var(--ink); margin: 0; }
-.md-inventory__alert-badge { background: rgba(193,68,59,0.12); color: var(--danger); font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+.md-inventory__alert-badge { background: rgba(220,38,38,0.12); color: var(--danger); font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
 .md-inventory__list { display: flex; flex-direction: column; gap: 14px; }
 .md-inventory__item { display: flex; align-items: center; gap: 12px; }
 .md-inventory__item-image { width: 40px; height: 40px; border-radius: var(--radius-sm); overflow: hidden; flex-shrink: 0; background: var(--surface-sunken); }
@@ -143,14 +177,14 @@ const ANALYTICS_STYLES = `
 .md-category-revenue__bar-fill--blue { background: #3E6FA6; }
 .md-category-revenue__item-name--purple, .md-category-revenue__item-value--purple { color: #6E4BC9; }
 .md-category-revenue__bar-fill--purple { background: #6E4BC9; }
-.md-category-revenue__item-name--green, .md-category-revenue__item-value--green { color: var(--brand-light); }
-.md-category-revenue__bar-fill--green { background: var(--brand-light); }
-.md-category-revenue__item-name--orange, .md-category-revenue__item-value--orange { color: #D97B29; }
-.md-category-revenue__bar-fill--orange { background: #D97B29; }
+.md-category-revenue__item-name--green, .md-category-revenue__item-value--green { color: var(--success); }
+.md-category-revenue__bar-fill--green { background: var(--success); }
+.md-category-revenue__item-name--orange, .md-category-revenue__item-value--orange { color: var(--accent); }
+.md-category-revenue__bar-fill--orange { background: var(--accent); }
 .md-category-revenue__item-name--teal, .md-category-revenue__item-value--teal { color: #1D7A8C; }
 .md-category-revenue__bar-fill--teal { background: #1D7A8C; }
-.md-category-revenue__item-name--yellow, .md-category-revenue__item-value--yellow { color: var(--accent-dark); }
-.md-category-revenue__bar-fill--yellow { background: var(--accent); }
+.md-category-revenue__item-name--yellow, .md-category-revenue__item-value--yellow { color: #CA8A04; }
+.md-category-revenue__bar-fill--yellow { background: #CA8A04; }
 .md-category-revenue__item-name--red, .md-category-revenue__item-value--red { color: var(--danger); }
 .md-category-revenue__bar-fill--red { background: var(--danger); }
 
@@ -229,8 +263,8 @@ function LineChart({ data, width = 1000, height = 300, showArea = true, color = 
     <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
       <defs>
         <linearGradient id={`line-grad-${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="rgba(20,92,75,0.2)" />
-          <stop offset="100%" stopColor="rgba(20,92,75,0)" />
+          <stop offset="0%" stopColor="rgba(37,99,235,0.2)" />
+          <stop offset="100%" stopColor="rgba(37,99,235,0)" />
         </linearGradient>
       </defs>
       {/* Grid lines */}
@@ -588,7 +622,7 @@ export default function SellerAnalyticsPage() {
   const [activeFilter, setActiveFilter] = useState('7D');
 
   return (
-    <>
+    <div className="md-analytics">
       <AnalyticsStyles />
 
       {/* Page Header */}
@@ -641,6 +675,6 @@ export default function SellerAnalyticsPage() {
 
       {/* Best Selling Products */}
       <BestSellersTable />
-    </>
+    </div>
   );
 }

@@ -103,52 +103,53 @@ function archiveDaysLeft(expiresAt) {
 }
 
 /* ──────────────────────────────────────────────────────────────
-   Design tokens — refined version of your existing palette.
-   Keeps the same var NAMES your app already reads elsewhere
-   (--sv-*, --md-*) but scopes new values to this page via the
-   .tn wrapper, so nothing else in your app is affected. Port
-   these values into your global theme file once you're happy
-   with them, and this override block can be deleted.
+   Design tokens — matches the seller portal's brand palette
+   (primary blue / accent orange / light surfaces). Keeps the
+   same var NAMES your app already reads elsewhere (--sv-*, --md-*)
+   but scopes new values to this page via the .tn wrapper, so
+   nothing else in your app is affected. Port these values into
+   your global theme file once you're happy with them, and this
+   override block can be deleted.
    ────────────────────────────────────────────────────────────── */
 
 const THEME = `
 .tn {
-  --sv-bg-card: #101815;
-  --sv-surface-soft: #0C1310;
-  --sv-surface: #0A0F0D;
-  --sv-border: rgba(255,255,255,.09);
-  --sv-border-dim: rgba(255,255,255,.06);
-  --sv-border-bright: rgba(45,216,160,.35);
-  --sv-text: #EAF2EE;
-  --sv-muted: #93A69E;
-  --sv-dim: #63756D;
-  --sv-label-color: #7C8F86;
-  --sv-accent: #2DD8A0;
-  --sv-accent-pale: rgba(45,216,160,.12);
-  --sv-money: #F2C14E;
-  --sv-danger: #F16565;
-  --sv-danger-text-color: #F58484;
-  --sv-success-text-color: #2DD8A0;
-  --sv-input-bg: #0A0F0D;
-  --sv-input-border: rgba(255,255,255,.12);
-  --sv-input-text: #EAF2EE;
-  --sv-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2393A69E' stroke-width='1.4' fill='none'/%3E%3C/svg%3E");
-  --sv-btn-primary-bg: #F2C14E;
-  --sv-btn-primary-text: #16211B;
-  --sv-btn-secondary-bg: rgba(255,255,255,.04);
-  --sv-btn-secondary-text: #EAF2EE;
-  --sv-btn-secondary-border: rgba(255,255,255,.14);
-  --sv-btn-ghost-text: #93A69E;
-  --sv-btn-danger-bg: rgba(241,101,101,.08);
-  --sv-btn-danger-text: #F58484;
-  --sv-btn-danger-border: rgba(241,101,101,.28);
-  --md-shadow-card: 0 1px 2px rgba(0,0,0,.35);
+  --sv-bg-card: #FFFFFF;
+  --sv-surface-soft: #F8FAFC;
+  --sv-surface: #F8FAFC;
+  --sv-border: #E7EBF0;
+  --sv-border-dim: #EEF1F5;
+  --sv-border-bright: rgba(37,99,235,.35);
+  --sv-text: #111827;
+  --sv-muted: #6B7280;
+  --sv-dim: #9CA3AF;
+  --sv-label-color: #6B7280;
+  --sv-accent: #2563EB;
+  --sv-accent-pale: #EFF6FF;
+  --sv-money: #F97316;
+  --sv-danger: #DC2626;
+  --sv-danger-text-color: #DC2626;
+  --sv-success-text-color: #16A34A;
+  --sv-input-bg: #FFFFFF;
+  --sv-input-border: #E7EBF0;
+  --sv-input-text: #111827;
+  --sv-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236B7280' stroke-width='1.4' fill='none'/%3E%3C/svg%3E");
+  --sv-btn-primary-bg: #F97316;
+  --sv-btn-primary-text: #FFFFFF;
+  --sv-btn-secondary-bg: #F8FAFC;
+  --sv-btn-secondary-text: #111827;
+  --sv-btn-secondary-border: #E7EBF0;
+  --sv-btn-ghost-text: #6B7280;
+  --sv-btn-danger-bg: #FEF2F2;
+  --sv-btn-danger-text: #DC2626;
+  --sv-btn-danger-border: rgba(220,38,38,.28);
+  --md-shadow-card: 0 1px 2px rgba(17,24,39,.05);
   --md-shadow-btn-cyan: none;
-  --md-font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --md-font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
   --md-font-body: 'Inter', system-ui, sans-serif;
-  --md-amber: #F0B429;
-  --md-emerald: #2DD8A0;
-  --md-secondary: #93A69E;
+  --md-amber: #F97316;
+  --md-emerald: #16A34A;
+  --md-secondary: #6B7280;
   background: var(--sv-surface);
   color: var(--sv-text);
   font-family: var(--md-font-body);
@@ -207,9 +208,9 @@ function Field({ label, children, style }) {
 
 function StatusBadge({ isActive, isArchived, small }) {
   const base = { fontSize: small ? 10.5 : 11, padding: small ? '2px 8px' : '3px 10px', borderRadius: 100, fontWeight: 700, letterSpacing: '.02em' };
-  if (isArchived) return <span style={{ ...base, background: 'rgba(240,180,41,.12)', border: '1px solid rgba(240,180,41,.3)', color: 'var(--md-amber)' }}>ARCHIVED</span>;
+  if (isArchived) return <span style={{ ...base, background: 'rgba(249,115,22,.12)', border: '1px solid rgba(249,115,22,.3)', color: 'var(--md-amber)' }}>ARCHIVED</span>;
   return (
-    <span style={{ ...base, background: isActive ? 'rgba(45,216,160,.12)' : 'rgba(147,166,158,.12)', border: `1px solid ${isActive ? 'rgba(45,216,160,.3)' : 'var(--sv-border-dim)'}`, color: isActive ? 'var(--md-emerald)' : 'var(--sv-muted)' }}>
+    <span style={{ ...base, background: isActive ? 'rgba(22,163,74,.12)' : 'rgba(107,114,128,.12)', border: `1px solid ${isActive ? 'rgba(22,163,74,.3)' : 'var(--sv-border-dim)'}`, color: isActive ? 'var(--md-emerald)' : 'var(--sv-muted)' }}>
       {isActive ? 'LIVE' : 'HIDDEN'}
     </span>
   );
@@ -277,18 +278,18 @@ function CatalogCard({ product, preview, onEdit, onToggle, onArchive, toggleLoad
         {product.images?.[0] ? (
           <img src={product.images[0]} alt={product.name || 'Product photo'} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
         ) : (
-          <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--sv-dim)' }}>
+          <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--sv-muted)' }}>
             <i className="ti ti-photo" style={{ fontSize: 26 }} />
             <span style={{ fontSize: 11 }}>No photo yet</span>
           </div>
         )}
 
         <div style={{ position: 'absolute', top: 10, left: 10, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 100, background: 'rgba(10,15,13,.72)', color: 'var(--sv-muted)', backdropFilter: 'blur(2px)' }}>
+          <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 100, background: 'rgba(17,24,39,.65)', color: '#fff', backdropFilter: 'blur(2px)' }}>
             {product.category || 'Uncategorized'}
           </span>
           {hasDiscount && (
-            <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 100, background: 'rgba(240,180,41,.16)', border: '1px solid rgba(240,180,41,.35)', color: 'var(--md-amber)' }}>
+            <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 100, background: 'rgba(249,115,22,.16)', border: '1px solid rgba(249,115,22,.35)', color: 'var(--md-amber)' }}>
               -{product.discount}%
             </span>
           )}
@@ -299,7 +300,7 @@ function CatalogCard({ product, preview, onEdit, onToggle, onArchive, toggleLoad
         </div>
 
         {!!product.stock && product.stock <= 5 && !product.isArchived && (
-          <div style={{ position: 'absolute', bottom: 10, left: 10, fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 100, background: 'rgba(241,101,101,.14)', border: '1px solid rgba(241,101,101,.3)', color: 'var(--sv-danger-text-color)' }}>
+          <div style={{ position: 'absolute', bottom: 10, left: 10, fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 100, background: 'rgba(220,38,38,.14)', border: '1px solid rgba(220,38,38,.3)', color: 'var(--sv-danger-text-color)' }}>
             Only {product.stock} left
           </div>
         )}
@@ -565,8 +566,8 @@ export default function SellerProductsPage() {
       {(error || success) && (
         <div style={{
           padding: '12px 16px', borderRadius: 12, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 8,
-          background: error ? 'rgba(241,101,101,.08)' : 'rgba(45,216,160,.08)',
-          border: `1px solid ${error ? 'rgba(241,101,101,.25)' : 'rgba(45,216,160,.25)'}`,
+          background: error ? 'rgba(220,38,38,.08)' : 'rgba(22,163,74,.08)',
+          border: `1px solid ${error ? 'rgba(220,38,38,.25)' : 'rgba(22,163,74,.25)'}`,
           color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
         }}>
           <i className={`ti ${error ? 'ti-alert-circle' : 'ti-circle-check'}`} style={{ fontSize: 16 }} />
@@ -616,7 +617,7 @@ export default function SellerProductsPage() {
 
               {archived.length > 0 && (
                 <div style={{ ...T.card, marginTop: 6 }}>
-                  <div style={{ padding: '12px 20px', fontSize: 12.5, fontWeight: 700, color: 'var(--md-amber)', background: 'rgba(240,180,41,.06)', borderBottom: '1px solid var(--sv-border-dim)', letterSpacing: '.03em' }}>
+                  <div style={{ padding: '12px 20px', fontSize: 12.5, fontWeight: 700, color: 'var(--md-amber)', background: 'rgba(249,115,22,.06)', borderBottom: '1px solid var(--sv-border-dim)', letterSpacing: '.03em' }}>
                     ARCHIVED — RESTORABLE WITHIN 30 DAYS
                   </div>
                   {archived.map((p, idx) => {
@@ -717,7 +718,7 @@ export default function SellerProductsPage() {
                     {imgUrls.map((url, i) => (
                       <div key={`${url}-${i}`} style={{ position: 'relative', border: '1px solid var(--sv-border-dim)', borderRadius: 8, overflow: 'hidden', background: 'var(--sv-surface)' }}>
                         <img src={url} alt={`Product ${i + 1}`} style={{ width: '100%', height: 72, objectFit: 'cover', display: 'block' }} />
-                        <button type="button" onClick={() => setF({ imagesText: imgUrls.filter((u) => u !== url).join('\n') })} aria-label="Remove photo" style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', border: 'none', background: 'rgba(10,15,13,.75)', color: '#fff', fontSize: 12, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <button type="button" onClick={() => setF({ imagesText: imgUrls.filter((u) => u !== url).join('\n') })} aria-label="Remove photo" style={{ position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: '50%', border: 'none', background: 'rgba(17,24,39,.75)', color: '#fff', fontSize: 12, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <i className="ti ti-x" />
                         </button>
                       </div>
