@@ -523,7 +523,7 @@ export default function SellerDashboardPage() {
 
         .sd-error {
           padding: 0.875rem 1rem; border-radius: var(--sd-radius-sm);
-          background: var(--sd-danger-tint); border: 1px solid #FCA5A5; color: #991B1B; font-size: 0.9rem;
+          background: var(--sd-danger-tint); border: 1px solid #e70606; color: #d70b0b; font-size: 0.9rem;
           display: flex; align-items: center; gap: 0.5rem;
         }
 
