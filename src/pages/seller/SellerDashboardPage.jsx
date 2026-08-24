@@ -29,19 +29,19 @@ const SELLER_TIER = {
 /* ============================================================
    Trust ring — signature circular progress indicator
    ============================================================ */
-function TrustRing({ progress = 0, size = 56, stroke = 5, accent = 'var(--tn-emerald)' }) {
+function TrustRing({ progress = 0, size = 56, stroke = 5, accent = 'var(--sd-primary)' }) {
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (Math.min(100, Math.max(0, progress)) / 100) * circumference;
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="tn-ring">
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="sd-ring">
       <circle
         cx={size / 2}
         cy={size / 2}
         r={radius}
         fill="none"
-        stroke="rgba(255,255,255,0.08)"
+        stroke="var(--sd-track)"
         strokeWidth={stroke}
       />
       <circle
@@ -55,7 +55,7 @@ function TrustRing({ progress = 0, size = 56, stroke = 5, accent = 'var(--tn-eme
         strokeDasharray={circumference}
         strokeDashoffset={offset}
         transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        className="tn-ring__progress"
+        className="sd-ring__progress"
       />
     </svg>
   );
@@ -68,7 +68,7 @@ function AreaChart({ data, width = 1000, height = 220, compact = false }) {
   const rows = normalizeChartRows(data);
 
   if (!rows.length) {
-    return <div className="tn-chart-empty">No revenue data for this period yet.</div>;
+    return <div className="sd-chart-empty">No revenue data for this period yet.</div>;
   }
 
   const max = chartMaxValue(rows);
@@ -82,18 +82,18 @@ function AreaChart({ data, width = 1000, height = 220, compact = false }) {
   });
   const line = points.map(([x, y]) => `${x},${y}`).join(' ');
   const area = `${padX},${height - padY} ${line} ${width - padX},${height - padY}`;
-  const gradId = compact ? 'tn-area-grad-spark' : 'tn-area-grad';
+  const gradId = compact ? 'sd-area-grad-spark' : 'sd-area-grad';
 
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="none"
-      className={compact ? 'tn-chart tn-chart--spark' : 'tn-chart'}
+      className={compact ? 'sd-chart sd-chart--spark' : 'sd-chart'}
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="rgba(52,211,153,0.35)" />
-          <stop offset="100%" stopColor="rgba(52,211,153,0)" />
+          <stop offset="0%" stopColor="rgba(37,99,235,0.28)" />
+          <stop offset="100%" stopColor="rgba(37,99,235,0)" />
         </linearGradient>
       </defs>
       {!compact &&
@@ -104,13 +104,13 @@ function AreaChart({ data, width = 1000, height = 220, compact = false }) {
             y1={height - padY - pct * (height - padY * 2)}
             x2={width - padX}
             y2={height - padY - pct * (height - padY * 2)}
-            className="tn-chart__grid"
+            className="sd-chart__grid"
           />
         ))}
       <polygon points={area} fill={`url(#${gradId})`} />
-      <polyline points={line} className="tn-chart__line" />
+      <polyline points={line} className="sd-chart__line" />
       {!compact &&
-        points.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="3.5" className="tn-chart__dot" />)}
+        points.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="3.5" className="sd-chart__dot" />)}
     </svg>
   );
 }
@@ -122,21 +122,22 @@ function HeroRevenueCard({ amount, sparkline, changePct }) {
   const trendUp = typeof changePct === 'number' ? changePct >= 0 : null;
 
   return (
-    <div className="tn-card tn-hero">
-      <div className="tn-hero__info">
-        <div className="tn-hero__eyebrow">
+    <div className="sd-card sd-hero">
+      <div className="sd-hero__orb" aria-hidden="true" />
+      <div className="sd-hero__info">
+        <div className="sd-hero__eyebrow">
           <i className="ti ti-shield-check" />
           Verified revenue, this period
         </div>
-        <p className="tn-hero__value">{amount}</p>
+        <p className="sd-hero__value">{amount}</p>
         {trendUp !== null && (
-          <span className={`tn-hero__trend ${trendUp ? 'is-up' : 'is-down'}`}>
+          <span className={`sd-hero__trend ${trendUp ? 'is-up' : 'is-down'}`}>
             <i className={`ti ${trendUp ? 'ti-trending-up' : 'ti-trending-down'}`} />
             {Math.abs(changePct).toFixed(1)}% vs last period
           </span>
         )}
       </div>
-      <div className="tn-hero__spark">
+      <div className="sd-hero__spark">
         <AreaChart data={sparkline} width={320} height={90} compact />
       </div>
     </div>
@@ -148,22 +149,27 @@ function HeroRevenueCard({ amount, sparkline, changePct }) {
    ============================================================ */
 function KpiCard({ kpi }) {
   return (
-    <div className={`tn-card tn-kpi tn-kpi--${kpi.variant}`}>
-      <div className="tn-kpi__top">
+    <div className={`sd-card sd-kpi sd-kpi--${kpi.variant}`}>
+      <div className="sd-kpi__top">
         {kpi.icon && (
-          <span className="tn-kpi__icon">
+          <span className="sd-kpi__icon">
             <i className={`ti ${kpi.icon}`} />
           </span>
         )}
-        <span className="tn-kpi__label">{kpi.title}</span>
+        <span className="sd-kpi__label">{kpi.title}</span>
       </div>
-      <div className="tn-kpi__bottom">
-        <p className="tn-kpi__value">{kpi.value}</p>
+      <div className="sd-kpi__bottom">
+        <p className="sd-kpi__value">{kpi.value}</p>
         {typeof kpi.progress === 'number' ? (
-          <TrustRing progress={kpi.progress} size={44} stroke={4} />
+          <TrustRing
+            progress={kpi.progress}
+            size={44}
+            stroke={4}
+            accent={kpi.variant === 'danger' ? 'var(--sd-danger)' : 'var(--sd-primary)'}
+          />
         ) : null}
       </div>
-      {kpi.subtitle && <p className="tn-kpi__subtitle">{kpi.subtitle}</p>}
+      {kpi.subtitle && <p className="sd-kpi__subtitle">{kpi.subtitle}</p>}
     </div>
   );
 }
@@ -175,20 +181,20 @@ function SalesOverview({ chartData, activeFilter, onFilterChange, loading }) {
   const labels = useMemo(() => sampleChartLabels(chartData), [chartData]);
 
   return (
-    <section className="tn-card tn-sales" aria-labelledby="tn-sales-heading">
-      <div className="tn-sales__header">
+    <section className="sd-card sd-sales" aria-labelledby="sd-sales-heading">
+      <div className="sd-sales__header">
         <div>
-          <h3 id="tn-sales-heading" className="tn-card__title">Sales overview</h3>
-          <p className="tn-card__subtitle">Completed revenue across the selected period</p>
+          <h3 id="sd-sales-heading" className="sd-card__title">Sales overview</h3>
+          <p className="sd-card__subtitle">Completed revenue across the selected period</p>
         </div>
-        <div className="tn-tabs" role="tablist" aria-label="Date range">
+        <div className="sd-tabs" role="tablist" aria-label="Date range">
           {DASHBOARD_RANGE_OPTIONS.map(({ label, value }) => (
             <button
               key={label}
               type="button"
               role="tab"
               aria-selected={activeFilter === value}
-              className={`tn-tabs__btn${activeFilter === value ? ' is-active' : ''}`}
+              className={`sd-tabs__btn${activeFilter === value ? ' is-active' : ''}`}
               onClick={() => onFilterChange(value)}
               disabled={loading}
             >
@@ -198,13 +204,13 @@ function SalesOverview({ chartData, activeFilter, onFilterChange, loading }) {
         </div>
       </div>
 
-      <div className="tn-sales__chart">
+      <div className="sd-sales__chart">
         {loading ? (
-          <div className="tn-chart-empty">Loading chart…</div>
+          <div className="sd-chart-empty">Loading chart…</div>
         ) : (
           <>
             <AreaChart data={chartData} />
-            <div className="tn-chart-labels">
+            <div className="sd-chart-labels">
               {labels.map((label) => (
                 <span key={label}>{label}</span>
               ))}
@@ -221,66 +227,68 @@ function SalesOverview({ chartData, activeFilter, onFilterChange, loading }) {
    ============================================================ */
 function RecentActivity({ orders, formatAmount, loading }) {
   return (
-    <section className="tn-card tn-activity" aria-labelledby="tn-activity-heading">
-      <div className="tn-activity__header">
-        <div className="tn-activity__heading">
+    <section className="sd-card sd-activity" aria-labelledby="sd-activity-heading">
+      <div className="sd-activity__header">
+        <div className="sd-activity__heading">
           <i className="ti ti-history" />
-          <h2 id="tn-activity-heading" className="tn-card__title">Recent activity</h2>
+          <h2 id="sd-activity-heading" className="sd-card__title">Recent activity</h2>
         </div>
-        <Link to="/seller/orders" className="tn-link">
+        <Link to="/seller/orders" className="sd-link">
           View orders <i className="ti ti-arrow-right" />
         </Link>
       </div>
 
-      <div className="tn-activity__body">
+      <div className="sd-activity__body">
         {loading ? (
-          <p className="tn-activity__empty">Loading recent orders…</p>
+          <p className="sd-activity__empty">Loading recent orders…</p>
         ) : !orders.length ? (
-          <div className="tn-activity__empty tn-activity__empty--state">
+          <div className="sd-activity__empty sd-activity__empty--state">
             <i className="ti ti-package" />
             <p>No orders yet. New orders will appear here.</p>
           </div>
         ) : (
-          <table className="tn-table">
-            <thead>
-              <tr>
-                <th>Order</th>
-                <th>Customer</th>
-                <th className="tn-table__center">Status</th>
-                <th className="tn-table__right">Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.map((order) => {
-                const statusKey = String(order.status ?? '').toLowerCase().replace(/_/g, '-');
-                const buyerName = order.buyer_name ?? 'Buyer';
-                return (
-                  <tr key={order.id}>
-                    <td className="tn-order-ref">#{String(order.id).slice(0, 8).toUpperCase()}</td>
-                    <td>
-                      <div className="tn-customer-cell">
-                        <div className="tn-customer-avatar" aria-hidden>
-                          {initials(buyerName)}
+          <div className="sd-table-wrap">
+            <table className="sd-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Customer</th>
+                  <th className="sd-table__center">Status</th>
+                  <th className="sd-table__right">Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order) => {
+                  const statusKey = String(order.status ?? '').toLowerCase().replace(/_/g, '-');
+                  const buyerName = order.buyer_name ?? 'Buyer';
+                  return (
+                    <tr key={order.id}>
+                      <td className="sd-order-ref">#{String(order.id).slice(0, 8).toUpperCase()}</td>
+                      <td>
+                        <div className="sd-customer-cell">
+                          <div className="sd-customer-avatar" aria-hidden>
+                            {initials(buyerName)}
+                          </div>
+                          <div>
+                            <div className="sd-customer__name">{buyerName}</div>
+                            <div className="sd-customer__meta">{timeAgo(order.created_at)}</div>
+                          </div>
                         </div>
-                        <div>
-                          <div className="tn-customer__name">{buyerName}</div>
-                          <div className="tn-customer__meta">{timeAgo(order.created_at)}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="tn-table__center">
-                      <span className={`tn-status tn-status--${statusKey}`}>
-                        {getOrderStatus(order.status).label}
-                      </span>
-                    </td>
-                    <td className="tn-table__right tn-value-cell">
-                      {formatAmount(order.seller_subtotal ?? order.total ?? 0)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </td>
+                      <td className="sd-table__center">
+                        <span className={`sd-status sd-status--${statusKey}`}>
+                          {getOrderStatus(order.status).label}
+                        </span>
+                      </td>
+                      <td className="sd-table__right sd-value-cell">
+                        {formatAmount(order.seller_subtotal ?? order.total ?? 0)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </section>
@@ -292,19 +300,19 @@ function RecentActivity({ orders, formatAmount, loading }) {
    ============================================================ */
 function QuickActions() {
   return (
-    <div className="tn-card tn-quick-actions">
-      <h3 className="tn-card__title tn-card__title--tight">
+    <div className="sd-card sd-quick-actions">
+      <h3 className="sd-card__title sd-card__title--tight">
         <i className="ti ti-bolt" />
         Quick actions
       </h3>
-      <div className="tn-qa-grid">
+      <div className="sd-qa-grid">
         {QUICK_ACTIONS.map((action) => (
-          <Link key={action.label} to={action.to} className="tn-qa-link">
-            <button type="button" className={`tn-qa-btn${action.isPrimary ? ' is-primary' : ''}`}>
-              <span className="tn-qa-btn__icon">
+          <Link key={action.label} to={action.to} className="sd-qa-link">
+            <button type="button" className={`sd-qa-btn${action.isPrimary ? ' is-primary' : ''}`}>
+              <span className="sd-qa-btn__icon">
                 <i className={`ti ${action.icon}`} />
               </span>
-              <span className="tn-qa-btn__label">{action.label}</span>
+              <span className="sd-qa-btn__label">{action.label}</span>
             </button>
           </Link>
         ))}
@@ -318,25 +326,25 @@ function QuickActions() {
    ============================================================ */
 function SellerTierCard() {
   return (
-    <div className="tn-card tn-tier">
-      <div className="tn-tier__header">
-        <div className="tn-tier__icon">
+    <div className="sd-card sd-tier">
+      <div className="sd-tier__header">
+        <div className="sd-tier__icon">
           <i className="ti ti-award" />
         </div>
         <div>
-          <p className="tn-tier__eyebrow">Seller tier</p>
-          <h4 className="tn-tier__title">{SELLER_TIER.tier}</h4>
+          <p className="sd-tier__eyebrow">Seller tier</p>
+          <h4 className="sd-tier__title">{SELLER_TIER.tier}</h4>
         </div>
-        <div className="tn-tier__ring">
-          <TrustRing progress={SELLER_TIER.progress} size={52} stroke={5} accent="var(--tn-gold)" />
-          <span className="tn-tier__ring-label">{SELLER_TIER.progress}%</span>
+        <div className="sd-tier__ring">
+          <TrustRing progress={SELLER_TIER.progress} size={52} stroke={5} accent="var(--sd-accent)" />
+          <span className="sd-tier__ring-label">{SELLER_TIER.progress}%</span>
         </div>
       </div>
-      <p className="tn-tier__desc">
+      <p className="sd-tier__desc">
         {SELLER_TIER.description} <strong>{SELLER_TIER.highlight}</strong> {SELLER_TIER.remaining}
       </p>
-      <div className="tn-tier__bar">
-        <div className="tn-tier__bar-fill" style={{ width: `${SELLER_TIER.progress}%` }} />
+      <div className="sd-tier__bar">
+        <div className="sd-tier__bar-fill" style={{ width: `${SELLER_TIER.progress}%` }} />
       </div>
     </div>
   );
@@ -419,130 +427,184 @@ export default function SellerDashboardPage() {
   const revenueChangePct = dashboard?.metrics?.revenueChangePct;
 
   return (
-    <div className="tn-dashboard">
+    <div className="sd-dashboard">
       <style>{`
-        .tn-dashboard {
-          --tn-bg: #0a1412;
-          --tn-surface: #10201c;
-          --tn-card: #142822;
-          --tn-card-hover: #17302a;
-          --tn-border: rgba(255,255,255,0.07);
-          --tn-emerald: #34d399;
-          --tn-emerald-dim: #1f5a47;
-          --tn-gold: #f5a623;
-          --tn-danger: #f87171;
-          --tn-text: #f1f5f3;
-          --tn-text-muted: #8fa39d;
-          --tn-radius: 16px;
-          font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-          color: var(--tn-text);
+        .sd-dashboard {
+          /* ---- design tokens ---- */
+          --sd-primary: #2563EB;
+          --sd-primary-dark: #1D4ED8;
+          --sd-primary-tint: #EFF6FF;
+          --sd-accent: #F97316;
+          --sd-accent-tint: #FFF7ED;
+          --sd-bg: #F8FAFC;
+          --sd-card: #FFFFFF;
+          --sd-border: #E7EBF0;
+          --sd-track: #EEF1F5;
+          --sd-text: #111827;
+          --sd-text-muted: #6B7280;
+          --sd-success: #16A34A;
+          --sd-success-tint: #F0FDF4;
+          --sd-danger: #DC2626;
+          --sd-danger-tint: #FEF2F2;
+          --sd-radius-sm: 10px;
+          --sd-radius-md: 16px;
+          --sd-radius-lg: 22px;
+          --sd-shadow-sm: 0 1px 2px rgba(17,24,39,0.05);
+          --sd-shadow-md: 0 8px 24px rgba(17,24,39,0.06);
+          --sd-shadow-lg: 0 16px 40px rgba(37,99,235,0.10);
+          --sd-font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
+          --sd-font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+          --sd-font-mono: 'JetBrains Mono', 'SFMono-Regular', monospace;
+
+          background: var(--sd-bg);
+          font-family: var(--sd-font-body);
+          color: var(--sd-text);
           display: flex;
           flex-direction: column;
-          gap: 1.75rem;
+          gap: 1.5rem;
+          padding: 1.75rem;
+          border-radius: var(--sd-radius-lg);
         }
-        .tn-dashboard * { box-sizing: border-box; }
-        .tn-dashboard h1, .tn-dashboard h2, .tn-dashboard h3, .tn-dashboard h4 {
-          font-family: 'Sora', 'Inter', sans-serif;
+        .sd-dashboard * { box-sizing: border-box; }
+        .sd-dashboard h1, .sd-dashboard h2, .sd-dashboard h3, .sd-dashboard h4 {
+          font-family: var(--sd-font-display);
           margin: 0;
+        }
+        .sd-dashboard :focus-visible {
+          outline: 2px solid var(--sd-primary);
+          outline-offset: 2px;
         }
 
         /* header */
-        .tn-header__title {
-          font-size: clamp(1.75rem, 2.5vw, 2.5rem);
+        .sd-header {
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 0.75rem;
+        }
+        .sd-header__title {
+          font-size: clamp(1.5rem, 2.2vw, 2.1rem);
           font-weight: 700;
           letter-spacing: -0.02em;
         }
-        .tn-header__status {
+        .sd-header__status {
           display: flex;
           align-items: center;
           gap: 0.5rem;
-          color: var(--tn-text-muted);
+          color: var(--sd-text-muted);
           font-weight: 500;
+          font-size: 0.9rem;
           margin-top: 0.375rem;
         }
-        .tn-header__dot {
-          width: 0.4rem;
-          height: 0.4rem;
+        .sd-header__dot {
+          width: 0.45rem;
+          height: 0.45rem;
           border-radius: 50%;
-          background: var(--tn-emerald);
+          background: var(--sd-success);
+          box-shadow: 0 0 0 3px var(--sd-success-tint);
         }
-        .tn-header__dot.is-loading { background: #64748b; }
-        .tn-error {
+        .sd-header__dot.is-loading { background: #9CA3AF; box-shadow: 0 0 0 3px #F3F4F6; }
+        .sd-error {
           padding: 0.875rem 1rem;
-          border-radius: 10px;
-          background: rgba(248,113,113,0.1);
-          border: 1px solid rgba(248,113,113,0.25);
-          color: #fca5a5;
+          border-radius: var(--sd-radius-sm);
+          background: var(--sd-danger-tint);
+          border: 1px solid #FCA5A5;
+          color: #991B1B;
+          font-size: 0.9rem;
         }
 
         /* shared card */
-        .tn-card {
-          background: var(--tn-card);
-          border: 1px solid var(--tn-border);
-          border-radius: var(--tn-radius);
+        .sd-card {
+          position: relative;
+          background: var(--sd-card);
+          border: 1px solid var(--sd-border);
+          border-radius: var(--sd-radius-md);
           padding: 1.5rem;
-          transition: border-color 0.2s ease, background 0.2s ease;
+          box-shadow: var(--sd-shadow-sm);
+          transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
         }
-        .tn-card__title { font-size: 1.05rem; font-weight: 600; }
-        .tn-card__title--tight { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1.1rem; }
-        .tn-card__subtitle { color: var(--tn-text-muted); font-size: 0.875rem; margin: 0.25rem 0 0; }
+        .sd-card__title { font-size: 1.05rem; font-weight: 700; }
+        .sd-card__title--tight { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1.1rem; }
+        .sd-card__subtitle { color: var(--sd-text-muted); font-size: 0.85rem; margin: 0.25rem 0 0; }
 
-        /* hero revenue */
-        .tn-hero {
+        /* hero revenue — signature card */
+        .sd-hero {
+          overflow: hidden;
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 2rem;
-          background: linear-gradient(135deg, var(--tn-card) 0%, var(--tn-emerald-dim) 220%);
+          background: linear-gradient(135deg, #FFFFFF 0%, var(--sd-primary-tint) 100%);
+          border-color: #DCE6FB;
+          box-shadow: var(--sd-shadow-lg);
         }
-        .tn-hero__eyebrow {
+        .sd-hero__orb {
+          position: absolute;
+          top: -60px;
+          right: -60px;
+          width: 220px;
+          height: 220px;
+          border-radius: 50%;
+          background: radial-gradient(circle at 30% 30%, rgba(37,99,235,0.18), rgba(249,115,22,0.10) 60%, transparent 75%);
+          pointer-events: none;
+        }
+        .sd-hero__info { position: relative; z-index: 1; }
+        .sd-hero__eyebrow {
           display: flex;
           align-items: center;
           gap: 0.4rem;
-          font-size: 0.8rem;
-          font-weight: 600;
+          font-size: 0.78rem;
+          font-weight: 700;
           text-transform: uppercase;
           letter-spacing: 0.06em;
-          color: var(--tn-emerald);
+          color: var(--sd-primary-dark);
         }
-        .tn-hero__value {
+        .sd-hero__value {
           font-size: clamp(2rem, 4vw, 2.75rem);
-          font-weight: 700;
-          font-family: 'Sora', sans-serif;
+          font-weight: 800;
+          font-family: var(--sd-font-display);
           margin: 0.5rem 0 0.375rem;
           letter-spacing: -0.02em;
         }
-        .tn-hero__trend { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; font-weight: 600; }
-        .tn-hero__trend.is-up { color: var(--tn-emerald); }
-        .tn-hero__trend.is-down { color: var(--tn-danger); }
-        .tn-hero__spark { width: 220px; flex-shrink: 0; }
+        .sd-hero__trend {
+          display: inline-flex; align-items: center; gap: 0.3rem;
+          font-size: 0.82rem; font-weight: 700;
+          padding: 0.2rem 0.6rem; border-radius: 999px;
+        }
+        .sd-hero__trend.is-up { color: var(--sd-success); background: var(--sd-success-tint); }
+        .sd-hero__trend.is-down { color: var(--sd-danger); background: var(--sd-danger-tint); }
+        .sd-hero__spark { position: relative; z-index: 1; width: 220px; flex-shrink: 0; }
 
         /* KPI grid */
-        .tn-kpi-grid {
+        .sd-kpi-grid {
           display: grid;
           grid-template-columns: repeat(3, 1fr);
           gap: 1.25rem;
         }
-        .tn-kpi__top { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; }
-        .tn-kpi__icon {
+        .sd-kpi { border-left: 3px solid var(--sd-primary); }
+        .sd-kpi--danger { border-left-color: var(--sd-accent); }
+        .sd-kpi:hover { box-shadow: var(--sd-shadow-md); transform: translateY(-1px); }
+        .sd-kpi__top { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; }
+        .sd-kpi__icon {
           width: 34px; height: 34px;
           display: flex; align-items: center; justify-content: center;
           border-radius: 10px;
-          background: rgba(52,211,153,0.12);
-          color: var(--tn-emerald);
+          background: var(--sd-primary-tint);
+          color: var(--sd-primary);
           font-size: 1rem;
         }
-        .tn-kpi--danger .tn-kpi__icon { background: rgba(248,113,113,0.12); color: var(--tn-danger); }
-        .tn-kpi__label { color: var(--tn-text-muted); font-size: 0.85rem; font-weight: 500; }
-        .tn-kpi__bottom { display: flex; align-items: center; justify-content: space-between; }
-        .tn-kpi__value { font-size: 1.85rem; font-weight: 700; font-family: 'Sora', sans-serif; margin: 0; }
-        .tn-kpi__subtitle { color: var(--tn-text-muted); font-size: 0.8rem; margin: 0.6rem 0 0; }
+        .sd-kpi--danger .sd-kpi__icon { background: var(--sd-accent-tint); color: var(--sd-accent); }
+        .sd-kpi__label { color: var(--sd-text-muted); font-size: 0.85rem; font-weight: 600; }
+        .sd-kpi__bottom { display: flex; align-items: center; justify-content: space-between; }
+        .sd-kpi__value { font-size: 1.85rem; font-weight: 800; font-family: var(--sd-font-display); margin: 0; }
+        .sd-kpi__subtitle { color: var(--sd-text-muted); font-size: 0.8rem; margin: 0.6rem 0 0; }
 
         /* trust ring */
-        .tn-ring__progress { transition: stroke-dashoffset 0.5s ease; }
+        .sd-ring__progress { transition: stroke-dashoffset 0.5s ease; }
 
         /* sales overview */
-        .tn-sales__header {
+        .sd-sales__header {
           display: flex;
           align-items: flex-start;
           justify-content: space-between;
@@ -550,137 +612,150 @@ export default function SellerDashboardPage() {
           gap: 1rem;
           margin-bottom: 1.5rem;
         }
-        .tn-tabs { display: flex; gap: 0.25rem; background: var(--tn-surface); padding: 0.25rem; border-radius: 10px; }
-        .tn-tabs__btn {
-          border: none; background: transparent; color: var(--tn-text-muted);
+        .sd-tabs {
+          display: flex; gap: 0.25rem; background: var(--sd-bg);
+          border: 1px solid var(--sd-border); padding: 0.25rem; border-radius: 10px;
+          overflow-x: auto;
+        }
+        .sd-tabs__btn {
+          border: none; background: transparent; color: var(--sd-text-muted);
           padding: 0.4rem 0.85rem; border-radius: 8px; font-size: 0.85rem; font-weight: 600;
           cursor: pointer; transition: background 0.15s ease, color 0.15s ease;
+          white-space: nowrap;
         }
-        .tn-tabs__btn:hover:not(:disabled) { color: var(--tn-text); }
-        .tn-tabs__btn.is-active { background: var(--tn-emerald); color: #06231a; }
-        .tn-tabs__btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .sd-tabs__btn:hover:not(:disabled) { color: var(--sd-text); }
+        .sd-tabs__btn.is-active { background: var(--sd-primary); color: #fff; }
+        .sd-tabs__btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-        .tn-chart { width: 100%; height: 220px; }
-        .tn-chart--spark { height: 90px; }
-        .tn-chart__grid { stroke: rgba(255,255,255,0.06); stroke-width: 1; }
-        .tn-chart__line { fill: none; stroke: var(--tn-emerald); stroke-width: 2.5; }
-        .tn-chart__dot { fill: var(--tn-card); stroke: var(--tn-emerald); stroke-width: 2; }
-        .tn-chart-empty { padding: 3rem 1rem; text-align: center; color: var(--tn-text-muted); }
-        .tn-chart-labels {
+        .sd-chart { width: 100%; height: 220px; }
+        .sd-chart--spark { height: 90px; }
+        .sd-chart__grid { stroke: #EEF1F5; stroke-width: 1; }
+        .sd-chart__line { fill: none; stroke: var(--sd-primary); stroke-width: 2.5; }
+        .sd-chart__dot { fill: var(--sd-card); stroke: var(--sd-primary); stroke-width: 2; }
+        .sd-chart-empty { padding: 3rem 1rem; text-align: center; color: var(--sd-text-muted); }
+        .sd-chart-labels {
           display: flex; justify-content: space-between; margin-top: 0.5rem;
-          color: var(--tn-text-muted); font-size: 0.75rem;
+          color: var(--sd-text-muted); font-size: 0.75rem;
         }
 
         /* bottom split */
-        .tn-bottom-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 1.75rem; align-items: start; }
-        .tn-side-stack { display: flex; flex-direction: column; gap: 1.75rem; }
+        .sd-bottom-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; align-items: start; }
+        .sd-side-stack { display: flex; flex-direction: column; gap: 1.5rem; }
 
         /* activity */
-        .tn-activity__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem; }
-        .tn-activity__heading { display: flex; align-items: center; gap: 0.6rem; color: var(--tn-text-muted); }
-        .tn-activity__heading .tn-card__title { color: var(--tn-text); }
-        .tn-link { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--tn-emerald); font-size: 0.85rem; font-weight: 600; text-decoration: none; }
-        .tn-link:hover { text-decoration: underline; }
-        .tn-activity__body { overflow-x: auto; }
-        .tn-activity__empty { padding: 2rem 1rem; text-align: center; color: var(--tn-text-muted); }
-        .tn-activity__empty--state { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
-        .tn-activity__empty--state i { font-size: 1.75rem; opacity: 0.5; }
+        .sd-activity__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem; }
+        .sd-activity__heading { display: flex; align-items: center; gap: 0.6rem; color: var(--sd-text-muted); }
+        .sd-activity__heading .sd-card__title { color: var(--sd-text); }
+        .sd-link { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--sd-primary); font-size: 0.85rem; font-weight: 700; text-decoration: none; }
+        .sd-link:hover { color: var(--sd-primary-dark); text-decoration: underline; }
+        .sd-activity__body { overflow: hidden; }
+        .sd-activity__empty { padding: 2rem 1rem; text-align: center; color: var(--sd-text-muted); }
+        .sd-activity__empty--state { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
+        .sd-activity__empty--state i { font-size: 1.75rem; opacity: 0.5; }
 
-        .tn-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-        .tn-table th {
-          text-align: left; color: var(--tn-text-muted); font-weight: 600; font-size: 0.75rem;
+        .sd-table-wrap { overflow-x: auto; }
+        .sd-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; min-width: 480px; }
+        .sd-table th {
+          text-align: left; color: var(--sd-text-muted); font-weight: 700; font-size: 0.72rem;
           text-transform: uppercase; letter-spacing: 0.04em; padding: 0 0.75rem 0.75rem;
-          border-bottom: 1px solid var(--tn-border);
+          border-bottom: 1px solid var(--sd-border);
         }
-        .tn-table td { padding: 0.85rem 0.75rem; border-bottom: 1px solid var(--tn-border); }
-        .tn-table tr:last-child td { border-bottom: none; }
-        .tn-table__center { text-align: center; }
-        .tn-table__right { text-align: right; }
-        .tn-order-ref { font-family: 'JetBrains Mono', monospace; color: var(--tn-text-muted); font-size: 0.8rem; }
-        .tn-customer-cell { display: flex; align-items: center; gap: 0.65rem; }
-        .tn-customer-avatar {
+        .sd-table td { padding: 0.85rem 0.75rem; border-bottom: 1px solid var(--sd-border); }
+        .sd-table tr:last-child td { border-bottom: none; }
+        .sd-table tr:hover td { background: var(--sd-bg); }
+        .sd-table__center { text-align: center; }
+        .sd-table__right { text-align: right; }
+        .sd-order-ref { font-family: var(--sd-font-mono); color: var(--sd-text-muted); font-size: 0.8rem; }
+        .sd-customer-cell { display: flex; align-items: center; gap: 0.65rem; }
+        .sd-customer-avatar {
           width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
           display: flex; align-items: center; justify-content: center;
-          background: var(--tn-emerald); color: #06231a; font-weight: 700; font-size: 0.75rem;
+          background: linear-gradient(135deg, var(--sd-primary), var(--sd-accent));
+          color: #fff; font-weight: 700; font-size: 0.75rem;
         }
-        .tn-customer__name { font-weight: 600; }
-        .tn-customer__meta { color: var(--tn-text-muted); font-size: 0.78rem; }
-        .tn-value-cell { font-family: 'JetBrains Mono', monospace; font-weight: 600; }
+        .sd-customer__name { font-weight: 600; }
+        .sd-customer__meta { color: var(--sd-text-muted); font-size: 0.78rem; }
+        .sd-value-cell { font-family: var(--sd-font-mono); font-weight: 700; }
 
-        .tn-status {
+        .sd-status {
           display: inline-block; padding: 0.3rem 0.7rem; border-radius: 999px;
-          font-size: 0.75rem; font-weight: 600; background: rgba(148,163,184,0.15); color: #cbd5e1;
+          font-size: 0.75rem; font-weight: 700; background: var(--sd-bg); color: var(--sd-text-muted);
+          border: 1px solid var(--sd-border);
         }
-        .tn-status--completed, .tn-status--delivered { background: rgba(52,211,153,0.15); color: var(--tn-emerald); }
-        .tn-status--pending, .tn-status--processing { background: rgba(245,166,35,0.15); color: var(--tn-gold); }
-        .tn-status--cancelled, .tn-status--disputed { background: rgba(248,113,113,0.15); color: var(--tn-danger); }
+        .sd-status--completed, .sd-status--delivered { background: var(--sd-success-tint); color: var(--sd-success); border-color: #BBF7D0; }
+        .sd-status--pending, .sd-status--processing { background: var(--sd-accent-tint); color: var(--sd-accent); border-color: #FED7AA; }
+        .sd-status--cancelled, .sd-status--disputed { background: var(--sd-danger-tint); color: var(--sd-danger); border-color: #FECACA; }
 
         /* quick actions */
-        .tn-qa-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
-        .tn-qa-link { text-decoration: none; }
-        .tn-qa-btn {
+        .sd-qa-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
+        .sd-qa-link { text-decoration: none; }
+        .sd-qa-btn {
           width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
-          padding: 1.1rem 0.5rem; border-radius: 12px; border: 1px solid var(--tn-border);
-          background: var(--tn-surface); color: var(--tn-text); cursor: pointer;
-          font-family: inherit; transition: border-color 0.15s ease, transform 0.15s ease;
+          padding: 1.1rem 0.5rem; border-radius: 12px; border: 1px solid var(--sd-border);
+          background: var(--sd-bg); color: var(--sd-text); cursor: pointer;
+          font-family: inherit; transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease;
         }
-        .tn-qa-btn:hover { border-color: var(--tn-emerald); transform: translateY(-2px); }
-        .tn-qa-btn.is-primary { background: var(--tn-gold); border-color: var(--tn-gold); color: #2b1a04; }
-        .tn-qa-btn__icon { font-size: 1.2rem; }
-        .tn-qa-btn__label { font-size: 0.82rem; font-weight: 600; }
+        .sd-qa-btn:hover { border-color: var(--sd-primary); background: var(--sd-primary-tint); transform: translateY(-2px); }
+        .sd-qa-btn.is-primary { background: var(--sd-accent); border-color: var(--sd-accent); color: #fff; }
+        .sd-qa-btn.is-primary:hover { background: #EA6A0C; border-color: #EA6A0C; }
+        .sd-qa-btn__icon { font-size: 1.2rem; }
+        .sd-qa-btn__label { font-size: 0.82rem; font-weight: 700; }
 
         /* tier card */
-        .tn-tier__header { display: flex; align-items: center; gap: 0.85rem; margin-bottom: 1rem; }
-        .tn-tier__icon {
+        .sd-tier__header { display: flex; align-items: center; gap: 0.85rem; margin-bottom: 1rem; }
+        .sd-tier__icon {
           width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0;
           display: flex; align-items: center; justify-content: center;
-          background: rgba(245,166,35,0.15); color: var(--tn-gold); font-size: 1.1rem;
+          background: var(--sd-accent-tint); color: var(--sd-accent); font-size: 1.1rem;
         }
-        .tn-tier__eyebrow { color: var(--tn-text-muted); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-        .tn-tier__title { font-size: 1.15rem; font-weight: 700; }
-        .tn-tier__ring { margin-left: auto; position: relative; display: flex; align-items: center; justify-content: center; }
-        .tn-tier__ring-label { position: absolute; font-size: 0.65rem; font-weight: 700; }
-        .tn-tier__desc { color: var(--tn-text-muted); font-size: 0.88rem; line-height: 1.5; margin: 0 0 1rem; }
-        .tn-tier__desc strong { color: var(--tn-text); }
-        .tn-tier__bar { height: 6px; border-radius: 999px; background: var(--tn-surface); overflow: hidden; }
-        .tn-tier__bar-fill { height: 100%; background: var(--tn-gold); border-radius: 999px; }
+        .sd-tier__eyebrow { color: var(--sd-text-muted); font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+        .sd-tier__title { font-size: 1.1rem; font-weight: 800; }
+        .sd-tier__ring { margin-left: auto; position: relative; display: flex; align-items: center; justify-content: center; }
+        .sd-tier__ring-label { position: absolute; font-size: 0.65rem; font-weight: 800; }
+        .sd-tier__desc { color: var(--sd-text-muted); font-size: 0.88rem; line-height: 1.5; margin: 0 0 1rem; }
+        .sd-tier__desc strong { color: var(--sd-text); }
+        .sd-tier__bar { height: 6px; border-radius: 999px; background: var(--sd-bg); overflow: hidden; }
+        .sd-tier__bar-fill { height: 100%; background: var(--sd-accent); border-radius: 999px; }
 
         /* responsive */
         @media (max-width: 960px) {
-          .tn-bottom-grid { grid-template-columns: 1fr; }
+          .sd-bottom-grid { grid-template-columns: 1fr; }
         }
         @media (max-width: 700px) {
-          .tn-kpi-grid { grid-template-columns: 1fr; }
-          .tn-hero { flex-direction: column; align-items: flex-start; }
-          .tn-hero__spark { width: 100%; }
-          .tn-qa-grid { grid-template-columns: 1fr; }
+          .sd-dashboard { padding: 1.1rem; gap: 1.1rem; }
+          .sd-kpi-grid { grid-template-columns: 1fr; }
+          .sd-hero { flex-direction: column; align-items: flex-start; }
+          .sd-hero__spark { width: 100%; }
+          .sd-qa-grid { grid-template-columns: 1fr; }
         }
         @media (prefers-reduced-motion: reduce) {
-          .tn-ring__progress, .tn-qa-btn { transition: none; }
+          .sd-ring__progress, .sd-kpi, .sd-qa-btn { transition: none; }
         }
       `}</style>
 
-      <div>
-        <h1 className="tn-header__title">Good morning, {sellerFirstName}</h1>
-        <p className="tn-header__status">
-          <span className={`tn-header__dot${loading ? ' is-loading' : ''}`} />
-          {loading
-            ? 'Refreshing store analytics…'
-            : lastFetchedAt
-              ? `Store analytics updated ${timeAgo(lastFetchedAt)}`
-              : 'Store analytics unavailable'}
-        </p>
+      <div className="sd-header">
+        <div>
+          <h1 className="sd-header__title">Good morning, {sellerFirstName}</h1>
+          <p className="sd-header__status">
+            <span className={`sd-header__dot${loading ? ' is-loading' : ''}`} />
+            {loading
+              ? 'Refreshing store analytics…'
+              : lastFetchedAt
+                ? `Store analytics updated ${timeAgo(lastFetchedAt)}`
+                : 'Store analytics unavailable'}
+          </p>
+        </div>
       </div>
 
-      {error && <div className="tn-error">{error}</div>}
+      {error && <div className="sd-error">{error}</div>}
 
       <HeroRevenueCard amount={grossRevenue} sparkline={chartData} changePct={revenueChangePct} />
 
-      <div className="tn-kpi-grid">
+      <div className="sd-kpi-grid">
         {loading && !dashboard
           ? Array.from({ length: 3 }).map((_, index) => (
-              <div key={index} className="tn-card tn-kpi" style={{ minHeight: 120, opacity: 0.5 }}>
-                <p className="tn-kpi__label">Loading…</p>
+              <div key={index} className="sd-card sd-kpi" style={{ minHeight: 120, opacity: 0.5 }}>
+                <p className="sd-kpi__label">Loading…</p>
               </div>
             ))
           : kpis.map((kpi) => <KpiCard key={kpi.id} kpi={kpi} />)}
@@ -688,9 +763,9 @@ export default function SellerDashboardPage() {
 
       <SalesOverview chartData={chartData} activeFilter={range} onFilterChange={setRange} loading={loading} />
 
-      <div className="tn-bottom-grid">
+      <div className="sd-bottom-grid">
         <RecentActivity orders={recentOrders} formatAmount={formatAmount} loading={loading && !dashboard} />
-        <div className="tn-side-stack">
+        <div className="sd-side-stack">
           <QuickActions />
           <SellerTierCard />
         </div>
