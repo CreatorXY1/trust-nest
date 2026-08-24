@@ -42,70 +42,34 @@ const THEME = `
   font-family: var(--md-font-body);
 }
 .tn *{box-sizing:border-box;}
-.tn *:focus-visible{outline:2px solid var(--sv-accent);outline-offset:2px;border-radius:6px;}
-
 .tn-settings-grid{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:flex-start;}
 @media (max-width: 780px){.tn-settings-grid{grid-template-columns:1fr;}}
-
-.tn-settings-nav{display:flex;flex-direction:column;gap:2px;}
-@media (max-width: 780px){
-  .tn-settings-nav{flex-direction:row;overflow-x:auto;gap:4px;}
-}
-
-.tn-navbtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;border-radius:10px;border:none;background:transparent;color:var(--sv-muted);font-size:13px;font-weight:700;font-family:var(--md-font-display);cursor:pointer;border-left:2px solid transparent;transition:background .15s ease,color .15s ease;}
-.tn-navbtn i{transition:color .15s ease;flex-shrink:0;}
+.tn-navbtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;border-radius:10px;border:none;background:transparent;color:var(--sv-muted);font-size:13px;font-weight:700;font-family:var(--md-font-display);cursor:pointer;border-left:2px solid transparent;}
 .tn-navbtn.active{background:var(--sv-accent-pale);color:var(--sv-accent);border-left:2px solid var(--sv-accent);}
 .tn-navbtn:hover:not(.active){background:var(--sv-surface-soft);color:var(--sv-text);}
-
-.tn-card{transition:border-color .15s ease;}
-
-.tn-paymethod{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;border-radius:12px;border:1px solid var(--sv-border-dim);background:var(--sv-surface-soft);cursor:pointer;text-align:left;position:relative;transition:border-color .15s ease,background .15s ease,transform .1s ease;}
-.tn-paymethod:hover{border-color:var(--sv-border);transform:translateY(-1px);}
+.tn-paymethod{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;border-radius:12px;border:1px solid var(--sv-border-dim);background:var(--sv-surface-soft);cursor:pointer;text-align:left;}
 .tn-paymethod.active{border-color:var(--sv-border-bright);background:var(--sv-accent-pale);}
-.tn-paymethod .tn-check{position:absolute;top:10px;right:10px;width:16px;height:16px;border-radius:50%;background:var(--sv-accent);color:var(--sv-btn-primary-text);display:flex;align-items:center;justify-content:center;font-size:10px;opacity:0;transform:scale(.6);transition:opacity .15s ease,transform .15s ease;}
-.tn-paymethod.active .tn-check{opacity:1;transform:scale(1);}
-
-.tn-iconbadge{width:28px;height:28px;border-radius:8px;background:var(--sv-accent-pale);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
-
-.tn-avatar-wrap{transition:transform .15s ease;}
-.tn-avatar-wrap:hover{transform:translateY(-1px);}
-
-.tn-theme-card{display:flex;flex-direction:column;align-items:center;background:var(--sv-surface-soft);border-radius:12px;padding:12px;cursor:pointer;width:100%;transition:border-color .15s ease,transform .1s ease;}
-.tn-theme-card:hover{transform:translateY(-1px);}
-
-.tn-banner{animation:tn-fade-in .18s ease;}
-.tn-dismiss{background:none;border:none;color:inherit;opacity:.6;cursor:pointer;padding:2px;display:flex;align-items:center;border-radius:6px;flex-shrink:0;transition:opacity .15s ease;}
-.tn-dismiss:hover{opacity:1;}
-
-.tn-photo-row{display:flex;align-items:center;gap:20px;}
-@media (max-width: 480px){
-  .tn-photo-row{flex-direction:column;align-items:flex-start;}
-}
-
-@keyframes tn-fade-in{from{opacity:0;transform:translateY(-4px);}to{opacity:1;transform:translateY(0);}}
 @keyframes tn-spin{to{transform:rotate(360deg);}}
 `;
 
 const T = {
   card: { background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border)', borderRadius: 18, overflow: 'hidden', boxShadow: 'var(--md-shadow-card)' },
-  cardHeader: { padding: '15px 22px', borderBottom: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
+  cardHeader: { padding: '16px 22px', borderBottom: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
   cardBody: { padding: 22, display: 'flex', flexDirection: 'column', gap: 16 },
   sectionLabel: { fontSize: 12, fontWeight: 700, color: 'var(--sv-label-color)', letterSpacing: '.05em', textTransform: 'uppercase', margin: '0 0 12px' },
 };
 
 function SectionCard({ icon, title, children, note }) {
   return (
-    <section style={T.card} className="tn-card">
+    <section style={T.card}>
       <div style={T.cardHeader}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span className="tn-iconbadge">
-            <i className={`ti ${icon}`} style={{ fontSize: 14, color: 'var(--sv-accent)' }} />
-          </span>
-          <span style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--sv-text)', fontFamily: 'var(--md-font-display)', letterSpacing: '.01em' }}>{title}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+          <i className={`ti ${icon}`} style={{ fontSize: 16, color: 'var(--sv-accent)' }} />
+          <span style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--sv-text)', fontFamily: 'var(--md-font-display)' }}>{title}</span>
         </div>
       </div>
       {note && (
-        <div style={{ padding: '12px 22px', borderBottom: '1px solid var(--sv-border-dim)', fontSize: 12.5, color: 'var(--sv-muted)', display: 'flex', gap: 8, alignItems: 'flex-start', lineHeight: 1.5 }}>
+        <div style={{ padding: '12px 22px', borderBottom: '1px solid var(--sv-border-dim)', fontSize: 12.5, color: 'var(--sv-muted)', display: 'flex', gap: 8, alignItems: 'flex-start' }}>
           <i className="ti ti-info-circle" style={{ fontSize: 15, marginTop: 1, flexShrink: 0, color: 'var(--sv-dim)' }} />
           <span>{note}</span>
         </div>
@@ -122,18 +86,20 @@ function ThemeCard({ themeKey, label, isActive, onClick }) {
       onClick={() => onClick(themeKey)}
       aria-pressed={isActive}
       aria-label={`Switch to ${label}`}
-      className="tn-theme-card"
-      style={{ border: isActive ? '2px solid var(--sv-accent)' : '1px solid var(--sv-border-dim)' }}
+      style={{
+        display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'var(--sv-surface-soft)',
+        border: isActive ? '2px solid var(--sv-accent)' : '1px solid var(--sv-border-dim)',
+        borderRadius: 12, padding: 12, cursor: 'pointer', width: '100%', transition: 'all .15s',
+      }}
     >
       <div style={{
         width: '100%', height: 60, borderRadius: 8, background: themeKey === 'dark' ? '#0A0F0D' : '#F0F2F8',
         display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6, padding: 10, marginBottom: 8,
-        border: themeKey === 'dark' ? '1px solid rgba(255,255,255,.06)' : '1px solid rgba(0,0,0,.04)',
       }}>
         <div style={{ width: '40%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#22302A' : '#DDE1EC' }} />
         <div style={{ width: '70%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#22302A' : '#DDE1EC' }} />
       </div>
-      <span style={{ fontSize: 13, fontWeight: 700, color: isActive ? 'var(--sv-accent)' : 'var(--sv-text)' }}>{label}</span>
+      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)' }}>{label}</span>
     </button>
   );
 }
@@ -275,34 +241,26 @@ export default function SellerSettingsPage() {
       <style>{THEME}</style>
 
       <div>
-        <h1 style={{ fontFamily: 'var(--md-font-display)', fontSize: 24, fontWeight: 700, margin: 0, color: 'var(--sv-text)', letterSpacing: '-.01em' }}>Store settings</h1>
+        <h1 style={{ fontFamily: 'var(--md-font-display)', fontSize: 24, fontWeight: 700, margin: 0, color: 'var(--sv-text)' }}>Store settings</h1>
         <p style={{ fontSize: 13.5, color: 'var(--sv-muted)', margin: '4px 0 0' }}>
           Business details, payouts, your profile, and how the portal looks.
         </p>
       </div>
 
       {(error || success) && (
-        <div className="tn-banner" style={{
+        <div style={{
           padding: '12px 16px', borderRadius: 12, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 8,
           background: error ? 'rgba(241,101,101,.08)' : 'rgba(45,216,160,.08)',
           border: `1px solid ${error ? 'rgba(241,101,101,.25)' : 'rgba(45,216,160,.25)'}`,
           color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
         }}>
-          <i className={`ti ${error ? 'ti-alert-circle' : 'ti-circle-check'}`} style={{ fontSize: 16, flexShrink: 0 }} />
-          <span style={{ flex: 1 }}>{error || success}</span>
-          <button
-            type="button"
-            className="tn-dismiss"
-            aria-label="Dismiss"
-            onClick={() => { setError(''); setSuccess(''); }}
-          >
-            <i className="ti ti-x" style={{ fontSize: 14 }} />
-          </button>
+          <i className={`ti ${error ? 'ti-alert-circle' : 'ti-circle-check'}`} style={{ fontSize: 16 }} />
+          {error || success}
         </div>
       )}
 
       <div className="tn-settings-grid">
-        <nav style={{ ...T.card, padding: 10 }} className="tn-settings-nav">
+        <nav style={{ ...T.card, padding: 8, display: 'flex', flexDirection: 'row', overflowX: 'auto', gap: 4 }} className="tn-settings-nav">
           {nav.map((t) => (
             <button
               key={t.id} type="button" className={`tn-navbtn${activeTab === t.id ? ' active' : ''}`}
@@ -337,7 +295,7 @@ export default function SellerSettingsPage() {
                     <i className="ti ti-shield-check" style={{ fontSize: 15, color: 'var(--sv-accent)' }} />
                     <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)', margin: 0 }}>Verification documents</p>
                   </div>
-                  <p style={{ fontSize: 12, color: 'var(--sv-muted)', margin: '0 0 14px', lineHeight: 1.5 }}>
+                  <p style={{ fontSize: 12, color: 'var(--sv-muted)', margin: '0 0 14px' }}>
                     Used to verify your store and enable escrow-protected payouts. Never shown to buyers.
                   </p>
                   <div className="grid gap-3 md:grid-cols-2">
@@ -349,7 +307,7 @@ export default function SellerSettingsPage() {
                   </div>
                 </div>
 
-                <div style={{ paddingTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
+                <div style={{ paddingTop: 6 }}>
                   <Button type="submit" variant="primary" loading={saving}>Save business details</Button>
                 </div>
               </form>
@@ -366,7 +324,6 @@ export default function SellerSettingsPage() {
                       className={`tn-paymethod${payoutForm.payoutMethod === m.id ? ' active' : ''}`}
                       onClick={() => setPayoutForm(p => ({ ...p, payoutMethod: m.id }))}
                     >
-                      <span className="tn-check"><i className="ti ti-check" /></span>
                       <i className={`ti ${m.icon}`} style={{ fontSize: 20, color: payoutForm.payoutMethod === m.id ? 'var(--sv-accent)' : 'var(--sv-muted)' }} />
                       <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)' }}>{m.label}</span>
                       <span style={{ fontSize: 11, color: 'var(--sv-dim)' }}>{m.hint}</span>
@@ -379,17 +336,13 @@ export default function SellerSettingsPage() {
                   placeholder={payoutForm.payoutMethod === 'GCash' ? 'e.g. 0917XXXXXXX' : 'Enter account details'}
                   value={payoutForm.payoutAccount}
                   onChange={(e) => setPayoutForm(p => ({ ...p, payoutAccount: e.target.value }))}
-                  helper={payoutForm.payoutMethod === 'GCash' ? '11-digit mobile number linked to your GCash account.' : undefined}
                 />
-                <div style={{ maxWidth: 160 }}>
-                  <Input
-                    label="Preferred currency"
-                    maxLength={3}
-                    value={payoutForm.preferredCurrency}
-                    onChange={(e) => setPayoutForm(p => ({ ...p, preferredCurrency: e.target.value.toUpperCase() }))}
-                  />
-                </div>
-                <div style={{ paddingTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
+                <Input
+                  label="Preferred currency"
+                  value={payoutForm.preferredCurrency}
+                  onChange={(e) => setPayoutForm(p => ({ ...p, preferredCurrency: e.target.value.toUpperCase() }))}
+                />
+                <div style={{ paddingTop: 6 }}>
                   <Button type="submit" variant="primary" loading={saving}>Save payout setup</Button>
                 </div>
               </form>
@@ -399,8 +352,8 @@ export default function SellerSettingsPage() {
           {activeTab === 'profile' && (
             <>
               <SectionCard icon="ti-camera" title="Profile photo">
-                <div className="tn-photo-row" style={{ ...T.cardBody }}>
-                  <div className="tn-avatar-wrap" style={{ position: 'relative', width: 72, height: 72, flexShrink: 0 }}>
+                <div style={{ ...T.cardBody, flexDirection: 'row', alignItems: 'center', gap: 20 }}>
+                  <div style={{ position: 'relative', width: 72, height: 72, flexShrink: 0 }}>
                     <div style={{
                       width: 72, height: 72, borderRadius: '50%', overflow: 'hidden', background: 'var(--sv-accent-pale)',
                       border: '1px solid var(--sv-border-bright)', display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -438,7 +391,7 @@ export default function SellerSettingsPage() {
                     <Input label="Phone number" value={profileForm.phone} onChange={(e) => setProfileForm(p => ({ ...p, phone: e.target.value }))} />
                   </div>
                   <Input label="Email address" value={user?.email ?? ''} disabled helper="Login email cannot be modified." />
-                  <div style={{ paddingTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
+                  <div style={{ paddingTop: 6 }}>
                     <Button type="submit" variant="primary" loading={saving}>Save profile info</Button>
                   </div>
                 </form>
@@ -451,7 +404,7 @@ export default function SellerSettingsPage() {
                     <Input type="password" label="New password" required value={passwordForm.newPassword} onChange={(e) => setPasswordForm(p => ({ ...p, newPassword: e.target.value }))} />
                     <Input type="password" label="Confirm new password" required value={passwordForm.confirmNewPassword} onChange={(e) => setPasswordForm(p => ({ ...p, confirmNewPassword: e.target.value }))} />
                   </div>
-                  <div style={{ paddingTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
+                  <div style={{ paddingTop: 6 }}>
                     <Button type="submit" variant="primary" loading={saving}>Change password</Button>
                   </div>
                 </form>

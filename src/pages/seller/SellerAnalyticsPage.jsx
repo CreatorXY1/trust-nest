@@ -14,9 +14,204 @@ import {
 } from './data/sellerMockData';
 
 /* ============================================================
+   Styles — built from the Ledger tokens defined in SellerShell
+   (--ink, --paper, --surface, --brand, --accent, --radius-*,
+   --shadow-*, --font-*). No new base variables introduced; the
+   handful of extra hues below (pink/blue/purple/etc.) are only
+   for category-differentiation, where the design system doesn't
+   define enough distinct colors on its own.
+   ============================================================ */
+const ANALYTICS_STYLES = `
+.md-analytics-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
+.md-analytics-header h1 { font-family: var(--font-display); font-size: clamp(1.6rem, 2.4vw, 2.1rem); font-weight: 700; color: var(--ink); margin: 0; letter-spacing: -0.01em; }
+.md-analytics-header p { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: 13.5px; margin: 8px 0 0; max-width: 520px; }
+.md-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand-light); flex-shrink: 0; }
+
+.md-time-filter { display: flex; align-items: center; gap: 2px; background: var(--surface); border: 1px solid var(--border); padding: 4px; border-radius: 999px; }
+.md-time-filter__btn {
+  border: none; background: transparent; color: var(--ink-soft); padding: 7px 14px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 600; cursor: pointer; font-family: var(--font-body);
+  transition: background 0.15s var(--ease), color 0.15s var(--ease);
+}
+.md-time-filter__btn:hover { color: var(--ink); }
+.md-time-filter__btn--active { background: var(--brand); color: #fff; }
+.md-time-filter__divider { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+
+.md-section-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); padding: 24px; }
+.md-chart-grid-line { stroke: var(--border); stroke-width: 1; }
+
+/* revenue chart */
+.md-revenue-chart { position: relative; overflow: hidden; margin-bottom: 24px; }
+.md-revenue-chart__glow {
+  position: absolute; top: -40%; right: -8%; width: 320px; height: 320px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(20,92,75,0.12), transparent 70%); pointer-events: none; z-index: 0;
+}
+.md-revenue-chart__stats { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 20px; margin-bottom: 20px; position: relative; z-index: 1; }
+.md-revenue-chart__main-label { color: var(--ink-soft); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 8px; }
+.md-revenue-chart__main-value { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.md-revenue-chart__amount { font-family: var(--font-display); font-size: clamp(1.9rem, 3.6vw, 2.5rem); font-weight: 700; color: var(--ink); letter-spacing: -0.015em; }
+.md-revenue-chart__badge { display: inline-flex; align-items: center; gap: 5px; background: rgba(47,158,100,0.14); color: var(--success); padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
+.md-revenue-chart__side-stats { display: flex; align-items: center; gap: 20px; }
+.md-revenue-chart__side-stat-label { color: var(--ink-faint); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 4px; }
+.md-revenue-chart__side-stat-value { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; color: var(--ink); margin: 0; }
+.md-revenue-chart__side-stat-value--pink { color: #C9457B; }
+.md-revenue-chart__side-divider { width: 1px; height: 32px; background: var(--border); }
+
+.md-revenue-chart__svg-area { position: relative; height: 300px; z-index: 1; }
+.md-revenue-chart__svg-area svg { width: 100%; height: 100%; }
+.md-revenue-chart__tooltip {
+  position: absolute; top: 16px; right: 16px; background: var(--paper); border: 1px solid var(--border);
+  border-radius: var(--radius-md); padding: 10px 14px; box-shadow: var(--shadow-md); pointer-events: none;
+}
+.md-revenue-chart__tooltip-date { font-size: 11.5px; color: var(--ink-faint); margin: 0 0 4px; font-weight: 600; }
+.md-revenue-chart__tooltip-value { display: flex; align-items: center; gap: 6px; }
+.md-revenue-chart__tooltip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+.md-revenue-chart__tooltip-amount { font-family: var(--font-mono); font-weight: 700; font-size: 13.5px; color: var(--ink); }
+.md-revenue-chart__date-labels { display: flex; justify-content: space-between; margin-top: 10px; color: var(--ink-faint); font-size: 11.5px; }
+
+/* mid / bottom grids */
+.md-analytics-mid-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 24px; }
+.md-analytics-bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+
+/* orders trend */
+.md-orders-trend__header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+.md-orders-trend__label { color: var(--ink-soft); font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 6px; }
+.md-orders-trend__value { font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; color: var(--ink); margin: 0; }
+.md-orders-trend__value span { font-family: var(--font-body); font-size: 12.5px; font-weight: 700; color: var(--success); margin-left: 8px; }
+.md-orders-trend__icon { width: 34px; height: 34px; border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--brand); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+.md-orders-trend__chart { height: 100px; }
+.md-orders-trend__chart svg { width: 100%; height: 100%; }
+.md-orders-trend__labels { display: flex; justify-content: space-between; margin-top: 8px; color: var(--ink-faint); font-size: 11px; }
+
+/* conversion */
+.md-conversion { position: relative; overflow: hidden; }
+.md-conversion__bg-icon { position: absolute; top: -10px; right: -10px; font-size: 96px; color: var(--surface-sunken); z-index: 0; line-height: 1; }
+.md-conversion__label { color: var(--ink-soft); font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 6px; position: relative; z-index: 1; }
+.md-conversion__value { font-family: var(--font-display); font-size: 2rem; font-weight: 700; color: var(--ink); margin: 0 0 14px; position: relative; z-index: 1; }
+.md-conversion__progress { height: 8px; border-radius: 999px; background: var(--surface-sunken); overflow: hidden; position: relative; z-index: 1; }
+.md-conversion__progress-fill { height: 100%; background: var(--brand); border-radius: 999px; transition: width 0.3s var(--ease); }
+.md-conversion__progress-labels { display: flex; justify-content: space-between; margin-top: 8px; color: var(--ink-faint); font-size: 11.5px; position: relative; z-index: 1; }
+.md-conversion__devices { display: flex; gap: 24px; margin-top: 18px; position: relative; z-index: 1; }
+.md-conversion__device-label { color: var(--ink-faint); font-size: 11.5px; font-weight: 600; margin: 0 0 4px; }
+.md-conversion__device-value { font-family: var(--font-display); font-size: 1.1rem; font-weight: 700; color: var(--ink); margin: 0; }
+
+/* inventory health */
+.md-inventory__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.md-inventory__title { font-family: var(--font-display); font-size: 16px; font-weight: 600; color: var(--ink); margin: 0; }
+.md-inventory__alert-badge { background: rgba(193,68,59,0.12); color: var(--danger); font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+.md-inventory__list { display: flex; flex-direction: column; gap: 14px; }
+.md-inventory__item { display: flex; align-items: center; gap: 12px; }
+.md-inventory__item-image { width: 40px; height: 40px; border-radius: var(--radius-sm); overflow: hidden; flex-shrink: 0; background: var(--surface-sunken); }
+.md-inventory__item-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.md-inventory__item-info { flex: 1; min-width: 0; }
+.md-inventory__item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.md-inventory__item-name { font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-inventory__item-stock { font-size: 11px; font-weight: 700; flex-shrink: 0; }
+.md-inventory__item-stock--critical { color: var(--danger); }
+.md-inventory__item-stock--low, .md-inventory__item-stock--medium { color: var(--accent-dark); }
+.md-inventory__item-stock--healthy, .md-inventory__item-stock--ok { color: var(--success); }
+.md-inventory__item-bar { height: 5px; border-radius: 999px; background: var(--surface-sunken); overflow: hidden; }
+.md-inventory__item-bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s var(--ease); }
+.md-inventory__item-bar-fill--critical { background: var(--danger); }
+.md-inventory__item-bar-fill--low, .md-inventory__item-bar-fill--medium { background: var(--accent); }
+.md-inventory__item-bar-fill--healthy, .md-inventory__item-bar-fill--ok { background: var(--success); }
+.md-inventory__restock-btn {
+  width: 30px; height: 30px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--paper);
+  color: var(--brand); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease);
+}
+.md-inventory__restock-btn:hover { border-color: var(--brand); background: var(--surface-sunken); }
+
+/* revenue by category */
+.md-category-revenue__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.md-category-revenue__title { font-family: var(--font-display); font-size: 16px; font-weight: 600; color: var(--ink); margin: 0; }
+.md-category-revenue__menu-btn {
+  width: 30px; height: 30px; border-radius: 50%; border: none; background: transparent; color: var(--ink-faint);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s var(--ease);
+}
+.md-category-revenue__menu-btn:hover { background: var(--surface-sunken); color: var(--ink); }
+.md-category-revenue__list { display: flex; flex-direction: column; gap: 16px; }
+.md-category-revenue__item-labels { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.md-category-revenue__item-name { font-size: 13px; font-weight: 600; color: var(--ink); }
+.md-category-revenue__item-value { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.md-category-revenue__bar { height: 7px; border-radius: 999px; background: var(--surface-sunken); overflow: hidden; }
+.md-category-revenue__bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s var(--ease); }
+
+.md-category-revenue__item-name--pink, .md-category-revenue__item-value--pink { color: #C9457B; }
+.md-category-revenue__bar-fill--pink { background: #C9457B; }
+.md-category-revenue__item-name--blue, .md-category-revenue__item-value--blue { color: #3E6FA6; }
+.md-category-revenue__bar-fill--blue { background: #3E6FA6; }
+.md-category-revenue__item-name--purple, .md-category-revenue__item-value--purple { color: #6E4BC9; }
+.md-category-revenue__bar-fill--purple { background: #6E4BC9; }
+.md-category-revenue__item-name--green, .md-category-revenue__item-value--green { color: var(--brand-light); }
+.md-category-revenue__bar-fill--green { background: var(--brand-light); }
+.md-category-revenue__item-name--orange, .md-category-revenue__item-value--orange { color: #D97B29; }
+.md-category-revenue__bar-fill--orange { background: #D97B29; }
+.md-category-revenue__item-name--teal, .md-category-revenue__item-value--teal { color: #1D7A8C; }
+.md-category-revenue__bar-fill--teal { background: #1D7A8C; }
+.md-category-revenue__item-name--yellow, .md-category-revenue__item-value--yellow { color: var(--accent-dark); }
+.md-category-revenue__bar-fill--yellow { background: var(--accent); }
+.md-category-revenue__item-name--red, .md-category-revenue__item-value--red { color: var(--danger); }
+.md-category-revenue__bar-fill--red { background: var(--danger); }
+
+/* best sellers */
+.md-best-sellers__header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-bottom: 20px; }
+.md-best-sellers__title { font-family: var(--font-display); font-size: 16px; font-weight: 600; color: var(--ink); margin: 0; }
+.md-best-sellers__subtitle { color: var(--ink-soft); font-size: 13px; margin: 4px 0 0; }
+.md-best-sellers__report-btn {
+  display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 1px solid var(--border);
+  color: var(--ink); padding: 8px 14px; border-radius: var(--radius-md); font-size: 12.5px; font-weight: 600;
+  cursor: pointer; font-family: var(--font-body); transition: border-color 0.15s var(--ease), background 0.15s var(--ease);
+}
+.md-best-sellers__report-btn:hover { border-color: var(--brand); background: var(--surface-sunken); }
+
+.md-best-sellers__table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.md-best-sellers__table th { text-align: left; color: var(--ink-faint); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; padding: 0 12px 10px; border-bottom: 1px solid var(--border); }
+.md-best-sellers__table td { padding: 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.md-best-sellers__table tr:last-child td { border-bottom: none; }
+.md-best-sellers__table td:last-child { text-align: right; }
+
+.md-best-sellers__product-cell { display: flex; align-items: center; gap: 12px; }
+.md-best-sellers__product-image { width: 38px; height: 38px; border-radius: var(--radius-sm); overflow: hidden; flex-shrink: 0; background: var(--surface-sunken); }
+.md-best-sellers__product-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.md-best-sellers__product-name { font-weight: 600; color: var(--ink); }
+.md-best-sellers__product-sku { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-faint); margin-top: 2px; }
+.md-best-sellers__category-badge { background: var(--surface-sunken); color: var(--ink-soft); padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+.md-best-sellers__units { color: var(--ink); font-weight: 600; }
+.md-best-sellers__units span { color: var(--ink-faint); font-weight: 500; font-size: 12px; margin-left: 2px; }
+.md-best-sellers__revenue { font-family: var(--font-mono); font-weight: 700; color: var(--ink); }
+.md-best-sellers__growth { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: 12.5px; }
+.md-best-sellers__growth--up { color: var(--success); }
+.md-best-sellers__growth--down { color: var(--danger); }
+.md-best-sellers__growth--flat { color: var(--ink-faint); }
+
+.md-best-sellers__load-more { display: flex; justify-content: center; margin-top: 20px; }
+.md-best-sellers__load-more-btn {
+  display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 1px solid var(--border);
+  color: var(--ink-soft); padding: 9px 18px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  cursor: pointer; font-family: var(--font-body); transition: border-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+.md-best-sellers__load-more-btn:hover { border-color: var(--brand); color: var(--brand); }
+
+/* responsive */
+@media (max-width: 960px) {
+  .md-analytics-mid-grid, .md-analytics-bottom-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .md-analytics-header { flex-direction: column; align-items: flex-start; }
+  .md-revenue-chart__stats { flex-direction: column; }
+  .md-conversion__devices { gap: 16px; }
+}
+`;
+
+function AnalyticsStyles() {
+  return <style dangerouslySetInnerHTML={{ __html: ANALYTICS_STYLES }} />;
+}
+
+/* ============================================================
    SVG Line Chart (reusable)
    ============================================================ */
-function LineChart({ data, width = 1000, height = 300, showArea = true, color = 'var(--md-primary)', id = 'default' }) {
+function LineChart({ data, width = 1000, height = 300, showArea = true, color = 'var(--brand)', id = 'default' }) {
   const padX = 20;
   const padY = 20;
   const max = Math.max(...data.map((d) => d.value));
@@ -34,8 +229,8 @@ function LineChart({ data, width = 1000, height = 300, showArea = true, color = 
     <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
       <defs>
         <linearGradient id={`line-grad-${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="rgba(0,229,255,0.2)" />
-          <stop offset="100%" stopColor="rgba(0,229,255,0)" />
+          <stop offset="0%" stopColor="rgba(20,92,75,0.2)" />
+          <stop offset="100%" stopColor="rgba(20,92,75,0)" />
         </linearGradient>
       </defs>
       {/* Grid lines */}
@@ -54,7 +249,7 @@ function LineChart({ data, width = 1000, height = 300, showArea = true, color = 
         points={line}
         fill="none"
         stroke={color}
-        strokeWidth="3"
+        strokeWidth="2.5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -64,8 +259,8 @@ function LineChart({ data, width = 1000, height = 300, showArea = true, color = 
           key={i}
           cx={p.x}
           cy={p.y}
-          r="3"
-          fill="var(--md-bg-deep)"
+          r="3.5"
+          fill="var(--surface)"
           stroke={color}
           strokeWidth="2"
         />
@@ -78,8 +273,6 @@ function LineChart({ data, width = 1000, height = 300, showArea = true, color = 
    Revenue Over Time Section
    ============================================================ */
 function RevenueChart() {
-  const [activeFilter, setActiveFilter] = useState('7D');
-
   return (
     <section className="md-section-card md-revenue-chart">
       <div className="md-revenue-chart__glow" />
@@ -396,6 +589,8 @@ export default function SellerAnalyticsPage() {
 
   return (
     <>
+      <AnalyticsStyles />
+
       {/* Page Header */}
       <div className="md-analytics-header">
         <div>
@@ -406,7 +601,7 @@ export default function SellerAnalyticsPage() {
           </p>
         </div>
 
-        <div className="md-time-filter" style={{ boxShadow: '0 8px 24px rgba(0,0,0,0.25)' }}>
+        <div className="md-time-filter">
           {analyticsDateFilters.map((filter) => (
             <button
               key={filter}
