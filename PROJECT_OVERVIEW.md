@@ -259,6 +259,8 @@ Sellers cannot list products until `seller_can_sell = true` (set by admin verifi
 | Testing | Vitest + @testing-library/react + MSW + fast-check |
 | Linting | ESLint 9 |
 
+The buyer-facing marketplace homepage is composed from reusable React sections in `src/components/home/`: an announcement/value bar, editorial product hero, data-backed category explorer, separate featured/new/trending product collections, marketplace value story, purchase-flow explanation, trust-signal summary, seller CTA, and support section. It consumes the existing public `productsAPI.list()` contract with `popular` and `newest` sorting; it does not introduce new business or payment APIs. Seller verification remains an emerald trust signal, while protected checkout remains a distinct teal transaction signal. The public buyer shell keeps existing authentication, cart, theme, notification, messaging, and role portal controls intact.
+
 ### Backend
 
 | Layer | Technology |
@@ -331,6 +333,7 @@ trust-nest-main/
 │   ├── components/
 │   │   ├── auth/                   # GoogleSignInButton
 │   │   ├── buyer/                  # ProductCard, EscrowBadge
+│   │   ├── home/                   # Marketplace hero, categories, product sections, trust, seller CTA, support
 │   │   ├── layout/                 # Navbar, Footer, Layout, SellerLayout, BrandLogo
 │   │   ├── messages/               # PortalMessagesPage (shared)
 │   │   └── ui/                     # Avatar, Badge, Button, Input, Modal, Spinner, ThemeToggle, ComingSoonPanel
@@ -355,6 +358,7 @@ trust-nest-main/
 │   ├── services/
 │   │   ├── api.js                  # Typed fetch wrapper + all API call functions (incl. sellerAPI wallet/escrow, adminEscrowAPI)
 │   │   └── socket.js               # Socket.IO client init/disconnect
+│   ├── styles/                     # Buyer marketplace presentation tokens and responsive composition styles
 │   ├── constants/                  # productCategories, countryCurrency, chatEmojis, sellerCompanies
 │   ├── utils/
 │   │   ├── authSession.js          # sessionStorage token helpers with legacy migration
@@ -686,7 +690,7 @@ Based on internal `TODO.md` and project files:
 - [ ] *(Phase 0C remaining)* Rate-limit state is in-memory; configure persistent Redis in production for multi-instance correctness.
 - [ ] *(Phase 0C remaining)* Security logs are console-only; forward to a centralized log drain or SIEM.
 - [ ] *(Update 86)* Stripe Elements requires `VITE_STRIPE_PUBLISHABLE_KEY` in the frontend/build environment; hosted payment configuration still requires direct deployment verification.
-- [ ] *(P1.6)* `Footer.jsx` social row renders placeholder single-letter icons linking to `href="#"` (no real Facebook/Twitter/Instagram URLs). Flagged during UX review as a trust-integrity concern for an escrow-focused platform; needs either real profile links or removal of the row.
+- [x] *(2026-08-25 homepage redesign)* Removed the placeholder social-icon row from `Footer.jsx`; public footer links now point to supported marketplace, seller, support, and account routes.
 
 ---
 

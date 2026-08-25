@@ -1,169 +1,199 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import ProductCard from '../components/buyer/ProductCard';
-import Button from '../components/ui/Button';
-import SocialProofStrip from '../components/home/SocialProofStrip';
 import CategoryQuickLinks from '../components/home/CategoryQuickLinks';
-import SellerSpotlight from '../components/home/SellerSpotlight';
+import HowItWorksSection from '../components/home/HowItWorksSection';
+import ProductSection from '../components/home/ProductSection';
+import SellerCTASection from '../components/home/SellerCTASection';
+import SupportSection from '../components/home/SupportSection';
+import TrustSignalsSection from '../components/home/TrustSignalsSection';
+import WhyTrustNestSection from '../components/home/WhyTrustNestSection';
 import { useAuth } from '../context/AuthContext';
 import { productsAPI } from '../services/api';
 
-const HIGHLIGHTS = [
-  {
-    title: 'Verified Local Stores',
-    body: 'Browse home essentials and tools from registered local sellers with accountable store profiles.',
-  },
-  {
-    title: 'Escrow Protection',
-    body: 'Payments stay held until delivery and buyer confirmation protect both sides of the transaction.',
-  },
-  {
-    title: 'Evidence Support',
-    body: 'Upload proof when a product issue needs dispute review and admin resolution.',
-  },
-];
-
-function FeedSkeleton() {
-  return (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      {Array.from({ length: 8 }).map((_, index) => (
-        <div key={index} className="glass overflow-hidden rounded-xl border border-gray-200 animate-pulse">
-          <div className="aspect-[4/3] bg-gray-100" />
-          <div className="space-y-2 p-3">
-            <div className="h-4 w-3/4 rounded bg-gray-200" />
-            <div className="h-4 w-1/2 rounded bg-gray-200" />
-            <div className="h-10 rounded-lg bg-gray-200" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+function normalizeProducts(data) {
+  return Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
 }
 
 export default function HomePage() {
   const { isAuthenticated } = useAuth();
-  const [products, setProducts] = useState([]);
+  const [featuredProducts, setFeaturedProducts] = useState([]);
+  const [newArrivals, setNewArrivals] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [featuredError, setFeaturedError] = useState('');
+  const [newArrivalsError, setNewArrivalsError] = useState('');
 
   useEffect(() => {
     let ignore = false;
 
-    async function loadProducts() {
-      try {
-        setLoading(true);
-        setError('');
-        const data = await productsAPI.list({ limit: 8, sort: 'popular' });
-        if (!ignore) {
-          setProducts((data?.products ?? data ?? []).slice(0, 8));
-        }
-      } catch (err) {
-        if (!ignore) setError(err.message ?? 'Failed to load products.');
-      } finally {
-        if (!ignore) setLoading(false);
+    async function loadHomeFeed() {
+      setLoading(true);
+      const results = await Promise.allSettled([
+        productsAPI.list({ limit: 8, sort: 'popular' }),
+        productsAPI.list({ limit: 8, sort: 'newest' }),
+      ]);
+
+      if (ignore) return;
+
+      const [featuredResult, arrivalsResult] = results;
+      if (featuredResult.status === 'fulfilled') {
+        setFeaturedProducts(normalizeProducts(featuredResult.value).slice(0, 8));
+        setFeaturedError('');
+      } else {
+        setFeaturedError(featuredResult.reason?.message ?? 'Featured products could not be loaded.');
       }
+
+      if (arrivalsResult.status === 'fulfilled') {
+        setNewArrivals(normalizeProducts(arrivalsResult.value).slice(0, 8));
+        setNewArrivalsError('');
+      } else {
+        setNewArrivalsError(arrivalsResult.reason?.message ?? 'New arrivals could not be loaded.');
+      }
+
+      setLoading(false);
     }
 
-    loadProducts();
+    loadHomeFeed();
     return () => { ignore = true; };
   }, []);
 
-  // Pick one real seller to spotlight from products already loaded for this
-  // page ??? prefer an explicitly verified seller, otherwise the highest
-  // trust-scored one. Returns null (nothing to spotlight) if neither exists,
-  // so we never fabricate a seller narrative with no data behind it.
-  const spotlightProduct = useMemo(() => {
-    if (!products.length) return null;
-    const verified = products.find((p) => p.sellerVerified);
-    if (verified) return verified;
-    const scored = [...products]
-      .filter((p) => typeof p.sellerTrustScore === 'number')
-      .sort((a, b) => b.sellerTrustScore - a.sellerTrustScore);
-    return scored[0] ?? null;
-  }, [products]);
+  const categoryProducts = useMemo(() => {
+    const seen = new Set();
+    return [...featuredProducts, ...newArrivals].filter((product) => {
+      if (!product?.id || seen.has(product.id)) return false;
+      seen.add(product.id);
+      return true;
+    });
+  }, [featuredProducts, newArrivals]);
+
+  const heroProduct = featuredProducts[0] ?? newArrivals[0] ?? null;
+  const heroSupportingProducts = featuredProducts.slice(1, 3);
 
   return (
-    <div className="space-y-12 pb-8">
-      <section className="home-hero relative overflow-hidden rounded-3xl border border-gray-200 bg-gradient-to-br from-white via-gray-50 to-white p-6 shadow-card md:p-10">
-        <div className="max-w-3xl">
-          <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-gold-400/30 bg-gold-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-gold-600">
-            Verified Local Deals on Home Essentials
+    <div className="tn-home">
+      <section className="tn-home-hero" aria-labelledby="home-hero-title">
+        <div className="tn-home-hero__copy">
+          <p className="tn-section-eyebrow">Home essentials, thoughtfully sourced</p>
+          <h1 id="home-hero-title">Find the pieces that make home feel like yours.</h1>
+          <p className="tn-home-hero__lede">
+            Explore furniture, appliances, kitchen finds, and tools from approved local sellers — all in one considered marketplace.
           </p>
-          <h1 className="mb-4 text-3xl font-display font-bold leading-tight md:text-5xl">
-            Appliances, furniture, and tools — at prices worth comparing.
-          </h1>
-          <p className="max-w-2xl text-base text-slate-muted md:text-lg">
-            Browse verified local stores, compare real prices, and check out knowing your payment stays protected until the item&apos;s actually in your hands.
-          </p>
-
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link to="/products">
-              <Button size="lg">Browse Products</Button>
-            </Link>
-            <Link to={isAuthenticated ? '/orders' : '/login'}>
-              <Button variant="secondary" size="lg">
-                {isAuthenticated ? 'My Orders' : 'Sign In'}
-              </Button>
-            </Link>
+          <div className="tn-home-hero__actions">
+            <Link to="/products" className="tn-cta tn-cta--gold">Shop products <ArrowIcon /></Link>
+            <a href="#categories" className="tn-cta tn-cta--quiet">Browse categories</a>
           </div>
-
-          <div className="home-hero-infobox mt-6 max-w-2xl rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-500">
-            Payments are held until the buyer confirms the product was received, with dispute tools available when evidence is needed.
+          <div className="tn-home-hero__trust" aria-label="Marketplace benefits">
+            <span><VerifiedIcon /> Verified sellers</span>
+            <span><ShieldIcon /> Protected checkout</span>
+            <span><ChatIcon /> Buyer support</span>
           </div>
         </div>
 
-        <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-gold-400/10 blur-3xl" />
-        <div className="pointer-events-none absolute -left-24 -bottom-24 h-60 w-60 rounded-full bg-info/10 blur-3xl" />
+        <HeroShowcase product={heroProduct} supportingProducts={heroSupportingProducts} />
       </section>
 
-      <SocialProofStrip />
+      <CategoryQuickLinks products={categoryProducts} />
 
-      <CategoryQuickLinks />
+      <ProductSection
+        id="featured-products"
+        eyebrow="Curated for the everyday"
+        title="Featured products"
+        description="Popular finds from the catalog, selected by real buyer activity."
+        products={featuredProducts}
+        loading={loading}
+        error={featuredError}
+        tone="white"
+      />
 
-      <section className="grid gap-4 md:grid-cols-3">
-        {HIGHLIGHTS.map((item) => (
-          <article key={item.title} className="glass rounded-2xl p-5">
-            <h2 className="mb-2 text-lg font-display font-semibold">{item.title}</h2>
-            <p className="text-sm text-slate-muted">{item.body}</p>
-          </article>
-        ))}
-      </section>
+      <WhyTrustNestSection />
 
-      <SellerSpotlight product={spotlightProduct} />
+      <ProductSection
+        id="new-arrivals"
+        eyebrow="Fresh to the marketplace"
+        title="New arrivals"
+        description="Recently listed products worth a closer look."
+        products={newArrivals}
+        loading={loading}
+        error={newArrivalsError}
+        tone="soft"
+      />
 
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h2 className="text-2xl font-display font-semibold">Featured Products</h2>
-            <p className="text-sm text-slate-muted">Featured verified products available through escrow checkout.</p>
-          </div>
-          <Link to="/products" className="text-sm text-gold-500 hover:text-gold-600 transition-colors">
-            View all products
-          </Link>
+      <HowItWorksSection />
+
+      <ProductSection
+        id="trending-products"
+        eyebrow="What shoppers are exploring"
+        title="Trending now"
+        description="A quick pulse on products getting attention across the marketplace."
+        products={featuredProducts.slice(4, 8).length > 0 ? featuredProducts.slice(4, 8) : featuredProducts.slice(0, 4)}
+        loading={loading}
+        error={featuredError}
+        tone="white"
+      />
+
+      <TrustSignalsSection />
+      <SellerCTASection />
+      <SupportSection />
+
+      {!loading && !featuredError && !newArrivalsError && featuredProducts.length === 0 && newArrivals.length === 0 ? (
+        <div className="tn-feed-message tn-feed-message--empty" role="status">
+          <strong>The marketplace is getting ready.</strong>
+          <span>Check back soon for new home essentials and tools.</span>
+          <Link to={isAuthenticated ? '/feedback' : '/login'}>Stay in the loop</Link>
         </div>
-
-        {loading && <FeedSkeleton />}
-
-        {!loading && error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
-            {error}
-          </div>
-        )}
-
-        {!loading && !error && products.length === 0 && (
-          <div className="glass rounded-xl p-8 text-center text-slate-muted">
-            No products are live yet.
-          </div>
-        )}
-
-        {!loading && !error && products.length > 0 && (
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {products.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        )}
-      </section>
+      ) : null}
     </div>
   );
+}
+
+function HeroShowcase({ product, supportingProducts }) {
+  return (
+    <div className="tn-home-hero__visual" aria-label="Featured marketplace products">
+      <div className="tn-home-hero__visual-glow" />
+      <div className="tn-home-hero__visual-grid" aria-hidden="true" />
+
+      <div className="tn-hero-product-frame">
+        {product?.image ? (
+          <img src={product.image} alt={product.name} loading="eager" />
+        ) : (
+          <div className="tn-hero-product-frame__placeholder" aria-hidden="true">
+            <span>TN</span>
+            <i />
+            <i />
+          </div>
+        )}
+        <div className="tn-hero-product-frame__caption">
+          <span>{product?.category ?? 'Home edit'}</span>
+          <strong>{product?.name ?? 'Useful things for the way you live'}</strong>
+        </div>
+      </div>
+
+      {supportingProducts.map((supportingProduct, index) => (
+        <div key={supportingProduct.id} className={`tn-hero-mini-card tn-hero-mini-card--${index + 1}`}>
+          {supportingProduct.image ? <img src={supportingProduct.image} alt="" loading="lazy" /> : <span aria-hidden="true">{supportingProduct.name?.[0] ?? 'T'}</span>}
+          <div>
+            <small>{supportingProduct.category ?? 'Marketplace find'}</small>
+            <strong>{supportingProduct.name}</strong>
+          </div>
+        </div>
+      ))}
+
+      <span className="tn-hero-stamp"><ShieldIcon /> Protected by process</span>
+    </div>
+  );
+}
+
+function ArrowIcon() {
+  return <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+function VerifiedIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m5 12 4 4L19 6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+function ShieldIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3l7 3v5c0 4.4-2.8 8.2-7 10-4.2-1.8-7-5.6-7-10V6l7-3z" strokeLinecap="round" strokeLinejoin="round" /><path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+function ChatIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M20 11.5a7.5 7.5 0 01-8 7.5 8.6 8.6 0 01-3.7-.8L4 20l1.2-3.6A7.2 7.2 0 014 11.5 7.5 7.5 0 0112 4a7.5 7.5 0 018 7.5z" strokeLinecap="round" strokeLinejoin="round" /><path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }

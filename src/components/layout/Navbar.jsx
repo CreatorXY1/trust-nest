@@ -59,13 +59,9 @@ export default function Navbar() {
   const navLinks = [
     { to: '/', label: 'Home' },
     { to: '/products', label: 'Products' },
+    { href: '/#categories', label: 'Categories' },
+    { href: '/#how-it-works', label: 'How it works' },
   ];
-  if (isAuthenticated) {
-    navLinks.push(
-      { to: '/messages', label: 'Messages' },
-      { to: '/feedback', label: 'Feedback' },
-    );
-  }
   if (portalLink) {
     navLinks.push(portalLink);
   }
@@ -97,19 +93,19 @@ export default function Navbar() {
 
           {/* ── Desktop Nav Links ──────────────────────────── */}
           <div className="hidden md:flex items-center gap-1 ml-2">
-            {navLinks.map(({ to, label }) => (
-              <Link
-                key={to}
-                to={to}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${location.pathname === to
-                  ? 'text-gold-500 bg-gold-100'
-                  : 'text-gray-600 hover:text-navy-950 hover:bg-gray-100'
-                  }`}
-              >
-                {label}
-              </Link>
+            {navLinks.map((link) => (
+              <NavItem key={link.href ?? link.to} link={link} location={location} />
             ))}
           </div>
+
+          {!portalLink ? (
+            <Link
+              to="/register?type=business_seller"
+              className="hidden lg:inline-flex items-center rounded-full border border-gold-400/50 px-3 py-1.5 text-xs font-semibold text-gold-600 transition-colors hover:border-gold-500 hover:bg-gold-100"
+            >
+              Sell on TrustNest
+            </Link>
+          ) : null}
 
           {/* ── Search Bar ────────────────────────────────── */}
           <form onSubmit={handleSearch} className="flex-1 max-w-sm hidden sm:flex">
@@ -189,6 +185,8 @@ export default function Navbar() {
               <div ref={dropRef} className="relative">
                 <button
                   onClick={() => setMenuOpen(!menuOpen)}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
                   className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-xl hover:bg-gray-100 transition-colors"
                 >
                   <div className="w-7 h-7 rounded-lg bg-gold-100 flex items-center justify-center text-xs font-bold text-gold-600 overflow-hidden">
@@ -300,19 +298,41 @@ export default function Navbar() {
                 </select>
               </div>
             )}
-            {navLinks.map(({ to, label }) => (
-              <Link key={to} to={to} onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center px-2 py-3 text-sm font-medium border-b border-gray-100 transition-colors ${location.pathname === to ? 'text-gold-500' : 'text-gray-600 hover:text-navy-950'
-                  }`}
-              >
-                {label}
-              </Link>
+            {navLinks.map((link) => (
+              <NavItem key={link.href ?? link.to} link={link} location={location} mobile onClick={() => setMobileMenuOpen(false)} />
             ))}
+            {!portalLink ? (
+              <Link
+                to="/register?type=business_seller"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center px-2 py-3 text-sm font-semibold text-gold-600 border-b border-gray-100"
+              >
+                Sell on TrustNest
+              </Link>
+            ) : null}
+            {isAuthenticated ? (
+              <>
+                <Link to="/messages" onClick={() => setMobileMenuOpen(false)} className="flex items-center px-2 py-3 text-sm font-medium text-gray-600 border-b border-gray-100">Messages</Link>
+                <Link to="/feedback" onClick={() => setMobileMenuOpen(false)} className="flex items-center px-2 py-3 text-sm font-medium text-gray-600 border-b border-gray-100">Feedback</Link>
+              </>
+            ) : null}
           </div>
         )}
       </nav>
     </header>
   );
+}
+
+function NavItem({ link, location, mobile = false, onClick }) {
+  const className = mobile
+    ? `flex items-center px-2 py-3 text-sm font-medium border-b border-gray-100 transition-colors ${location.pathname === link.to ? 'text-gold-500' : 'text-gray-600 hover:text-navy-950'}`
+    : `px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${location.pathname === link.to ? 'text-gold-500 bg-gold-100' : 'text-gray-600 hover:text-navy-950 hover:bg-gray-100'}`;
+
+  if (link.href) {
+    return <a href={link.href} onClick={onClick} className={className}>{link.label}</a>;
+  }
+
+  return <Link to={link.to} onClick={onClick} className={className}>{link.label}</Link>;
 }
 
 // ── Inline SVG Icons ──────────────────────────────────────
