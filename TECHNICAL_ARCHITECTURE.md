@@ -943,7 +943,7 @@ Page Components
 
 **Trust-signal color convention (established P1.6):** the platform renders two distinct badge types that must never share a color, because they answer different questions:
 - `TrustBadge.jsx` (seller-level — "is this seller good?"): emerald (`bg-emerald-100 text-emerald-800`) for verified/excellent/good, yellow for moderate, red for risky. Renders `null` when there is no real `isVerified`, `category`, or `score` behind it — the component does not render a placeholder trust signal.
-- `.trust-badge` in `index.css` (transaction-level — "is this purchase protected?"), used by `ProductCard.jsx`'s "Escrow" pill: info-teal (`#007185` light / `#38bdf8` dark). Previously emerald, which visually collided with `TrustBadge.jsx`'s verified-seller color on the same card.
+- `.trust-badge` in `index.css` (transaction-level — "is this purchase protected?"), used by the shared `EscrowBardge.jsx` transaction surfaces: info-teal (`#007185` light / `#38bdf8` dark). The homepage `ProductCard.jsx` uses the same semantic distinction through its dedicated teal `tn-protection-badge`, while `TrustBadge.jsx` remains the emerald seller-level signal.
 
 **Hero/marketing copy convention (established P1.6):** homepage and landing copy leads with customer intent (product category, price, comparison value) rather than platform security messaging. Escrow/payment-protection claims are retained as supporting reassurance positioned after the primary value proposition (e.g., the hero infobox beneath the CTA row in `HomePage.jsx`), not as the opening headline.
 
@@ -2265,6 +2265,7 @@ Phase 0C added Helmet headers, endpoint-specific brute-force throttles, global A
 
 ## Changelog
 
+- 2026-08-25 — Recomposed the public buyer marketplace homepage around product discovery: added the shared announcement bar, editorial hero, real-category explorer, separate popular/newest product sections, buyer-value story, purchase-flow explanation, distributed trust signals, seller CTA, and support section. Reused `productsAPI.list()` and the existing `ProductCard` auth/cart behavior; no backend, payment, escrow, messaging, dispute, or role contracts changed. Added responsive buyer styles in `src/styles/marketplace.css` and corrected hash navigation to use native document anchors. (Author: Codex)
 - 2026-08-24 — Self-hosted the Tabler icon webfont through the frontend dependency graph instead of loading its stylesheet from jsDelivr, keeping production style requests compatible with the existing CSP (`index.html`, `src/main.jsx`, `package.json`, `package-lock.json`). (Author: GitHub Copilot)
 - 2026-08-23 — Hardened local integration-test setup by loading `.env` for disposable database initialization, corrected seller registration expectations, and fixed avatar-test cleanup ordering for `order_items` foreign keys. Full `npm test` passes: 35 test files and 277 tests. (Author: GitHub Copilot; `scripts/init-test-db.cjs`, `src/test/integration/registerFlow.test.jsx`, `src/test/integration/avatarUrls.test.js`)
 - 2026-06-24 — Added optional `GOOGLE_REDIRECT_URI` environment variable and updated server to use it when present to avoid `redirect_uri_mismatch` errors. See `server.cjs` and `GOOGLE_OAUTH_SETUP.md` for details. (Author: Jeffrey Autentico)
@@ -2317,6 +2318,12 @@ The SellerLayout component includes:
 - Readable font sizes (14px base, 12px-13px secondary)
 - Proper focus states on all interactive elements
 - Keyboard navigable menus
+
+### 23.7 Buyer Marketplace Homepage
+
+The public buyer homepage follows an editorial commerce sequence: announcement/value bar → discovery-led hero → real product categories → popular products → marketplace value story → newest products → simple purchase flow → trending products → context-specific trust signals → approved business seller CTA → support. Product collections call the existing `GET /api/products` endpoint with `sort=popular` or `sort=newest` and render only returned rows; loading, partial API failure, and empty states remain explicit. The hero uses the first returned product image when available and falls back to a neutral local composition without inventing catalog content.
+
+The buyer `Navbar` keeps search, cart, theme, notification, auth, and role-portal controls while adding native document anchors for homepage Categories and How it works navigation. `ProductCard` remains compatible with the existing cart/auth redirect rules, but now uses an article/link/button structure for keyboard semantics. Seller verification continues through `TrustBadge` (emerald/green semantic), while the card-level protected transaction label uses a separate teal semantic style.
 
 ## Phase 0D-R - Production Blocker Remediation (2026-08-10)
 

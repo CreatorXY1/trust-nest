@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import Navbar from './Navbar';
 import Footer from './Footer';
+import AnnouncementBar from './AnnouncementBar';
 import { PageLoader } from '../ui/Spinner';
 import { useAuth } from '../../context/AuthContext';
 import { getPortalHome, isBuyerUser } from '../../utils/authSession';
@@ -8,6 +9,7 @@ import { getPortalHome, isBuyerUser } from '../../utils/authSession';
 function Shell({ children }) {
   return (
     <div className="buyer-shell min-h-screen flex flex-col bg-white">
+      <AnnouncementBar />
       <Navbar />
       <main className="flex-1 pt-6 pb-16">
         <div className="page-container">{children}</div>

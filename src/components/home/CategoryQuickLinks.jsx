@@ -15,32 +15,63 @@ const CATEGORY_ICONS = {
   'Electrical Tools': ToolsIcon,
 };
 
-export default function CategoryQuickLinks() {
+export default function CategoryQuickLinks({ products = [] }) {
+  const imageByCategory = products.reduce((result, product) => {
+    if (product?.category && product?.image && !result[product.category]) {
+      result[product.category] = product.image;
+    }
+    return result;
+  }, {});
+
   return (
-    <section aria-label="Shop by category">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-lg font-display font-semibold text-navy-950">Shop by Category</h2>
+    <section id="categories" className="tn-home-section tn-category-section" aria-labelledby="categories-title">
+      <div className="tn-section-heading">
+        <div>
+          <p className="tn-section-eyebrow">Start with a space</p>
+          <h2 id="categories-title" className="tn-section-title">Shop by category</h2>
+          <p className="tn-section-description">Find useful pieces for the rooms, routines, and projects that matter to you.</p>
+        </div>
+        <a className="tn-section-link" href="/products">Browse all <ArrowIcon /></a>
       </div>
-      <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
+
+      <div className="tn-category-grid">
         {PRODUCT_CATEGORY_OPTIONS.map((category) => {
           const CategoryIcon = CATEGORY_ICONS[category] ?? ElectronicsIcon;
+          const image = imageByCategory[category];
 
           return (
             <Link
               key={category}
               to={`/products?category=${encodeURIComponent(category)}`}
-              className="group flex flex-shrink-0 flex-col items-center gap-2 rounded-2xl border border-gray-200 bg-white px-5 py-4 text-center shadow-card transition-all hover:-translate-y-0.5 hover:border-gold-400/50 hover:shadow-lg"
-              style={{ minWidth: '104px' }}
+              aria-label={category}
+              className="tn-category-card group"
             >
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-100 text-gold-600 transition-colors group-hover:bg-gold-400 group-hover:text-white">
-                {createElement(CategoryIcon, { className: 'h-5 w-5' })}
+              <span className="tn-category-card__media">
+                {image ? (
+                  <img src={image} alt="" loading="lazy" />
+                ) : (
+                  <span className="tn-category-card__icon">
+                    {createElement(CategoryIcon, { className: 'h-5 w-5' })}
+                  </span>
+                )}
               </span>
-              <span className="text-xs font-medium text-navy-950">{category}</span>
+              <span className="tn-category-card__footer">
+                <span className="tn-category-card__name">{category}</span>
+                <span className="tn-category-card__arrow" aria-hidden="true">↗</span>
+              </span>
             </Link>
           );
         })}
       </div>
     </section>
+  );
+}
+
+function ArrowIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
