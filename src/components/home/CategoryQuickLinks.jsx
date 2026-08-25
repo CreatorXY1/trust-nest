@@ -1,26 +1,19 @@
 import { createElement } from 'react';
 import { Link } from 'react-router-dom';
+import { PRODUCT_CATEGORY_OPTIONS } from '../../constants/productCategories';
 
-// ─────────────────────────────────────────────────────────────────────────
-// Default category taxonomy for a home-essentials marketplace. There was no
-// existing category list/endpoint in the app at time of writing, so these
-// are reasonable defaults matching the homepage's own copy ("Appliances,
-// furniture, and tools"). Each links to /products?category=<slug>.
-//
-// TODO(catalog): If ProductListPage / the products API doesn't yet read a
-// `category` query param, this link will just land on the unfiltered
-// product list (safe, no breakage) rather than actually filtering — wire up
-// real filtering support server-side or in ProductListPage when available.
-// ─────────────────────────────────────────────────────────────────────────
-
-const CATEGORIES = [
-  { slug: 'appliances', label: 'Appliances', Icon: ApplianceIcon },
-  { slug: 'furniture', label: 'Furniture', Icon: FurnitureIcon },
-  { slug: 'tools-hardware', label: 'Tools & Hardware', Icon: ToolsIcon },
-  { slug: 'kitchen-dining', label: 'Kitchen & Dining', Icon: KitchenIcon },
-  { slug: 'home-garden', label: 'Home & Garden', Icon: GardenIcon },
-  { slug: 'electronics', label: 'Electronics', Icon: ElectronicsIcon },
-];
+const CATEGORY_ICONS = {
+  Furniture: FurnitureIcon,
+  'Bedding & Sleep': FurnitureIcon,
+  'Kitchen & Dining': KitchenIcon,
+  'Home Decor': GardenIcon,
+  'Fire Safety': ApplianceIcon,
+  Surveillance: ElectronicsIcon,
+  Communication: ElectronicsIcon,
+  'Large Appliances': ApplianceIcon,
+  Entertainment: ElectronicsIcon,
+  'Electrical Tools': ToolsIcon,
+};
 
 export default function CategoryQuickLinks() {
   return (
@@ -29,19 +22,23 @@ export default function CategoryQuickLinks() {
         <h2 className="text-lg font-display font-semibold text-navy-950">Shop by Category</h2>
       </div>
       <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
-        {CATEGORIES.map(({ slug, label, Icon: CategoryIcon }) => (
-          <Link
-            key={slug}
-            to={`/products?category=${slug}`}
-            className="group flex flex-shrink-0 flex-col items-center gap-2 rounded-2xl border border-gray-200 bg-white px-5 py-4 text-center shadow-card transition-all hover:-translate-y-0.5 hover:border-gold-400/50 hover:shadow-lg"
-            style={{ minWidth: '104px' }}
-          >
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-100 text-gold-600 transition-colors group-hover:bg-gold-400 group-hover:text-white">
-              {createElement(CategoryIcon, { className: 'h-5 w-5' })}
-            </span>
-            <span className="text-xs font-medium text-navy-950">{label}</span>
-          </Link>
-        ))}
+        {PRODUCT_CATEGORY_OPTIONS.map((category) => {
+          const CategoryIcon = CATEGORY_ICONS[category] ?? ElectronicsIcon;
+
+          return (
+            <Link
+              key={category}
+              to={`/products?category=${encodeURIComponent(category)}`}
+              className="group flex flex-shrink-0 flex-col items-center gap-2 rounded-2xl border border-gray-200 bg-white px-5 py-4 text-center shadow-card transition-all hover:-translate-y-0.5 hover:border-gold-400/50 hover:shadow-lg"
+              style={{ minWidth: '104px' }}
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-100 text-gold-600 transition-colors group-hover:bg-gold-400 group-hover:text-white">
+                {createElement(CategoryIcon, { className: 'h-5 w-5' })}
+              </span>
+              <span className="text-xs font-medium text-navy-950">{category}</span>
+            </Link>
+          );
+        })}
       </div>
     </section>
   );
