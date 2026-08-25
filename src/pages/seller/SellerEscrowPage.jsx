@@ -10,37 +10,45 @@ const ACTIVITY_FILTERS = [
   { value: 'PARTIAL_REFUND', label: 'Partial Refund' },
 ];
 
-function StatCard({ label, value, tone = 'navy' }) {
-  const tones = {
-    navy: 'from-navy-950 to-navy-800',
-    gold: 'from-gold-500 to-gold-400',
-    emerald: 'from-emerald-600 to-emerald-500',
-    blue: 'from-blue-600 to-blue-500',
-    rose: 'from-rose-600 to-rose-500',
-  };
+/* Same card family as the Disputes page (white, slate border,
+   rounded-xl, shadow-sm) instead of the old full-bleed navy/gold
+   gradients — a small colored icon chip carries the "tone" now,
+   rather than the whole card being a solid color block. */
+const STAT_TONES = {
+  emerald: { chip: 'bg-emerald-50 text-emerald-600', icon: 'ti-wallet' },
+  blue: { chip: 'bg-blue-50 text-blue-600', icon: 'ti-lock' },
+  amber: { chip: 'bg-amber-50 text-amber-600', icon: 'ti-clock' },
+  rose: { chip: 'bg-rose-50 text-rose-600', icon: 'ti-rotate-2' },
+  primary: { chip: 'bg-primary-50 text-primary-600', icon: 'ti-hourglass' },
+};
 
+function StatCard({ label, value, tone = 'primary' }) {
+  const t = STAT_TONES[tone] ?? STAT_TONES.primary;
   return (
-    <div className={`rounded-2xl p-5 text-white shadow-lg bg-gradient-to-br ${tones[tone]}`}>
-      <p className="text-sm font-medium opacity-80">{label}</p>
-      <p className="mt-2 text-2xl font-display font-bold">{value}</p>
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${t.chip} mb-3`}>
+        <i className={`ti ${t.icon} text-base`} />
+      </div>
+      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <p className="mt-1 text-xl font-bold text-slate-800">{value}</p>
     </div>
   );
 }
 
 function StatusPill({ status }) {
   const map = {
-    HELD: 'border-blue-300 bg-blue-50 text-blue-700',
-    PENDING_RELEASE: 'border-amber-300 bg-amber-50 text-amber-700',
-    RELEASED: 'border-emerald-300 bg-emerald-50 text-emerald-700',
-    REFUNDED: 'border-rose-300 bg-rose-50 text-rose-700',
-    PARTIALLY_REFUNDED: 'border-purple-300 bg-purple-50 text-purple-700',
-    FROZEN: 'border-slate-300 bg-slate-50 text-slate-700',
-    COMPLETED: 'border-emerald-300 bg-emerald-50 text-emerald-700',
-    PROCESSING: 'border-blue-300 bg-blue-50 text-blue-700',
-    FAILED: 'border-rose-300 bg-rose-50 text-rose-700',
-    PENDING: 'border-amber-300 bg-amber-50 text-amber-700',
+    HELD: 'border-blue-200 bg-blue-50 text-blue-600',
+    PENDING_RELEASE: 'border-amber-200 bg-amber-50 text-amber-600',
+    RELEASED: 'border-emerald-200 bg-emerald-50 text-emerald-600',
+    REFUNDED: 'border-rose-200 bg-rose-50 text-rose-600',
+    PARTIALLY_REFUNDED: 'border-purple-200 bg-purple-50 text-purple-600',
+    FROZEN: 'border-slate-200 bg-slate-100 text-slate-500',
+    COMPLETED: 'border-emerald-200 bg-emerald-50 text-emerald-600',
+    PROCESSING: 'border-blue-200 bg-blue-50 text-blue-600',
+    FAILED: 'border-rose-200 bg-rose-50 text-rose-600',
+    PENDING: 'border-amber-200 bg-amber-50 text-amber-600',
   };
-  const className = map[status] ?? 'border-gray-200 bg-gray-50 text-gray-600';
+  const className = map[status] ?? 'border-slate-200 bg-slate-50 text-slate-500';
   return <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${className}`}>{status}</span>;
 }
 
@@ -90,33 +98,43 @@ export default function SellerEscrowPage() {
     <div className="space-y-6 pb-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="seller-portal-page-title">Escrow</h1>
-          <p className="mt-1 text-sm text-slate-muted">Review held funds, pending settlements, releases, refunds, and audit activity.</p>
+          <h1 className="text-2xl font-bold text-slate-800">Escrow</h1>
+          <p className="mt-1 text-sm text-slate-500">Review held funds, pending settlements, releases, refunds, and audit activity.</p>
         </div>
-        <button type="button" onClick={load} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-navy-950 hover:bg-gray-50">
-          Refresh
+        <button
+          type="button"
+          onClick={load}
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          <i className="ti ti-refresh text-base" /> Refresh
         </button>
       </div>
 
-      {loading && <div className="min-h-[35vh] rounded-2xl border border-gray-200 bg-white p-8 text-center text-slate-muted">Loading escrow records...</div>}
-      {!loading && error && <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</div>}
+      {loading && (
+        <div className="min-h-[35vh] flex items-center justify-center rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-500">
+          Loading escrow records...
+        </div>
+      )}
+      {!loading && error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">{error}</div>
+      )}
 
       {!loading && wallet && (
         <>
-          <div className="grid gap-4 md:grid-cols-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <StatCard label="Available Balance" value={currency(wallet.available_balance ?? wallet.availableBalance ?? 0)} tone="emerald" />
             <StatCard label="Held Balance" value={currency(wallet.held_balance ?? wallet.heldBalance ?? 0)} tone="blue" />
-            <StatCard label="Released Balance" value={currency(wallet.released_balance ?? wallet.releasedBalance ?? 0)} tone="gold" />
+            <StatCard label="Released Balance" value={currency(wallet.released_balance ?? wallet.releasedBalance ?? 0)} tone="amber" />
             <StatCard label="Refunded Balance" value={currency(wallet.refunded_balance ?? wallet.refundedBalance ?? 0)} tone="rose" />
-            <StatCard label="Pending Releases" value={currency(pendingAmount)} tone="navy" />
+            <StatCard label="Pending Releases" value={currency(pendingAmount)} tone="primary" />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+          <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] items-start">
+            <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-display font-bold">Escrow Activity</h2>
-                  <p className="text-xs text-slate-muted">Immutable ledger entries for every fund movement.</p>
+                  <h2 className="text-base font-semibold text-slate-800">Escrow Activity</h2>
+                  <p className="text-xs text-slate-500">Immutable ledger entries for every fund movement.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {ACTIVITY_FILTERS.map((item) => (
@@ -124,7 +142,7 @@ export default function SellerEscrowPage() {
                       key={item.value}
                       type="button"
                       onClick={() => setFilter(item.value)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold border ${filter === item.value ? 'border-gold-400 bg-gold-100 text-gold-700' : 'border-gray-200 bg-gray-50 text-gray-600'}`}
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors ${filter === item.value ? 'border-primary-300 bg-primary-50 text-primary-700' : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-primary-200'}`}
                     >
                       {item.label}
                     </button>
@@ -134,26 +152,26 @@ export default function SellerEscrowPage() {
 
               <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
-                  <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-slate-muted">
+                  <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                     <tr>
-                      <th className="px-3 py-2">Date</th>
+                      <th className="px-3 py-2 rounded-l-lg">Date</th>
                       <th className="px-3 py-2">Order</th>
                       <th className="px-3 py-2">Type</th>
                       <th className="px-3 py-2 text-right">Amount</th>
-                      <th className="px-3 py-2">Status</th>
+                      <th className="px-3 py-2 rounded-r-lg">Status</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredActivity.length === 0 ? (
                       <tr>
-                        <td colSpan="5" className="px-3 py-8 text-center text-slate-muted">No activity found.</td>
+                        <td colSpan="5" className="px-3 py-10 text-center text-slate-400">No activity found.</td>
                       </tr>
                     ) : filteredActivity.map((entry) => (
-                      <tr key={entry.id} className="border-t border-gray-100">
-                        <td className="px-3 py-3 text-slate-muted">{dateTime(entry.createdAt)}</td>
-                        <td className="px-3 py-3 font-semibold">{entry.orderId}</td>
-                        <td className="px-3 py-3">{entry.transactionType}</td>
-                        <td className="px-3 py-3 text-right font-semibold">{currency(entry.amount)}</td>
+                      <tr key={entry.id} className="border-t border-slate-100">
+                        <td className="px-3 py-3 text-slate-500">{dateTime(entry.createdAt)}</td>
+                        <td className="px-3 py-3 font-semibold text-slate-800">{entry.orderId}</td>
+                        <td className="px-3 py-3 text-slate-600">{entry.transactionType}</td>
+                        <td className="px-3 py-3 text-right font-semibold text-slate-800">{currency(entry.amount)}</td>
                         <td className="px-3 py-3"><StatusPill status={entry.financialState ?? entry.settlementStatus} /></td>
                       </tr>
                     ))}
@@ -162,26 +180,26 @@ export default function SellerEscrowPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+            <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="mb-4">
-                <h2 className="text-lg font-display font-bold">Pending Settlements</h2>
-                <p className="text-xs text-slate-muted">Orders awaiting automatic or manual release.</p>
+                <h2 className="text-base font-semibold text-slate-800">Pending Settlements</h2>
+                <p className="text-xs text-slate-500">Orders awaiting automatic or manual release.</p>
               </div>
               <div className="space-y-3">
                 {pendingSettlements.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 p-5 text-center text-sm text-slate-muted">
+                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
                     No pending settlements.
                   </div>
                 ) : pendingSettlements.map((item) => (
-                  <div key={`${item.orderId}-${item.sellerId}`} className="rounded-xl border border-gray-200 p-4">
+                  <div key={`${item.orderId}-${item.sellerId}`} className="rounded-xl border border-slate-200 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="font-semibold">{item.orderId}</p>
-                        <p className="text-xs text-slate-muted mt-1">Expected release {dateTime(item.expectedReleaseDate)}</p>
+                        <p className="font-semibold text-slate-800">{item.orderId}</p>
+                        <p className="text-xs text-slate-500 mt-1">Expected release {dateTime(item.expectedReleaseDate)}</p>
                       </div>
                       <div className="text-right">
-                        <p className="font-display font-bold">{currency(item.amount)}</p>
-                        <StatusPill status={item.status} />
+                        <p className="font-bold text-slate-800">{currency(item.amount)}</p>
+                        <div className="mt-1"><StatusPill status={item.status} /></div>
                       </div>
                     </div>
                   </div>
