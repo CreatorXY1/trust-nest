@@ -1,8 +1,10 @@
 import ProductCard from '../buyer/ProductCard';
+import RailControls from './RailControls';
+import { useHorizontalRail } from './useHorizontalRail';
 
-function ProductSectionSkeleton() {
+function ProductSectionSkeleton({ carousel = false }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-label="Loading products">
+    <div className={carousel ? 'tn-horizontal-rail tn-product-rail' : 'grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4'} aria-label="Loading products">
       {Array.from({ length: 4 }).map((_, index) => (
         <div key={index} className="tn-product-skeleton" aria-hidden="true">
           <div className="tn-product-skeleton__media" />
@@ -27,7 +29,17 @@ export default function ProductSection({
   error = '',
   href = '/products',
   tone = 'default',
+  carousel = false,
 }) {
+  const railId = `${id}-rail`;
+  const {
+    railRef,
+    canScrollPrevious,
+    canScrollNext,
+    scrollPrevious,
+    scrollNext,
+  } = useHorizontalRail(carousel && !loading && !error && products.length > 0);
+
   return (
     <section id={id} className={`tn-home-section tn-product-section tn-product-section--${tone}`} aria-labelledby={`${id}-title`}>
       <div className="tn-section-heading">
@@ -36,13 +48,24 @@ export default function ProductSection({
           <h2 id={`${id}-title`} className="tn-section-title">{title}</h2>
           {description ? <p className="tn-section-description">{description}</p> : null}
         </div>
-        <a className="tn-section-link" href={href}>
-          View all
-          <ArrowIcon />
-        </a>
+        {carousel ? (
+          <RailControls
+            railId={railId}
+            label={title.toLowerCase()}
+            canScrollPrevious={canScrollPrevious}
+            canScrollNext={canScrollNext}
+            onPrevious={scrollPrevious}
+            onNext={scrollNext}
+          />
+        ) : (
+          <a className="tn-section-link" href={href}>
+            View all
+            <ArrowIcon />
+          </a>
+        )}
       </div>
 
-      {loading ? <ProductSectionSkeleton /> : null}
+      {loading ? <ProductSectionSkeleton carousel={carousel} /> : null}
 
       {!loading && error ? (
         <div className="tn-feed-message tn-feed-message--error" role="alert">
@@ -59,8 +82,15 @@ export default function ProductSection({
       ) : null}
 
       {!loading && !error && products.length > 0 ? (
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          {products.slice(0, 4).map((product) => (
+        <div
+          id={carousel ? railId : undefined}
+          ref={carousel ? railRef : undefined}
+          className={carousel ? 'tn-horizontal-rail tn-product-rail' : 'grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4'}
+          role={carousel ? 'region' : undefined}
+          aria-label={carousel ? `${title} carousel` : undefined}
+          tabIndex={carousel ? 0 : undefined}
+        >
+          {products.slice(0, carousel ? 8 : 4).map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
         </div>
