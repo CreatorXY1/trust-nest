@@ -13,14 +13,64 @@ const CATEGORIES = [
     'Other',
 ];
 
-/* ── Status badge ── */
+/* ──────────────────────────────────────────────────────────────
+   Design tokens — clean white + blue accent, matching the rest
+   of the seller portal. Scoped to this page via the .tn wrapper
+   so it's self-contained; port into your global theme file once
+   confirmed and this block can be deleted.
+   ────────────────────────────────────────────────────────────── */
+
+const THEME = `
+.tn {
+  --sv-bg-card: #FFFFFF;
+  --sv-surface-soft: #F8FAFC;
+  --sv-surface: #F8FAFC;
+  --sv-border: #E5E7EB;
+  --sv-border-dim: #F1F5F9;
+  --sv-border-bright: rgba(37,99,235,.35);
+  --sv-text: #111827;
+  --sv-muted: #6B7280;
+  --sv-dim: #9CA3AF;
+  --sv-label-color: #6B7280;
+  --sv-accent: #2563EB;
+  --sv-accent-pale: rgba(37,99,235,.08);
+  --sv-danger-text-color: #DC2626;
+  --sv-success-text-color: #16A34A;
+  --sv-input-bg: #FFFFFF;
+  --sv-input-border: #E5E7EB;
+  --sv-input-text: #111827;
+  --sv-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236B7280' stroke-width='1.4' fill='none'/%3E%3C/svg%3E");
+  --sv-btn-primary-bg: #2563EB;
+  --sv-btn-primary-text: #FFFFFF;
+  --md-shadow-card: 0 1px 2px rgba(17,24,39,.05), 0 8px 20px rgba(17,24,39,.04);
+  --md-shadow-btn-cyan: none;
+  --md-font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  --md-font-body: 'Inter', system-ui, sans-serif;
+  --md-emerald: #16A34A;
+  background: var(--sv-surface);
+  color: var(--sv-text);
+  font-family: var(--md-font-body);
+}
+.tn *{box-sizing:border-box;}
+.tn ::placeholder{color:var(--sv-dim);}
+.tn input:focus,.tn select:focus,.tn textarea:focus{border-color:var(--sv-accent)!important;box-shadow:0 0 0 3px var(--sv-accent-pale);}
+@keyframes tn-spin{to{transform:rotate(360deg);}}
+@media (max-width: 720px) {
+  .tn-feedback-grid{grid-template-columns:minmax(0,1fr)!important;}
+}
+`;
+
+/* ── Status badge — blue for open, muted gold only where a
+   distinct "in progress" signal is genuinely needed, green for
+   resolved, neutral gray for closed. Keeps the page reading as
+   white/blue while statuses stay tellable apart at a glance. ── */
 function StatusBadge({ status }) {
     const s = String(status ?? '').toLowerCase();
     const map = {
         open: { color: 'var(--sv-accent)', bg: 'var(--sv-accent-pale)', border: 'var(--sv-border-bright)' },
-        in_review: { color: 'var(--md-amber)', bg: 'rgba(245,158,11,.10)', border: 'rgba(245,158,11,.28)' },
-        resolved: { color: 'var(--md-emerald)', bg: 'rgba(16,185,129,.10)', border: 'rgba(16,185,129,.25)' },
-        closed: { color: 'var(--sv-dim)', bg: 'rgba(100,116,139,.10)', border: 'rgba(100,116,139,.25)' },
+        in_review: { color: '#CA8A04', bg: 'rgba(202,138,4,.10)', border: 'rgba(202,138,4,.28)' },
+        resolved: { color: 'var(--md-emerald)', bg: 'rgba(22,163,74,.10)', border: 'rgba(22,163,74,.25)' },
+        closed: { color: 'var(--sv-dim)', bg: 'rgba(107,114,128,.10)', border: 'rgba(107,114,128,.25)' },
     };
     const c = map[s] ?? map.open;
     return (
@@ -99,10 +149,12 @@ export default function SellerFeedbackPage() {
     }
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingBottom: 32 }}>
+        <div className="tn" style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingBottom: 32, padding: 20, borderRadius: 20 }}>
+            <style>{THEME}</style>
+
             {/* Header */}
             <div>
-                <h1 className="seller-portal-page-title">Feedback</h1>
+                <h1 className="seller-portal-page-title" style={{ fontFamily: 'var(--md-font-display)', color: 'var(--sv-text)' }}>Feedback</h1>
                 <p style={{ fontSize: 14, color: 'var(--sv-muted)', marginTop: 4 }}>
                     Share bugs, suggestions, or comments with the TrustNest team.
                 </p>
@@ -110,12 +162,12 @@ export default function SellerFeedbackPage() {
 
             {/* Alert */}
             {(error || success) && (
-                <div style={{ padding: '12px 16px', borderRadius: 12, fontSize: 13.5, background: error ? 'rgba(239,68,68,.08)' : 'rgba(34,197,94,.08)', border: `1px solid ${error ? 'rgba(239,68,68,.25)' : 'rgba(34,197,94,.25)'}`, color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)' }}>
+                <div style={{ padding: '12px 16px', borderRadius: 12, fontSize: 13.5, background: error ? 'rgba(220,38,38,.08)' : 'rgba(22,163,74,.08)', border: `1px solid ${error ? 'rgba(220,38,38,.25)' : 'rgba(22,163,74,.25)'}`, color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)' }}>
                     {error || success}
                 </div>
             )}
 
-            <div style={{ display: 'grid', gap: 22, gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
+            <div className="tn-feedback-grid" style={{ display: 'grid', gap: 22, gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
                 {/* Submit Form */}
                 <Card title="Submit Feedback" subtitle="All fields marked * are required.">
                     <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -154,7 +206,7 @@ export default function SellerFeedbackPage() {
                             disabled={saving}
                             style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '10px 20px', borderRadius: 10, fontSize: 13.5, fontWeight: 700, fontFamily: 'var(--md-font-display)', background: 'var(--sv-btn-primary-bg)', color: 'var(--sv-btn-primary-text)', border: 'none', cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? .65 : 1, boxShadow: 'var(--md-shadow-btn-cyan)', transition: 'all .15s', alignSelf: 'flex-start' }}
                         >
-                            {saving ? <><i className="ti ti-loader-2" style={{ animation: 'spin 1s linear infinite' }} /> Submitting…</> : <><i className="ti ti-send-2" /> Submit Feedback</>}
+                            {saving ? <><i className="ti ti-loader-2" style={{ animation: 'tn-spin 1s linear infinite' }} /> Submitting…</> : <><i className="ti ti-send-2" /> Submit Feedback</>}
                         </button>
                     </form>
                 </Card>
@@ -163,7 +215,7 @@ export default function SellerFeedbackPage() {
                 <Card title="Your Past Feedback" subtitle="Recent submissions from your seller account.">
                     {loadingH ? (
                         <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
-                            <i className="ti ti-loader-2" style={{ fontSize: 26, color: 'var(--sv-accent)', animation: 'spin 1s linear infinite' }} />
+                            <i className="ti ti-loader-2" style={{ fontSize: 26, color: 'var(--sv-accent)', animation: 'tn-spin 1s linear infinite' }} />
                         </div>
                     ) : history.length === 0 ? (
                         <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--sv-muted)', fontSize: 13.5 }}>
@@ -192,8 +244,6 @@ export default function SellerFeedbackPage() {
                     )}
                 </Card>
             </div>
-
-            <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
         </div>
     );
 }
