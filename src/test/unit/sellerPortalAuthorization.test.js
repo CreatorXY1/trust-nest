@@ -117,7 +117,7 @@ function createAuthService(overrides = {}) {
     SELLER_CLIENT_ORIGIN: 'http://localhost:5174',
     SERVER_URL: 'http://localhost:4000',
     GOOGLE_CLIENT_ID: 'google-client-id',
-    GOOGLE_CLIENT_SECRET: 'google-client-secret',
+    GOOGLE_CLIENT_SECRET: '<your-google-client-secret>',
     ADMIN_BOOTSTRAP_KEY: '',
     ADMIN_COMPANY_EMAIL_DOMAIN: '',
     ADMIN_DEPARTMENT_VALUES: [],
