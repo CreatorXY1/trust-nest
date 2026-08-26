@@ -57,12 +57,13 @@ export default function HomePage() {
   }, []);
 
   const heroProduct = featuredProducts[0] ?? newArrivals[0] ?? null;
-  const heroImage = heroProduct?.images?.[1] ?? heroProduct?.image ?? null;
+  const heroImage = '/trustnest-family-kitchen-hero.jpg';
+  const heroFallbackImage = heroProduct?.images?.[1] ?? heroProduct?.image ?? null;
 
   return (
     <div className="tn-home">
       <section className="tn-home-hero" aria-labelledby="home-hero-title">
-        <HeroShowcase product={heroProduct} heroImage={heroImage} />
+        <HeroShowcase heroImage={heroImage} fallbackImage={heroFallbackImage} />
       </section>
 
       <CategoryQuickLinks products={featuredProducts} />
@@ -121,12 +122,24 @@ export default function HomePage() {
   );
 }
 
-function HeroShowcase({ product, heroImage }) {
+function HeroShowcase({ heroImage, fallbackImage }) {
+  const [imageSource, setImageSource] = useState(heroImage);
+
+  useEffect(() => {
+    setImageSource(heroImage);
+  }, [heroImage]);
+
+  function handleImageError() {
+    setImageSource((currentSource) => (
+      fallbackImage && currentSource !== fallbackImage ? fallbackImage : null
+    ));
+  }
+
   return (
     <div className="tn-home-hero__frame">
       <div className="tn-home-hero__media" aria-hidden="true">
-        {heroImage ? (
-          <img src={heroImage} alt="" loading="eager" />
+        {imageSource ? (
+          <img src={imageSource} alt="" loading="eager" fetchPriority="high" onError={handleImageError} />
         ) : (
           <div className="tn-home-hero__fallback" />
         )}
@@ -146,9 +159,6 @@ function HeroShowcase({ product, heroImage }) {
           <span><ShieldIcon /> Protected checkout</span>
           <span><ChatIcon /> Buyer support</span>
         </div>
-        {product?.name ? (
-          <p className="tn-home-hero__caption">Featured now: <strong>{product.name}</strong></p>
-        ) : null}
       </div>
     </div>
   );

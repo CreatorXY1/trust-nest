@@ -718,7 +718,7 @@ Based on internal `TODO.md` and project files:
 
 ### Homepage Reference Refinement (2026-08-26)
 
-- Refined the buyer introduction into a full-bleed, image-led editorial hero using the first available product imagery from the existing catalog, with overlaid customer-intent copy and the requested `Shop Now` CTA.
+- Refined the buyer introduction into a shorter, landscape full-bleed editorial hero using a locally bundled family-in-kitchen image sourced from the [Pexels free-use photo license](https://www.pexels.com/license/) (Pavel Danilyuk's [Father and his Kids in the Kitchen](https://www.pexels.com/photo/father-with-his-kids-in-the-kitchen-8763154/)), with overlaid customer-intent copy and the requested `Shop Now` CTA. The asset is stored at `public/trustnest-family-kitchen-hero.jpg`, so the page does not depend on a third-party image host at runtime; the existing catalog image remains an error fallback.
 - Replaced the static category grid treatment with a `Most popular categories` rail ordered from the `sort=popular` product feed, while preserving every existing category filter link and the category unit test contract.
 - Replaced `View all` controls in Featured Products and New Arrivals with accessible horizontal rails and previous/next controls so shoppers can inspect more current listings in place. Added the reusable `useHorizontalRail` and `RailControls` components; no API, route, cart, authentication, payment, escrow, messaging, dispute, or role behavior changed.
 
