@@ -42,7 +42,11 @@ function registerSellerCoreRoutes(app, deps) {
     const controller = createSellerController(deps);
     const { auth, requireSellerType, requireQualifiedSeller } = deps;
 
-    app.post('/api/seller/activate', auth, controller.activateSeller);
+    // Retain a clear response for legacy clients without allowing a buyer
+    // session to self-promote into a seller account outside the Seller Portal.
+    app.post('/api/seller/activate', auth, (_req, res) => res.status(410).json({
+        message: 'Direct seller activation is no longer available. Use the Seller Portal registration flow.',
+    }));
     app.get('/api/seller/dashboard', auth, requireSellerType('business'), controller.getDashboard);
     app.get('/api/seller/products', auth, requireSellerType('business'), controller.listProducts);
     app.post('/api/seller/products/photos', auth, requireSellerType('business'), requireQualifiedSeller, controller.uploadProductPhotos);

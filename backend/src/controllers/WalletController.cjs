@@ -12,7 +12,7 @@ class WalletController {
      */
     getSellerWallet = async (req, res) => {
         try {
-            const wallet = await this.walletService.loadSellerWallet(req.user.id);
+            const wallet = await this.walletService.loadSellerWallet(req.sellerResourceOwnerId ?? req.user.id);
             return res.json({ wallet });
         } catch (err) {
             console.error('[SellerWallet]', this.formatError(err));

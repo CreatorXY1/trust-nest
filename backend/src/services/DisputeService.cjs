@@ -158,8 +158,10 @@ class DisputeService {
         });
     }
 
-    async uploadEvidence({ disputeId, file, userId, role }) {
-        const dispute = await this.disputeRepository.findDisputeAccess(null, disputeId, userId, role);
+    async uploadEvidence({ disputeId, file, userId, accessUserId, uploadedBy, role }) {
+        const accessId = accessUserId ?? userId;
+        const actorId = uploadedBy ?? userId;
+        const dispute = await this.disputeRepository.findDisputeAccess(null, disputeId, accessId, role);
         if (!dispute) {
             const error = new Error('Dispute not found');
             error.status = 404;
@@ -184,7 +186,7 @@ class DisputeService {
         await this.disputeRepository.insertDisputeEvidence(null, {
             id,
             disputeId: dispute.id,
-            uploadedBy: userId,
+            uploadedBy: actorId,
             fileUrl,
             fileType: file.mimetype,
             fileSize: file.size,
@@ -243,8 +245,9 @@ class DisputeService {
         return { success: true };
     }
 
-    async sendDisputeMessage({ disputeId, userId, role, message, isInternalNote }) {
-        const dispute = await this.disputeRepository.findDisputeAccess(null, disputeId, userId, role);
+    async sendDisputeMessage({ disputeId, userId, accessUserId, role, message, isInternalNote }) {
+        const accessId = accessUserId ?? userId;
+        const dispute = await this.disputeRepository.findDisputeAccess(null, disputeId, accessId, role);
         if (!dispute) {
             const error = new Error('Dispute not found');
             error.status = 404;
@@ -359,8 +362,9 @@ class DisputeService {
         });
     }
 
-    async submitAppeal({ disputeId, userId, role, appealReason, writtenJustification }) {
-        const dispute = await this.disputeRepository.findDisputeAccess(null, disputeId, userId, role);
+    async submitAppeal({ disputeId, userId, accessUserId, role, appealReason, writtenJustification }) {
+        const accessId = accessUserId ?? userId;
+        const dispute = await this.disputeRepository.findDisputeAccess(null, disputeId, accessId, role);
         if (!dispute) {
             const error = new Error('Dispute not found');
             error.status = 404;

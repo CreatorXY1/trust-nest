@@ -73,6 +73,9 @@ class AuthService {
         ALPHA_EMAIL_ALLOWLIST = [],
         PROFILE_AVATAR_MAX_FILE_SIZE_BYTES,
         normalizeAdminRole,
+        businessRepository,
+        sellerMembershipService,
+        SELLER_CLIENT_ORIGIN,
     }) {
         this.userRepository = userRepository;
         this.bcrypt = bcrypt;
@@ -96,6 +99,7 @@ class AuthService {
         this.uploadFile = uploadFile;
         this.SALT_ROUNDS = SALT_ROUNDS;
         this.CLIENT_ORIGIN = CLIENT_ORIGIN;
+        this.SELLER_CLIENT_ORIGIN = SELLER_CLIENT_ORIGIN || CLIENT_ORIGIN;
         this.SERVER_URL = SERVER_URL;
         this.GOOGLE_CLIENT_ID = GOOGLE_CLIENT_ID;
         this.GOOGLE_CLIENT_SECRET = GOOGLE_CLIENT_SECRET;
@@ -119,9 +123,87 @@ class AuthService {
             .filter(Boolean);
         this.PROFILE_AVATAR_MAX_FILE_SIZE_BYTES = PROFILE_AVATAR_MAX_FILE_SIZE_BYTES;
         this.normalizeAdminRole = normalizeAdminRole;
+        this.businessRepository = businessRepository;
+        this.sellerMembershipService = sellerMembershipService;
     }
 
-    validateRegistrationPayload(data = {}, normalizedAccountType) {
+    getPortalClientOrigin(portal) {
+        return portal === 'seller' ? this.SELLER_CLIENT_ORIGIN : this.CLIENT_ORIGIN;
+    }
+
+    _sellerContextClaims(row) {
+        return row
+            ? {
+                membershipId: row.membership_id,
+                businessId: row.business_id,
+                membershipRole: row.membership_role,
+                sellerAccountId: row.seller_account_id,
+            }
+            : null;
+    }
+
+    _sellerOwnerFromMembership(row, fallbackUser) {
+        if (!row) return fallbackUser;
+        return {
+            ...fallbackUser,
+            id: row.seller_account_id ?? fallbackUser?.id,
+            email: row.seller_account_email ?? fallbackUser?.email,
+            role: row.seller_account_role ?? 'seller',
+            seller_type: row.seller_account_type ?? 'business',
+            seller_can_sell: row.seller_can_sell,
+            seller_onboarding_step: row.seller_onboarding_step,
+            seller_onboarding_completed: row.seller_onboarding_completed,
+            business_type: row.seller_business_type,
+            store_name: row.seller_store_name,
+            business_address: row.seller_business_address,
+            business_city: row.seller_business_city,
+            business_country: row.seller_business_country,
+            government_id_number: row.seller_government_id_number,
+            business_registration_number: row.seller_business_registration_number,
+            tax_identification_number: row.seller_tax_identification_number,
+            payout_method: row.seller_payout_method,
+            payout_account: row.seller_payout_account,
+            preferred_currency: row.seller_preferred_currency,
+            verification_status: row.seller_verification_status,
+            deleted_at: row.seller_deleted_at,
+        };
+    }
+
+    _sellerOnboarding(user, state) {
+        const owner = this._sellerOwnerFromMembership(state?.context, user);
+        const qualification = evaluateSellerQualification(owner, this.sanitizeText);
+        const canSell = Boolean(
+            qualification.canSell
+            && owner?.seller_can_sell
+            && String(owner?.verification_status ?? '').toUpperCase() === 'VERIFIED'
+            && !owner?.deleted_at
+        );
+        return { ...qualification, canSell };
+    }
+
+    async _getSellerState(userId, requestedBusinessId = null, client) {
+        if (!this.sellerMembershipService) {
+            throw new AuthServiceError('Seller business membership is not configured.', 503);
+        }
+        try {
+            return await this.sellerMembershipService.getState(userId, requestedBusinessId, client);
+        } catch (err) {
+            if (err?.status) throw new AuthServiceError(err.message, err.status);
+            throw err;
+        }
+    }
+
+    _sellerSession(user, state) {
+        const selected = state?.context ?? null;
+        return {
+            token: this.signToken(user, this._sellerContextClaims(selected)),
+            user,
+            sellerContext: state?.publicContext ?? null,
+            onboarding: this._sellerOnboarding(user, state),
+        };
+    }
+
+    validateRegistrationPayload(data = {}, normalizedAccountType, { invitation = false } = {}) {
         const name = String(data.name ?? '').trim();
         const email = String(data.email ?? '').trim();
         const password = String(data.password ?? '');
@@ -136,7 +218,7 @@ class AuthService {
         if (password.length < 8) {
             throw new AuthServiceError('Password must be at least 8 characters', 400);
         }
-        if (!isSellerRegistration) {
+        if (!isSellerRegistration || invitation) {
             return;
         }
 
@@ -185,23 +267,30 @@ class AuthService {
             businessType, storeName, businessAddress, businessCity, businessCountry,
             governmentIdNumber, businessRegistrationNumber, taxIdentificationNumber,
             payoutMethod, payoutAccount, preferredCurrency,
+            portal, sellerInvitationToken,
         } = data;
 
         const normalizedAccountType = normalizeAccountType(accountType ?? role ?? sellerType);
         const accountRole = normalizedAccountType === 'buyer' ? 'buyer' : 'seller';
         const normalizedSellerType = normalizedAccountType === 'buyer' ? null : 'business';
-        this.validateRegistrationPayload(data, normalizedAccountType);
+        const invitationToken = String(sellerInvitationToken ?? '').trim();
+        const isInvitationRegistration = accountRole === 'seller' && Boolean(invitationToken);
 
-        const normalizedEmail = this.normalizeEmail(email);
-        const exists = await this.userRepository.emailExists(normalizedEmail);
-        if (exists) {
-            throw new AuthServiceError('An account with this email already exists', 409);
+        if (accountRole === 'seller' && String(portal ?? '').trim().toLowerCase() !== 'seller') {
+            throw new AuthServiceError('Seller registration is available through the Seller Portal.', 400);
+        }
+        if (accountRole === 'buyer' && String(portal ?? '').trim().toLowerCase() === 'seller') {
+            throw new AuthServiceError('Buyer registration is available through the buyer portal.', 400);
+        }
+        this.validateRegistrationPayload(data, normalizedAccountType, { invitation: isInvitationRegistration });
+
+        if (accountRole === 'seller' && (!this.businessRepository || !this.sellerMembershipService)) {
+            throw new AuthServiceError('Seller business membership is not configured.', 503);
         }
 
+        const normalizedEmail = this.normalizeEmail(email);
         const hash = await this.bcrypt.hash(password, this.SALT_ROUNDS);
         const payload = {
-            role: accountRole,
-            seller_type: normalizedSellerType,
             business_type: this.sanitizeText(businessType, 80),
             store_name: this.sanitizeText(storeName, 120),
             business_address: this.sanitizeText(businessAddress, 240),
@@ -214,49 +303,99 @@ class AuthService {
             payout_account: this.sanitizeText(payoutAccount, 160),
             preferred_currency: this.sanitizeText(preferredCurrency, 12)?.toUpperCase() ?? null,
         };
+        const qualification = evaluateSellerQualification({ role: accountRole, seller_type: normalizedSellerType, ...payload }, this.sanitizeText);
 
-        const qualification = evaluateSellerQualification(payload, this.sanitizeText);
-        const sellerOnboardingStep = accountRole === 'seller' ? qualification.step : 1;
-        const sellerOnboardingCompleted = accountRole === 'seller' ? qualification.completed : false;
-        const sellerCanSell = accountRole === 'seller' ? qualification.canSell : false;
+        const user = await this.userRepository.withTransaction(async (client) => {
+            if (await this.userRepository.emailExistsInTransaction(normalizedEmail, client)) {
+                throw new AuthServiceError('An account with this email already exists', 409);
+            }
 
-        const user = await this.userRepository.createUser({
-            id: this.uuid(),
-            name: String(name).trim(),
-            email: normalizedEmail,
-            passwordHash: hash,
-            phone: this.sanitizeText(phone, 40),
-            role: accountRole,
-            sellerType: normalizedSellerType,
-            sellerOnboardingStep,
-            sellerOnboardingCompleted,
-            sellerCanSell,
-            businessType: payload.business_type,
-            storeName: payload.store_name,
-            businessAddress: payload.business_address,
-            businessCity: payload.business_city,
-            businessCountry: payload.business_country,
-            governmentIdNumber: payload.government_id_number,
-            businessRegistrationNumber: payload.business_registration_number,
-            taxIdentificationNumber: payload.tax_identification_number,
-            payoutMethod: payload.payout_method,
-            payoutAccount: payload.payout_account,
-            preferredCurrency: payload.preferred_currency,
-            verificationStatus: 'UNVERIFIED',
-        }, this.USER_PUBLIC_SELECT);
+            let invitation = null;
+            if (isInvitationRegistration) {
+                const tokenHash = this.crypto.createHash('sha256').update(invitationToken).digest('hex');
+                invitation = await this.businessRepository.findPendingInvitationByTokenHash(tokenHash, client);
+                if (!invitation || this.normalizeEmail(invitation.email) !== normalizedEmail) {
+                    throw new AuthServiceError('Invalid or expired seller invitation.', 400);
+                }
+            }
 
-        return {
-            token: this.signToken(user),
-            user,
-            onboarding: accountRole === 'seller' ? evaluateSellerQualification(user, this.sanitizeText) : null,
-        };
+            const createdUser = await this.userRepository.createUser({
+                id: this.uuid(),
+                name: String(name).trim(),
+                email: normalizedEmail,
+                passwordHash: hash,
+                phone: this.sanitizeText(phone, 40),
+                role: accountRole,
+                sellerType: normalizedSellerType,
+                sellerOnboardingStep: isInvitationRegistration ? 1 : (accountRole === 'seller' ? qualification.step : 1),
+                sellerOnboardingCompleted: isInvitationRegistration ? false : (accountRole === 'seller' ? qualification.completed : false),
+                sellerCanSell: false,
+                businessType: isInvitationRegistration ? null : payload.business_type,
+                storeName: isInvitationRegistration ? null : payload.store_name,
+                businessAddress: isInvitationRegistration ? null : payload.business_address,
+                businessCity: isInvitationRegistration ? null : payload.business_city,
+                businessCountry: isInvitationRegistration ? null : payload.business_country,
+                governmentIdNumber: isInvitationRegistration ? null : payload.government_id_number,
+                businessRegistrationNumber: isInvitationRegistration ? null : payload.business_registration_number,
+                taxIdentificationNumber: isInvitationRegistration ? null : payload.tax_identification_number,
+                payoutMethod: isInvitationRegistration ? null : payload.payout_method,
+                payoutAccount: isInvitationRegistration ? null : payload.payout_account,
+                preferredCurrency: isInvitationRegistration ? null : payload.preferred_currency,
+                verificationStatus: 'UNVERIFIED',
+            }, this.USER_PUBLIC_SELECT, client);
+
+            if (accountRole === 'seller') {
+                if (isInvitationRegistration) {
+                    const accepted = await this.businessRepository.acceptInvitation({
+                        invitationId: invitation.invitation_id,
+                        userId: createdUser.id,
+                        email: normalizedEmail,
+                    }, client);
+                    if (!accepted) throw new AuthServiceError('Seller invitation is no longer available.', 409);
+                } else {
+                    const business = await this.businessRepository.createBusiness({
+                        id: this.uuid(),
+                        sellerAccountId: createdUser.id,
+                        displayName: payload.store_name,
+                        legalName: payload.store_name,
+                        businessType: payload.business_type,
+                        businessAddress: payload.business_address,
+                        businessCity: payload.business_city,
+                        businessCountry: payload.business_country,
+                        verificationStatus: 'UNVERIFIED',
+                        migrationStatus: 'READY',
+                    }, client);
+                    await this.businessRepository.createMembership({
+                        id: this.uuid(),
+                        businessId: business.id,
+                        userId: createdUser.id,
+                        companyEmail: normalizedEmail,
+                        businessRole: 'OWNER',
+                        status: 'ACTIVE',
+                    }, client);
+                }
+            }
+
+            return createdUser;
+        });
+
+        if (accountRole !== 'seller') {
+            return { token: this.signToken(user), user, onboarding: null };
+        }
+
+        return this._sellerSession(user, await this._getSellerState(user.id));
     }
 
     // ── Login ────────────────────────────────────────────
 
-    async login({ email, password }) {
+    async login({ email, password, portal = 'buyer' }) {
         if (!email || !password) {
             throw new AuthServiceError('Email and password are required', 400);
+        }
+
+        const normalizedPortal = String(portal ?? 'buyer').trim().toLowerCase();
+        if (!['buyer', 'seller'].includes(normalizedPortal)) {
+            throw new AuthServiceError('Invalid portal specified.', 400);
         }
 
         const normalizedEmail = this.normalizeEmail(email);
@@ -279,24 +418,139 @@ class AuthService {
         }
 
         const { password_hash: _, ...safe } = user;
-        return {
-            token: this.signToken(safe),
-            user: safe,
-            onboarding: String(safe.role).toLowerCase() === 'seller' ? evaluateSellerQualification(safe, this.sanitizeText) : null,
-        };
+        const role = String(safe.role ?? '').toLowerCase();
+        if (normalizedPortal === 'seller' && role !== 'seller') {
+            throw new AuthServiceError('This account belongs to the buyer portal. Please sign in there instead.', 403);
+        }
+        if (normalizedPortal === 'buyer' && role !== 'buyer' && role !== 'admin') {
+            const correctPortal = role === 'seller' ? 'seller' : 'admin';
+            throw new AuthServiceError(`This account belongs to the ${correctPortal} portal. Please sign in there instead.`, 403);
+        }
+        if (normalizedPortal === 'seller') {
+            return this._sellerSession(safe, await this._getSellerState(safe.id));
+        }
+
+        return { token: this.signToken(safe), user: safe, onboarding: null };
     }
 
     // ── Get Me ───────────────────────────────────────────
 
-    async getMe(userId) {
+    async getMe(userId, requestedBusinessId = null) {
         const user = await this.userRepository.findById(userId, this.USER_PUBLIC_SELECT);
         if (!user) {
             throw new AuthServiceError('User not found', 404);
         }
+        if (String(user.role).toLowerCase() === 'seller') {
+            const state = await this._getSellerState(userId, requestedBusinessId);
+            return { user, sellerContext: state.publicContext, onboarding: this._sellerOnboarding(user, state) };
+        }
+        return { user, onboarding: null };
+    }
+
+    async selectSellerBusiness(userId, businessId) {
+        if (!businessId || typeof businessId !== 'string') {
+            throw new AuthServiceError('A business ID is required.', 400);
+        }
+        const user = await this.userRepository.findById(userId, this.USER_PUBLIC_SELECT);
+        if (!user) throw new AuthServiceError('User not found', 404);
+        if (String(user.role).toLowerCase() !== 'seller') {
+            throw new AuthServiceError('Seller access required.', 403);
+        }
+        return this._sellerSession(user, await this._getSellerState(userId, businessId));
+    }
+
+    async inviteSellerEmployee(userId, businessId, data = {}) {
+        if (!businessId) throw new AuthServiceError('A business ID is required.', 400);
+        const email = this.normalizeEmail(data.email ?? '');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            throw new AuthServiceError('Please enter a valid company email address.', 400);
+        }
+        const businessRole = String(data.businessRole ?? 'STAFF').trim().toUpperCase();
+        if (!['MANAGER', 'STAFF'].includes(businessRole)) {
+            throw new AuthServiceError('Business role must be MANAGER or STAFF.', 400);
+        }
+
+        if (!this.businessRepository || !this.sellerMembershipService) {
+            throw new AuthServiceError('Seller business membership is not configured.', 503);
+        }
+
+        const rawToken = this.crypto.randomBytes(32).toString('hex');
+        const tokenHash = this.crypto.createHash('sha256').update(rawToken).digest('hex');
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+        const invitation = await this.businessRepository.withTransaction(async (client) => {
+            const state = await this._getSellerState(userId, businessId, client);
+            const membership = state.context;
+            if (!membership || !['OWNER', 'MANAGER'].includes(String(membership.membership_role).toUpperCase())) {
+                throw new AuthServiceError('Your business membership does not allow this action.', 403);
+            }
+            if (email === this.normalizeEmail(membership.seller_account_email ?? '')) {
+                throw new AuthServiceError('The business owner already has access.', 409);
+            }
+            const existingMembership = await this.businessRepository.findMembershipByBusinessAndEmail(
+                businessId,
+                email,
+                client
+            );
+            if (existingMembership) {
+                throw new AuthServiceError('This email already has access to the business.', 409);
+            }
+            return this.businessRepository.createInvitation({
+                id: this.uuid(),
+                businessId,
+                email,
+                tokenHash,
+                businessRole,
+                invitedBy: userId,
+                expiresAt,
+            }, client);
+        });
+
         return {
-            user,
-            onboarding: String(user.role).toLowerCase() === 'seller' ? evaluateSellerQualification(user, this.sanitizeText) : null,
+            invitation,
+            token: rawToken,
+            registrationUrl: `${this.SELLER_CLIENT_ORIGIN}/seller/register?invite=${encodeURIComponent(rawToken)}`,
         };
+    }
+
+    async acceptSellerInvitation(userId, token) {
+        const rawToken = String(token ?? '').trim();
+        if (!rawToken) throw new AuthServiceError('Invitation token is required.', 400);
+        if (!this.businessRepository || !this.sellerMembershipService) {
+            throw new AuthServiceError('Seller business membership is not configured.', 503);
+        }
+
+        const current = await this.userRepository.findById(userId, this.USER_PUBLIC_SELECT);
+        if (!current) throw new AuthServiceError('User not found', 404);
+        if (String(current.role).toLowerCase() === 'admin') {
+            throw new AuthServiceError('Admin accounts cannot accept seller employee invitations.', 403);
+        }
+
+        const tokenHash = this.crypto.createHash('sha256').update(rawToken).digest('hex');
+        const normalizedEmail = this.normalizeEmail(current.email);
+        const user = await this.userRepository.withTransaction(async (client) => {
+            const invitation = await this.businessRepository.findPendingInvitationByTokenHash(tokenHash, client);
+            if (!invitation || this.normalizeEmail(invitation.email) !== normalizedEmail) {
+                throw new AuthServiceError('Invalid or expired seller invitation.', 400);
+            }
+
+            let updatedUser = current;
+            if (String(current.role).toLowerCase() === 'buyer') {
+                updatedUser = await this.userRepository.promoteToSeller(userId, this.USER_PUBLIC_SELECT, client);
+            } else if (String(current.role).toLowerCase() !== 'seller' || current.seller_type !== 'business') {
+                throw new AuthServiceError('This account cannot be added to a seller business.', 403);
+            }
+
+            const accepted = await this.businessRepository.acceptInvitation({
+                invitationId: invitation.invitation_id,
+                userId,
+                email: normalizedEmail,
+            }, client);
+            if (!accepted) throw new AuthServiceError('Seller invitation is no longer available.', 409);
+            return updatedUser;
+        });
+
+        return this._sellerSession(user, await this._getSellerState(userId));
     }
 
     // ── Bootstrap Admin Registration ─────────────────────
@@ -466,9 +720,14 @@ class AuthService {
 
     // ── Forgot Password ──────────────────────────────────
 
-    async forgotPassword({ email }) {
+    async forgotPassword({ email, portal = 'buyer' }) {
         if (!email?.trim()) {
             throw new AuthServiceError('Email is required', 400);
+        }
+
+        const normalizedPortal = String(portal ?? 'buyer').trim().toLowerCase();
+        if (!['buyer', 'seller'].includes(normalizedPortal)) {
+            throw new AuthServiceError('Invalid portal specified.', 400);
         }
 
         const normalizedEmail = this.normalizeEmail(email);
@@ -501,7 +760,8 @@ class AuthService {
                 this.redis.setex(this.resetUserKey(user.id), this.PASSWORD_RESET_TTL_SECONDS, tokenHash),
             ]);
 
-            const resetUrl = `${this.CLIENT_ORIGIN}/reset-password?token=${encodeURIComponent(resetToken)}`;
+            const resetPath = normalizedPortal === 'seller' ? '/seller/reset-password' : '/reset-password';
+            const resetUrl = `${this.getPortalClientOrigin(normalizedPortal)}${resetPath}?token=${encodeURIComponent(resetToken)}`;
             let sentByEmail = false;
 
             try {
@@ -661,7 +921,7 @@ class AuthService {
 
         return {
             user,
-            onboarding: String(user.role).toLowerCase() === 'seller' ? evaluateSellerQualification(user, this.sanitizeText) : null,
+            onboarding: String(user.role).toLowerCase() === 'seller' ? this._sellerOnboarding(user) : null,
         };
     }
 
@@ -686,7 +946,7 @@ class AuthService {
 
         return {
             user,
-            onboarding: String(user.role).toLowerCase() === 'seller' ? evaluateSellerQualification(user, this.sanitizeText) : null,
+            onboarding: String(user.role).toLowerCase() === 'seller' ? this._sellerOnboarding(user) : null,
         };
     }
 
@@ -700,7 +960,7 @@ class AuthService {
 
         return {
             user,
-            onboarding: String(user.role).toLowerCase() === 'seller' ? evaluateSellerQualification(user, this.sanitizeText) : null,
+            onboarding: String(user.role).toLowerCase() === 'seller' ? this._sellerOnboarding(user) : null,
         };
     }
 
@@ -711,7 +971,7 @@ class AuthService {
         if (!user) {
             throw new AuthServiceError('User not found', 404);
         }
-        const onboarding = evaluateSellerQualification(user, this.sanitizeText);
+        const onboarding = this._sellerOnboarding(user);
         return { user, onboarding };
     }
 
@@ -766,32 +1026,70 @@ class AuthService {
                 : existing.preferred_currency,
         };
 
-        const onboarding = evaluateSellerQualification(payload, this.sanitizeText);
+        const onboarding = this._sellerOnboarding({
+            ...payload,
+            seller_can_sell: existing.seller_can_sell,
+            verification_status: existing.verification_status,
+            deleted_at: existing.deleted_at,
+        });
 
-        const user = await this.userRepository.updateSellerOnboarding(userId, {
-            role: payload.role,
-            sellerType: payload.seller_type,
-            onboardingStep: onboarding.step,
-            onboardingCompleted: onboarding.completed,
-            canSell: onboarding.canSell,
-            businessType: payload.business_type,
-            storeName: payload.store_name,
-            businessAddress: payload.business_address,
-            businessCity: payload.business_city,
-            businessCountry: payload.business_country,
-            governmentIdNumber: payload.government_id_number,
-            businessRegistrationNumber: payload.business_registration_number,
-            taxIdentificationNumber: payload.tax_identification_number,
-            payoutMethod: payload.payout_method,
-            payoutAccount: payload.payout_account,
-            preferredCurrency: payload.preferred_currency,
-        }, this.USER_PUBLIC_SELECT);
+        const user = await this.userRepository.withTransaction(async (client) => {
+            const updatedUser = await this.userRepository.updateSellerOnboarding(userId, {
+                role: payload.role,
+                sellerType: payload.seller_type,
+                onboardingStep: onboarding.step,
+                onboardingCompleted: onboarding.completed,
+                canSell: onboarding.canSell,
+                businessType: payload.business_type,
+                storeName: payload.store_name,
+                businessAddress: payload.business_address,
+                businessCity: payload.business_city,
+                businessCountry: payload.business_country,
+                governmentIdNumber: payload.government_id_number,
+                businessRegistrationNumber: payload.business_registration_number,
+                taxIdentificationNumber: payload.tax_identification_number,
+                payoutMethod: payload.payout_method,
+                payoutAccount: payload.payout_account,
+                preferredCurrency: payload.preferred_currency,
+            }, this.USER_PUBLIC_SELECT, client);
 
-        return {
-            token: this.signToken(user),
-            user,
-            onboarding: evaluateSellerQualification(user, this.sanitizeText),
-        };
+            if (payload.role === 'seller' && this.businessRepository) {
+                const memberships = await this.businessRepository.findActiveMembershipsForUser(userId, client);
+                if (!memberships.length) {
+                    const business = await this.businessRepository.createBusiness({
+                        id: this.uuid(),
+                        sellerAccountId: userId,
+                        displayName: payload.store_name || `${updatedUser.name}'s business`,
+                        legalName: payload.store_name,
+                        businessType: payload.business_type,
+                        businessAddress: payload.business_address,
+                        businessCity: payload.business_city,
+                        businessCountry: payload.business_country,
+                        verificationStatus: 'UNVERIFIED',
+                        migrationStatus: 'READY',
+                    }, client);
+                    await this.businessRepository.createMembership({
+                        id: this.uuid(),
+                        businessId: business.id,
+                        userId,
+                        companyEmail: this.normalizeEmail(updatedUser.email),
+                        businessRole: 'OWNER',
+                        status: 'ACTIVE',
+                    }, client);
+                } else {
+                    await this.businessRepository.syncBusinessFromSellerUser(userId, {
+                        ...payload,
+                        verificationStatus: updatedUser.verification_status,
+                    }, client);
+                }
+            }
+            return updatedUser;
+        });
+
+        if (String(user.role).toLowerCase() === 'seller' && this.sellerMembershipService) {
+            return this._sellerSession(user, await this._getSellerState(user.id));
+        }
+        return { token: this.signToken(user), user, onboarding: this._sellerOnboarding(user) };
     }
 
     // ── Account Deletion ─────────────────────────────────
@@ -904,9 +1202,26 @@ class AuthService {
             return { type: 'error', status: 503, body: { ...errorResponse, fallbackMethod: 'email_password' } };
         }
 
+        let intendedEmail = null;
+        if (portal === 'seller') {
+            intendedEmail = this.normalizeEmail(reqContext?.companyEmail);
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(intendedEmail)) {
+                const error = new Error('Enter your company email before continuing with Google sign-in.');
+                const errorResponse = createGoogleOAuthErrorResponse(error, portal, 'oauth_init');
+                return { type: 'error', status: 400, body: errorResponse };
+            }
+            const identity = await this.businessRepository?.findSellerIdentityByEmail(intendedEmail);
+            if (!identity?.memberships?.length && !identity?.invitations?.length) {
+                const error = new Error('That company email is not authorized for a TrustNest seller business.');
+                const errorResponse = createGoogleOAuthErrorResponse(error, portal, 'oauth_init');
+                return { type: 'error', status: 403, body: errorResponse };
+            }
+        }
+
         const state = this.crypto.randomBytes(32).toString('hex');
         const stateData = {
             portal,
+            ...(intendedEmail ? { intendedEmail } : {}),
             timestamp: Date.now(),
             nonce: this.crypto.randomBytes(16).toString('hex'),
             userAgent: reqContext.userAgent,
@@ -918,6 +1233,7 @@ class AuthService {
         const googleAuthUrl = buildGoogleAuthUrl(state, {
             GOOGLE_CLIENT_ID: this.GOOGLE_CLIENT_ID,
             SERVER_URL: this.SERVER_URL,
+            ...(intendedEmail ? { loginHint: intendedEmail } : {}),
         });
 
         console.log(`[GoogleAuth] OAuth initiated successfully for ${portal} portal from IP: ${reqContext.ip}`);
@@ -927,6 +1243,7 @@ class AuthService {
 
     async handleGoogleCallback(code, state, error, reqContext) {
         let portal = 'buyer';
+        let oauthStateData = null;
 
         try {
             if (error) {
@@ -948,10 +1265,9 @@ class AuthService {
             }
 
             // Validate state for CSRF protection
-            let stateData;
             try {
-                stateData = await this._validateOAuthState(state);
-                portal = stateData.portal || 'buyer';
+                oauthStateData = await this._validateOAuthState(state);
+                portal = oauthStateData.portal || 'buyer';
             } catch (stateError) {
                 logGoogleOAuthError('OAuth Callback - State Validation', stateError, reqContext);
                 throw stateError;
@@ -979,6 +1295,17 @@ class AuthService {
                 if (!googleProfile.id || !googleProfile.name) {
                     throw new Error('Incomplete profile information received from Google');
                 }
+                if (portal === 'seller') {
+                    if (!oauthStateData?.intendedEmail) {
+                        throw new Error('Seller Google sign-in session is missing its intended company email.');
+                    }
+                    if (googleProfile.emailVerified !== true) {
+                        throw new Error('Google did not verify this company email. Please use a verified company Google account.');
+                    }
+                    if (this.normalizeEmail(googleProfile.email) !== this.normalizeEmail(oauthStateData.intendedEmail)) {
+                        throw new Error('The Google account email must exactly match the company email entered on the Seller Portal.');
+                    }
+                }
 
                 console.log('[GoogleAuth] Processing minimal Google profile data:', {
                     hasId: !!googleProfile.id,
@@ -1001,7 +1328,7 @@ class AuthService {
             // Create or link user
             let user, token, isNewUser;
             try {
-                const result = await this._handleGoogleUser(googleProfile, portal);
+                const result = await this._handleGoogleUser(googleProfile, portal, oauthStateData);
                 user = result.user;
                 token = result.token;
                 isNewUser = result.isNewUser;
@@ -1020,7 +1347,8 @@ class AuthService {
                 token: token,
                 portal: portal,
             });
-            return { type: 'redirect', url: `${this.CLIENT_ORIGIN}/auth/callback?${redirectParams.toString()}` };
+            const callbackPath = portal === 'seller' ? '/seller/auth/callback' : '/auth/callback';
+            return { type: 'redirect', url: `${this.getPortalClientOrigin(portal)}${callbackPath}?${redirectParams.toString()}` };
 
         } catch (err) {
             const errorResponse = createGoogleOAuthErrorResponse(err, portal, 'oauth_callback');
@@ -1028,9 +1356,10 @@ class AuthService {
 
             if (state) {
                 try {
-                    const stateData = await this.redis.get(`oauth_state:${state}`);
-                    if (stateData) {
-                        const parsed = JSON.parse(stateData);
+                    const storedStateData = await this.redis.get(`oauth_state:${state}`);
+                    if (storedStateData) {
+                        const parsed = JSON.parse(storedStateData);
+                        oauthStateData = parsed;
                         portal = parsed.portal || 'buyer';
                     }
                 } catch {
@@ -1051,7 +1380,8 @@ class AuthService {
                 errorParams.set('suggestedPortal', portalSuggestion);
             }
 
-            return { type: 'redirect', url: `${this.CLIENT_ORIGIN}/login?${errorParams.toString()}` };
+            const loginPath = portal === 'seller' ? '/seller/login' : '/login';
+            return { type: 'redirect', url: `${this.getPortalClientOrigin(portal)}${loginPath}?${errorParams.toString()}` };
         }
     }
 
@@ -1211,8 +1541,14 @@ class AuthService {
             if (!profileData.email) { const e = new Error('Google profile missing required email field'); e.code = 'INVALID_GOOGLE_PROFILE'; throw e; }
             if (!profileData.name) { const e = new Error('Google profile missing required name field'); e.code = 'INVALID_GOOGLE_PROFILE'; throw e; }
 
-            console.log('[GoogleAuth] Profile data minimized - only storing essential fields (id, email, name, picture)');
-            return { id: profileData.id, email: profileData.email, name: profileData.name, picture: profileData.picture || null };
+            console.log('[GoogleAuth] Profile data minimized - only storing essential fields (id, email, name, picture, verified_email)');
+            return {
+                id: profileData.id,
+                email: profileData.email,
+                name: profileData.name,
+                picture: profileData.picture || null,
+                emailVerified: profileData.verified_email === true,
+            };
         } catch (error) {
             if (error.code === 'ENOTFOUND' || error.code === 'ECONNREFUSED' || error.code === 'ETIMEDOUT') {
                 const networkError = new Error('Network error connecting to Google profile services');
@@ -1224,16 +1560,34 @@ class AuthService {
         }
     }
 
-    async _handleGoogleUser(googleProfile, portal) {
-        const { id: googleId, email, name, picture } = googleProfile;
+    async _handleGoogleUser(googleProfile, portal, stateData = null) {
+        const { id: googleId, email, name, picture, emailVerified } = googleProfile;
         const normalizedEmail = this.normalizeEmail(email);
 
         if (!googleId || !email || !name) throw new Error('Incomplete Google profile information received');
         if (!email.includes('@') || email.length > 254) throw new Error('Invalid email address format received from Google');
         if (name.length > 100 || name.trim().length === 0) throw new Error('Invalid name field received from Google profile');
+        if (portal === 'seller') {
+            if (!stateData?.intendedEmail || normalizedEmail !== this.normalizeEmail(stateData.intendedEmail)) {
+                throw new Error('The Google account email must exactly match the company email entered on the Seller Portal.');
+            }
+            if (emailVerified !== true) {
+                throw new Error('Google did not verify this company email. Please use a verified company Google account.');
+            }
+            if (!this.businessRepository || !this.sellerMembershipService) {
+                throw new Error('Seller business membership is not configured.');
+            }
+        }
 
         return await this.userRepository.withTransaction(async (client) => {
             let user = await this.userRepository.findByEmailForOAuth(normalizedEmail, client);
+            const sellerIdentity = portal === 'seller'
+                ? await this.businessRepository.findSellerIdentityByEmail(normalizedEmail, client)
+                : null;
+
+            if (portal === 'seller' && !sellerIdentity?.memberships?.length && !sellerIdentity?.invitations?.length) {
+                throw new Error('That company email is not authorized for a TrustNest seller business.');
+            }
 
             if (user) {
                 if (user.deleted_at) throw new Error('This account has been permanently deleted and cannot be accessed.');
@@ -1242,14 +1596,23 @@ class AuthService {
                     throw new Error('This account has been permanently deleted after the 30-day recovery window.');
                 }
 
-                if (!isPortalMatchUser(portal, user)) {
+                if (portal === 'buyer' && !isPortalMatchUser(portal, user)) {
                     const correctPortal = getCorrectPortal(user);
                     const roleDescription = getRoleDescription(user.role, user.seller_type);
                     throw new Error(`This ${roleDescription} account belongs to the ${correctPortal} portal. Please sign in at the ${correctPortal} portal instead.`);
                 }
+                if (portal === 'seller' && user.role !== 'seller' && !sellerIdentity.invitations.length) {
+                    throw new Error('This account is not registered as a seller or authorized by a seller invitation.');
+                }
 
                 if (user.google_id && user.google_id !== googleId) {
                     throw new Error('This email is already linked to a different Google account. Please use the correct Google account or contact support.');
+                }
+
+                if (portal === 'seller' && user.role === 'buyer') {
+                    user = await this.userRepository.promoteToSeller(user.id, this.USER_PUBLIC_SELECT, client);
+                } else if (portal === 'seller' && user.role !== 'seller') {
+                    throw new Error('This account cannot be added to a seller business.');
                 }
 
                 if (!user.google_id) {
@@ -1257,38 +1620,79 @@ class AuthService {
                     user.google_id = googleId;
                 }
 
-                const updatedAvatarUrl = await this._handleProfilePictureUpdate(client, user.id, user.avatar_url, picture, false);
-                user.avatar_url = updatedAvatarUrl;
-
-                const token = this.signToken(user);
-                return { user, token, isNewUser: false };
-
-            } else {
-                const role = getPortalRole(portal);
-                const sellerType = getSellerTypeForPortal(portal);
-                const userId = this.uuid();
-
-                user = await this.userRepository.createGoogleUser({
-                    id: userId,
-                    name: name.trim().slice(0, 100),
-                    email: normalizedEmail,
-                    role,
-                    sellerType,
-                    googleId,
-                }, client);
-
-                const updatedAvatarUrl = await this._handleProfilePictureUpdate(client, user.id, null, picture, true);
-                user.avatar_url = updatedAvatarUrl;
-
-                if (!user.avatar_url) {
-                    user.avatar_url = getDefaultProfilePictureUrl(user);
-                    await this.userRepository.updateProfilePicture(user.id, user.avatar_url, client);
+                if (portal === 'seller' && !sellerIdentity.memberships.length) {
+                    const invitation = sellerIdentity.invitations[0];
+                    const accepted = await this.businessRepository.acceptInvitation({
+                        invitationId: invitation.invitation_id,
+                        userId: user.id,
+                        email: normalizedEmail,
+                    }, client);
+                    if (!accepted) throw new Error('Seller invitation is no longer available.');
                 }
 
-                const token = this.signToken(user);
-                console.log(`[GoogleAuth] Created new ${role} account for ${normalizedEmail} via Google OAuth`);
-                return { user, token, isNewUser: true };
+                const updatedAvatarUrl = await this._handleProfilePictureUpdate(client, user.id, user.avatar_url, picture, false);
+                user.avatar_url = updatedAvatarUrl;
+                const publicUser = portal === 'seller'
+                    ? await this.userRepository.findById(user.id, this.USER_PUBLIC_SELECT, client)
+                    : user;
+
+                if (portal === 'seller') {
+                    const state = await this._getSellerState(user.id, null, client);
+                    return {
+                        user: publicUser,
+                        token: this.signToken(publicUser, this._sellerContextClaims(state.context)),
+                        isNewUser: false,
+                    };
+                }
+
+                return { user, token: this.signToken(user), isNewUser: false };
             }
+
+            const role = getPortalRole(portal);
+            const sellerType = getSellerTypeForPortal(portal);
+            if (portal === 'seller' && !sellerIdentity.invitations.length) {
+                throw new Error('A seller account can only be created from an authorized seller invitation.');
+            }
+
+            const userId = this.uuid();
+            user = await this.userRepository.createGoogleUser({
+                id: userId,
+                name: name.trim().slice(0, 100),
+                email: normalizedEmail,
+                role,
+                sellerType,
+                googleId,
+            }, client);
+
+            if (portal === 'seller') {
+                const invitation = sellerIdentity.invitations[0];
+                const accepted = await this.businessRepository.acceptInvitation({
+                    invitationId: invitation.invitation_id,
+                    userId,
+                    email: normalizedEmail,
+                }, client);
+                if (!accepted) throw new Error('Seller invitation is no longer available.');
+            }
+
+            const updatedAvatarUrl = await this._handleProfilePictureUpdate(client, user.id, null, picture, true);
+            user.avatar_url = updatedAvatarUrl;
+
+            if (!user.avatar_url) {
+                user.avatar_url = getDefaultProfilePictureUrl(user);
+                await this.userRepository.updateProfilePicture(user.id, user.avatar_url, client);
+            }
+
+            if (portal === 'seller') {
+                const publicUser = await this.userRepository.findById(user.id, this.USER_PUBLIC_SELECT, client);
+                const state = await this._getSellerState(user.id, null, client);
+                const session = this._sellerSession(publicUser, state);
+                console.log(`[GoogleAuth] Created invited seller account for ${normalizedEmail} via Google OAuth`);
+                return { user: publicUser, token: session.token, isNewUser: true };
+            }
+
+            const token = this.signToken(user);
+            console.log(`[GoogleAuth] Created new ${role} account for ${normalizedEmail} via Google OAuth`);
+            return { user, token, isNewUser: true };
         });
     }
 

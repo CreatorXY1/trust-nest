@@ -438,14 +438,18 @@ function ThemeSwitchRow({ isDark, onToggle }) {
    ============================================================ */
 function SellerShell({ children }) {
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, sellerContext, logout } = useAuth();
   const { theme, toggle: toggleTheme, isDark } = useSellerTheme();
   const { collapsed, toggle: toggleCollapsed } = useSidebarCollapse();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
   const sellerName = user?.name ?? user?.email ?? 'Seller';
-  const companyName = user?.store_name ?? user?.business_name ?? user?.company_name ?? 'TrustNest Seller';
+  const companyName = sellerContext?.business?.displayName
+    ?? user?.store_name
+    ?? user?.business_name
+    ?? user?.company_name
+    ?? 'TrustNest Seller';
   const roleLabel = user?.seller_type === 'business' ? 'Business Seller' : 'Seller';
 
   /* Close dropdown on outside click */
@@ -460,7 +464,7 @@ function SellerShell({ children }) {
 
   function handleSignOut() {
     logout();
-    navigate('/login');
+    navigate('/seller/login');
   }
 
   return (
@@ -661,7 +665,7 @@ export function SellerLayout() {
   if (!isAuthenticated) {
     return (
       <Navigate
-        to="/login"
+        to="/seller/login"
         replace
         state={{ from: `${location.pathname}${location.search}` }}
       />
@@ -676,14 +680,14 @@ export function SellerLayout() {
 }
 
 export function SellerProtectedLayout() {
-  const { loading, isAuthenticated, user } = useAuth();
+  const { loading, isAuthenticated, user, sellerContext } = useAuth();
   const location = useLocation();
 
   if (loading) return <PageLoader />;
   if (!isAuthenticated) {
     return (
       <Navigate
-        to="/login"
+        to="/seller/login"
         replace
         state={{ from: `${location.pathname}${location.search}` }}
       />
@@ -701,8 +705,9 @@ export function SellerProtectedLayout() {
     );
   }
 
-  if (role !== 'seller') return <Navigate to="/seller/onboarding" replace />;
-  if (sellerType !== 'business') return <Navigate to="/seller/onboarding" replace />;
+  if (role !== 'seller') return <Navigate to="/seller/login" replace />;
+  if (sellerType !== 'business') return <Navigate to="/seller/login" replace />;
+  if (sellerContext?.requiresBusinessSelection) return <Navigate to="/seller/login?select=1" replace />;
 
   return (
     <SellerShell>

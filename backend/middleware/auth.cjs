@@ -110,6 +110,10 @@ async function auth(req, res, next) {
             admin_department: account.admin_department,
             seller_type: account.seller_type,
             seller_can_sell: Boolean(account.seller_can_sell),
+            business_id: decoded.businessId ?? null,
+            membership_id: decoded.membershipId ?? null,
+            membership_role: decoded.membershipRole ?? null,
+            seller_account_id: decoded.sellerAccountId ?? null,
         };
         req.authToken = token;
         req.authTokenPayload = decoded;
@@ -203,7 +207,7 @@ function requireAdminRoles(...allowedAdminRoles) {
     };
 }
 
-const signToken = (user) =>
+const signToken = (user, sellerContext = null) =>
     jwt.sign(
         {
             id: user.id,
@@ -212,6 +216,10 @@ const signToken = (user) =>
             adminRole: user.admin_role ?? null,
             sellerType: user.seller_type ?? null,
             sellerCanSell: Boolean(user.seller_can_sell),
+            businessId: sellerContext?.businessId ?? null,
+            membershipId: sellerContext?.membershipId ?? null,
+            membershipRole: sellerContext?.membershipRole ?? null,
+            sellerAccountId: sellerContext?.sellerAccountId ?? sellerContext?.resourceOwnerId ?? null,
         },
         JWT_SECRET,
         {

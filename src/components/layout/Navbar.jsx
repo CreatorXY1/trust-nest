@@ -100,7 +100,7 @@ export default function Navbar() {
 
           {!portalLink ? (
             <Link
-              to="/register?type=business_seller"
+              to="/seller/register"
               className="hidden lg:inline-flex items-center rounded-full border border-gold-400/50 px-3 py-1.5 text-xs font-semibold text-gold-600 transition-colors hover:border-gold-500 hover:bg-gold-100"
             >
               Sell on TrustNest
@@ -303,7 +303,7 @@ export default function Navbar() {
             ))}
             {!portalLink ? (
               <Link
-                to="/register?type=business_seller"
+                to="/seller/register"
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex items-center px-2 py-3 text-sm font-semibold text-gold-600 border-b border-gray-100"
               >

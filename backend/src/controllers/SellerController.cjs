@@ -2,6 +2,10 @@
 
 const { SellerServiceError } = require('../services/SellerService.cjs');
 
+function sellerResourceOwnerId(req) {
+    return req.sellerResourceOwnerId ?? req.user.id;
+}
+
 class SellerController {
     constructor({
         sellerService,
@@ -32,7 +36,7 @@ class SellerController {
 
     getDashboard = async (req, res) => {
         try {
-            return res.json(await this.sellerService.getDashboard(req.user.id, req.query));
+            return res.json(await this.sellerService.getDashboard(sellerResourceOwnerId(req), req.query));
         } catch (err) {
             console.error('[SellerDashboard]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to load seller dashboard' });
@@ -41,7 +45,7 @@ class SellerController {
 
     listProducts = async (req, res) => {
         try {
-            return res.json(await this.sellerService.listProducts(req.user.id));
+            return res.json(await this.sellerService.listProducts(sellerResourceOwnerId(req)));
         } catch (err) {
             console.error('[SellerProductsList]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to load seller products' });
@@ -65,7 +69,7 @@ class SellerController {
             try {
                 return res.json(await this.sellerService.uploadProductPhotos({
                     files,
-                    userId: req.user.id,
+                    userId: sellerResourceOwnerId(req),
                     scope: 'business',
                 }));
             } catch (uploadErr) {
@@ -78,7 +82,7 @@ class SellerController {
     createProduct = async (req, res) => {
         try {
             return res.status(201).json(await this.sellerService.createProduct({
-                sellerId: req.user.id,
+                sellerId: sellerResourceOwnerId(req),
                 user: req.user,
                 body: req.body,
             }));
@@ -93,7 +97,7 @@ class SellerController {
         try {
             return res.json(await this.sellerService.updateProduct({
                 productId: req.params.id,
-                sellerId: req.user.id,
+                sellerId: sellerResourceOwnerId(req),
                 user: req.user,
                 body: req.body,
             }));
@@ -109,7 +113,7 @@ class SellerController {
         try {
             return res.json(await this.sellerService.updateProductActive({
                 productId: req.params.id,
-                sellerId: req.user.id,
+                sellerId: sellerResourceOwnerId(req),
                 isActive: req.body?.isActive,
             }));
         } catch (err) {
@@ -123,7 +127,7 @@ class SellerController {
         try {
             return res.json(await this.sellerService.archiveProduct({
                 productId: req.params.id,
-                sellerId: req.user.id,
+                sellerId: sellerResourceOwnerId(req),
             }));
         } catch (err) {
             if (err instanceof SellerServiceError && err.status === 404) return res.status(404).json({ message: err.message });
@@ -136,7 +140,7 @@ class SellerController {
         try {
             return res.json(await this.sellerService.restoreProduct({
                 productId: req.params.id,
-                sellerId: req.user.id,
+                sellerId: sellerResourceOwnerId(req),
             }));
         } catch (err) {
             if (err instanceof SellerServiceError && err.status === 404) return res.status(404).json({ message: err.message });
@@ -147,7 +151,7 @@ class SellerController {
 
     listCustomers = async (req, res) => {
         try {
-            return res.json(await this.sellerService.listCustomers(req.user.id));
+            return res.json(await this.sellerService.listCustomers(sellerResourceOwnerId(req)));
         } catch (err) {
             console.error('[SellerCustomersList]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to load seller customers' });
@@ -156,7 +160,7 @@ class SellerController {
 
     listReviews = async (req, res) => {
         try {
-            return res.json(await this.sellerService.listReviews(req.user.id));
+            return res.json(await this.sellerService.listReviews(sellerResourceOwnerId(req)));
         } catch (err) {
             console.error('[SellerReviewsList]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to load seller reviews' });

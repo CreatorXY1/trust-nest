@@ -2,7 +2,7 @@ import { getAuthToken } from '../utils/authSession';
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api';
 
-function buildApiUrl(path) {
+export function buildApiUrl(path) {
   if (/^https?:\/\//i.test(API_BASE)) return `${API_BASE}${path}`;
   const base = `${API_BASE}${path}`;
   if (typeof window !== 'undefined') {
@@ -90,6 +90,12 @@ async function request(path, options = {}) {
 export const authAPI = {
   register: (data) => request('/auth/register', { method: 'POST', body: data }),
   login: (data) => request('/auth/login', { method: 'POST', body: data }),
+  selectSellerBusiness: (businessId) =>
+    request('/auth/seller/context', { method: 'POST', body: { businessId }, auth: true }),
+  inviteSellerEmployee: (data) =>
+    request('/auth/seller/invitations', { method: 'POST', body: data, auth: true }),
+  acceptSellerInvitation: (token) =>
+    request('/auth/seller/invitations/accept', { method: 'POST', body: { token }, auth: true }),
   forgotPassword: (data) => request('/auth/forgot-password', { method: 'POST', body: data }),
   resetPassword: (data) => request('/auth/reset-password', { method: 'POST', body: data }),
   me: () => request('/auth/me', { auth: true }),

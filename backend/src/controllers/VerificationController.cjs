@@ -2,6 +2,10 @@
 
 const { VerificationServiceError } = require('../services/VerificationService.cjs');
 
+function sellerResourceOwnerId(req) {
+    return req.sellerResourceOwnerId ?? req.user.id;
+}
+
 class VerificationController {
     constructor({ verificationService, formatError, toInteger }) {
         this.verificationService = verificationService;
@@ -12,7 +16,7 @@ class VerificationController {
     submitVerification = async (req, res) => {
         try {
             const result = await this.verificationService.submitVerification({
-                sellerId: req.user.id,
+                sellerId: sellerResourceOwnerId(req),
                 data: req.body,
             });
             return res.status(201).json({ success: true, verification: result });
@@ -27,7 +31,7 @@ class VerificationController {
 
     getVerificationStatus = async (req, res) => {
         try {
-            const result = await this.verificationService.getVerificationStatus(req.user.id);
+            const result = await this.verificationService.getVerificationStatus(sellerResourceOwnerId(req));
             return res.status(200).json(result);
         } catch (err) {
             console.error('[VerificationController] getVerificationStatus error:', this.formatError(err));
@@ -39,7 +43,7 @@ class VerificationController {
         try {
             const result = await this.verificationService.getVerificationById({
                 verificationId: req.params.id,
-                sellerId: req.user.id,
+                sellerId: sellerResourceOwnerId(req),
                 isAdmin: false,
             });
             return res.status(200).json({ verification: result });
@@ -55,7 +59,7 @@ class VerificationController {
     resubmitVerification = async (req, res) => {
         try {
             const result = await this.verificationService.resubmitVerification({
-                sellerId: req.user.id,
+                sellerId: sellerResourceOwnerId(req),
                 verificationId: req.params.id,
                 data: req.body,
             });
@@ -161,7 +165,7 @@ class VerificationController {
 
     getOwnTrustScore = async (req, res) => {
         try {
-            const result = await this.verificationService.getOwnTrustScore(req.user.id);
+            const result = await this.verificationService.getOwnTrustScore(sellerResourceOwnerId(req));
             return res.status(200).json(result);
         } catch (err) {
             console.error('[VerificationController] getOwnTrustScore error:', this.formatError(err));

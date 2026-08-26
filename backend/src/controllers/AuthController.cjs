@@ -77,13 +77,56 @@ class AuthController {
 
     getMe = async (req, res) => {
         try {
-            const result = await this.authService.getMe(req.user.id);
+            const result = await this.authService.getMe(req.user.id, req.authTokenPayload?.businessId ?? null);
             return res.json(result);
         } catch (err) {
-            if (err instanceof AuthServiceError && err.status === 404) {
-                return res.status(404).json({ message: err.message });
+            if (err instanceof AuthServiceError) {
+                return res.status(err.status).json({ message: err.message, ...(err.details ? { details: err.details } : {}) });
             }
             return res.status(500).json({ message: 'Server error' });
+        }
+    };
+
+    selectSellerBusiness = async (req, res) => {
+        try {
+            const result = await this.authService.selectSellerBusiness(req.user.id, req.body?.businessId);
+            return res.json(result);
+        } catch (err) {
+            if (err instanceof AuthServiceError) {
+                return res.status(err.status).json({ message: err.message, ...(err.details ? { details: err.details } : {}) });
+            }
+            const mapped = this.mapDbError(err, 'Failed to select business');
+            return res.status(mapped.status).json({ message: mapped.message });
+        }
+    };
+
+    inviteSellerEmployee = async (req, res) => {
+        try {
+            const result = await this.authService.inviteSellerEmployee(
+                req.user.id,
+                req.currentBusiness?.business_id,
+                req.body ?? {}
+            );
+            return res.status(201).json(result);
+        } catch (err) {
+            if (err instanceof AuthServiceError) {
+                return res.status(err.status).json({ message: err.message });
+            }
+            const mapped = this.mapDbError(err, 'Failed to create seller invitation');
+            return res.status(mapped.status).json({ message: mapped.message });
+        }
+    };
+
+    acceptSellerInvitation = async (req, res) => {
+        try {
+            const result = await this.authService.acceptSellerInvitation(req.user.id, req.body?.token);
+            return res.json(result);
+        } catch (err) {
+            if (err instanceof AuthServiceError) {
+                return res.status(err.status).json({ message: err.message });
+            }
+            const mapped = this.mapDbError(err, 'Failed to accept seller invitation');
+            return res.status(mapped.status).json({ message: mapped.message });
         }
     };
 
@@ -288,9 +331,10 @@ class AuthController {
     // ── Google OAuth ─────────────────────────────────────
 
     initiateGoogleOAuth = async (req, res) => {
-        const { portal } = req.query;
+        const { portal, companyEmail } = req.query;
         const context = {
             portal,
+            companyEmail,
             userAgent: req.get('User-Agent'),
             ip: req.ip || req.connection.remoteAddress,
             source: 'oauth_init'
@@ -315,8 +359,9 @@ class AuthController {
                 type: errorResponse.type
             });
 
-            const CLIENT_ORIGIN = this.authService.CLIENT_ORIGIN;
-            return res.redirect(`${CLIENT_ORIGIN}/login?${errorParams.toString()}`);
+            const clientOrigin = this.authService.getPortalClientOrigin(portal);
+            const loginPath = portal === 'seller' ? '/seller/login' : '/login';
+            return res.redirect(`${clientOrigin}${loginPath}?${errorParams.toString()}`);
         }
     };
 

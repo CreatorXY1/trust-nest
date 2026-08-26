@@ -25,11 +25,12 @@ class UserRepository {
      * @param {string} email - normalized email
      * @param {string} userPublicSelect - USER_PUBLIC_SELECT columns
      */
-    async findByEmailWithPassword(email, userPublicSelect) {
-        const result = await this.db.query(
+    async findByEmailWithPassword(email, userPublicSelect, client) {
+        const q = client || this.db;
+        const result = await q.query(
             `SELECT password_hash, ${userPublicSelect}
                FROM users
-              WHERE email = $1`,
+              WHERE LOWER(email) = LOWER($1)`,
             [email]
         );
         return result.rows[0] ?? null;
@@ -40,8 +41,9 @@ class UserRepository {
      * @param {string} userId
      * @param {string} userPublicSelect - USER_PUBLIC_SELECT columns
      */
-    async findById(userId, userPublicSelect) {
-        const result = await this.db.query(
+    async findById(userId, userPublicSelect, client) {
+        const q = client || this.db;
+        const result = await q.query(
             `SELECT ${userPublicSelect}
                FROM users
               WHERE id = $1`,
@@ -56,7 +58,7 @@ class UserRepository {
      */
     async emailExists(email) {
         const result = await this.db.query(
-            'SELECT id FROM users WHERE email = $1',
+            'SELECT id FROM users WHERE LOWER(email) = LOWER($1)',
             [email]
         );
         return result.rows.length > 0;
@@ -67,8 +69,9 @@ class UserRepository {
      * @param {Object} data - user data
      * @param {string} userPublicSelect - USER_PUBLIC_SELECT columns
      */
-    async createUser(data, userPublicSelect) {
-        const result = await this.db.query(
+    async createUser(data, userPublicSelect, client) {
+        const q = client || this.db;
+        const result = await q.query(
             `INSERT INTO users (
               id,
               name,
@@ -206,7 +209,7 @@ class UserRepository {
      */
     async emailExistsInTransaction(email, client) {
         const q = client || this.db;
-        const result = await q.query('SELECT id FROM users WHERE email = $1', [email]);
+        const result = await q.query('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [email]);
         return result.rows.length > 0;
     }
 
@@ -404,8 +407,9 @@ class UserRepository {
      * @param {Object} data
      * @param {string} userPublicSelect
      */
-    async updateSellerOnboarding(userId, data, userPublicSelect) {
-        const result = await this.db.query(
+    async updateSellerOnboarding(userId, data, userPublicSelect, client) {
+        const q = client || this.db;
+        const result = await q.query(
             `UPDATE users
           SET role=$1,
               seller_type=$2,
@@ -448,6 +452,28 @@ class UserRepository {
         return result.rows[0] ?? null;
     }
 
+    /**
+     * Promote an existing buyer account only after a verified seller
+     * invitation has been matched to the user's normalized email.
+     */
+    async promoteToSeller(userId, userPublicSelect, client) {
+        const q = client || this.db;
+        const result = await q.query(
+            `UPDATE users
+                SET role = 'seller',
+                    seller_type = 'business',
+                    seller_onboarding_step = 1,
+                    seller_onboarding_completed = FALSE,
+                    seller_can_sell = FALSE,
+                    updated_at = NOW()
+              WHERE id = $1
+                AND deleted_at IS NULL
+              RETURNING ${userPublicSelect}`,
+            [userId]
+        );
+        return result.rows[0] ?? null;
+    }
+
     // ── Google OAuth Queries ──────────────────────────────
 
     /**
@@ -462,7 +488,7 @@ class UserRepository {
                     seller_can_sell, seller_onboarding_completed, is_verified,
                     deletion_scheduled_for, deleted_at
              FROM users 
-             WHERE email = $1`,
+             WHERE LOWER(email) = LOWER($1)`,
             [email]
         );
         return result.rows[0] ?? null;

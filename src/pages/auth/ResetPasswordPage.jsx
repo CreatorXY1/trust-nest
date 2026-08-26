@@ -4,7 +4,8 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import { authAPI } from '../../services/api';
 
-export default function ResetPasswordPage() {
+export default function ResetPasswordPage({ portal = 'buyer' }) {
+  const isSellerPortal = portal === 'seller';
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -49,7 +50,7 @@ export default function ResetPasswordPage() {
       });
 
       setSuccess('Password reset successful. Redirecting to sign in...');
-      setTimeout(() => navigate('/login', { replace: true }), 1200);
+      setTimeout(() => navigate(isSellerPortal ? '/seller/login' : '/login', { replace: true }), 1200);
     } catch (err) {
       setError(err.message ?? 'Failed to reset password.');
     } finally {
@@ -60,9 +61,9 @@ export default function ResetPasswordPage() {
   return (
     <div className="max-w-md mx-auto">
       <article className="glass rounded-2xl p-6 md:p-7">
-        <h1 className="text-3xl font-display font-bold mb-2">Reset Password</h1>
+        <h1 className="text-3xl font-display font-bold mb-2">{isSellerPortal ? 'Reset Seller Portal password' : 'Reset Password'}</h1>
         <p className="text-slate-muted mb-6">
-          Set a new password for your TrustNest account.
+          Set a new password for your {isSellerPortal ? 'Seller Portal ' : 'TrustNest '}account.
         </p>
 
         <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700 mb-4">
@@ -110,7 +111,7 @@ export default function ResetPasswordPage() {
         </form>
 
         <p className="text-sm text-slate-muted mt-5 text-center">
-          <Link to="/login" className="text-gold-500 hover:text-gold-600">
+          <Link to={isSellerPortal ? '/seller/login' : '/login'} className="text-gold-500 hover:text-gold-600">
             Back to sign in
           </Link>
         </p>

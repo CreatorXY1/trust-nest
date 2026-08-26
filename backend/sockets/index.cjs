@@ -9,7 +9,11 @@ const JWT_ISSUER = process.env.JWT_ISSUER ?? '';
 const JWT_AUDIENCE = process.env.JWT_AUDIENCE ?? '';
 const securityLogger = createSecurityLogger({ logger: console });
 
-function initSockets(io, { database = db, isTokenRevoked = async () => false } = {}) {
+function initSockets(io, {
+    database = db,
+    isTokenRevoked = async () => false,
+    businessRepository = null,
+} = {}) {
     async function isConversationParticipant(conversationId, userId) {
         const result = await database.query(
             `SELECT 1
@@ -59,7 +63,46 @@ function initSockets(io, { database = db, isTokenRevoked = async () => false } =
                 securityLogger.warn('socket_revoked_token', req);
                 return next(new Error('Invalid or expired token'));
             }
+
             socket.user = decoded;
+            if (String(decoded.role).toLowerCase() === 'seller' && businessRepository) {
+                const memberships = await businessRepository.findActiveMembershipsForUser(decoded.id);
+                if (!memberships.length) {
+                    securityLogger.warn('socket_seller_membership_missing', req, { userId: decoded.id });
+                    return next(new Error('Seller membership is inactive'));
+                }
+
+                const requestedBusinessId = decoded.businessId ?? null;
+                let selected = requestedBusinessId
+                    ? memberships.find((membership) => String(membership.business_id) === String(requestedBusinessId))
+                    : null;
+
+                if (requestedBusinessId && !selected) {
+                    securityLogger.warn('socket_seller_business_denied', req, {
+                        userId: decoded.id,
+                        businessId: requestedBusinessId,
+                    });
+                    return next(new Error('Seller business is not authorized'));
+                }
+                if (!selected && memberships.length > 1) {
+                    securityLogger.warn('socket_seller_business_selection_required', req, { userId: decoded.id });
+                    return next(new Error('Select a seller business before connecting'));
+                }
+
+                selected ??= memberships[0];
+                socket.user = {
+                    ...decoded,
+                    membershipId: selected.membership_id,
+                    businessId: selected.business_id,
+                    membershipRole: selected.membership_role,
+                    sellerAccountId: selected.seller_account_id,
+                };
+                socket.currentBusiness = selected;
+            }
+
+            socket.sellerResourceOwnerId = String(decoded.role).toLowerCase() === 'seller'
+                ? (socket.user.sellerAccountId || socket.user.id)
+                : socket.user.id;
             next();
         } catch (err) {
             securityLogger.warn('socket_invalid_token', req);
@@ -76,9 +119,12 @@ function initSockets(io, { database = db, isTokenRevoked = async () => false } =
 
         // Join user's personal room
         socket.join(`user:${socket.user.id}`);
+        if (socket.sellerResourceOwnerId !== socket.user.id) {
+            socket.join(`user:${socket.sellerResourceOwnerId}`);
+        }
 
         socket.on('conversation:join', async (convId) => {
-            if (!await isConversationParticipant(convId, socket.user.id)) {
+            if (!await isConversationParticipant(convId, socket.sellerResourceOwnerId)) {
                 securityLogger.warn('socket_conversation_access_denied', socket.request, { conversationId: convId, userId: socket.user.id });
                 return socket.emit('error', { message: 'Conversation access denied' });
             }
@@ -92,20 +138,20 @@ function initSockets(io, { database = db, isTokenRevoked = async () => false } =
             const normalizedContent = String(content || '').trim();
             if (!conversationId || !normalizedContent || normalizedContent.length > 5000) return;
             try {
-                if (!await isConversationParticipant(conversationId, socket.user.id)) {
+                if (!await isConversationParticipant(conversationId, socket.sellerResourceOwnerId)) {
                     securityLogger.warn('socket_message_access_denied', socket.request, { conversationId, userId: socket.user.id });
                     return socket.emit('error', { message: 'Conversation access denied' });
                 }
                 const msgId = uuid();
                 await database.query(
                     'INSERT INTO messages (id,conversation_id,sender_id,content) VALUES ($1,$2,$3,$4)',
-                    [msgId, conversationId, socket.user.id, normalizedContent]
+                    [msgId, conversationId, socket.sellerResourceOwnerId, normalizedContent]
                 );
                 await database.query('UPDATE conversations SET updated_at=NOW() WHERE id=$1', [conversationId]);
                 io.to(`conv:${conversationId}`).emit('message:received', {
                     id: msgId,
                     conversationId,
-                    senderId: socket.user.id,
+                    senderId: socket.sellerResourceOwnerId,
                     senderRole: utils.resolveSenderRole(socket.user),
                     content: normalizedContent,
                     createdAt: new Date().toISOString(),
@@ -116,12 +162,12 @@ function initSockets(io, { database = db, isTokenRevoked = async () => false } =
         });
 
         socket.on('typing', async ({ conversationId, isTyping }) => {
-            if (!await isConversationParticipant(conversationId, socket.user.id)) return;
-            socket.to(`conv:${conversationId}`).emit('typing', { conversationId, isTyping, userId: socket.user.id });
+            if (!await isConversationParticipant(conversationId, socket.sellerResourceOwnerId)) return;
+            socket.to(`conv:${conversationId}`).emit('typing', { conversationId, isTyping, userId: socket.sellerResourceOwnerId });
         });
 
         socket.on('order:join', async (orderId) => {
-            if (!await canAccessOrder(orderId, socket.user.id, socket.user.role)) {
+            if (!await canAccessOrder(orderId, socket.sellerResourceOwnerId, socket.user.role)) {
                 securityLogger.warn('socket_order_access_denied', socket.request, { orderId, userId: socket.user.id, role: socket.user.role });
                 return socket.emit('error', { message: 'Order access denied' });
             }

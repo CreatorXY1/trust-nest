@@ -627,7 +627,7 @@ function buildPasswordResetEmail({ resetUrl, expiresMinutes }) {
 
 /**
  * @param {string} state - CSRF state token
- * @param {Object} config - { GOOGLE_CLIENT_ID, SERVER_URL }
+ * @param {Object} config - { GOOGLE_CLIENT_ID, SERVER_URL, loginHint }
  */
 function buildGoogleAuthUrl(state, config) {
     const params = new URLSearchParams({
@@ -637,7 +637,8 @@ function buildGoogleAuthUrl(state, config) {
         scope: 'openid email profile',
         state: state,
         access_type: 'online',
-        prompt: 'select_account'
+        prompt: 'select_account',
+        ...(config.loginHint ? { login_hint: config.loginHint } : {}),
     });
 
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
