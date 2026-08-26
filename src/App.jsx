@@ -7,7 +7,8 @@ import { CurrencyProvider } from './context/CurrencyContext';
 import { ThemeProvider } from './context/ThemeContext';
 
 import Layout, { BuyerProtectedLayout, ProtectedLayout } from './components/layout/Layout';
-import { SellerLayout, SellerProtectedLayout } from './components/layout/SellerLayout';
+import { SellerProtectedLayout } from './components/layout/SellerLayout';
+import SellerAuthLayout from './components/layout/SellerAuthLayout';
 import Chatbot from './components/Chatbot';
 
 import HomePage from './pages/HomePage';
@@ -16,6 +17,8 @@ import RegisterPage from './pages/auth/RegisterPage';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import OAuthCallbackPage from './pages/auth/OAuthCallbackPage';
+import SellerLoginPage from './pages/seller/SellerLoginPage';
+import SellerRegistrationPage from './pages/seller/SellerRegistrationPage';
 import ProductListPage from './pages/products/ProductListPage';
 import ProductDetailPage from './pages/products/ProductDetailPage';
 import CartPage from './pages/cart/CartPage';
@@ -81,6 +84,15 @@ export default function App() {
                     <Route path="*" element={<NotFound />} />
                   </Route>
 
+                  {/* ── Dedicated Seller Portal authentication ── */}
+                  <Route element={<SellerAuthLayout />}>
+                    <Route path="/seller/login" element={<SellerLoginPage />} />
+                    <Route path="/seller/register" element={<SellerRegistrationPage />} />
+                    <Route path="/seller/forgot-password" element={<ForgotPasswordPage portal="seller" />} />
+                    <Route path="/seller/reset-password" element={<ResetPasswordPage portal="seller" />} />
+                    <Route path="/seller/auth/callback" element={<OAuthCallbackPage />} />
+                  </Route>
+
                   {/* ── Buyer-only routes ── */}
                   <Route element={<BuyerProtectedLayout />}>
                     <Route path="/buyer" element={<Navigate to="/buyer/dashboard" replace />} />
@@ -100,8 +112,8 @@ export default function App() {
                     <Route path="/feedback" element={<FeedbackPage />} />
                   </Route>
 
-                  {/* ── Seller onboarding (auth required) ── */}
-                  <Route element={<SellerLayout />}>
+                  {/* ── Seller onboarding (seller portal only) ── */}
+                  <Route element={<SellerProtectedLayout />}>
                     <Route path="/seller/onboarding" element={<SellerOnboardingPage />} />
                   </Route>
 

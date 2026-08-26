@@ -4,7 +4,8 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import { authAPI } from '../../services/api';
 
-export default function ForgotPasswordPage() {
+export default function ForgotPasswordPage({ portal = 'buyer' }) {
+  const isSellerPortal = portal === 'seller';
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -24,7 +25,7 @@ export default function ForgotPasswordPage() {
       setSuccess('');
       setDevResetUrl('');
 
-      const data = await authAPI.forgotPassword({ email: email.trim() });
+      const data = await authAPI.forgotPassword({ email: email.trim(), portal });
       setSuccess(data.message ?? 'If your account exists, a reset link was generated.');
 
       if (data.resetUrl) {
@@ -40,9 +41,9 @@ export default function ForgotPasswordPage() {
   return (
     <div className="max-w-md mx-auto">
       <article className="glass rounded-2xl p-6 md:p-7">
-        <h1 className="text-3xl font-display font-bold mb-2">Forgot Password</h1>
+        <h1 className="text-3xl font-display font-bold mb-2">{isSellerPortal ? 'Seller Portal password reset' : 'Forgot Password'}</h1>
         <p className="text-slate-muted mb-6">
-          Enter your email and we will generate a password reset link.
+          Enter your {isSellerPortal ? 'company ' : ''}email and we will generate a password reset link.
         </p>
 
         {error && (
@@ -60,7 +61,7 @@ export default function ForgotPasswordPage() {
         <form onSubmit={handleSubmit} className="space-y-3">
           <Input
             type="email"
-            label="Email"
+            label={isSellerPortal ? 'Company Email' : 'Email'}
             required
             autoComplete="email"
             value={email}
@@ -89,7 +90,7 @@ export default function ForgotPasswordPage() {
 
         <p className="text-sm text-slate-muted mt-5 text-center">
           Remembered your password?{' '}
-          <Link to="/login" className="text-gold-500 hover:text-gold-600">
+          <Link to={isSellerPortal ? '/seller/login' : '/login'} className="text-gold-500 hover:text-gold-600">
             Back to sign in
           </Link>
         </p>

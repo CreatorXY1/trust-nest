@@ -1,8 +1,8 @@
 # TrustNest — Project Overview
 
-> **Document Version:** 1.4.6
+> **Document Version:** 1.4.7
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-22
+> **Last Updated:** 2026-08-26
 > **Status:** Active Development
 
 ---
@@ -46,6 +46,12 @@ The platform is composed of:
 
 TrustNest supports catalog browsing, cart, checkout, order tracking, disputes, reviews, and buyer-seller messaging only through approved local-business sellers. Sellers manage products, inventory, fulfillment, orders, and settlements. Department-scoped administration governs seller verification, financial operations, and RBAC. Private buyer-to-buyer commerce is not part of the product architecture.
 
+### Seller Portal identity boundary
+
+Seller authentication is served from the dedicated `/seller/*` portal entry points. The backend resolves a seller employee through `users → business_memberships → businesses`; the browser may request a business context only after the server returns that membership. One active membership is selected automatically, while multiple memberships are presented as a server-provided selection list. Missing, revoked, suspended, inactive, deleted, or cross-business memberships are rejected.
+
+The new `businesses`, `business_memberships`, and `seller_invitations` tables add organization identity without replacing the validated commerce and financial `seller_id` relationships. Each business keeps the existing seller owner as `seller_account_id`, so products, orders, order items, conversations, wallets, escrow, settlements, disputes, and analytics continue to use the same seller resource owner. Existing seller accounts are backfilled deterministically; incomplete legacy store identity is marked `migration_status = 'REVIEW_REQUIRED'` for controlled review.
+
 ## 2. Vision & Goals
 
 - **Trust through escrow:** Payments are held in escrow and released only after confirmed delivery, protecting both buyer and seller.
@@ -70,6 +76,9 @@ TrustNest supports catalog browsing, cart, checkout, order tracking, disputes, r
 
 ### 3.2 Business Seller (`seller_type = 'business'`)
 
+- Signs in through the dedicated Seller Portal using a company email and an active business membership
+- Business owners can invite `MANAGER` and `STAFF` employees; employees inherit access only to the invited/active business context
+- Seller Google Sign-in requires the entered company email to exactly match Google's verified email and an existing membership or verified-business invitation
 - Completes a 5-step onboarding (Business Info, Government ID, Store Info, Bank/GCash Payout Info, Verification)
 - Lists products with images, specs, variants, pricing, stock
 - Manages inventory and archives listings
@@ -112,7 +121,7 @@ In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/a
 ### 4.1 Authentication & Security
 
 - **JWT-based authentication** with `Bearer` token in `Authorization` header
-- **Google OAuth 2.0** — portal-specific login (buyer/seller); automatic account creation or linking; profile picture import
+- **Google OAuth 2.0** — Buyer Portal login remains separate; Seller Portal login requires an authorized company email, exact verified Google email matching, and an active membership or invitation
 - **Forgot/Reset Password** — token-based email flow with explicit Alpha console/allowlist controls
 - **CSRF protection** — state parameter validation in OAuth flow
 - **Helmet security headers** — CSP, HSTS in production, X-Frame-Options, X-Content-Type-Options, and Referrer-Policy
@@ -125,6 +134,8 @@ In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/a
 - **Production JWT guardrails** — startup rejects the development JWT secret fallback; optional `JWT_ISSUER` and `JWT_AUDIENCE` are enforced when configured
 - **Registration recovery hardening** — buyer signup now lands on `/buyer/dashboard`, seller signup validates every required onboarding field client-side before submit, backend registration persists `users.verification_status = 'UNVERIFIED'`, and the startup/schema reconciliation resets the `users_verification_status_check` constraint so new buyer/seller rows can be inserted safely
 - **Registration regression coverage** — `src/test/integration/registerFlow.test.jsx` now exercises buyer signup redirect, seller step validation, and the successful seller-to-onboarding handoff so the repaired flow stays covered
+- **Seller Portal boundary** — `/seller/login`, `/seller/register`, `/seller/forgot-password`, and `/seller/auth/callback` are separate seller entry points. Seller sessions carry a selected membership/business context, and every protected seller resource revalidates that context against live membership/business state.
+- **Business membership migration** — `businesses`, `business_memberships`, and `seller_invitations` are defined in `schema.sql`, reconciled by `ensureSellerBusinessTables()`, and available as the idempotent `scripts/migrations/20260826_seller_business_memberships.sql` migration. Existing `seller_id` commerce/finance ownership is preserved.
 
 ### 4.2 Product Catalog
 
@@ -227,7 +238,7 @@ Five-step onboarding:
 4. Bank / GCash Information (Bank/GCash details)
 5. Verification (Onboarding review & status)
 
-Sellers cannot list products until `seller_can_sell = true` (set by admin verification or onboarding completion).
+Seller Portal owners continue through the five-step onboarding. Sellers cannot list products until the existing qualification is complete, `seller_can_sell = true`, and verification is `VERIFIED`; employee membership does not bypass that business-level listing gate.
 
 ### 4.10 Feedback System
 
@@ -460,6 +471,7 @@ SERVER_URL=http://localhost:4000               # OAuth redirect base URL
 
 # Frontend / CORS
 CLIENT_ORIGIN=http://localhost:5173
+SELLER_CLIENT_ORIGIN=http://localhost:5173       # separate Seller Portal origin when deployed independently
 
 # AWS S3 public media (optional — falls back to local public-media storage)
 AWS_ACCESS_KEY_ID=...
@@ -695,6 +707,14 @@ Based on internal `TODO.md` and project files:
 ---
 
 ## 13. Changelog / Development History
+
+### Seller Portal Membership Boundary (2026-08-26)
+
+- Added dedicated Seller Portal authentication and routing, including seller-specific password reset and OAuth callback entry points.
+- Added backend-authoritative `businesses`, `business_memberships`, and `seller_invitations` persistence with active membership/business revalidation, single-business auto-selection, and authorized multi-business selection.
+- Added owner/manager invitation support and invitation-only employee password/Google onboarding. Seller Google OAuth requires a pre-authorized company email and exact match with Google's verified email; `login_hint` is advisory only.
+- Preserved `seller_id` ownership for existing products, orders, wallets, escrow, settlements, disputes, analytics, and messaging by resolving each employee session to the business owner's seller account.
+- Added idempotent schema/runtime backfill and focused membership/company-email OAuth regression coverage. Local tests do not prove hosted OAuth/provider, deployment, or restart behavior.
 
 ### P1.3 — Frontend Notifications (2026-08-19)
 

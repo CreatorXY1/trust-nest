@@ -191,6 +191,7 @@ const PORT = process.env.PORT ?? 4000;
 const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-in-prod';
 const SALT_ROUNDS = 12;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? 'http://localhost:5173';
+const SELLER_CLIENT_ORIGIN = (process.env.SELLER_CLIENT_ORIGIN ?? CLIENT_ORIGIN).replace(/\/+$/, '');
 const PASSWORD_RESET_TTL_SECONDS = parseInt(process.env.PASSWORD_RESET_TTL_SECONDS ?? '900', 10);
 const PASSWORD_RESET_USED_TTL_SECONDS = parseInt(process.env.PASSWORD_RESET_USED_TTL_SECONDS ?? '86400', 10);
 const PASSWORD_RESET_EMAIL_PROVIDER = (process.env.PASSWORD_RESET_EMAIL_PROVIDER ?? 'console').toLowerCase();
@@ -298,6 +299,9 @@ if (process.env.NODE_ENV === 'production' && !process.env.IT_MASTER_PASSWORD) {
 
 // ── Database (centralized) ───────────────────────────────
 const { db } = require('./backend/db.cjs');
+const { BusinessRepository } = require('./backend/src/repositories/BusinessRepository.cjs');
+const businessRepository = new BusinessRepository({ db });
+const { publicMembership } = require('./backend/src/services/SellerMembershipService.cjs');
 
 // Utilities and middleware extracted to backend modules
 const utils = require('./backend/utils.cjs');
@@ -356,6 +360,7 @@ const {
 // ── Enhanced CORS Configuration for OAuth Security ──────
 const allowedOrigins = [
     CLIENT_ORIGIN,
+    SELLER_CLIENT_ORIGIN,
     // Auto-include Render's external URL so same-service deployments work without
     // needing CLIENT_ORIGIN to be manually configured in the dashboard
     process.env.RENDER_EXTERNAL_URL,
@@ -432,6 +437,7 @@ app.use(createRequestIdMiddleware());
 app.use(createSecurityHeaderMiddleware({
     helmet,
     clientOrigin: CLIENT_ORIGIN,
+    clientOrigins: [SELLER_CLIENT_ORIGIN],
     serverUrl: SERVER_URL,
     isProduction: process.env.NODE_ENV === 'production',
 }));
@@ -449,7 +455,7 @@ app.use('/api', apiRateLimiter);
 // `auth`, `requireRoles`, etc. are attached from backend/middleware/auth
 
 // ── Helpers ───────────────────────────────────────────────
-const signToken = (user) =>
+const signToken = (user, sellerContext = null) =>
     jwt.sign(
         {
             jti: uuid(),
@@ -459,6 +465,10 @@ const signToken = (user) =>
             adminRole: user.admin_role ?? null,
             sellerType: user.seller_type ?? null,
             sellerCanSell: Boolean(user.seller_can_sell),
+            businessId: sellerContext?.businessId ?? null,
+            membershipId: sellerContext?.membershipId ?? null,
+            membershipRole: sellerContext?.membershipRole ?? null,
+            sellerAccountId: sellerContext?.sellerAccountId ?? sellerContext?.resourceOwnerId ?? null,
         },
         JWT_SECRET,
         {
@@ -1077,6 +1087,181 @@ async function ensureGoogleOAuthColumns() {
     await db.query(`
         CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_id_unique 
         ON users (google_id) WHERE google_id IS NOT NULL
+    `);
+}
+
+/**
+ * Reconciles the seller organization boundary without changing any existing
+ * seller_id foreign keys used by products, orders, wallets, escrow, or chat.
+ * Existing seller users are deterministically backfilled as the owner of one
+ * business and receive one active owner membership.
+ */
+async function ensureSellerBusinessTables() {
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS businesses (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            seller_account_id UUID REFERENCES users(id) ON DELETE SET NULL,
+            legacy_source_user_id UUID UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+            display_name TEXT NOT NULL,
+            legal_name TEXT,
+            business_type TEXT,
+            business_address TEXT,
+            business_city TEXT,
+            business_country TEXT,
+            verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED'
+                CHECK (verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
+            status TEXT NOT NULL DEFAULT 'ACTIVE'
+                CHECK (status IN ('ACTIVE','SUSPENDED','INACTIVE')),
+            migration_status TEXT NOT NULL DEFAULT 'READY'
+                CHECK (migration_status IN ('READY','REVIEW_REQUIRED')),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`
+        ALTER TABLE businesses
+            ADD COLUMN IF NOT EXISTS seller_account_id UUID REFERENCES users(id) ON DELETE SET NULL,
+            ADD COLUMN IF NOT EXISTS legacy_source_user_id UUID,
+            ADD COLUMN IF NOT EXISTS display_name TEXT,
+            ADD COLUMN IF NOT EXISTS legal_name TEXT,
+            ADD COLUMN IF NOT EXISTS business_type TEXT,
+            ADD COLUMN IF NOT EXISTS business_address TEXT,
+            ADD COLUMN IF NOT EXISTS business_city TEXT,
+            ADD COLUMN IF NOT EXISTS business_country TEXT,
+            ADD COLUMN IF NOT EXISTS verification_status TEXT DEFAULT 'UNVERIFIED',
+            ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'ACTIVE',
+            ADD COLUMN IF NOT EXISTS migration_status TEXT DEFAULT 'READY',
+            ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+            ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()
+    `);
+    await db.query(`
+        UPDATE businesses
+           SET display_name = COALESCE(NULLIF(TRIM(display_name), ''), 'TrustNest business'),
+               verification_status = COALESCE(NULLIF(TRIM(verification_status), ''), 'UNVERIFIED'),
+               status = COALESCE(NULLIF(TRIM(status), ''), 'ACTIVE'),
+               migration_status = COALESCE(NULLIF(TRIM(migration_status), ''), 'READY'),
+               updated_at = COALESCE(updated_at, NOW())
+         WHERE display_name IS NULL
+            OR TRIM(display_name) = ''
+            OR verification_status IS NULL
+            OR status IS NULL
+            OR migration_status IS NULL
+    `);
+    await db.query(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_businesses_legacy_source_user
+            ON businesses (legacy_source_user_id)
+         WHERE legacy_source_user_id IS NOT NULL
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_businesses_seller_account ON businesses (seller_account_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_businesses_status ON businesses (status, verification_status)`);
+
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS business_memberships (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+            user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            company_email TEXT NOT NULL,
+            business_role TEXT NOT NULL DEFAULT 'STAFF'
+                CHECK (business_role IN ('OWNER','MANAGER','STAFF')),
+            status TEXT NOT NULL DEFAULT 'ACTIVE'
+                CHECK (status IN ('INVITED','ACTIVE','SUSPENDED','REVOKED')),
+            invited_by UUID REFERENCES users(id) ON DELETE SET NULL,
+            joined_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            UNIQUE (business_id, user_id),
+            UNIQUE (business_id, company_email)
+        )
+    `);
+    await db.query(`
+        CREATE INDEX IF NOT EXISTS idx_business_memberships_user_status
+            ON business_memberships (user_id, status)
+    `);
+    await db.query(`
+        CREATE INDEX IF NOT EXISTS idx_business_memberships_business_status
+            ON business_memberships (business_id, status)
+    `);
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS seller_invitations (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+            email TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            business_role TEXT NOT NULL DEFAULT 'STAFF'
+                CHECK (business_role IN ('MANAGER','STAFF')),
+            status TEXT NOT NULL DEFAULT 'PENDING'
+                CHECK (status IN ('PENDING','ACCEPTED','EXPIRED','REVOKED')),
+            invited_by UUID REFERENCES users(id) ON DELETE SET NULL,
+            expires_at TIMESTAMPTZ NOT NULL,
+            accepted_at TIMESTAMPTZ,
+            accepted_by UUID REFERENCES users(id) ON DELETE SET NULL,
+            revoked_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_invitations_email ON seller_invitations (email, status, expires_at)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_invitations_business ON seller_invitations (business_id, status)`);
+
+    await db.query(`
+        INSERT INTO businesses (
+            id,
+            seller_account_id,
+            legacy_source_user_id,
+            display_name,
+            legal_name,
+            business_type,
+            business_address,
+            business_city,
+            business_country,
+            verification_status,
+            status,
+            migration_status
+        )
+        SELECT
+            gen_random_uuid(),
+            u.id,
+            u.id,
+            COALESCE(NULLIF(TRIM(u.store_name), ''), NULLIF(TRIM(u.name), ''), 'TrustNest business'),
+            NULLIF(TRIM(u.store_name), ''),
+            u.business_type,
+            u.business_address,
+            u.business_city,
+            u.business_country,
+            COALESCE(u.verification_status, 'UNVERIFIED'),
+            CASE
+                WHEN u.deleted_at IS NOT NULL THEN 'INACTIVE'
+                WHEN COALESCE(u.verification_status, 'UNVERIFIED') = 'SUSPENDED' THEN 'SUSPENDED'
+                ELSE 'ACTIVE'
+            END,
+            CASE
+                WHEN NULLIF(TRIM(u.store_name), '') IS NULL THEN 'REVIEW_REQUIRED'
+                ELSE 'READY'
+            END
+        FROM users u
+        LEFT JOIN businesses existing ON existing.legacy_source_user_id = u.id
+        WHERE u.role = 'seller'
+          AND existing.id IS NULL
+    `);
+    await db.query(`
+        INSERT INTO business_memberships (
+            id, business_id, user_id, company_email, business_role, status, joined_at
+        )
+        SELECT
+            gen_random_uuid(),
+            b.id,
+            u.id,
+            LOWER(u.email),
+            'OWNER',
+            CASE WHEN u.deleted_at IS NULL THEN 'ACTIVE' ELSE 'REVOKED' END,
+            NOW()
+        FROM users u
+        JOIN businesses b ON b.legacy_source_user_id = u.id
+        LEFT JOIN business_memberships existing
+          ON existing.business_id = b.id
+         AND existing.user_id = u.id
+        WHERE u.role = 'seller'
+          AND existing.id IS NULL
     `);
 }
 
@@ -2244,6 +2429,32 @@ function requireSellerType(...allowedTypes) {
             }
 
             req.currentUser = user;
+            const memberships = await businessRepository.findActiveMembershipsForUser(user.id);
+            if (!memberships.length) {
+                return res.status(403).json({
+                    message: 'Your account is not associated with an active TrustNest business seller.',
+                });
+            }
+
+            const requestedBusinessId = req.authTokenPayload?.businessId ?? null;
+            let selectedBusiness = requestedBusinessId
+                ? memberships.find((membership) => String(membership.business_id) === String(requestedBusinessId))
+                : null;
+
+            if (requestedBusinessId && !selectedBusiness) {
+                return res.status(403).json({ message: 'The requested business is not authorized for this account.' });
+            }
+
+            if (!selectedBusiness && memberships.length > 1) {
+                return res.status(409).json({
+                    message: 'Select a business before continuing.',
+                    memberships: memberships.map(publicMembership),
+                });
+            }
+
+            selectedBusiness ??= memberships[0];
+            req.currentBusiness = selectedBusiness;
+            req.sellerResourceOwnerId = selectedBusiness.seller_account_id;
             return next();
         } catch (err) {
             console.error('[RequireSellerType]', formatError(err));
@@ -2252,14 +2463,44 @@ function requireSellerType(...allowedTypes) {
     };
 }
 
-function requireQualifiedSeller(req, res, next) {
+// Some legacy shared endpoints serve both buyers and sellers. Resolve the
+// preserved seller resource owner only when the authenticated account is a
+// seller, while keeping the buyer path and Admin behavior unchanged.
+function requireSellerContextIfSeller(req, res, next) {
+    if (String(req.user?.role ?? '').toLowerCase() !== 'seller') return next();
+    return requireSellerType('business')(req, res, next);
+}
+
+function requireSellerMembershipRole(...allowedRoles) {
+    const allowed = new Set(allowedRoles.map((role) => String(role).toUpperCase()));
+    return (req, res, next) => {
+        if (isAdminRole(req.user)) return next();
+        const role = String(req.currentBusiness?.membership_role ?? '').toUpperCase();
+        if (!allowed.has(role)) {
+            return res.status(403).json({ message: 'Your business membership does not allow this action.' });
+        }
+        return next();
+    };
+}
+
+async function requireQualifiedSeller(req, res, next) {
     if (isAdminRole(req.user)) return next();
-    const qualification = evaluateSellerQualification(req.currentUser);
-    if (qualification.canSell) return next();
-    return res.status(403).json({
-        message: 'Complete seller onboarding steps before listing products.',
-        onboarding: qualification,
-    });
+    try {
+        const ownerId = req.currentBusiness?.seller_account_id ?? req.currentUser?.id ?? req.user?.id;
+        const owner = ownerId === req.currentUser?.id ? req.currentUser : await getUserById(ownerId);
+        const qualification = evaluateSellerQualification(owner);
+        const canSell = Boolean(owner?.seller_can_sell)
+            && owner?.verification_status === 'VERIFIED'
+            && !owner?.deleted_at;
+        if (qualification.canSell && canSell) return next();
+        return res.status(403).json({
+            message: 'Complete seller onboarding and verification before listing products.',
+            onboarding: { ...qualification, canSell: false },
+        });
+    } catch (err) {
+        console.error('[RequireQualifiedSeller]', formatError(err));
+        return res.status(500).json({ message: 'Failed to validate seller qualification' });
+    }
 }
 
 const ORDER_PAYMENT_METHODS = new Set(['CARD', 'BANK_ACCOUNT', 'E_WALLET', 'COD']);
@@ -2316,7 +2557,7 @@ const CHATBOT_LINK_RESPONSES = [
     ],
     [
         ['become a seller', 'seller onboarding', 'sell products', 'start selling', 'seller sign up', 'seller signup'],
-        'You can start seller onboarding here: /seller/onboarding. Complete the steps and verification so customers can trust your listings.',
+        'You can start Seller Portal registration here: /seller/register. Complete business verification so customers can trust your listings.',
     ],
     [
         ['seller dashboard', 'manage listings', 'seller products', 'seller orders'],
@@ -2324,7 +2565,7 @@ const CHATBOT_LINK_RESPONSES = [
     ],
     [
         ['forgot password', 'reset password', 'password reset'],
-        'You can reset your password here: /forgot-password. Follow the instructions there, then return to /login when you are ready.',
+        'You can reset your password here: /forgot-password. Seller Portal users can reset here: /seller/forgot-password.',
     ],
     [
         ['home page', 'homepage', 'main page', 'landing page'],
@@ -2431,6 +2672,7 @@ const USER_PUBLIC_SELECT = `
   payout_method,
   payout_account,
   preferred_currency,
+  verification_status,
   avatar_url,
   birthdate::text AS birthdate,
   age,
@@ -2447,6 +2689,7 @@ const USER_PUBLIC_SELECT = `
 // controller, service, and repository modules.
 const modularRuntime = registerModularRoutes(app, {
     db,
+    businessRepository,
     io,
     redis,
     revokeToken,
@@ -2462,6 +2705,8 @@ const modularRuntime = registerModularRoutes(app, {
     requireBuyerAccount,
     requireSellerAccount,
     requireSellerType,
+    requireSellerContextIfSeller,
+    requireSellerMembershipRole,
     requireQualifiedSeller,
     requireAdminRoles,
     bcrypt,
@@ -2490,6 +2735,7 @@ const modularRuntime = registerModularRoutes(app, {
     disputeEvidenceUpload,
     SALT_ROUNDS,
     CLIENT_ORIGIN,
+    SELLER_CLIENT_ORIGIN,
     SERVER_URL,
     GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET,
@@ -2583,7 +2829,7 @@ app.use((err, req, res, next) => {
 
 // ============================================================
 const { initSockets } = require('./backend/sockets/index.cjs');
-initSockets(io, { isTokenRevoked });
+initSockets(io, { isTokenRevoked, businessRepository });
 
 // ── Start ─────────────────────────────────────────────────
 server.listen(PORT, () => {
@@ -2609,6 +2855,7 @@ server.listen(PORT, () => {
             await ensureAdminSystemTables();
             await ensureEscrowFinancialTables();
             await ensureGoogleOAuthColumns();
+            await ensureSellerBusinessTables();
             const releaseEscrowFundsJob = createReleaseEscrowJob({
                 db,
                 releaseOrderEscrow: modularRuntime.escrowService.releaseOrderEscrow.bind(modularRuntime.escrowService),
@@ -2635,6 +2882,7 @@ server.listen(PORT, () => {
             console.log('   Admin system tables: ready\n');
             console.log('   Escrow financial tables: ready\n');
             console.log('   Google OAuth columns: ready\n');
+            console.log('   Seller business tables: ready\n');
             backgroundJobs.start();
         })
         .catch((err) => {

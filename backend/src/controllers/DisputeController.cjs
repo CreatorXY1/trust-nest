@@ -34,7 +34,10 @@ class DisputeController {
 
     async listDisputes(req, res) {
         try {
-            const disputes = await this.disputeService.listDisputes(req.user.id, req.user.role);
+            const disputes = await this.disputeService.listDisputes(
+                req.sellerResourceOwnerId ?? req.user.id,
+                req.user.role
+            );
             return res.json({ disputes });
         } catch (err) {
             console.error('[DisputesList]', this.formatError(err));
@@ -72,7 +75,11 @@ class DisputeController {
 
     async getDisputeDetails(req, res) {
         try {
-            const details = await this.disputeService.getDisputeDetails(req.params.id, req.user.id, req.user.role);
+            const details = await this.disputeService.getDisputeDetails(
+                req.params.id,
+                req.sellerResourceOwnerId ?? req.user.id,
+                req.user.role
+            );
             return res.json(details);
         } catch (err) {
             console.error('[DisputeDetails]', this.formatError(err));
@@ -114,7 +121,8 @@ class DisputeController {
             const { fileUrl } = await this.disputeService.uploadEvidence({
                 disputeId: req.params.id,
                 file: req.file,
-                userId: req.user.id,
+                accessUserId: req.sellerResourceOwnerId ?? req.user.id,
+                uploadedBy: req.user.id,
                 role: req.user.role
             });
 
@@ -134,7 +142,7 @@ class DisputeController {
             const file = await this.disputeService.getEvidenceFile({
                 disputeId: req.params.id,
                 evidenceId: req.params.evidenceId,
-                userId: req.user.id,
+                userId: req.sellerResourceOwnerId ?? req.user.id,
                 role: req.user.role,
             });
             res.set('Cache-Control', 'private, no-store');
@@ -151,7 +159,7 @@ class DisputeController {
         try {
             await this.disputeService.submitSellerResponse({
                 disputeId: req.params.id,
-                sellerId: req.user.id,
+                sellerId: req.sellerResourceOwnerId ?? req.user.id,
                 sellerResponse,
                 note
             });
@@ -168,6 +176,7 @@ class DisputeController {
         try {
             await this.disputeService.sendDisputeMessage({
                 disputeId: req.params.id,
+                accessUserId: req.sellerResourceOwnerId ?? req.user.id,
                 userId: req.user.id,
                 role: req.user.role,
                 message,
@@ -211,6 +220,7 @@ class DisputeController {
         try {
             await this.disputeService.submitAppeal({
                 disputeId: req.params.id,
+                accessUserId: req.sellerResourceOwnerId ?? req.user.id,
                 userId: req.user.id,
                 role: req.user.role,
                 appealReason,

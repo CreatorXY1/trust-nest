@@ -87,13 +87,15 @@ function registerUserDisputeRoutes(app, deps) {
     const {
         auth,
         requireBuyerAccount,
-        requireSellerAccount,
+        requireSellerType,
+        requireSellerContextIfSeller,
         disputeEvidenceUpload
     } = deps;
 
     app.get(
         '/api/disputes',
         auth,
+        requireSellerContextIfSeller,
         controller.listDisputes
     );
 
@@ -107,18 +109,21 @@ function registerUserDisputeRoutes(app, deps) {
     app.get(
         '/api/disputes/:id',
         auth,
+        requireSellerContextIfSeller,
         controller.getDisputeDetails
     );
 
     app.get(
         '/api/disputes/:id/evidence/:evidenceId',
         auth,
+        requireSellerContextIfSeller,
         controller.getEvidenceFile
     );
 
     app.post(
         '/api/disputes/:id/evidence',
         auth,
+        requireSellerContextIfSeller,
         disputeEvidenceUpload.single('file'),
         controller.uploadEvidence
     );
@@ -126,19 +131,21 @@ function registerUserDisputeRoutes(app, deps) {
     app.post(
         '/api/disputes/:id/response',
         auth,
-        requireSellerAccount,
+        requireSellerType('business'),
         controller.submitSellerResponse
     );
 
     app.post(
         '/api/disputes/:id/messages',
         auth,
+        requireSellerContextIfSeller,
         controller.sendDisputeMessage
     );
 
     app.post(
         '/api/disputes/:id/appeal',
         auth,
+        requireSellerContextIfSeller,
         controller.submitAppeal
     );
 }

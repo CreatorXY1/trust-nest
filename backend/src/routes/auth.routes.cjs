@@ -1,12 +1,15 @@
 'use strict';
 
 const { UserRepository } = require('../repositories/UserRepository.cjs');
+const { BusinessRepository } = require('../repositories/BusinessRepository.cjs');
 const { AuthService } = require('../services/AuthService.cjs');
+const { SellerMembershipService } = require('../services/SellerMembershipService.cjs');
 const { AuthController } = require('../controllers/AuthController.cjs');
 
 function registerAuthRoutes(app, deps) {
     const {
         db,
+        businessRepository: providedBusinessRepository,
         auth,
         revokeToken,
         bcrypt,
@@ -31,6 +34,7 @@ function registerAuthRoutes(app, deps) {
         profileAvatarUpload,
         SALT_ROUNDS,
         CLIENT_ORIGIN,
+        SELLER_CLIENT_ORIGIN,
         SERVER_URL,
         GOOGLE_CLIENT_ID,
         GOOGLE_CLIENT_SECRET,
@@ -53,6 +57,8 @@ function registerAuthRoutes(app, deps) {
         createRateLimiter,
         createRateLimitKey,
         securityLogger,
+        requireSellerType,
+        requireSellerMembershipRole,
     } = deps;
     const pass = (_req, _res, next) => next();
     const limiter = (options) => createRateLimiter
@@ -101,6 +107,8 @@ function registerAuthRoutes(app, deps) {
     });
 
     const userRepository = new UserRepository({ db });
+    const businessRepository = providedBusinessRepository || new BusinessRepository({ db });
+    const sellerMembershipService = new SellerMembershipService({ businessRepository });
 
     const authService = new AuthService({
         userRepository,
@@ -125,6 +133,7 @@ function registerAuthRoutes(app, deps) {
         uploadFile,
         SALT_ROUNDS,
         CLIENT_ORIGIN,
+        SELLER_CLIENT_ORIGIN,
         SERVER_URL,
         GOOGLE_CLIENT_ID,
         GOOGLE_CLIENT_SECRET,
@@ -144,6 +153,8 @@ function registerAuthRoutes(app, deps) {
         ALPHA_EMAIL_ALLOWLIST,
         PROFILE_AVATAR_MAX_FILE_SIZE_BYTES,
         normalizeAdminRole,
+        businessRepository,
+        sellerMembershipService,
     });
 
     const authController = new AuthController({
@@ -164,6 +175,15 @@ function registerAuthRoutes(app, deps) {
     app.post('/api/auth/register', registrationLimiter, authController.register);
     app.post('/api/auth/login', loginLimiter, authController.login);
     app.post('/api/auth/logout', auth, authController.logout);
+    app.post('/api/auth/seller/context', auth, authController.selectSellerBusiness);
+    app.post('/api/auth/seller/invitations/accept', auth, authController.acceptSellerInvitation);
+    app.post(
+        '/api/auth/seller/invitations',
+        auth,
+        requireSellerType('business'),
+        requireSellerMembershipRole('OWNER', 'MANAGER'),
+        authController.inviteSellerEmployee
+    );
 
     // Admin Registration
     app.post('/api/admin/bootstrap-register', adminRegistrationLimiter, authController.bootstrapAdmin);
@@ -180,8 +200,20 @@ function registerAuthRoutes(app, deps) {
     app.delete('/api/auth/profile-photo', auth, authController.deleteProfilePhoto);
 
     // Seller Onboarding
-    app.get('/api/auth/seller-onboarding', auth, authController.getSellerOnboarding);
-    app.put('/api/auth/seller-onboarding', auth, authController.updateSellerOnboarding);
+    app.get(
+        '/api/auth/seller-onboarding',
+        auth,
+        requireSellerType('business'),
+        requireSellerMembershipRole('OWNER'),
+        authController.getSellerOnboarding
+    );
+    app.put(
+        '/api/auth/seller-onboarding',
+        auth,
+        requireSellerType('business'),
+        requireSellerMembershipRole('OWNER'),
+        authController.updateSellerOnboarding
+    );
 
     // Password Change
     app.put('/api/auth/password', auth, authController.changePassword);

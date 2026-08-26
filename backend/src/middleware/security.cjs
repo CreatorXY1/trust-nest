@@ -152,8 +152,10 @@ function createRateLimiter({
     };
 }
 
-function createSecurityHeaderMiddleware({ helmet, clientOrigin, serverUrl, isProduction }) {
-    const origins = [clientOrigin, serverUrl].filter(Boolean).map((origin) => String(origin).replace(/\/+$/, ''));
+function createSecurityHeaderMiddleware({ helmet, clientOrigin, clientOrigins = [], serverUrl, isProduction }) {
+    const origins = [clientOrigin, ...clientOrigins, serverUrl]
+        .filter(Boolean)
+        .map((origin) => String(origin).replace(/\/+$/, ''));
     const connectSrc = ["'self'", ...origins, 'https://api.stripe.com', 'https://*.stripe.com', 'https://accounts.google.com', 'https://oauth2.googleapis.com'];
 
     return helmet({

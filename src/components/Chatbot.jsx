@@ -109,7 +109,7 @@ function getRoleAwareLink(part, { isAuthenticated = false, user = null } = {}) {
   if (!isAuthenticated) {
     if (AUTH_REQUIRED_ROUTES.has(path)) {
       return {
-        href: SELLER_ROUTES.has(path) ? '/login?portal=seller' : '/login',
+        href: SELLER_ROUTES.has(path) ? '/seller/login' : '/login',
         label: SELLER_ROUTES.has(path) ? 'seller login' : 'log in first',
       };
     }
@@ -187,7 +187,7 @@ function getFaqLocalReply(message, { isAuthenticated = false, user = null } = {}
         ? 'Seller support issues can be sent from your seller feedback page here: /seller/feedback.'
         : 'You can file or review order disputes here: /disputes. TrustNest escrow helps protect your payment while our team reviews the evidence fairly.';
     case 'seller onboarding':
-      if (!isAuthenticated) return 'Seller onboarding requires a seller account. Create one here: /register?type=business_seller, or log in to your seller account here: /login?portal=seller.';
+      if (!isAuthenticated) return 'Seller onboarding requires a seller account. Create one here: /seller/register, or log in to your seller account here: /seller/login.';
       return isSellerUser(user)
         ? 'You can continue seller onboarding here: /seller/onboarding. If your store is already active, open your seller dashboard here: /seller/dashboard.'
         : 'You are signed in as a buyer, so seller onboarding is not available for this account. You can manage your buyer profile here: /profile.';
@@ -254,7 +254,7 @@ function getRoleAwareLocalReply(message, { isAuthenticated = false, user = null 
 
   if (sellerOnboardingIntent) {
     if (!isAuthenticated) {
-      return 'Seller onboarding requires a seller account. Create one here: /register?type=business_seller, or log in to your seller account here: /login?portal=seller.';
+      return 'Seller onboarding requires a seller account. Create one here: /seller/register, or log in to your seller account here: /seller/login.';
     }
     if (isSellerUser(user)) {
       return 'You can continue seller onboarding here: /seller/onboarding. If your store is already active, open your seller dashboard here: /seller/dashboard.';

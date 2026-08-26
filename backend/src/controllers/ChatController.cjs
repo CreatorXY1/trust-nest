@@ -87,7 +87,7 @@ class ChatController {
         try {
             const message = await this.messagingService.uploadAttachment({
                 conversationId: req.params.id,
-                userId: req.user.id,
+                userId: req.sellerResourceOwnerId ?? req.user.id,
                 user: req.user,
                 file: req.file,
                 uploadFile: req.uploadFile
@@ -137,7 +137,7 @@ class ChatController {
 
     async listSellerConversations(req, res) {
         try {
-            const result = await this.messagingService.listSellerConversations(req.user.id);
+            const result = await this.messagingService.listSellerConversations(req.sellerResourceOwnerId ?? req.user.id);
             return res.json(result);
         } catch (err) {
             console.error('[ListSellerConversations]', this.formatError(err));
@@ -149,7 +149,7 @@ class ChatController {
         try {
             const result = await this.messagingService.getSellerMessages({
                 conversationId: req.params.id,
-                sellerId: req.user.id
+                sellerId: req.sellerResourceOwnerId ?? req.user.id
             });
             return res.json(result);
         } catch (err) {
@@ -165,7 +165,7 @@ class ChatController {
         try {
             const message = await this.messagingService.sendSellerMessage({
                 conversationId: req.params.id,
-                sellerId: req.user.id,
+                sellerId: req.sellerResourceOwnerId ?? req.user.id,
                 content: req.body.content,
                 user: req.user
             });

@@ -6,7 +6,6 @@ import Input from '../../components/ui/Input';
 import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
 import { PageLoader } from '../../components/ui/Spinner';
 import { getPortalHome as getAuthenticatedHome } from '../../utils/authSession';
-import { SELLER_COMPANIES, getSellerCompany, normalizeSellerCompany } from '../../constants/sellerCompanies';
 import {
   getErrorDisplayInfo,
   getErrorSeverityClasses,
@@ -23,14 +22,6 @@ const LOGIN_PORTALS = [
     loginSubtitle: 'Access your buyer account and continue shopping securely.',
     registerHref: '/register?type=buyer',
     available: true,
-  },
-  {
-    value: 'seller',
-    title: 'Company Seller Portal',
-    blurb: 'Confirm your company, then manage listings and fulfillment.',
-    loginTitle: 'Company Seller Sign In',
-    loginSubtitle: 'Choose your employer before accessing seller operations.',
-    registerHref: '/register?type=business_seller',
   },
 ];
 
@@ -68,7 +59,7 @@ function portalFromPath(path) {
 // Helper function to get user-friendly error messages
 function getPortalDisplayName(portal) {
   const portalConfig = LOGIN_PORTALS.find(p => p.value === portal);
-  return portalConfig ? portalConfig.title : portal;
+  return portalConfig ? portalConfig.title : portal === 'seller' ? 'Seller Portal' : portal;
 }
 
 export default function LoginPage() {
@@ -120,44 +111,29 @@ export default function LoginPage() {
     return typeof fromState === 'string' && fromState.trim() ? fromState : '/';
   }, [location.state]);
 
-  const selectedPortal = useMemo(
+  const requestedPortal = useMemo(
     () => normalizePortal(searchParams.get('portal')),
     [searchParams]
   );
 
-  const selectedPortalConfig = useMemo(
-    () => LOGIN_PORTALS.find((item) => item.value === selectedPortal) ?? null,
-    [selectedPortal]
-  );
-
-  const selectedCompanySlug = useMemo(
-    () => normalizeSellerCompany(searchParams.get('company')),
-    [searchParams]
-  );
-
-  const selectedCompany = useMemo(
-    () => getSellerCompany(selectedCompanySlug),
-    [selectedCompanySlug]
-  );
+  const selectedPortal = requestedPortal || 'buyer';
 
   if (loading) return <PageLoader />;
+  if (requestedPortal === 'seller') {
+    return <Navigate to="/seller/login" replace state={{ from: location.state?.from }} />;
+  }
   if (isAuthenticated) return <Navigate to={getAuthenticatedHome(user)} replace />;
 
   function choosePortal(portal) {
+    if (portal === 'seller') {
+      navigate('/seller/login', { replace: true, state: { from: location.state?.from } });
+      return;
+    }
     navigate(`/login?portal=${portal}`, { replace: true, state: location.state });
-  }
-
-  function chooseCompany(companySlug) {
-    navigate(`/login?portal=seller&company=${companySlug}`, { replace: true, state: location.state });
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
-
-    if (!selectedPortalConfig) {
-      setError('Please choose a portal first.');
-      return;
-    }
 
     if (!form.email || !form.password) {
       setError('Email and password are required.');
@@ -167,10 +143,12 @@ export default function LoginPage() {
     try {
       setSubmitting(true);
       setError('');
-      const user = await login({
+      const authData = await login({
         email: form.email.trim(),
         password: form.password,
+        portal: selectedPortal,
       });
+      const user = authData?.user ?? authData;
 
       if (!isPortalMatchUser(selectedPortal, user)) {
         logout();
@@ -231,114 +209,13 @@ export default function LoginPage() {
     }
   }
 
-  if (!selectedPortalConfig) {
-    return (
-      <div className="max-w-4xl mx-auto">
-        <article className="glass rounded-2xl p-6 md:p-7">
-          <h1 className="text-3xl font-display font-bold mb-2">Choose Login Portal</h1>
-          <p className="text-slate-muted mb-6">Select where you want to sign in: Buyer or Seller.</p>
-
-          <div className="grid gap-3 md:grid-cols-2">
-            {LOGIN_PORTALS.map((portal) => (
-              <div
-                key={portal.value}
-                className="rounded-xl border border-gray-200 bg-gray-50 p-4 transition-colors"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-display font-semibold text-lg mb-1">{portal.title}</p>
-                    <p className="text-sm text-slate-muted">{portal.blurb}</p>
-                  </div>
-                </div>
-
-                <div className="mt-4">
-                  <button
-                    type="button"
-                    onClick={() => choosePortal(portal.value)}
-                    className="inline-flex items-center rounded-lg bg-gold-400 px-4 py-2 text-sm font-semibold text-white hover:bg-gold-500 transition-all"
-                  >
-                    Continue
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </article>
-      </div>
-    );
-  }
-
-  if (selectedPortal === 'seller' && !selectedCompany) {
-    return (
-      <div className="max-w-4xl mx-auto">
-        <article className="glass rounded-2xl p-6 md:p-7">
-          <div className="flex items-center justify-between gap-3 mb-2">
-            <h1 className="text-3xl font-display font-bold">Choose Company</h1>
-            <Link to="/login" className="text-xs text-gold-500 hover:text-gold-600">
-              Change portal
-            </Link>
-          </div>
-          <p className="text-slate-muted mb-6">
-            Select the company you are employed with to continue to its seller login portal.
-          </p>
-
-          <div className="grid gap-3 md:grid-cols-3">
-            {SELLER_COMPANIES.map((company) => (
-              <div
-                key={company.slug}
-                className="flex h-full flex-col rounded-xl border border-gray-200 bg-gray-50 p-4 transition-colors"
-              >
-                <p className="font-display font-semibold text-lg leading-snug md:min-h-[3.25rem]">{company.name}</p>
-                <p className="text-xs uppercase tracking-wide text-slate-dim mb-3 md:min-h-[2rem]">{company.category}</p>
-                <p className="text-sm text-slate-muted mb-5">{company.blurb}</p>
-
-                <button
-                  type="button"
-                  onClick={() => chooseCompany(company.slug)}
-                  className="mt-auto inline-flex w-fit items-center rounded-lg bg-gold-400 px-4 py-2 text-sm font-semibold text-white hover:bg-gold-500 transition-all"
-                >
-                  Continue
-                </button>
-              </div>
-            ))}
-          </div>
-        </article>
-      </div>
-    );
-  }
-
-  const sellerRegisterHref = selectedCompany
-    ? `${selectedPortalConfig.registerHref}&company=${selectedCompany.slug}`
-    : selectedPortalConfig.registerHref;
-  const loginTitle = selectedCompany
-    ? `${selectedCompany.name} Seller Sign In`
-    : selectedPortalConfig.loginTitle;
-  const loginSubtitle = selectedCompany
-    ? `Use your Google or TrustNest account to access the ${selectedCompany.name} seller portal.`
-    : selectedPortalConfig.loginSubtitle;
-
   return (
     <div className="max-w-md mx-auto">
       <article className="glass rounded-2xl p-6 md:p-7">
         <div className="flex items-center justify-between gap-3 mb-2">
-          <h1 className="text-3xl font-display font-bold">{loginTitle}</h1>
-          <Link to="/login" className="text-xs text-gold-500 hover:text-gold-600">
-            Change portal
-          </Link>
+          <h1 className="text-3xl font-display font-bold">Buyer Sign In</h1>
         </div>
-        <p className="text-slate-muted mb-6">{loginSubtitle}</p>
-
-        {selectedCompany && (
-          <div className="mb-5 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
-            <p className="text-xs uppercase tracking-wide text-slate-dim">Confirmed company</p>
-            <div className="mt-1 flex items-center justify-between gap-3">
-              <p className="font-medium">{selectedCompany.name}</p>
-              <Link to="/login?portal=seller" className="text-xs text-gold-500 hover:text-gold-600">
-                Change company
-              </Link>
-            </div>
-          </div>
-        )}
+        <p className="text-slate-muted mb-6">Access your buyer account and continue shopping securely.</p>
 
         {error && (
           <div className="space-y-3 mb-4">
@@ -439,14 +316,14 @@ export default function LoginPage() {
         </div>
 
         <GoogleSignInButton
-          portal={selectedPortal}
+          portal="buyer"
           disabled={submitting}
           fullWidth
         />
 
         <p className="text-sm text-slate-muted mt-5 text-center">
           New to TrustNest?{' '}
-          <Link to={sellerRegisterHref} className="text-gold-500 hover:text-gold-600">
+          <Link to="/register?type=buyer" className="text-gold-500 hover:text-gold-600">
             Create an account
           </Link>
         </p>

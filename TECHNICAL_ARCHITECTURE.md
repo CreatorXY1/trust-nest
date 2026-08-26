@@ -1,8 +1,8 @@
 # TrustNest — Technical Architecture
 
-> **Document Version:** 1.4.5
+> **Document Version:** 1.4.6
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-23
+> **Last Updated:** 2026-08-26
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 ---
@@ -542,7 +542,21 @@ erDiagram
     }
 ```
 
-### 3.2 Fallback Text ER Diagram
+### 3.2 Seller business identity boundary
+
+Seller authorization adds an organization layer without rewriting validated commerce or financial ownership:
+
+| Entity | Purpose |
+|---|---|
+| `businesses` | Business display/legal identity, business details, verification/status, migration status, and the preserved `seller_account_id` resource owner |
+| `business_memberships` | User-to-business relationship, normalized company email, `OWNER`/`MANAGER`/`STAFF` role, active/revoked status, and invitation metadata |
+| `seller_invitations` | Hashed, expiring pre-authorization for manager/staff employee onboarding; raw invitation tokens are never persisted |
+
+`BusinessRepository.findActiveMembershipsForUser()` joins the authenticated member and preserved owner, requires normalized member/company-email equality, rejects deleted/non-seller members and suspended owners/businesses, and permits non-owner memberships only for verified businesses. `SellerMembershipService` performs single-business auto-selection or returns only the user's authorized businesses for multi-business selection. The selected context is carried in the seller JWT (`businessId`, `membershipId`, `membershipRole`, `sellerAccountId`) and is revalidated by protected HTTP and Socket.IO seller paths.
+
+Existing `seller_id` columns remain authoritative for products, order items, conversations, wallets, escrow, settlements, disputes, and seller analytics. Controllers resolve an employee request to `sellerAccountId` before querying those rows, preserving the existing financial and commerce transaction boundaries.
+
+### 3.3 Fallback Text ER Diagram
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -684,7 +698,7 @@ erDiagram
 
 | Context | File | State Managed | Key Methods |
 |---|---|---|---|
-| `AuthContext` | `src/context/AuthContext.jsx` | `user`, `loading`, `error` | `login`, `register`, `logout`, `updateUser`, `refreshUser`, `handleGoogleCallback` |
+| `AuthContext` | `src/context/AuthContext.jsx` | `user`, `sellerContext`, `loading`, `error` | `login`, `register`, `logout`, `updateUser`, `refreshUser`, `handleGoogleCallback`, `selectSellerBusiness` |
 | `CartContext` | `src/context/CartContext.jsx` | `items[]` (localStorage persisted) | `addItem`, `removeItem`, `updateQty`, `clearCart` |
 | `CurrencyContext` | `src/context/CurrencyContext.jsx` | `currency`, `rates`, `loading` | `convertPrice(amount, fromCurrency)`, `setCurrency` |
 | `SocketContext` | `src/context/SocketContext.jsx` | Socket.IO client instance | `socket` (exposed via `useContext`) |
@@ -698,23 +712,23 @@ erDiagram
 | File / Group | Lines (approx.) | Responsibilities |
 |---|---|---|
 | `server.cjs` — Config & Init | 1–254 | Environment, DB pool, CORS, Stripe/S3/Redis setup, constants (incl. `ESCROW_AUTO_RELEASE_HOURS`, `ESCROW_RELEASE_JOB_INTERVAL_MS`, `ESCROW_LARGE_TRANSACTION_THRESHOLD`) |
-| `server.cjs` — Middleware | 318–440 | `auth` JWT middleware, `requireRoles`, `requireBuyerAccount`, `requireSellerType`, `requireQualifiedSeller`, `requireAdminRoles` |
-| `server.cjs` — Ensure Fns | 836–1800 | Idempotent `ALTER TABLE` / `CREATE TABLE IF NOT EXISTS` migrations run on boot, incl. `ensureEscrowFinancialTables()` |
+| `server.cjs` — Middleware | 318–440 | `auth` JWT middleware, `requireRoles`, `requireBuyerAccount`, `requireSellerType`, `requireSellerContextIfSeller`, `requireSellerMembershipRole`, `requireQualifiedSeller`, `requireAdminRoles` |
+| `server.cjs` — Ensure Fns | 836–1800 | Idempotent `ALTER TABLE` / `CREATE TABLE IF NOT EXISTS` migrations run on boot, incl. `ensureEscrowFinancialTables()` and `ensureSellerBusinessTables()` |
 | `server.cjs` — Background Jobs | 539–835, 13218–13220 | `processDueAccountDeletions`, `processExpiredArchivedProducts`, `releaseEscrowFundsJob` (registered via `setInterval`) |
 | `server.cjs` — Currency | ~1830–2400 | FX rate fetch, Redis cache, conversion helpers |
 | `server.cjs` — Chatbot | 2661–2668 | Inline auto-reply; mirrors Flask chatbot logic |
-| `server.cjs` — Auth Routes | 3416–4730 | Register, login, me, logout, profile, avatar, password, Google OAuth, account deletion |
+| `backend/src/routes/auth.routes.cjs` | Registered via `registerAuthRoutes(app, deps)` | Buyer auth remains compatible; dedicated Seller Portal login/register/context/invitation endpoints, seller password reset, seller onboarding, and portal-aware Google OAuth are composed through the existing auth service |
 | `server.cjs` — Escrow Init | ~155–174 | Creates `EscrowRepository` and `EscrowService` singletons; binds `recordPaymentHeld`, `releaseOrderEscrow`, `freezeOrderEscrow`, `refundOrderPayments`, `refundEscrowPayment`, `loadSellerWallet` as bridge references for non-escrow consumers |
 | `backend/src/routes/escrow.routes.cjs` | Registered via `registerAdminEscrowRoutes(app, escrowDeps)` and `registerSellerEscrowRoutes(app, escrowDeps)` | Admin Escrow Center routes (`/api/admin/escrow/*`, `/api/admin/reports/escrow`) and Seller Escrow routes (`/api/seller/escrow*`, `/api/seller/reports/escrow`) — 11 admin + 4 seller escrow endpoints |
 | `backend/src/routes/verification.routes.cjs` | Registered via `registerVerificationRoutes(app, deps)` | Verification lifecycle routes (submit, resubmit, status, detail), admin verification routes (list, detail, review, suspend, reinstate), and trust score routes (own trust score, public trust score, admin recalculate) — 12 routes total |
 | `backend/src/routes/product.routes.cjs` | Registered via `registerProductRoutes(app, deps)` | Public catalog browse, detail, reviews |
 | `backend/src/routes/wallet.routes.cjs` | Registered via `registerWalletRoutes(app, walletDeps)` | Seller wallet route (`/api/seller/wallet`) |
-| `backend/src/routes/seller.routes.cjs` | Registered from two anchors in `server.cjs` (`registerSellerCoreRoutes` before seller order routes, `registerSellerEngagementRoutes` after seller wallet/escrow routes) | Seller activate, dashboard, products CRUD, photo upload, customers, reviews, **seller onboarding** (`GET`/`PUT /api/auth/seller-onboarding`), **public seller profile** (`GET /api/sellers/:id/profile`) |
+| `backend/src/routes/seller.routes.cjs` | Registered from two anchors in `server.cjs` (`registerSellerCoreRoutes` before seller order routes, `registerSellerEngagementRoutes` after seller wallet/escrow routes) | Seller activate, dashboard, products CRUD, photo upload, customers, reviews, and public seller profile; protected operations resolve the preserved seller resource owner from the active business context |
 | `backend/src/routes/chat.routes.cjs` | Registered via `registerChatRoutes(app, chatDeps)` | All buyer and seller messaging endpoints: buyer conversations/list/detail/send/attachments/edit/delete, seller conversations/list/detail/send — 10 routes total |
 | `backend/src/routes/buyer.routes.cjs` | Registered from the original buyer route anchors in `server.cjs` | Cart, buyer marketplace orders, addresses, payments, evidence, feedback, **order escrow detail** (`/api/orders/:id/escrow`), order creation (records `PAYMENT_HELD`), **confirm-receipt** (releases escrow), QR handover verification (releases escrow), and order review submission |
 | `backend/src/routes/dispute.routes.cjs` | Registered via `registerAdminDisputeRoutes(app, disputeDeps)` and `registerUserDisputeRoutes(app, disputeDeps)` | Dispute lifecycle endpoints, including file disputes, seller responses, evidence uploads, dispute messages, resolutions, and appeals — 8 user-facing + 5 admin routes |
 | `backend/src/routes/analytics.routes.cjs` | Registered via `registerAnalyticsAdminRoutes(app, analyticsDeps)` and `registerAnalyticsRiskRoutes(app, analyticsDeps)` | Admin dashboards (overview, finance, buyer-support, product-category), user administration, team management, invites, and risk dashboard/trust analytics — 16 admin + 4 risk analytics routes |
-| `server.cjs` — Socket.IO | 10600–10680 | Auth middleware, room management, message send, typing, order:join |
+| `server.cjs` — Socket.IO | 10600–10680 | JWT/revocation plus active seller membership/business revalidation, owner resource context, personal/business rooms, conversation/order authorization, message send, typing, order:join |
 
 ### 4.4 Backend Utility Helpers
 
@@ -738,9 +752,11 @@ Phase 0A extracted backend slices currently include:
 |---|---|
 | `auth(req, res, next)` | JWT Bearer verification + live DB account check; attaches `req.user` |
 | `requireRoles(...roles)` | Route guard — checks `req.user.role` against allowed roles |
-| `requireSellerType(...types)` | Route guard — checks `req.user.seller_type` |
-| `requireQualifiedSeller` | Route guard — checks `req.user.seller_can_sell === true` |
-| `signToken(user)` | Creates JWT with 7-day expiry; encodes id, email, role, adminRole, sellerType, sellerCanSell |
+| `requireSellerType(...types)` | Route guard — checks live seller type plus active business membership, status, verification boundary, and authorized JWT business context |
+| `requireSellerContextIfSeller` | Conditional guard for shared buyer/seller endpoints; seller requests must resolve an active business context while buyer/Admin behavior remains unchanged |
+| `requireSellerMembershipRole(...roles)` | Route guard for owner/manager/staff business actions |
+| `requireQualifiedSeller` | Route guard — checks existing onboarding qualification, `seller_can_sell`, verified owner status, and non-deleted owner |
+| `signToken(user, sellerContext)` | Creates JWT with 7-day expiry; encodes id, email, role, adminRole, sellerType, sellerCanSell, and optional membership/business/resource-owner claims |
 | `normalizeEmail(email)` | Lowercase + trim — applied consistently before DB queries |
 | `hashResetToken(token)` | SHA-256 hash for password reset token storage |
 | `normalize(row)` | Normalizes a product DB row to API response shape |
@@ -1346,6 +1362,7 @@ The `ensure*()` functions run on server startup (idempotent `ALTER TABLE ... ADD
 | `ensureMessageColumns()` | Attachment fields, edit/delete fields |
 | `ensureOrderCheckoutKeyColumn()` | Adds `orders.checkout_key` and the buyer-scoped partial unique index used for checkout idempotency |
 | `ensureEscrowFinancialTables()` *(Phase 3)* | Creates `seller_wallets`, `escrow_payments`, `escrow_ledger`, `settlement_releases`, `escrow_refunds`, `escrow_freezes`, `escrow_adjustments`, `audit_trail`, the `escrow_records` view, their indexes, and the `seller_wallets` `updated_at` trigger — idempotent, safe to run even if `schema.sql` already created these tables |
+| `ensureSellerBusinessTables()` *(2026-08-26)* | Creates/reconciles `businesses`, `business_memberships`, and `seller_invitations`, then deterministically backfills existing seller users as owner memberships; incomplete legacy store identity is marked `REVIEW_REQUIRED` |
 
 ---
 
@@ -1380,12 +1397,22 @@ Client                           Server
   "jti": "unique-token-id",
   "sellerType": "business|null",
   "sellerCanSell": true,
+  "businessId": "uuid|null",
+  "membershipId": "uuid|null",
+  "membershipRole": "OWNER|MANAGER|STAFF|null",
+  "sellerAccountId": "uuid|null",
   "iat": 1234567890,
   "exp": 1235172690
 }
 ```
 
 **Auth middleware** performs a live DB lookup on every authenticated request to check if account exists and is not deleted.
+
+### 8.1.1 Seller Portal session flow
+
+The Seller Portal uses `/seller/login`, `/seller/register`, `/seller/forgot-password`, and `/seller/auth/callback` as its normal entry points. A seller password login authenticates the user first, then resolves active membership rows from PostgreSQL. One active membership is embedded in the session context automatically; multiple memberships return a server-generated list and require `POST /api/auth/seller/context`. That endpoint accepts a requested business ID only after matching it to the authenticated user's active memberships.
+
+Seller requests are revalidated against live membership/business state by `requireSellerType()`. The selected membership must remain active, the business must remain active and non-suspended, the preserved owner must remain a seller and non-suspended, and the member email must still exactly match the normalized membership company email. Existing seller resource queries receive the business owner's `seller_account_id`, preserving `seller_id` ownership and financial semantics. Owner-only actions include onboarding, verification submission, and employee invitations; managers may invite staff/managers, while staff cannot create invitations.
 
 ### 8.2 Google OAuth 2.0 Flow
 
@@ -1414,6 +1441,8 @@ Browser                   Express Server               Google
   │── Redirects to appropriate portal home
 ```
 
+For Seller Portal OAuth, the initial request must include the entered company email. The server verifies that this email already belongs to an active seller membership or a verified-business invitation, stores it in the short-lived Redis OAuth state, and sends it as an advisory `login_hint`. The callback requires Google's verified profile email to exactly match the state email, then rechecks the membership/invitation before linking or creating the employee account. A seller cannot create a business from a frontend company name, `login_hint`, hosted-domain claim, or arbitrary business ID.
+
 ### 8.3 Authorization Matrix
 
 | Resource | Buyer | Seller (business) | Admin | Public |
@@ -1435,7 +1464,7 @@ Browser                   Express Server               Google
 
 ### 9.1 Connection Authentication
 
-Socket.IO connections are authenticated via JWT in the handshake:
+Socket.IO connections are authenticated via JWT in the handshake. Seller connections additionally revalidate the active membership/business context before joining rooms; stale, revoked, suspended, deleted, or multi-business-without-selection sessions are rejected.
 
 ```javascript
 // Client
@@ -1459,6 +1488,8 @@ Rooms:
   conv:{conversationId}   → Buyer-seller conversation
   order:{orderId}         → Order status updates
 ```
+
+Seller employees join their own personal room and the preserved business owner's resource room so existing seller-targeted notifications and messaging continue to reach the authorized workspace. Legacy conversation/order ownership checks still use the resolved seller owner ID; the active membership is revalidated during the socket handshake.
 
 ### 9.3 Event Catalog
 
@@ -1819,6 +1850,15 @@ Finds orders in `DELIVERED` or `HANDOVER_VERIFIED` status whose `updated_at` is 
 
 ### 17.7 Seller Operations Endpoints
 
+Seller authentication and membership endpoints:
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| POST | `/api/auth/seller/context` | JWT seller | Select an active business membership returned by the server |
+| POST | `/api/auth/seller/invitations` | JWT seller business, OWNER/MANAGER | Create a hashed, expiring MANAGER/STAFF invitation |
+| POST | `/api/auth/seller/invitations/accept` | JWT | Accept an invitation after exact account-email matching |
+| GET/PUT | `/api/auth/seller-onboarding` | JWT seller business, OWNER | Preserve the existing five-step seller onboarding flow |
+
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/api/seller/dashboard` | JWT + seller (business) | Seller KPIs, recent orders, and chart series (`?range=7|14|30|365`) |
@@ -1854,6 +1894,9 @@ Seller messaging routes retain the existing `requireSellerType('business')` midd
 | OAuth CSRF | State parameter stored in Redis (10-min TTL), validated on callback |
 | Live DB check | Auth middleware queries DB on every request — no stale JWT data |
 | Admin domain restriction | `ADMIN_COMPANY_EMAIL_DOMAIN` env — invite emails must match |
+| Seller business authorization | Live active membership joins the authenticated member to the preserved business owner; suspended/inactive/deleted/cross-business contexts are rejected |
+| Seller Google identity | Entered company email is stored in OAuth state and must exactly match Google's verified email plus an authorized membership or invitation |
+| Invitation security | Only a SHA-256 token hash is persisted; invitations expire, are transactionally consumed once, and cannot create an arbitrary business |
 
 ### 18.2 Input Validation
 
@@ -1864,7 +1907,7 @@ Seller messaging routes retain the existing `requireSellerType('business')` midd
 
 ### 18.3 CORS Configuration
 
-- Explicit origin whitelist (`CLIENT_ORIGIN`, `RENDER_EXTERNAL_URL`, `SERVER_URL`)
+- Explicit origin whitelist (`CLIENT_ORIGIN`, `SELLER_CLIENT_ORIGIN`, `RENDER_EXTERNAL_URL`, `SERVER_URL`)
 - Development: localhost pattern allowed (`/^https?:\/\/localhost:\d+$/`)
 - Production: strict whitelist only
 - `credentials: true` required for cookie-based flows
@@ -2092,6 +2135,7 @@ Production smoke checks cover `/api/health` with database status, authentication
 | `TEST_DATABASE_URL` | CI/local only | — | Disposable `trustnest_test` PostgreSQL URL; never use for production |
 | `JWT_SECRET` | ✅ | — | JWT signing secret |
 | `CLIENT_ORIGIN` | ✅ | — | Frontend URL (for CORS + OAuth redirect) |
+| `SELLER_CLIENT_ORIGIN` | ❌ | `CLIENT_ORIGIN` | Dedicated Seller Portal origin (CORS, seller OAuth redirects, password reset links) |
 | `PORT` | ❌ | 4000 | Server port |
 | `NODE_ENV` | ❌ | development | Environment mode |
 | `SERVER_URL` | ❌ | `http://localhost:{PORT}` | Backend URL (for OAuth callback) |

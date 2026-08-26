@@ -25,11 +25,13 @@ class VerificationService {
         uuid,
         createNotification,
         formatError,
+        businessRepository = null,
     }) {
         this.verificationRepository = verificationRepository;
         this.uuid = uuid;
         this.createNotification = createNotification;
         this.formatError = formatError;
+        this.businessRepository = businessRepository;
         this._debounceMap = new Map();
     }
 
@@ -100,6 +102,7 @@ class VerificationService {
                 false,
                 client
             );
+            await this.businessRepository?.syncBusinessVerificationStatus(sellerId, 'PENDING', client);
 
             setImmediate(() => {
                 this.updateTrustScoreOnEvent(sellerId, 'VERIFICATION_SUBMITTED').catch(
@@ -185,6 +188,7 @@ class VerificationService {
                 false,
                 client
             );
+            await this.businessRepository?.syncBusinessVerificationStatus(sellerId, 'PENDING', client);
 
             setImmediate(() => {
                 this.updateTrustScoreOnEvent(sellerId, 'VERIFICATION_RESUBMITTED').catch(
@@ -308,6 +312,7 @@ class VerificationService {
                 sellerCanSell,
                 client
             );
+            await this.businessRepository?.syncBusinessVerificationStatus(sellerId, status, client);
 
             await this.createNotification(
                 sellerId,
@@ -381,6 +386,7 @@ class VerificationService {
                 false,
                 client
             );
+            await this.businessRepository?.syncBusinessVerificationStatus(sellerId, 'SUSPENDED', client);
 
             await this.createNotification(
                 sellerId,
@@ -457,6 +463,7 @@ class VerificationService {
                 sellerCanSell,
                 client
             );
+            await this.businessRepository?.syncBusinessVerificationStatus(sellerId, targetStatus, client);
 
             await this.createNotification(
                 sellerId,

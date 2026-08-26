@@ -11,6 +11,7 @@ function registerVerificationRoutes(app, deps) {
         uuid: deps.uuid,
         createNotification: deps.createNotification,
         formatError: deps.formatError,
+        businessRepository: deps.businessRepository,
     });
     const verificationController = new VerificationController({
         verificationService,
@@ -24,12 +25,31 @@ function registerVerificationRoutes(app, deps) {
         });
     };
 
-    const { auth, requireRoles, requireAdminRoles } = deps;
+    const {
+        auth,
+        requireRoles,
+        requireSellerType,
+        requireSellerContextIfSeller,
+        requireSellerMembershipRole,
+        requireAdminRoles,
+    } = deps;
 
-    app.post('/api/verification/submit', auth, requireRoles('seller'), verificationController.submitVerification);
-    app.get('/api/verification/status', auth, requireRoles('seller'), verificationController.getVerificationStatus);
-    app.get('/api/verification/:id', auth, verificationController.getVerificationById);
-    app.post('/api/verification/:id/resubmit', auth, requireRoles('seller'), verificationController.resubmitVerification);
+    app.post(
+        '/api/verification/submit',
+        auth,
+        requireSellerType('business'),
+        requireSellerMembershipRole('OWNER'),
+        verificationController.submitVerification
+    );
+    app.get('/api/verification/status', auth, requireSellerType('business'), verificationController.getVerificationStatus);
+    app.get('/api/verification/:id', auth, requireSellerContextIfSeller, verificationController.getVerificationById);
+    app.post(
+        '/api/verification/:id/resubmit',
+        auth,
+        requireSellerType('business'),
+        requireSellerMembershipRole('OWNER'),
+        verificationController.resubmitVerification
+    );
 
     const verificationAdmins = requireAdminRoles(
         'SELLER_VERIFICATION_SPECIALIST',
@@ -48,7 +68,7 @@ function registerVerificationRoutes(app, deps) {
     );
     app.post('/api/admin/verifications/:id/reinstate', auth, requireRoles('admin'), verificationAdmins, verificationController.reinstateVerification);
 
-    app.get('/api/trust/score/me', auth, requireRoles('seller'), verificationController.getOwnTrustScore);
+    app.get('/api/trust/score/me', auth, requireSellerType('business'), verificationController.getOwnTrustScore);
     app.get('/api/trust/score/:sellerId', verificationController.getPublicTrustScore);
     app.post(
         '/api/trust/score/:sellerId/recalculate',

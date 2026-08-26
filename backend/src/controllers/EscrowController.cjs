@@ -9,7 +9,7 @@ class EscrowController {
 
     getSellerEscrow = async (req, res) => {
         try {
-            const data = await this.escrowService.loadSellerEscrow(req.user.id);
+            const data = await this.escrowService.loadSellerEscrow(req.sellerResourceOwnerId ?? req.user.id);
             return res.json(data);
         } catch (err) {
             console.error('[SellerEscrow]', this.formatError(err));
@@ -19,7 +19,7 @@ class EscrowController {
 
     getSellerEscrowTransactions = async (req, res) => {
         try {
-            const data = await this.escrowService.loadSellerEscrowTransactions(req.user.id, req.query);
+            const data = await this.escrowService.loadSellerEscrowTransactions(req.sellerResourceOwnerId ?? req.user.id, req.query);
             return res.json(data);
         } catch (err) {
             console.error('[SellerEscrowTransactions]', this.formatError(err));
@@ -29,7 +29,7 @@ class EscrowController {
 
     getSellerEscrowSettlements = async (req, res) => {
         try {
-            const data = await this.escrowService.loadSellerEscrowSettlements(req.user.id, req.query);
+            const data = await this.escrowService.loadSellerEscrowSettlements(req.sellerResourceOwnerId ?? req.user.id, req.query);
             return res.json(data);
         } catch (err) {
             console.error('[SellerEscrowSettlements]', this.formatError(err));
@@ -39,7 +39,7 @@ class EscrowController {
 
     getSellerEscrowReports = async (req, res) => {
         try {
-            const data = await this.escrowService.loadSellerEscrowReports(req.user.id, String(req.query.month ?? '').trim());
+            const data = await this.escrowService.loadSellerEscrowReports(req.sellerResourceOwnerId ?? req.user.id, String(req.query.month ?? '').trim());
             return res.json(data);
         } catch (err) {
             console.error('[SellerEscrowReports]', this.formatError(err));

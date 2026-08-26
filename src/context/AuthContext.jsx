@@ -5,8 +5,17 @@ import { clearAuthToken, getAuthToken, setAuthToken } from '../utils/authSession
 
 const AuthContext = createContext(null);
 
+function syncSessionSocket(token, data) {
+  if (data?.sellerContext?.requiresBusinessSelection) {
+    disconnectSocket();
+    return;
+  }
+  initSocket(token);
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [sellerContext, setSellerContext] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -17,12 +26,14 @@ export function AuthProvider({ children }) {
     authAPI.me()
       .then((data) => {
         setUser(data.user);
-        initSocket(token);
+        setSellerContext(data.sellerContext ?? null);
+        syncSessionSocket(token, data);
       })
       .catch(() => {
         clearAuthToken();
         disconnectSocket();
         setUser(null);
+        setSellerContext(null);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -32,8 +43,9 @@ export function AuthProvider({ children }) {
     const data = await authAPI.login(credentials);
     setAuthToken(data.token);
     setUser(data.user);
-    initSocket(data.token);
-    return data.user;
+    setSellerContext(data.sellerContext ?? null);
+    syncSessionSocket(data.token, data);
+    return data;
   }, []);
 
   const register = useCallback(async (payload) => {
@@ -41,8 +53,9 @@ export function AuthProvider({ children }) {
     const data = await authAPI.register(payload);
     setAuthToken(data.token);
     setUser(data.user);
-    initSocket(data.token);
-    return data.user;
+    setSellerContext(data.sellerContext ?? null);
+    syncSessionSocket(data.token, data);
+    return data;
   }, []);
 
   const logout = useCallback(async () => {
@@ -55,6 +68,7 @@ export function AuthProvider({ children }) {
       clearAuthToken();
       disconnectSocket();
       setUser(null);
+      setSellerContext(null);
     }
   }, []);
 
@@ -67,6 +81,7 @@ export function AuthProvider({ children }) {
   const refreshUser = useCallback(async () => {
     const data = await authAPI.me();
     setUser(data.user);
+    setSellerContext(data.sellerContext ?? null);
     return data.user;
   }, []);
 
@@ -80,16 +95,28 @@ export function AuthProvider({ children }) {
     // Fetch user data using the token
     const data = await authAPI.me();
     setUser(data.user);
+    setSellerContext(data.sellerContext ?? null);
 
     // Initialize Socket.IO connection
-    initSocket(token);
+    syncSessionSocket(token, data);
 
-    return data.user;
+    return { ...data, token };
+  }, []);
+
+  const selectSellerBusiness = useCallback(async (businessId) => {
+    setError(null);
+    const data = await authAPI.selectSellerBusiness(businessId);
+    setAuthToken(data.token);
+    setUser(data.user);
+    setSellerContext(data.sellerContext ?? null);
+    syncSessionSocket(data.token, data);
+    return data;
   }, []);
 
   return (
     <AuthContext.Provider value={{
       user,
+      sellerContext,
       loading,
       error,
       login,
@@ -98,6 +125,7 @@ export function AuthProvider({ children }) {
       updateUser,
       refreshUser,
       handleGoogleCallback,
+      selectSellerBusiness,
       isAuthenticated: !!user
     }}>
       {children}

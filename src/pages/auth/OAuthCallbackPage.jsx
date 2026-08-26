@@ -50,7 +50,12 @@ export default function OAuthCallbackPage() {
                     return;
                 }
 
-                const user = await handleGoogleCallback(token);
+                const authData = await handleGoogleCallback(token);
+                if (portalParam === 'seller' && authData?.sellerContext?.requiresBusinessSelection) {
+                    navigate('/seller/login?select=1', { replace: true });
+                    return;
+                }
+                const user = authData?.user ?? authData;
                 const redirectPath = getPortalDashboard(portalParam, user);
                 navigate(redirectPath, { replace: true });
             } catch (err) {
@@ -97,7 +102,7 @@ export default function OAuthCallbackPage() {
                         </p>
                         <div className="space-y-3">
                             <button
-                                onClick={() => navigate(`/login?portal=${portal}`)}
+                                onClick={() => navigate(portal === 'seller' ? '/seller/login' : '/login')}
                                 className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                             >
                                 Try Again

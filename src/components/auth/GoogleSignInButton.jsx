@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { buildApiUrl } from '../../services/api';
 
 // Google Icon SVG component
 function GoogleIcon() {
@@ -29,6 +30,7 @@ export default function GoogleSignInButton({
     disabled = false,
     className = '',
     fullWidth = false,
+    companyEmail = '',
     onError = null // Optional error callback
 }) {
     const [loading, setLoading] = useState(false);
@@ -47,21 +49,22 @@ export default function GoogleSignInButton({
             if (onError) onError(errorMsg);
             return;
         }
+        if (portal === 'seller' && !String(companyEmail ?? '').trim()) {
+            const errorMsg = 'Enter your company email before continuing with Google sign-in.';
+            setError(errorMsg);
+            if (onError) onError(errorMsg);
+            return;
+        }
 
         try {
             setLoading(true);
 
-            // Check if crypto.getRandomValues is available (for older browsers)
-            let state;
-            if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-                state = crypto.getRandomValues(new Uint32Array(4)).join('');
-            } else {
-                // Fallback for older browsers
-                state = Math.random().toString(36).substring(2) + Date.now().toString(36);
-            }
-
-            // Redirect to backend Google OAuth initiation endpoint
-            const oauthUrl = `/api/auth/google?portal=${encodeURIComponent(portal)}&state=${state}`;
+            // The backend owns OAuth state generation, storage, and validation.
+            const params = new URLSearchParams({
+                portal,
+                ...(portal === 'seller' ? { companyEmail: String(companyEmail).trim() } : {}),
+            });
+            const oauthUrl = buildApiUrl(`/auth/google?${params.toString()}`);
 
             // Add a small delay to show loading state
             setTimeout(() => {

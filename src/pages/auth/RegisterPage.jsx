@@ -23,13 +23,14 @@ function normalizeAccountType(value) {
   return 'buyer';
 }
 
-export default function RegisterPage() {
+export default function RegisterPage({ sellerPortal = false }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { register } = useAuth();
 
-  const initialType = normalizeAccountType(searchParams.get('type'));
-  const initialCompany = initialType === 'business_seller'
+  const initialType = sellerPortal ? 'business_seller' : normalizeAccountType(searchParams.get('type'));
+  const invitationToken = sellerPortal ? (searchParams.get('invite') ?? '') : '';
+  const initialCompany = !sellerPortal && initialType === 'business_seller'
     ? normalizeSellerCompany(searchParams.get('company'))
     : '';
 
@@ -68,8 +69,9 @@ export default function RegisterPage() {
   );
 
   const isBuyer = form.accountType === 'buyer';
-  const selectedCompany = getSellerCompany(form.companySlug);
-  const totalSteps = isBuyer ? 1 : steps.length;
+  const isInvitationRegistration = sellerPortal && Boolean(invitationToken);
+  const selectedCompany = sellerPortal ? null : getSellerCompany(form.companySlug);
+  const totalSteps = isBuyer || isInvitationRegistration ? 1 : steps.length;
 
   function resetStepWhenTypeChanges(nextType) {
     const normalized = normalizeAccountType(nextType);
@@ -110,6 +112,7 @@ export default function RegisterPage() {
 
   function validateSellerStep(step) {
     if (step === 1) return validateCore();
+    if (isInvitationRegistration) return '';
     if (step === 2) {
       if (!form.businessType.trim()) return 'Business type is required.';
       if (!form.storeName.trim()) return 'Store or brand name is required.';
@@ -175,7 +178,7 @@ export default function RegisterPage() {
       }
     }
 
-    if (!isBuyer && !selectedCompany) {
+    if (!isBuyer && !sellerPortal && !selectedCompany) {
       setError('Please choose your company before creating a seller account.');
       return;
     }
@@ -201,6 +204,8 @@ export default function RegisterPage() {
         // A company seller's store identity must follow the confirmed company.
         // Keep the company fields in the request as well so the API does not
         // lose the company context when the registration flow changes.
+        portal: sellerPortal ? 'seller' : undefined,
+        sellerInvitationToken: invitationToken || undefined,
         storeName: optionalValue(selectedCompany?.name) ?? optionalValue(form.storeName),
         sellerCompanySlug: selectedCompany?.slug ?? null,
         sellerCompanyName: selectedCompany?.name ?? null,
@@ -221,7 +226,7 @@ export default function RegisterPage() {
         navigate('/buyer/dashboard', { replace: true });
         return;
       }
-      navigate('/seller/onboarding', { replace: true });
+      navigate(isInvitationRegistration ? '/seller/dashboard' : '/seller/onboarding', { replace: true });
     } catch (err) {
       setError(err.message ?? 'Registration failed.');
     } finally {
@@ -231,21 +236,29 @@ export default function RegisterPage() {
 
   const title = isBuyer
     ? 'Create Buyer Account'
-    : selectedCompany
+    : sellerPortal
+      ? 'Create Seller Account'
+      : selectedCompany
       ? `Register for ${selectedCompany.name}`
       : 'Register as Company Seller';
 
   const subtitle = isBuyer
     ? 'Minimal details required to start shopping on TrustNest.'
-    : selectedCompany
+    : sellerPortal
+      ? (invitationToken
+        ? 'Join your invited company team after your company email is verified.'
+        : 'Create a business seller account and manage your company from the Seller Portal.')
+      : selectedCompany
       ? 'Use the same seller registration steps after confirming the company where you are employed.'
       : 'Choose the company where you are employed before creating a seller account.';
   const loginPortal = form.accountType === 'business_seller' ? 'seller' : 'buyer';
-  const loginHref = selectedCompany
+  const loginHref = sellerPortal
+    ? '/seller/login'
+    : selectedCompany
     ? `/login?portal=${loginPortal}&company=${selectedCompany.slug}`
     : `/login?portal=${loginPortal}`;
 
-  if (!isBuyer && !selectedCompany) {
+  if (!sellerPortal && !isBuyer && !selectedCompany) {
     return (
       <div className="max-w-4xl mx-auto">
         <article className="glass rounded-2xl p-6 md:p-7">
@@ -287,7 +300,7 @@ export default function RegisterPage() {
 
           <p className="text-sm text-slate-muted mt-5 text-center">
             Already have an account?{' '}
-            <Link to="/login?portal=seller" className="text-gold-500 hover:text-gold-600">
+            <Link to="/seller/login" className="text-gold-500 hover:text-gold-600">
               Sign in
             </Link>
           </p>
@@ -314,19 +327,27 @@ export default function RegisterPage() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <Select
-            label="Account Type"
-            value={form.accountType}
-            onChange={(event) => resetStepWhenTypeChanges(event.target.value)}
-          >
-            {ACCOUNT_TYPES.map((item) => (
-              <option key={item.value} value={item.value}>{item.label}</option>
-            ))}
-          </Select>
+          {!sellerPortal ? (
+            <>
+              <Select
+                label="Account Type"
+                value={form.accountType}
+                onChange={(event) => resetStepWhenTypeChanges(event.target.value)}
+              >
+                {ACCOUNT_TYPES.map((item) => (
+                  <option key={item.value} value={item.value}>{item.label}</option>
+                ))}
+              </Select>
 
-          <p className="text-xs text-slate-dim -mt-2">
-            Buyer and business seller registration are available now.
-          </p>
+              <p className="text-xs text-slate-dim -mt-2">
+                Buyer and business seller registration are available now.
+              </p>
+            </>
+          ) : (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+              Seller Portal registration creates your business workspace. Business verification is still required before listing products.
+            </div>
+          )}
 
           {selectedCompany && (
             <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">

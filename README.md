@@ -2,7 +2,7 @@
 
 TrustNest includes:
 - Buyer web portal (React + Vite) with Google Sign-in support
-- Seller web portal with Google Sign-in support
+- Dedicated Seller Portal (React + Vite) with company-membership authorization and Google Sign-in support
 - **Admin System desktop application** (Python + Tkinter)
 
 ## 1. Run Buyer/Seller Web + API
@@ -21,6 +21,8 @@ Import `schema.sql` into PostgreSQL, then configure `.env`:
 
 - `DATABASE_URL=postgresql://...`
 - `JWT_SECRET=...`
+- `CLIENT_ORIGIN=http://localhost:5173` (buyer web origin)
+- `SELLER_CLIENT_ORIGIN=http://localhost:5173` (seller origin; use a separate configured origin when deployed separately)
 - `ADMIN_COMPANY_EMAIL_DOMAIN=jeffreyautentico7@gmail` (recommended to restrict admin email domain)
 - `ADMIN_INVITE_TTL_HOURS=168` (optional invite expiration window)
 - `ADMIN_BOOTSTRAP_KEY=...` (legacy/optional bootstrap route only)
@@ -30,7 +32,7 @@ Import `schema.sql` into PostgreSQL, then configure `.env`:
 
 ### Google OAuth (Optional)
 
-For Google Sign-in functionality across all portals (buyer, seller):
+For Google Sign-in functionality across the Buyer and Seller Portals:
 
 - `GOOGLE_CLIENT_ID=...` (from Google Cloud Console)
 - `GOOGLE_CLIENT_SECRET=...` (from Google Cloud Console)
@@ -38,11 +40,24 @@ For Google Sign-in functionality across all portals (buyer, seller):
   - For production: `SERVER_URL=https://trustnest-589r.onrender.com/`
 
 **Features:**
-- Portal-specific authentication with role validation
-- Automatic account creation for new users
-- Account linking for existing users
+- Buyer and Seller Portal authentication remain separate; Seller Portal access resolves an active backend business membership
+- Seller Google sign-in requires a pre-authorized company email and an exact match with Google's verified email
+- New seller businesses continue through the existing five-step onboarding and verification flow
+- Invited employees may create/link a seller account only through their business invitation
 - Profile picture integration from Google
 - Enhanced security with CSRF protection
+
+### Seller Portal
+
+Local Seller Portal entry points are:
+
+- `http://localhost:5173/seller/login`
+- `http://localhost:5173/seller/register`
+- `http://localhost:5173/seller/forgot-password`
+
+Seller password login resolves the account's active `business_memberships` record. A single membership routes directly to its business dashboard; multiple memberships return only the authorized businesses for selection. The backend rejects missing, suspended, inactive, deleted, or cross-business contexts. Existing products, orders, wallets, escrow, settlements, disputes, analytics, and conversations remain keyed by the preserved seller owner (`seller_id`); employee membership grants access without rewriting those financial relationships.
+
+Run `scripts/migrations/20260826_seller_business_memberships.sql` against an existing database, or allow the server's idempotent startup reconciliation to create `businesses`, `business_memberships`, and `seller_invitations`. Existing seller users are backfilled as owner memberships; accounts missing reliable store identity are marked `migration_status = 'REVIEW_REQUIRED'`.
 
 ## 3. Register Admin from Desktop App (Recommended)
 
@@ -111,6 +126,7 @@ This repo includes `render.yaml` so you can deploy one free Render web service t
 4. Set required environment variables in Render:
    - `DATABASE_URL=postgresql://...` (from Neon)
    - `CLIENT_ORIGIN=https://<your-render-service>.onrender.com`
+   - `SELLER_CLIENT_ORIGIN=https://<your-render-service>.onrender.com` (or the separately deployed Seller Portal origin)
    - `SERVER_URL=https://<your-render-service>.onrender.com` (for Google OAuth)
    - `GOOGLE_CLIENT_ID=...` (optional, for Google Sign-in)
    - `GOOGLE_CLIENT_SECRET=...` (optional, for Google Sign-in)
@@ -135,10 +151,11 @@ For Google Sign-in functionality:
    - `SERVER_URL=https://<your-render-service>.onrender.com`
 
 **Google OAuth Features:**
-- Users can sign in with Google on any portal (buyer/seller)
-- Automatic account creation with Google profile information
-- Account linking for existing users
-- Portal access validation (prevents cross-portal access)
+- Buyers can sign in with Google through the Buyer Portal
+- Seller Google sign-in requires an authorized company email entered before redirecting to Google
+- The callback compares Google's verified email to the server-stored membership or invitation email; `login_hint` is not authorization
+- Invited employees may be created or linked only after the invitation and exact email match are validated
+- Portal access validation prevents cross-portal access
 - Profile picture integration from Google accounts
 - Enhanced security with state validation and CSRF protection
 
@@ -181,11 +198,9 @@ All require:
 
 - `GET /api/auth/google?portal={buyer|seller}` - Initiate Google OAuth flow
 - `GET /api/auth/google/callback` - Handle Google OAuth callback
+- `POST /api/auth/seller/context` - Select one of the authenticated user's authorized seller businesses
+- `POST /api/auth/seller/invitations` - Create a manager/staff invitation (owner or manager only)
+- `POST /api/auth/seller/invitations/accept` - Accept an invitation for the authenticated account
 
-**Features:**
-- Portal-specific authentication with automatic role assignment
-- CSRF protection via state parameter validation
-- Automatic account creation or linking based on email
-- Profile picture integration from Google accounts
-- Enhanced error handling with user-friendly messages
+**Seller OAuth rule:** a seller may not create a business merely by typing a company name or selecting a frontend company. The backend requires an active membership or verified-business invitation and an exact match between the entered company email and Google's verified identity.
 # trust-nest
