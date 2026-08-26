@@ -14,9 +14,10 @@ const FOOTER_GROUPS = [
   {
     heading: 'For sellers',
     links: [
-      ['/seller/register', 'Sell on TrustNest'],
+      ['/seller/register', 'Apply as a seller'],
+      ['/#how-it-works', 'Seller registration process'],
+      ['/seller/onboarding', 'Seller onboarding'],
       ['/seller/login', 'Seller sign in'],
-      ['/seller/dashboard', 'Seller portal'],
     ],
   },
   {

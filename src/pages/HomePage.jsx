@@ -152,7 +152,6 @@ function HeroShowcase({ heroImage, fallbackImage }) {
         </p>
         <div className="tn-home-hero__actions">
           <Link to="/products" className="tn-cta tn-cta--gold">Shop Now <ArrowIcon /></Link>
-          <a href="#categories" className="tn-cta tn-cta--quiet">Browse categories</a>
         </div>
         <div className="tn-home-hero__trust" aria-label="Marketplace benefits">
           <span><VerifiedIcon /> Verified sellers</span>
