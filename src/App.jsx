@@ -19,6 +19,7 @@ import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import OAuthCallbackPage from './pages/auth/OAuthCallbackPage';
 import SellerLoginPage from './pages/seller/SellerLoginPage';
 import SellerRegistrationPage from './pages/seller/SellerRegistrationPage';
+import SellerRegistrationGuidePage from './pages/seller/SellerRegistrationGuidePage';
 import ProductListPage from './pages/products/ProductListPage';
 import ProductDetailPage from './pages/products/ProductDetailPage';
 import CartPage from './pages/cart/CartPage';
@@ -91,6 +92,12 @@ export default function App() {
                     <Route path="/seller/forgot-password" element={<ForgotPasswordPage portal="seller" />} />
                     <Route path="/seller/reset-password" element={<ResetPasswordPage portal="seller" />} />
                     <Route path="/seller/auth/callback" element={<OAuthCallbackPage />} />
+                  </Route>
+
+                  {/* Public seller information stays in the buyer-facing shell so it is
+                      available to buyers without changing account context. */}
+                  <Route element={<Layout />}>
+                    <Route path="/seller/register-guide" element={<SellerRegistrationGuidePage />} />
                   </Route>
 
                   {/* ── Buyer-only routes ── */}

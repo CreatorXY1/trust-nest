@@ -1,15 +1,18 @@
-import { forwardRef } from 'react';
+import { forwardRef, useId } from 'react';
 
 const Input = forwardRef(function Input(
-  { label, error, helper, prefix, suffix, className = '', wrapClass = '', ...props },
+  { label, error, helper, prefix, suffix, className = '', wrapClass = '', id, ...props },
   ref
 ) {
+  const generatedId = useId();
+  const inputId = id ?? `input-${generatedId}`;
+
   return (
     <div className={`flex flex-col gap-1.5 ${wrapClass}`}>
       {label && (
-        <label className="text-sm font-medium text-slate-muted">
+        <label htmlFor={inputId} className="text-sm font-medium text-slate-muted">
           {label}
-          {props.required && <span className="text-red-400 ml-1">*</span>}
+          {props.required && <span aria-hidden="true" className="text-red-400 ml-1">*</span>}
         </label>
       )}
       <div className="relative flex items-center">
@@ -20,6 +23,7 @@ const Input = forwardRef(function Input(
         )}
         <input
           ref={ref}
+          id={inputId}
           className={`
             form-input
             ${prefix  ? 'pl-9'  : ''}
@@ -44,16 +48,20 @@ const Input = forwardRef(function Input(
 export default Input;
 
 // ── Textarea variant ──────────────────────────────────────
-export function Textarea({ label, error, className = '', wrapClass = '', ...props }) {
+export function Textarea({ label, error, className = '', wrapClass = '', id, ...props }) {
+  const generatedId = useId();
+  const textareaId = id ?? `textarea-${generatedId}`;
+
   return (
     <div className={`flex flex-col gap-1.5 ${wrapClass}`}>
       {label && (
-        <label className="text-sm font-medium text-slate-muted">
+        <label htmlFor={textareaId} className="text-sm font-medium text-slate-muted">
           {label}
-          {props.required && <span className="text-red-400 ml-1">*</span>}
+          {props.required && <span aria-hidden="true" className="text-red-400 ml-1">*</span>}
         </label>
       )}
       <textarea
+        id={textareaId}
         className={`form-input resize-none ${error ? 'error' : ''} ${className}`}
         rows={4}
         {...props}
@@ -64,15 +72,19 @@ export function Textarea({ label, error, className = '', wrapClass = '', ...prop
 }
 
 // ── Select variant ────────────────────────────────────────
-export function Select({ label, error, className = '', wrapClass = '', children, ...props }) {
+export function Select({ label, error, className = '', wrapClass = '', children, id, ...props }) {
+  const generatedId = useId();
+  const selectId = id ?? `select-${generatedId}`;
+
   return (
     <div className={`flex flex-col gap-1.5 ${wrapClass}`}>
       {label && (
-        <label className="text-sm font-medium text-slate-muted">
+        <label htmlFor={selectId} className="text-sm font-medium text-slate-muted">
           {label}
         </label>
       )}
       <select
+        id={selectId}
         className={`form-input cursor-pointer ${error ? 'error' : ''} ${className}`}
         {...props}
       >

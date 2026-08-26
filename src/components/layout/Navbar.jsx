@@ -100,10 +100,10 @@ export default function Navbar() {
 
           {!isAuthenticated ? (
             <Link
-              to="/seller/register"
+              to="/seller/register-guide"
               className="hidden lg:inline-flex items-center rounded-full border border-gold-400/50 px-3 py-1.5 text-xs font-semibold text-gold-600 transition-colors hover:border-gold-500 hover:bg-gold-100"
             >
-              Sell on TrustNest
+              Register my business shop
             </Link>
           ) : null}
 
@@ -303,11 +303,11 @@ export default function Navbar() {
             ))}
             {!isAuthenticated ? (
               <Link
-                to="/seller/register"
+                to="/seller/register-guide"
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex items-center px-2 py-3 text-sm font-semibold text-gold-600 border-b border-gray-100"
               >
-                Sell on TrustNest
+                Register my business shop
               </Link>
             ) : null}
             {isAuthenticated ? (

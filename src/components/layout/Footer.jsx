@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import BrandLogo from './BrandLogo';
+import BuyerSellerTransitionGuard from '../auth/BuyerSellerTransitionGuard';
 
 const FOOTER_GROUPS = [
   {
@@ -14,10 +15,10 @@ const FOOTER_GROUPS = [
   {
     heading: 'For sellers',
     links: [
-      ['/seller/register', 'Apply as a seller'],
-      ['/#how-it-works', 'Seller registration process'],
+      ['/seller/register-guide', 'Register my business shop'],
+      ['/seller/register-guide#registration-process', 'Seller registration process'],
       ['/seller/onboarding', 'Seller onboarding'],
-      ['/seller/login', 'Seller sign in'],
+      ['/seller/login', 'Seller sign in', 'seller-transition'],
     ],
   },
   {
@@ -56,10 +57,22 @@ export default function Footer() {
             <div key={heading}>
               <h2 className="mb-4 font-display text-sm font-semibold text-navy-950">{heading}</h2>
               <ul className="space-y-2.5">
-                {links.map(([to, label]) => (
+                {links.map(([to, label, behavior]) => (
                   <li key={label}>
                     {to.startsWith('/#') ? (
                       <a href={to} className="text-sm text-gray-500 transition-colors hover:text-gold-400">{label}</a>
+                    ) : behavior === 'seller-transition' ? (
+                      <BuyerSellerTransitionGuard destination={to}>
+                        {(requestTransition) => (
+                          <Link
+                            to={to}
+                            onClick={requestTransition}
+                            className="text-sm text-gray-500 transition-colors hover:text-gold-400"
+                          >
+                            {label}
+                          </Link>
+                        )}
+                      </BuyerSellerTransitionGuard>
                     ) : (
                       <Link to={to} className="text-sm text-gray-500 transition-colors hover:text-gold-400">{label}</Link>
                     )}

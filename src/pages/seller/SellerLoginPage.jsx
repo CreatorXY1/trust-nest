@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
+import BuyerSellerTransitionGuard, { useBuyerSellerTransition } from '../../components/auth/BuyerSellerTransitionGuard';
 
 function getRedirectPath(location) {
   const from = location.state?.from;
@@ -19,6 +20,7 @@ export default function SellerLoginPage() {
   const [selection, setSelection] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(() => searchParams.get('error') ?? '');
+  const { isAuthenticatedBuyer, requestTransition, dialog } = useBuyerSellerTransition('/seller/login');
 
   const memberships = useMemo(
     () => selection?.memberships ?? sellerContext?.memberships ?? [],
@@ -29,7 +31,21 @@ export default function SellerLoginPage() {
     if (sellerContext?.requiresBusinessSelection) setSelection(sellerContext);
   }, [sellerContext]);
 
+  useEffect(() => {
+    if (!loading && isAuthenticatedBuyer) requestTransition();
+  }, [loading, isAuthenticatedBuyer, requestTransition]);
+
   if (loading) return null;
+  if (isAuthenticatedBuyer) {
+    return (
+      <section className="seller-auth-transition-state seller-auth-card" aria-labelledby="seller-transition-title">
+        <p className="seller-auth-card__eyebrow">Seller Portal</p>
+        <h1 id="seller-transition-title">Seller sign in is a separate workspace.</h1>
+        <p className="seller-auth-card__description">Log out of the buyer account to continue with company seller sign in.</p>
+        {dialog}
+      </section>
+    );
+  }
   if (isAuthenticated && user?.role === 'seller' && !selection && !sellerContext?.requiresBusinessSelection) {
     return <Navigate to="/seller/dashboard" replace />;
   }
@@ -76,10 +92,10 @@ export default function SellerLoginPage() {
 
   if (selection) {
     return (
-      <section className="w-full max-w-2xl rounded-2xl border border-emerald-100 bg-white p-6 shadow-sm md:p-8">
-        <p className="mb-2 text-sm font-semibold uppercase tracking-[0.16em] text-emerald-700">Seller Portal</p>
-        <h1 className="font-display text-3xl font-bold text-slate-900">Choose a business</h1>
-        <p className="mt-2 text-sm text-slate-600">Your account is authorized for more than one business. Select the workspace you want to open.</p>
+      <section className="seller-auth-card seller-auth-card--wide">
+        <p className="seller-auth-card__eyebrow">Seller Portal</p>
+        <h1>Choose a business</h1>
+        <p className="seller-auth-card__description">Your account is authorized for more than one business. Select the workspace you want to open.</p>
         {error && <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
         <div className="mt-6 grid gap-3">
           {memberships.map((membership) => (
@@ -103,10 +119,10 @@ export default function SellerLoginPage() {
   }
 
   return (
-    <section className="w-full max-w-md rounded-2xl border border-emerald-100 bg-white p-6 shadow-sm md:p-8">
-      <p className="mb-2 text-sm font-semibold uppercase tracking-[0.16em] text-emerald-700">Seller Portal</p>
-      <h1 className="font-display text-3xl font-bold text-slate-900">Company seller sign in</h1>
-      <p className="mt-2 text-sm text-slate-600">Use the company email assigned to your TrustNest business membership.</p>
+    <section className="seller-auth-card" aria-labelledby="seller-login-title">
+      <p className="seller-auth-card__eyebrow">Seller Portal</p>
+      <h1 id="seller-login-title">Company Seller Sign In</h1>
+      <p className="seller-auth-card__description">Use the company email assigned to you by your business administrator.</p>
 
       {(error || searchParams.get('error')) && (
         <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -132,7 +148,7 @@ export default function SellerLoginPage() {
           onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
         />
         <div className="flex justify-end">
-          <Link to="/seller/forgot-password" className="text-sm font-medium text-emerald-700 hover:text-emerald-900">Forgot password?</Link>
+          <Link to="/seller/forgot-password" className="seller-auth-card__footer-link text-sm">Forgot password?</Link>
         </div>
         <Button type="submit" fullWidth loading={submitting}>Sign in to Seller Portal</Button>
       </form>
@@ -146,7 +162,13 @@ export default function SellerLoginPage() {
 
       <p className="mt-6 text-center text-sm text-slate-600">
         Need a seller account?{' '}
-        <Link to="/seller/register" className="font-semibold text-emerald-700 hover:text-emerald-900">Register for Seller Portal</Link>
+        <BuyerSellerTransitionGuard destination="/seller/register">
+          {(requestTransition) => (
+            <Link to="/seller/register" onClick={requestTransition} className="seller-auth-card__footer-link">
+              Register my business shop
+            </Link>
+          )}
+        </BuyerSellerTransitionGuard>
       </p>
     </section>
   );

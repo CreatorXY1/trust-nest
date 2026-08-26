@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 export default function Modal({
   isOpen,
@@ -10,6 +10,8 @@ export default function Modal({
   backdropClassName = '',
 }) {
   const sizes = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl', full: 'max-w-6xl' };
+  const titleId = useId();
+  const panelRef = useRef(null);
 
   useEffect(() => {
     if (isOpen) document.body.style.overflow = 'hidden';
@@ -18,9 +20,46 @@ export default function Modal({
   }, [isOpen]);
 
   useEffect(() => {
-    const handler = (e) => { if (e.key === 'Escape') onClose?.(); };
-    if (isOpen) window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    if (!isOpen) return undefined;
+
+    const panel = panelRef.current;
+    const focusableSelector = [
+      'a[href]',
+      'button:not([disabled])',
+      'input:not([disabled])',
+      'select:not([disabled])',
+      'textarea:not([disabled])',
+      '[tabindex]:not([tabindex="-1"])',
+    ].join(',');
+    const focusableElements = panel ? [...panel.querySelectorAll(focusableSelector)] : [];
+    const previouslyFocused = document.activeElement;
+    (focusableElements[0] ?? panel)?.focus();
+
+    const handler = (event) => {
+      if (event.key === 'Escape') {
+        onClose?.();
+        return;
+      }
+      if (event.key !== 'Tab' || focusableElements.length === 0) return;
+
+      const first = focusableElements[0];
+      const last = focusableElements[focusableElements.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', handler);
+    return () => {
+      window.removeEventListener('keydown', handler);
+      if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
+        previouslyFocused.focus();
+      }
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -34,6 +73,11 @@ export default function Modal({
       />
       {/* Panel */}
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        tabIndex="-1"
         className={`
           relative w-full glass rounded-2xl overflow-hidden
           shadow-[0_8px_32px_rgba(0,0,0,0.15)]
@@ -46,9 +90,11 @@ export default function Modal({
         {/* Header */}
         {title && (
           <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
-            <h3 className="text-lg font-semibold font-display">{title}</h3>
+            <h3 id={titleId} className="text-lg font-semibold font-display">{title}</h3>
             <button
+              type="button"
               onClick={onClose}
+              aria-label="Close dialog"
               className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">

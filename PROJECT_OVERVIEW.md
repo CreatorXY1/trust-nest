@@ -1,8 +1,8 @@
 # TrustNest — Project Overview
 
-> **Document Version:** 1.4.7
+> **Document Version:** 1.4.8
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-26
+> **Last Updated:** 2026-08-27
 > **Status:** Active Development
 
 ---
@@ -51,6 +51,12 @@ TrustNest supports catalog browsing, cart, checkout, order tracking, disputes, r
 Seller authentication is served from the dedicated `/seller/*` portal entry points. The backend resolves a seller employee through `users → business_memberships → businesses`; the browser may request a business context only after the server returns that membership. One active membership is selected automatically, while multiple memberships are presented as a server-provided selection list. Missing, revoked, suspended, inactive, deleted, or cross-business memberships are rejected.
 
 The new `businesses`, `business_memberships`, and `seller_invitations` tables add organization identity without replacing the validated commerce and financial `seller_id` relationships. Each business keeps the existing seller owner as `seller_account_id`, so products, orders, order items, conversations, wallets, escrow, settlements, disputes, and analytics continue to use the same seller resource owner. Existing seller accounts are backfilled deterministically; incomplete legacy store identity is marked `migration_status = 'REVIEW_REQUIRED'` for controlled review.
+
+### Seller Portal navigation and account transition boundary
+
+The buyer footer separates seller information from seller authentication: `Register my business shop` and `Seller registration process` open the public `/seller/register-guide` page (the latter targets `#registration-process`), `Seller onboarding` remains `/seller/onboarding`, and `Seller sign in` targets `/seller/login`. The guide explains the business-shop registration journey and the existing five-step onboarding process before exposing the account form.
+
+The reusable `BuyerSellerTransitionGuard` protects seller authentication and actual seller registration from an active buyer session. A buyer must explicitly choose `Logout` before the existing `AuthContext.logout()` flow clears/revokes the session and navigates to the requested seller entry point; `Cancel` leaves the buyer on the current page and authenticated. Public seller information remains accessible without logout. Admin authentication is not part of this boundary.
 
 ## 2. Vision & Goals
 
@@ -703,6 +709,7 @@ Based on internal `TODO.md` and project files:
 - [ ] *(Phase 0C remaining)* Security logs are console-only; forward to a centralized log drain or SIEM.
 - [ ] *(Update 86)* Stripe Elements requires `VITE_STRIPE_PUBLISHABLE_KEY` in the frontend/build environment; hosted payment configuration still requires direct deployment verification.
 - [x] *(2026-08-25 homepage redesign)* Removed the placeholder social-icon row from `Footer.jsx`; public footer links now point to supported marketplace, seller, support, and account routes.
+- [x] *(2026-08-27 seller portal UX remediation)* Added the public `/seller/register-guide`, distinct seller footer destinations, buyer-to-seller logout confirmation using the existing logout flow, accessible dialog semantics, and TrustNest-consistent seller authentication/registration surfaces. Existing seller membership, company-email Google OAuth, onboarding, verification, and buyer authentication contracts remain unchanged.
 
 ---
 
@@ -715,6 +722,13 @@ Based on internal `TODO.md` and project files:
 - Added owner/manager invitation support and invitation-only employee password/Google onboarding. Seller Google OAuth requires a pre-authorized company email and exact match with Google's verified email; `login_hint` is advisory only.
 - Preserved `seller_id` ownership for existing products, orders, wallets, escrow, settlements, disputes, analytics, and messaging by resolving each employee session to the business owner's seller account.
 - Added idempotent schema/runtime backfill and focused membership/company-email OAuth regression coverage. Local tests do not prove hosted OAuth/provider, deployment, or restart behavior.
+
+### Seller Portal UX and Navigation Remediation (2026-08-27)
+
+- Added the public `/seller/register-guide` with business eligibility, required information, verification expectations, post-registration status, and the existing five-step seller onboarding process.
+- Renamed the buyer-facing seller CTA to `Register my business shop`; seller registration process, onboarding, and sign-in now have distinct destinations and purposes, with no seller registration link using the buyer `#how-it-works` section.
+- Added `BuyerSellerTransitionGuard` for `/seller/login` and actual `/seller/register` transitions. It requires an authenticated buyer to confirm logout, reuses `AuthContext.logout()`, preserves the buyer session on cancel, and keeps informational seller pages public.
+- Reused TrustNest buyer tokens/components and added responsive seller-public styles for Seller Portal login, registration, guide, dark mode, and accessible transition dialogs. Seller company-email/password/Google and backend membership authorization remain unchanged.
 
 ### Homepage Reference Refinement (2026-08-26)
 
