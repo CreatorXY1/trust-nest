@@ -1,6 +1,8 @@
 import { createElement } from 'react';
 import { Link } from 'react-router-dom';
 import { PRODUCT_CATEGORY_OPTIONS } from '../../constants/productCategories';
+import RailControls from './RailControls';
+import { useHorizontalRail } from './useHorizontalRail';
 
 const CATEGORY_ICONS = {
   Furniture: FurnitureIcon,
@@ -22,20 +24,50 @@ export default function CategoryQuickLinks({ products = [] }) {
     }
     return result;
   }, {});
+  const popularCategories = products.reduce((result, product) => {
+    if (product?.category && !result.includes(product.category)) result.push(product.category);
+    return result;
+  }, []);
+  const categories = [
+    ...popularCategories,
+    ...PRODUCT_CATEGORY_OPTIONS.filter((category) => !popularCategories.includes(category)),
+  ];
+  const railId = 'popular-categories-rail';
+  const {
+    railRef,
+    canScrollPrevious,
+    canScrollNext,
+    scrollPrevious,
+    scrollNext,
+  } = useHorizontalRail();
 
   return (
     <section id="categories" className="tn-home-section tn-category-section" aria-labelledby="categories-title">
       <div className="tn-section-heading">
         <div>
-          <p className="tn-section-eyebrow">Start with a space</p>
-          <h2 id="categories-title" className="tn-section-title">Shop by category</h2>
-          <p className="tn-section-description">Find useful pieces for the rooms, routines, and projects that matter to you.</p>
+          <p className="tn-section-eyebrow">What buyers are exploring</p>
+          <h2 id="categories-title" className="tn-section-title">Most popular categories</h2>
+          <p className="tn-section-description">Browse the categories represented in TrustNest&apos;s most popular listings.</p>
         </div>
-        <a className="tn-section-link" href="/products">Browse all <ArrowIcon /></a>
+        <RailControls
+          railId={railId}
+          label="categories"
+          canScrollPrevious={canScrollPrevious}
+          canScrollNext={canScrollNext}
+          onPrevious={scrollPrevious}
+          onNext={scrollNext}
+        />
       </div>
 
-      <div className="tn-category-grid">
-        {PRODUCT_CATEGORY_OPTIONS.map((category) => {
+      <div
+        id={railId}
+        ref={railRef}
+        className="tn-horizontal-rail tn-category-rail"
+        role="region"
+        aria-label="Most popular categories carousel"
+        tabIndex={0}
+      >
+        {categories.map((category) => {
           const CategoryIcon = CATEGORY_ICONS[category] ?? ElectronicsIcon;
           const image = imageByCategory[category];
 
@@ -64,14 +96,6 @@ export default function CategoryQuickLinks({ products = [] }) {
         })}
       </div>
     </section>
-  );
-}
-
-function ArrowIcon() {
-  return (
-    <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }
 

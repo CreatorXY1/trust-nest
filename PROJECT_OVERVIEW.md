@@ -270,7 +270,7 @@ Seller Portal owners continue through the five-step onboarding. Sellers cannot l
 | Testing | Vitest + @testing-library/react + MSW + fast-check |
 | Linting | ESLint 9 |
 
-The buyer-facing marketplace homepage is composed from reusable React sections in `src/components/home/`: an announcement/value bar, editorial product hero, data-backed category explorer, separate featured/new/trending product collections, marketplace value story, purchase-flow explanation, trust-signal summary, seller CTA, and support section. It consumes the existing public `productsAPI.list()` contract with `popular` and `newest` sorting; it does not introduce new business or payment APIs. Seller verification remains an emerald trust signal, while protected checkout remains a distinct teal transaction signal. The public buyer shell keeps existing authentication, cart, theme, notification, messaging, and role portal controls intact.
+The buyer-facing marketplace homepage is composed from reusable React sections in `src/components/home/`: an announcement/value bar, full-bleed editorial product hero, data-backed popular-category rail, separate featured/new/trending product collections, marketplace value story, purchase-flow explanation, trust-signal summary, seller CTA, and support section. Featured Products and New Arrivals expose the existing catalog rows through accessible horizontal rails with previous/next controls instead of forcing an immediate Products-page jump. It consumes the existing public `productsAPI.list()` contract with `popular` and `newest` sorting; it does not introduce new business or payment APIs. Seller verification remains an emerald trust signal, while protected checkout remains a distinct teal transaction signal. The public buyer shell keeps existing authentication, cart, theme, notification, messaging, and role portal controls intact.
 
 ### Backend
 
@@ -715,6 +715,12 @@ Based on internal `TODO.md` and project files:
 - Added owner/manager invitation support and invitation-only employee password/Google onboarding. Seller Google OAuth requires a pre-authorized company email and exact match with Google's verified email; `login_hint` is advisory only.
 - Preserved `seller_id` ownership for existing products, orders, wallets, escrow, settlements, disputes, analytics, and messaging by resolving each employee session to the business owner's seller account.
 - Added idempotent schema/runtime backfill and focused membership/company-email OAuth regression coverage. Local tests do not prove hosted OAuth/provider, deployment, or restart behavior.
+
+### Homepage Reference Refinement (2026-08-26)
+
+- Refined the buyer introduction into a full-bleed, image-led editorial hero using the first available product imagery from the existing catalog, with overlaid customer-intent copy and the requested `Shop Now` CTA.
+- Replaced the static category grid treatment with a `Most popular categories` rail ordered from the `sort=popular` product feed, while preserving every existing category filter link and the category unit test contract.
+- Replaced `View all` controls in Featured Products and New Arrivals with accessible horizontal rails and previous/next controls so shoppers can inspect more current listings in place. Added the reusable `useHorizontalRail` and `RailControls` components; no API, route, cart, authentication, payment, escrow, messaging, dispute, or role behavior changed.
 
 ### P1.3 — Frontend Notifications (2026-08-19)
 

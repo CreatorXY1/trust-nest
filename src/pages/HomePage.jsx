@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import CategoryQuickLinks from '../components/home/CategoryQuickLinks';
 import HowItWorksSection from '../components/home/HowItWorksSection';
@@ -56,42 +56,16 @@ export default function HomePage() {
     return () => { ignore = true; };
   }, []);
 
-  const categoryProducts = useMemo(() => {
-    const seen = new Set();
-    return [...featuredProducts, ...newArrivals].filter((product) => {
-      if (!product?.id || seen.has(product.id)) return false;
-      seen.add(product.id);
-      return true;
-    });
-  }, [featuredProducts, newArrivals]);
-
   const heroProduct = featuredProducts[0] ?? newArrivals[0] ?? null;
-  const heroSupportingProducts = featuredProducts.slice(1, 3);
+  const heroImage = heroProduct?.images?.[1] ?? heroProduct?.image ?? null;
 
   return (
     <div className="tn-home">
       <section className="tn-home-hero" aria-labelledby="home-hero-title">
-        <div className="tn-home-hero__copy">
-          <p className="tn-section-eyebrow">Home essentials, thoughtfully sourced</p>
-          <h1 id="home-hero-title">Find the pieces that make home feel like yours.</h1>
-          <p className="tn-home-hero__lede">
-            Explore furniture, appliances, kitchen finds, and tools from approved local sellers — all in one considered marketplace.
-          </p>
-          <div className="tn-home-hero__actions">
-            <Link to="/products" className="tn-cta tn-cta--gold">Shop products <ArrowIcon /></Link>
-            <a href="#categories" className="tn-cta tn-cta--quiet">Browse categories</a>
-          </div>
-          <div className="tn-home-hero__trust" aria-label="Marketplace benefits">
-            <span><VerifiedIcon /> Verified sellers</span>
-            <span><ShieldIcon /> Protected checkout</span>
-            <span><ChatIcon /> Buyer support</span>
-          </div>
-        </div>
-
-        <HeroShowcase product={heroProduct} supportingProducts={heroSupportingProducts} />
+        <HeroShowcase product={heroProduct} heroImage={heroImage} />
       </section>
 
-      <CategoryQuickLinks products={categoryProducts} />
+      <CategoryQuickLinks products={featuredProducts} />
 
       <ProductSection
         id="featured-products"
@@ -102,6 +76,7 @@ export default function HomePage() {
         loading={loading}
         error={featuredError}
         tone="white"
+        carousel
       />
 
       <WhyTrustNestSection />
@@ -115,6 +90,7 @@ export default function HomePage() {
         loading={loading}
         error={newArrivalsError}
         tone="soft"
+        carousel
       />
 
       <HowItWorksSection />
@@ -145,39 +121,35 @@ export default function HomePage() {
   );
 }
 
-function HeroShowcase({ product, supportingProducts }) {
+function HeroShowcase({ product, heroImage }) {
   return (
-    <div className="tn-home-hero__visual" aria-label="Featured marketplace products">
-      <div className="tn-home-hero__visual-glow" />
-      <div className="tn-home-hero__visual-grid" aria-hidden="true" />
-
-      <div className="tn-hero-product-frame">
-        {product?.image ? (
-          <img src={product.image} alt={product.name} loading="eager" />
+    <div className="tn-home-hero__frame">
+      <div className="tn-home-hero__media" aria-hidden="true">
+        {heroImage ? (
+          <img src={heroImage} alt="" loading="eager" />
         ) : (
-          <div className="tn-hero-product-frame__placeholder" aria-hidden="true">
-            <span>TN</span>
-            <i />
-            <i />
-          </div>
+          <div className="tn-home-hero__fallback" />
         )}
-        <div className="tn-hero-product-frame__caption">
-          <span>{product?.category ?? 'Home edit'}</span>
-          <strong>{product?.name ?? 'Useful things for the way you live'}</strong>
-        </div>
       </div>
-
-      {supportingProducts.map((supportingProduct, index) => (
-        <div key={supportingProduct.id} className={`tn-hero-mini-card tn-hero-mini-card--${index + 1}`}>
-          {supportingProduct.image ? <img src={supportingProduct.image} alt="" loading="lazy" /> : <span aria-hidden="true">{supportingProduct.name?.[0] ?? 'T'}</span>}
-          <div>
-            <small>{supportingProduct.category ?? 'Marketplace find'}</small>
-            <strong>{supportingProduct.name}</strong>
-          </div>
+      <div className="tn-home-hero__scrim" aria-hidden="true" />
+      <div className="tn-home-hero__copy">
+        <h1 id="home-hero-title">Find the pieces that make home feel like yours.</h1>
+        <p className="tn-home-hero__lede">
+          Explore furniture, appliances, kitchen finds, and tools from approved local sellers — all in one considered marketplace.
+        </p>
+        <div className="tn-home-hero__actions">
+          <Link to="/products" className="tn-cta tn-cta--gold">Shop Now <ArrowIcon /></Link>
+          <a href="#categories" className="tn-cta tn-cta--quiet">Browse categories</a>
         </div>
-      ))}
-
-      <span className="tn-hero-stamp"><ShieldIcon /> Protected by process</span>
+        <div className="tn-home-hero__trust" aria-label="Marketplace benefits">
+          <span><VerifiedIcon /> Verified sellers</span>
+          <span><ShieldIcon /> Protected checkout</span>
+          <span><ChatIcon /> Buyer support</span>
+        </div>
+        {product?.name ? (
+          <p className="tn-home-hero__caption">Featured now: <strong>{product.name}</strong></p>
+        ) : null}
+      </div>
     </div>
   );
 }
