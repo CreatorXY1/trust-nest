@@ -98,7 +98,7 @@ export default function Navbar() {
             ))}
           </div>
 
-          {!portalLink ? (
+          {!isAuthenticated ? (
             <Link
               to="/seller/register"
               className="hidden lg:inline-flex items-center rounded-full border border-gold-400/50 px-3 py-1.5 text-xs font-semibold text-gold-600 transition-colors hover:border-gold-500 hover:bg-gold-100"
@@ -301,7 +301,7 @@ export default function Navbar() {
             {navLinks.map((link) => (
               <NavItem key={link.href ?? link.to} link={link} location={location} mobile onClick={() => setMobileMenuOpen(false)} />
             ))}
-            {!portalLink ? (
+            {!isAuthenticated ? (
               <Link
                 to="/seller/register"
                 onClick={() => setMobileMenuOpen(false)}
