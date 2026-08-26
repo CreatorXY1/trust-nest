@@ -1,8 +1,8 @@
 # TrustNest — Technical Architecture
 
-> **Document Version:** 1.4.6
+> **Document Version:** 1.4.7
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-26
+> **Last Updated:** 2026-08-27
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 ---
@@ -856,6 +856,12 @@ main.jsx
 | `/forgot-password` | `Layout` | Public | Password reset request |
 | `/reset-password` | `Layout` | Public | Password reset form |
 | `/auth/callback` | `Layout` | Public | Google OAuth callback |
+| `/seller/register-guide` | `Layout` | Public | Seller business-shop registration guide and process information; accessible while a buyer is authenticated |
+| `/seller/login` | `SellerAuthLayout` | Public seller entry | Company-email/password and Google seller sign-in; buyer sessions require explicit logout confirmation |
+| `/seller/register` | `SellerAuthLayout` | Public seller entry | Seller account creation and existing registration wizard; buyer sessions require explicit logout confirmation |
+| `/seller/forgot-password` | `SellerAuthLayout` | Public seller entry | Seller password reset request |
+| `/seller/reset-password` | `SellerAuthLayout` | Public seller entry | Seller password reset form |
+| `/seller/auth/callback` | `SellerAuthLayout` | Public seller entry | Seller Google OAuth callback |
 | `/buyer/dashboard` | `BuyerProtectedLayout` | `buyer` role | Authenticated buyer landing page (renders the buyer home experience after login/registration) |
 | `/checkout` | `BuyerProtectedLayout` | `buyer` role | Checkout page |
 | `/orders` | `BuyerProtectedLayout` | `buyer` role | Order list |
@@ -864,7 +870,7 @@ main.jsx
 | `/messages` | `ProtectedLayout` | Any auth | Messaging |
 | `/profile` | `ProtectedLayout` | Any auth | Profile (shared buyer/seller) |
 | `/feedback` | `ProtectedLayout` | Any auth | Feedback submission |
-| `/seller/onboarding` | `SellerLayout` | Auth required | 5-step seller onboarding wizard |
+| `/seller/onboarding` | `SellerProtectedLayout` | Seller business auth | Existing 5-step seller onboarding wizard; unauthorized users return to the seller entry point |
 | `/seller/dashboard` | `SellerProtectedLayout` | `seller` + onboarding complete | Seller home dashboard |
 | `/seller/products` | `SellerProtectedLayout` | `seller` + onboarding complete | Product management (My Listings, Add/Edit Product, Inventory) |
 | `/seller/orders` | `SellerProtectedLayout` | `seller` + onboarding complete | Order management |
@@ -942,6 +948,12 @@ Layout
 ├── <Outlet /> (page content)
 └── Footer
 
+Seller public transition boundary
+├── SellerRegistrationGuidePage       (public information)
+├── BuyerSellerTransitionGuard         (buyer logout confirmation)
+├── SellerAuthLayout                   (dedicated seller shell)
+└── SellerLoginPage / SellerRegistrationPage
+
 SellerLayout
 ├── SellerNavbar (sidebar)
 └── <Outlet />
@@ -966,6 +978,10 @@ Page Components
 **Responsive nav-cluster convention (established P1.6):** any group of fixed-size interactive elements in the navbar (icon buttons, avatar, hamburger) carries `flex-shrink-0` so the browser reflows rather than compresses them when the group's authenticated-state width (theme toggle + notification bell + cart + avatar) approaches the viewport width. Only intentionally fluid elements (the search input) are allowed to shrink.
 
 **Interactive-toggle accessibility convention (established P1.6):** buttons that toggle a panel's visibility (mobile hamburger, dropdown triggers) require both `aria-label` (or equivalent accessible name) and `aria-expanded` reflecting current state — `Navbar.jsx`'s hamburger button is the reference implementation.
+
+**Seller account-transition convention (2026-08-27):** `BuyerSellerTransitionGuard` is the shared navigation boundary for actions that enter seller authentication or actual seller registration. It detects an authenticated buyer, prevents immediate route transfer, presents a semantic modal with visible focus and Escape/cancel behavior, and calls the existing `AuthContext.logout()` before navigating after confirmation. Informational seller routes, including `/seller/register-guide`, remain public. The guard is a client-side session transition control only; seller membership, company-email matching, Google verified-email matching, and seller-resource authorization remain backend-authoritative.
+
+**Seller public visual convention (2026-08-27):** `SellerAuthLayout`, Seller Login, Seller Registration, and `SellerRegistrationGuidePage` use the existing TrustNest navy, gold, teal, emerald, Poppins, Inter, rounded-surface, form, and light/dark theme tokens through `src/styles/seller-public.css`; they do not create a second seller authorization or design-system contract.
 
 **Reference mockup:** a standalone `trustnest-ui-mockup.html` (dark-theme exploratory pass, produced during design review) documents an alternate card anatomy — rating/sold-count line, seller row, escrow-seal corner treatment — not yet implemented in `ProductCard.jsx`. Treat it as a design reference, not a shipped pattern; the shipped light/dark theme in `index.css` remains the source of truth for production styling.
 

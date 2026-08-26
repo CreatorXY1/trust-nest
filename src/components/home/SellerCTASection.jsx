@@ -9,8 +9,8 @@ export default function SellerCTASection() {
         <p className="tn-section-description">
           List products, manage orders, stay in touch with customers, and build credibility through a marketplace designed for accountable commerce.
         </p>
-        <Link to="/seller/register" className="tn-cta tn-cta--light">
-          Sell on TrustNest
+        <Link to="/seller/register-guide" className="tn-cta tn-cta--light">
+          Register my business shop
           <ArrowIcon />
         </Link>
       </div>

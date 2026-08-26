@@ -310,8 +310,9 @@ export default function RegisterPage({ sellerPortal = false }) {
   }
 
   return (
-    <div className="max-w-3xl mx-auto">
-      <article className="glass rounded-2xl p-6 md:p-7">
+    <div className={`max-w-3xl mx-auto ${sellerPortal ? 'seller-auth-registration-page' : ''}`}>
+      <article className={`glass rounded-2xl p-6 md:p-7 ${sellerPortal ? 'seller-auth-card seller-auth-card--wide' : ''}`}>
+        {sellerPortal && <p className="seller-auth-card__eyebrow">Seller Portal</p>}
         <h1 className="text-3xl font-display font-bold mb-2">{title}</h1>
         <p className="text-slate-muted mb-6">{subtitle}</p>
 
