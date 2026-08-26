@@ -49,7 +49,6 @@ export default function ProductCard({ product }) {
         )}
 
         {discount ? <span className="tn-product-card__discount">-{discount}%</span> : null}
-        <span className="tn-protection-badge"><ShieldMiniIcon /> Protected</span>
       </Link>
 
       <div className="tn-product-card__body">
@@ -142,10 +141,3 @@ function PlaceholderImage({ name }) {
   );
 }
 
-function ShieldMiniIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M12 1L3 5v6c0 5.25 3.75 10.15 9 11.25C17.25 21.15 21 16.25 21 11V5L12 1z" />
-    </svg>
-  );
-}
