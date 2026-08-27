@@ -135,7 +135,7 @@ export default function SellerEscrowPage() {
         <>
           {/* Stats row */}
           <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-            <StatCard label="Available Balance"  value={currency(wallet.available_balance  ?? wallet.availableBalance  ?? 0)} accent="#2DD8A0" />
+            <StatCard label="Available Balance"  value={currency(wallet.available_balance  ?? wallet.availableBalance  ?? 0)} accent="#10b981" />
             <StatCard label="Held Balance"        value={currency(wallet.held_balance        ?? wallet.heldBalance        ?? 0)} accent="#60a5fa" />
             <StatCard label="Released Balance"    value={currency(wallet.released_balance    ?? wallet.releasedBalance    ?? 0)} accent="#F0B429" />
             <StatCard label="Refunded Balance"    value={currency(wallet.refunded_balance    ?? wallet.refundedBalance    ?? 0)} accent="#F58484" />
