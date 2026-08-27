@@ -167,25 +167,25 @@ export default function SellerOrdersPage() {
                   ))}
                 </div>
 
-                {/* Update row */}
-                <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', alignItems: 'end', paddingTop: 16, borderTop: '1px solid var(--sv-row-divider)' }}>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--sv-label-color)' }}>Next Status</span>
-                    <select style={T.select} disabled>
-                      <option value={NEXT_STATUS}>{getOrderStatus(NEXT_STATUS).label}</option>
-                    </select>
-                    <span style={{ fontSize: 11, color: 'var(--sv-dim)' }}>
-                      {confirmable ? 'Only confirmation is available here.' : 'Already beyond seller confirmation.'}
+                {/* Update row — only shown for confirmable orders */}
+                {confirmable ? (
+                  <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', alignItems: 'end', paddingTop: 16, borderTop: '1px solid var(--sv-row-divider)' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--sv-label-color)' }}>Tracking Note (optional)</span>
+                      <input style={T.input} placeholder="e.g., Order verified and accepted" value={note} onChange={(e) => setNote(order.id, e.target.value)} />
+                    </label>
+                    <Btn onClick={() => handleConfirm(order.id)} loading={savingId === order.id} variant="primary" fullWidth>
+                      Confirm Order
+                    </Btn>
+                  </div>
+                ) : (
+                  <div style={{ paddingTop: 12, borderTop: '1px solid var(--sv-row-divider)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <i className="ti ti-info-circle" style={{ fontSize: 15, color: 'var(--sv-dim)', flexShrink: 0 }} />
+                    <span style={{ fontSize: 12.5, color: 'var(--sv-muted)' }}>
+                      This order is beyond seller confirmation. Logistics &amp; Fulfilment manages further status updates.
                     </span>
-                  </label>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--sv-label-color)' }}>Tracking Note (optional)</span>
-                    <input style={T.input} placeholder="e.g., Order verified and accepted" value={note} onChange={(e) => setNote(order.id, e.target.value)} />
-                  </label>
-                  <Btn onClick={() => handleConfirm(order.id)} loading={savingId === order.id} disabled={!confirmable} variant="primary" fullWidth>
-                    Confirm Order
-                  </Btn>
-                </div>
+                  </div>
+                )}
               </article>
             );
           })

@@ -6,7 +6,7 @@ const REGISTRATION_STEPS = [
   ['2', 'Business Identity'],
   ['3', 'Ownership & Authorization'],
   ['4', 'Verification & Compliance'],
-  ['5', 'Payout Setup — PHP'],
+  ['5', 'Payout Setup'],
 ];
 
 function ArrowIcon() {
