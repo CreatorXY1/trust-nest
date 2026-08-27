@@ -42,7 +42,7 @@ For Google Sign-in functionality across the Buyer and Seller Portals:
 **Features:**
 - Buyer and Seller Portal authentication remain separate; Seller Portal access resolves an active backend business membership
 - Seller Google sign-in requires a pre-authorized company email and an exact match with Google's verified email
-- New seller businesses continue through the existing five-step onboarding and verification flow
+- New seller businesses complete the five-step Davao City seller registration and verification flow; seller and marketplace financial values are fixed to PHP
 - Invited employees may create/link a seller account only through their business invitation
 - Profile picture integration from Google
 - Enhanced security with CSRF protection

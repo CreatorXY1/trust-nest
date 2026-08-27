@@ -138,7 +138,7 @@ function evaluateSellerQualification(input, sanitizeText) {
     const missingStep1 = []; // Business Information
     const missingStep2 = []; // Government ID
     const missingStep3 = []; // Store Information
-    const missingStep4 = []; // Bank / GCash Information
+    const missingStep4 = []; // Legacy payout information (compatibility only)
 
     // Step 1: Business Information
     if (!sanitizeText(input.business_type)) missingStep1.push('businessType');
@@ -159,10 +159,9 @@ function evaluateSellerQualification(input, sanitizeText) {
     // Step 3: Store Information
     if (!sanitizeText(input.store_name)) missingStep3.push('storeName');
 
-    // Step 4: Bank / GCash Information
+    // Legacy payout compatibility fields; new onboarding uses structured PHP payout accounts.
     if (!sanitizeText(input.payout_method)) missingStep4.push('payoutMethod');
     if (!sanitizeText(input.payout_account)) missingStep4.push('payoutAccount');
-    if (!sanitizeText(input.preferred_currency)) missingStep4.push('preferredCurrency');
 
     const missing = [...missingStep1, ...missingStep2, ...missingStep3, ...missingStep4];
     const canSell = missing.length === 0;

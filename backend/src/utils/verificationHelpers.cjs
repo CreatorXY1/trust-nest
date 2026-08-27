@@ -1,6 +1,9 @@
 'use strict';
 
-const SELLER_VERIFICATION_STATUSES = new Set(['PENDING', 'VERIFIED', 'REJECTED', 'SUSPENDED']);
+const SELLER_VERIFICATION_STATUSES = new Set([
+    'UNVERIFIED', 'INCOMPLETE', 'PENDING', 'SUBMITTED', 'UNDER_REVIEW',
+    'VERIFIED', 'REJECTED', 'NEEDS_RESUBMISSION', 'SUSPENDED',
+]);
 
 function normalizeVerificationStatus(value, fallback = 'PENDING') {
     const status = String(value ?? fallback).trim().toUpperCase();
@@ -34,7 +37,7 @@ function getTrustBadges({ verificationStatus, trustCategory }) {
     return badges;
 }
 
-function normalizeVerification(row) {
+function normalizeVerification(row, { includeSensitive = false } = {}) {
     if (!row) return null;
     return {
         id: row.id,
@@ -49,16 +52,18 @@ function normalizeVerification(row) {
         additionalInfoRequest: row.additional_info_request,
         expirationDate: row.expiration_date,
         governmentIdType: row.government_id_type,
-        governmentIdUrl: row.government_id_url,
-        selfieUrl: row.selfie_url,
-        businessPermitUrl: row.business_permit_url,
         storeName: row.store_name,
         storeDescription: row.store_description,
         contactPhone: row.contact_phone,
         contactEmail: row.contact_email,
-        bankName: row.bank_name,
-        bankAccountNumber: row.bank_account_number,
-        gcashNumber: row.gcash_number,
+        ...(includeSensitive ? {
+            governmentIdUrl: row.government_id_url,
+            selfieUrl: row.selfie_url,
+            businessPermitUrl: row.business_permit_url,
+            bankName: row.bank_name,
+            bankAccountNumber: row.bank_account_number,
+            gcashNumber: row.gcash_number,
+        } : {}),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
     };
@@ -125,7 +130,11 @@ function mapVerificationStatus(status) {
         case 'SUSPENDED':
             return 'SUSPENDED';
         case 'PENDING':
-            return 'PENDING';
+            return 'UNDER_REVIEW';
+        case 'UNDER_REVIEW':
+            return 'UNDER_REVIEW';
+        case 'NEEDS_RESUBMISSION':
+            return 'NEEDS_RESUBMISSION';
         default:
             return 'PENDING';
     }
@@ -175,7 +184,6 @@ function evaluateSellerQualification(input) {
 
     if (!sanitizeText(input.payout_method)) missingStep4.push('payoutMethod');
     if (!sanitizeText(input.payout_account)) missingStep4.push('payoutAccount');
-    if (!sanitizeText(input.preferred_currency)) missingStep4.push('preferredCurrency');
 
     const missing = [...missingStep1, ...missingStep2, ...missingStep3, ...missingStep4];
     const canSell = missing.length === 0;

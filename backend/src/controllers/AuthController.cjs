@@ -61,6 +61,26 @@ class AuthController {
         }
     };
 
+    requestEmailVerification = async (req, res) => {
+        try {
+            return res.json(await this.authService.requestEmailVerification(req.user.id));
+        } catch (err) {
+            if (err instanceof AuthServiceError) return res.status(err.status).json({ message: err.message });
+            console.error('[EmailVerificationRequest]', this.formatError(err));
+            return res.status(503).json({ message: 'Email verification service is unavailable. Please try again later.' });
+        }
+    };
+
+    verifyEmail = async (req, res) => {
+        try {
+            return res.json(await this.authService.verifyEmail(req.body?.token));
+        } catch (err) {
+            if (err instanceof AuthServiceError) return res.status(err.status).json({ message: err.message });
+            console.error('[EmailVerification]', this.formatError(err));
+            return res.status(400).json({ message: 'Email verification could not be completed.' });
+        }
+    };
+
     logout = async (req, res) => {
         try {
             if (typeof this.revokeToken !== 'function') throw new Error('Token revocation is not configured');

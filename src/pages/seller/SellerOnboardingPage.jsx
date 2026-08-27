@@ -1,504 +1,368 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
-import Input, { Select } from '../../components/ui/Input';
-import Spinner from '../../components/ui/Spinner';
-import { authAPI } from '../../services/api';
-import { setAuthToken } from '../../utils/authSession';
+import Input, { Select, Textarea } from '../../components/ui/Input';
+import { authAPI, sellerOnboardingAPI } from '../../services/api';
 
-const STEP_TITLES = [
-  'Business Information',
-  'Government ID',
-  'Store Information',
-  'Bank / GCash Information',
-  'Verification',
+const STEPS = [
+  { number: 1, title: 'Account Setup', short: 'Account' },
+  { number: 2, title: 'Business Identity', short: 'Business' },
+  { number: 3, title: 'Ownership & Authorization', short: 'Authority' },
+  { number: 4, title: 'Verification & Compliance', short: 'Verify' },
+  { number: 5, title: 'Payout Setup', short: 'Payout' },
 ];
 
+const emptyForm = {
+  business: {
+    businessType: '', legalBusinessName: '', storeBrandName: '', businessAddress: '', barangay: '',
+    city: 'Davao City', region: 'Davao del Sur', postalCode: '', country: 'Philippines',
+    businessContactNumber: '', businessEmail: '', websiteSocial: '',
+  },
+  ownership: {
+    isOwner: true, role: 'OWNER', ownerRepresentativeName: '', ownerIdNumber: '', contactNumber: '',
+    authorizationType: '', authorizationDocumentId: '', beneficialOwners: [],
+  },
+  compliance: {
+    governmentIdType: '', governmentIdNumber: '', registrationType: '', registrationNumber: '',
+    taxIdentificationNumber: '', taxNotApplicable: false, proofOfAddressType: '',
+  },
+  payout: { method: '', accountHolderName: '', provider: '', accountIdentifier: '', accountIdentifierMasked: '' },
+};
+
+function statusLabel(status) {
+  return String(status ?? 'NOT_STARTED').replaceAll('_', ' ');
+}
+
+function statusClass(status) {
+  const normalized = String(status ?? '').toUpperCase();
+  if (normalized === 'VERIFIED' || normalized === 'SELLER_ACTIVATED') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+  if (normalized === 'REJECTED' || normalized === 'NEEDS_RESUBMISSION' || normalized === 'SUSPENDED') return 'border-red-200 bg-red-50 text-red-700';
+  if (normalized === 'UNDER_REVIEW' || normalized === 'SUBMITTED') return 'border-blue-200 bg-blue-50 text-blue-700';
+  return 'border-slate-200 bg-slate-50 text-slate-600';
+}
+
+function fileTypeLabel(type) {
+  return String(type).replaceAll('_', ' ').toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
+}
+
 export default function SellerOnboardingPage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { user } = useAuth();
+  const [activeStep, setActiveStep] = useState(Math.min(5, Math.max(2, Number(searchParams.get('step') || 2))));
+  const [form, setForm] = useState(emptyForm);
+  const [payload, setPayload] = useState(null);
+  const [files, setFiles] = useState({});
+  const [uploading, setUploading] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-  const [onboarding, setOnboarding] = useState(null);
-  const [user, setUser] = useState(null);
+  const [message, setMessage] = useState('');
+  const [requestingEmailVerification, setRequestingEmailVerification] = useState(false);
+  const [emailVerificationUrl, setEmailVerificationUrl] = useState('');
 
-  // Active step in the frontend wizard (1 to 5)
-  const [wizardStep, setWizardStep] = useState(1);
+  const documents = payload?.documents ?? [];
+  const currentStatus = payload?.onboarding ?? {};
+  const account = payload?.user ?? user ?? {};
 
-  const [form, setForm] = useState({
-    businessType: '',
-    storeName: '',
-    businessAddress: '',
-    businessCity: '',
-    businessCountry: '',
-    governmentIdNumber: '',
-    businessRegistrationNumber: '',
-    taxIdentificationNumber: '',
-    payoutMethod: '',
-    payoutAccount: '',
-    preferredCurrency: 'PHP',
-  });
+  function applyPayload(nextPayload) {
+    setPayload(nextPayload);
+    if (nextPayload?.business) {
+      setForm((previous) => ({
+        ...previous,
+        business: { ...previous.business, ...nextPayload.business },
+      }));
+    }
+    if (nextPayload?.ownership) {
+      setForm((previous) => ({
+        ...previous,
+        ownership: {
+          ...previous.ownership,
+          ...nextPayload.ownership,
+          beneficialOwners: nextPayload.beneficialOwners ?? previous.ownership.beneficialOwners,
+        },
+      }));
+    }
+    if (nextPayload?.compliance) {
+      setForm((previous) => ({ ...previous, compliance: { ...previous.compliance, ...nextPayload.compliance } }));
+    }
+    if (nextPayload?.payout) {
+      setForm((previous) => ({
+        ...previous,
+        payout: {
+          ...previous.payout,
+          method: nextPayload.payout.method ?? '',
+          accountHolderName: nextPayload.payout.accountHolderName ?? '',
+          provider: nextPayload.payout.provider ?? '',
+          accountIdentifier: '',
+          accountIdentifierMasked: nextPayload.payout.accountIdentifierMasked ?? nextPayload.payout.accountIdentifier ?? '',
+        },
+      }));
+    }
+  }
 
   useEffect(() => {
-    let ignore = false;
-
-    async function loadData() {
-      try {
-        setLoading(true);
-        const data = await authAPI.getSellerOnboarding();
-        if (ignore) return;
-        setUser(data.user);
-        setOnboarding(data.onboarding);
-
-        const currentDbStep = Number(data.onboarding?.step ?? 1);
-        setWizardStep(currentDbStep > 5 ? 5 : currentDbStep);
-
-        setForm({
-          businessType: data.user?.business_type ?? '',
-          storeName: data.user?.store_name ?? '',
-          businessAddress: data.user?.business_address ?? '',
-          businessCity: data.user?.business_city ?? '',
-          businessCountry: data.user?.business_country ?? '',
-          governmentIdNumber: data.user?.government_id_number ?? '',
-          businessRegistrationNumber: data.user?.business_registration_number ?? '',
-          taxIdentificationNumber: data.user?.tax_identification_number ?? '',
-          payoutMethod: data.user?.payout_method ?? '',
-          payoutAccount: data.user?.payout_account ?? '',
-          preferredCurrency: data.user?.preferred_currency ?? 'PHP',
-        });
-      } catch (err) {
-        if (!ignore) setError(err.message ?? 'Failed to load onboarding data.');
-      } finally {
-        if (!ignore) setLoading(false);
-      }
-    }
-
-    loadData();
-    return () => { ignore = true; };
+    let mounted = true;
+    sellerOnboardingAPI.get()
+      .then((result) => { if (mounted) applyPayload(result); })
+      .catch((loadError) => { if (mounted) setError(loadError.message ?? 'Unable to load onboarding.'); })
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
   }, []);
 
-  // Check validation for the current step
-  const isStepValid = useMemo(() => {
-    if (wizardStep === 1) {
-      return (
-        form.businessType.trim() !== '' &&
-        form.businessAddress.trim() !== '' &&
-        form.businessCity.trim() !== '' &&
-        form.businessCountry.trim() !== ''
-      );
-    }
-    if (wizardStep === 2) {
-      return (
-        form.governmentIdNumber.trim() !== '' ||
-        form.businessRegistrationNumber.trim() !== '' ||
-        form.taxIdentificationNumber.trim() !== ''
-      );
-    }
-    if (wizardStep === 3) {
-      return form.storeName.trim() !== '';
-    }
-    if (wizardStep === 4) {
-      return (
-        form.payoutMethod.trim() !== '' &&
-        form.payoutAccount.trim() !== '' &&
-        form.preferredCurrency.trim() !== ''
-      );
-    }
-    return true; // Step 5 is review
-  }, [wizardStep, form]);
+  const stepStatus = {
+    1: currentStatus.accountStatus ?? 'ACCOUNT_CREATED',
+    2: currentStatus.businessStatus ?? 'NOT_STARTED',
+    3: currentStatus.ownershipStatus ?? 'NOT_STARTED',
+    4: currentStatus.complianceStatus ?? 'NOT_STARTED',
+    5: currentStatus.payoutStatus ?? 'NOT_STARTED',
+  };
 
-  async function handleSaveStep(nextStepAfterSave = null) {
+  function update(section, field, value) {
+    setForm((previous) => ({ ...previous, [section]: { ...previous[section], [field]: value } }));
+  }
+
+  async function resendEmailVerification() {
+    try {
+      setRequestingEmailVerification(true);
+      setError('');
+      setMessage('');
+      const result = await authAPI.requestEmailVerification();
+      setEmailVerificationUrl(result.verificationUrl ?? '');
+      setMessage(result.message ?? 'Check your email for a verification link.');
+    } catch (verificationError) {
+      setError(verificationError.message ?? 'Unable to request an email verification link.');
+    } finally {
+      setRequestingEmailVerification(false);
+    }
+  }
+
+  function updateBeneficialOwner(index, field, value) {
+    setForm((previous) => {
+      const beneficialOwners = previous.ownership.beneficialOwners.map((owner, ownerIndex) => ownerIndex === index ? { ...owner, [field]: value } : owner);
+      return { ...previous, ownership: { ...previous.ownership, beneficialOwners } };
+    });
+  }
+
+  function addBeneficialOwner() {
+    setForm((previous) => ({
+      ...previous,
+      ownership: { ...previous.ownership, beneficialOwners: [...previous.ownership.beneficialOwners, { fullName: '', ownershipPercentage: '' }] },
+    }));
+  }
+
+  function removeBeneficialOwner(index) {
+    setForm((previous) => ({
+      ...previous,
+      ownership: { ...previous.ownership, beneficialOwners: previous.ownership.beneficialOwners.filter((_, ownerIndex) => ownerIndex !== index) },
+    }));
+  }
+
+  function validateStep(step) {
+    if (step === 2) {
+      const required = ['businessType', 'legalBusinessName', 'storeBrandName', 'businessAddress', 'barangay', 'postalCode', 'businessContactNumber'];
+      if (required.some((field) => !String(form.business[field] ?? '').trim())) return 'Complete all required Business Identity fields.';
+      if (form.business.city !== 'Davao City' || form.business.country !== 'Philippines' || form.business.region !== 'Davao del Sur') return 'TrustNest seller businesses must operate in Davao City, Davao del Sur, Philippines.';
+    }
+    if (step === 3) {
+      const ownership = form.ownership;
+      if (!ownership.ownerRepresentativeName.trim() || (!ownership.ownerIdNumber.trim() && !ownership.ownerIdNumberMasked) || !ownership.contactNumber.trim()) return 'Complete the owner or authorized representative details.';
+      if (!ownership.isOwner && (!ownership.authorizationType.trim() || (!ownership.authorizationDocumentId && !files.AUTHORIZATION_DOCUMENT))) return 'Non-owner registrants need an authorization type and document.';
+    }
+    if (step === 4) {
+      const compliance = form.compliance;
+      if (!compliance.governmentIdType.trim() || (!compliance.governmentIdNumber.trim() && !compliance.governmentIdNumberMasked) || !compliance.registrationType.trim() || (!compliance.registrationNumber.trim() && !compliance.registrationNumberMasked) || !compliance.proofOfAddressType.trim()) return 'Complete the required compliance information.';
+      if (!compliance.taxNotApplicable && !compliance.taxIdentificationNumber.trim() && !compliance.taxIdentificationNumberMasked) return 'Provide a TIN or mark tax information as not applicable.';
+    }
+    if (step === 5) {
+      if (!form.payout.method || !form.payout.accountHolderName.trim() || (!form.payout.accountIdentifier.trim() && !form.payout.accountIdentifierMasked)) return 'Complete the required payout fields.';
+      if (!form.payout.provider.trim()) return 'Enter the bank name for your payout account.';
+    }
+    return '';
+  }
+
+  async function uploadSelected(type) {
+    const file = files[type];
+    if (!file) return null;
+    setUploading((previous) => ({ ...previous, [type]: true }));
+    try {
+      const result = await sellerOnboardingAPI.uploadDocument(type, file);
+      setFiles((previous) => ({ ...previous, [type]: null }));
+      setPayload((previous) => ({ ...previous, documents: [...(previous?.documents ?? []), result.document] }));
+      return result.document;
+    } finally {
+      setUploading((previous) => ({ ...previous, [type]: false }));
+    }
+  }
+
+  async function uploadForStep(step) {
+    let patch = {};
+    if (step === 3 && !form.ownership.isOwner && files.AUTHORIZATION_DOCUMENT) {
+      const document = await uploadSelected('AUTHORIZATION_DOCUMENT');
+      update('ownership', 'authorizationDocumentId', document.id);
+      patch.authorizationDocumentId = document.id;
+    }
+    if (step === 4) {
+      for (const type of ['GOVERNMENT_ID_FRONT', 'GOVERNMENT_ID_BACK', 'SELFIE_LIVENESS', 'BUSINESS_REGISTRATION', 'TAX_DOCUMENT', 'PROOF_OF_ADDRESS', 'ADDITIONAL_COMPLIANCE']) {
+        if (files[type]) await uploadSelected(type);
+      }
+    }
+    return patch;
+  }
+
+  async function saveStep(step, { submit = false } = {}) {
+    const validationError = validateStep(step);
+    if (validationError) { setError(validationError); return false; }
     try {
       setSaving(true);
       setError('');
-      setSuccess('');
-
-      const data = await authAPI.updateSellerOnboarding({
-        accountType: 'business_seller',
-        businessType: form.businessType,
-        storeName: form.storeName,
-        businessAddress: form.businessAddress,
-        businessCity: form.businessCity,
-        businessCountry: form.businessCountry,
-        governmentIdNumber: form.governmentIdNumber,
-        businessRegistrationNumber: form.businessRegistrationNumber,
-        taxIdentificationNumber: form.taxIdentificationNumber,
-        payoutMethod: form.payoutMethod,
-        payoutAccount: form.payoutAccount,
-        preferredCurrency: form.preferredCurrency,
-      });
-
-      if (data?.token) {
-        setAuthToken(data.token);
-      }
-      setUser(data.user);
-      setOnboarding(data.onboarding);
-
-      if (nextStepAfterSave) {
-        setWizardStep(nextStepAfterSave);
+      setMessage('');
+      const uploadedPatch = await uploadForStep(step);
+      const data = step === 2 ? form.business : step === 3 ? { ...form.ownership, ...uploadedPatch } : step === 4 ? form.compliance : form.payout;
+      const result = await sellerOnboardingAPI.saveStep({ step, ...data, version: payload?.onboarding?.version });
+      applyPayload(result);
+      if (submit) {
+        const submitted = await sellerOnboardingAPI.submit();
+        applyPayload(submitted);
+        setMessage('Your application was submitted for compliance review. Selling remains locked until all required approvals are complete.');
       } else {
-        setSuccess(data.onboarding?.canSell
-          ? 'Onboarding completed! You are now verified to sell.'
-          : 'Progress saved successfully.');
+        setMessage(`Step ${step} saved securely.`);
       }
-    } catch (err) {
-      setError(err.message ?? 'Failed to save onboarding details.');
+      return true;
+    } catch (saveError) {
+      setError(saveError.message ?? 'Unable to save this step. Your previous saved steps were not discarded.');
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
-  function handleNext() {
-    if (!isStepValid) return;
-    const next = wizardStep + 1;
-    handleSaveStep(next);
-  }
-
-  function handleBack() {
-    if (wizardStep > 1) {
-      setWizardStep(wizardStep - 1);
+  async function next() {
+    if (await saveStep(activeStep)) {
+      const nextStep = Math.min(5, activeStep + 1);
+      setActiveStep(nextStep);
+      navigate(`/seller/onboarding?step=${nextStep}`, { replace: true });
     }
   }
 
-  function goToDashboard() {
-    window.location.href = '/seller/dashboard';
+  async function submit() {
+    await saveStep(5, { submit: true });
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-[40vh] flex items-center justify-center">
-        <Spinner size="lg" />
-      </div>
-    );
-  }
+  if (loading) return <div className="seller-page-shell"><div className="seller-card p-6">Loading secure seller onboarding…</div></div>;
 
-  const canSell = Boolean(onboarding?.canSell);
-  const isBusinessSeller = String(user?.seller_type ?? '') === 'business';
-
-  // Presentation-only derived value: how far along the connector line should fill.
-  const progressPct = ((wizardStep - 1) / (STEP_TITLES.length - 1)) * 100;
+  const uploaded = (type) => documents.find((document) => document.documentType === type && !['REJECTED', 'NEEDS_RESUBMISSION'].includes(document.status));
+  const fileField = (type, label, required = false) => (
+    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+      <label className="text-sm font-medium text-slate-muted" htmlFor={`seller-document-${type}`}>{label}{required && <span className="text-red-400 ml-1">*</span>}</label>
+      <input id={`seller-document-${type}`} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="mt-2 block w-full text-sm" onChange={(event) => setFiles((previous) => ({ ...previous, [type]: event.target.files?.[0] ?? null }))} />
+      <p className="mt-1 text-xs text-slate-dim">Private upload. PDF, JPEG, PNG, or WebP up to 12 MB.</p>
+      {uploaded(type) && <p className={`mt-2 inline-block rounded-full border px-2 py-1 text-xs ${statusClass(uploaded(type).status)}`}>{fileTypeLabel(uploaded(type).status)}</p>}
+      {uploading[type] && <p className="mt-2 text-xs text-blue-700">Uploading securely…</p>}
+    </div>
+  );
 
   return (
-    <div className="seller-onboarding max-w-3xl mx-auto space-y-6">
-      {/* Wizard Progress Stepper */}
-      <nav aria-label="Onboarding Progress" className="glass rounded-2xl p-5" style={{ background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border-light)', boxShadow: '0 1px 8px rgba(15,23,42,0.05)' }}>
-        <div className="flex items-center justify-between relative">
-          {STEP_TITLES.map((title, i) => {
-            const stepNum = i + 1;
-            const isActive = wizardStep === stepNum;
-            const isCompleted = wizardStep > stepNum || (stepNum === 5 && canSell);
-            const isClickable = stepNum <= Number(onboarding?.step ?? 1) || isCompleted;
-
-            return (
-              <div key={title} className="flex flex-col items-center flex-1 relative z-10">
-                <button
-                  type="button"
-                  onClick={() => {
-                    // Only allow clicking steps the user has unlocked/completed
-                    const dbStep = Number(onboarding?.step ?? 1);
-                    if (stepNum <= dbStep || isCompleted) {
-                      setWizardStep(stepNum);
-                    }
-                  }}
-                  className={`w-9 h-9 rounded-full flex items-center justify-center font-bold border ${
-                    isActive
-                      ? 'bg-gold-500 text-white border-gold-500'
-                      : isCompleted
-                      ? 'bg-emerald-500 text-white border-emerald-500'
-                      : 'bg-gray-100 text-gray-400 border-gray-200'
-                  }`}
-                  style={{
-                    backgroundColor: isActive ? 'var(--sv-accent)' : isCompleted ? 'var(--sv-success)' : 'var(--sv-surface-soft)',
-                    borderColor: isActive ? 'var(--sv-accent)' : isCompleted ? 'var(--sv-success)' : 'var(--sv-border-dim)',
-                    color: (isActive || isCompleted) ? '#000' : 'var(--sv-muted)',
-                    cursor: isClickable ? 'pointer' : 'not-allowed',
-                    fontSize: 13.5,
-                    boxShadow: isActive
-                      ? '0 0 0 4px var(--sv-accent-pale), 0 2px 6px rgba(0,0,0,.12)'
-                      : isCompleted
-                        ? '0 1px 4px rgba(0,0,0,.08)'
-                        : 'none',
-                    transition: 'background-color .22s ease, border-color .22s ease, box-shadow .22s ease, transform .15s ease',
-                    transform: isActive ? 'scale(1.06)' : 'scale(1)',
-                  }}
-                >
-                  {isCompleted ? <i className="ti ti-check" style={{ fontSize: 16 }} /> : stepNum}
-                </button>
-                <span
-                  className="text-[11px] font-bold mt-2 text-center hidden md:block"
-                  style={{
-                    color: isActive ? 'var(--sv-accent)' : isCompleted ? 'var(--sv-success)' : 'var(--sv-muted)',
-                    transition: 'color .22s ease',
-                    letterSpacing: '.01em',
-                  }}
-                >
-                  {title}
-                </span>
-              </div>
-            );
-          })}
-          {/* Connector Line */}
-          <div className="absolute top-4.5 left-0 right-0 h-[2px] -z-10" style={{ backgroundColor: 'var(--sv-border-dim)', borderRadius: 999 }}>
-            <div
-              style={{
-                height: '100%',
-                width: `${progressPct}%`,
-                background: 'var(--sv-accent)',
-                borderRadius: 999,
-                transition: 'width .35s ease',
-              }}
-            />
-          </div>
-        </div>
-      </nav>
-
-      {/* Form Content Card */}
-      <article className="seller-onboarding-card" style={{
-        background: 'var(--sv-bg-card)',
-        borderRadius: 16,
-        border: '1px solid var(--sv-border-light)',
-        padding: '28px 32px',
-        boxShadow: '0 1px 6px rgba(15,23,42,0.07)',
-      }}>
-        <div className="flex items-center justify-between border-b pb-4 mb-5" style={{ borderColor: 'var(--sv-border-dim)' }}>
-          <div>
-            <p style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--sv-accent)', margin: '0 0 4px' }}>
-              Step {wizardStep} of {STEP_TITLES.length}
-            </p>
-            <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '1.5rem', fontWeight: 800, color: 'var(--sv-text)', margin: 0 }}>
-              {STEP_TITLES[wizardStep - 1]}
-            </h1>
-            <p style={{ fontSize: 13, color: 'var(--sv-text-secondary)', marginTop: 4 }}>
-              {wizardStep === 5
-                ? 'Review your application details and check verification status.'
-                : 'Please fill out the required information to unlock seller status.'}
-            </p>
-          </div>
-          <span style={{
-            fontSize: 11, fontWeight: 700, padding: '5px 12px', borderRadius: 99,
-            display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap',
-            backgroundColor: canSell ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.1)',
-            color: canSell ? 'var(--sv-success)' : 'var(--sv-danger)',
-            border: `1px solid ${canSell ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)'}`
-          }}>
-            <i className={canSell ? 'ti ti-shield-check' : 'ti ti-clock-hour-4'} style={{ fontSize: 13 }} />
-            {canSell ? 'QUALIFIED TO SELL' : 'ONBOARDING REQUIRED'}
-          </span>
+    <div className="seller-page-shell max-w-5xl mx-auto">
+      <article className="seller-card p-5 md:p-7">
+        <div className="mb-6">
+          <p className="seller-auth-card__eyebrow">TrustNest Seller Portal</p>
+          <h1 className="text-3xl font-display font-bold">Seller registration &amp; verification</h1>
+          <p className="mt-2 text-slate-muted">Create your account, identify your business, prove your authority, verify your business, configure a verified PHP payout method, and become eligible to sell after approval.</p>
         </div>
 
-        {!isBusinessSeller && (
-          <div className="mb-4" style={{ display: 'flex', alignItems: 'flex-start', gap: 8, borderRadius: 10, border: '1px solid var(--sv-warn-border)', background: 'var(--sv-warn-bg)', padding: '10px 14px', fontSize: 13, color: 'var(--sv-warn-text)' }}>
-            <i className="ti ti-info-circle" style={{ fontSize: 15, marginTop: 1, flexShrink: 0 }} />
-            <span>Your account is currently not configured as a Business Seller. Saving progress will switch your account to Business Seller.</span>
+        <div className="grid grid-cols-5 gap-2 mb-6" aria-label="Seller registration progress">
+          {STEPS.map((step) => (
+            <button key={step.number} type="button" className="text-left" onClick={() => step.number > 1 && setActiveStep(step.number)}>
+              <div className={`h-2 rounded-full ${step.number <= activeStep ? 'bg-emerald-500' : 'bg-slate-200'}`} />
+              <span className="mt-2 block text-xs font-medium text-slate-muted">Step {step.number} of 5</span>
+              <span className="hidden md:block text-xs text-slate-dim">{step.short}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div><p className="text-xs uppercase tracking-wide text-slate-dim">Current step</p><h2 className="text-xl font-display font-semibold">{STEPS[activeStep - 1].title}</h2></div>
+          <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${statusClass(stepStatus[activeStep])}`}>{statusLabel(stepStatus[activeStep])}</span>
+        </div>
+
+        {(error || message) && <div className={`mb-5 rounded-xl border px-4 py-3 text-sm ${error ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>{error || message}</div>}
+
+        {String(account.emailVerificationStatus ?? '').toUpperCase() !== 'VERIFIED' && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <span><strong>Email verification required.</strong> Verify {account.email} before entering sensitive ownership/compliance information or submitting for review.</span>
+            <Button type="button" variant="secondary" size="sm" loading={requestingEmailVerification} onClick={resendEmailVerification}>Resend verification link</Button>
+            {emailVerificationUrl && <a className="basis-full break-all text-xs underline" href={emailVerificationUrl}>Open local verification link</a>}
           </div>
         )}
 
-        {(error || success) && (
-          <div style={{
-            marginBottom: 20, borderRadius: 10, padding: '10px 14px', fontSize: 13.5,
-            display: 'flex', alignItems: 'center', gap: 8,
-            border: error ? '1px solid rgba(239,68,68,0.2)' : '1px solid rgba(21,128,61,0.2)',
-            background: error ? 'rgba(239,68,68,0.05)' : 'rgba(21,128,61,0.05)',
-            color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
-          }}>
-            <i className={error ? 'ti ti-alert-circle' : 'ti ti-circle-check'} style={{ fontSize: 15, flexShrink: 0 }} />
-            {error || success}
-          </div>
+        {activeStep === 1 && (
+          <section className="space-y-4">
+            <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800"><strong>Account created.</strong> {account.email} is currently {statusLabel(account.emailVerificationStatus ?? 'PENDING').toLowerCase()}. Verify your email before submitting compliance evidence.</div>
+            <p className="text-sm text-slate-muted">Account identity is kept separate from your business identity. Use Back/Next to continue with the business steps.</p>
+          </section>
         )}
 
-        {/* Wizard Form Sections */}
-        <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
-
-          {/* STEP 1: Business Information */}
-          {wizardStep === 1 && (
-            <div className="space-y-4 sv-step-fade">
-              <div className="grid gap-3 md:grid-cols-2">
-                <Select
-                  label="Business Type *"
-                  value={form.businessType}
-                  onChange={(e) => setForm((prev) => ({ ...prev, businessType: e.target.value }))}
-                >
-                  <option value="">Select Business Type</option>
-                  <option value="individual">Individual / Sole Proprietorship</option>
-                  <option value="company">Corporation / Partnership</option>
-                </Select>
-                <Input
-                  label="Business Country *"
-                  value={form.businessCountry}
-                  onChange={(e) => setForm((prev) => ({ ...prev, businessCountry: e.target.value }))}
-                />
-              </div>
-              <Input
-                label="Business Street Address *"
-                value={form.businessAddress}
-                onChange={(e) => setForm((prev) => ({ ...prev, businessAddress: e.target.value }))}
-              />
-              <Input
-                label="Business City *"
-                value={form.businessCity}
-                onChange={(e) => setForm((prev) => ({ ...prev, businessCity: e.target.value }))}
-              />
+        {activeStep === 2 && (
+          <section className="space-y-4">
+            <p className="text-sm text-slate-muted">Tell buyers and TrustNest which legal business operates the store. A name entered here is not proof that the business exists.</p>
+            <div className="grid gap-3 md:grid-cols-2">
+              <Select label="Business Type" required value={form.business.businessType} onChange={(event) => update('business', 'businessType', event.target.value)}><option value="">Select business type</option><option value="SOLE_PROPRIETOR">Sole Proprietor / Individual</option><option value="PARTNERSHIP">Partnership</option><option value="CORPORATION">Corporation / Company</option><option value="COOPERATIVE">Cooperative</option><option value="OTHER">Other</option></Select>
+              <Input label="Legal Business Name" required value={form.business.legalBusinessName} onChange={(event) => update('business', 'legalBusinessName', event.target.value)} helper="As registered, separate from the public store name." />
+              <Input label="Store / Brand Name" required value={form.business.storeBrandName} onChange={(event) => update('business', 'storeBrandName', event.target.value)} helper="Public-facing display name." />
+              <Input label="Barangay" required value={form.business.barangay} onChange={(event) => update('business', 'barangay', event.target.value)} />
             </div>
-          )}
-
-          {/* STEP 2: Government ID */}
-          {wizardStep === 2 && (
-            <div className="space-y-4 sv-step-fade">
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, borderRadius: 10, background: 'var(--sv-surface-soft)', border: '1px solid var(--sv-border-dim)', padding: '12px 14px', fontSize: 13, color: 'var(--sv-muted)' }}>
-                <i className="ti ti-id-badge-2" style={{ fontSize: 16, marginTop: 1, flexShrink: 0, color: 'var(--sv-accent)' }} />
-                <span>Please provide at least one verification ID number below:</span>
-              </div>
-              <Input
-                label="Government-Issued ID Number *"
-                placeholder="Passport, Driver's License, UMID, etc."
-                value={form.governmentIdNumber}
-                onChange={(e) => setForm((prev) => ({ ...prev, governmentIdNumber: e.target.value }))}
-              />
-              <Input
-                label="Business Registration Number"
-                placeholder="SEC, DTI, or local equivalent"
-                value={form.businessRegistrationNumber}
-                onChange={(e) => setForm((prev) => ({ ...prev, businessRegistrationNumber: e.target.value }))}
-              />
-              <Input
-                label="Tax Identification Number (TIN)"
-                placeholder="TIN Number"
-                value={form.taxIdentificationNumber}
-                onChange={(e) => setForm((prev) => ({ ...prev, taxIdentificationNumber: e.target.value }))}
-              />
+            <Textarea label="Business Address" required value={form.business.businessAddress} onChange={(event) => update('business', 'businessAddress', event.target.value)} />
+            <div className="grid gap-3 md:grid-cols-4">
+              <Input label="City / Municipality" required value={form.business.city} readOnly />
+              <Input label="Province / Region" required value={form.business.region} readOnly />
+              <Input label="Postal / ZIP Code" required value={form.business.postalCode} onChange={(event) => update('business', 'postalCode', event.target.value)} />
+              <Input label="Country" required value={form.business.country} readOnly />
             </div>
-          )}
+            <div className="grid gap-3 md:grid-cols-3"><Input label="Business Contact Number" required value={form.business.businessContactNumber} onChange={(event) => update('business', 'businessContactNumber', event.target.value)} /><Input label="Business Email" helper="Optional" value={form.business.businessEmail} onChange={(event) => update('business', 'businessEmail', event.target.value)} /><Input label="Website / Social Media" helper="Optional" value={form.business.websiteSocial} onChange={(event) => update('business', 'websiteSocial', event.target.value)} /></div>
+          </section>
+        )}
 
-          {/* STEP 3: Store Information */}
-          {wizardStep === 3 && (
-            <div className="space-y-4 sv-step-fade">
-              <Input
-                label="Store / Brand Name *"
-                placeholder="This name will be displayed to buyers in the marketplace"
-                value={form.storeName}
-                onChange={(e) => setForm((prev) => ({ ...prev, storeName: e.target.value }))}
-              />
-            </div>
-          )}
+        {activeStep === 3 && (
+          <section className="space-y-4">
+            <p className="text-sm text-slate-muted">Business membership and authorization are checked by the backend. Entering a business name or ID cannot grant access to someone else’s business.</p>
+            <fieldset className="space-y-2"><legend className="text-sm font-medium text-slate-muted">Are you the owner of the business? <span className="text-red-400">*</span></legend><label className="mr-5 text-sm"><input type="radio" checked={form.ownership.isOwner === true} onChange={() => update('ownership', 'isOwner', true)} /> <span className="ml-1">Yes</span></label><label className="text-sm"><input type="radio" checked={form.ownership.isOwner === false} onChange={() => update('ownership', 'isOwner', false)} /> <span className="ml-1">No</span></label></fieldset>
+            <div className="grid gap-3 md:grid-cols-2"><Select label="Your Role in the Business" required value={form.ownership.role} onChange={(event) => update('ownership', 'role', event.target.value)}><option value="OWNER">Owner</option><option value="AUTHORIZED_REPRESENTATIVE">Authorized Representative</option><option value="MANAGER">Manager</option><option value="PARTNER">Partner</option><option value="OTHER">Other</option></Select><Input label="Owner / Representative Full Name" required value={form.ownership.ownerRepresentativeName} onChange={(event) => update('ownership', 'ownerRepresentativeName', event.target.value)} /></div>
+            <div className="grid gap-3 md:grid-cols-2"><Input label="Owner / Representative Government ID Number" required value={form.ownership.ownerIdNumber} onChange={(event) => update('ownership', 'ownerIdNumber', event.target.value)} helper={form.ownership.ownerIdNumberMasked ? `Saved securely as ${form.ownership.ownerIdNumberMasked}; leave blank to keep it.` : 'Stored encrypted; seller responses show only a mask after saving.'} /><Input label="Contact Number" required value={form.ownership.contactNumber} onChange={(event) => update('ownership', 'contactNumber', event.target.value)} /></div>
+            {!form.ownership.isOwner && <div className="grid gap-3 md:grid-cols-2"><Input label="Authorization Type" required value={form.ownership.authorizationType} onChange={(event) => update('ownership', 'authorizationType', event.target.value)} />{fileField('AUTHORIZATION_DOCUMENT', 'Authorization Document', true)}</div>}
+            <div className="rounded-xl border border-slate-200 p-4"><div className="flex items-center justify-between gap-3"><div><h3 className="font-semibold">Ultimate Beneficial Owners</h3><p className="text-xs text-slate-dim">Add applicable owners for companies, partnerships, or other risk-reviewed businesses.</p></div><Button type="button" variant="secondary" size="sm" onClick={addBeneficialOwner}>Add owner</Button></div>{form.ownership.beneficialOwners.map((owner, index) => <div key={`${index}-${owner.id ?? 'new'}`} className="mt-3 grid gap-2 md:grid-cols-[1fr_180px_auto]"><Input label={index === 0 ? 'Full Name' : ''} value={owner.fullName} onChange={(event) => updateBeneficialOwner(index, 'fullName', event.target.value)} /><Input label={index === 0 ? 'Ownership %' : ''} type="number" min="0.01" max="100" step="0.01" value={owner.ownershipPercentage} onChange={(event) => updateBeneficialOwner(index, 'ownershipPercentage', event.target.value)} /><Button type="button" variant="ghost" size="sm" onClick={() => removeBeneficialOwner(index)}>Remove</Button></div>)}</div>
+          </section>
+        )}
 
-          {/* STEP 4: Bank / GCash Information */}
-          {wizardStep === 4 && (
-            <div className="space-y-4 sv-step-fade">
-              <div className="grid gap-3 md:grid-cols-2">
-                <Select
-                  label="Payout Method *"
-                  value={form.payoutMethod}
-                  onChange={(e) => setForm((prev) => ({ ...prev, payoutMethod: e.target.value }))}
-                >
-                  <option value="">Select Method</option>
-                  <option value="GCash">GCash E-Wallet</option>
-                  <option value="Bank">Bank Account</option>
-                  <option value="PayPal">PayPal</option>
-                  <option value="Stripe">Stripe Payout</option>
-                </Select>
-                <Input
-                  label="Preferred Currency *"
-                  value={form.preferredCurrency}
-                  onChange={(e) => setForm((prev) => ({ ...prev, preferredCurrency: e.target.value.toUpperCase() }))}
-                />
-              </div>
-              <Input
-                label="Payout Account / GCash Mobile Number *"
-                placeholder={form.payoutMethod === 'GCash' ? 'Enter GCash mobile number (e.g. 0917XXXXXXX)' : 'Enter Account Number / Details'}
-                value={form.payoutAccount}
-                onChange={(e) => setForm((prev) => ({ ...prev, payoutAccount: e.target.value }))}
-              />
-            </div>
-          )}
+        {activeStep === 4 && (
+          <section className="space-y-4">
+            <p className="text-sm text-slate-muted">Identifiers support review but do not prove verification by themselves. Upload evidence through private storage; every document receives a review status.</p>
+            <div className="grid gap-3 md:grid-cols-2"><Select label="Government ID Type" required value={form.compliance.governmentIdType} onChange={(event) => update('compliance', 'governmentIdType', event.target.value)}><option value="">Select ID type</option><option>Philippine Passport</option><option>Driver&apos;s License</option><option>UMID</option><option>National ID</option><option>Other Government ID</option></Select><Input label="Government ID Number" required value={form.compliance.governmentIdNumber} onChange={(event) => update('compliance', 'governmentIdNumber', event.target.value)} helper={form.compliance.governmentIdNumberMasked ? `Saved securely as ${form.compliance.governmentIdNumberMasked}; leave blank to keep it.` : undefined} /></div>
+            <div className="grid gap-3 md:grid-cols-2"><Select label="Business Registration Type" required value={form.compliance.registrationType} onChange={(event) => update('compliance', 'registrationType', event.target.value)}><option value="">Select registration type</option><option>DTI</option><option>SEC</option><option>CDA</option><option>Local Business Permit</option><option>Other</option></Select><Input label="Registration Number" required value={form.compliance.registrationNumber} onChange={(event) => update('compliance', 'registrationNumber', event.target.value)} helper={form.compliance.registrationNumberMasked ? `Saved securely as ${form.compliance.registrationNumberMasked}; leave blank to keep it.` : undefined} /></div>
+            <div className="grid gap-3 md:grid-cols-2"><Input label="TIN" value={form.compliance.taxIdentificationNumber} onChange={(event) => update('compliance', 'taxIdentificationNumber', event.target.value)} helper={form.compliance.taxIdentificationNumberMasked ? `Saved securely as ${form.compliance.taxIdentificationNumberMasked}; leave blank to keep it.` : 'Required where applicable.'} /><label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-muted"><input type="checkbox" checked={form.compliance.taxNotApplicable} onChange={(event) => update('compliance', 'taxNotApplicable', event.target.checked)} /> Tax information is not applicable</label></div>
+            <Select label="Proof of Business Address Type" required value={form.compliance.proofOfAddressType} onChange={(event) => update('compliance', 'proofOfAddressType', event.target.value)}><option value="">Select proof type</option><option>Utility Bill</option><option>Business Permit</option><option>Lease Document</option><option>Other Approved Proof</option></Select>
+            <div className="grid gap-3 md:grid-cols-2">{fileField('GOVERNMENT_ID_FRONT', 'Government ID — Front', true)}{fileField('GOVERNMENT_ID_BACK', 'Government ID — Back, when applicable')}{fileField('BUSINESS_REGISTRATION', 'Business Registration Certificate / Document')}{fileField('PROOF_OF_ADDRESS', 'Proof of Business Address', true)}{fileField('SELFIE_LIVENESS', 'Selfie / Liveness, if requested')}{fileField('TAX_DOCUMENT', 'Tax Document, when applicable')}</div>
+          </section>
+        )}
 
-          {/* STEP 5: Verification (Review details & complete status) */}
-          {wizardStep === 5 && (
-            <div className="space-y-5 sv-step-fade">
-              <div style={{ borderRadius: 12, border: '1px solid var(--sv-border-dim)', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,.03)' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
-                  <tbody>
-                    <tr className="sv-review-row" style={{ borderBottom: '1px solid var(--sv-border-dim)' }}>
-                      <td style={{ padding: '11px 14px', fontWeight: 600, color: 'var(--sv-muted)', width: '35%' }}>Business Type</td>
-                      <td style={{ padding: '11px 14px', color: 'var(--sv-text)', textTransform: 'capitalize' }}>{form.businessType || '—'}</td>
-                    </tr>
-                    <tr className="sv-review-row" style={{ borderBottom: '1px solid var(--sv-border-dim)' }}>
-                      <td style={{ padding: '11px 14px', fontWeight: 600, color: 'var(--sv-muted)' }}>Store Name</td>
-                      <td style={{ padding: '11px 14px', color: 'var(--sv-text)', fontWeight: 700 }}>{form.storeName || '—'}</td>
-                    </tr>
-                    <tr className="sv-review-row" style={{ borderBottom: '1px solid var(--sv-border-dim)' }}>
-                      <td style={{ padding: '11px 14px', fontWeight: 600, color: 'var(--sv-muted)' }}>Business Address</td>
-                      <td style={{ padding: '11px 14px', color: 'var(--sv-text)' }}>{`${form.businessAddress}, ${form.businessCity}, ${form.businessCountry}`}</td>
-                    </tr>
-                    <tr className="sv-review-row" style={{ borderBottom: '1px solid var(--sv-border-dim)' }}>
-                      <td style={{ padding: '11px 14px', fontWeight: 600, color: 'var(--sv-muted)' }}>ID / Verification</td>
-                      <td style={{ padding: '11px 14px', color: 'var(--sv-text)' }}>
-                        {[
-                          form.governmentIdNumber && `ID: ${form.governmentIdNumber}`,
-                          form.businessRegistrationNumber && `Reg: ${form.businessRegistrationNumber}`,
-                          form.taxIdentificationNumber && `TIN: ${form.taxIdentificationNumber}`
-                        ].filter(Boolean).join(' | ') || 'None provided'}
-                      </td>
-                    </tr>
-                    <tr className="sv-review-row">
-                      <td style={{ padding: '11px 14px', fontWeight: 600, color: 'var(--sv-muted)' }}>Payout Setup</td>
-                      <td style={{ padding: '11px 14px', color: 'var(--sv-text)' }}>{`${form.payoutMethod} (${form.payoutAccount}) — [${form.preferredCurrency}]`}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+        {activeStep === 5 && (
+          <section className="space-y-4">
+            <p className="text-sm text-slate-muted">Choose a structured payout method. TrustNest stores only what is needed to identify and verify the account; never enter a banking password, PIN, OTP, or authentication secret.</p>
+            <div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-800"><strong>Marketplace currency: PHP.</strong> Currency is fixed by TrustNest for this Davao City deployment. There is no currency selection.</div>
+            <Select label="Payout Method" required value={form.payout.method} onChange={(event) => update('payout', 'method', event.target.value)}><option value="">Select payout method</option><option value="BANK_ACCOUNT">Bank Account</option></Select>
+            <div className="grid gap-3 md:grid-cols-2"><Input label="Account Holder Name" required value={form.payout.accountHolderName} onChange={(event) => update('payout', 'accountHolderName', event.target.value)} /><Input label="Bank Name" required value={form.payout.provider} onChange={(event) => update('payout', 'provider', event.target.value)} /></div>
+            <Input label="Bank Account Number" required value={form.payout.accountIdentifier} onChange={(event) => update('payout', 'accountIdentifier', event.target.value)} helper={form.payout.accountIdentifierMasked ? `Saved securely as ${form.payout.accountIdentifierMasked}; leave blank to keep it.` : 'Stored encrypted and masked after saving. Verification is separate from business verification.'} />
+            <span className={`inline-block rounded-full border px-3 py-1 text-xs font-semibold ${statusClass(stepStatus[5])}`}>Payout status: {statusLabel(stepStatus[5])}</span>
+          </section>
+        )}
 
-              {canSell ? (
-                <div style={{ display: 'flex', gap: 12, borderRadius: 12, border: '1px solid rgba(16,185,129,0.2)', background: 'rgba(16,185,129,0.05)', padding: '16px', color: 'var(--sv-success)' }}>
-                  <i className="ti ti-rosette-discount-check" style={{ fontSize: 22, flexShrink: 0 }} />
-                  <div>
-                    <h3 style={{ margin: '0 0 6px', fontWeight: 700, fontSize: 14.5 }}>Onboarding Complete & Verified</h3>
-                    <p style={{ margin: 0, fontSize: 13, color: 'var(--sv-muted)' }}>Your credentials have been validated successfully. You can now list and sell products on the marketplace.</p>
-                  </div>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', gap: 12, borderRadius: 12, border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.05)', padding: '16px', color: 'var(--sv-danger)' }}>
-                  <i className="ti ti-hourglass-low" style={{ fontSize: 22, flexShrink: 0 }} />
-                  <div>
-                    <h3 style={{ margin: '0 0 6px', fontWeight: 700, fontSize: 14.5 }}>Awaiting Verification</h3>
-                    <p style={{ margin: 0, fontSize: 13, color: 'var(--sv-muted)' }}>Complete all details in Steps 1 through 4 to unlock sales verification.</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Stepper Buttons */}
-          <div className="flex items-center justify-between pt-6 border-t" style={{ borderColor: 'var(--sv-border-dim)' }}>
-            <div>
-              {wizardStep > 1 && (
-                <Button type="button" variant="ghost" onClick={handleBack}>
-                  Back
-                </Button>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <Button type="button" variant="secondary" loading={saving} onClick={() => handleSaveStep(null)}>
-                Save Progress
-              </Button>
-              {wizardStep < 5 ? (
-                <Button type="button" variant="primary" disabled={!isStepValid} onClick={handleNext}>
-                  Next Step
-                </Button>
-              ) : (
-                <Button type="button" variant="primary" onClick={goToDashboard}>
-                  Go to Dashboard
-                </Button>
-              )}
-            </div>
-          </div>
-
-        </form>
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5">
+          <Button type="button" variant="ghost" disabled={activeStep <= 2 || saving} onClick={() => setActiveStep((step) => Math.max(2, step - 1))}>Back</Button>
+          <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" loading={saving} onClick={() => saveStep(activeStep)}>Save Progress</Button>{activeStep < 5 ? <Button type="button" loading={saving} onClick={next}>Next</Button> : <Button type="button" loading={saving} onClick={submit}>Submit for Review</Button>}</div>
+        </div>
+        <p className="mt-4 text-xs text-slate-dim">Completing the form does not automatically activate selling. The backend activates the seller only after business, ownership, compliance, and payout requirements are verified.</p>
       </article>
-
-      <style>{`
-        @keyframes sv-step-fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-        .sv-step-fade { animation: sv-step-fade-in .25s ease; }
-        .sv-review-row:hover { background: var(--sv-surface-soft); }
-      `}</style>
     </div>
   );
 }

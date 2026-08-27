@@ -54,7 +54,7 @@ The new `businesses`, `business_memberships`, and `seller_invitations` tables ad
 
 ### Seller Portal navigation and account transition boundary
 
-The buyer footer separates seller information from seller authentication: `Register my business shop` and `Seller registration process` open the public `/seller/register-guide` page (the latter targets `#registration-process`), `Seller onboarding` remains `/seller/onboarding`, and `Seller sign in` targets `/seller/login`. The guide explains the business-shop registration journey and the existing five-step onboarding process before exposing the account form.
+The buyer footer separates seller information from seller authentication: `Register my business shop` and `Seller registration process` open the public `/seller/register-guide` page (the latter targets `#registration-process`), `Seller onboarding` remains `/seller/onboarding`, and `Seller sign in` targets `/seller/login`. The guide explains the five-step Davao seller registration journey before exposing the account form.
 
 The reusable `BuyerSellerTransitionGuard` protects seller authentication and actual seller registration from an active buyer session. A buyer must explicitly choose `Logout` before the existing `AuthContext.logout()` flow clears/revokes the session and navigates to the requested seller entry point; `Cancel` leaves the buyer on the current page and authenticated. Public seller information remains accessible without logout. Admin authentication is not part of this boundary.
 
@@ -85,7 +85,8 @@ The reusable `BuyerSellerTransitionGuard` protects seller authentication and act
 - Signs in through the dedicated Seller Portal using a company email and an active business membership
 - Business owners can invite `MANAGER` and `STAFF` employees; employees inherit access only to the invited/active business context
 - Seller Google Sign-in requires the entered company email to exactly match Google's verified email and an existing membership or verified-business invitation
-- Completes a 5-step onboarding (Business Info, Government ID, Store Info, Bank/GCash Payout Info, Verification)
+- Completes the five-step seller registration: Account Setup, Business Identity, Ownership & Authorization, Verification & Compliance, and Payout Setup
+- Uses PHP as the server-enforced marketplace and seller payout currency; seller registration has no currency selector
 - Lists products with images, specs, variants, pricing, stock
 - Manages inventory and archives listings
 - Views analytics (revenue, orders, ratings)
@@ -145,8 +146,8 @@ In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/a
 
 ### 4.2 Product Catalog
 
-- Products have: name, description, category, condition (NEW/USED), price, original price, discount %, stock, images (up to 15), specs (JSONB), variants (JSONB), escrow fee, seller currency
-- Multi-currency support: sellers list in their local currency; buyers see prices converted via live exchange rates (`/api/currency/rates`)
+- Products have: name, description, category, condition (NEW/USED), price, original price, discount %, stock, images (up to 15), specs (JSONB), variants (JSONB), escrow fee, and server-enforced PHP seller pricing
+- Buyer display conversion remains available through the existing currency context/rates endpoint, but seller listings, payouts, orders, and escrow calculations remain PHP in this Davao-only deployment
 - Product images stored on AWS S3 (falls back to local storage if AWS not configured)
 - Products can be archived (soft-deleted with expiry) and restored
 - Admin product category management dashboard
@@ -237,14 +238,15 @@ Authenticated notifications are loaded through `/api/notifications` and `/api/no
 
 ### 4.8 Seller Onboarding
 
-Five-step onboarding:
-1. Business Information (Type, address, city, country)
-2. Government ID (Government ID, business registration, or tax ID)
-3. Store Information (Store name)
-4. Bank / GCash Information (Bank/GCash details)
-5. Verification (Onboarding review & status)
+The Seller Portal uses a recoverable, server-persisted five-step flow for the Davao City-only marketplace:
 
-Seller Portal owners continue through the five-step onboarding. Sellers cannot list products until the existing qualification is complete, `seller_can_sell = true`, and verification is `VERIFIED`; employee membership does not bypass that business-level listing gate.
+1. **Account Setup** — first/middle/last name, normalized email, phone, password policy, and separate email/phone verification states.
+2. **Business Identity** — legal name, store/brand name, business type, Davao City address, and Philippines defaults. Legal identity is stored in `businesses`, not only in `users`.
+3. **Ownership & Authorization** — owner/representative relationship, encrypted ID number, authorization document for non-owners, and applicable beneficial owners. The backend creates a temporary membership for the business step, then assigns the existing OWNER/MANAGER/STAFF membership role from the submitted relationship; client business IDs cannot grant access.
+4. **Verification & Compliance** — ID, business registration, tax applicability, proof of address, and risk-based documents uploaded to private storage. Documents and the seller verification record use explicit `NOT_STARTED`, `INCOMPLETE`, `SUBMITTED`, `UNDER_REVIEW`, `VERIFIED`, `REJECTED`, `NEEDS_RESUBMISSION`, and `SUSPENDED` states with review reasons.
+5. **Payout Setup** — structured bank-account details with admin verification. TrustNest currently enables only the existing supported bank payout path; future processor/e-wallet methods require a real provider integration. Currency is always PHP and is assigned/rejected server-side; sellers never select a currency.
+
+The process distinguishes `ACCOUNT_CREATED → BUSINESS_CREATED → OWNERSHIP_VERIFIED → COMPLIANCE_SUBMITTED → COMPLIANCE_APPROVED → PAYOUT_VERIFIED → SELLER_ACTIVATED`. A submitted form is not approval. The existing seller qualification guard still requires the backend to set `seller_can_sell = true` and `verification_status = 'VERIFIED'`; the new activation sync additionally requires verified business, ownership/compliance review, and payout. Employee membership does not bypass the business-level listing gate.
 
 ### 4.10 Feedback System
 
@@ -488,6 +490,8 @@ AWS_BUCKET_NAME=trustnest-media
 # Sensitive evidence storage (disabled unless a private target is explicitly configured)
 SENSITIVE_EVIDENCE_STORAGE_MODE=disabled  # or "s3-private"
 SENSITIVE_EVIDENCE_S3_BUCKET=...
+SENSITIVE_DATA_ENCRYPTION_KEY=...          # dedicated encryption secret; do not reuse JWT_SECRET in production
+EMAIL_VERIFICATION_TTL_SECONDS=86400
 
 # Stripe (optional — falls back to mock mode)
 STRIPE_SECRET_KEY=sk_...
@@ -723,9 +727,17 @@ Based on internal `TODO.md` and project files:
 - Preserved `seller_id` ownership for existing products, orders, wallets, escrow, settlements, disputes, analytics, and messaging by resolving each employee session to the business owner's seller account.
 - Added idempotent schema/runtime backfill and focused membership/company-email OAuth regression coverage. Local tests do not prove hosted OAuth/provider, deployment, or restart behavior.
 
+### Seller Registration and Verification (2026-08-27)
+
+- Replaced the old seller registration/onboarding contract with the five-step Davao City flow: account, business identity, ownership/authorization, evidence-backed compliance, and structured payout.
+- Added normalized `seller_onboarding_applications`, `business_ownership`, `beneficial_owners`, and `seller_payout_accounts` tables, encrypted sensitive identifiers, masked seller responses, optimistic version checks, private document uploads, protected admin document retrieval, payout review, and audit events.
+- Extended the existing `seller_verifications` workflow and admin review boundary; verification approval alone cannot activate a five-step seller until the PHP payout is verified. Existing `seller_id` commerce, wallet, escrow, and settlement ownership remains unchanged.
+- Added Davao City/Philippines server validation, fixed PHP payout/listing defaults, and regression tests for unauthorized documents, non-PHP currency, out-of-scope addresses, secure response minimization, and the new account setup UI.
+- Release assessment remains unchanged: local implementation does not prove hosted S3/email/Redis/restart behavior, and the documented high/critical dependency audit findings remain release blockers.
+
 ### Seller Portal UX and Navigation Remediation (2026-08-27)
 
-- Added the public `/seller/register-guide` with business eligibility, required information, verification expectations, post-registration status, and the existing five-step seller onboarding process.
+- Added the public `/seller/register-guide` with business eligibility, required information, verification expectations, post-registration status, and the five-step seller registration process.
 - Renamed the buyer-facing seller CTA to `Register my business shop`; seller registration process, onboarding, and sign-in now have distinct destinations and purposes, with no seller registration link using the buyer `#how-it-works` section.
 - Added `BuyerSellerTransitionGuard` for `/seller/login` and actual `/seller/register` transitions. It requires an authenticated buyer to confirm logout, reuses `AuthContext.logout()`, preserves the buyer session on cancel, and keeps informational seller pages public.
 - Reused TrustNest buyer tokens/components and added responsive seller-public styles for Seller Portal login, registration, guide, dark mode, and accessible transition dialogs. Seller company-email/password/Google and backend membership authorization remain unchanged.
@@ -904,7 +916,7 @@ Based on internal `TODO.md` and project files:
 - Redis integration with in-memory fallback
 - Docker + Render deployment configuration
 - Vitest test suite (unit, integration, property-based)
-- Multi-step seller onboarding flow
+- Five-step seller registration and evidence-backed onboarding flow
 - Admin invite-based registration system with department/role enforcement
 
 **Documentation added:**
@@ -986,9 +998,9 @@ Notes: The heavy lifting to extract route handlers (`backend/routes/`) and busin
 ### Phase 0A Batch 4 - Seller Domain Decomposition (2026-06-23)
 
 - Extracted 17 seller-facing marketplace routes into `backend/src/routes/seller.routes.cjs`, with `SellerController`, `SellerService`, and `SellerRepository` layers.
-- Moved seller activation, dashboard, product CRUD (create/update/active/archive/restore), product photo upload, customer list, review list, seller messaging (conversations list/detail/reply with Socket.IO `message:received` event), seller onboarding (GET/PUT `/api/auth/seller-onboarding`), and public seller profile (`GET /api/sellers/:id/profile`) out of inline `server.cjs` handlers.
+- Moved seller activation, dashboard, product CRUD (create/update/active/archive/restore), product photo upload, customer list, review list, seller messaging (conversations list/detail/reply with Socket.IO `message:received` event), five-step seller onboarding (`/api/seller/onboarding`), and public seller profile (`GET /api/sellers/:id/profile`) out of inline `server.cjs` handlers.
 - Extracted shared seller product helpers into `backend/src/utils/sellerHelpers.cjs` (`calculateDiscountedSellerPrice`, `getProductArchiveExpiryDate`, `normalizeSellerProduct`).
-- Seller onboarding uses a transaction wrapper (`withTransaction`) to atomically update user profile columns, create `seller_verifications` entries, insert `verification_logs`, and trigger trust score recalculation via `updateTrustScoreOnEvent`.
+- Seller onboarding uses transactional, server-persisted application state, existing `seller_verifications`/`verification_logs`, private evidence storage, ownership/membership checks, payout review, and seller activation synchronization; the retired legacy onboarding endpoints return HTTP 410 and cannot bypass the five-step contract.
 - Preserved route paths, HTTP verbs, middleware order (auth, `requireSellerType`, `requireQualifiedSeller`), response shapes, and existing SQL semantics while keeping seller SQL in `SellerRepository`.
 
 ### Phase 0A Batch 5 - Escrow Domain Decomposition (2026-06-23)
@@ -1228,7 +1240,7 @@ Also see §10 (Admin System) and `TECHNICAL_ARCHITECTURE.md` §13 (Admin System 
 
 ## P1.5.2 Alpha Safety Boundary Remediation (2026-08-21)
 
-- Sensitive evidence and conversation attachments now use a separate private-storage adapter. The default `SENSITIVE_EVIDENCE_STORAGE_MODE=disabled` fails closed with HTTP 503 when private storage is unavailable; it never writes sensitive files to the public-media fallback.
+- Sensitive evidence and conversation attachments now use a separate private-storage adapter. The default `SENSITIVE_EVIDENCE_STORAGE_MODE=disabled` fails closed with HTTP 503 when private storage is unavailable; it never writes sensitive files to the public-media fallback. Production configuration validation requires `s3-private`, a dedicated encryption key, and the private S3 credentials/bucket before seller verification evidence can be released.
 - Public local media remains limited to product photos and profile avatars. The `/public_uploads` mount serves only `products_*` and `avatars_*` filenames; legacy sensitive prefixes are not served.
 - Buyer and dispute evidence responses now expose authenticated API paths rather than raw object URLs. Retrieval checks the authenticated buyer, dispute participant, or administrator before reading the private object and sends `Cache-Control: private, no-store`.
 - Alpha email delivery is explicitly controlled by `ALPHA_EMAIL_MODE`. Render configuration is console-only by default; external provider delivery requires `allowlist` mode and a non-empty `ALPHA_EMAIL_ALLOWLIST`. Unknown, disabled, missing-list, malformed, and non-allowlisted destinations fail closed without provider calls.

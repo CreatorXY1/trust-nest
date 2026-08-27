@@ -147,6 +147,9 @@ class SellerService {
     }
 
     normalizeProductInput(body, user, existing = null) {
+        if (body?.sellerCurrency !== undefined && String(body.sellerCurrency).trim().toUpperCase() !== 'PHP') {
+            throw new SellerServiceError('TrustNest seller listings are fixed to PHP.', 400);
+        }
         const name = existing && body?.name === undefined ? existing.name : String(body?.name ?? '').trim();
         const description = existing && body?.description === undefined
             ? existing.description
@@ -154,9 +157,7 @@ class SellerService {
         const category = existing && body?.category === undefined
             ? existing.category
             : (String(body?.category ?? 'Furniture').trim() || 'Furniture');
-        const sellerCurrency = existing && body?.sellerCurrency === undefined
-            ? (this.normalizeCurrencyCode(existing.seller_currency) || 'USD')
-            : (this.normalizeCurrencyCode(body?.sellerCurrency ?? user?.preferred_currency ?? 'USD') || 'USD');
+        const sellerCurrency = 'PHP';
         const stock = existing && body?.stock === undefined ? this.toInteger(existing.stock, 0) : this.toInteger(body?.stock, Number.NaN);
         const escrowFee = existing && body?.escrowFee === undefined ? this.toMoney(existing.escrow_fee, 2.5) : this.toMoney(body?.escrowFee, existing ? Number.NaN : 2.5);
         const images = existing && body?.images === undefined

@@ -63,6 +63,7 @@ class AuthService {
         ACCOUNT_DELETION_GRACE_DAYS,
         PASSWORD_RESET_TTL_SECONDS,
         PASSWORD_RESET_USED_TTL_SECONDS,
+        EMAIL_VERIFICATION_TTL_SECONDS = 86400,
         PASSWORD_RESET_EMAIL_PROVIDER,
         PASSWORD_RESET_EMAIL_FROM,
         PASSWORD_RESET_EMAIL_FROM_NAME,
@@ -109,6 +110,7 @@ class AuthService {
         this.ACCOUNT_DELETION_GRACE_DAYS = ACCOUNT_DELETION_GRACE_DAYS;
         this.PASSWORD_RESET_TTL_SECONDS = PASSWORD_RESET_TTL_SECONDS;
         this.PASSWORD_RESET_USED_TTL_SECONDS = PASSWORD_RESET_USED_TTL_SECONDS;
+        this.EMAIL_VERIFICATION_TTL_SECONDS = EMAIL_VERIFICATION_TTL_SECONDS;
         this.PASSWORD_RESET_EMAIL_PROVIDER = PASSWORD_RESET_EMAIL_PROVIDER;
         this.PASSWORD_RESET_EMAIL_FROM = PASSWORD_RESET_EMAIL_FROM;
         this.PASSWORD_RESET_EMAIL_FROM_NAME = PASSWORD_RESET_EMAIL_FROM_NAME;
@@ -158,11 +160,6 @@ class AuthService {
             business_address: row.seller_business_address,
             business_city: row.seller_business_city,
             business_country: row.seller_business_country,
-            government_id_number: row.seller_government_id_number,
-            business_registration_number: row.seller_business_registration_number,
-            tax_identification_number: row.seller_tax_identification_number,
-            payout_method: row.seller_payout_method,
-            payout_account: row.seller_payout_account,
             preferred_currency: row.seller_preferred_currency,
             verification_status: row.seller_verification_status,
             deleted_at: row.seller_deleted_at,
@@ -172,8 +169,10 @@ class AuthService {
     _sellerOnboarding(user, state) {
         const owner = this._sellerOwnerFromMembership(state?.context, user);
         const qualification = evaluateSellerQualification(owner, this.sanitizeText);
+        const legacyQualificationSatisfied = Boolean(owner?.seller_can_sell
+            && String(owner?.verification_status ?? '').toUpperCase() === 'VERIFIED');
         const canSell = Boolean(
-            qualification.canSell
+            (qualification.canSell || legacyQualificationSatisfied)
             && owner?.seller_can_sell
             && String(owner?.verification_status ?? '').toUpperCase() === 'VERIFIED'
             && !owner?.deleted_at
@@ -193,6 +192,17 @@ class AuthService {
         }
     }
 
+    async _getOptionalSellerState(userId, client) {
+        try {
+            return await this._getSellerState(userId, null, client);
+        } catch (err) {
+            if (err?.status === 403 && /not associated|membership|business context/i.test(String(err.message))) {
+                return null;
+            }
+            throw err;
+        }
+    }
+
     _sellerSession(user, state) {
         const selected = state?.context ?? null;
         return {
@@ -204,57 +214,29 @@ class AuthService {
     }
 
     validateRegistrationPayload(data = {}, normalizedAccountType, { invitation = false } = {}) {
-        const name = String(data.name ?? '').trim();
+        const firstName = String(data.firstName ?? '').trim();
+        const lastName = String(data.lastName ?? '').trim();
+        const name = String(data.name ?? '').trim() || [firstName, lastName].filter(Boolean).join(' ');
         const email = String(data.email ?? '').trim();
         const password = String(data.password ?? '');
         const isSellerRegistration = normalizedAccountType !== 'buyer';
 
-        if (!name || !email || !password) {
-            throw new AuthServiceError('Name, email, and password are required', 400);
+        if ((!isSellerRegistration && !name) || (isSellerRegistration && (!firstName || !lastName)) || !email || !password) {
+            throw new AuthServiceError(isSellerRegistration
+                ? 'First name, last name, email, and password are required'
+                : 'Name, email, and password are required', 400);
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
             throw new AuthServiceError('Please enter a valid email address', 400);
         }
-        if (password.length < 8) {
-            throw new AuthServiceError('Password must be at least 8 characters', 400);
+        if (password.length < 8 || (isSellerRegistration && (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)))) {
+            throw new AuthServiceError('Password must be at least 8 characters and include upper-case, lower-case, and a number', 400);
+        }
+        if (data.confirmPassword !== undefined && password !== String(data.confirmPassword)) {
+            throw new AuthServiceError('Password confirmation does not match', 400);
         }
         if (!isSellerRegistration || invitation) {
             return;
-        }
-
-        if (!String(data.storeName ?? '').trim()) {
-            throw new AuthServiceError('Store or brand name is required for seller registration', 400);
-        }
-        if (!String(data.businessType ?? '').trim()) {
-            throw new AuthServiceError('Business type is required for seller registration', 400);
-        }
-        if (!String(data.businessAddress ?? '').trim()) {
-            throw new AuthServiceError('Business address is required for seller registration', 400);
-        }
-        if (!String(data.businessCity ?? '').trim()) {
-            throw new AuthServiceError('Business city is required for seller registration', 400);
-        }
-        if (!String(data.businessCountry ?? '').trim()) {
-            throw new AuthServiceError('Business country is required for seller registration', 400);
-        }
-
-        const hasVerificationDocument = [
-            data.governmentIdNumber,
-            data.businessRegistrationNumber,
-            data.taxIdentificationNumber,
-        ].some((value) => String(value ?? '').trim());
-
-        if (!hasVerificationDocument) {
-            throw new AuthServiceError('Provide at least one verification number for seller registration', 400);
-        }
-        if (!String(data.payoutMethod ?? '').trim()) {
-            throw new AuthServiceError('Payout method is required for seller registration', 400);
-        }
-        if (!String(data.payoutAccount ?? '').trim()) {
-            throw new AuthServiceError('Payout account details are required for seller registration', 400);
-        }
-        if (!String(data.preferredCurrency ?? '').trim()) {
-            throw new AuthServiceError('Preferred currency is required for seller registration', 400);
         }
     }
 
@@ -262,7 +244,7 @@ class AuthService {
 
     async register(data) {
         const {
-            name, email, password, phone,
+            name, firstName, middleName, lastName, email, password, confirmPassword, phone,
             accountType, role, sellerType,
             businessType, storeName, businessAddress, businessCity, businessCountry,
             governmentIdNumber, businessRegistrationNumber, taxIdentificationNumber,
@@ -284,6 +266,11 @@ class AuthService {
         }
         this.validateRegistrationPayload(data, normalizedAccountType, { invitation: isInvitationRegistration });
 
+        if (accountRole === 'seller' && preferredCurrency !== undefined
+            && String(preferredCurrency).trim().toUpperCase() !== 'PHP') {
+            throw new AuthServiceError('TrustNest seller registration is fixed to PHP.', 400);
+        }
+
         if (accountRole === 'seller' && (!this.businessRepository || !this.sellerMembershipService)) {
             throw new AuthServiceError('Seller business membership is not configured.', 503);
         }
@@ -301,9 +288,14 @@ class AuthService {
             tax_identification_number: this.sanitizeText(taxIdentificationNumber, 120),
             payout_method: this.sanitizeText(payoutMethod, 80),
             payout_account: this.sanitizeText(payoutAccount, 160),
-            preferred_currency: this.sanitizeText(preferredCurrency, 12)?.toUpperCase() ?? null,
+            preferred_currency: accountRole === 'seller' ? 'PHP' : this.sanitizeText(preferredCurrency, 12)?.toUpperCase() ?? null,
         };
-        const qualification = evaluateSellerQualification({ role: accountRole, seller_type: normalizedSellerType, ...payload }, this.sanitizeText);
+        const normalizedFirstName = this.sanitizeText(firstName, 80);
+        const normalizedMiddleName = this.sanitizeText(middleName, 80);
+        const normalizedLastName = this.sanitizeText(lastName, 80);
+        const accountName = accountRole === 'seller'
+            ? [normalizedFirstName, normalizedMiddleName, normalizedLastName].filter(Boolean).join(' ')
+            : String(name).trim();
 
         const user = await this.userRepository.withTransaction(async (client) => {
             if (await this.userRepository.emailExistsInTransaction(normalizedEmail, client)) {
@@ -321,26 +313,31 @@ class AuthService {
 
             const createdUser = await this.userRepository.createUser({
                 id: this.uuid(),
-                name: String(name).trim(),
+                name: accountName,
+                firstName: normalizedFirstName,
+                middleName: normalizedMiddleName,
+                lastName: normalizedLastName,
                 email: normalizedEmail,
                 passwordHash: hash,
                 phone: this.sanitizeText(phone, 40),
                 role: accountRole,
                 sellerType: normalizedSellerType,
-                sellerOnboardingStep: isInvitationRegistration ? 1 : (accountRole === 'seller' ? qualification.step : 1),
-                sellerOnboardingCompleted: isInvitationRegistration ? false : (accountRole === 'seller' ? qualification.completed : false),
+                sellerOnboardingStep: isInvitationRegistration ? 1 : (accountRole === 'seller' ? 2 : 1),
+                sellerOnboardingCompleted: false,
                 sellerCanSell: false,
-                businessType: isInvitationRegistration ? null : payload.business_type,
-                storeName: isInvitationRegistration ? null : payload.store_name,
-                businessAddress: isInvitationRegistration ? null : payload.business_address,
-                businessCity: isInvitationRegistration ? null : payload.business_city,
-                businessCountry: isInvitationRegistration ? null : payload.business_country,
-                governmentIdNumber: isInvitationRegistration ? null : payload.government_id_number,
-                businessRegistrationNumber: isInvitationRegistration ? null : payload.business_registration_number,
-                taxIdentificationNumber: isInvitationRegistration ? null : payload.tax_identification_number,
-                payoutMethod: isInvitationRegistration ? null : payload.payout_method,
-                payoutAccount: isInvitationRegistration ? null : payload.payout_account,
-                preferredCurrency: isInvitationRegistration ? null : payload.preferred_currency,
+                businessType: isInvitationRegistration ? null : null,
+                storeName: null,
+                businessAddress: null,
+                businessCity: null,
+                businessCountry: null,
+                governmentIdNumber: null,
+                businessRegistrationNumber: null,
+                taxIdentificationNumber: null,
+                payoutMethod: null,
+                payoutAccount: null,
+                preferredCurrency: accountRole === 'seller' ? 'PHP' : payload.preferred_currency,
+                emailVerificationStatus: 'PENDING',
+                phoneVerificationStatus: 'UNVERIFIED',
                 verificationStatus: 'UNVERIFIED',
             }, this.USER_PUBLIC_SELECT, client);
 
@@ -352,27 +349,6 @@ class AuthService {
                         email: normalizedEmail,
                     }, client);
                     if (!accepted) throw new AuthServiceError('Seller invitation is no longer available.', 409);
-                } else {
-                    const business = await this.businessRepository.createBusiness({
-                        id: this.uuid(),
-                        sellerAccountId: createdUser.id,
-                        displayName: payload.store_name,
-                        legalName: payload.store_name,
-                        businessType: payload.business_type,
-                        businessAddress: payload.business_address,
-                        businessCity: payload.business_city,
-                        businessCountry: payload.business_country,
-                        verificationStatus: 'UNVERIFIED',
-                        migrationStatus: 'READY',
-                    }, client);
-                    await this.businessRepository.createMembership({
-                        id: this.uuid(),
-                        businessId: business.id,
-                        userId: createdUser.id,
-                        companyEmail: normalizedEmail,
-                        businessRole: 'OWNER',
-                        status: 'ACTIVE',
-                    }, client);
                 }
             }
 
@@ -383,7 +359,20 @@ class AuthService {
             return { token: this.signToken(user), user, onboarding: null };
         }
 
-        return this._sellerSession(user, await this._getSellerState(user.id));
+        const emailVerification = await this.requestEmailVerification(user.id);
+        const sellerState = isInvitationRegistration ? await this._getSellerState(user.id) : null;
+        return {
+            ...this._sellerSession(user, sellerState),
+            accountCreated: true,
+            emailVerificationRequired: true,
+            emailVerification,
+            onboarding: isInvitationRegistration ? this._sellerOnboarding(user, sellerState) : {
+                canSell: false,
+                step: 2,
+                completed: false,
+                status: 'ACCOUNT_CREATED',
+            },
+        };
     }
 
     // ── Login ────────────────────────────────────────────
@@ -427,7 +416,7 @@ class AuthService {
             throw new AuthServiceError(`This account belongs to the ${correctPortal} portal. Please sign in there instead.`, 403);
         }
         if (normalizedPortal === 'seller') {
-            return this._sellerSession(safe, await this._getSellerState(safe.id));
+            return this._sellerSession(safe, await this._getOptionalSellerState(safe.id));
         }
 
         return { token: this.signToken(safe), user: safe, onboarding: null };
@@ -441,8 +430,10 @@ class AuthService {
             throw new AuthServiceError('User not found', 404);
         }
         if (String(user.role).toLowerCase() === 'seller') {
-            const state = await this._getSellerState(userId, requestedBusinessId);
-            return { user, sellerContext: state.publicContext, onboarding: this._sellerOnboarding(user, state) };
+            const state = requestedBusinessId
+                ? await this._getSellerState(userId, requestedBusinessId)
+                : await this._getOptionalSellerState(userId);
+            return { user, sellerContext: state?.publicContext ?? null, onboarding: this._sellerOnboarding(user, state) };
         }
         return { user, onboarding: null };
     }
@@ -720,6 +711,83 @@ class AuthService {
 
     // ── Forgot Password ──────────────────────────────────
 
+    async requestEmailVerification(userId) {
+        const user = await this.userRepository.findById(userId, this.USER_PUBLIC_SELECT);
+        if (!user) throw new AuthServiceError('User not found', 404);
+        if (user.email_verified_at || String(user.email_verification_status ?? '').toUpperCase() === 'VERIFIED') {
+            return { verified: true, message: 'Your email address is already verified.' };
+        }
+        if (!this.redis?.setex || !this.redis?.get || !this.redis?.del) {
+            throw new AuthServiceError('Email verification service is unavailable. Please try again later.', 503);
+        }
+
+        const userKey = `auth:email-verification:user:${user.id}`;
+        const previousTokenHash = await this.redis.get(userKey);
+        if (previousTokenHash) await this.redis.del(`auth:email-verification:token:${previousTokenHash}`);
+
+        const token = this.crypto.randomBytes(32).toString('hex');
+        const tokenHash = this.hashResetToken(token);
+        const tokenKey = `auth:email-verification:token:${tokenHash}`;
+        await Promise.all([
+            this.redis.setex(tokenKey, this.EMAIL_VERIFICATION_TTL_SECONDS, JSON.stringify({ userId: user.id, email: user.email })),
+            this.redis.setex(userKey, this.EMAIL_VERIFICATION_TTL_SECONDS, tokenHash),
+        ]);
+
+        const portal = String(user.role ?? '').toLowerCase() === 'seller' ? 'seller' : 'buyer';
+        const verificationUrl = `${this.getPortalClientOrigin(portal)}/verify-email?token=${encodeURIComponent(token)}`;
+        let sentByEmail = false;
+        try {
+            const result = await this._sendEmailVerificationEmail({
+                email: user.email,
+                verificationUrl,
+                expiresSeconds: this.EMAIL_VERIFICATION_TTL_SECONDS,
+            });
+            sentByEmail = result.provider !== 'console';
+            if (sentByEmail) console.log(`[Auth] Email verification sent via ${result.provider}${result.messageId ? ' with provider message id' : ''}`);
+        } catch (emailError) {
+            console.error('[EmailVerificationDelivery]', this.formatError(emailError));
+        }
+
+        const response = {
+            verified: false,
+            sent: sentByEmail,
+            message: sentByEmail
+                ? 'Verification instructions have been sent to your email address.'
+                : 'Email verification is pending. Configure the approved email delivery provider and request a new link.',
+        };
+        if ((process.env.NODE_ENV ?? 'development') !== 'production' && !sentByEmail) {
+            response.verificationUrl = verificationUrl;
+        }
+        return response;
+    }
+
+    async verifyEmail(token) {
+        const normalizedToken = String(token ?? '').trim();
+        if (!normalizedToken || normalizedToken.length > 256) throw new AuthServiceError('A valid email verification token is required.', 400);
+        const tokenHash = this.hashResetToken(normalizedToken);
+        const tokenKey = `auth:email-verification:token:${tokenHash}`;
+        const payloadText = typeof this.redis?.getdel === 'function'
+            ? await this.redis.getdel(tokenKey)
+            : await this.redis.get(tokenKey);
+        if (!payloadText) throw new AuthServiceError('This email verification link is invalid or expired.', 400);
+
+        let payload;
+        try {
+            payload = JSON.parse(payloadText);
+        } catch {
+            throw new AuthServiceError('This email verification link is invalid or expired.', 400);
+        }
+        if (!payload?.userId) throw new AuthServiceError('This email verification link is invalid or expired.', 400);
+
+        const user = await this.userRepository.markEmailVerified(payload.userId, this.USER_PUBLIC_SELECT);
+        if (!user) throw new AuthServiceError('User not found', 404);
+        await Promise.all([
+            this.redis.del(`auth:email-verification:user:${payload.userId}`),
+            this.redis.del(tokenKey),
+        ]);
+        return { verified: true, message: 'Your email address has been verified.', user };
+    }
+
     async forgotPassword({ email, portal = 'buyer' }) {
         if (!email?.trim()) {
             throw new AuthServiceError('Email is required', 400);
@@ -880,9 +948,17 @@ class AuthService {
             ? (String(nextLivesInRaw).trim() || null)
             : existing.lives_in;
         const nextPreferredCurrencyRaw = preferredCurrency ?? preferred_currency;
-        const nextPreferredCurrency = nextPreferredCurrencyRaw !== undefined
+        const requestedPreferredCurrency = nextPreferredCurrencyRaw !== undefined
             ? (this.sanitizeText(nextPreferredCurrencyRaw, 12)?.toUpperCase() ?? null)
             : existing.preferred_currency;
+        if (String(existing.role ?? '').toLowerCase() === 'seller'
+            && nextPreferredCurrencyRaw !== undefined
+            && requestedPreferredCurrency !== 'PHP') {
+            throw new AuthServiceError('TrustNest seller financial values are fixed to PHP.', 400);
+        }
+        const nextPreferredCurrency = String(existing.role ?? '').toLowerCase() === 'seller'
+            ? 'PHP'
+            : requestedPreferredCurrency;
 
         let nextAge = existing.age;
         if (age !== undefined) {
@@ -1023,8 +1099,11 @@ class AuthService {
             payout_account: payoutAccount !== undefined ? this.sanitizeText(payoutAccount, 160) : existing.payout_account,
             preferred_currency: preferredCurrency !== undefined
                 ? (this.sanitizeText(preferredCurrency, 12)?.toUpperCase() ?? null)
-                : existing.preferred_currency,
+                : 'PHP',
         };
+        if (payload.role === 'seller' && payload.preferred_currency !== 'PHP') {
+            throw new AuthServiceError('TrustNest seller financial values are fixed to PHP.', 400);
+        }
 
         const onboarding = this._sellerOnboarding({
             ...payload,
@@ -1752,6 +1831,55 @@ class AuthService {
     }
 
     // ── Private: Password Reset Email ────────────────────
+
+    async _sendEmailVerificationEmail({ email, verificationUrl, expiresSeconds }) {
+        const normalizedEmail = String(email ?? '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) throw new Error('Email verification recipient is invalid');
+        if (this.ALPHA_EMAIL_MODE === 'console') return { provider: 'console' };
+        if (this.ALPHA_EMAIL_MODE !== 'allowlist') throw new Error('Alpha email delivery is disabled until a safe mode is configured');
+        if (this.ALPHA_EMAIL_ALLOWLIST.length === 0 || !this.ALPHA_EMAIL_ALLOWLIST.includes(normalizedEmail)) {
+            throw new Error('Email verification recipient is not allowlisted for Alpha email delivery');
+        }
+        if (typeof fetch !== 'function') throw new Error('Global fetch is not available in this Node runtime');
+
+        const expiresHours = Math.max(1, Math.ceil(expiresSeconds / 3600));
+        const subject = 'Verify your TrustNest email address';
+        const text = `Verify your TrustNest email address using this link: ${verificationUrl}\n\nThis link expires in ${expiresHours} hour(s). If you did not create this account, you can ignore this message.`;
+        const html = `<p>Verify your TrustNest email address to continue seller onboarding.</p><p><a href="${verificationUrl}">Verify email address</a></p><p>This link expires in ${expiresHours} hour(s). If you did not create this account, you can ignore this message.</p>`;
+
+        const isSendGridProvider = ['sendgrid', 'twilio', 'twilio-sendgrid', 'twilio_sendgrid'].includes(this.PASSWORD_RESET_EMAIL_PROVIDER);
+        if (isSendGridProvider) {
+            const effectiveSendGridKey = this.SENDGRID_API_KEY || this.TWILIO_SENDGRID_API_KEY;
+            if (!effectiveSendGridKey) throw new Error('SENDGRID_API_KEY or TWILIO_SENDGRID_API_KEY is required for sendgrid/twilio provider');
+            const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${effectiveSendGridKey}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    personalizations: [{ to: [{ email: normalizedEmail }] }],
+                    from: { email: this.PASSWORD_RESET_EMAIL_FROM, name: this.PASSWORD_RESET_EMAIL_FROM_NAME },
+                    subject,
+                    content: [{ type: 'text/plain', value: text }, { type: 'text/html', value: html }],
+                }),
+            });
+            if (!response.ok) throw new Error(`SendGrid error (${response.status})`);
+            return { provider: 'sendgrid', messageId: response.headers.get('x-message-id') ?? null };
+        }
+        if (this.PASSWORD_RESET_EMAIL_PROVIDER === 'resend') {
+            if (!this.RESEND_API_KEY) throw new Error('RESEND_API_KEY is required for resend provider');
+            const response = await fetch('https://api.resend.com/emails', {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${this.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    from: `${this.PASSWORD_RESET_EMAIL_FROM_NAME} <${this.PASSWORD_RESET_EMAIL_FROM}>`,
+                    to: [normalizedEmail], subject, text, html,
+                }),
+            });
+            if (!response.ok) throw new Error(`Resend error (${response.status})`);
+            const data = await response.json().catch(() => null);
+            return { provider: 'resend', messageId: data?.id ?? null };
+        }
+        return { provider: 'console' };
+    }
 
     async _sendPasswordResetEmail({ email, resetUrl, expiresSeconds }) {
         const normalizedEmail = String(email ?? '').trim().toLowerCase();

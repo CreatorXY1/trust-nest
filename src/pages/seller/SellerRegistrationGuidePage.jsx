@@ -2,11 +2,11 @@ import { Link } from 'react-router-dom';
 import BuyerSellerTransitionGuard from '../../components/auth/BuyerSellerTransitionGuard';
 
 const REGISTRATION_STEPS = [
-  ['1', 'Business Information'],
-  ['2', 'Government ID / Business Registration / Tax ID'],
-  ['3', 'Store Information'],
-  ['4', 'Bank / GCash Payout Information'],
-  ['5', 'Verification'],
+  ['1', 'Account Setup'],
+  ['2', 'Business Identity'],
+  ['3', 'Ownership & Authorization'],
+  ['4', 'Verification & Compliance'],
+  ['5', 'Payout Setup — PHP'],
 ];
 
 function ArrowIcon() {
@@ -75,17 +75,18 @@ export default function SellerRegistrationGuidePage() {
           <article className="seller-guide-page__card seller-guide-page__card--teal">
             <h3>Who can register</h3>
             <p>
-              Business owners, authorized representatives, or invited employees who can provide the
-              business information and company email required for the Seller Portal.
+              Business owners or authorized representatives who can provide the business information,
+              ownership evidence, and documents required for the Seller Portal. Existing employees join
+              through a server-validated business invitation.
             </p>
           </article>
           <article className="seller-guide-page__card">
             <h3>What you should prepare</h3>
             <ul>
               <li>Accurate legal and business contact information.</li>
-              <li>At least one government, business-registration, or tax identification detail.</li>
-              <li>Store identity and location information buyers can understand.</li>
-              <li>Bank, GCash, or another supported payout account.</li>
+              <li>Separate legal business and public store identities for a Davao City address.</li>
+              <li>Government ID, registration, tax, and proof-of-address evidence as applicable.</li>
+              <li>A bank payout account for review; TrustNest seller payouts are fixed to PHP.</li>
             </ul>
           </article>
         </div>
@@ -113,17 +114,17 @@ export default function SellerRegistrationGuidePage() {
 
         <div className="seller-guide-page__grid" style={{ marginTop: '1rem' }}>
           <article className="seller-guide-page__card">
-            <h3>Business and store information</h3>
+            <h3>Account, business, and authority</h3>
             <p>
-              Provide the business type, address, city, country, and store or brand name that will
-              be displayed to marketplace buyers.
+              Create your account, verify your email, identify the legal business separately from its
+              store name, and confirm whether you are the owner or an authorized representative.
             </p>
           </article>
           <article className="seller-guide-page__card seller-guide-page__card--gold">
-            <h3>Identification and payout information</h3>
+            <h3>Evidence, review, and payout</h3>
             <p>
-              Submit the available government ID, business registration, or tax ID details, then
-              configure the bank or GCash payout information needed for seller operations.
+              Upload evidence through private storage, respond to any review or resubmission request,
+              and configure a bank payout method in PHP. Registration submission is not selling approval.
             </p>
           </article>
         </div>
@@ -149,8 +150,8 @@ export default function SellerRegistrationGuidePage() {
           <article className="seller-guide-page__card">
             <h3>Continue in the Seller Portal</h3>
             <p>
-              After the account is created, sign in with the company email assigned to you and
-              continue the existing seller onboarding workspace.
+              After the account is created, verify your email and continue the five-step Seller Portal
+              onboarding workspace. Your valid progress is saved server-side for secure resume.
             </p>
           </article>
           <article className="seller-guide-page__card">

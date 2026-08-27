@@ -55,6 +55,15 @@ function createPrivateEvidenceStorage({
                 Key: key,
             }).promise();
         },
+
+        async delete(key) {
+            const client = requireConfiguredStorage();
+            if (typeof client.deleteObject !== 'function') throw new PrivateEvidenceStorageError();
+            await client.deleteObject({
+                Bucket: normalizedBucket,
+                Key: key,
+            }).promise();
+        },
     };
 }
 

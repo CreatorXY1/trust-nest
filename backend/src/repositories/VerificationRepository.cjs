@@ -22,7 +22,7 @@ class VerificationRepository {
 
     async findActivePendingVerification(sellerId, client = this.db) {
         const result = await client.query(
-            `SELECT * FROM seller_verifications WHERE seller_id = $1 AND status = 'PENDING'`,
+            `SELECT * FROM seller_verifications WHERE seller_id = $1 AND status IN ('PENDING','SUBMITTED','UNDER_REVIEW')`,
             [sellerId]
         );
         return result.rows[0] ?? null;
@@ -139,6 +139,33 @@ class VerificationRepository {
             [verificationId]
         );
         return result.rows;
+    }
+
+    async updateVerificationDocumentsStatus(verificationId, verificationStatus, rejectionNote = null, client = this.db) {
+        const status = verificationStatus === 'VERIFIED'
+            ? 'VERIFIED'
+            : verificationStatus === 'REJECTED'
+                ? 'REJECTED'
+                : verificationStatus === 'NEEDS_RESUBMISSION'
+                    ? 'NEEDS_RESUBMISSION'
+                    : 'UNDER_REVIEW';
+        await client.query(
+            `UPDATE verification_documents
+                SET status=$1, rejection_note=$2
+              WHERE verification_id=$3`,
+            [status, rejectionNote ?? null, verificationId]
+        );
+    }
+
+    async findVerificationDocumentForAdmin(verificationId, documentId, client = this.db) {
+        const result = await client.query(
+            `SELECT vd.*, sv.seller_id
+               FROM verification_documents vd
+               JOIN seller_verifications sv ON sv.id = vd.verification_id
+              WHERE vd.verification_id = $1 AND vd.id = $2`,
+            [verificationId, documentId]
+        );
+        return result.rows[0] ?? null;
     }
 
     async listVerifications(status = null, client = this.db) {

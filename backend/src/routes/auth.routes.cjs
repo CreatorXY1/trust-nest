@@ -91,6 +91,12 @@ function registerAuthRoutes(app, deps) {
         max: 10,
         message: 'Too many password reset attempts. Please wait before trying again.',
     });
+    const emailVerificationLimiter = limiter({
+        namespace: 'auth_email_verification',
+        windowMs: 15 * 60 * 1000,
+        max: 10,
+        message: 'Too many email verification attempts. Please wait before trying again.',
+    });
     const oauthLimiter = limiter({
         namespace: 'auth_oauth',
         windowMs: 10 * 60 * 1000,
@@ -175,6 +181,8 @@ function registerAuthRoutes(app, deps) {
     app.post('/api/auth/register', registrationLimiter, authController.register);
     app.post('/api/auth/login', loginLimiter, authController.login);
     app.post('/api/auth/logout', auth, authController.logout);
+    app.post('/api/auth/email-verification/request', auth, emailVerificationLimiter, authController.requestEmailVerification);
+    app.post('/api/auth/email-verification/verify', emailVerificationLimiter, authController.verifyEmail);
     app.post('/api/auth/seller/context', auth, authController.selectSellerBusiness);
     app.post('/api/auth/seller/invitations/accept', auth, authController.acceptSellerInvitation);
     app.post(
@@ -199,21 +207,14 @@ function registerAuthRoutes(app, deps) {
     app.post('/api/auth/profile-photo', auth, authController.uploadProfilePhoto);
     app.delete('/api/auth/profile-photo', auth, authController.deleteProfilePhoto);
 
-    // Seller Onboarding
-    app.get(
-        '/api/auth/seller-onboarding',
-        auth,
-        requireSellerType('business'),
-        requireSellerMembershipRole('OWNER'),
-        authController.getSellerOnboarding
-    );
-    app.put(
-        '/api/auth/seller-onboarding',
-        auth,
-        requireSellerType('business'),
-        requireSellerMembershipRole('OWNER'),
-        authController.updateSellerOnboarding
-    );
+    // Legacy seller onboarding contract. The five-step contract is mounted at
+    // /api/seller/onboarding and is the only path allowed to collect or change
+    // seller business, compliance, and payout onboarding data.
+    const legacySellerOnboardingGone = (_req, res) => res.status(410).json({
+        message: 'The legacy seller onboarding contract is retired. Use the five-step Seller Portal onboarding flow.',
+    });
+    app.get('/api/auth/seller-onboarding', auth, legacySellerOnboardingGone);
+    app.put('/api/auth/seller-onboarding', auth, legacySellerOnboardingGone);
 
     // Password Change
     app.put('/api/auth/password', auth, authController.changePassword);

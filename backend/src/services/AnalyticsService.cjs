@@ -218,7 +218,7 @@ class AnalyticsService {
 
         const rows = await this.analyticsRepository.getFilteredUsers({ where, params, limit });
         return {
-            users: rows.map((row) => normalizeAdminUser(row, this.evaluateSellerQualification, this.sanitizeText)),
+            users: rows.map((row) => normalizeAdminUser(row, this.evaluateSellerQualification)),
         };
     }
 
@@ -227,6 +227,17 @@ class AnalyticsService {
         const client = await this.db.connect();
         try {
             await client.query('BEGIN');
+            const onboardingResult = await client.query(
+                'SELECT id FROM seller_onboarding_applications WHERE seller_id=$1 LIMIT 1 FOR UPDATE',
+                [sellerId]
+            );
+            if (onboardingResult.rows[0]) {
+                await client.query('ROLLBACK');
+                return {
+                    error: 'Five-step seller applications must be approved through verification and payout review.',
+                    status: 409,
+                };
+            }
             const seller = await this.analyticsRepository.updateSellerApproval(sellerId, isVerified, canSell, client);
             if (!seller) {
                 await client.query('ROLLBACK');

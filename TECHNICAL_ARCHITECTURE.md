@@ -556,6 +556,14 @@ Seller authorization adds an organization layer without rewriting validated comm
 
 Existing `seller_id` columns remain authoritative for products, order items, conversations, wallets, escrow, settlements, disputes, and seller analytics. Controllers resolve an employee request to `sellerAccountId` before querying those rows, preserving the existing financial and commerce transaction boundaries.
 
+### 3.2.1 Five-step seller registration boundary
+
+Direct seller registration creates only an authenticated seller account (`ACCOUNT_CREATED`). The account can resume onboarding without a membership, but Step 2 creates the dedicated business record and a temporary active `STAFF` membership transactionally. Step 3 revalidates that membership and assigns only the server-derived `OWNER`, `MANAGER`, or `STAFF` role from the submitted relationship. Later steps re-resolve that membership from the authenticated user; frontend business IDs, roles, completion flags, JWT claims, and currency values are not authorization inputs.
+
+The normalized state is stored in `seller_onboarding_applications` and separates `business_ownership`, applicable `beneficial_owners`, and `seller_payout_accounts`. Government ID, ownership ID, registration/TIN, and payout account identifiers are encrypted at rest; seller responses expose masks and document metadata only. `verification_documents` stores private object-storage keys and review state, never a public sensitive URL. Every save, upload, submission, payout review, verification decision, suspension/reinstatement, and activation change is auditable with actor, target metadata, timestamp, result, and request context.
+
+The application statuses are `NOT_STARTED`, `INCOMPLETE`, `SUBMITTED`, `UNDER_REVIEW`, `VERIFIED`, `REJECTED`, `NEEDS_RESUBMISSION`, and `SUSPENDED`. Selling is activated only when the existing seller qualification guard still passes and the backend has verified the business, ownership/compliance review, and PHP payout. A rejection or upload interruption preserves earlier valid server state and can be corrected/resubmitted without restarting the account.
+
 ### 3.3 Fallback Text ER Diagram
 
 ```
@@ -637,7 +645,7 @@ Existing `seller_id` columns remain authoritative for products, order items, con
 |---|---|---|
 | `App.jsx` | `src/App.jsx` | Root router, all context providers, floating `<Chatbot />` |
 | `HomePage.jsx` | `src/pages/` | Landing page — featured products, hero section |
-| `ProductListPage.jsx` | `src/pages/products/` | Browse & filter product catalog with multi-currency display |
+| `ProductListPage.jsx` | `src/pages/products/` | Browse and filter the PHP product catalog; existing buyer display conversion remains UI-only |
 | `ProductDetailPage.jsx` | `src/pages/products/` | Full product view — images, specs, variants, reviews, Add to Cart |
 | `CartPage.jsx` | `src/pages/cart/` | Shopping cart — quantity management, totals |
 | `CheckoutPage.jsx` | `src/pages/checkout/` | Address selection, checkout fingerprint/idempotency key, Stripe Payment Element, payment confirmation/cancellation, and order summary |
@@ -648,11 +656,11 @@ Existing `seller_id` columns remain authoritative for products, order items, con
 | `ProfilePage.jsx` | `src/pages/profile/` | Shared profile — account, password, avatar, seller qualification |
 | `FeedbackPage.jsx` | `src/pages/feedback/` | Platform feedback submission |
 | `LoginPage.jsx` | `src/pages/auth/` | Email/password + Google Sign-In login |
-| `RegisterPage.jsx` | `src/pages/auth/` | Buyer / Seller registration with step-aligned client validation for required seller business, verification, and payout fields |
+| `RegisterPage.jsx` | `src/pages/auth/` | Buyer registration plus Seller Step 1 account setup; seller business/compliance/payout data is collected only in the protected onboarding flow |
 | `ForgotPasswordPage.jsx` | `src/pages/auth/` | Initiate password reset |
 | `ResetPasswordPage.jsx` | `src/pages/auth/` | Complete password reset |
 | `OAuthCallbackPage.jsx` | `src/pages/auth/` | Google OAuth token ingestion + role redirect |
-| `SellerOnboardingPage.jsx` | `src/pages/seller/` | 5-step seller onboarding wizard |
+| `SellerOnboardingPage.jsx` | `src/pages/seller/` | Seller Steps 2–5 wizard with server-resume state, private evidence uploads, review statuses, and PHP-only payout setup |
 | `SellerDashboardPage.jsx` | `src/pages/seller/` | Seller home — live KPIs, revenue chart, and recent orders from `GET /api/seller/dashboard` |
 | `SellerProductsPage.jsx` | `src/pages/seller/` | Product management (My Listings, Add/Edit Product, Inventory) |
 | `SellerListingsPage.jsx` | `src/pages/seller/` | Legacy active/archived listing management (wrapper for SellerProductsPage) |
@@ -720,10 +728,10 @@ Existing `seller_id` columns remain authoritative for products, order items, con
 | `backend/src/routes/auth.routes.cjs` | Registered via `registerAuthRoutes(app, deps)` | Buyer auth remains compatible; dedicated Seller Portal login/register/context/invitation endpoints, seller password reset, seller onboarding, and portal-aware Google OAuth are composed through the existing auth service |
 | `server.cjs` — Escrow Init | ~155–174 | Creates `EscrowRepository` and `EscrowService` singletons; binds `recordPaymentHeld`, `releaseOrderEscrow`, `freezeOrderEscrow`, `refundOrderPayments`, `refundEscrowPayment`, `loadSellerWallet` as bridge references for non-escrow consumers |
 | `backend/src/routes/escrow.routes.cjs` | Registered via `registerAdminEscrowRoutes(app, escrowDeps)` and `registerSellerEscrowRoutes(app, escrowDeps)` | Admin Escrow Center routes (`/api/admin/escrow/*`, `/api/admin/reports/escrow`) and Seller Escrow routes (`/api/seller/escrow*`, `/api/seller/reports/escrow`) — 11 admin + 4 seller escrow endpoints |
-| `backend/src/routes/verification.routes.cjs` | Registered via `registerVerificationRoutes(app, deps)` | Verification lifecycle routes (submit, resubmit, status, detail), admin verification routes (list, detail, review, suspend, reinstate), and trust score routes (own trust score, public trust score, admin recalculate) — 12 routes total |
+| `backend/src/routes/verification.routes.cjs` | Registered via `registerVerificationRoutes(app, deps)` | Verification lifecycle routes (submit, resubmit, status, detail), protected admin document retrieval/review/suspend/reinstate, and trust score routes |
 | `backend/src/routes/product.routes.cjs` | Registered via `registerProductRoutes(app, deps)` | Public catalog browse, detail, reviews |
 | `backend/src/routes/wallet.routes.cjs` | Registered via `registerWalletRoutes(app, walletDeps)` | Seller wallet route (`/api/seller/wallet`) |
-| `backend/src/routes/seller.routes.cjs` | Registered from two anchors in `server.cjs` (`registerSellerCoreRoutes` before seller order routes, `registerSellerEngagementRoutes` after seller wallet/escrow routes) | Seller activate, dashboard, products CRUD, photo upload, customers, reviews, and public seller profile; protected operations resolve the preserved seller resource owner from the active business context |
+| `backend/src/routes/seller.routes.cjs` | Registered from the modular route composition | Five-step seller onboarding/account resume, private document upload, payout review, seller dashboard, products CRUD, photo upload, customers, reviews, and public seller profile; protected operations resolve the preserved seller resource owner from the active business context |
 | `backend/src/routes/chat.routes.cjs` | Registered via `registerChatRoutes(app, chatDeps)` | All buyer and seller messaging endpoints: buyer conversations/list/detail/send/attachments/edit/delete, seller conversations/list/detail/send — 10 routes total |
 | `backend/src/routes/buyer.routes.cjs` | Registered from the original buyer route anchors in `server.cjs` | Cart, buyer marketplace orders, addresses, payments, evidence, feedback, **order escrow detail** (`/api/orders/:id/escrow`), order creation (records `PAYMENT_HELD`), **confirm-receipt** (releases escrow), QR handover verification (releases escrow), and order review submission |
 | `backend/src/routes/dispute.routes.cjs` | Registered via `registerAdminDisputeRoutes(app, disputeDeps)` and `registerUserDisputeRoutes(app, disputeDeps)` | Dispute lifecycle endpoints, including file disputes, seller responses, evidence uploads, dispute messages, resolutions, and appeals — 8 user-facing + 5 admin routes |
@@ -870,7 +878,7 @@ main.jsx
 | `/messages` | `ProtectedLayout` | Any auth | Messaging |
 | `/profile` | `ProtectedLayout` | Any auth | Profile (shared buyer/seller) |
 | `/feedback` | `ProtectedLayout` | Any auth | Feedback submission |
-| `/seller/onboarding` | `SellerProtectedLayout` | Seller business auth | Existing 5-step seller onboarding wizard; unauthorized users return to the seller entry point |
+| `/seller/onboarding` | `SellerLayout` | Authenticated seller account | Five-step seller registration Steps 2–5; membership is created by Step 2 and sensitive actions are revalidated server-side |
 | `/seller/dashboard` | `SellerProtectedLayout` | `seller` + onboarding complete | Seller home dashboard |
 | `/seller/products` | `SellerProtectedLayout` | `seller` + onboarding complete | Product management (My Listings, Add/Edit Product, Inventory) |
 | `/seller/orders` | `SellerProtectedLayout` | `seller` + onboarding complete | Order management |
@@ -925,7 +933,8 @@ Centralized typed fetch wrapper with:
 - Error throwing on non-2xx status with JSON error body extraction
 
 API modules exported:
-- `authAPI` — login, register, me, updateProfile, updatePassword, seller onboarding, OAuth
+- `authAPI` — login, register, me, updateProfile, updatePassword, OAuth
+- `sellerOnboardingAPI` — get/resume state, save a versioned step, private document upload, and submit for review
 - `productsAPI` — list, detail, reviews
 - `sellerAPI` — dashboard, products (CRUD), orders, messages, analytics, listings
 - `ordersAPI` — list, detail, create, confirm receipt, tracking
@@ -1130,6 +1139,7 @@ users ────────────────────────�
 |---|---|---|---|
 | `id` | UUID | PK, DEFAULT gen_random_uuid() | |
 | `name` | TEXT | NOT NULL | |
+| `first_name`, `middle_name`, `last_name` | TEXT | First/last required for seller Step 1; middle optional | Account identity is distinct from business identity |
 | `email` | TEXT | NOT NULL UNIQUE | |
 | `password_hash` | TEXT | NOT NULL | bcrypt |
 | `role` | TEXT | CHECK (buyer\|seller\|admin) | Default: buyer |
@@ -1148,6 +1158,17 @@ users ────────────────────────�
 | `created_at` | TIMESTAMPTZ | NOT NULL | |
 | `updated_at` | TIMESTAMPTZ | NOT NULL | Auto-updated by trigger |
 
+Seller account contact verification is tracked separately with `email_verification_status`/`email_verified_at` and `phone_verification_status`/`phone_verified_at`; an unverified phone is never treated as trusted onboarding evidence.
+
+#### Seller onboarding tables
+
+| Table | Responsibility |
+|---|---|
+| `seller_onboarding_applications` | Versioned five-step state, encrypted compliance identifiers, status transitions, rejection reason, and activation flag per seller |
+| `business_ownership` | Owner/authorized-representative relationship, encrypted government ID, authorization type/document, and review status per business |
+| `beneficial_owners` | Normalized full name, ownership percentage, and review state for applicable businesses |
+| `seller_payout_accounts` | Structured bank-account method currently enabled for manual review, encrypted account identifier, last-four mask, PHP constraint, verification actor/status, and active-account uniqueness |
+
 **Indexes:** `role`, `admin_role`, `google_id` (unique partial)
 
 #### `products`
@@ -1158,9 +1179,9 @@ users ────────────────────────�
 | `name` | TEXT NOT NULL | |
 | `category` | TEXT NOT NULL | Default: 'Furniture' |
 | `condition` | TEXT | CHECK (NEW\|USED) |
-| `price` | NUMERIC(12,2) | USD display price |
-| `seller_currency` | TEXT | Seller's local currency |
-| `seller_price` | NUMERIC(12,2) | Price in seller's currency |
+| `price` | NUMERIC(12,2) | PHP marketplace price |
+| `seller_currency` | TEXT | Server-enforced PHP for this Davao deployment |
+| `seller_price` | NUMERIC(12,2) | Seller-entered price in PHP |
 | `discount` | INTEGER | 0–100% |
 | `stock` | INTEGER | >= 0 |
 | `images` | TEXT[] | Array of S3 URLs |
@@ -1376,11 +1397,12 @@ The `ensure*()` functions run on server startup (idempotent `ALTER TABLE ... ADD
 | `ensureUserProfileColumns()` | Extended profile fields, deletion tracking, OAuth columns |
 | `ensureAdminSystemTables()` | `admin_codes`, `admin_invites`, `admin_seller_actions` schema updates |
 | `ensureGoogleOAuthColumns()` | Adds `google_id` to users |
-| `ensureProductColumns()` | Multi-currency columns, archive columns |
+| `ensureProductColumns()` | PHP seller-pricing columns, currency constraint, archive columns |
 | `ensureMessageColumns()` | Attachment fields, edit/delete fields |
 | `ensureOrderCheckoutKeyColumn()` | Adds `orders.checkout_key` and the buyer-scoped partial unique index used for checkout idempotency |
 | `ensureEscrowFinancialTables()` *(Phase 3)* | Creates `seller_wallets`, `escrow_payments`, `escrow_ledger`, `settlement_releases`, `escrow_refunds`, `escrow_freezes`, `escrow_adjustments`, `audit_trail`, the `escrow_records` view, their indexes, and the `seller_wallets` `updated_at` trigger — idempotent, safe to run even if `schema.sql` already created these tables |
 | `ensureSellerBusinessTables()` *(2026-08-26)* | Creates/reconciles `businesses`, `business_memberships`, and `seller_invitations`, then deterministically backfills existing seller users as owner memberships; incomplete legacy store identity is marked `REVIEW_REQUIRED` |
+| `ensureSellerOnboardingTables()` *(2026-08-27)* | Creates the versioned five-step application, ownership/beneficial-owner records, and PHP-only payout accounts used by the new seller registration flow |
 
 ---
 
@@ -1875,7 +1897,11 @@ Seller authentication and membership endpoints:
 | POST | `/api/auth/seller/context` | JWT seller | Select an active business membership returned by the server |
 | POST | `/api/auth/seller/invitations` | JWT seller business, OWNER/MANAGER | Create a hashed, expiring MANAGER/STAFF invitation |
 | POST | `/api/auth/seller/invitations/accept` | JWT | Accept an invitation after exact account-email matching |
-| GET/PUT | `/api/auth/seller-onboarding` | JWT seller business, OWNER | Preserve the existing five-step seller onboarding flow |
+| GET | `/api/seller/onboarding` | JWT seller account | Return masked, server-persisted five-step state for the authenticated seller |
+| PUT | `/api/seller/onboarding` | JWT seller account; backend resolves OWNER membership for Steps 2–5 | Validate and persist one onboarding step transactionally; client business IDs and status claims are ignored |
+| POST | `/api/seller/onboarding/documents` | JWT seller account; private storage required | Upload an evidence document and return metadata/status only; raw URLs/keys are not returned to sellers |
+| POST | `/api/seller/onboarding/submit` | JWT seller account; verified email required | Submit complete compliance evidence for existing admin verification review; idempotent for an already submitted application |
+| PATCH | `/api/admin/seller-payouts/:id/review` | JWT admin + payment/verification role | Review a PHP-only payout account and run seller activation synchronization |
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
@@ -2188,8 +2214,10 @@ Production smoke checks cover `/api/health` with database status, authentication
 | `VITE_CHATBOT_API_URL` | ❌ | — | Chatbot service URL (build-time) |
 | `REQUIRE_STRIPE_IN_PRODUCTION` | ❌ | true in CI/production validation | Require Stripe secret and webhook configuration |
 | `REQUIRE_S3_IN_PRODUCTION` | ❌ | false | Require S3 credentials/bucket during production validation |
-| `SENSITIVE_EVIDENCE_STORAGE_MODE` | ❌ | disabled | `s3-private` is required to enable sensitive evidence storage |
+| `SENSITIVE_EVIDENCE_STORAGE_MODE` | ❌ | disabled | `s3-private` is required to enable sensitive evidence storage; production validation fails closed otherwise |
 | `SENSITIVE_EVIDENCE_S3_BUCKET` | ❌ | — | Dedicated private S3 bucket for sensitive evidence |
+| `SENSITIVE_DATA_ENCRYPTION_KEY` | ❌ | — | Dedicated key for encrypted seller identifiers and payout account identifiers; required as a separate production secret |
+| `EMAIL_VERIFICATION_TTL_SECONDS` | ❌ | 86400 | Redis TTL for single-use account email verification links |
 | `REQUIRE_REDIS_IN_PRODUCTION` | ❌ | false | Require Redis URL during production validation |
 | `REQUIRE_GOOGLE_OAUTH_IN_PRODUCTION` | ❌ | false | Require both Google OAuth credentials during production validation when OAuth is a release requirement |
 | `REQUIRE_IT_SERVICE_CREDENTIALS_IN_PRODUCTION` | ❌ | false | Require the optional IT service-account email/password pair during production validation |
@@ -2333,6 +2361,7 @@ Phase 0C added Helmet headers, endpoint-specific brute-force throttles, global A
 
 ## Changelog
 
+- 2026-08-27 — Updated the avatar URL integration fixture to create the active seller business membership required by seller messaging authorization, restoring coverage for all 15 HTTP integration tests. (Author: GitHub Copilot; `src/test/integration/avatarUrls.test.js`)
 - 2026-08-27 — Widened the public seller registration guide shell to a 1440px responsive content frame so section borders, cards, process steps, and CTAs use the available desktop width consistently. (Author: GitHub Copilot; `src/components/layout/Layout.jsx`, `src/index.css`)
 - 2026-08-26 — Refined the homepage against the supplied editorial-commerce reference: the hero now uses a shorter landscape frame and a locally bundled family-in-kitchen image cleared for website/e-commerce use under the [Pexels free-use photo license](https://www.pexels.com/license/), with a catalog-image fallback; `CategoryQuickLinks` now presents a `Most popular categories` horizontal rail ordered from the popular catalog feed; Featured Products and New Arrivals now expose accessible previous/next rails instead of direct `View all` jumps. Added `RailControls.jsx` and `useHorizontalRail.js`; existing API, route, cart/auth, payment, escrow, messaging, dispute, seller, admin, and role contracts remain unchanged. (Author: Codex)
 - 2026-08-25 — Recomposed the public buyer marketplace homepage around product discovery: added the shared announcement bar, editorial hero, real-category explorer, separate popular/newest product sections, buyer-value story, purchase-flow explanation, distributed trust signals, seller CTA, and support section. Reused `productsAPI.list()` and the existing `ProductCard` auth/cart behavior; no backend, payment, escrow, messaging, dispute, or role contracts changed. Added responsive buyer styles in `src/styles/marketplace.css` and corrected hash navigation to use native document anchors. (Author: Codex)

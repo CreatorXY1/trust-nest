@@ -51,6 +51,7 @@ const requireExternal = isProductionLike || isCi;
 const requireStripe = requireExternal && isTruthy(process.env.REQUIRE_STRIPE_IN_PRODUCTION === undefined ? 'true' : process.env.REQUIRE_STRIPE_IN_PRODUCTION);
 const requireS3 = requireExternal && isTruthy(process.env.REQUIRE_S3_IN_PRODUCTION ?? 'false');
 const requireRedis = requireExternal && isTruthy(process.env.REQUIRE_REDIS_IN_PRODUCTION ?? 'false');
+const sensitiveEvidenceMode = String(process.env.SENSITIVE_EVIDENCE_STORAGE_MODE ?? 'disabled').trim().toLowerCase();
 const requireGoogleOAuth = isProductionLike && isTruthy(process.env.REQUIRE_GOOGLE_OAUTH_IN_PRODUCTION ?? 'false');
 const requireItServiceCredentials = isProductionLike && isTruthy(process.env.REQUIRE_IT_SERVICE_CREDENTIALS_IN_PRODUCTION ?? 'false');
 
@@ -148,6 +149,24 @@ if (requireS3) {
     if (!hasValue('AWS_REGION')) mark('AWS_REGION', 'MISSING', 'required with S3', true); else mark('AWS_REGION', 'CONFIGURED');
     if (!hasValue('AWS_S3_BUCKET')) mark('AWS_S3_BUCKET', 'MISSING', 'required with S3', true); else mark('AWS_S3_BUCKET', 'CONFIGURED');
 } else mark('S3_CONFIGURATION', 'MISSING', 'optional in this context');
+
+if (isProductionLike) {
+    if (sensitiveEvidenceMode !== 's3-private') {
+        mark('SENSITIVE_EVIDENCE_STORAGE_MODE', 'INVALID', 's3-private is required for seller verification evidence', true);
+    } else {
+        mark('SENSITIVE_EVIDENCE_STORAGE_MODE', 'CONFIGURED');
+        if (!hasValue('SENSITIVE_EVIDENCE_S3_BUCKET')) mark('SENSITIVE_EVIDENCE_S3_BUCKET', 'MISSING', 'required for private seller verification evidence', true);
+        else mark('SENSITIVE_EVIDENCE_S3_BUCKET', 'CONFIGURED');
+        validateSecret('SENSITIVE_DATA_ENCRYPTION_KEY', { required: true, minLength: 32 });
+        validateSecret('AWS_ACCESS_KEY_ID', { required: true, minLength: 8 });
+        validateSecret('AWS_SECRET_ACCESS_KEY', { required: true, minLength: 16 });
+        if (!hasValue('AWS_REGION')) mark('AWS_REGION', 'MISSING', 'required for private seller verification evidence', true);
+        else mark('AWS_REGION', 'CONFIGURED');
+    }
+} else {
+    mark('SENSITIVE_EVIDENCE_STORAGE_MODE', sensitiveEvidenceMode === 's3-private' ? 'CONFIGURED' : 'MISSING', 'optional outside production');
+    mark('SENSITIVE_DATA_ENCRYPTION_KEY', hasValue('SENSITIVE_DATA_ENCRYPTION_KEY') ? 'CONFIGURED' : 'MISSING', 'optional outside production');
+}
 
 if (requireRedis) validateUrl('REDIS_URL', { required: true, protocols: ['redis:', 'rediss:'] });
 else mark('REDIS_URL', hasValue('REDIS_URL') ? 'CONFIGURED' : 'MISSING', 'optional fallback is enabled');

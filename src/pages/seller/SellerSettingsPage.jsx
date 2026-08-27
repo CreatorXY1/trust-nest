@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { authAPI } from '../../services/api';
 import { useSellerTheme } from '../../components/layout/SellerLayout';
@@ -104,15 +104,9 @@ function ThemeCard({ themeKey, label, isActive, onClick }) {
   );
 }
 
-const PAYOUT_METHODS = [
-  { id: 'GCash', label: 'GCash', icon: 'ti-device-mobile', hint: 'Mobile wallet' },
-  { id: 'Bank', label: 'Bank account', icon: 'ti-building-bank', hint: 'Local transfer' },
-  { id: 'PayPal', label: 'PayPal', icon: 'ti-brand-paypal', hint: 'International' },
-  { id: 'Stripe', label: 'Stripe', icon: 'ti-credit-card', hint: 'Card payouts' },
-];
-
 export default function SellerSettingsPage() {
   const { user, updateUser, refreshUser } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'business';
   const { theme, toggle: toggleTheme, isDark } = useSellerTheme();
@@ -121,67 +115,17 @@ export default function SellerSettingsPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const [businessForm, setBusinessForm] = useState({
-    businessType: user?.business_type ?? '',
-    storeName: user?.store_name ?? '',
-    businessAddress: user?.business_address ?? '',
-    businessCity: user?.business_city ?? '',
-    businessCountry: user?.business_country ?? '',
-    governmentIdNumber: user?.government_id_number ?? '',
-    businessRegistrationNumber: user?.business_registration_number ?? '',
-    taxIdentificationNumber: user?.tax_identification_number ?? '',
-  });
-
-  const [payoutForm, setPayoutForm] = useState({
-    payoutMethod: user?.payout_method ?? '',
-    payoutAccount: user?.payout_account ?? '',
-    preferredCurrency: user?.preferred_currency ?? 'PHP',
-  });
-
   const [profileForm, setProfileForm] = useState({ name: user?.name ?? '', phone: user?.phone ?? '' });
   const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   useEffect(() => {
     if (user) {
-      setBusinessForm({
-        businessType: user.business_type ?? '', storeName: user.store_name ?? '',
-        businessAddress: user.business_address ?? '', businessCity: user.business_city ?? '',
-        businessCountry: user.business_country ?? '', governmentIdNumber: user.government_id_number ?? '',
-        businessRegistrationNumber: user.business_registration_number ?? '',
-        taxIdentificationNumber: user.tax_identification_number ?? '',
-      });
-      setPayoutForm({
-        payoutMethod: user.payout_method ?? '', payoutAccount: user.payout_account ?? '',
-        preferredCurrency: user.preferred_currency ?? 'PHP',
-      });
       setProfileForm({ name: user.name ?? '', phone: user.phone ?? '' });
     }
   }, [user]);
 
   const switchTheme = useCallback((key) => { if (key !== theme) toggleTheme(); }, [theme, toggleTheme]);
-
-  async function handleSaveBusiness(e) {
-    e.preventDefault();
-    try {
-      setSaving(true); setError(''); setSuccess('');
-      await authAPI.updateSellerOnboarding({ accountType: 'business_seller', ...businessForm, ...payoutForm });
-      await refreshUser();
-      setSuccess('Business details updated.');
-    } catch (err) { setError(err.message ?? 'Failed to update business details.'); }
-    finally { setSaving(false); }
-  }
-
-  async function handleSavePayout(e) {
-    e.preventDefault();
-    try {
-      setSaving(true); setError(''); setSuccess('');
-      await authAPI.updateSellerOnboarding({ accountType: 'business_seller', ...businessForm, ...payoutForm });
-      await refreshUser();
-      setSuccess('Payout accounts updated.');
-    } catch (err) { setError(err.message ?? 'Failed to update payout accounts.'); }
-    finally { setSaving(false); }
-  }
 
   async function handleSaveProfile(e) {
     e.preventDefault();
@@ -231,7 +175,7 @@ export default function SellerSettingsPage() {
 
   const nav = [
     { id: 'business', label: 'Business profile', icon: 'ti-briefcase' },
-    { id: 'payout', label: 'Payout & GCash', icon: 'ti-wallet' },
+    { id: 'payout', label: 'Payout Setup', icon: 'ti-wallet' },
     { id: 'profile', label: 'Personal profile', icon: 'ti-user' },
     { id: 'appearance', label: 'Appearance', icon: 'ti-palette' },
   ];
@@ -274,78 +218,32 @@ export default function SellerSettingsPage() {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 22, minWidth: 0 }}>
           {activeTab === 'business' && (
-            <SectionCard icon="ti-briefcase" title="Business information">
-              <form onSubmit={handleSaveBusiness} style={T.cardBody}>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <Select label="Business type" value={businessForm.businessType} onChange={(e) => setBusinessForm(p => ({ ...p, businessType: e.target.value }))}>
-                    <option value="">Select</option>
-                    <option value="individual">Individual</option>
-                    <option value="company">Company</option>
-                  </Select>
-                  <Input label="Store / brand name" value={businessForm.storeName} onChange={(e) => setBusinessForm(p => ({ ...p, storeName: e.target.value }))} />
+            <SectionCard icon="ti-briefcase" title="Business information" note="Business identity, ownership, and compliance evidence are managed in the secure five-step seller onboarding flow.">
+              <div style={T.cardBody}>
+                <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13.5, lineHeight: 1.6 }}>
+                  Verified business identity cannot be changed through ordinary profile settings. Use the onboarding flow to resume incomplete registration or review the status of a submitted application.
+                </p>
+                <div>
+                  <Button type="button" variant="primary" onClick={() => navigate('/seller/onboarding?step=2')}>
+                    Open business identity
+                  </Button>
                 </div>
-                <Input label="Business address" value={businessForm.businessAddress} onChange={(e) => setBusinessForm(p => ({ ...p, businessAddress: e.target.value }))} />
-                <div className="grid gap-3 md:grid-cols-2">
-                  <Input label="Business city" value={businessForm.businessCity} onChange={(e) => setBusinessForm(p => ({ ...p, businessCity: e.target.value }))} />
-                  <Input label="Business country" value={businessForm.businessCountry} onChange={(e) => setBusinessForm(p => ({ ...p, businessCountry: e.target.value }))} />
-                </div>
-
-                <div style={{ borderTop: '1px solid var(--sv-border-dim)', paddingTop: 16, marginTop: 2 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                    <i className="ti ti-shield-check" style={{ fontSize: 15, color: 'var(--sv-accent)' }} />
-                    <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)', margin: 0 }}>Verification documents</p>
-                  </div>
-                  <p style={{ fontSize: 12, color: 'var(--sv-muted)', margin: '0 0 14px' }}>
-                    Used to verify your store and enable escrow-protected payouts. Never shown to buyers.
-                  </p>
-                  <div className="grid gap-3 md:grid-cols-2">
-                    <Input label="Government ID number" value={businessForm.governmentIdNumber} onChange={(e) => setBusinessForm(p => ({ ...p, governmentIdNumber: e.target.value }))} />
-                    <Input label="Business registration number" value={businessForm.businessRegistrationNumber} onChange={(e) => setBusinessForm(p => ({ ...p, businessRegistrationNumber: e.target.value }))} />
-                  </div>
-                  <div style={{ marginTop: 12 }}>
-                    <Input label="Tax identification number (TIN)" value={businessForm.taxIdentificationNumber} onChange={(e) => setBusinessForm(p => ({ ...p, taxIdentificationNumber: e.target.value }))} />
-                  </div>
-                </div>
-
-                <div style={{ paddingTop: 6 }}>
-                  <Button type="submit" variant="primary" loading={saving}>Save business details</Button>
-                </div>
-              </form>
+              </div>
             </SectionCard>
           )}
 
           {activeTab === 'payout' && (
-            <SectionCard icon="ti-wallet" title="Payout method" note="Payouts release automatically once a buyer confirms delivery and the escrow window closes.">
-              <form onSubmit={handleSavePayout} style={T.cardBody}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
-                  {PAYOUT_METHODS.map((m) => (
-                    <button
-                      key={m.id} type="button"
-                      className={`tn-paymethod${payoutForm.payoutMethod === m.id ? ' active' : ''}`}
-                      onClick={() => setPayoutForm(p => ({ ...p, payoutMethod: m.id }))}
-                    >
-                      <i className={`ti ${m.icon}`} style={{ fontSize: 20, color: payoutForm.payoutMethod === m.id ? 'var(--sv-accent)' : 'var(--sv-muted)' }} />
-                      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)' }}>{m.label}</span>
-                      <span style={{ fontSize: 11, color: 'var(--sv-dim)' }}>{m.hint}</span>
-                    </button>
-                  ))}
+            <SectionCard icon="ti-wallet" title="Payout method" note="Payout details are encrypted, masked after saving, and verified separately from business compliance.">
+              <div style={T.cardBody}>
+                <div style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)', color: 'var(--sv-muted)', fontSize: 12.5 }}>
+                  Marketplace currency is fixed to <strong style={{ color: 'var(--sv-text)' }}>PHP</strong> for TrustNest&apos;s Davao City deployment. Currency selection is not available.
                 </div>
-
-                <Input
-                  label={payoutForm.payoutMethod === 'GCash' ? 'GCash mobile number' : 'Payout account details'}
-                  placeholder={payoutForm.payoutMethod === 'GCash' ? 'e.g. 0917XXXXXXX' : 'Enter account details'}
-                  value={payoutForm.payoutAccount}
-                  onChange={(e) => setPayoutForm(p => ({ ...p, payoutAccount: e.target.value }))}
-                />
-                <Input
-                  label="Preferred currency"
-                  value={payoutForm.preferredCurrency}
-                  onChange={(e) => setPayoutForm(p => ({ ...p, preferredCurrency: e.target.value.toUpperCase() }))}
-                />
-                <div style={{ paddingTop: 6 }}>
-                  <Button type="submit" variant="primary" loading={saving}>Save payout setup</Button>
+                <div>
+                  <Button type="button" variant="primary" onClick={() => navigate('/seller/onboarding?step=5')}>
+                    Open payout setup
+                  </Button>
                 </div>
-              </form>
+              </div>
             </SectionCard>
           )}
 

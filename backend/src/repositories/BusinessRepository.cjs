@@ -64,12 +64,7 @@ class BusinessRepository {
                 owner.business_address AS seller_business_address,
                 owner.business_city AS seller_business_city,
                 owner.business_country AS seller_business_country,
-                owner.government_id_number AS seller_government_id_number,
-                owner.business_registration_number AS seller_business_registration_number,
-                owner.tax_identification_number AS seller_tax_identification_number,
-                owner.payout_method AS seller_payout_method,
-                owner.payout_account AS seller_payout_account,
-                owner.preferred_currency AS seller_preferred_currency,
+                CASE WHEN owner.role = 'seller' THEN 'PHP' ELSE owner.preferred_currency END AS seller_preferred_currency,
                 owner.verification_status AS seller_verification_status,
                 owner.deleted_at AS seller_deleted_at
              FROM business_memberships bm

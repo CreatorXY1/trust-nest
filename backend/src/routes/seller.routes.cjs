@@ -3,6 +3,10 @@
 const { SellerController } = require('../controllers/SellerController.cjs');
 const { SellerRepository } = require('../repositories/SellerRepository.cjs');
 const { SellerService } = require('../services/SellerService.cjs');
+const { SellerOnboardingRepository } = require('../repositories/SellerOnboardingRepository.cjs');
+const { VerificationRepository } = require('../repositories/VerificationRepository.cjs');
+const { SellerOnboardingService } = require('../services/SellerOnboardingService.cjs');
+const { SellerOnboardingController } = require('../controllers/SellerOnboardingController.cjs');
 
 function createSellerController(deps) {
     const sellerRepository = new SellerRepository({ db: deps.db });
@@ -67,7 +71,52 @@ function registerSellerEngagementRoutes(app, deps) {
     app.get('/api/seller/reviews', auth, requireSellerType('business'), controller.listReviews);
 }
 
+function registerSellerOnboardingRoutes(app, deps) {
+    const repository = new SellerOnboardingRepository({ db: deps.db, uuid: deps.uuid });
+    const verificationRepository = new VerificationRepository({ db: deps.db });
+    const service = new SellerOnboardingService({
+        repository,
+        businessRepository: deps.businessRepository,
+        verificationRepository,
+        uuid: deps.uuid,
+        uploadSensitiveFile: deps.uploadSensitiveFile,
+        downloadSensitiveFile: deps.downloadSensitiveFile,
+        deleteSensitiveFile: deps.deleteSensitiveFile,
+        sensitiveDataKey: deps.sensitiveDataKey,
+        securityLogger: deps.securityLogger,
+    });
+    const controller = new SellerOnboardingController({
+        service,
+        formatError: deps.formatError,
+        securityLogger: deps.securityLogger,
+    });
+    const { auth, requireSellerAccount, requireRoles, requireAdminRoles } = deps;
+
+    app.get('/api/seller/onboarding', auth, requireSellerAccount, controller.get);
+    app.put('/api/seller/onboarding', auth, requireSellerAccount, controller.save);
+    const documentUpload = deps.sellerOnboardingDocumentUpload
+        ? deps.sellerOnboardingDocumentUpload.single('file')
+        : (_req, _res, next) => next();
+    app.post(
+        '/api/seller/onboarding/documents',
+        auth,
+        requireSellerAccount,
+        documentUpload,
+        controller.upload
+    );
+    app.post('/api/seller/onboarding/submit', auth, requireSellerAccount, controller.submit);
+
+    app.patch(
+        '/api/admin/seller-payouts/:id/review',
+        auth,
+        requireRoles('admin'),
+        requireAdminRoles('PAYMENT_SETTLEMENT_OFFICER', 'SELLER_VERIFICATION_SPECIALIST', 'TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'),
+        controller.reviewPayout
+    );
+}
+
 function registerSellerRoutes(app, deps) {
+    registerSellerOnboardingRoutes(app, deps);
     registerSellerCoreRoutes(app, deps);
     registerSellerEngagementRoutes(app, deps);
 }
@@ -77,4 +126,5 @@ module.exports = {
     registerSellerRoutes,
     registerSellerCoreRoutes,
     registerSellerEngagementRoutes,
+    registerSellerOnboardingRoutes,
 };

@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
-import { CURRENCY_OPTIONS } from '../../constants/countryCurrency';
+import { useSearchParams } from 'react-router-dom';
 import { PRODUCT_CATEGORY_GROUPS, PRODUCT_CATEGORY_OPTIONS } from '../../constants/productCategories';
 import { sellerAPI } from '../../services/api';
-import { currency } from '../../utils/formatters';
 import SellerInventoryPage from './SellerInventoryPage';
 
 /* ──────────────────────────────────────────────────────────────
@@ -31,7 +28,6 @@ const MISSING_LABELS = {
   governmentIdOrBusinessRegistration: 'Government ID or Business Registration',
   payoutMethod: 'Payout Method',
   payoutAccount: 'Payout Account',
-  preferredCurrency: 'Preferred Currency',
   governmentId: 'Government ID',
 };
 
@@ -87,7 +83,7 @@ function toFormProduct(p) {
     originalPrice: p.sellerOriginalPrice == null ? String(p.sellerPrice ?? p.price ?? '') : String(p.sellerOriginalPrice),
     discount: p.discount == null ? '' : String(p.discount),
     stock: String(p.stock ?? ''), escrowFee: String(p.escrowFee ?? 2.5),
-    sellerCurrency: normCC(p.sellerCurrency ?? DEFAULT_CURRENCY),
+    sellerCurrency: DEFAULT_CURRENCY,
     imagesText: Array.isArray(p.images) ? p.images.join('\n') : '',
     specsText: toTextarea(p.specs),
     variantsText: toTextarea(p.variants),
@@ -349,20 +345,16 @@ function CatalogCard({ product, preview, onEdit, onToggle, onArchive, toggleLoad
 }
 
 export default function SellerProductsPage() {
-  const { user } = useAuth();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeTab = searchParams.get('tab') || 'listings';
-  const preferredCurrency = normCC(user?.preferred_currency ?? DEFAULT_CURRENCY);
-
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [search, setSearch] = useState('');
   const [editingId, setEditingId] = useState('');
-  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, sellerCurrency: preferredCurrency }));
+  const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [toggleId, setToggleId] = useState('');
   const [uploadingImages, setUploadingImages] = useState(false);
@@ -419,7 +411,7 @@ export default function SellerProductsPage() {
 
   function setF(patch) { setForm((p) => ({ ...p, ...patch })); }
 
-  function resetForm() { setEditingId(''); setForm({ ...EMPTY_FORM, sellerCurrency: preferredCurrency }); }
+  function resetForm() { setEditingId(''); setForm(EMPTY_FORM); }
 
   function handleEditProduct(p) {
     setEditingId(p.id); setForm(toFormProduct(p));
@@ -464,7 +456,7 @@ export default function SellerProductsPage() {
     const payload = {
       name: form.name.trim(), category: form.category.trim() || DEFAULT_CATEGORY,
       description: form.description.trim(), price, originalPrice: origPrice, discount,
-      stock, escrowFee, sellerCurrency: normCC(form.sellerCurrency), images: imgUrls,
+      stock, escrowFee, sellerCurrency: DEFAULT_CURRENCY, images: imgUrls,
       specs: lines(form.specsText).slice(0, 60), variants: lines(form.variantsText).slice(0, 60),
       isActive: form.isActive,
     };
@@ -678,10 +670,9 @@ export default function SellerProductsPage() {
               </Field>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
-                <Field label="Listing currency">
-                  <select style={T.select} value={form.sellerCurrency} onChange={(e) => setF({ sellerCurrency: e.target.value })}>
-                    {CURRENCY_OPTIONS.map((entry) => <option key={entry.code} value={entry.code}>{entry.code} — {entry.name}</option>)}
-                  </select>
+                <Field label="Marketplace currency">
+                  <input id="seller-marketplace-currency" style={{ ...T.input, opacity: .7, cursor: 'not-allowed' }} value="PHP" readOnly aria-describedby="seller-marketplace-currency-help" />
+                  <span id="seller-marketplace-currency-help" style={{ display: 'block', marginTop: 4, fontSize: 11, color: 'var(--sv-dim)' }}>TrustNest uses PHP for this Davao City marketplace.</span>
                 </Field>
                 <Field label={`Original price (${sym})`}>
                   <input type="number" min="0" step="0.01" style={T.input} value={form.originalPrice} onChange={(e) => setF({ originalPrice: e.target.value })} />

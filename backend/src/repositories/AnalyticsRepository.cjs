@@ -138,16 +138,22 @@ class AnalyticsRepository {
                 s.id AS seller_id,
                 s.name AS seller_name,
                 s.email AS seller_email,
-                s.payout_method,
-                s.payout_account,
-                s.tax_identification_number,
+                COALESCE(p.method, s.payout_method) AS payout_method,
+                (BOOL_OR(NULLIF(TRIM(s.payout_account), '') IS NOT NULL)
+                  OR BOOL_OR(p.id IS NOT NULL)) AS has_payout_account,
+                (BOOL_OR(NULLIF(TRIM(s.tax_identification_number), '') IS NOT NULL)
+                  OR BOOL_OR(a.tax_identification_number_encrypted IS NOT NULL OR a.tax_not_applicable)) AS has_tax_id,
                 COUNT(DISTINCT o.id)::int AS completed_orders,
                 COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2) AS seller_net_amount
                FROM orders o
                JOIN order_items oi ON oi.order_id = o.id
                JOIN users s ON s.id = oi.seller_id
+               LEFT JOIN seller_payout_accounts p
+                 ON p.seller_id = s.id AND p.is_active = TRUE
+               LEFT JOIN seller_onboarding_applications a
+                 ON a.seller_id = s.id
               WHERE o.status = 'COMPLETED'
-              GROUP BY s.id, s.name, s.email, s.payout_method, s.payout_account, s.tax_identification_number
+              GROUP BY s.id, s.name, s.email, s.payout_method, p.method
              HAVING COALESCE(SUM(oi.quantity * oi.price), 0) > 0
               ORDER BY seller_net_amount DESC
               LIMIT $1`,
@@ -475,10 +481,9 @@ class AnalyticsRepository {
               u.store_name,
               u.business_city,
               u.business_country,
-              u.government_id_number,
-              u.business_registration_number,
-              u.payout_method,
-              u.payout_account,
+              (NULLIF(TRIM(u.government_id_number), '') IS NOT NULL) AS has_government_id,
+              (NULLIF(TRIM(u.business_registration_number), '') IS NOT NULL) AS has_business_registration,
+              (NULLIF(TRIM(u.payout_account), '') IS NOT NULL) AS has_payout_account,
               u.preferred_currency,
               u.total_orders,
               u.avg_rating,

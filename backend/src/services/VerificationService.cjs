@@ -26,17 +26,25 @@ class VerificationService {
         createNotification,
         formatError,
         businessRepository = null,
+        onboardingRepository = null,
+        downloadSensitiveFile = null,
     }) {
         this.verificationRepository = verificationRepository;
         this.uuid = uuid;
         this.createNotification = createNotification;
         this.formatError = formatError;
         this.businessRepository = businessRepository;
+        this.onboardingRepository = onboardingRepository;
+        this.downloadSensitiveFile = downloadSensitiveFile;
         this._debounceMap = new Map();
     }
 
     async submitVerification({ sellerId, data }) {
         return this.verificationRepository.withTransaction(async (client) => {
+            if (this.onboardingRepository
+                && await this.onboardingRepository.findApplicationBySellerId(sellerId, client)) {
+                throw new VerificationServiceError('Use the five-step seller onboarding contract for this account.', 410);
+            }
             const existingPending =
                 await this.verificationRepository.findActivePendingVerification(
                     sellerId,
@@ -95,7 +103,6 @@ class VerificationService {
                 },
                 client
             );
-
             await this.verificationRepository.updateUserVerificationStatus(
                 sellerId,
                 'PENDING',
@@ -121,6 +128,10 @@ class VerificationService {
 
     async resubmitVerification({ sellerId, verificationId, data }) {
         return this.verificationRepository.withTransaction(async (client) => {
+            if (this.onboardingRepository
+                && await this.onboardingRepository.findApplicationBySellerId(sellerId, client)) {
+                throw new VerificationServiceError('Use the five-step seller onboarding contract for this account.', 410);
+            }
             const existingVerification =
                 await this.verificationRepository.findVerificationById(
                     verificationId,
@@ -253,11 +264,35 @@ class VerificationService {
         if (!detail.verification) {
             throw new VerificationServiceError('Verification not found', 404);
         }
+        const documents = detail.documents.map((document) => ({
+            id: document.id,
+            verificationId: document.verification_id,
+            documentType: document.document_type,
+            fileName: document.file_name ?? null,
+            fileSize: document.file_size ?? null,
+            mimeType: document.mime_type ?? null,
+            status: document.status,
+            rejectionNote: document.rejection_note ?? null,
+            hasPrivateContent: Boolean(document.storage_key || document.s3_key),
+            createdAt: document.created_at,
+        }));
         return {
             verification: normalizeVerification(detail.verification),
-            documents: detail.documents,
+            documents,
             logs: buildVerificationTimeline(detail.logs),
         };
+    }
+
+    async getAdminVerificationDocument({ verificationId, documentId }) {
+        if (!this.downloadSensitiveFile) throw new VerificationServiceError('Secure document storage is unavailable.', 503);
+        const document = await this.verificationRepository.findVerificationDocumentForAdmin(verificationId, documentId);
+        if (!document) throw new VerificationServiceError('Verification document not found.', 404);
+        if (!document.storage_key && !document.s3_key) throw new VerificationServiceError('Verification document content is unavailable.', 404);
+        try {
+            return await this.downloadSensitiveFile(document.storage_key ?? document.s3_key);
+        } catch (error) {
+            throw new VerificationServiceError('Secure document storage is unavailable.', error.status ?? 503);
+        }
     }
 
     async reviewVerification({
@@ -280,7 +315,21 @@ class VerificationService {
             }
 
             const sellerId = existingVerification.seller_id;
-            const sellerCanSell = status === 'VERIFIED';
+            const onboardingApplication = this.onboardingRepository
+                ? await this.onboardingRepository.findApplicationBySellerId(sellerId, client)
+                : null;
+            const hasFiveStepApplication = Boolean(onboardingApplication);
+            if (hasFiveStepApplication && status === 'VERIFIED'
+                && !['COMPLIANCE_SUBMITTED', 'UNDER_REVIEW', 'COMPLIANCE_APPROVED', 'PAYOUT_SUBMITTED', 'PAYOUT_VERIFIED'].includes(onboardingApplication.overall_status)) {
+                throw new VerificationServiceError(
+                    'The seller must submit the complete five-step compliance package before verification approval.',
+                    409
+                );
+            }
+            const sellerCanSell = !hasFiveStepApplication && status === 'VERIFIED';
+            const userStatus = ['VERIFIED', 'REJECTED', 'SUSPENDED', 'PENDING'].includes(status)
+                ? status
+                : (status === 'REJECTED' ? 'REJECTED' : 'PENDING');
 
             const updatedVerification =
                 await this.verificationRepository.updateVerificationStatus(
@@ -306,13 +355,32 @@ class VerificationService {
                 client
             );
 
+            await this.verificationRepository.updateVerificationDocumentsStatus(
+                verificationId,
+                status,
+                rejectionReason,
+                client
+            );
+
             await this.verificationRepository.updateUserVerificationStatus(
                 sellerId,
-                status,
+                userStatus,
                 sellerCanSell,
                 client
             );
-            await this.businessRepository?.syncBusinessVerificationStatus(sellerId, status, client);
+            await this.onboardingRepository?.syncComplianceReview(sellerId, status, rejectionReason, client);
+            await this.businessRepository?.syncBusinessVerificationStatus(sellerId, userStatus, client);
+            const activation = await this.onboardingRepository?.syncSellerActivation(sellerId, client);
+            if (activation && activation.previous_seller_activated !== activation.seller_activated) {
+                await this.onboardingRepository.writeAudit({
+                    actorId: adminId,
+                    action: 'SELLER_ACTIVATION_CHANGED',
+                    businessId: null,
+                    sellerId,
+                    status: activation.seller_activated ? 'SELLER_ACTIVATED' : 'LOCKED',
+                    metadata: { verificationId },
+                }, client);
+            }
 
             await this.createNotification(
                 sellerId,
@@ -386,6 +454,21 @@ class VerificationService {
                 false,
                 client
             );
+            const suspensionApplication = await this.onboardingRepository?.findApplicationBySellerId(sellerId, client);
+            if (suspensionApplication) {
+                await this.onboardingRepository.syncComplianceReview(sellerId, 'SUSPENDED', suspensionReason, client);
+                const activation = await this.onboardingRepository.syncSellerActivation(sellerId, client);
+                if (activation && activation.previous_seller_activated !== activation.seller_activated) {
+                    await this.onboardingRepository.writeAudit({
+                        actorId: adminId,
+                        action: 'SELLER_ACTIVATION_CHANGED',
+                        businessId: null,
+                        sellerId,
+                        status: 'LOCKED',
+                        metadata: { verificationId, reason: suspensionReason || 'Verification suspended' },
+                    }, client);
+                }
+            }
             await this.businessRepository?.syncBusinessVerificationStatus(sellerId, 'SUSPENDED', client);
 
             await this.createNotification(
@@ -431,7 +514,9 @@ class VerificationService {
             }
 
             const sellerId = existingVerification.seller_id;
-            const sellerCanSell = targetStatus === 'VERIFIED';
+            const hasFiveStepApplication = Boolean(this.onboardingRepository
+                && await this.onboardingRepository.findApplicationBySellerId(sellerId, client));
+            const sellerCanSell = !hasFiveStepApplication && targetStatus === 'VERIFIED';
 
             const updatedVerification =
                 await this.verificationRepository.updateVerificationStatus(
@@ -463,6 +548,20 @@ class VerificationService {
                 sellerCanSell,
                 client
             );
+            if (hasFiveStepApplication) {
+                await this.onboardingRepository.syncComplianceReview(sellerId, targetStatus, reinstatementReason, client);
+                const activation = await this.onboardingRepository.syncSellerActivation(sellerId, client);
+                if (activation && activation.previous_seller_activated !== activation.seller_activated) {
+                    await this.onboardingRepository.writeAudit({
+                        actorId: adminId,
+                        action: 'SELLER_ACTIVATION_CHANGED',
+                        businessId: null,
+                        sellerId,
+                        status: activation.seller_activated ? 'SELLER_ACTIVATED' : 'LOCKED',
+                        metadata: { verificationId, reason: reinstatementReason || 'Verification reinstated' },
+                    }, client);
+                }
+            }
             await this.businessRepository?.syncBusinessVerificationStatus(sellerId, targetStatus, client);
 
             await this.createNotification(

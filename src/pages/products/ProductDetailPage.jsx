@@ -236,7 +236,7 @@ export default function ProductDetailPage() {
             <span className="text-3xl font-bold text-navy-950">
               {new Intl.NumberFormat('en', {
                 style: 'currency',
-                currency: product.sellerCurrency || 'USD',
+                currency: product.sellerCurrency || 'PHP',
                 minimumFractionDigits: 0,
                 maximumFractionDigits: 2
               }).format(product.sellerPrice ?? product.price)}
@@ -245,7 +245,7 @@ export default function ProductDetailPage() {
               <span className="text-slate-dim line-through">
                 {new Intl.NumberFormat('en', {
                   style: 'currency',
-                  currency: product.sellerCurrency || 'USD',
+                  currency: product.sellerCurrency || 'PHP',
                   minimumFractionDigits: 0,
                   maximumFractionDigits: 2
                 }).format(product.sellerOriginalPrice)}

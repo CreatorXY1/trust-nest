@@ -100,6 +100,8 @@ export const authAPI = {
   resetPassword: (data) => request('/auth/reset-password', { method: 'POST', body: data }),
   me: () => request('/auth/me', { auth: true }),
   logout: () => request('/auth/logout', { method: 'POST', auth: true }),
+  requestEmailVerification: () => request('/auth/email-verification/request', { method: 'POST', auth: true }),
+  verifyEmail: (token) => request('/auth/email-verification/verify', { method: 'POST', body: { token } }),
   updateProfile: (data) => request('/auth/profile', { method: 'PUT', body: data, auth: true }),
   uploadProfilePhoto: (file) => {
     const form = new FormData();
@@ -107,9 +109,6 @@ export const authAPI = {
     return request('/auth/profile-photo', { method: 'POST', body: form, auth: true });
   },
   removeProfilePhoto: () => request('/auth/profile-photo', { method: 'DELETE', auth: true }),
-  getSellerOnboarding: () => request('/auth/seller-onboarding', { auth: true }),
-  updateSellerOnboarding: (data) =>
-    request('/auth/seller-onboarding', { method: 'PUT', body: data, auth: true }),
   changePassword: (data) => request('/auth/password', { method: 'PUT', body: data, auth: true }),
   requestAccountDeletion: (data) =>
     request('/auth/account-deletion/request', { method: 'POST', body: data, auth: true }),
@@ -282,6 +281,18 @@ export const currencyAPI = {
 export const feedbackAPI = {
   submit: (data) => request('/feedback', { method: 'POST', body: data, auth: true }),
   mine: () => request('/feedback/mine', { auth: true }),
+};
+
+export const sellerOnboardingAPI = {
+  get: () => request('/seller/onboarding', { auth: true }),
+  saveStep: (data) => request('/seller/onboarding', { method: 'PUT', body: data, auth: true }),
+  uploadDocument: (documentType, file) => {
+    const form = new FormData();
+    form.append('documentType', documentType);
+    form.append('file', file);
+    return request('/seller/onboarding/documents', { method: 'POST', body: form, auth: true });
+  },
+  submit: () => request('/seller/onboarding/submit', { method: 'POST', auth: true }),
 };
 
 export const notificationsAPI = {

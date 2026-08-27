@@ -99,12 +99,32 @@ class VerificationController {
         }
     };
 
+    getAdminVerificationDocument = async (req, res) => {
+        try {
+            const document = await this.verificationService.getAdminVerificationDocument({
+                verificationId: req.params.id,
+                documentId: req.params.documentId,
+            });
+            res.setHeader('Cache-Control', 'private, no-store');
+            res.setHeader('Content-Type', document.ContentType ?? document.contentType ?? 'application/octet-stream');
+            return res.send(document.Body ?? document.body);
+        } catch (err) {
+            if (err instanceof VerificationServiceError) return res.status(err.status).json({ message: err.message });
+            console.error('[VerificationController] getAdminVerificationDocument error:', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to retrieve verification document' });
+        }
+    };
+
     reviewVerification = async (req, res) => {
         try {
             const { status, rejectionReason } = req.body;
-            if (!['VERIFIED', 'REJECTED', 'PENDING'].includes(status)) {
+            if (!['VERIFIED', 'REJECTED', 'PENDING', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION'].includes(status)) {
                 return res.status(400).json({
                     success: false, message: 'Invalid status' });
+            }
+            if (['REJECTED', 'NEEDS_RESUBMISSION'].includes(status) && !String(rejectionReason ?? '').trim()) {
+                return res.status(400).json({
+                    success: false, message: 'A rejection or resubmission reason is required' });
             }
             const result = await this.verificationService.reviewVerification({
                 verificationId: req.params.id,

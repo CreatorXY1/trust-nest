@@ -658,7 +658,7 @@ function SellerShell({ children }) {
    Route Guards
    ============================================================ */
 export function SellerLayout() {
-  const { loading, isAuthenticated } = useAuth();
+  const { loading, isAuthenticated, user } = useAuth();
   const location = useLocation();
 
   if (loading) return <PageLoader />;
@@ -670,6 +670,10 @@ export function SellerLayout() {
         state={{ from: `${location.pathname}${location.search}` }}
       />
     );
+  }
+  if (String(user?.role ?? '').toLowerCase() !== 'seller'
+    || String(user?.seller_type ?? '').toLowerCase() !== 'business') {
+    return <Navigate to="/seller/login" replace />;
   }
 
   return (
