@@ -7,7 +7,7 @@ import { CurrencyProvider } from './context/CurrencyContext';
 import { ThemeProvider } from './context/ThemeContext';
 
 import Layout, { BuyerProtectedLayout, ProtectedLayout } from './components/layout/Layout';
-import { SellerProtectedLayout } from './components/layout/SellerLayout';
+import { SellerLayout, SellerProtectedLayout } from './components/layout/SellerLayout';
 import SellerAuthLayout from './components/layout/SellerAuthLayout';
 import Chatbot from './components/Chatbot';
 
@@ -15,6 +15,7 @@ import HomePage from './pages/HomePage';
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
+import VerifyEmailPage from './pages/auth/VerifyEmailPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import OAuthCallbackPage from './pages/auth/OAuthCallbackPage';
 import SellerLoginPage from './pages/seller/SellerLoginPage';
@@ -81,6 +82,7 @@ export default function App() {
                     <Route path="/register" element={<RegisterPage />} />
                     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                     <Route path="/reset-password" element={<ResetPasswordPage />} />
+                    <Route path="/verify-email" element={<VerifyEmailPage />} />
                     <Route path="/auth/callback" element={<OAuthCallbackPage />} />
                     <Route path="*" element={<NotFound />} />
                   </Route>
@@ -120,7 +122,7 @@ export default function App() {
                   </Route>
 
                   {/* ── Seller onboarding (seller portal only) ── */}
-                  <Route element={<SellerProtectedLayout />}>
+                  <Route element={<SellerLayout />}>
                     <Route path="/seller/onboarding" element={<SellerOnboardingPage />} />
                   </Route>
 

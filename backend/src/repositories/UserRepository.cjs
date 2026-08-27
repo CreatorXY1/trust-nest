@@ -75,6 +75,9 @@ class UserRepository {
             `INSERT INTO users (
               id,
               name,
+              first_name,
+              middle_name,
+              last_name,
               email,
               password_hash,
               phone,
@@ -94,17 +97,22 @@ class UserRepository {
               payout_method,
               payout_account,
               preferred_currency,
-              verification_status
+              verification_status,
+              email_verification_status,
+              phone_verification_status
            )
            VALUES (
-              $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
-              $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
-              $21,$22
+              $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
+              $12,$13,$14,$15,$16,$17,$18,$19,$20,$21,
+              $22,$23,$24,$25,$26,$27
            )
            RETURNING ${userPublicSelect}`,
             [
                 data.id,
                 data.name,
+                data.firstName ?? null,
+                data.middleName ?? null,
+                data.lastName ?? null,
                 data.email,
                 data.passwordHash,
                 data.phone,
@@ -125,6 +133,8 @@ class UserRepository {
                 data.payoutAccount,
                 data.preferredCurrency,
                 data.verificationStatus,
+                data.emailVerificationStatus ?? 'PENDING',
+                data.phoneVerificationStatus ?? 'UNVERIFIED',
             ]
         );
         return result.rows[0];
@@ -317,13 +327,24 @@ class UserRepository {
         return result.rows[0] ?? null;
     }
 
+    async markEmailVerified(userId, userPublicSelect) {
+        const result = await this.db.query(
+            `UPDATE users
+                SET email_verification_status='VERIFIED', email_verified_at=NOW(), updated_at=NOW()
+              WHERE id=$1
+              RETURNING ${userPublicSelect}`,
+            [userId]
+        );
+        return result.rows[0] ?? null;
+    }
+
     /**
      * Get existing profile fields for merge-update
      * @param {string} userId
      */
     async getProfileFields(userId) {
         const result = await this.db.query(
-            'SELECT id, name, phone, birthdate::text AS birthdate, age, sex, marital_status, lives_in, preferred_currency FROM users WHERE id=$1',
+            'SELECT id, name, role, phone, birthdate::text AS birthdate, age, sex, marital_status, lives_in, preferred_currency FROM users WHERE id=$1',
             [userId]
         );
         return result.rows[0] ?? null;

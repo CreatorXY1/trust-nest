@@ -49,7 +49,7 @@ class ProductService {
     }
 
     normalize(row) {
-        const sellerCurrency = this.normalizeCurrencyCode(row.seller_currency) || 'USD';
+        const sellerCurrency = 'PHP';
         return {
             id: row.id, name: row.name, price: parseFloat(row.price),
             originalPrice: row.original_price ? parseFloat(row.original_price) : null,

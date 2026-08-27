@@ -22,7 +22,7 @@ function getProductArchiveExpiryDate(graceDays = 30) {
 function normalizeSellerProduct(row, { normalizeCurrencyCode, normalizeProductTextList } = {}) {
     const normalizeCurrency = normalizeCurrencyCode ?? ((value) => String(value ?? '').trim().toUpperCase());
     const normalizeTextList = normalizeProductTextList ?? ((value, fallback = []) => (Array.isArray(value) ? value : fallback));
-    const sellerCurrency = normalizeCurrency(row.seller_currency) || 'USD';
+    const sellerCurrency = 'PHP';
     const archivedAt = row.archived_at ?? null;
     const archiveExpiresAt = row.archive_expires_at ?? null;
     const purgedAt = row.purged_at ?? null;

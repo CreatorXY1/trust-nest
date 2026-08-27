@@ -279,6 +279,22 @@ class ApiClient:
             params.append(f"q={parse.quote(query)}")
         return self._call("GET", f"/admin/users?{'&'.join(params)}")
 
+    def list_verifications(self, status: str = "", limit: int = 200) -> dict:
+        params = [f"limit={limit}"]
+        if status and status != "ALL":
+            params.append(f"status={parse.quote(status)}")
+        return self._call("GET", f"/admin/verifications?{'&'.join(params)}")
+
+    def review_verification(
+        self, verification_id: str, status: str, rejection_reason: str = ""
+    ) -> dict:
+        payload = {"status": status}
+        if rejection_reason:
+            payload["rejectionReason"] = rejection_reason
+        return self._call(
+            "PATCH", f"/admin/verifications/{verification_id}/review", payload
+        )
+
     def set_user_verified(self, user_id: str, is_verified: bool) -> dict:
         return self._call(
             "PATCH", f"/admin/users/{user_id}/verify", {"isVerified": is_verified}
@@ -1058,6 +1074,7 @@ class AdminSystemApp(tk.Tk):
         self.product_review_tree: ttk.Treeview | None = None
         self.seller_onboarding_tree: ttk.Treeview | None = None
         self.seller_performance_tree: ttk.Treeview | None = None
+        self.verifications_by_seller_id: dict[str, dict] = {}
         self.seller_actions_list: tk.Listbox | None = None
         self.buyer_support_cases_tree: ttk.Treeview | None = None
         self.buyer_inquiries_tree: ttk.Treeview | None = None
@@ -2185,6 +2202,7 @@ class AdminSystemApp(tk.Tk):
         self.product_review_tree = None
         self.seller_onboarding_tree = None
         self.seller_performance_tree = None
+        self.verifications_by_seller_id = {}
         self.seller_actions_list = None
         self.buyer_support_cases_tree = None
         self.buyer_inquiries_tree = None
@@ -2656,6 +2674,18 @@ class AdminSystemApp(tk.Tk):
             return
         sellers = data.get("users", [])
         self.users_by_id = {item["id"]: item for item in sellers}
+        try:
+            verification_data = self.api.list_verifications(limit=300)
+            self.verifications_by_seller_id = {
+                str(item.get("sellerId")): item
+                for item in verification_data.get("verifications", [])
+                if item.get("sellerId") and item.get("id")
+            }
+        except Exception:
+            # Department-specific admin roles may not have verification access.
+            # The legacy queue remains readable, while five-step approvals fail
+            # closed through the backend if the reviewer lacks this permission.
+            self.verifications_by_seller_id = {}
 
         for tree in (self.seller_onboarding_tree, self.seller_performance_tree):
             for row_id in tree.get_children():
@@ -2698,12 +2728,20 @@ class AdminSystemApp(tk.Tk):
                 "No Selection", "Please select a seller first.")
             return
         note = self.seller_action_note_var.get().strip() or "Seller approved for listing."
+        verification = self.verifications_by_seller_id.get(str(seller_id))
 
         def _task():
+            if verification:
+                return self.api.review_verification(
+                    str(verification["id"]), "VERIFIED", note
+                )
             return self.api.set_seller_approval(seller_id, True, True, note)
 
         def _done(_):
-            self._log_seller_action("Approved seller for listing.")
+            self._log_seller_action(
+                "Reviewed seller verification as verified; payout and activation gates still apply."
+                if verification else "Approved seller for listing."
+            )
             self.refresh_seller_management()
             self.refresh_users()
 
@@ -2724,13 +2762,20 @@ class AdminSystemApp(tk.Tk):
             return
         note = self.seller_action_note_var.get().strip(
         ) or "Seller sent back for verification review."
+        verification = self.verifications_by_seller_id.get(str(seller_id))
 
         def _task():
+            if verification:
+                return self.api.review_verification(
+                    str(verification["id"]), "NEEDS_RESUBMISSION", note
+                )
             return self.api.set_seller_approval(seller_id, False, False, note)
 
         def _done(_):
             self._log_seller_action(
-                "Seller sent back for verification review.")
+                "Seller verification marked for resubmission."
+                if verification else "Seller sent back for verification review."
+            )
             self.refresh_seller_management()
             self.refresh_users()
 

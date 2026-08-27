@@ -6,8 +6,13 @@ import Input from '../../components/ui/Input';
 import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
 import BuyerSellerTransitionGuard, { useBuyerSellerTransition } from '../../components/auth/BuyerSellerTransitionGuard';
 
-function getRedirectPath(location) {
+function getRedirectPath(location, onboarding) {
   const from = location.state?.from;
+  if (typeof from === 'string' && from.startsWith('/seller') && from !== '/seller/dashboard') return from;
+  if (onboarding && !onboarding.completed && !onboarding.canSell) {
+    const step = Math.min(5, Math.max(2, Number(onboarding.step) || 2));
+    return `/seller/onboarding?step=${step}`;
+  }
   return typeof from === 'string' && from.startsWith('/seller') ? from : '/seller/dashboard';
 }
 
@@ -47,7 +52,7 @@ export default function SellerLoginPage() {
     );
   }
   if (isAuthenticated && user?.role === 'seller' && !selection && !sellerContext?.requiresBusinessSelection) {
-    return <Navigate to="/seller/dashboard" replace />;
+    return <Navigate to={getRedirectPath(location, { step: user.seller_onboarding_step, completed: user.seller_onboarding_completed, canSell: user.seller_can_sell })} replace />;
   }
 
   async function handleSubmit(event) {
@@ -69,7 +74,7 @@ export default function SellerLoginPage() {
         setSelection(data.sellerContext);
         return;
       }
-      navigate(getRedirectPath(location), { replace: true });
+      navigate(getRedirectPath(location, data.onboarding), { replace: true });
     } catch (err) {
       setError(err.message ?? 'Seller sign in failed.');
     } finally {
@@ -81,8 +86,8 @@ export default function SellerLoginPage() {
     try {
       setSubmitting(true);
       setError('');
-      await selectSellerBusiness(businessId);
-      navigate(getRedirectPath(location), { replace: true });
+      const data = await selectSellerBusiness(businessId);
+      navigate(getRedirectPath(location, data.onboarding), { replace: true });
     } catch (err) {
       setError(err.message ?? 'Business selection failed.');
     } finally {

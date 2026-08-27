@@ -36,6 +36,13 @@ function createMemoryRedisFallback() {
     };
     return {
         get: (k) => Promise.resolve(store.get(k) ?? null),
+        getdel: (k) => {
+            const value = store.get(k) ?? null;
+            store.delete(k);
+            if (timers.has(k)) clearTimeout(timers.get(k));
+            timers.delete(k);
+            return Promise.resolve(value);
+        },
         set: (k, v, ...args) => { store.set(k, v); return Promise.resolve('OK'); },
         setex: (k, ttl, v) => { store.set(k, v); expireKey(k, ttl); return Promise.resolve('OK'); },
         del: (k) => {
@@ -118,6 +125,7 @@ const MAX_PRODUCT_IMAGES = 15;
 const PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB each
 const MESSAGE_ATTACHMENT_MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 const PROFILE_AVATAR_MAX_FILE_SIZE_BYTES = 6 * 1024 * 1024; // 6 MB
+const SELLER_ONBOARDING_DOCUMENT_MAX_FILE_SIZE_BYTES = 12 * 1024 * 1024;
 
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -186,6 +194,15 @@ const disputeEvidenceUpload = multer({
     }
 });
 
+const sellerOnboardingDocumentUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: SELLER_ONBOARDING_DOCUMENT_MAX_FILE_SIZE_BYTES, files: 1 },
+    fileFilter: (_, file, cb) => {
+        const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+        cb(null, allowed.includes(String(file.mimetype || '').toLowerCase()));
+    },
+});
+
 // ── Config ────────────────────────────────────────────────
 const PORT = process.env.PORT ?? 4000;
 const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-in-prod';
@@ -194,6 +211,7 @@ const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? 'http://localhost:5173';
 const SELLER_CLIENT_ORIGIN = (process.env.SELLER_CLIENT_ORIGIN ?? CLIENT_ORIGIN).replace(/\/+$/, '');
 const PASSWORD_RESET_TTL_SECONDS = parseInt(process.env.PASSWORD_RESET_TTL_SECONDS ?? '900', 10);
 const PASSWORD_RESET_USED_TTL_SECONDS = parseInt(process.env.PASSWORD_RESET_USED_TTL_SECONDS ?? '86400', 10);
+const EMAIL_VERIFICATION_TTL_SECONDS = parseInt(process.env.EMAIL_VERIFICATION_TTL_SECONDS ?? '86400', 10);
 const PASSWORD_RESET_EMAIL_PROVIDER = (process.env.PASSWORD_RESET_EMAIL_PROVIDER ?? 'console').toLowerCase();
 const PASSWORD_RESET_EMAIL_FROM = process.env.PASSWORD_RESET_EMAIL_FROM ?? 'no-reply@trustnest.local';
 const PASSWORD_RESET_EMAIL_FROM_NAME = process.env.PASSWORD_RESET_EMAIL_FROM_NAME ?? 'TrustNest';
@@ -556,11 +574,18 @@ async function ensureUserProfileColumns() {
       ADD COLUMN IF NOT EXISTS sex TEXT,
       ADD COLUMN IF NOT EXISTS marital_status TEXT,
       ADD COLUMN IF NOT EXISTS lives_in TEXT,
+      ADD COLUMN IF NOT EXISTS first_name TEXT,
+      ADD COLUMN IF NOT EXISTS middle_name TEXT,
+      ADD COLUMN IF NOT EXISTS last_name TEXT,
+      ADD COLUMN IF NOT EXISTS email_verification_status TEXT NOT NULL DEFAULT 'PENDING',
+      ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS phone_verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED',
+      ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS admin_role TEXT,
       ADD COLUMN IF NOT EXISTS admin_employee_id TEXT,
       ADD COLUMN IF NOT EXISTS admin_department TEXT,
       ADD COLUMN IF NOT EXISTS seller_type TEXT,
-      ADD COLUMN IF NOT EXISTS seller_onboarding_step INTEGER NOT NULL DEFAULT 1 CHECK (seller_onboarding_step BETWEEN 1 AND 4),
+      ADD COLUMN IF NOT EXISTS seller_onboarding_step INTEGER NOT NULL DEFAULT 1 CHECK (seller_onboarding_step BETWEEN 1 AND 5),
       ADD COLUMN IF NOT EXISTS seller_onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
       ADD COLUMN IF NOT EXISTS seller_can_sell BOOLEAN NOT NULL DEFAULT FALSE,
       ADD COLUMN IF NOT EXISTS business_type TEXT,
@@ -579,6 +604,12 @@ async function ensureUserProfileColumns() {
       ADD COLUMN IF NOT EXISTS deletion_scheduled_for TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ
   `);
+    await db.query('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_seller_onboarding_step_check');
+    await db.query("ALTER TABLE users ADD CONSTRAINT users_seller_onboarding_step_check CHECK (seller_onboarding_step BETWEEN 1 AND 5)").catch(() => { });
+    await db.query('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_email_verification_status_check');
+    await db.query("ALTER TABLE users ADD CONSTRAINT users_email_verification_status_check CHECK (email_verification_status IN ('PENDING','VERIFIED','REJECTED'))").catch(() => { });
+    await db.query('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_phone_verification_status_check');
+    await db.query("ALTER TABLE users ADD CONSTRAINT users_phone_verification_status_check CHECK (phone_verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED'))").catch(() => { });
     await db.query(`
     ALTER TABLE users
       DROP CONSTRAINT IF EXISTS users_admin_role_check
@@ -589,6 +620,12 @@ async function ensureUserProfileColumns() {
          WHEN role='seller' AND seller_type IS NULL THEN 'business'
          ELSE seller_type
        END
+  `);
+    await db.query(`
+    UPDATE users
+       SET preferred_currency = 'PHP'
+     WHERE role = 'seller'
+       AND (preferred_currency IS NULL OR UPPER(TRIM(preferred_currency)) <> 'PHP')
   `);
     await db.query(`
     UPDATE users
@@ -1106,8 +1143,14 @@ async function ensureSellerBusinessTables() {
             legal_name TEXT,
             business_type TEXT,
             business_address TEXT,
+            barangay TEXT,
             business_city TEXT,
+            business_region TEXT,
+            postal_code TEXT,
             business_country TEXT,
+            business_contact_number TEXT,
+            business_email TEXT,
+            website_social TEXT,
             verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED'
                 CHECK (verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
             status TEXT NOT NULL DEFAULT 'ACTIVE'
@@ -1126,8 +1169,14 @@ async function ensureSellerBusinessTables() {
             ADD COLUMN IF NOT EXISTS legal_name TEXT,
             ADD COLUMN IF NOT EXISTS business_type TEXT,
             ADD COLUMN IF NOT EXISTS business_address TEXT,
+            ADD COLUMN IF NOT EXISTS barangay TEXT,
             ADD COLUMN IF NOT EXISTS business_city TEXT,
+            ADD COLUMN IF NOT EXISTS business_region TEXT,
+            ADD COLUMN IF NOT EXISTS postal_code TEXT,
             ADD COLUMN IF NOT EXISTS business_country TEXT,
+            ADD COLUMN IF NOT EXISTS business_contact_number TEXT,
+            ADD COLUMN IF NOT EXISTS business_email TEXT,
+            ADD COLUMN IF NOT EXISTS website_social TEXT,
             ADD COLUMN IF NOT EXISTS verification_status TEXT DEFAULT 'UNVERIFIED',
             ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'ACTIVE',
             ADD COLUMN IF NOT EXISTS migration_status TEXT DEFAULT 'READY',
@@ -1306,13 +1355,15 @@ async function ensureProductColumns() {
   `);
     await db.query(`
     UPDATE products
-       SET seller_currency = COALESCE(NULLIF(UPPER(TRIM(seller_currency)), ''), 'PHP'),
+       SET seller_currency = 'PHP',
            seller_price = COALESCE(seller_price, price),
            seller_original_price = CASE
              WHEN seller_original_price IS NULL THEN original_price
              ELSE seller_original_price
            END
   `);
+    await db.query('ALTER TABLE products DROP CONSTRAINT IF EXISTS products_seller_currency_check');
+    await db.query("ALTER TABLE products ADD CONSTRAINT products_seller_currency_check CHECK (seller_currency = 'PHP')").catch(() => { });
     await db.query(
         `UPDATE products
             SET archive_expires_at = archived_at + ($1::int * INTERVAL '1 day')
@@ -1478,7 +1529,8 @@ async function ensureTrustSystemTables() {
             id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
             seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             status TEXT NOT NULL DEFAULT 'PENDING'
-                CHECK (status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
+                CHECK (status IN ('UNVERIFIED','INCOMPLETE','PENDING','SUBMITTED','UNDER_REVIEW',
+                                  'VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
             submission_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             review_date TIMESTAMPTZ,
             reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -1510,11 +1562,13 @@ async function ensureTrustSystemTables() {
                 CHECK (document_type IN ('GOVERNMENT_ID','SELFIE','BUSINESS_PERMIT','STORE_PHOTO','OTHER')),
             file_url TEXT NOT NULL,
             s3_key TEXT,
+            storage_key TEXT,
             file_name TEXT,
             file_size INTEGER,
             mime_type TEXT,
             status TEXT NOT NULL DEFAULT 'PENDING'
-                CHECK (status IN ('PENDING','APPROVED','REJECTED')),
+                CHECK (status IN ('PENDING','SUBMITTED','UNDER_REVIEW','APPROVED','VERIFIED',
+                                  'REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
             rejection_note TEXT,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
@@ -1527,7 +1581,8 @@ async function ensureTrustSystemTables() {
             verification_id UUID NOT NULL REFERENCES seller_verifications(id) ON DELETE CASCADE,
             action TEXT NOT NULL
                 CHECK (action IN ('SUBMITTED','APPROVED','REJECTED','SUSPENDED',
-                                   'REQUEST_INFO','RESUBMITTED','EXPIRED','UNSUSPENDED')),
+                                   'REQUEST_INFO','RESUBMITTED','EXPIRED','UNSUSPENDED',
+                                   'UNDER_REVIEW','NEEDS_RESUBMISSION','PAYOUT_REVIEWED')),
             performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
             note TEXT,
             previous_status TEXT,
@@ -1535,6 +1590,16 @@ async function ensureTrustSystemTables() {
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
     `);
+
+    await db.query('ALTER TABLE seller_verifications DROP CONSTRAINT IF EXISTS seller_verifications_status_check').catch(() => { });
+    await db.query("ALTER TABLE seller_verifications ADD CONSTRAINT seller_verifications_status_check CHECK (status IN ('UNVERIFIED','INCOMPLETE','PENDING','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED'))").catch(() => { });
+    await db.query('ALTER TABLE verification_documents ADD COLUMN IF NOT EXISTS storage_key TEXT').catch(() => { });
+    await db.query('ALTER TABLE verification_documents DROP CONSTRAINT IF EXISTS verification_documents_document_type_check').catch(() => { });
+    await db.query("ALTER TABLE verification_documents ADD CONSTRAINT verification_documents_document_type_check CHECK (document_type IN ('GOVERNMENT_ID','GOVERNMENT_ID_FRONT','GOVERNMENT_ID_BACK','SELFIE','SELFIE_LIVENESS','BUSINESS_PERMIT','BUSINESS_REGISTRATION','TAX_DOCUMENT','PROOF_OF_ADDRESS','AUTHORIZATION_DOCUMENT','STORE_PHOTO','ADDITIONAL_COMPLIANCE','OTHER'))").catch(() => { });
+    await db.query('ALTER TABLE verification_documents DROP CONSTRAINT IF EXISTS verification_documents_status_check').catch(() => { });
+    await db.query("ALTER TABLE verification_documents ADD CONSTRAINT verification_documents_status_check CHECK (status IN ('PENDING','SUBMITTED','UNDER_REVIEW','APPROVED','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED'))").catch(() => { });
+    await db.query('ALTER TABLE verification_logs DROP CONSTRAINT IF EXISTS verification_logs_action_check').catch(() => { });
+    await db.query("ALTER TABLE verification_logs ADD CONSTRAINT verification_logs_action_check CHECK (action IN ('SUBMITTED','APPROVED','REJECTED','SUSPENDED','REQUEST_INFO','RESUBMITTED','EXPIRED','UNSUSPENDED','UNDER_REVIEW','NEEDS_RESUBMISSION','PAYOUT_REVIEWED'))").catch(() => { });
 
     // 5. Trust Scores Table
     await db.query(`
@@ -1652,6 +1717,95 @@ async function ensureTrustSystemTables() {
     await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_risk_flags_status ON seller_risk_flags (status)`);
     await db.query(`CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications (user_id)`);
     await db.query(`CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications (user_id, is_read)`);
+}
+
+async function ensureSellerOnboardingTables() {
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS seller_onboarding_applications (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            seller_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+            business_id UUID REFERENCES businesses(id) ON DELETE SET NULL,
+            current_step INTEGER NOT NULL DEFAULT 2 CHECK (current_step BETWEEN 2 AND 5),
+            account_status TEXT NOT NULL DEFAULT 'ACCOUNT_CREATED' CHECK (account_status IN ('ACCOUNT_CREATED','VERIFIED')),
+            business_status TEXT NOT NULL DEFAULT 'NOT_STARTED' CHECK (business_status IN ('NOT_STARTED','INCOMPLETE','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+            ownership_status TEXT NOT NULL DEFAULT 'NOT_STARTED' CHECK (ownership_status IN ('NOT_STARTED','INCOMPLETE','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+            compliance_status TEXT NOT NULL DEFAULT 'NOT_STARTED' CHECK (compliance_status IN ('NOT_STARTED','INCOMPLETE','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+            payout_status TEXT NOT NULL DEFAULT 'NOT_STARTED' CHECK (payout_status IN ('NOT_STARTED','INCOMPLETE','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+            overall_status TEXT NOT NULL DEFAULT 'ACCOUNT_CREATED' CHECK (overall_status IN ('ACCOUNT_CREATED','BUSINESS_CREATED','OWNERSHIP_SUBMITTED','COMPLIANCE_INCOMPLETE','COMPLIANCE_SUBMITTED','COMPLIANCE_APPROVED','PAYOUT_SUBMITTED','PAYOUT_VERIFIED','PAYOUT_NEEDS_RESUBMISSION','UNDER_REVIEW','REJECTED','NEEDS_RESUBMISSION','SUSPENDED','SELLER_ACTIVATED')),
+            government_id_type TEXT,
+            government_id_number_encrypted TEXT,
+            registration_type TEXT,
+            registration_number TEXT,
+            registration_number_encrypted TEXT,
+            tax_identification_number TEXT,
+            tax_identification_number_encrypted TEXT,
+            tax_not_applicable BOOLEAN NOT NULL DEFAULT FALSE,
+            proof_of_address_type TEXT,
+            rejection_reason TEXT,
+            seller_activated BOOLEAN NOT NULL DEFAULT FALSE,
+            version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS business_ownership (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            business_id UUID NOT NULL UNIQUE REFERENCES businesses(id) ON DELETE CASCADE,
+            registrant_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            is_owner BOOLEAN NOT NULL,
+            registrant_role TEXT NOT NULL,
+            owner_representative_name TEXT NOT NULL,
+            owner_id_number_encrypted TEXT NOT NULL,
+            contact_number TEXT NOT NULL,
+            authorization_type TEXT,
+            authorization_document_id UUID REFERENCES verification_documents(id) ON DELETE SET NULL,
+            status TEXT NOT NULL DEFAULT 'INCOMPLETE' CHECK (status IN ('NOT_STARTED','INCOMPLETE','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query('ALTER TABLE seller_onboarding_applications DROP CONSTRAINT IF EXISTS seller_onboarding_applications_overall_status_check');
+    await db.query("ALTER TABLE seller_onboarding_applications ADD CONSTRAINT seller_onboarding_applications_overall_status_check CHECK (overall_status IN ('ACCOUNT_CREATED','BUSINESS_CREATED','OWNERSHIP_SUBMITTED','COMPLIANCE_INCOMPLETE','COMPLIANCE_SUBMITTED','COMPLIANCE_APPROVED','PAYOUT_SUBMITTED','PAYOUT_VERIFIED','PAYOUT_NEEDS_RESUBMISSION','UNDER_REVIEW','REJECTED','NEEDS_RESUBMISSION','SUSPENDED','SELLER_ACTIVATED'))").catch(() => { });
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS beneficial_owners (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+            full_name TEXT NOT NULL,
+            ownership_percentage NUMERIC(5,2) NOT NULL CHECK (ownership_percentage > 0 AND ownership_percentage <= 100),
+            status TEXT NOT NULL DEFAULT 'SUBMITTED' CHECK (status IN ('SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION')),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query('ALTER TABLE beneficial_owners DROP CONSTRAINT IF EXISTS beneficial_owners_status_check');
+    await db.query("ALTER TABLE beneficial_owners ADD CONSTRAINT beneficial_owners_status_check CHECK (status IN ('SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED'))").catch(() => { });
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS seller_payout_accounts (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+            method TEXT NOT NULL CHECK (method IN ('BANK_ACCOUNT')),
+            account_holder_name TEXT NOT NULL,
+            provider TEXT,
+            account_identifier_encrypted TEXT NOT NULL,
+            account_identifier_last4 TEXT NOT NULL,
+            currency TEXT NOT NULL DEFAULT 'PHP' CHECK (currency = 'PHP'),
+            verification_status TEXT NOT NULL DEFAULT 'SUBMITTED' CHECK (verification_status IN ('NOT_STARTED','INCOMPLETE','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+            verification_reason TEXT,
+            verified_by UUID REFERENCES users(id) ON DELETE SET NULL,
+            verified_at TIMESTAMPTZ,
+            is_active BOOLEAN NOT NULL DEFAULT TRUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    `);
+    await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_seller_payout_accounts_active_seller ON seller_payout_accounts (seller_id) WHERE is_active=TRUE`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_onboarding_applications_status ON seller_onboarding_applications (overall_status, updated_at DESC)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_onboarding_applications_business ON seller_onboarding_applications (business_id)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_business_ownership_registrant ON business_ownership (registrant_id, status)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_beneficial_owners_business ON beneficial_owners (business_id, status)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_payout_accounts_business ON seller_payout_accounts (business_id, verification_status)`);
 }
 
 // ── TRUST AND REPUTATION SYSTEM SERVICE ──
@@ -2492,7 +2646,18 @@ async function requireQualifiedSeller(req, res, next) {
         const canSell = Boolean(owner?.seller_can_sell)
             && owner?.verification_status === 'VERIFIED'
             && !owner?.deleted_at;
-        if (qualification.canSell && canSell) return next();
+        const applicationResult = await db.query(
+            `SELECT seller_activated, overall_status
+               FROM seller_onboarding_applications
+              WHERE seller_id = $1
+              LIMIT 1`,
+            [ownerId]
+        );
+        const application = applicationResult.rows[0] ?? null;
+        const fiveStepQualified = application?.seller_activated === true
+            && application.overall_status === 'SELLER_ACTIVATED';
+        const legacyQualified = !application && qualification.canSell;
+        if (canSell && (fiveStepQualified || legacyQualified)) return next();
         return res.status(403).json({
             message: 'Complete seller onboarding and verification before listing products.',
             onboarding: { ...qualification, canSell: false },
@@ -2643,6 +2808,10 @@ async function downloadSensitiveFile(key) {
     return privateEvidenceStorage.download(key);
 }
 
+async function deleteSensitiveFile(key) {
+    return privateEvidenceStorage.delete(key);
+}
+
 function isPublicMediaFile(filePath) {
     const filename = path.basename(decodeURIComponent(String(filePath ?? '')));
     return /^(?:products|avatars)_[^/]+$/i.test(filename);
@@ -2651,6 +2820,9 @@ function isPublicMediaFile(filePath) {
 const USER_PUBLIC_SELECT = `
   id,
   name,
+  first_name,
+  middle_name,
+  last_name,
   email,
   phone,
   role,
@@ -2666,19 +2838,18 @@ const USER_PUBLIC_SELECT = `
   business_address,
   business_city,
   business_country,
-  government_id_number,
-  business_registration_number,
-  tax_identification_number,
-  payout_method,
-  payout_account,
-  preferred_currency,
   verification_status,
+  email_verification_status,
+  email_verified_at::text AS email_verified_at,
+  phone_verification_status,
+  phone_verified_at::text AS phone_verified_at,
   avatar_url,
   birthdate::text AS birthdate,
   age,
   sex,
   marital_status,
   lives_in,
+  preferred_currency,
   deletion_requested_at::text AS deletion_requested_at,
   deletion_scheduled_for::text AS deletion_scheduled_for,
   deleted_at::text AS deleted_at,
@@ -2728,6 +2899,9 @@ const modularRuntime = registerModularRoutes(app, {
     uploadFile,
     uploadSensitiveFile,
     downloadSensitiveFile,
+    deleteSensitiveFile,
+    sellerOnboardingDocumentUpload,
+    sensitiveDataKey: process.env.SENSITIVE_DATA_ENCRYPTION_KEY ?? JWT_SECRET,
     upload,
     productImageUpload,
     profileAvatarUpload,
@@ -2745,6 +2919,7 @@ const modularRuntime = registerModularRoutes(app, {
     ACCOUNT_DELETION_GRACE_DAYS,
     PASSWORD_RESET_TTL_SECONDS,
     PASSWORD_RESET_USED_TTL_SECONDS,
+    EMAIL_VERIFICATION_TTL_SECONDS,
     PASSWORD_RESET_EMAIL_PROVIDER,
     PASSWORD_RESET_EMAIL_FROM,
     PASSWORD_RESET_EMAIL_FROM_NAME,
@@ -2856,6 +3031,7 @@ server.listen(PORT, () => {
             await ensureEscrowFinancialTables();
             await ensureGoogleOAuthColumns();
             await ensureSellerBusinessTables();
+            await ensureSellerOnboardingTables();
             const releaseEscrowFundsJob = createReleaseEscrowJob({
                 db,
                 releaseOrderEscrow: modularRuntime.escrowService.releaseOrderEscrow.bind(modularRuntime.escrowService),
@@ -2883,6 +3059,7 @@ server.listen(PORT, () => {
             console.log('   Escrow financial tables: ready\n');
             console.log('   Google OAuth columns: ready\n');
             console.log('   Seller business tables: ready\n');
+            console.log('   Seller five-step onboarding tables: ready\n');
             backgroundJobs.start();
         })
         .catch((err) => {

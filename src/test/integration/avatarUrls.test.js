@@ -25,6 +25,8 @@ const API_BASE = TEST_HTTP_BASE_URL;
 
 let testData = {
     seller: null,
+    sellerEmail: null,
+    business: null,
     buyer: null,
     product: null,
     conversation: null,
@@ -73,6 +75,26 @@ async function createTestConversation({ buyerId, sellerId, productId }) {
     return id;
 }
 
+async function createTestBusiness({ sellerId, sellerEmail }) {
+    const businessId = uuid();
+
+    await db.query(
+        `INSERT INTO businesses (
+            id, seller_account_id, display_name, legal_name, verification_status, status
+        ) VALUES ($1, $2, $3, $4, 'UNVERIFIED', 'ACTIVE')`,
+        [businessId, sellerId, 'Test Seller Business', 'Test Seller Business']
+    );
+
+    await db.query(
+        `INSERT INTO business_memberships (
+            business_id, user_id, company_email, business_role, status, joined_at
+        ) VALUES ($1, $2, $3, 'OWNER', 'ACTIVE', NOW())`,
+        [businessId, sellerId, sellerEmail]
+    );
+
+    return businessId;
+}
+
 function generateToken(userId) {
     return jwt.sign({ id: userId }, JWT_SECRET, { expiresIn: '1h' });
 }
@@ -109,13 +131,19 @@ async function apiRequestPublic(endpoint) {
 describe('Avatar URLs Integration Tests', () => {
     beforeAll(async () => {
         // Create test seller (business)
+        testData.sellerEmail = `seller-${uuid()}@test.com`;
         testData.seller = await createTestUser({
             name: 'Test Seller',
-            email: `seller-${uuid()}@test.com`,
+            email: testData.sellerEmail,
             role: 'seller',
             sellerType: 'business',
             sellerCanSell: true,
             avatarUrl: null,
+        });
+
+        testData.business = await createTestBusiness({
+            sellerId: testData.seller,
+            sellerEmail: testData.sellerEmail,
         });
 
         // Create test buyer with avatar
@@ -160,6 +188,10 @@ describe('Avatar URLs Integration Tests', () => {
             await db.query('DELETE FROM orders WHERE buyer_id = ANY($1)', [userIds]);
             await db.query('DELETE FROM products WHERE seller_id = ANY($1)', [userIds]);
             await db.query('DELETE FROM users WHERE id = ANY($1)', [userIds]);
+        }
+
+        if (testData.business) {
+            await db.query('DELETE FROM businesses WHERE id = $1', [testData.business]);
         }
 
         await db.end();

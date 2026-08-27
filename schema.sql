@@ -22,6 +22,9 @@ $$ LANGUAGE plpgsql;
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
+  first_name TEXT,
+  middle_name TEXT,
+  last_name TEXT,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   phone TEXT,
@@ -58,6 +61,12 @@ CREATE TABLE IF NOT EXISTS users (
   payout_method TEXT,
   payout_account TEXT,
   preferred_currency TEXT,
+  email_verification_status TEXT NOT NULL DEFAULT 'PENDING'
+    CHECK (email_verification_status IN ('PENDING','VERIFIED','REJECTED')),
+  email_verified_at TIMESTAMPTZ,
+  phone_verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED'
+    CHECK (phone_verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED')),
+  phone_verified_at TIMESTAMPTZ,
   birthdate DATE,
   age INTEGER CHECK (age IS NULL OR age BETWEEN 0 AND 130),
   sex TEXT,
@@ -267,7 +276,7 @@ CREATE TABLE IF NOT EXISTS products (
   condition_note TEXT,
   price NUMERIC(12,2) NOT NULL CHECK (price >= 0),
   original_price NUMERIC(12,2) CHECK (original_price IS NULL OR original_price >= 0),
-  seller_currency TEXT NOT NULL DEFAULT 'USD',
+  seller_currency TEXT NOT NULL DEFAULT 'PHP' CHECK (seller_currency = 'PHP'),
   seller_price NUMERIC(12,2) CHECK (seller_price IS NULL OR seller_price >= 0),
   seller_original_price NUMERIC(12,2) CHECK (seller_original_price IS NULL OR seller_original_price >= 0),
   discount INTEGER CHECK (discount IS NULL OR (discount >= 0 AND discount <= 100)),
@@ -872,7 +881,8 @@ CREATE TABLE IF NOT EXISTS seller_verifications (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   status TEXT NOT NULL DEFAULT 'PENDING'
-    CHECK (status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
+    CHECK (status IN ('UNVERIFIED','INCOMPLETE','PENDING','SUBMITTED','UNDER_REVIEW',
+                      'VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
   submission_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   review_date TIMESTAMPTZ,
   reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -899,14 +909,19 @@ CREATE TABLE IF NOT EXISTS verification_documents (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   verification_id UUID NOT NULL REFERENCES seller_verifications(id) ON DELETE CASCADE,
   document_type TEXT NOT NULL
-    CHECK (document_type IN ('GOVERNMENT_ID','SELFIE','BUSINESS_PERMIT','STORE_PHOTO','OTHER')),
+    CHECK (document_type IN ('GOVERNMENT_ID','GOVERNMENT_ID_FRONT','GOVERNMENT_ID_BACK',
+                             'SELFIE','SELFIE_LIVENESS','BUSINESS_PERMIT','BUSINESS_REGISTRATION',
+                             'TAX_DOCUMENT','PROOF_OF_ADDRESS','AUTHORIZATION_DOCUMENT',
+                             'STORE_PHOTO','ADDITIONAL_COMPLIANCE','OTHER')),
   file_url TEXT NOT NULL,
   s3_key TEXT,
+  storage_key TEXT,
   file_name TEXT,
   file_size INTEGER,
   mime_type TEXT,
   status TEXT NOT NULL DEFAULT 'PENDING'
-    CHECK (status IN ('PENDING','APPROVED','REJECTED')),
+    CHECK (status IN ('PENDING','SUBMITTED','UNDER_REVIEW','APPROVED','VERIFIED',
+                      'REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
   rejection_note TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -917,7 +932,8 @@ CREATE TABLE IF NOT EXISTS verification_logs (
   verification_id UUID NOT NULL REFERENCES seller_verifications(id) ON DELETE CASCADE,
   action TEXT NOT NULL
     CHECK (action IN ('SUBMITTED','APPROVED','REJECTED','SUSPENDED',
-                       'REQUEST_INFO','RESUBMITTED','EXPIRED','UNSUSPENDED')),
+                       'REQUEST_INFO','RESUBMITTED','EXPIRED','UNSUSPENDED',
+                       'UNDER_REVIEW','NEEDS_RESUBMISSION','PAYOUT_REVIEWED')),
   performed_by UUID REFERENCES users(id) ON DELETE SET NULL,
   note TEXT,
   previous_status TEXT,
@@ -1061,8 +1077,14 @@ CREATE TABLE IF NOT EXISTS businesses (
   legal_name TEXT,
   business_type TEXT,
   business_address TEXT,
+  barangay TEXT,
   business_city TEXT,
+  business_region TEXT,
+  postal_code TEXT,
   business_country TEXT,
+  business_contact_number TEXT,
+  business_email TEXT,
+  website_social TEXT,
   verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED'
     CHECK (verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
   status TEXT NOT NULL DEFAULT 'ACTIVE'
@@ -1123,6 +1145,102 @@ CREATE INDEX IF NOT EXISTS idx_seller_invitations_email
   ON seller_invitations (email, status, expires_at);
 CREATE INDEX IF NOT EXISTS idx_seller_invitations_business
   ON seller_invitations (business_id, status);
+
+-- Normalized five-step seller onboarding state. Sensitive identifiers are
+-- encrypted application data; seller-facing responses expose only masks.
+CREATE TABLE IF NOT EXISTS seller_onboarding_applications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  business_id UUID REFERENCES businesses(id) ON DELETE SET NULL,
+  current_step INTEGER NOT NULL DEFAULT 2 CHECK (current_step BETWEEN 2 AND 5),
+  account_status TEXT NOT NULL DEFAULT 'ACCOUNT_CREATED'
+    CHECK (account_status IN ('ACCOUNT_CREATED','VERIFIED')),
+  business_status TEXT NOT NULL DEFAULT 'NOT_STARTED'
+    CHECK (business_status IN ('NOT_STARTED','INCOMPLETE','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+  ownership_status TEXT NOT NULL DEFAULT 'NOT_STARTED'
+    CHECK (ownership_status IN ('NOT_STARTED','INCOMPLETE','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+  compliance_status TEXT NOT NULL DEFAULT 'NOT_STARTED'
+    CHECK (compliance_status IN ('NOT_STARTED','INCOMPLETE','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+  payout_status TEXT NOT NULL DEFAULT 'NOT_STARTED'
+    CHECK (payout_status IN ('NOT_STARTED','INCOMPLETE','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+  overall_status TEXT NOT NULL DEFAULT 'ACCOUNT_CREATED'
+    CHECK (overall_status IN ('ACCOUNT_CREATED','BUSINESS_CREATED','OWNERSHIP_SUBMITTED','COMPLIANCE_INCOMPLETE','COMPLIANCE_SUBMITTED','COMPLIANCE_APPROVED','PAYOUT_SUBMITTED','PAYOUT_VERIFIED','PAYOUT_NEEDS_RESUBMISSION','UNDER_REVIEW','REJECTED','NEEDS_RESUBMISSION','SUSPENDED','SELLER_ACTIVATED')),
+  government_id_type TEXT,
+  government_id_number_encrypted TEXT,
+  registration_type TEXT,
+  registration_number TEXT,
+  registration_number_encrypted TEXT,
+  tax_identification_number TEXT,
+  tax_identification_number_encrypted TEXT,
+  tax_not_applicable BOOLEAN NOT NULL DEFAULT FALSE,
+  proof_of_address_type TEXT,
+  rejection_reason TEXT,
+  seller_activated BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS business_ownership (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  business_id UUID NOT NULL UNIQUE REFERENCES businesses(id) ON DELETE CASCADE,
+  registrant_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  is_owner BOOLEAN NOT NULL,
+  registrant_role TEXT NOT NULL,
+  owner_representative_name TEXT NOT NULL,
+  owner_id_number_encrypted TEXT NOT NULL,
+  contact_number TEXT NOT NULL,
+  authorization_type TEXT,
+  authorization_document_id UUID REFERENCES verification_documents(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'INCOMPLETE'
+    CHECK (status IN ('NOT_STARTED','INCOMPLETE','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS beneficial_owners (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  full_name TEXT NOT NULL,
+  ownership_percentage NUMERIC(5,2) NOT NULL CHECK (ownership_percentage > 0 AND ownership_percentage <= 100),
+  status TEXT NOT NULL DEFAULT 'SUBMITTED'
+    CHECK (status IN ('SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS seller_payout_accounts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  method TEXT NOT NULL CHECK (method IN ('BANK_ACCOUNT')),
+  account_holder_name TEXT NOT NULL,
+  provider TEXT,
+  account_identifier_encrypted TEXT NOT NULL,
+  account_identifier_last4 TEXT NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'PHP' CHECK (currency = 'PHP'),
+  verification_status TEXT NOT NULL DEFAULT 'SUBMITTED'
+    CHECK (verification_status IN ('NOT_STARTED','INCOMPLETE','SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED')),
+  verification_reason TEXT,
+  verified_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  verified_at TIMESTAMPTZ,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_seller_payout_accounts_active_seller
+  ON seller_payout_accounts (seller_id) WHERE is_active = TRUE;
+CREATE INDEX IF NOT EXISTS idx_seller_onboarding_applications_status
+  ON seller_onboarding_applications (overall_status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_seller_onboarding_applications_business
+  ON seller_onboarding_applications (business_id);
+CREATE INDEX IF NOT EXISTS idx_business_ownership_registrant
+  ON business_ownership (registrant_id, status);
+CREATE INDEX IF NOT EXISTS idx_beneficial_owners_business
+  ON beneficial_owners (business_id, status);
+CREATE INDEX IF NOT EXISTS idx_seller_payout_accounts_business
+  ON seller_payout_accounts (business_id, verification_status);
 
 -- Deterministic legacy reconciliation: one business and one OWNER
 -- membership per existing business seller. Missing store names remain visible

@@ -83,7 +83,7 @@ export default function ProductCard({ product }) {
           <span className="tn-product-card__price">
             {new Intl.NumberFormat('en', {
               style: 'currency',
-              currency: product.sellerCurrency || 'USD',
+              currency: product.sellerCurrency || 'PHP',
               minimumFractionDigits: 0,
               maximumFractionDigits: 2,
             }).format(product.sellerPrice ?? product.price)}
@@ -92,7 +92,7 @@ export default function ProductCard({ product }) {
             <span className="tn-product-card__old-price">
               {new Intl.NumberFormat('en', {
                 style: 'currency',
-                currency: product.sellerCurrency || 'USD',
+                currency: product.sellerCurrency || 'PHP',
                 minimumFractionDigits: 0,
                 maximumFractionDigits: 2,
               }).format(product.sellerOriginalPrice)}
@@ -140,4 +140,3 @@ function PlaceholderImage({ name }) {
     </div>
   );
 }
-

@@ -205,6 +205,7 @@ class AnalyticsController {
             if (!data) {
                 return res.status(404).json({ message: 'Seller not found' });
             }
+            if (data.error) return res.status(data.status ?? 409).json({ message: data.error });
             this.securityLogger?.warn('admin_seller_approval_updated', req, { sellerId: req.params.id, isVerified, canSell });
             return res.json(data);
         } catch (err) {

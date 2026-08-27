@@ -48,7 +48,7 @@ export function CartProvider({ children }) {
                 price: parseFloat(variant?.sellerPrice ?? variant?.price ?? product.sellerPrice ?? product.price),
                 originalPrice: parseFloat(variant?.sellerOriginalPrice ?? product.sellerOriginalPrice ?? product.originalPrice ?? product.sellerPrice ?? product.price),
                 discountPercent: parseFloat(variant?.discount ?? product.discount ?? 0) || 0,
-                currency: product.sellerCurrency || 'USD',
+                currency: product.sellerCurrency || 'PHP',
                 image: product.images?.[0] ?? product.image ?? '',
                 sellerId: product.sellerId,
                 sellerName: product.sellerName,

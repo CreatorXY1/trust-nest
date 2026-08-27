@@ -7,22 +7,8 @@ import RegisterPage from '../../pages/auth/RegisterPage';
 const registerMock = vi.fn();
 
 vi.mock('../../context/AuthContext', () => ({
-  useAuth: () => ({
-    register: (...args) => registerMock(...args),
-  }),
+  useAuth: () => ({ register: (...args) => registerMock(...args) }),
 }));
-
-function getFieldByLabel(labelText, selector = 'input') {
-  const label = screen.getByText(labelText);
-  const container = label.parentElement;
-  const field = container?.querySelector(selector);
-
-  if (!field) {
-    throw new Error(`Unable to find ${selector} for label: ${labelText}`);
-  }
-
-  return field;
-}
 
 function renderRegisterPage(initialEntry) {
   return render(
@@ -39,99 +25,70 @@ function renderRegisterPage(initialEntry) {
 describe('RegisterPage registration flow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    registerMock.mockResolvedValue({
-      id: 'user-1',
-      role: 'buyer',
-    });
+    registerMock.mockResolvedValue({ id: 'user-1', role: 'buyer' });
   });
 
   it('redirects buyer registrations to the buyer dashboard', async () => {
     const user = userEvent.setup();
-
     renderRegisterPage('/register?type=buyer');
+    await user.type(screen.getByLabelText(/Full Name/), 'Jeffrey Buyer');
+    await user.type(screen.getByLabelText(/Email Address/), 'buyer@example.com');
+    await user.type(screen.getByLabelText(/^Password/), 'buyer-pass-123');
+    await user.type(screen.getByLabelText(/Confirm Password/), 'buyer-pass-123');
+    await user.click(screen.getByRole('button', { name: /create account/i }));
 
-    await user.type(getFieldByLabel('Full Name'), 'Jeffrey Buyer');
-    await user.type(getFieldByLabel('Email Address'), 'buyer@example.com');
-    await user.type(getFieldByLabel('Password'), 'buyer-pass-123');
-    await user.type(getFieldByLabel('Confirm Password'), 'buyer-pass-123');
-    await user.click(screen.getByRole('button', { name: /create buyer account/i }));
-
-    await waitFor(() => {
-      expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({
-        accountType: 'buyer',
-        email: 'buyer@example.com',
-        name: 'Jeffrey Buyer',
-      }));
-    });
-
+    await waitFor(() => expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({
+      accountType: 'buyer', email: 'buyer@example.com', name: 'Jeffrey Buyer',
+    })));
     expect(await screen.findByText('Buyer Dashboard')).toBeInTheDocument();
   });
 
-  it('blocks seller step progression until required business details are present', async () => {
+  it('uses Step 1 account setup and does not collect business or currency data', async () => {
     const user = userEvent.setup();
+    registerMock.mockResolvedValue({ id: 'seller-1', role: 'seller', seller_type: 'business' });
+    renderRegisterPage('/register?type=business_seller');
 
-    renderRegisterPage('/register?type=business_seller&company=mandaue-foam');
+    expect(screen.getByText(/Step 1 of 5/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/First Name/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Middle Name/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Last Name/)).toBeInTheDocument();
+    expect(screen.queryByText(/Preferred Currency/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Full Name \/ Business Name/i)).not.toBeInTheDocument();
 
-    await user.type(getFieldByLabel('Full Name / Business Name'), 'Jeffrey Seller');
-    await user.type(getFieldByLabel('Email Address'), 'seller@example.com');
-    await user.type(getFieldByLabel('Password'), 'seller-pass-123');
-    await user.type(getFieldByLabel('Confirm Password'), 'seller-pass-123');
-    await user.click(screen.getByRole('button', { name: /next step/i }));
-    await screen.findByText('Business Details');
-    await user.click(screen.getByRole('button', { name: /next step/i }));
+    await user.type(screen.getByLabelText(/First Name/), 'Jeffrey');
+    await user.type(screen.getByLabelText(/Last Name/), 'Seller');
+    await user.type(screen.getByLabelText(/Email Address/), 'seller@example.com');
+    await user.type(screen.getByLabelText(/Phone Number/), '09171234567');
+    await user.type(screen.getByLabelText(/^Password/), 'Seller-pass-123');
+    await user.type(screen.getByLabelText(/Confirm Password/), 'Seller-pass-123');
+    await user.click(screen.getByRole('button', { name: /create account & continue/i }));
 
-    expect(await screen.findByText('Business type is required.')).toBeInTheDocument();
-    expect(registerMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({
+      accountType: 'business_seller',
+      firstName: 'Jeffrey',
+      lastName: 'Seller',
+      email: 'seller@example.com',
+      phone: '09171234567',
+      portal: 'seller',
+    })));
+    const request = registerMock.mock.calls[0][0];
+    expect(request).not.toHaveProperty('preferredCurrency');
+    expect(request).not.toHaveProperty('businessType');
+    expect(await screen.findByText('Seller Onboarding')).toBeInTheDocument();
   });
 
-  it('submits complete seller registrations and redirects to seller onboarding', async () => {
+  it('blocks weak seller passwords before the account request', async () => {
     const user = userEvent.setup();
+    renderRegisterPage('/register?type=business_seller');
+    await user.type(screen.getByLabelText(/First Name/), 'Jeffrey');
+    await user.type(screen.getByLabelText(/Last Name/), 'Seller');
+    await user.type(screen.getByLabelText(/Email Address/), 'seller@example.com');
+    await user.type(screen.getByLabelText(/Phone Number/), '09171234567');
+    await user.type(screen.getByLabelText(/^Password/), 'password123');
+    await user.type(screen.getByLabelText(/Confirm Password/), 'password123');
+    await user.click(screen.getByRole('button', { name: /create account/i }));
 
-    registerMock.mockResolvedValue({
-      id: 'seller-1',
-      role: 'seller',
-      seller_type: 'business',
-    });
-
-    renderRegisterPage('/register?type=business_seller&company=mandaue-foam');
-
-    await user.type(getFieldByLabel('Full Name / Business Name'), 'Jeffrey Seller');
-    await user.type(getFieldByLabel('Email Address'), 'seller@example.com');
-    await user.type(getFieldByLabel('Password'), 'seller-pass-123');
-    await user.type(getFieldByLabel('Confirm Password'), 'seller-pass-123');
-    await user.click(screen.getByRole('button', { name: /next step/i }));
-
-    await user.selectOptions(getFieldByLabel('Business Type', 'select'), 'company');
-    await user.type(getFieldByLabel('Store / Brand Name'), 'TrustNest Store');
-    await user.type(getFieldByLabel('Business Address'), '123 Seller Street');
-    await user.type(getFieldByLabel('Business City'), 'Davao');
-    await user.type(getFieldByLabel('Business Country'), 'Philippines');
-    await user.click(screen.getByRole('button', { name: /next step/i }));
-
-    await user.type(getFieldByLabel('Government-issued ID Number'), 'GOV-12345');
-    await user.click(screen.getByRole('button', { name: /next step/i }));
-
-    await user.selectOptions(getFieldByLabel('Payout Method', 'select'), 'Bank');
-    await user.clear(getFieldByLabel('Preferred Currency'));
-    await user.type(getFieldByLabel('Preferred Currency'), 'usd');
-    await user.type(getFieldByLabel('Bank / Processor Account Details'), 'Bank Account 123');
-    await user.click(screen.getByRole('button', { name: /create seller account/i }));
-
-    await waitFor(() => {
-      expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({
-        accountType: 'business_seller',
-        businessType: 'company',
-        storeName: 'Mandaue Foam',
-        businessAddress: '123 Seller Street',
-        businessCity: 'Davao',
-        businessCountry: 'Philippines',
-        governmentIdNumber: 'GOV-12345',
-        payoutMethod: 'Bank',
-        payoutAccount: 'Bank Account 123',
-        preferredCurrency: 'USD',
-      }));
-    });
-
-    expect(await screen.findByText('Seller Onboarding')).toBeInTheDocument();
+    expect(await screen.findByText(/include upper-case/i)).toBeInTheDocument();
+    expect(registerMock).not.toHaveBeenCalled();
   });
 });

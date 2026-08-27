@@ -71,9 +71,9 @@ function normalizeEscrowOrder(row) {
 }
 
 function normalizePayoutSeller(row) {
-    const hasPayoutAccount = Boolean(row.payout_account);
+    const hasPayoutAccount = Boolean(row.has_payout_account);
     const hasPayoutMethod = Boolean(row.payout_method);
-    const hasTaxId = Boolean(row.tax_identification_number);
+    const hasTaxId = Boolean(row.has_tax_id);
     return {
         sellerId: row.seller_id,
         sellerName: row.seller_name,
@@ -293,8 +293,13 @@ function normalizeFilteredProduct(row) {
 
 // ── Admin User Views ──────────────────────────────────────
 
-function normalizeAdminUser(row, evaluateSellerQualification, sanitizeText) {
-    const qualification = evaluateSellerQualification(row);
+function normalizeAdminUser(row, evaluateSellerQualification) {
+    const qualification = evaluateSellerQualification({
+        ...row,
+        government_id_number: row.has_government_id ? 'present' : null,
+        business_registration_number: row.has_business_registration ? 'present' : null,
+        payout_account: row.has_payout_account ? 'present' : null,
+    });
     return {
         id: row.id,
         name: row.name,
@@ -305,8 +310,8 @@ function normalizeAdminUser(row, evaluateSellerQualification, sanitizeText) {
         isVerified: Boolean(row.is_verified),
         sellerCanSell: Boolean(row.seller_can_sell),
         sellerOnboardingCompleted: Boolean(row.seller_onboarding_completed),
-        hasGovernmentId: Boolean(sanitizeText(row.government_id_number)),
-        hasBusinessRegistration: Boolean(sanitizeText(row.business_registration_number)),
+        hasGovernmentId: Boolean(row.has_government_id),
+        hasBusinessRegistration: Boolean(row.has_business_registration),
         onboardingMissing: qualification.missing,
         totalOrders: parseInt(row.total_orders ?? 0, 10),
         avgRating: parseFloat(row.avg_rating ?? 0),

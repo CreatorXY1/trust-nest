@@ -4,6 +4,11 @@ function createMemoryRedisFallback() {
     const store = new Map();
     return {
         get: (k) => Promise.resolve(store.get(k) ?? null),
+        getdel: (k) => {
+            const value = store.get(k) ?? null;
+            store.delete(k);
+            return Promise.resolve(value);
+        },
         set: (k, v, ...args) => { store.set(k, v); return Promise.resolve('OK'); },
         setex: (k, ttl, v) => { store.set(k, v); setTimeout(() => store.delete(k), ttl * 1000); return Promise.resolve('OK'); },
         del: (k) => { store.delete(k); return Promise.resolve(1); },

@@ -52,6 +52,10 @@ services:
         value: disabled
       - key: SENSITIVE_EVIDENCE_S3_BUCKET
         sync: false
+      - key: SENSITIVE_DATA_ENCRYPTION_KEY
+        sync: false
+      - key: EMAIL_VERIFICATION_TTL_SECONDS
+        value: "86400"
       - key: REQUIRE_REDIS_IN_PRODUCTION
         value: "false"
       - key: REDIS_URL

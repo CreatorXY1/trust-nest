@@ -3,6 +3,7 @@
 const { VerificationController } = require('../controllers/VerificationController.cjs');
 const { VerificationRepository } = require('../repositories/VerificationRepository.cjs');
 const { VerificationService } = require('../services/VerificationService.cjs');
+const { SellerOnboardingRepository } = require('../repositories/SellerOnboardingRepository.cjs');
 
 function registerVerificationRoutes(app, deps) {
     const verificationRepository = new VerificationRepository({ db: deps.db });
@@ -12,6 +13,8 @@ function registerVerificationRoutes(app, deps) {
         createNotification: deps.createNotification,
         formatError: deps.formatError,
         businessRepository: deps.businessRepository,
+        onboardingRepository: new SellerOnboardingRepository({ db: deps.db, uuid: deps.uuid }),
+        downloadSensitiveFile: deps.downloadSensitiveFile,
     });
     const verificationController = new VerificationController({
         verificationService,
@@ -58,6 +61,7 @@ function registerVerificationRoutes(app, deps) {
     );
     app.get('/api/admin/verifications', auth, requireRoles('admin'), verificationAdmins, verificationController.listAdminVerifications);
     app.get('/api/admin/verifications/:id', auth, requireRoles('admin'), verificationAdmins, verificationController.getAdminVerificationById);
+    app.get('/api/admin/verifications/:id/documents/:documentId', auth, requireRoles('admin'), verificationAdmins, verificationController.getAdminVerificationDocument);
     app.patch('/api/admin/verifications/:id/review', auth, requireRoles('admin'), verificationAdmins, verificationController.reviewVerification);
     app.patch(
         '/api/admin/verifications/:id/suspend',
