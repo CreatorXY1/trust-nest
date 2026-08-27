@@ -549,7 +549,13 @@ function SellerShell({ children }) {
               placeholder="Search orders, products, listings..."
               aria-label="Search seller portal"
             />
-            <span className="md-header__search-kbd">⌘K</span>
+            <span className="md-header__search-kbd" aria-hidden="true">
+              {/* SVG Command icon */}
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'inline-block', verticalAlign: 'middle' }}>
+                <path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z" />
+              </svg>
+              K
+            </span>
           </div>
         </div>
 

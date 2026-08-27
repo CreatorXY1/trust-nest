@@ -7,85 +7,88 @@
 .md-shell {
   /* ── Core Colors ── */
   --md-bg-deep: #0F1115;
-  --md-surface: #1C1F26;
-  --md-border: #2D323B;
-  --md-primary: #00E5FF;
-  --md-secondary: #FF4081;
-  --md-text-primary: #FFFFFF;
-  --md-text-secondary: #B3B3B3;
+  --md-surface: #1A1D26;
+  --md-border: #2A2F3A;
+  /* Indigo accent replaces cyan — professional marketplace palette */
+  --md-primary: #818CF8;   /* indigo-400 */
+  --md-secondary: #F87171; /* red-400 — danger only */
+  --md-text-primary: #E8EAF0;
+  --md-text-secondary: #9BA3B8;
 
   /* ── Extended Colors ── */
-  --md-bg-input: #090B0E;
-  --md-bg-header: #1F232B;
-  --md-bg-profile: #12141A;
-  --md-emerald: #10b981;
-  --md-amber: #fbbf24;
+  --md-bg-input: #13161E;
+  --md-bg-header: #1A1D26;
+  --md-bg-profile: #0F1115;
+  /* Green ONLY for success/money/verified — never chrome */
+  --md-emerald: #34D399;
+  --md-amber: #FBBF24;
 
   /* ── Semantic Variables ── */
   --sv-bg-primary: var(--md-bg-deep);
   --sv-bg-surface: var(--md-surface);
   --sv-bg-card: var(--md-surface);
-  --sv-bg-raised: #252932;
+  --sv-bg-raised: #20242E;
   --sv-bg-input: var(--md-bg-input);
   --sv-surface: var(--md-surface);
-  --sv-surface-soft: #20242c;
-  --sv-border-dim: rgba(255, 255, 255, 0.08);
+  --sv-surface-soft: #20242E;
+  --sv-border-dim: rgba(255, 255, 255, 0.07);
   --sv-border: var(--md-border);
   --sv-border-light: var(--md-border);
-  --sv-border-bright: rgba(0, 229, 255, 0.28);
+  --sv-border-bright: rgba(129, 140, 248, 0.32);
   --sv-accent: var(--md-primary);
-  --sv-accent-mid: #00b8d4;
-  --sv-accent-light: var(--md-primary);
-  --sv-accent-pale: rgba(0, 229, 255, 0.10);
+  --sv-accent-mid: #6366F1;
+  --sv-accent-light: #A5B4FC;
+  --sv-accent-pale: rgba(129, 140, 248, 0.12);
   --sv-text: var(--md-text-primary);
   --sv-muted: var(--md-text-secondary);
-  --sv-dim: #7f8897;
-  --sv-money: var(--md-primary);
+  --sv-dim: #5E6678;
+  /* Money = emerald green (success semantic) */
+  --sv-money: #34D399;
   --sv-success: var(--md-emerald);
   --sv-warn: var(--md-amber);
   --sv-danger: var(--md-secondary);
   --sv-text-secondary: var(--md-text-secondary);
-  --sv-bg-section: #20242c;
+  --sv-bg-section: #20242E;
   --sv-row-hover: rgba(255, 255, 255, 0.04);
-  --sv-row-divider: rgba(255, 255, 255, 0.08);
-  --sv-order-icon-bg: rgba(0, 229, 255, 0.10);
-  --sv-order-icon-border: rgba(0, 229, 255, 0.24);
+  --sv-row-divider: rgba(255, 255, 255, 0.07);
+  --sv-order-icon-bg: rgba(129, 140, 248, 0.10);
+  --sv-order-icon-border: rgba(129, 140, 248, 0.24);
   --sv-order-icon-color: var(--md-primary);
-  --sv-card-money: var(--md-primary);
+  --sv-card-money: #34D399;
   --sv-heading-section: var(--md-text-primary);
   --sv-warn-bg: rgba(251, 191, 36, 0.08);
   --sv-warn-border: rgba(251, 191, 36, 0.25);
   --sv-warn-text: var(--md-amber);
   --sv-success-text-color: var(--md-emerald);
-  --sv-danger-text-color: var(--md-secondary);
+  --sv-danger-text-color: #FCA5A5;
   --sv-input-text: var(--md-text-primary);
-  --sv-input-placeholder: #6b7280;
+  --sv-input-placeholder: #5E6678;
   --sv-input-bg: var(--md-bg-input);
   --sv-input-border: var(--md-border);
   --sv-input-border-focus: var(--md-primary);
-  --sv-input-ring: rgba(0, 229, 255, 0.12);
+  --sv-input-ring: rgba(129, 140, 248, 0.15);
   --sv-label-color: var(--md-text-secondary);
   --sv-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 
   /* ── Tabs & Buttons ── */
-  --sv-tab-bg: rgba(255, 255, 255, 0.05);
+  --sv-tab-bg: rgba(255, 255, 255, 0.04);
   --sv-tab-border: var(--md-border);
   --sv-tab-text: var(--md-text-secondary);
-  --sv-tab-active-bg: rgba(0, 229, 255, 0.12);
-  --sv-tab-active-border: rgba(0, 229, 255, 0.35);
+  --sv-tab-active-bg: rgba(129, 140, 248, 0.12);
+  --sv-tab-active-border: rgba(129, 140, 248, 0.35);
   --sv-tab-active-text: var(--md-primary);
   --sv-btn-primary-bg: var(--md-primary);
-  --sv-btn-primary-text: #000;
+  --sv-btn-primary-text: #0F1115;
   --sv-btn-secondary-bg: rgba(255, 255, 255, 0.06);
   --sv-btn-secondary-border: var(--md-border);
   --sv-btn-secondary-text: var(--md-text-primary);
   --sv-btn-ghost-text: var(--md-text-secondary);
-  --sv-btn-danger-bg: rgba(255, 64, 129, 0.12);
-  --sv-btn-danger-border: rgba(255, 64, 129, 0.30);
+  --sv-btn-danger-bg: rgba(248, 113, 113, 0.10);
+  --sv-btn-danger-border: rgba(248, 113, 113, 0.28);
   --sv-btn-danger-text: var(--md-secondary);
 
   /* ── Page Title ── */
-  --sv-page-title-color: #fff;
+  --sv-page-title-color: #E8EAF0;
 
   /* ── Fonts ── */
   --md-font-display: 'Inter', sans-serif;
@@ -95,102 +98,108 @@
   --font-body: var(--md-font-body);
 
   /* ── Radii ── */
-  --md-radius-card: 2rem;
-  --md-radius-section: 2.5rem;
-  --md-radius-btn: 1rem;
+  --md-radius-card: 1rem;
+  --md-radius-section: 1.25rem;
+  --md-radius-btn: 0.625rem;
   --md-radius-xl: 0.75rem;
 
   /* ── Shadows ── */
-  --md-shadow-card: 0 1px 4px rgba(0, 0, 0, 0.20);
-  --md-shadow-section: 0 8px 32px rgba(0, 0, 0, 0.25);
-  --md-shadow-glow-cyan: 0 0 8px rgba(0, 229, 255, 0.40);
-  --md-shadow-glow-pink: 0 0 8px rgba(255, 64, 129, 0.40);
-  --md-shadow-btn-cyan: 0 8px 20px rgba(0, 229, 255, 0.25);
+  --md-shadow-card: 0 1px 4px rgba(0, 0, 0, 0.25);
+  --md-shadow-section: 0 8px 32px rgba(0, 0, 0, 0.30);
+  --md-shadow-glow-cyan: 0 0 10px rgba(129, 140, 248, 0.35);
+  --md-shadow-glow-pink: 0 0 8px rgba(248, 113, 113, 0.30);
+  --md-shadow-btn-cyan: 0 4px 14px rgba(129, 140, 248, 0.30);
 }
 
 /* ── Light Theme ── */
+/* Selector matches html attribute set by blocking script in index.html
+   and kept in sync by useSellerTheme(). .md-shell scoping removed so
+   tokens apply before React renders (FOUC prevention). */
+:root[data-seller-theme='light'] .md-shell,
 .md-shell[data-theme="light"] {
-  --md-bg-deep: #F0F2F8;
+  --md-bg-deep: #F7F8FA;
   --md-surface: #FFFFFF;
-  --md-border: #DDE1EC;
-  --md-primary: #0099B8;
-  --md-secondary: #D81B60;
-  --md-text-primary: #0F1419;
-  --md-text-secondary: #5A6478;
-  --md-bg-input: #F6F7FB;
+  --md-border: #E2E5ED;
+  /* Indigo accent — slightly deeper for light mode readability */
+  --md-primary: #4F46E5;   /* indigo-600 */
+  --md-secondary: #DC2626; /* red-600 — danger only */
+  --md-text-primary: #1A1D21;
+  --md-text-secondary: #4A5160;
+  --md-bg-input: #FFFFFF;
   --md-bg-header: #FFFFFF;
-  --md-bg-profile: #F2F4FA;
-  --md-emerald: #059669;
+  --md-bg-profile: #F0F1F5;
+  --md-emerald: #16A34A;
   --md-amber: #D97706;
 
-  --sv-bg-primary: #F0F2F8;
+  --sv-bg-primary: #F7F8FA;
   --sv-bg-surface: #FFFFFF;
   --sv-bg-card: #FFFFFF;
-  --sv-bg-raised: #F6F7FB;
-  --sv-bg-input: #F6F7FB;
+  --sv-bg-raised: #F0F1F5;
+  --sv-bg-input: #FFFFFF;
   --sv-surface: #FFFFFF;
-  --sv-surface-soft: #F6F7FB;
+  --sv-surface-soft: #F7F8FA;
   --sv-border-dim: rgba(0, 0, 0, 0.07);
-  --sv-border: #DDE1EC;
-  --sv-border-light: #DDE1EC;
-  --sv-border-bright: rgba(0, 153, 184, 0.35);
-  --sv-accent: #0099B8;
-  --sv-accent-mid: #0081A0;
-  --sv-accent-light: #0099B8;
-  --sv-accent-pale: rgba(0, 153, 184, 0.10);
-  --sv-text: #0F1419;
-  --sv-muted: #5A6478;
-  --sv-dim: #8A95A8;
-  --sv-money: #0099B8;
-  --sv-success: #059669;
+  --sv-border: #E2E5ED;
+  --sv-border-light: #E2E5ED;
+  --sv-border-bright: rgba(79, 70, 229, 0.30);
+  --sv-accent: #4F46E5;
+  --sv-accent-mid: #4338CA;
+  --sv-accent-light: #6366F1;
+  --sv-accent-pale: rgba(79, 70, 229, 0.08);
+  --sv-text: #1A1D21;
+  --sv-muted: #4A5160;
+  --sv-dim: #8B92A5;
+  /* Money = green (success semantic) */
+  --sv-money: #16A34A;
+  --sv-success: #16A34A;
   --sv-warn: #D97706;
-  --sv-danger: #D81B60;
-  --sv-text-secondary: #5A6478;
-  --sv-bg-section: #F6F7FB;
+  --sv-danger: #DC2626;
+  --sv-text-secondary: #4A5160;
+  --sv-bg-section: #F7F8FA;
   --sv-row-hover: rgba(0, 0, 0, 0.025);
   --sv-row-divider: rgba(0, 0, 0, 0.06);
-  --sv-order-icon-bg: rgba(0, 153, 184, 0.08);
-  --sv-order-icon-border: rgba(0, 153, 184, 0.20);
-  --sv-order-icon-color: #0099B8;
-  --sv-card-money: #0099B8;
-  --sv-heading-section: #0F1419;
+  --sv-order-icon-bg: rgba(79, 70, 229, 0.07);
+  --sv-order-icon-border: rgba(79, 70, 229, 0.18);
+  --sv-order-icon-color: #4F46E5;
+  --sv-card-money: #16A34A;
+  --sv-heading-section: #1A1D21;
   --sv-warn-bg: rgba(217, 119, 6, 0.07);
   --sv-warn-border: rgba(217, 119, 6, 0.25);
-  --sv-warn-text: #B45309;
-  --sv-success-text-color: #065F46;
-  --sv-danger-text-color: #9D174D;
-  --sv-input-text: #0F1419;
+  --sv-warn-text: #92400E;
+  --sv-success-text-color: #14532D;
+  --sv-danger-text-color: #991B1B;
+  --sv-input-text: #1A1D21;
   --sv-input-placeholder: #9CA3AF;
-  --sv-input-bg: #F6F7FB;
-  --sv-input-border: #DDE1EC;
-  --sv-input-border-focus: #0099B8;
-  --sv-input-ring: rgba(0, 153, 184, 0.12);
-  --sv-label-color: #5A6478;
-  --sv-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235A6478' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --sv-input-bg: #FFFFFF;
+  --sv-input-border: #E2E5ED;
+  --sv-input-border-focus: #4F46E5;
+  --sv-input-ring: rgba(79, 70, 229, 0.12);
+  --sv-label-color: #4A5160;
+  --sv-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234A5160' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 
-  --sv-tab-bg: #F0F2F8;
-  --sv-tab-border: #DDE1EC;
-  --sv-tab-text: #5A6478;
-  --sv-tab-active-bg: rgba(0, 153, 184, 0.10);
-  --sv-tab-active-border: rgba(0, 153, 184, 0.30);
-  --sv-tab-active-text: #0099B8;
-  --sv-btn-primary-bg: #0099B8;
+  --sv-tab-bg: #F7F8FA;
+  --sv-tab-border: #E2E5ED;
+  --sv-tab-text: #4A5160;
+  --sv-tab-active-bg: rgba(79, 70, 229, 0.08);
+  --sv-tab-active-border: rgba(79, 70, 229, 0.28);
+  --sv-tab-active-text: #4F46E5;
+  --sv-btn-primary-bg: #4F46E5;
   --sv-btn-primary-text: #fff;
-  --sv-btn-secondary-bg: #F0F2F8;
-  --sv-btn-secondary-border: #DDE1EC;
-  --sv-btn-secondary-text: #0F1419;
-  --sv-btn-ghost-text: #5A6478;
-  --sv-btn-danger-bg: rgba(216, 27, 96, 0.08);
-  --sv-btn-danger-border: rgba(216, 27, 96, 0.25);
-  --sv-btn-danger-text: #D81B60;
+  --sv-btn-secondary-bg: #F7F8FA;
+  --sv-btn-secondary-border: #E2E5ED;
+  --sv-btn-secondary-text: #1A1D21;
+  --sv-btn-ghost-text: #4A5160;
+  --sv-btn-danger-bg: rgba(220, 38, 38, 0.07);
+  --sv-btn-danger-border: rgba(220, 38, 38, 0.22);
+  --sv-btn-danger-text: #DC2626;
 
-  --sv-page-title-color: #0F1419;
+  --sv-page-title-color: #1A1D21;
 
-  --md-shadow-card: 0 1px 4px rgba(0, 0, 0, 0.06);
+  --md-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
   --md-shadow-section: 0 4px 20px rgba(0, 0, 0, 0.08);
-  --md-shadow-btn-cyan: 0 4px 14px rgba(0, 153, 184, 0.20);
-  --md-shadow-glow-cyan: 0 0 8px rgba(0, 153, 184, 0.25);
-  --md-shadow-glow-pink: 0 0 8px rgba(216, 27, 96, 0.20);
+  --md-shadow-btn-cyan: 0 4px 12px rgba(79, 70, 229, 0.22);
+  --md-shadow-glow-cyan: 0 0 8px rgba(79, 70, 229, 0.22);
+  --md-shadow-glow-pink: 0 0 8px rgba(220, 38, 38, 0.18);
 }
 
 /* ============================================================

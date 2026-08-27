@@ -6,47 +6,31 @@ import { useSellerTheme } from '../../components/layout/SellerLayout';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
 import { initials } from '../../utils/formatters';
-/* ──────────────────────────────────────────────────────────────
-   Same refined theme tokens as the redesigned Products page.
-   If you've already dropped that page's THEME block into a
-   shared file, remove this copy and import it instead — keeping
-   one source of truth avoids the two pages drifting apart.
-   ────────────────────────────────────────────────────────────── */
+/* Settings page theme: no hardcoded colors — inherits from material-dark.css via md-shell.
+   The .tn wrapper only provides component-level overrides. */
 const THEME = `
 .tn {
-  --sv-bg-card: #101815;
-  --sv-surface-soft: #0C1310;
-  --sv-surface: #0A0F0D;
-  --sv-border: rgba(255,255,255,.09);
-  --sv-border-dim: rgba(255,255,255,.06);
-  --sv-border-bright: rgba(45,216,160,.35);
-  --sv-text: #EAF2EE;
-  --sv-muted: #93A69E;
-  --sv-dim: #63756D;
-  --sv-label-color: #7C8F86;
-  --sv-accent: #2DD8A0;
-  --sv-accent-pale: rgba(45,216,160,.12);
-  --sv-money: #F2C14E;
-  --sv-danger: #F16565;
-  --sv-danger-text-color: #F58484;
-  --sv-success-text-color: #2DD8A0;
-  --sv-btn-primary-bg: #F2C14E;
-  --sv-btn-primary-text: #16211B;
-  --md-shadow-card: 0 1px 2px rgba(0,0,0,.35);
+  /* Forward the shell tokens so child components can use --sv-* names */
+  --sv-bg-card: var(--sv-bg-card, var(--md-surface));
+  --sv-accent: var(--sv-accent, #6366F1);
+  --sv-accent-pale: var(--sv-accent-pale, rgba(99,102,241,0.12));
+  --sv-btn-primary-bg: var(--sv-btn-primary-bg, var(--sv-accent));
+  --sv-btn-primary-text: var(--sv-btn-primary-text, #fff);
   --md-font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
   --md-font-body: 'Inter', system-ui, sans-serif;
-  --md-amber: #F0B429;
-  background: var(--sv-surface);
-  color: var(--sv-text);
+  background: var(--sv-bg-primary, var(--paper, #F7F8FA));
+  color: var(--sv-text, var(--ink, #1A1D21));
   font-family: var(--md-font-body);
 }
 .tn *{box-sizing:border-box;}
-.tn-settings-grid{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:flex-start;}
-@media (max-width: 780px){.tn-settings-grid{grid-template-columns:1fr;}}
-.tn-navbtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;border-radius:10px;border:none;background:transparent;color:var(--sv-muted);font-size:13px;font-weight:700;font-family:var(--md-font-display);cursor:pointer;border-left:2px solid transparent;}
-.tn-navbtn.active{background:var(--sv-accent-pale);color:var(--sv-accent);border-left:2px solid var(--sv-accent);}
-.tn-navbtn:hover:not(.active){background:var(--sv-surface-soft);color:var(--sv-text);}
-.tn-paymethod{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;border-radius:12px;border:1px solid var(--sv-border-dim);background:var(--sv-surface-soft);cursor:pointer;text-align:left;}
+/* Settings grid: 2-col with minmax(0,1fr) prevents overflow from wide content */
+.tn-settings-grid{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px;align-items:flex-start;}
+@media (max-width: 860px){.tn-settings-grid{grid-template-columns:1fr;}}
+/* Nav: vertical column of buttons (no horizontal scroll) */
+.tn-navbtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;border-radius:10px;border:none;background:transparent;color:var(--sv-muted, var(--ink-soft, #4A5160));font-size:13px;font-weight:600;font-family:var(--md-font-display);cursor:pointer;border-left:3px solid transparent;transition:background .12s ease,color .12s ease;}
+.tn-navbtn.active{background:var(--sv-accent-pale, rgba(99,102,241,0.10));color:var(--sv-accent, #6366F1);border-left:3px solid var(--sv-accent, #6366F1);}
+.tn-navbtn:hover:not(.active){background:var(--sv-surface-soft, var(--surface-sunken, #EEF0F4));color:var(--sv-text, var(--ink, #1A1D21));}
+.tn-paymethod{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;border-radius:12px;border:1px solid var(--sv-border-dim);background:var(--sv-surface-soft);cursor:pointer;text-align:left;transition:border-color .15s,background .15s;}
 .tn-paymethod.active{border-color:var(--sv-border-bright);background:var(--sv-accent-pale);}
 @keyframes tn-spin{to{transform:rotate(360deg);}}
 `;
@@ -219,12 +203,12 @@ export default function SellerSettingsPage() {
       )}
 
       <div className="tn-settings-grid">
-        <nav style={{ ...T.card, padding: 8, display: 'flex', flexDirection: 'row', overflowX: 'auto', gap: 4 }} className="tn-settings-nav">
+        {/* Vertical nav column — no horizontal overflow */}
+        <nav style={{ ...T.card, padding: 8, display: 'flex', flexDirection: 'column', gap: 2 }} className="tn-settings-nav">
           {nav.map((t) => (
             <button
               key={t.id} type="button" className={`tn-navbtn${activeTab === t.id ? ' active' : ''}`}
               onClick={() => { setSearchParams({ tab: t.id }); setError(''); setSuccess(''); }}
-              style={{ whiteSpace: 'nowrap' }}
             >
               <i className={`ti ${t.icon}`} style={{ fontSize: 15 }} /> {t.label}
             </button>
