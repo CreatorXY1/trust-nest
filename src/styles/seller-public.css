@@ -321,11 +321,23 @@
   font-size: 0.72rem;
 }
 
-/* Guide */
+/* ---------------------------------------------------------------------------
+   Guide (/seller/register-guide)
+   The guide page bypasses the shared page-container in Layout.jsx so that
+   section backgrounds (hero, CTA) can fill the available viewport width —
+   exactly as the navbar header background does.  The 1.5rem horizontal
+   padding below replicates what page-container would have applied, giving
+   the content the same edge breathing room as every other page.
+--------------------------------------------------------------------------- */
 .seller-guide-page {
-  padding: clamp(1rem, 4vw, 3rem) 0;
+  /* width:100% is already the block default, stated explicitly for clarity */
+  width: 100%;
+  /* Horizontal: 1.5rem matches the site-wide page-container padding.
+     Vertical:   clamp provides proportional top/bottom breathing room. */
+  padding: clamp(1rem, 4vw, 3rem) 1.5rem;
 }
 
+/* Hero — two-column: wide left (text) + narrower right (aside card) -------- */
 .seller-guide-page__hero {
   display: grid;
   grid-template-columns: minmax(0, 1.12fr) minmax(260px, 0.88fr);
@@ -403,13 +415,16 @@
   line-height: 1.6;
 }
 
+/* Content sections -------------------------------------------------------- */
 .seller-guide-page__section {
   margin-top: clamp(2rem, 5vw, 4rem);
 }
 
+/* Heading prose uses a comfortable reading width but does NOT constrain
+   the section layout — the grid/flex children still span full container. */
 .seller-guide-page__section-heading {
-  max-width: 44rem;
-  margin-bottom: 1.25rem;
+  max-width: 56rem;
+  margin-bottom: 1.5rem;
 }
 
 .seller-guide-page__section-heading h2 {
@@ -425,14 +440,16 @@
   line-height: 1.7;
 }
 
+/* Two-column grid for info-card pairs ------------------------------------- */
 .seller-guide-page__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
 
+/* Cards ------------------------------------------------------------------- */
 .seller-guide-page__card {
-  padding: 1.25rem;
+  padding: 1.5rem;
   border: 1px solid var(--seller-border);
   border-radius: 1rem;
   background: var(--seller-surface);
@@ -473,10 +490,14 @@
   padding-left: 1.1rem;
 }
 
+/* Five registration step cards -------------------------------------------- */
 .seller-guide-page__steps {
   display: grid;
+  /* Five equal columns; minmax(0,1fr) lets each shrink below its content
+     width so they stay in a single row on wide viewports. */
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.75rem;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -487,6 +508,7 @@
   border: 1px solid var(--seller-border);
   border-radius: 1rem;
   background: var(--seller-surface);
+  box-shadow: 0 5px 16px rgba(15, 17, 17, 0.05);
 }
 
 .seller-guide-page__step-number {
@@ -509,6 +531,7 @@
   line-height: 1.35;
 }
 
+/* Verification info note -------------------------------------------------- */
 .seller-guide-page__note {
   display: flex;
   align-items: flex-start;
@@ -529,23 +552,32 @@
   color: var(--seller-teal);
 }
 
+/* Bottom registration CTA ------------------------------------------------- */
 .seller-guide-page__bottom-cta {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   margin-top: clamp(2rem, 5vw, 4rem);
-  padding: 1.25rem 1.5rem;
+  padding: 1.5rem 1.75rem;
   border-radius: 1rem;
+  /* Light mode: uses the same subtle tinted surface the rest of the page uses.
+     This prevents a dark navy strip from appearing on a white page. */
   background: var(--seller-soft);
+  border: 1px solid var(--seller-border);
 }
 
 .seller-guide-page__bottom-cta p {
   margin: 0;
-  color: var(--seller-muted);
-  font-size: 0.88rem;
+  /* Dark text in light mode; overridden to white in dark mode below. */
+  color: var(--seller-ink-soft);
+  font-size: 0.95rem;
+  font-weight: 700;
 }
 
+/* ---------------------------------------------------------------------------
+   Responsive
+--------------------------------------------------------------------------- */
 @media (max-width: 900px) {
   .seller-auth-shell__content,
   .seller-guide-page__hero {
@@ -560,6 +592,7 @@
     padding-top: 0;
   }
 
+  /* At tablet, show steps as 3-column grid */
   .seller-guide-page__steps {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -599,6 +632,7 @@
     font-size: 2.45rem;
   }
 
+  /* Mobile: all multi-column layouts collapse to single column */
   .seller-guide-page__grid,
   .seller-guide-page__steps {
     grid-template-columns: 1fr;
@@ -611,10 +645,12 @@
   .seller-guide-page__bottom-cta {
     align-items: stretch;
     flex-direction: column;
+    padding: 1.25rem;
   }
 
   .seller-guide-page__bottom-cta .tn-cta {
     width: 100%;
+    justify-content: center;
   }
 }
 
@@ -626,6 +662,9 @@
   }
 }
 
+/* ---------------------------------------------------------------------------
+   Dark mode
+--------------------------------------------------------------------------- */
 [data-theme="dark"] .seller-auth-shell,
 [data-theme="dark"] .seller-guide-page {
   --seller-ink: #e3e6e6;
@@ -657,6 +696,22 @@
   background: rgba(255, 153, 0, 0.08);
 }
 
+[data-theme="dark"] .seller-guide-page__card--teal {
+  background: rgba(0, 113, 133, 0.18);
+}
+
+[data-theme="dark"] .seller-guide-page__note {
+  background: rgba(0, 113, 133, 0.18);
+  border-color: rgba(0, 113, 133, 0.35);
+}
+
 [data-theme="dark"] .seller-guide-page__bottom-cta {
-  background: var(--seller-soft);
+  background:
+    radial-gradient(circle at 12% 20%, rgba(255, 153, 0, 0.14), transparent 30%),
+    linear-gradient(135deg, var(--seller-navy-deep), var(--seller-navy));
+  border-color: transparent;
+}
+
+[data-theme="dark"] .seller-guide-page__bottom-cta p {
+  color: #ffffff;
 }
