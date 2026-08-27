@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { sellerAPI } from '../../services/api';
+import { sellerAPI, sellerOnboardingAPI } from '../../services/api';
 import {
   DASHBOARD_RANGE_OPTIONS,
   chartMaxValue,
@@ -18,13 +18,122 @@ const QUICK_ACTIONS = [
   { label: 'Support', icon: 'ti-mail', to: '/seller/messages' },
 ];
 
-const SELLER_TIER = {
-  tier: 'Emerald',
-  description: "You're in the top 3% of sellers this month. Unlock",
-  highlight: 'Premium Promotions',
-  remaining: 'in 12 more sales.',
-  progress: 88,
+function getGreeting() {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+/* ============================================================
+   Onboarding status banner — shown when seller is not yet
+   approved to sell (incomplete, submitted, needs resubmission)
+   ============================================================ */
+const STATUS_META = {
+  NOT_STARTED:        { icon: 'ti-circle-dashed',  tone: 'amber',   label: 'Registration not started',      action: 'Start registration' },
+  INCOMPLETE:         { icon: 'ti-pencil',          tone: 'amber',   label: 'Registration incomplete',        action: 'Continue registration' },
+  SUBMITTED:          { icon: 'ti-clock-hour-4',    tone: 'blue',    label: 'Application under review',       action: 'View application' },
+  UNDER_REVIEW:       { icon: 'ti-shield-search',   tone: 'blue',    label: 'Application under review',       action: 'View application' },
+  NEEDS_RESUBMISSION: { icon: 'ti-alert-triangle',  tone: 'red',     label: 'Resubmission required',          action: 'Fix and resubmit' },
+  REJECTED:           { icon: 'ti-circle-x',        tone: 'red',     label: 'Application rejected',           action: 'View details' },
+  SUSPENDED:          { icon: 'ti-lock',             tone: 'red',     label: 'Account suspended',              action: 'View details' },
 };
+
+const TONE_STYLES = {
+  amber: {
+    wrapper: 'border-amber-400 bg-amber-950/40',
+    icon:    'text-amber-400',
+    label:   'text-amber-200',
+    sub:     'text-amber-400/80',
+    btn:     'bg-amber-400 text-amber-950 hover:bg-amber-300',
+  },
+  blue: {
+    wrapper: 'border-blue-400 bg-blue-950/40',
+    icon:    'text-blue-400',
+    label:   'text-blue-200',
+    sub:     'text-blue-400/80',
+    btn:     'bg-blue-400 text-blue-950 hover:bg-blue-300',
+  },
+  red: {
+    wrapper: 'border-red-400 bg-red-950/40',
+    icon:    'text-red-400',
+    label:   'text-red-200',
+    sub:     'text-red-400/80',
+    btn:     'bg-red-400 text-white hover:bg-red-300',
+  },
+};
+
+function OnboardingStatusBanner({ onboarding }) {
+  const navigate = useNavigate();
+  if (!onboarding) return null;
+
+  // Derive an overall status — if the seller is already activated, hide the banner
+  const overallStatus = onboarding.overallStatus ?? onboarding.status ?? '';
+  const canSell = onboarding.canSell ?? onboarding.seller_can_sell ?? false;
+  if (canSell || String(overallStatus).toUpperCase() === 'SELLER_ACTIVATED') return null;
+
+  // Determine which step needs attention (first non-verified step)
+  const stepStatuses = [
+    { step: 2, status: onboarding.businessStatus },
+    { step: 3, status: onboarding.ownershipStatus },
+    { step: 4, status: onboarding.complianceStatus },
+    { step: 5, status: onboarding.payoutStatus },
+  ];
+  const needsAttention = stepStatuses.find(
+    (s) => ['NOT_STARTED', 'NEEDS_RESUBMISSION', 'REJECTED'].includes(String(s.status ?? 'NOT_STARTED').toUpperCase())
+  );
+  const resumeStep = needsAttention?.step ?? 2;
+
+  // Map overall status to display meta
+  const normalizedStatus = String(overallStatus).toUpperCase();
+  const meta = STATUS_META[normalizedStatus] ?? STATUS_META.INCOMPLETE;
+  const tone = TONE_STYLES[meta.tone];
+
+  // Build step label list for incomplete sellers
+  const STEP_NAMES = { 2: 'Business Identity', 3: 'Ownership & Authorization', 4: 'Verification & Compliance', 5: 'Payout Setup' };
+  const incompleteSteps = stepStatuses
+    .filter((s) => !['VERIFIED', 'COMPLETE', 'SUBMITTED', 'UNDER_REVIEW'].includes(String(s.status ?? 'NOT_STARTED').toUpperCase()))
+    .map((s) => STEP_NAMES[s.step])
+    .filter(Boolean);
+
+  return (
+    <div
+      className={`flex flex-wrap items-start gap-4 rounded-2xl border p-5 ${tone.wrapper}`}
+      role="status"
+      aria-live="polite"
+    >
+      <span className={`mt-0.5 flex-shrink-0 text-2xl ${tone.icon}`}>
+        <i className={`ti ${meta.icon}`} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className={`font-semibold text-sm ${tone.label}`}>{meta.label}</p>
+        {incompleteSteps.length > 0 && (
+          <p className={`mt-1 text-xs ${tone.sub}`}>
+            Incomplete steps: {incompleteSteps.join(', ')}
+          </p>
+        )}
+        {['SUBMITTED', 'UNDER_REVIEW'].includes(normalizedStatus) && (
+          <p className={`mt-1 text-xs ${tone.sub}`}>
+            TrustNest is reviewing your application. Selling will be enabled once all requirements are verified.
+          </p>
+        )}
+        {normalizedStatus === 'NEEDS_RESUBMISSION' && (
+          <p className={`mt-1 text-xs ${tone.sub}`}>
+            One or more steps need to be corrected. Open your application to see what is required.
+          </p>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={() => navigate(`/seller/onboarding?step=${resumeStep}`)}
+        className={`flex-shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${tone.btn}`}
+      >
+        {meta.action}
+        <i className="ti ti-arrow-right ml-1" />
+      </button>
+    </div>
+  );
+}
 
 /* ============================================================
    Trust ring — signature circular progress indicator
@@ -313,34 +422,7 @@ function QuickActions() {
   );
 }
 
-/* ============================================================
-   Seller tier card
-   ============================================================ */
-function SellerTierCard() {
-  return (
-    <div className="tn-card tn-tier">
-      <div className="tn-tier__header">
-        <div className="tn-tier__icon">
-          <i className="ti ti-award" />
-        </div>
-        <div>
-          <p className="tn-tier__eyebrow">Seller tier</p>
-          <h4 className="tn-tier__title">{SELLER_TIER.tier}</h4>
-        </div>
-        <div className="tn-tier__ring">
-          <TrustRing progress={SELLER_TIER.progress} size={52} stroke={5} accent="var(--tn-gold)" />
-          <span className="tn-tier__ring-label">{SELLER_TIER.progress}%</span>
-        </div>
-      </div>
-      <p className="tn-tier__desc">
-        {SELLER_TIER.description} <strong>{SELLER_TIER.highlight}</strong> {SELLER_TIER.remaining}
-      </p>
-      <div className="tn-tier__bar">
-        <div className="tn-tier__bar-fill" style={{ width: `${SELLER_TIER.progress}%` }} />
-      </div>
-    </div>
-  );
-}
+/* SellerTierCard removed — was displaying hardcoded mock data (Emerald tier, 88%) */
 
 /* ============================================================
    Page
@@ -355,6 +437,7 @@ export default function SellerDashboardPage() {
   const [dashboard, setDashboard] = useState(null);
   const [range, setRange] = useState(14);
   const [lastFetchedAt, setLastFetchedAt] = useState(null);
+  const [onboarding, setOnboarding] = useState(null);
 
   const formatAmount = useCallback(
     (amount) => formatSellerAmount(amount, currencyCode),
@@ -378,6 +461,15 @@ export default function SellerDashboardPage() {
   useEffect(() => {
     loadDashboard(range);
   }, [loadDashboard, range]);
+
+  // Load onboarding status to power the banner
+  useEffect(() => {
+    let mounted = true;
+    sellerOnboardingAPI.get()
+      .then((result) => { if (mounted) setOnboarding(result?.onboarding ?? null); })
+      .catch(() => { /* non-critical — banner simply won't show */ })
+    return () => { mounted = false; };
+  }, []);
 
   const kpis = useMemo(() => {
     const metrics = dashboard?.metrics ?? {};
@@ -661,7 +753,7 @@ export default function SellerDashboardPage() {
       `}</style>
 
       <div>
-        <h1 className="tn-header__title">Good morning, {sellerFirstName}</h1>
+        <h1 className="tn-header__title">{getGreeting()}, {sellerFirstName}</h1>
         <p className="tn-header__status">
           <span className={`tn-header__dot${loading ? ' is-loading' : ''}`} />
           {loading
@@ -688,11 +780,12 @@ export default function SellerDashboardPage() {
 
       <SalesOverview chartData={chartData} activeFilter={range} onFilterChange={setRange} loading={loading} />
 
+      <OnboardingStatusBanner onboarding={onboarding} />
+
       <div className="tn-bottom-grid">
         <RecentActivity orders={recentOrders} formatAmount={formatAmount} loading={loading && !dashboard} />
         <div className="tn-side-stack">
           <QuickActions />
-          <SellerTierCard />
         </div>
       </div>
     </div>

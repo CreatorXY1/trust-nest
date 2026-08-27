@@ -30,8 +30,25 @@ const emptyForm = {
   payout: { method: '', accountHolderName: '', provider: '', accountIdentifier: '', accountIdentifierMasked: '' },
 };
 
+// Maps backend status codes to seller-facing labels
+const STATUS_LABELS = {
+  NOT_STARTED: 'Not Started',
+  INCOMPLETE: 'Incomplete',
+  ACCOUNT_CREATED: 'Account Created',
+  EMAIL_PENDING: 'Email Pending',
+  SUBMITTED: 'Submitted',
+  UNDER_REVIEW: 'Under Review',
+  VERIFIED: 'Verified',
+  COMPLETE: 'Complete',
+  NEEDS_RESUBMISSION: 'Needs Resubmission',
+  REJECTED: 'Rejected',
+  SUSPENDED: 'Suspended',
+  SELLER_ACTIVATED: 'Approved',
+};
+
 function statusLabel(status) {
-  return String(status ?? 'NOT_STARTED').replaceAll('_', ' ');
+  const key = String(status ?? 'NOT_STARTED').toUpperCase();
+  return STATUS_LABELS[key] ?? String(status ?? 'Not Started').replaceAll('_', ' ');
 }
 
 function statusClass(status) {
@@ -50,7 +67,7 @@ export default function SellerOnboardingPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  const [activeStep, setActiveStep] = useState(Math.min(5, Math.max(2, Number(searchParams.get('step') || 2))));
+  const [activeStep, setActiveStep] = useState(Math.min(5, Math.max(1, Number(searchParams.get('step') || 1))));
   const [form, setForm] = useState(emptyForm);
   const [payload, setPayload] = useState(null);
   const [files, setFiles] = useState({});
@@ -59,6 +76,7 @@ export default function SellerOnboardingPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [submitted, setSubmitted] = useState(false);
   const [requestingEmailVerification, setRequestingEmailVerification] = useState(false);
   const [emailVerificationUrl, setEmailVerificationUrl] = useState('');
 
@@ -246,11 +264,75 @@ export default function SellerOnboardingPage() {
     }
   }
 
+  // Navigate to a specific step via the progress bar — save first to prevent data loss
+  async function goToStep(stepNumber) {
+    if (stepNumber === activeStep) return;
+    // Steps 1 and beyond-current that have no form data: navigate freely
+    if (stepNumber < activeStep || stepNumber === 1) {
+      setActiveStep(stepNumber);
+      navigate(`/seller/onboarding?step=${stepNumber}`, { replace: true });
+      return;
+    }
+    // Moving forward: save current step first
+    if (await saveStep(activeStep)) {
+      setActiveStep(stepNumber);
+      navigate(`/seller/onboarding?step=${stepNumber}`, { replace: true });
+    }
+  }
+
   async function submit() {
-    await saveStep(5, { submit: true });
+    const saved = await saveStep(5, { submit: true });
+    if (saved) setSubmitted(true);
   }
 
   if (loading) return <div className="seller-page-shell"><div className="seller-card p-6">Loading secure seller onboarding…</div></div>;
+
+  // ── Submission confirmation state ──────────────────────────────
+  if (submitted) {
+    return (
+      <div className="seller-page-shell max-w-5xl mx-auto">
+        <article className="seller-card p-5 md:p-7">
+          <div className="flex flex-col items-center text-center gap-4 py-8">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 text-3xl">
+              <i className="ti ti-circle-check" />
+            </span>
+            <div>
+              <h2 className="text-2xl font-display font-bold">Application submitted</h2>
+              <p className="mt-2 text-slate-muted max-w-md">
+                Your seller registration has been submitted for compliance review. TrustNest will verify your business identity, ownership details, and supporting evidence.
+              </p>
+            </div>
+            <div className="rounded-xl border border-blue-200 bg-blue-50 px-5 py-4 text-sm text-blue-800 text-left max-w-md w-full">
+              <strong>What happens next?</strong>
+              <ul className="mt-2 space-y-1 list-disc list-inside">
+                <li>TrustNest reviews your submitted documents and information.</li>
+                <li>You will be notified if any step needs resubmission.</li>
+                <li>Selling and product listing is enabled only after all verification is complete.</li>
+              </ul>
+            </div>
+            <button
+              type="button"
+              className="mt-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500 transition-colors"
+              onClick={() => navigate('/seller/dashboard')}
+            >
+              Go to dashboard
+            </button>
+          </div>
+        </article>
+      </div>
+    );
+  }
+
+  // ── Step colour helper for progress bar ──────────────────────
+  function stepBarColor(stepNum) {
+    const s = String(stepStatus[stepNum] ?? 'NOT_STARTED').toUpperCase();
+    if (['VERIFIED', 'COMPLETE', 'SELLER_ACTIVATED'].includes(s)) return 'bg-emerald-500';
+    if (['NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED'].includes(s)) return 'bg-red-400';
+    if (['SUBMITTED', 'UNDER_REVIEW'].includes(s)) return 'bg-blue-400';
+    if (stepNum < activeStep) return 'bg-emerald-500';
+    if (stepNum === activeStep) return 'bg-emerald-400';
+    return 'bg-slate-200';
+  }
 
   const uploaded = (type) => documents.find((document) => document.documentType === type && !['REJECTED', 'NEEDS_RESUBMISSION'].includes(document.status));
   const fileField = (type, label, required = false) => (
@@ -274,8 +356,15 @@ export default function SellerOnboardingPage() {
 
         <div className="grid grid-cols-5 gap-2 mb-6" aria-label="Seller registration progress">
           {STEPS.map((step) => (
-            <button key={step.number} type="button" className="text-left" onClick={() => step.number > 1 && setActiveStep(step.number)}>
-              <div className={`h-2 rounded-full ${step.number <= activeStep ? 'bg-emerald-500' : 'bg-slate-200'}`} />
+            <button
+              key={step.number}
+              type="button"
+              className="text-left focus:outline-none"
+              onClick={() => goToStep(step.number)}
+              aria-current={activeStep === step.number ? 'step' : undefined}
+              title={`Go to Step ${step.number}: ${step.title}`}
+            >
+              <div className={`h-2 rounded-full transition-colors ${stepBarColor(step.number)}`} />
               <span className="mt-2 block text-xs font-medium text-slate-muted">Step {step.number} of 5</span>
               <span className="hidden md:block text-xs text-slate-dim">{step.short}</span>
             </button>
@@ -293,7 +382,6 @@ export default function SellerOnboardingPage() {
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
             <span><strong>Email verification required.</strong> Verify {account.email} before entering sensitive ownership/compliance information or submitting for review.</span>
             <Button type="button" variant="secondary" size="sm" loading={requestingEmailVerification} onClick={resendEmailVerification}>Resend verification link</Button>
-            {emailVerificationUrl && <a className="basis-full break-all text-xs underline" href={emailVerificationUrl}>Open local verification link</a>}
           </div>
         )}
 
@@ -358,7 +446,7 @@ export default function SellerOnboardingPage() {
         )}
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5">
-          <Button type="button" variant="ghost" disabled={activeStep <= 2 || saving} onClick={() => setActiveStep((step) => Math.max(2, step - 1))}>Back</Button>
+          <Button type="button" variant="ghost" disabled={activeStep <= 1 || saving} onClick={() => { const prev = Math.max(1, activeStep - 1); setActiveStep(prev); navigate(`/seller/onboarding?step=${prev}`, { replace: true }); }}>Back</Button>
           <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" loading={saving} onClick={() => saveStep(activeStep)}>Save Progress</Button>{activeStep < 5 ? <Button type="button" loading={saving} onClick={next}>Next</Button> : <Button type="button" loading={saving} onClick={submit}>Submit for Review</Button>}</div>
         </div>
         <p className="mt-4 text-xs text-slate-dim">Completing the form does not automatically activate selling. The backend activates the seller only after business, ownership, compliance, and payout requirements are verified.</p>

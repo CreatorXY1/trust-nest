@@ -305,24 +305,6 @@ function ProductsByCategoryCard({ productsByCategory, loading }) {
   );
 }
 
-function BestSellersPlaceholder() {
-  return (
-    <section className="md-section-card">
-      <div className="md-best-sellers__header">
-        <div>
-          <h3 className="md-best-sellers__title">Best Selling Products</h3>
-          <p className="md-best-sellers__subtitle">
-            Product-level sales rankings will appear here once reporting is extended for alpha.
-          </p>
-        </div>
-      </div>
-      <div style={{ padding: '2rem 1.5rem', color: '#9ca3af', textAlign: 'center' }}>
-        <i className="ti ti-chart-bar" style={{ fontSize: '2rem', display: 'block', marginBottom: '0.75rem' }} />
-        No best-seller report is available yet for this alpha release.
-      </div>
-    </section>
-  );
-}
 
 export default function SellerAnalyticsPage() {
   const { user } = useAuth();
@@ -431,7 +413,7 @@ export default function SellerAnalyticsPage() {
         />
       </div>
 
-      <BestSellersPlaceholder />
+
     </>
   );
 }

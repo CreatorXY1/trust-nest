@@ -3,45 +3,54 @@ import { sellerAPI } from '../../services/api';
 import { currency, dateTime } from '../../utils/formatters';
 
 const ACTIVITY_FILTERS = [
-  { value: 'ALL', label: 'All' },
-  { value: 'HELD', label: 'Held' },
-  { value: 'RELEASED', label: 'Released' },
-  { value: 'REFUNDED', label: 'Refunded' },
+  { value: 'ALL',            label: 'All' },
+  { value: 'HELD',           label: 'Held' },
+  { value: 'RELEASED',       label: 'Released' },
+  { value: 'REFUNDED',       label: 'Refunded' },
   { value: 'PARTIAL_REFUND', label: 'Partial Refund' },
 ];
 
-function StatCard({ label, value, tone = 'navy' }) {
-  const tones = {
-    navy: 'from-navy-950 to-navy-800',
-    gold: 'from-gold-500 to-gold-400',
-    emerald: 'from-emerald-600 to-emerald-500',
-    blue: 'from-blue-600 to-blue-500',
-    rose: 'from-rose-600 to-rose-500',
-  };
-
+/* ── Stat card — uses --sv-* tokens ── */
+function StatCard({ label, value, accent }) {
   return (
-    <div className={`rounded-2xl p-5 text-white shadow-lg bg-gradient-to-br ${tones[tone]}`}>
-      <p className="text-sm font-medium opacity-80">{label}</p>
-      <p className="mt-2 text-2xl font-display font-bold">{value}</p>
+    <div style={{
+      background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border)', borderRadius: 14,
+      padding: '16px 18px', boxShadow: 'var(--md-shadow-card)', position: 'relative', overflow: 'hidden',
+    }}>
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: accent || 'var(--sv-accent)', borderRadius: '14px 14px 0 0' }} />
+      <p style={{ margin: '0 0 8px', fontSize: 12, fontWeight: 700, color: 'var(--sv-muted)', letterSpacing: '.03em' }}>{label}</p>
+      <p style={{ margin: 0, fontFamily: 'var(--md-font-display)', fontSize: 22, fontWeight: 900, color: accent || 'var(--sv-accent)' }}>{value}</p>
     </div>
   );
 }
 
+/* ── Status pill — uses --sv-* tokens ── */
+const STATUS_COLOR = {
+  HELD:               { color: '#60a5fa', bg: 'rgba(96,165,250,.10)',   border: 'rgba(96,165,250,.28)' },
+  PAYMENT_HELD:       { color: '#60a5fa', bg: 'rgba(96,165,250,.10)',   border: 'rgba(96,165,250,.28)' },
+  PENDING_RELEASE:    { color: '#f59e0b', bg: 'rgba(245,158,11,.10)',   border: 'rgba(245,158,11,.28)' },
+  RELEASED:           { color: '#2DD8A0', bg: 'rgba(45,216,160,.10)',   border: 'rgba(45,216,160,.28)' },
+  REFUNDED:           { color: '#F58484', bg: 'rgba(241,101,101,.10)',  border: 'rgba(241,101,101,.28)' },
+  PARTIALLY_REFUNDED: { color: '#a78bfa', bg: 'rgba(167,139,250,.10)', border: 'rgba(167,139,250,.28)' },
+  FROZEN:             { color: 'var(--sv-muted)', bg: 'rgba(255,255,255,.05)', border: 'rgba(255,255,255,.12)' },
+  COMPLETED:          { color: '#2DD8A0', bg: 'rgba(45,216,160,.10)',   border: 'rgba(45,216,160,.28)' },
+  PROCESSING:         { color: '#60a5fa', bg: 'rgba(96,165,250,.10)',   border: 'rgba(96,165,250,.28)' },
+  FAILED:             { color: '#F58484', bg: 'rgba(241,101,101,.10)',  border: 'rgba(241,101,101,.28)' },
+  PENDING:            { color: '#f59e0b', bg: 'rgba(245,158,11,.10)',   border: 'rgba(245,158,11,.28)' },
+};
+
 function StatusPill({ status }) {
-  const map = {
-    HELD: 'border-blue-300 bg-blue-50 text-blue-700',
-    PENDING_RELEASE: 'border-amber-300 bg-amber-50 text-amber-700',
-    RELEASED: 'border-emerald-300 bg-emerald-50 text-emerald-700',
-    REFUNDED: 'border-rose-300 bg-rose-50 text-rose-700',
-    PARTIALLY_REFUNDED: 'border-purple-300 bg-purple-50 text-purple-700',
-    FROZEN: 'border-slate-300 bg-slate-50 text-slate-700',
-    COMPLETED: 'border-emerald-300 bg-emerald-50 text-emerald-700',
-    PROCESSING: 'border-blue-300 bg-blue-50 text-blue-700',
-    FAILED: 'border-rose-300 bg-rose-50 text-rose-700',
-    PENDING: 'border-amber-300 bg-amber-50 text-amber-700',
-  };
-  const className = map[status] ?? 'border-gray-200 bg-gray-50 text-gray-600';
-  return <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${className}`}>{status}</span>;
+  const s = String(status ?? '').toUpperCase();
+  const c = STATUS_COLOR[s] ?? { color: 'var(--sv-muted)', bg: 'rgba(255,255,255,.05)', border: 'rgba(255,255,255,.12)' };
+  return (
+    <span style={{
+      display: 'inline-block', padding: '2px 10px', borderRadius: 9999,
+      fontSize: 10.5, fontWeight: 800, letterSpacing: '.05em', textTransform: 'uppercase',
+      color: c.color, background: c.bg, border: `1px solid ${c.border}`,
+    }}>
+      {s.replace(/_/g, ' ')}
+    </span>
+  );
 }
 
 export default function SellerEscrowPage() {
@@ -50,16 +59,18 @@ export default function SellerEscrowPage() {
   const [activity, setActivity] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // Filter is client-side only; we fetch all transactions once and filter locally
   const [filter, setFilter] = useState('ALL');
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
+      // Fetch all transactions without a type filter (client-side filter below avoids double-filtering)
       const [walletData, escrowData, transactions] = await Promise.all([
         sellerAPI.wallet(),
         sellerAPI.escrow(),
-        sellerAPI.escrowTransactions({ type: filter, limit: 100 }),
+        sellerAPI.escrowTransactions({ limit: 200 }),
       ]);
       setWallet(walletData.wallet);
       setPendingSettlements(escrowData.pendingSettlements ?? []);
@@ -69,62 +80,89 @@ export default function SellerEscrowPage() {
     } finally {
       setLoading(false);
     }
-  }, [filter]);
+  }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
 
   const pendingAmount = useMemo(
     () => pendingSettlements.reduce((sum, item) => sum + Number(item.amount ?? 0), 0),
-    [pendingSettlements]
+    [pendingSettlements],
   );
 
+  // Client-side filter only — map tab values to backend transactionType strings
+  const TYPE_MAP = { HELD: 'PAYMENT_HELD', RELEASED: 'RELEASE', REFUNDED: 'REFUND', PARTIAL_REFUND: 'PARTIAL_REFUND' };
   const filteredActivity = useMemo(() => {
     if (filter === 'ALL') return activity;
-    const map = { HELD: 'PAYMENT_HELD', RELEASED: 'RELEASE', REFUNDED: 'REFUND', PARTIAL_REFUND: 'PARTIAL_REFUND' };
-    return activity.filter((entry) => entry.transactionType === map[filter]);
+    const targetType = TYPE_MAP[filter];
+    return activity.filter((entry) => String(entry.transactionType ?? '').toUpperCase() === targetType);
   }, [activity, filter]);
 
   return (
-    <div className="space-y-6 pb-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingBottom: 32 }}>
+      {/* Header */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <div>
           <h1 className="seller-portal-page-title">Escrow</h1>
-          <p className="mt-1 text-sm text-slate-muted">Review held funds, pending settlements, releases, refunds, and audit activity.</p>
+          <p style={{ fontSize: 14, color: 'var(--sv-muted)', marginTop: 4 }}>
+            Review held funds, pending settlements, releases, refunds, and fund movements.
+          </p>
         </div>
-        <button type="button" onClick={load} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-navy-950 hover:bg-gray-50">
-          Refresh
+        <button
+          type="button"
+          onClick={load}
+          disabled={loading}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700, fontFamily: 'var(--md-font-display)', cursor: loading ? 'not-allowed' : 'pointer', background: 'var(--sv-btn-secondary-bg)', color: 'var(--sv-btn-secondary-text)', border: '1px solid var(--sv-btn-secondary-border)', opacity: loading ? .65 : 1, transition: 'all .15s' }}
+        >
+          <i className="ti ti-refresh" /> Refresh
         </button>
       </div>
 
-      {loading && <div className="min-h-[35vh] rounded-2xl border border-gray-200 bg-white p-8 text-center text-slate-muted">Loading escrow records...</div>}
-      {!loading && error && <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</div>}
+      {/* Loading */}
+      {loading && (
+        <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}>
+          <i className="ti ti-loader-2" style={{ fontSize: 28, color: 'var(--sv-accent)', animation: 'spin 1s linear infinite' }} />
+        </div>
+      )}
+
+      {/* Error */}
+      {!loading && error && (
+        <div style={{ padding: '12px 16px', borderRadius: 12, fontSize: 13.5, background: 'rgba(239,68,68,.08)', border: '1px solid rgba(239,68,68,.25)', color: 'var(--sv-danger-text-color)' }}>
+          {error}
+        </div>
+      )}
 
       {!loading && wallet && (
         <>
-          <div className="grid gap-4 md:grid-cols-5">
-            <StatCard label="Available Balance" value={currency(wallet.available_balance ?? wallet.availableBalance ?? 0)} tone="emerald" />
-            <StatCard label="Held Balance" value={currency(wallet.held_balance ?? wallet.heldBalance ?? 0)} tone="blue" />
-            <StatCard label="Released Balance" value={currency(wallet.released_balance ?? wallet.releasedBalance ?? 0)} tone="gold" />
-            <StatCard label="Refunded Balance" value={currency(wallet.refunded_balance ?? wallet.refundedBalance ?? 0)} tone="rose" />
-            <StatCard label="Pending Releases" value={currency(pendingAmount)} tone="navy" />
+          {/* Stats row */}
+          <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+            <StatCard label="Available Balance"  value={currency(wallet.available_balance  ?? wallet.availableBalance  ?? 0)} accent="#2DD8A0" />
+            <StatCard label="Held Balance"        value={currency(wallet.held_balance        ?? wallet.heldBalance        ?? 0)} accent="#60a5fa" />
+            <StatCard label="Released Balance"    value={currency(wallet.released_balance    ?? wallet.releasedBalance    ?? 0)} accent="#F0B429" />
+            <StatCard label="Refunded Balance"    value={currency(wallet.refunded_balance    ?? wallet.refundedBalance    ?? 0)} accent="#F58484" />
+            <StatCard label="Pending Releases"    value={currency(pendingAmount)}                                                accent="#a78bfa" />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          {/* Body grid */}
+          <div style={{ display: 'grid', gap: 20, gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
+            {/* Escrow Activity */}
+            <div style={{ background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border)', borderRadius: 18, overflow: 'hidden', boxShadow: 'var(--md-shadow-card)' }}>
+              <div style={{ padding: '14px 20px', background: 'var(--sv-surface-soft)', borderBottom: '1px solid var(--sv-border-dim)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                 <div>
-                  <h2 className="text-lg font-display font-bold">Escrow Activity</h2>
-                  <p className="text-xs text-slate-muted">Immutable ledger entries for every fund movement.</p>
+                  <h2 style={{ fontFamily: 'var(--md-font-display)', fontSize: 15, fontWeight: 800, color: 'var(--sv-text)', margin: 0 }}>Escrow Activity</h2>
+                  <p style={{ fontSize: 12, color: 'var(--sv-muted)', margin: 0 }}>Immutable ledger entries for every fund movement.</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {ACTIVITY_FILTERS.map((item) => (
                     <button
                       key={item.value}
                       type="button"
                       onClick={() => setFilter(item.value)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold border ${filter === item.value ? 'border-gold-400 bg-gold-100 text-gold-700' : 'border-gray-200 bg-gray-50 text-gray-600'}`}
+                      style={{
+                        padding: '4px 12px', borderRadius: 9999, fontSize: 12, fontWeight: 700, cursor: 'pointer', transition: 'all .15s',
+                        color:      filter === item.value ? 'var(--sv-btn-primary-text)' : 'var(--sv-muted)',
+                        background: filter === item.value ? 'var(--sv-btn-primary-bg)'   : 'transparent',
+                        border:     filter === item.value ? 'none'                        : '1px solid var(--sv-border-dim)',
+                      }}
                     >
                       {item.label}
                     </button>
@@ -132,65 +170,69 @@ export default function SellerEscrowPage() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
-                  <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-slate-muted">
-                    <tr>
-                      <th className="px-3 py-2">Date</th>
-                      <th className="px-3 py-2">Order</th>
-                      <th className="px-3 py-2">Type</th>
-                      <th className="px-3 py-2 text-right">Amount</th>
-                      <th className="px-3 py-2">Status</th>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ background: 'var(--sv-surface-soft)' }}>
+                      {['Date', 'Order', 'Type', 'Amount', 'Status'].map((h, i) => (
+                        <th key={h} style={{ padding: '10px 12px', textAlign: i === 3 ? 'right' : 'left', fontSize: 11, fontWeight: 800, color: 'var(--sv-muted)', letterSpacing: '.06em', textTransform: 'uppercase', borderBottom: '1px solid var(--sv-border-dim)' }}>{h}</th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
                     {filteredActivity.length === 0 ? (
                       <tr>
-                        <td colSpan="5" className="px-3 py-8 text-center text-slate-muted">No activity found.</td>
+                        <td colSpan={5} style={{ padding: '28px 12px', textAlign: 'center', color: 'var(--sv-muted)', fontSize: 13 }}>
+                          No activity found.
+                        </td>
                       </tr>
                     ) : filteredActivity.map((entry) => (
-                      <tr key={entry.id} className="border-t border-gray-100">
-                        <td className="px-3 py-3 text-slate-muted">{dateTime(entry.createdAt)}</td>
-                        <td className="px-3 py-3 font-semibold">{entry.orderId}</td>
-                        <td className="px-3 py-3">{entry.transactionType}</td>
-                        <td className="px-3 py-3 text-right font-semibold">{currency(entry.amount)}</td>
-                        <td className="px-3 py-3"><StatusPill status={entry.financialState ?? entry.settlementStatus} /></td>
+                      <tr key={entry.id} style={{ borderBottom: '1px solid var(--sv-border-dim)' }}>
+                        <td style={{ padding: '11px 12px', color: 'var(--sv-muted)', fontSize: 12 }}>{dateTime(entry.createdAt)}</td>
+                        <td style={{ padding: '11px 12px', fontWeight: 700, color: 'var(--sv-text)', fontSize: 12 }}>{entry.orderId}</td>
+                        <td style={{ padding: '11px 12px', color: 'var(--sv-muted)', fontSize: 12 }}>{String(entry.transactionType ?? '').replace(/_/g, ' ')}</td>
+                        <td style={{ padding: '11px 12px', textAlign: 'right', fontWeight: 700, color: 'var(--sv-money, var(--sv-text))' }}>{currency(entry.amount)}</td>
+                        <td style={{ padding: '11px 12px' }}><StatusPill status={entry.financialState ?? entry.settlementStatus} /></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </section>
+            </div>
 
-            <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-              <div className="mb-4">
-                <h2 className="text-lg font-display font-bold">Pending Settlements</h2>
-                <p className="text-xs text-slate-muted">Orders awaiting automatic or manual release.</p>
+            {/* Pending Settlements */}
+            <div style={{ background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border)', borderRadius: 18, overflow: 'hidden', boxShadow: 'var(--md-shadow-card)' }}>
+              <div style={{ padding: '14px 20px', background: 'var(--sv-surface-soft)', borderBottom: '1px solid var(--sv-border-dim)' }}>
+                <h2 style={{ fontFamily: 'var(--md-font-display)', fontSize: 15, fontWeight: 800, color: 'var(--sv-text)', margin: 0 }}>Pending Settlements</h2>
+                <p style={{ fontSize: 12, color: 'var(--sv-muted)', margin: 0 }}>Orders awaiting automatic or manual release.</p>
               </div>
-              <div className="space-y-3">
+              <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {pendingSettlements.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 p-5 text-center text-sm text-slate-muted">
-                    No pending settlements.
+                  <div style={{ padding: '28px 16px', textAlign: 'center', border: '1px dashed var(--sv-border)', borderRadius: 12, background: 'var(--sv-surface-soft)' }}>
+                    <i className="ti ti-check" style={{ fontSize: 24, color: 'var(--sv-dim)', display: 'block', marginBottom: 8 }} />
+                    <p style={{ margin: 0, fontSize: 13, color: 'var(--sv-muted)' }}>No pending settlements.</p>
                   </div>
                 ) : pendingSettlements.map((item) => (
-                  <div key={`${item.orderId}-${item.sellerId}`} className="rounded-xl border border-gray-200 p-4">
-                    <div className="flex items-start justify-between gap-3">
+                  <div key={`${item.orderId}-${item.sellerId}`} style={{ padding: '12px 14px', borderRadius: 12, border: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)' }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
                       <div>
-                        <p className="font-semibold">{item.orderId}</p>
-                        <p className="text-xs text-slate-muted mt-1">Expected release {dateTime(item.expectedReleaseDate)}</p>
+                        <p style={{ margin: '0 0 3px', fontWeight: 700, fontSize: 13.5, color: 'var(--sv-text)' }}>{item.orderId}</p>
+                        <p style={{ margin: 0, fontSize: 12, color: 'var(--sv-muted)' }}>Expected release {dateTime(item.expectedReleaseDate)}</p>
                       </div>
-                      <div className="text-right">
-                        <p className="font-display font-bold">{currency(item.amount)}</p>
+                      <div style={{ textAlign: 'right' }}>
+                        <p style={{ margin: '0 0 4px', fontFamily: 'var(--md-font-display)', fontWeight: 900, fontSize: 15, color: 'var(--sv-money, var(--sv-text))' }}>{currency(item.amount)}</p>
                         <StatusPill status={item.status} />
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
-            </section>
+            </div>
           </div>
         </>
       )}
+
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
 }

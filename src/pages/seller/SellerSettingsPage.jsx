@@ -1,12 +1,11 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { authAPI } from '../../services/api';
+import { authAPI, sellerOnboardingAPI } from '../../services/api';
 import { useSellerTheme } from '../../components/layout/SellerLayout';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
 import { initials } from '../../utils/formatters';
-
 /* ──────────────────────────────────────────────────────────────
    Same refined theme tokens as the redesigned Products page.
    If you've already dropped that page's THEME block into a
@@ -115,6 +114,10 @@ export default function SellerSettingsPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  // Onboarding status state (for Business + Payout tabs)
+  const [onboarding, setOnboarding] = useState(null);
+  const [onboardingLoading, setOnboardingLoading] = useState(false);
+
   const [profileForm, setProfileForm] = useState({ name: user?.name ?? '', phone: user?.phone ?? '' });
   const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -124,6 +127,18 @@ export default function SellerSettingsPage() {
       setProfileForm({ name: user.name ?? '', phone: user.phone ?? '' });
     }
   }, [user]);
+
+  // Load onboarding state whenever Business or Payout tab is active
+  useEffect(() => {
+    if (activeTab !== 'business' && activeTab !== 'payout') return;
+    let mounted = true;
+    setOnboardingLoading(true);
+    sellerOnboardingAPI.get()
+      .then((result) => { if (mounted) setOnboarding(result ?? null); })
+      .catch(() => {})
+      .finally(() => { if (mounted) setOnboardingLoading(false); });
+    return () => { mounted = false; };
+  }, [activeTab]);
 
   const switchTheme = useCallback((key) => { if (key !== theme) toggleTheme(); }, [theme, toggleTheme]);
 
@@ -220,14 +235,80 @@ export default function SellerSettingsPage() {
           {activeTab === 'business' && (
             <SectionCard icon="ti-briefcase" title="Business information" note="Business identity, ownership, and compliance evidence are managed in the secure five-step seller onboarding flow.">
               <div style={T.cardBody}>
-                <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13.5, lineHeight: 1.6 }}>
-                  Verified business identity cannot be changed through ordinary profile settings. Use the onboarding flow to resume incomplete registration or review the status of a submitted application.
-                </p>
-                <div>
-                  <Button type="button" variant="primary" onClick={() => navigate('/seller/onboarding?step=2')}>
-                    Open business identity
-                  </Button>
-                </div>
+                {onboardingLoading ? (
+                  <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13.5 }}>Loading registration status…</p>
+                ) : onboarding ? (() => {
+                  const ob = onboarding.onboarding ?? {};
+                  const steps = [
+                    { label: 'Business Identity',          status: ob.businessStatus },
+                    { label: 'Ownership & Authorization',  status: ob.ownershipStatus },
+                    { label: 'Verification & Compliance',  status: ob.complianceStatus },
+                    { label: 'Payout Setup',               status: ob.payoutStatus },
+                  ];
+                  const statusColor = (s) => {
+                    const v = String(s ?? 'NOT_STARTED').toUpperCase();
+                    if (['VERIFIED', 'SELLER_ACTIVATED', 'COMPLETE'].includes(v)) return { color: '#2DD8A0', bg: 'rgba(45,216,160,.12)', border: 'rgba(45,216,160,.3)' };
+                    if (['NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED'].includes(v))  return { color: '#F58484', bg: 'rgba(241,101,101,.10)', border: 'rgba(241,101,101,.28)' };
+                    if (['SUBMITTED', 'UNDER_REVIEW'].includes(v))                     return { color: '#60a5fa', bg: 'rgba(96,165,250,.10)',  border: 'rgba(96,165,250,.28)' };
+                    return { color: 'var(--sv-muted)', bg: 'rgba(255,255,255,.04)', border: 'rgba(255,255,255,.10)' };
+                  };
+                  const friendlyLabel = (s) => {
+                    const map = {
+                      NOT_STARTED: 'Not Started', INCOMPLETE: 'Incomplete',
+                      SUBMITTED: 'Submitted', UNDER_REVIEW: 'Under Review',
+                      VERIFIED: 'Verified', COMPLETE: 'Complete',
+                      NEEDS_RESUBMISSION: 'Needs Resubmission', REJECTED: 'Rejected',
+                      SELLER_ACTIVATED: 'Approved',
+                    };
+                    return map[String(s ?? 'NOT_STARTED').toUpperCase()] ?? String(s).replaceAll('_', ' ');
+                  };
+                  const overallStatus = ob.overallStatus ?? ob.status ?? 'INCOMPLETE';
+                  const oc = statusColor(overallStatus);
+                  return (
+                    <>
+                      {/* Overall status pill */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-muted)' }}>Overall status:</span>
+                        <span style={{ display: 'inline-block', padding: '3px 12px', borderRadius: 9999, fontSize: 12, fontWeight: 800, color: oc.color, background: oc.bg, border: `1px solid ${oc.border}` }}>
+                          {friendlyLabel(overallStatus)}
+                        </span>
+                      </div>
+                      {/* Per-step breakdown */}
+                      <div style={{ display: 'grid', gap: 8 }}>
+                        {steps.map(({ label, status }) => {
+                          const c = statusColor(status);
+                          return (
+                            <div key={label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderRadius: 10, border: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)' }}>
+                              <span style={{ fontSize: 13, color: 'var(--sv-text)' }}>{label}</span>
+                              <span style={{ fontSize: 11, fontWeight: 800, color: c.color, background: c.bg, border: `1px solid ${c.border}`, padding: '2px 9px', borderRadius: 9999 }}>
+                                {friendlyLabel(status)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13, lineHeight: 1.6 }}>
+                        Verified business identity cannot be changed through ordinary profile settings. Use the onboarding flow to resume incomplete registration or respond to a resubmission request.
+                      </p>
+                      <div>
+                        <Button type="button" variant="primary" onClick={() => navigate('/seller/onboarding?step=2')}>
+                          Open business identity
+                        </Button>
+                      </div>
+                    </>
+                  );
+                })() : (
+                  <>
+                    <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13.5, lineHeight: 1.6 }}>
+                      Verified business identity cannot be changed through ordinary profile settings. Use the onboarding flow to resume incomplete registration or review the status of a submitted application.
+                    </p>
+                    <div>
+                      <Button type="button" variant="primary" onClick={() => navigate('/seller/onboarding?step=2')}>
+                        Open business identity
+                      </Button>
+                    </div>
+                  </>
+                )}
               </div>
             </SectionCard>
           )}
@@ -238,6 +319,41 @@ export default function SellerSettingsPage() {
                 <div style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)', color: 'var(--sv-muted)', fontSize: 12.5 }}>
                   Marketplace currency is fixed to <strong style={{ color: 'var(--sv-text)' }}>PHP</strong> for TrustNest&apos;s Davao City deployment. Currency selection is not available.
                 </div>
+                {onboardingLoading ? (
+                  <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13 }}>Loading payout status…</p>
+                ) : onboarding?.payout ? (() => {
+                  const p = onboarding.payout;
+                  const payoutStatus = onboarding?.onboarding?.payoutStatus ?? 'NOT_STARTED';
+                  const statusColor = (s) => {
+                    const v = String(s ?? '').toUpperCase();
+                    if (['VERIFIED', 'COMPLETE'].includes(v)) return { color: '#2DD8A0', bg: 'rgba(45,216,160,.12)', border: 'rgba(45,216,160,.3)' };
+                    if (['NEEDS_RESUBMISSION', 'REJECTED'].includes(v)) return { color: '#F58484', bg: 'rgba(241,101,101,.10)', border: 'rgba(241,101,101,.28)' };
+                    if (['SUBMITTED', 'UNDER_REVIEW'].includes(v)) return { color: '#60a5fa', bg: 'rgba(96,165,250,.10)', border: 'rgba(96,165,250,.28)' };
+                    return { color: 'var(--sv-muted)', bg: 'rgba(255,255,255,.04)', border: 'rgba(255,255,255,.10)' };
+                  };
+                  const friendlyLabel = (s) => {
+                    const map = { NOT_STARTED: 'Not Set Up', SUBMITTED: 'Submitted', UNDER_REVIEW: 'Under Review', VERIFIED: 'Verified', NEEDS_RESUBMISSION: 'Needs Resubmission', REJECTED: 'Rejected' };
+                    return map[String(s ?? 'NOT_STARTED').toUpperCase()] ?? String(s).replaceAll('_', ' ');
+                  };
+                  const sc = statusColor(payoutStatus);
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-muted)' }}>Payout status:</span>
+                        <span style={{ fontSize: 11, fontWeight: 800, color: sc.color, background: sc.bg, border: `1px solid ${sc.border}`, padding: '2px 9px', borderRadius: 9999 }}>
+                          {friendlyLabel(payoutStatus)}
+                        </span>
+                      </div>
+                      {p.method && (
+                        <p style={{ margin: 0, fontSize: 12.5, color: 'var(--sv-muted)' }}>
+                          Method: <strong style={{ color: 'var(--sv-text)' }}>{p.method === 'BANK_ACCOUNT' ? 'Bank Account' : p.method}</strong>
+                          {p.provider ? ` — ${p.provider}` : ''}
+                          {p.accountIdentifierMasked ? ` (${p.accountIdentifierMasked})` : ''}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })() : null}
                 <div>
                   <Button type="button" variant="primary" onClick={() => navigate('/seller/onboarding?step=5')}>
                     Open payout setup

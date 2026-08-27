@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { sellerOnboardingAPI } from '../../services/api';
 import { PageLoader } from '../ui/Spinner';
 import { initials } from '../../utils/formatters';
 import BrandLogo from './BrandLogo';
@@ -120,20 +121,6 @@ const SELLER_SHELL_STYLES = `
 .md-header__brand-name { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--ink); letter-spacing: -0.01em; }
 .md-header__brand-subtitle { font-size: 11px; font-weight: 500; color: var(--brand); text-transform: uppercase; letter-spacing: 0.08em; }
 
-.md-header__search { flex: 1; max-width: 480px; margin: 0 auto 0 8px; }
-.md-header__search-wrapper {
-  position: relative; display: flex; align-items: center; background: var(--paper);
-  border: 1px solid var(--border); border-radius: 999px; padding: 0 12px; height: 40px;
-  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
-}
-.md-header__search-wrapper:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(20,92,75,0.12); }
-.md-header__search-icon { color: var(--ink-faint); font-size: 16px; margin-right: 8px; }
-.md-header__search-input { border: none; background: transparent; outline: none; flex: 1; font-size: 14px; color: var(--ink); font-family: var(--font-body); }
-.md-header__search-input::placeholder { color: var(--ink-faint); }
-.md-header__search-kbd {
-  font-family: var(--font-mono); font-size: 11px; color: var(--ink-faint); background: var(--surface);
-  border: 1px solid var(--border); border-radius: 5px; padding: 2px 6px; flex-shrink: 0;
-}
 
 .md-header__actions { display: flex; align-items: center; gap: 14px; margin-left: auto; }
 .md-header__icons { display: flex; align-items: center; gap: 4px; }
@@ -361,8 +348,58 @@ const sellerNav = [
    Sidebar Nav
    ============================================================ */
 function SellerNav({ onNavigate, collapsed }) {
+  const navigate = useNavigate();
+  const [resumeStep, setResumeStep] = useState(null); // null = fully approved / unknown
+
+  useEffect(() => {
+    let mounted = true;
+    sellerOnboardingAPI.get()
+      .then((result) => {
+        if (!mounted) return;
+        const ob = result?.onboarding ?? {};
+        const canSell = ob.canSell ?? ob.seller_can_sell ?? false;
+        const overallStatus = String(ob.overallStatus ?? ob.status ?? '').toUpperCase();
+        if (canSell || overallStatus === 'SELLER_ACTIVATED') { setResumeStep(null); return; }
+        // Find the first step that needs attention
+        const stepStatuses = [
+          { step: 2, status: ob.businessStatus },
+          { step: 3, status: ob.ownershipStatus },
+          { step: 4, status: ob.complianceStatus },
+          { step: 5, status: ob.payoutStatus },
+        ];
+        const needsAction = stepStatuses.find(
+          (s) => !['VERIFIED', 'COMPLETE', 'SUBMITTED', 'UNDER_REVIEW'].includes(String(s.status ?? 'NOT_STARTED').toUpperCase())
+        );
+        setResumeStep(needsAction?.step ?? 2);
+      })
+      .catch(() => {}); // non-critical
+    return () => { mounted = false; };
+  }, []);
+
   return (
     <nav className="md-sidebar__nav" aria-label="Seller navigation">
+      {/* Resume registration — only shown for sellers who are not yet activated */}
+      {resumeStep !== null && (
+        <div style={{ padding: '0 10px 8px' }}>
+          <button
+            type="button"
+            onClick={() => { navigate(`/seller/onboarding?step=${resumeStep}`); onNavigate?.(); }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 8, width: '100%',
+              padding: collapsed ? '10px' : '9px 12px', borderRadius: 10,
+              border: '1px solid rgba(245,158,11,.35)', background: 'rgba(245,158,11,.08)',
+              color: '#F0B429', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+              justifyContent: collapsed ? 'center' : 'flex-start',
+              transition: 'background .15s, border-color .15s',
+            }}
+            title={collapsed ? 'Resume Registration' : undefined}
+          >
+            <i className="ti ti-alert-circle" style={{ fontSize: 16, flexShrink: 0 }} />
+            {!collapsed && <span>Resume Registration</span>}
+          </button>
+        </div>
+      )}
+
       {sellerNav.map((section, idx) => (
         <div key={section.title}>
           <p className={`md-sidebar__section-title${idx > 0 ? ' md-sidebar__section-title--spaced' : ''}`}>
