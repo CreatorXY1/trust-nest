@@ -983,6 +983,8 @@ Page Components
 
 **Seller public visual convention (2026-08-27):** `SellerAuthLayout`, Seller Login, Seller Registration, and `SellerRegistrationGuidePage` use the existing TrustNest navy, gold, teal, emerald, Poppins, Inter, rounded-surface, form, and light/dark theme tokens through `src/styles/seller-public.css`; they do not create a second seller authorization or design-system contract.
 
+**Seller registration guide layout convention (2026-08-27):** the public `/seller/register-guide` route opts into the `page-container--wide-guide` shell modifier, allowing the guide sections to use a 1440px desktop frame with responsive side gutters while the shared marketplace pages retain the standard 1280px container.
+
 **Reference mockup:** a standalone `trustnest-ui-mockup.html` (dark-theme exploratory pass, produced during design review) documents an alternate card anatomy — rating/sold-count line, seller row, escrow-seal corner treatment — not yet implemented in `ProductCard.jsx`. Treat it as a design reference, not a shipped pattern; the shipped light/dark theme in `index.css` remains the source of truth for production styling.
 
 ---
@@ -2227,6 +2229,12 @@ The status-only production configuration validator also checks `PASSWORD_RESET_E
 
 *This document should be updated every time a new feature, architectural decision, API endpoint, table, or significant code change is introduced. See `PROJECT_OVERVIEW.md` for the product-level history and changelog.*
 
+## Frontend Root Layout Correction (2026-08-27)
+
+`src/App.css` no longer constrains `#root` to a centered 1280px box or adds starter padding. The root now spans the viewport, allowing the application shell and full-width surfaces to use the available left and right space; intentional content widths remain controlled by their own layout containers.
+
+- Changed: `src/App.css`
+
 ## P1.3-FIX — MESSAGE Notification Sender Identity (2026-08-19)
 
 - `backend/middleware/auth.cjs` and the legacy-compatible `auth.js` path now include the persisted `users.name` in `req.user`, closing the identity gap between JWT authentication and messaging.
@@ -2325,6 +2333,7 @@ Phase 0C added Helmet headers, endpoint-specific brute-force throttles, global A
 
 ## Changelog
 
+- 2026-08-27 — Widened the public seller registration guide shell to a 1440px responsive content frame so section borders, cards, process steps, and CTAs use the available desktop width consistently. (Author: GitHub Copilot; `src/components/layout/Layout.jsx`, `src/index.css`)
 - 2026-08-26 — Refined the homepage against the supplied editorial-commerce reference: the hero now uses a shorter landscape frame and a locally bundled family-in-kitchen image cleared for website/e-commerce use under the [Pexels free-use photo license](https://www.pexels.com/license/), with a catalog-image fallback; `CategoryQuickLinks` now presents a `Most popular categories` horizontal rail ordered from the popular catalog feed; Featured Products and New Arrivals now expose accessible previous/next rails instead of direct `View all` jumps. Added `RailControls.jsx` and `useHorizontalRail.js`; existing API, route, cart/auth, payment, escrow, messaging, dispute, seller, admin, and role contracts remain unchanged. (Author: Codex)
 - 2026-08-25 — Recomposed the public buyer marketplace homepage around product discovery: added the shared announcement bar, editorial hero, real-category explorer, separate popular/newest product sections, buyer-value story, purchase-flow explanation, distributed trust signals, seller CTA, and support section. Reused `productsAPI.list()` and the existing `ProductCard` auth/cart behavior; no backend, payment, escrow, messaging, dispute, or role contracts changed. Added responsive buyer styles in `src/styles/marketplace.css` and corrected hash navigation to use native document anchors. (Author: Codex)
 - 2026-08-24 — Self-hosted the Tabler icon webfont through the frontend dependency graph instead of loading its stylesheet from jsDelivr, keeping production style requests compatible with the existing CSP (`index.html`, `src/main.jsx`, `package.json`, `package-lock.json`). (Author: GitHub Copilot)

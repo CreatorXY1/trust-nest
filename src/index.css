@@ -314,6 +314,14 @@ button {
   width: 100%;
 }
 
+/* Higher specificity (0-2-0 vs 0-1-0) guarantees this modifier always wins
+   over the base .page-container max-width regardless of source order. */
+.page-container.page-container--wide-guide {
+  max-width: 1440px;
+  padding-right: clamp(1.5rem, 3vw, 3rem);
+  padding-left: clamp(1.5rem, 3vw, 3rem);
+}
+
 /* ========== SECTION DIVIDER ========== */
 .section-divider {
   height: 1px;

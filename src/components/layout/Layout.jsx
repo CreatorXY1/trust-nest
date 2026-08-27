@@ -7,12 +7,24 @@ import { useAuth } from '../../context/AuthContext';
 import { getPortalHome, isBuyerUser } from '../../utils/authSession';
 
 function Shell({ children }) {
+  const location = useLocation();
+  const isSellerGuide = location.pathname === '/seller/register-guide';
+
   return (
     <div className="buyer-shell min-h-screen flex flex-col bg-white">
       <AnnouncementBar />
       <Navbar />
       <main className="flex-1 pt-6 pb-16">
-        <div className="page-container">{children}</div>
+        {/* For the seller guide, bypass page-container so section backgrounds
+            (hero, CTA) can fill the available viewport width — the same way
+            the navbar's header background already spans full width while its
+            content sits in a page-container inside. The guide's own CSS
+            provides equivalent horizontal padding. */}
+        {isSellerGuide ? (
+          children
+        ) : (
+          <div className="page-container">{children}</div>
+        )}
       </main>
       <Footer />
     </div>
