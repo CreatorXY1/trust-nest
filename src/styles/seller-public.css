@@ -666,7 +666,9 @@
    Dark mode
 --------------------------------------------------------------------------- */
 [data-theme="dark"] .seller-auth-shell,
-[data-theme="dark"] .seller-guide-page {
+[data-theme="dark"] .seller-guide-page,
+[data-seller-theme="dark"] .seller-auth-shell,
+[data-seller-theme="dark"] .seller-guide-page {
   --seller-ink: #e3e6e6;
   --seller-ink-soft: #e3e6e6;
   --seller-muted: #a2b1c3;
@@ -681,37 +683,46 @@
 
 [data-theme="dark"] .seller-auth-card,
 [data-theme="dark"] .seller-guide-page__card,
-[data-theme="dark"] .seller-guide-page__step {
+[data-theme="dark"] .seller-guide-page__step,
+[data-seller-theme="dark"] .seller-auth-card,
+[data-seller-theme="dark"] .seller-guide-page__card,
+[data-seller-theme="dark"] .seller-guide-page__step {
   background: var(--seller-surface);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.2);
 }
 
-[data-theme="dark"] .seller-auth-card .form-input {
+[data-theme="dark"] .seller-auth-card .form-input,
+[data-seller-theme="dark"] .seller-auth-card .form-input {
   border-color: #37475a;
   background: #182331;
   color: #e3e6e6;
 }
 
-[data-theme="dark"] .seller-guide-page__card--gold {
+[data-theme="dark"] .seller-guide-page__card--gold,
+[data-seller-theme="dark"] .seller-guide-page__card--gold {
   background: rgba(255, 153, 0, 0.08);
 }
 
-[data-theme="dark"] .seller-guide-page__card--teal {
+[data-theme="dark"] .seller-guide-page__card--teal,
+[data-seller-theme="dark"] .seller-guide-page__card--teal {
   background: rgba(0, 113, 133, 0.18);
 }
 
-[data-theme="dark"] .seller-guide-page__note {
+[data-theme="dark"] .seller-guide-page__note,
+[data-seller-theme="dark"] .seller-guide-page__note {
   background: rgba(0, 113, 133, 0.18);
   border-color: rgba(0, 113, 133, 0.35);
 }
 
-[data-theme="dark"] .seller-guide-page__bottom-cta {
+[data-theme="dark"] .seller-guide-page__bottom-cta,
+[data-seller-theme="dark"] .seller-guide-page__bottom-cta {
   background:
     radial-gradient(circle at 12% 20%, rgba(255, 153, 0, 0.14), transparent 30%),
     linear-gradient(135deg, var(--seller-navy-deep), var(--seller-navy));
   border-color: transparent;
 }
 
-[data-theme="dark"] .seller-guide-page__bottom-cta p {
+[data-theme="dark"] .seller-guide-page__bottom-cta p,
+[data-seller-theme="dark"] .seller-guide-page__bottom-cta p {
   color: #ffffff;
 }

@@ -114,17 +114,17 @@ const THEME = `
   --sv-surface: #0A0F0D;
   --sv-border: rgba(255,255,255,.09);
   --sv-border-dim: rgba(255,255,255,.06);
-  --sv-border-bright: rgba(45,216,160,.35);
+  --sv-border-bright: rgba(16,185,129,.35);
   --sv-text: #EAF2EE;
   --sv-muted: #93A69E;
   --sv-dim: #63756D;
   --sv-label-color: #7C8F86;
-  --sv-accent: #2DD8A0;
-  --sv-accent-pale: rgba(45,216,160,.12);
+  --sv-accent: #10b981;
+  --sv-accent-pale: rgba(16,185,129,.12);
   --sv-money: #F2C14E;
   --sv-danger: #F16565;
   --sv-danger-text-color: #F58484;
-  --sv-success-text-color: #2DD8A0;
+  --sv-success-text-color: #10b981;
   --sv-input-bg: #0A0F0D;
   --sv-input-border: rgba(255,255,255,.12);
   --sv-input-text: #EAF2EE;
@@ -143,7 +143,7 @@ const THEME = `
   --md-font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
   --md-font-body: 'Inter', system-ui, sans-serif;
   --md-amber: #F0B429;
-  --md-emerald: #2DD8A0;
+  --md-emerald: #10b981;
   --md-secondary: #93A69E;
   background: var(--sv-surface);
   color: var(--sv-text);
@@ -205,7 +205,7 @@ function StatusBadge({ isActive, isArchived, small }) {
   const base = { fontSize: small ? 10.5 : 11, padding: small ? '2px 8px' : '3px 10px', borderRadius: 100, fontWeight: 700, letterSpacing: '.02em' };
   if (isArchived) return <span style={{ ...base, background: 'rgba(240,180,41,.12)', border: '1px solid rgba(240,180,41,.3)', color: 'var(--md-amber)' }}>ARCHIVED</span>;
   return (
-    <span style={{ ...base, background: isActive ? 'rgba(45,216,160,.12)' : 'rgba(147,166,158,.12)', border: `1px solid ${isActive ? 'rgba(45,216,160,.3)' : 'var(--sv-border-dim)'}`, color: isActive ? 'var(--md-emerald)' : 'var(--sv-muted)' }}>
+    <span style={{ ...base, background: isActive ? 'rgba(16,185,129,.12)' : 'rgba(147,166,158,.12)', border: `1px solid ${isActive ? 'rgba(16,185,129,.3)' : 'var(--sv-border-dim)'}`, color: isActive ? 'var(--md-emerald)' : 'var(--sv-muted)' }}>
       {isActive ? 'LIVE' : 'HIDDEN'}
     </span>
   );
@@ -557,8 +557,8 @@ export default function SellerProductsPage() {
       {(error || success) && (
         <div style={{
           padding: '12px 16px', borderRadius: 12, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 8,
-          background: error ? 'rgba(241,101,101,.08)' : 'rgba(45,216,160,.08)',
-          border: `1px solid ${error ? 'rgba(241,101,101,.25)' : 'rgba(45,216,160,.25)'}`,
+          background: error ? 'rgba(241,101,101,.08)' : 'rgba(16,185,129,.08)',
+          border: `1px solid ${error ? 'rgba(241,101,101,.25)' : 'rgba(16,185,129,.25)'}`,
           color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
         }}>
           <i className={`ti ${error ? 'ti-alert-circle' : 'ti-circle-check'}`} style={{ fontSize: 16 }} />

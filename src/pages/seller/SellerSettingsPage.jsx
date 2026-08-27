@@ -10,28 +10,23 @@ import { initials } from '../../utils/formatters';
    The .tn wrapper only provides component-level overrides. */
 const THEME = `
 .tn {
-  /* Forward the shell tokens so child components can use --sv-* names */
-  --sv-bg-card: var(--sv-bg-card, var(--md-surface));
-  --sv-accent: var(--sv-accent, #6366F1);
-  --sv-accent-pale: var(--sv-accent-pale, rgba(99,102,241,0.12));
-  --sv-btn-primary-bg: var(--sv-btn-primary-bg, var(--sv-accent));
-  --sv-btn-primary-text: var(--sv-btn-primary-text, #fff);
+  /* Inherit design tokens from SellerLayout :root / [data-seller-theme] */
   --md-font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
   --md-font-body: 'Inter', system-ui, sans-serif;
-  background: var(--sv-bg-primary, var(--paper, #F7F8FA));
-  color: var(--sv-text, var(--ink, #1A1D21));
+  background: var(--paper, #F7F8FA);
+  color: var(--ink, #1A1D21);
   font-family: var(--md-font-body);
 }
 .tn *{box-sizing:border-box;}
-/* Settings grid: 2-col with minmax(0,1fr) prevents overflow from wide content */
+/* Grid: minmax(0,1fr) prevents right-column overflow */
 .tn-settings-grid{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px;align-items:flex-start;}
-@media (max-width: 860px){.tn-settings-grid{grid-template-columns:1fr;}}
-/* Nav: vertical column of buttons (no horizontal scroll) */
-.tn-navbtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;border-radius:10px;border:none;background:transparent;color:var(--sv-muted, var(--ink-soft, #4A5160));font-size:13px;font-weight:600;font-family:var(--md-font-display);cursor:pointer;border-left:3px solid transparent;transition:background .12s ease,color .12s ease;}
-.tn-navbtn.active{background:var(--sv-accent-pale, rgba(99,102,241,0.10));color:var(--sv-accent, #6366F1);border-left:3px solid var(--sv-accent, #6366F1);}
-.tn-navbtn:hover:not(.active){background:var(--sv-surface-soft, var(--surface-sunken, #EEF0F4));color:var(--sv-text, var(--ink, #1A1D21));}
-.tn-paymethod{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;border-radius:12px;border:1px solid var(--sv-border-dim);background:var(--sv-surface-soft);cursor:pointer;text-align:left;transition:border-color .15s,background .15s;}
-.tn-paymethod.active{border-color:var(--sv-border-bright);background:var(--sv-accent-pale);}
+@media (max-width:860px){.tn-settings-grid{grid-template-columns:1fr;}}
+/* Vertical nav — no horizontal scrollbar */
+.tn-navbtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;border-radius:10px;border:none;background:transparent;color:var(--ink-soft,#4A5160);font-size:13px;font-weight:600;font-family:var(--md-font-display);cursor:pointer;border-left:3px solid transparent;transition:background .12s,color .12s;}
+.tn-navbtn.active{background:rgba(99,102,241,0.10);color:var(--accent,#6366F1);border-left:3px solid var(--accent,#6366F1);}
+.tn-navbtn:hover:not(.active){background:var(--surface-sunken,#EEF0F4);color:var(--ink,#1A1D21);}
+.tn-paymethod{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;border-radius:12px;border:1px solid var(--border,#E2E5ED);background:var(--surface-sunken,#EEF0F4);cursor:pointer;text-align:left;transition:border-color .15s,background .15s;}
+.tn-paymethod.active{border-color:var(--accent,#6366F1);background:rgba(99,102,241,0.08);}
 @keyframes tn-spin{to{transform:rotate(360deg);}}
 `;
 
@@ -76,11 +71,12 @@ function ThemeCard({ themeKey, label, isActive, onClick }) {
       }}
     >
       <div style={{
-        width: '100%', height: 60, borderRadius: 8, background: themeKey === 'dark' ? '#0A0F0D' : '#F0F2F8',
+        width: '100%', height: 60, borderRadius: 8, background: themeKey === 'dark' ? '#0F1115' : '#F7F8FA',
+        border: themeKey === 'dark' ? '1px solid #2A2F3A' : '1px solid #E2E5ED',
         display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6, padding: 10, marginBottom: 8,
       }}>
-        <div style={{ width: '40%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#22302A' : '#DDE1EC' }} />
-        <div style={{ width: '70%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#22302A' : '#DDE1EC' }} />
+        <div style={{ width: '40%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#818CF8' : '#6366F1' }} />
+        <div style={{ width: '70%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#2A2F3A' : '#E2E5ED' }} />
       </div>
       <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)' }}>{label}</span>
     </button>
@@ -92,7 +88,7 @@ export default function SellerSettingsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'business';
-  const { theme, toggle: toggleTheme, isDark } = useSellerTheme();
+  const { theme, setTheme, toggle: toggleTheme, isDark } = useSellerTheme();
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -193,8 +189,8 @@ export default function SellerSettingsPage() {
       {(error || success) && (
         <div style={{
           padding: '12px 16px', borderRadius: 12, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 8,
-          background: error ? 'rgba(241,101,101,.08)' : 'rgba(45,216,160,.08)',
-          border: `1px solid ${error ? 'rgba(241,101,101,.25)' : 'rgba(45,216,160,.25)'}`,
+          background: error ? 'rgba(241,101,101,.08)' : 'rgba(16,185,129,.08)',
+          border: `1px solid ${error ? 'rgba(241,101,101,.25)' : 'rgba(16,185,129,.25)'}`,
           color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
         }}>
           <i className={`ti ${error ? 'ti-alert-circle' : 'ti-circle-check'}`} style={{ fontSize: 16 }} />
@@ -231,7 +227,7 @@ export default function SellerSettingsPage() {
                   ];
                   const statusColor = (s) => {
                     const v = String(s ?? 'NOT_STARTED').toUpperCase();
-                    if (['VERIFIED', 'SELLER_ACTIVATED', 'COMPLETE'].includes(v)) return { color: '#2DD8A0', bg: 'rgba(45,216,160,.12)', border: 'rgba(45,216,160,.3)' };
+                    if (['VERIFIED', 'SELLER_ACTIVATED', 'COMPLETE'].includes(v)) return { color: '#10b981', bg: 'rgba(16,185,129,.12)', border: 'rgba(16,185,129,.3)' };
                     if (['NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED'].includes(v))  return { color: '#F58484', bg: 'rgba(241,101,101,.10)', border: 'rgba(241,101,101,.28)' };
                     if (['SUBMITTED', 'UNDER_REVIEW'].includes(v))                     return { color: '#60a5fa', bg: 'rgba(96,165,250,.10)',  border: 'rgba(96,165,250,.28)' };
                     return { color: 'var(--sv-muted)', bg: 'rgba(255,255,255,.04)', border: 'rgba(255,255,255,.10)' };
@@ -310,7 +306,7 @@ export default function SellerSettingsPage() {
                   const payoutStatus = onboarding?.onboarding?.payoutStatus ?? 'NOT_STARTED';
                   const statusColor = (s) => {
                     const v = String(s ?? '').toUpperCase();
-                    if (['VERIFIED', 'COMPLETE'].includes(v)) return { color: '#2DD8A0', bg: 'rgba(45,216,160,.12)', border: 'rgba(45,216,160,.3)' };
+                    if (['VERIFIED', 'COMPLETE'].includes(v)) return { color: '#10b981', bg: 'rgba(16,185,129,.12)', border: 'rgba(16,185,129,.3)' };
                     if (['NEEDS_RESUBMISSION', 'REJECTED'].includes(v)) return { color: '#F58484', bg: 'rgba(241,101,101,.10)', border: 'rgba(241,101,101,.28)' };
                     if (['SUBMITTED', 'UNDER_REVIEW'].includes(v)) return { color: '#60a5fa', bg: 'rgba(96,165,250,.10)', border: 'rgba(96,165,250,.28)' };
                     return { color: 'var(--sv-muted)', bg: 'rgba(255,255,255,.04)', border: 'rgba(255,255,255,.10)' };
@@ -416,8 +412,8 @@ export default function SellerSettingsPage() {
                 <div style={{ ...T.cardBody, gap: 14 }}>
                   <p style={{ fontSize: 13, color: 'var(--sv-muted)', margin: 0 }}>Choose the display mode for your seller portal.</p>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <ThemeCard themeKey="dark" label="Dark mode (default)" isActive={theme === 'dark'} onClick={switchTheme} />
-                    <ThemeCard themeKey="light" label="Light mode" isActive={theme === 'light'} onClick={switchTheme} />
+                    <ThemeCard themeKey="light" label="Light mode (default)" isActive={theme === 'light'} onClick={setTheme} />
+                    <ThemeCard themeKey="dark" label="Dark mode" isActive={theme === 'dark'} onClick={setTheme} />
                   </div>
                 </div>
               </SectionCard>
@@ -431,7 +427,7 @@ export default function SellerSettingsPage() {
                     <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--sv-muted)' }}>Switch between dark and light instantly.</p>
                   </div>
                   <label className="md-theme-switch" style={{ flexShrink: 0 }}>
-                    <input type="checkbox" checked={!isDark} onChange={toggleTheme} aria-label="Toggle light/dark theme" />
+                    <input type="checkbox" checked={isDark} onChange={toggleTheme} aria-label="Toggle light/dark theme" />
                     <span className="md-theme-switch__track" />
                   </label>
                 </div>
