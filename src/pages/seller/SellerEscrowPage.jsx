@@ -29,13 +29,13 @@ const STATUS_COLOR = {
   HELD:               { color: '#60a5fa', bg: 'rgba(96,165,250,.10)',   border: 'rgba(96,165,250,.28)' },
   PAYMENT_HELD:       { color: '#60a5fa', bg: 'rgba(96,165,250,.10)',   border: 'rgba(96,165,250,.28)' },
   PENDING_RELEASE:    { color: '#f59e0b', bg: 'rgba(245,158,11,.10)',   border: 'rgba(245,158,11,.28)' },
-  RELEASED:           { color: '#2DD8A0', bg: 'rgba(45,216,160,.10)',   border: 'rgba(45,216,160,.28)' },
-  REFUNDED:           { color: '#F58484', bg: 'rgba(241,101,101,.10)',  border: 'rgba(241,101,101,.28)' },
+  RELEASED:           { color: '#10b981', bg: 'rgba(16,185,129,.10)',   border: 'rgba(16,185,129,.28)' },
+  REFUNDED:           { color: '#ef4444', bg: 'rgba(239,68,68,.10)',    border: 'rgba(239,68,68,.28)' },
   PARTIALLY_REFUNDED: { color: '#a78bfa', bg: 'rgba(167,139,250,.10)', border: 'rgba(167,139,250,.28)' },
-  FROZEN:             { color: 'var(--sv-muted)', bg: 'rgba(255,255,255,.05)', border: 'rgba(255,255,255,.12)' },
-  COMPLETED:          { color: '#2DD8A0', bg: 'rgba(45,216,160,.10)',   border: 'rgba(45,216,160,.28)' },
+  FROZEN:             { color: 'var(--sv-muted)', bg: 'rgba(100,116,139,.10)', border: 'rgba(100,116,139,.25)' },
+  COMPLETED:          { color: '#10b981', bg: 'rgba(16,185,129,.10)',   border: 'rgba(16,185,129,.28)' },
   PROCESSING:         { color: '#60a5fa', bg: 'rgba(96,165,250,.10)',   border: 'rgba(96,165,250,.28)' },
-  FAILED:             { color: '#F58484', bg: 'rgba(241,101,101,.10)',  border: 'rgba(241,101,101,.28)' },
+  FAILED:             { color: '#ef4444', bg: 'rgba(239,68,68,.10)',    border: 'rgba(239,68,68,.28)' },
   PENDING:            { color: '#f59e0b', bg: 'rgba(245,158,11,.10)',   border: 'rgba(245,158,11,.28)' },
 };
 

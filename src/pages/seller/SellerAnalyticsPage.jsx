@@ -43,8 +43,8 @@ function LineChart({ data, width = 1000, height = 300, showArea = true, color = 
     <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
       <defs>
         <linearGradient id={`line-grad-${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="rgba(0,229,255,0.2)" />
-          <stop offset="100%" stopColor="rgba(0,229,255,0)" />
+          <stop offset="0%" stopColor="var(--sv-accent)" stopOpacity="0.25" />
+          <stop offset="100%" stopColor="var(--sv-accent)" stopOpacity="0" />
         </linearGradient>
       </defs>
       {[0.25, 0.5, 0.75].map((pct) => (
@@ -238,7 +238,7 @@ function InventoryHealthCard({ lowStockProducts, loading }) {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  background: 'rgba(0,229,255,0.08)',
+                  background: 'var(--sv-accent-pale)',
                 }}
               >
                 <i className="ti ti-package" style={{ fontSize: '1.25rem', color: 'var(--md-primary)' }} />

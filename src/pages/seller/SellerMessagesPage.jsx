@@ -47,7 +47,7 @@ function Bubble({ msg, isMine }) {
       : isMine
         ? 'var(--sv-accent)'
         : 'var(--sv-surface-soft)',
-    color: isDeleted ? 'var(--sv-dim)' : isMine ? '#000' : 'var(--sv-text)',
+    color: isDeleted ? 'var(--sv-dim)' : isMine ? '#fff' : 'var(--sv-text)',
     fontSize: 13.5,
     lineHeight: 1.55,
     border: isDeleted ? '1px dashed var(--sv-border-dim)' : isMine ? 'none' : '1px solid var(--sv-border-dim)',
@@ -67,7 +67,7 @@ function Bubble({ msg, isMine }) {
           file.kind === 'image' ? (
             <img src={file.url} alt={file.fileName} style={{ maxWidth: 220, maxHeight: 200, borderRadius: 10, display: 'block', objectFit: 'cover' }} />
           ) : (
-            <a href={file.url} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, color: isMine ? '#000' : 'var(--sv-accent)', textDecoration: 'none', fontWeight: 700, fontSize: 13 }}>
+            <a href={file.url} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, color: isMine ? '#fff' : 'var(--sv-accent)', textDecoration: 'none', fontWeight: 700, fontSize: 13 }}>
               <i className="ti ti-paperclip" /> {file.fileName || 'Attachment'}
             </a>
           )
@@ -99,7 +99,7 @@ function ConvRow({ conv, isActive, onClick }) {
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
           <p style={{ fontSize: 13.5, fontWeight: hasUnread ? 800 : 600, color: 'var(--sv-text)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'var(--md-font-display)' }}>{name}</p>
-          {hasUnread && <span style={{ background: 'var(--sv-accent)', color: '#000', fontSize: 10, fontWeight: 800, borderRadius: 9999, padding: '1px 7px', flexShrink: 0, boxShadow: '0 0 0 3px var(--sv-accent-pale)' }}>{conv.unread}</span>}
+          {hasUnread && <span style={{ background: 'var(--sv-accent)', color: '#fff', fontSize: 10, fontWeight: 800, borderRadius: 9999, padding: '1px 7px', flexShrink: 0, boxShadow: '0 0 0 3px var(--sv-accent-pale)' }}>{conv.unread}</span>}
         </div>
         <p style={{ fontSize: 12.5, color: 'var(--sv-muted)', margin: '2px 0 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: hasUnread ? 600 : 400 }}>
           {conv.product_name && <span style={{ color: 'var(--sv-dim)', marginRight: 4 }}>[{conv.product_name}]</span>}
