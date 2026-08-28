@@ -606,10 +606,6 @@ const STYLES = /* css */ `
     from { opacity: 1; transform: translateY(0)    scale(1); }
     to   { opacity: 0; transform: translateY(16px) scale(0.97); }
   }
-  @keyframes tn-pulse-ring {
-    0%   { transform: scale(1);    opacity: 0.7; }
-    100% { transform: scale(1.55); opacity: 0; }
-  }
   @keyframes tn-dot {
     0%, 80%, 100% { transform: translateY(0);   opacity: 0.4; }
     40%            { transform: translateY(-5px); opacity: 1; }
@@ -665,12 +661,7 @@ const STYLES = /* css */ `
   }
 
   .tn-fab__ring {
-    position: absolute;
-    inset: -5px;
-    border-radius: 50%;
-    border: 2px solid #ff9900;
-    animation: tn-pulse-ring 2.4s ease-out infinite;
-    pointer-events: none;
+    display: none;
   }
 
   .tn-badge {
