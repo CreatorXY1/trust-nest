@@ -17,7 +17,7 @@
     "lint:frontend": "eslint src vite.config.js vitest.config.js eslint.config.js",
     "lint:ci": "eslint src/components src/context src/services src/utils src/App.jsx src/main.jsx vite.config.js",
     "preview": "vite preview",
-    "test": "vitest --run",
+    "test": "node scripts/run-tests.cjs",
     "test:unit": "vitest --run src/test/unit src/test/properties src/test/integration/oauthFlow.test.jsx",
     "test:frontend": "vitest --run src/test/unit/Avatar.test.jsx src/test/integration/oauthFlow.test.jsx",
     "test:financial:service": "vitest --run src/test/financial/financialSystemVerification.test.js",
