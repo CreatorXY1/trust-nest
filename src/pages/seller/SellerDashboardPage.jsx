@@ -209,7 +209,7 @@ function HeroRevenueCard({ amount, sparkline, changePct }) {
       <div className="tn-hero__info">
         <div className="tn-hero__eyebrow">
           <i className="ti ti-shield-check" />
-          Verified revenue, this period
+          Revenue, this period
         </div>
         <p className="tn-hero__value">{amount}</p>
         {trendUp !== null && (

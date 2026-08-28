@@ -78,7 +78,6 @@ export default function SellerOnboardingPage() {
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [requestingEmailVerification, setRequestingEmailVerification] = useState(false);
-  const [emailVerificationUrl, setEmailVerificationUrl] = useState('');
 
   const documents = payload?.documents ?? [];
   const currentStatus = payload?.onboarding ?? {};
@@ -147,7 +146,6 @@ export default function SellerOnboardingPage() {
       setError('');
       setMessage('');
       const result = await authAPI.requestEmailVerification();
-      setEmailVerificationUrl(result.verificationUrl ?? '');
       setMessage(result.message ?? 'Check your email for a verification link.');
     } catch (verificationError) {
       setError(verificationError.message ?? 'Unable to request an email verification link.');
@@ -257,6 +255,12 @@ export default function SellerOnboardingPage() {
   }
 
   async function next() {
+    if (activeStep === 1) {
+      const nextStep = 2;
+      setActiveStep(nextStep);
+      navigate(`/seller/onboarding?step=${nextStep}`, { replace: true });
+      return;
+    }
     if (await saveStep(activeStep)) {
       const nextStep = Math.min(5, activeStep + 1);
       setActiveStep(nextStep);
