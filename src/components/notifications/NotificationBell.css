@@ -45,11 +45,11 @@
   z-index: 100;
   width: min(22rem, calc(100vw - 2rem));
   overflow: hidden;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--sv-border, #d1d5db);
   border-radius: 0.85rem;
-  background: #fff;
-  color: #172033;
-  box-shadow: 0 16px 40px rgb(15 23 42 / 18%);
+  background: var(--sv-bg-card, #fff);
+  color: var(--sv-text, #172033);
+  box-shadow: var(--md-shadow-section, 0 16px 40px rgb(15 23 42 / 18%));
 }
 
 .tn-notification__header {
@@ -58,7 +58,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.85rem 1rem;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--sv-border, #e5e7eb);
 }
 
 .tn-notification__header h2 {
@@ -69,7 +69,7 @@
 .tn-notification__header button {
   border: 0;
   background: transparent;
-  color: #b45309;
+  color: var(--sv-warn-text, #b45309);
   cursor: pointer;
   font-size: 0.75rem;
 }
@@ -82,7 +82,7 @@
 .tn-notification__status {
   margin: 0;
   padding: 1.25rem 1rem;
-  color: #6b7280;
+  color: var(--sv-muted, #6b7280);
   font-size: 0.85rem;
 }
 
@@ -100,8 +100,8 @@
   gap: 0.2rem;
   padding: 0.85rem 1rem;
   border: 0;
-  border-bottom: 1px solid #f1f5f9;
-  background: #fff;
+  border-bottom: 1px solid var(--sv-border-dim, #f1f5f9);
+  background: var(--sv-bg-card, #fff);
   color: inherit;
   text-align: left;
   cursor: pointer;
@@ -109,13 +109,13 @@
 
 .tn-notification__item:hover,
 .tn-notification__item:focus-visible {
-  background: #fffbeb;
+  background: var(--sv-warn-bg, #fffbeb);
   outline: none;
 }
 
 .tn-notification__item--unread {
   border-left: 3px solid #d97706;
-  background: #fffbeb;
+  background: var(--sv-warn-bg, #fffbeb);
 }
 
 .tn-notification__item-title {
@@ -124,12 +124,12 @@
 }
 
 .tn-notification__item-message {
-  color: #4b5563;
+  color: var(--sv-muted, #4b5563);
   font-size: 0.8rem;
   line-height: 1.35;
 }
 
 .tn-notification__item-date {
-  color: #9ca3af;
+  color: var(--sv-dim, #9ca3af);
   font-size: 0.7rem;
 }

@@ -27,11 +27,11 @@ const SELLER_SHELL_STYLES = `
   --paper:         #F8FAFC;
   --surface:       #FFFFFF;
   --surface-sunken:#F1F5F9;
-  --sidebar:       #162A3A;
-  --sidebar-text:  #CBD5E1;
-  --sidebar-muted: #94A3B8;
-  --sidebar-hover: rgba(255,255,255,0.08);
-  --sidebar-active:rgba(255,255,255,0.14);
+  --sidebar:       #FFFFFF;
+  --sidebar-text:  #334155;
+  --sidebar-muted: #64748B;
+  --sidebar-hover: rgba(79,70,229,0.06);
+  --sidebar-active:rgba(79,70,229,0.10);
   /* Indigo accent */
   --brand:         #4F46E5;
   --brand-dark:    #181F2C;
@@ -121,7 +121,7 @@ const SELLER_SHELL_STYLES = `
   transition: background 0.2s var(--ease), border-color 0.2s var(--ease);
 }
 
-.md-header__menu, .md-header__collapse {
+.md-header__menu {
   width: 38px; height: 38px;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: var(--radius-md); border: none;
@@ -129,8 +129,7 @@ const SELLER_SHELL_STYLES = `
   font-size: 19px; cursor: pointer; flex-shrink: 0;
   transition: background 0.15s var(--ease), color 0.15s var(--ease);
 }
-.md-header__menu:hover, .md-header__collapse:hover { background: var(--surface-sunken); color: var(--ink); }
-.md-header__collapse { display: none; }
+.md-header__menu:hover { background: var(--surface-sunken); color: var(--ink); }
 
 .md-header__brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
 .md-header__brand-logo { height: 30px; width: auto; }
@@ -267,10 +266,10 @@ const SELLER_SHELL_STYLES = `
 .md-sidebar__link:hover { background: var(--sidebar-hover); color: var(--ink); }
 .md-sidebar__link:hover i { color: var(--accent); }
 .md-sidebar__link--active { background: var(--sidebar-active); color: var(--ink); font-weight: 600; }
-.md-sidebar__link--active i { color: #818CF8; }
+.md-sidebar__link--active i { color: var(--accent); }
 .md-sidebar__link--active::before {
   content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
-  width: 3px; height: 56%; background: #818CF8; border-radius: 0 3px 3px 0;
+  width: 3px; height: 56%; background: var(--accent); border-radius: 0 3px 3px 0;
 }
 .md-shell.is-collapsed .md-sidebar__link span { display: none; }
 .md-shell.is-collapsed .md-sidebar__link { justify-content: center; padding: 12px 0; margin-right: 14px; border-radius: var(--radius-md); }
@@ -301,11 +300,8 @@ const SELLER_SHELL_STYLES = `
 
 .md-chart-grid-line { stroke: var(--border); stroke-width: 1; }
 
-@media (min-width: 1025px) { .md-header__collapse { display: inline-flex; } }
-
 @media (max-width: 1024px) {
   .md-sidebar:not(.md-sidebar--mobile) { display: none; }
-  .md-header__collapse { display: none; }
   .md-header__search { max-width: 280px; }
 }
 
@@ -515,6 +511,14 @@ function SellerShell({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
+  function handleMenuClick() {
+    if (window.matchMedia('(max-width: 1024px)').matches) {
+      setMobileOpen((previous) => !previous);
+      return;
+    }
+    toggleCollapsed();
+  }
+
   const sellerName = user?.name ?? user?.email ?? 'Seller';
   const companyName = sellerContext?.business?.displayName
     ?? user?.store_name
@@ -547,21 +551,11 @@ function SellerShell({ children }) {
         <button
           type="button"
           className="md-header__menu"
-          onClick={() => setMobileOpen((p) => !p)}
-          aria-label="Open seller navigation"
+          onClick={handleMenuClick}
+          aria-label="Toggle seller navigation"
           aria-expanded={mobileOpen}
         >
           <i className="ti ti-menu-2" />
-        </button>
-
-        <button
-          type="button"
-          className="md-header__collapse"
-          onClick={toggleCollapsed}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-pressed={collapsed}
-        >
-          <i className={`ti ${collapsed ? 'ti-layout-sidebar-right-expand' : 'ti-layout-sidebar-left-expand'}`} />
         </button>
 
         <BrandLogo

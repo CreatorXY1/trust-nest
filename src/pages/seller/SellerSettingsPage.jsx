@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { authAPI, sellerOnboardingAPI } from '../../services/api';
@@ -88,7 +88,7 @@ export default function SellerSettingsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'business';
-  const { theme, setTheme, toggle: toggleTheme, isDark } = useSellerTheme();
+  const { theme, setTheme } = useSellerTheme();
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -115,12 +115,10 @@ export default function SellerSettingsPage() {
     setOnboardingLoading(true);
     sellerOnboardingAPI.get()
       .then((result) => { if (mounted) setOnboarding(result ?? null); })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => { if (mounted) setOnboardingLoading(false); });
     return () => { mounted = false; };
   }, [activeTab]);
-
-  const switchTheme = useCallback((key) => { setTheme(key); }, [setTheme]);
 
   async function handleSaveProfile(e) {
     e.preventDefault();
@@ -220,16 +218,16 @@ export default function SellerSettingsPage() {
                 ) : onboarding ? (() => {
                   const ob = onboarding.onboarding ?? {};
                   const steps = [
-                    { label: 'Business Identity',          status: ob.businessStatus },
-                    { label: 'Ownership & Authorization',  status: ob.ownershipStatus },
-                    { label: 'Verification & Compliance',  status: ob.complianceStatus },
-                    { label: 'Payout Setup',               status: ob.payoutStatus },
+                    { label: 'Business Identity', status: ob.businessStatus },
+                    { label: 'Ownership & Authorization', status: ob.ownershipStatus },
+                    { label: 'Verification & Compliance', status: ob.complianceStatus },
+                    { label: 'Payout Setup', status: ob.payoutStatus },
                   ];
                   const statusColor = (s) => {
                     const v = String(s ?? 'NOT_STARTED').toUpperCase();
                     if (['VERIFIED', 'SELLER_ACTIVATED', 'COMPLETE'].includes(v)) return { color: '#10b981', bg: 'rgba(16,185,129,.12)', border: 'rgba(16,185,129,.3)' };
-                    if (['NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED'].includes(v))  return { color: '#F58484', bg: 'rgba(241,101,101,.10)', border: 'rgba(241,101,101,.28)' };
-                    if (['SUBMITTED', 'UNDER_REVIEW'].includes(v))                     return { color: '#60a5fa', bg: 'rgba(96,165,250,.10)',  border: 'rgba(96,165,250,.28)' };
+                    if (['NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED'].includes(v)) return { color: '#F58484', bg: 'rgba(241,101,101,.10)', border: 'rgba(241,101,101,.28)' };
+                    if (['SUBMITTED', 'UNDER_REVIEW'].includes(v)) return { color: '#60a5fa', bg: 'rgba(96,165,250,.10)', border: 'rgba(96,165,250,.28)' };
                     return { color: 'var(--sv-muted)', bg: 'rgba(255,255,255,.04)', border: 'rgba(255,255,255,.10)' };
                   };
                   const friendlyLabel = (s) => {
@@ -418,20 +416,6 @@ export default function SellerSettingsPage() {
                 </div>
               </SectionCard>
 
-              <SectionCard icon="ti-toggle-right" title="Quick toggle">
-                <div style={{ ...T.cardBody, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                  <div>
-                    <p style={{ margin: 0, fontWeight: 700, fontSize: 13.5, color: 'var(--sv-text)' }}>
-                      {isDark ? 'Dark mode is active' : 'Light mode is active'}
-                    </p>
-                    <p style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--sv-muted)' }}>Switch between dark and light instantly.</p>
-                  </div>
-                  <label className="md-theme-switch" style={{ flexShrink: 0 }}>
-                    <input type="checkbox" checked={isDark} onChange={toggleTheme} aria-label="Toggle light/dark theme" />
-                    <span className="md-theme-switch__track" />
-                  </label>
-                </div>
-              </SectionCard>
             </>
           )}
         </div>

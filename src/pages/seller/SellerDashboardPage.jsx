@@ -30,37 +30,13 @@ function getGreeting() {
    approved to sell (incomplete, submitted, needs resubmission)
    ============================================================ */
 const STATUS_META = {
-  NOT_STARTED:        { icon: 'ti-circle-dashed',  tone: 'amber',   label: 'Registration not started',      action: 'Start registration' },
-  INCOMPLETE:         { icon: 'ti-pencil',          tone: 'amber',   label: 'Registration incomplete',        action: 'Continue registration' },
-  SUBMITTED:          { icon: 'ti-clock-hour-4',    tone: 'blue',    label: 'Application under review',       action: 'View application' },
-  UNDER_REVIEW:       { icon: 'ti-shield-search',   tone: 'blue',    label: 'Application under review',       action: 'View application' },
-  NEEDS_RESUBMISSION: { icon: 'ti-alert-triangle',  tone: 'red',     label: 'Resubmission required',          action: 'Fix and resubmit' },
-  REJECTED:           { icon: 'ti-circle-x',        tone: 'red',     label: 'Application rejected',           action: 'View details' },
-  SUSPENDED:          { icon: 'ti-lock',             tone: 'red',     label: 'Account suspended',              action: 'View details' },
-};
-
-const TONE_STYLES = {
-  amber: {
-    wrapper: 'border-amber-200 dark:border-amber-800/40 bg-amber-50 dark:bg-amber-950/30',
-    icon:    'text-amber-600 dark:text-amber-400',
-    label:   'text-amber-900 dark:text-amber-200 font-bold',
-    sub:     'text-amber-800/80 dark:text-amber-400/80',
-    btn:     'bg-amber-600 hover:bg-amber-700 text-white dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400',
-  },
-  blue: {
-    wrapper: 'border-blue-200 dark:border-blue-800/40 bg-blue-50 dark:bg-blue-950/30',
-    icon:    'text-blue-600 dark:text-blue-400',
-    label:   'text-blue-900 dark:text-blue-200 font-bold',
-    sub:     'text-blue-800/80 dark:text-blue-400/80',
-    btn:     'bg-blue-600 hover:bg-blue-700 text-white dark:bg-blue-500 dark:text-slate-950 dark:hover:bg-blue-400',
-  },
-  red: {
-    wrapper: 'border-red-200 dark:border-red-800/40 bg-red-50 dark:bg-red-950/30',
-    icon:    'text-red-600 dark:text-red-400',
-    label:   'text-red-900 dark:text-red-200 font-bold',
-    sub:     'text-red-800/80 dark:text-red-400/80',
-    btn:     'bg-red-600 hover:bg-red-700 text-white dark:bg-red-500 dark:text-white dark:hover:bg-red-400',
-  },
+  NOT_STARTED: { icon: 'ti-circle-dashed', tone: 'amber', label: 'Registration not started', action: 'Start registration' },
+  INCOMPLETE: { icon: 'ti-pencil', tone: 'amber', label: 'Registration incomplete', action: 'Continue registration' },
+  SUBMITTED: { icon: 'ti-clock-hour-4', tone: 'blue', label: 'Application under review', action: 'View application' },
+  UNDER_REVIEW: { icon: 'ti-shield-search', tone: 'blue', label: 'Application under review', action: 'View application' },
+  NEEDS_RESUBMISSION: { icon: 'ti-alert-triangle', tone: 'red', label: 'Resubmission required', action: 'Fix and resubmit' },
+  REJECTED: { icon: 'ti-circle-x', tone: 'red', label: 'Application rejected', action: 'View details' },
+  SUSPENDED: { icon: 'ti-lock', tone: 'red', label: 'Account suspended', action: 'View details' },
 };
 
 function OnboardingStatusBanner({ onboarding }) {
@@ -87,8 +63,6 @@ function OnboardingStatusBanner({ onboarding }) {
   // Map overall status to display meta
   const normalizedStatus = String(overallStatus).toUpperCase();
   const meta = STATUS_META[normalizedStatus] ?? STATUS_META.INCOMPLETE;
-  const tone = TONE_STYLES[meta.tone];
-
   // Build step label list for incomplete sellers
   const STEP_NAMES = { 2: 'Business Identity', 3: 'Ownership & Authorization', 4: 'Verification & Compliance', 5: 'Payout Setup' };
   const incompleteSteps = stepStatuses
@@ -98,27 +72,27 @@ function OnboardingStatusBanner({ onboarding }) {
 
   return (
     <div
-      className={`flex flex-wrap items-start gap-4 rounded-2xl border p-5 ${tone.wrapper}`}
+      className={`tn-onboarding tn-onboarding--${meta.tone}`}
       role="status"
       aria-live="polite"
     >
-      <span className={`mt-0.5 flex-shrink-0 text-2xl ${tone.icon}`}>
+      <span className="tn-onboarding__icon">
         <i className={`ti ${meta.icon}`} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className={`font-semibold text-sm ${tone.label}`}>{meta.label}</p>
+        <p className="tn-onboarding__label">{meta.label}</p>
         {incompleteSteps.length > 0 && (
-          <p className={`mt-1 text-xs ${tone.sub}`}>
+          <p className="tn-onboarding__sub">
             Incomplete steps: {incompleteSteps.join(', ')}
           </p>
         )}
         {['SUBMITTED', 'UNDER_REVIEW'].includes(normalizedStatus) && (
-          <p className={`mt-1 text-xs ${tone.sub}`}>
+          <p className="tn-onboarding__sub">
             TrustNest is reviewing your application. Selling will be enabled once all requirements are verified.
           </p>
         )}
         {normalizedStatus === 'NEEDS_RESUBMISSION' && (
-          <p className={`mt-1 text-xs ${tone.sub}`}>
+          <p className="tn-onboarding__sub">
             One or more steps need to be corrected. Open your application to see what is required.
           </p>
         )}
@@ -126,7 +100,7 @@ function OnboardingStatusBanner({ onboarding }) {
       <button
         type="button"
         onClick={() => navigate(`/seller/onboarding?step=${resumeStep}`)}
-        className={`flex-shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${tone.btn}`}
+        className="tn-onboarding__btn"
       >
         {meta.action}
         <i className="ti ti-arrow-right ml-1" />
@@ -150,7 +124,7 @@ function TrustRing({ progress = 0, size = 56, stroke = 5, accent = 'var(--tn-eme
         cy={size / 2}
         r={radius}
         fill="none"
-        stroke="rgba(255,255,255,0.08)"
+        stroke="var(--sv-border, rgba(255,255,255,0.08))"
         strokeWidth={stroke}
       />
       <circle
@@ -532,6 +506,18 @@ export default function SellerDashboardPage() {
         }
         .tn-dashboard * { box-sizing: border-box; }
         .tn-dashboard h1,.tn-dashboard h2,.tn-dashboard h3,.tn-dashboard h4 { font-family: var(--font-display,'Space Grotesk','Inter',sans-serif); margin:0; }
+        .tn-onboarding { display:flex; flex-wrap:wrap; align-items:flex-start; gap:1rem; border:1px solid; border-radius:1rem; padding:1.25rem; }
+        .tn-onboarding--amber { background:var(--sv-warn-bg); border-color:var(--sv-warn-border); }
+        .tn-onboarding--blue { background:var(--sv-accent-pale); border-color:var(--sv-border-bright); }
+        .tn-onboarding--red { background:var(--sv-btn-danger-bg); border-color:var(--sv-btn-danger-border); }
+        .tn-onboarding__icon { flex-shrink:0; color:var(--sv-warn-text); font-size:1.5rem; }
+        .tn-onboarding--blue .tn-onboarding__icon { color:var(--sv-accent); }
+        .tn-onboarding--red .tn-onboarding__icon { color:var(--sv-danger); }
+        .tn-onboarding__label { margin:0; color:var(--sv-text); font-size:.875rem; font-weight:700; }
+        .tn-onboarding__sub { margin:.25rem 0 0; color:var(--sv-muted); font-size:.75rem; }
+        .tn-onboarding__btn { flex-shrink:0; border:0; border-radius:10px; padding:.5rem 1rem; background:var(--sv-warn); color:#fff; font-size:.75rem; font-weight:700; cursor:pointer; }
+        .tn-onboarding--blue .tn-onboarding__btn { background:var(--sv-accent); }
+        .tn-onboarding--red .tn-onboarding__btn { background:var(--sv-danger); }
         .tn-header__title { font-size:clamp(1.6rem,2.5vw,2.25rem); font-weight:700; letter-spacing:-0.02em; color:var(--tn-text); }
         .tn-header__status { display:flex; align-items:center; gap:.5rem; color:var(--tn-text-muted); font-weight:500; margin-top:.375rem; font-size:.875rem; }
         .tn-header__dot { width:.45rem; height:.45rem; border-radius:50%; background:var(--tn-emerald); }
@@ -631,10 +617,10 @@ export default function SellerDashboardPage() {
       <div className="tn-kpi-grid">
         {loading && !dashboard
           ? Array.from({ length: 3 }).map((_, index) => (
-              <div key={index} className="tn-card tn-kpi" style={{ minHeight: 120, opacity: 0.5 }}>
-                <p className="tn-kpi__label">Loading…</p>
-              </div>
-            ))
+            <div key={index} className="tn-card tn-kpi" style={{ minHeight: 120, opacity: 0.5 }}>
+              <p className="tn-kpi__label">Loading…</p>
+            </div>
+          ))
           : kpis.map((kpi) => <KpiCard key={kpi.id} kpi={kpi} />)}
       </div>
 
