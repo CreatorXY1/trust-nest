@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- 2026-08-28 — Fixed seller onboarding progress-bar navigation so Step 1 and reached steps can be selected without invalid saves, while future steps remain unavailable until prerequisites are completed. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`)
+
 - 2026-08-28 — Updated the default Vitest launcher to provide the isolated local PostgreSQL test URL when `TEST_DATABASE_URL` is not already set, so the financial PostgreSQL integration file runs instead of skipping its nine tests. (Author: GitHub Copilot; `scripts/run-tests.cjs`, `package.json`)
 
 - 2026-08-28 — Fixed seller onboarding Step 1 navigation so Next advances to Business Identity without sending the account-only step to the Steps 2–5 persistence API; Back/refresh navigation now remains usable. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`)
