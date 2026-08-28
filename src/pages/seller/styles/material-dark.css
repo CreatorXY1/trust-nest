@@ -3,22 +3,32 @@
    Full dark + light theme support with complete form styling
    ============================================================ */
 
-/* ── Dark Theme (default) ── */
-.md-shell {
+/* ── Dark Theme (default / when dark active) ── */
+.md-shell,
+:root[data-seller-theme='dark'] .md-shell,
+:root[data-seller-theme="dark"] .md-shell,
+:root[data-theme='dark'] .md-shell,
+:root[data-theme="dark"] .md-shell,
+[data-seller-theme='dark'] .md-shell,
+[data-theme='dark'] .md-shell,
+.md-shell[data-theme="dark"],
+.md-shell[data-seller-theme="dark"],
+[data-seller-theme='dark'],
+[data-theme='dark'] {
   /* ── Core Colors ── */
-  --md-bg-deep: #0F1115;
-  --md-surface: #1A1D26;
-  --md-border: #2A2F3A;
-  /* Indigo accent replaces cyan — professional marketplace palette */
+  --md-bg-deep: #0F1117;
+  --md-surface: #1A1D27;
+  --md-border: rgba(255, 255, 255, 0.08);
+  /* Indigo accent */
   --md-primary: #818CF8;
   --md-secondary: #F87171; /* red-400 — danger only */
-  --md-text-primary: #E8EAF0;
-  --md-text-secondary: #9BA3B8;
+  --md-text-primary: #F1F5F9;
+  --md-text-secondary: #94A3B8;
 
   /* ── Extended Colors ── */
   --md-bg-input: #13161E;
-  --md-bg-header: #1A1D26;
-  --md-bg-profile: #0F1115;
+  --md-bg-header: #1A1D27;
+  --md-bg-profile: #0F1117;
   /* Green ONLY for success/money/verified — never chrome */
   --md-emerald: #34D399;
   --md-amber: #FBBF24;
@@ -27,11 +37,11 @@
   --sv-bg-primary: var(--md-bg-deep);
   --sv-bg-surface: var(--md-surface);
   --sv-bg-card: var(--md-surface);
-  --sv-bg-raised: #20242E;
+  --sv-bg-raised: #222634;
   --sv-bg-input: var(--md-bg-input);
   --sv-surface: var(--md-surface);
-  --sv-surface-soft: #20242E;
-  --sv-border-dim: rgba(255, 255, 255, 0.07);
+  --sv-surface-soft: #222634;
+  --sv-border-dim: rgba(255, 255, 255, 0.05);
   --sv-border: var(--md-border);
   --sv-border-light: var(--md-border);
   --sv-border-bright: rgba(129, 140, 248, 0.32);
@@ -41,14 +51,14 @@
   --sv-accent-pale: rgba(129, 140, 248, 0.12);
   --sv-text: var(--md-text-primary);
   --sv-muted: var(--md-text-secondary);
-  --sv-dim: #5E6678;
+  --sv-dim: #64748B;
   /* Money = emerald green (success semantic) */
   --sv-money: #34D399;
   --sv-success: var(--md-emerald);
   --sv-warn: var(--md-amber);
   --sv-danger: var(--md-secondary);
   --sv-text-secondary: var(--md-text-secondary);
-  --sv-bg-section: #20242E;
+  --sv-bg-section: #222634;
   --sv-row-hover: rgba(255, 255, 255, 0.04);
   --sv-row-divider: rgba(255, 255, 255, 0.07);
   --sv-order-icon-bg: rgba(129, 140, 248, 0.10);
@@ -62,13 +72,13 @@
   --sv-success-text-color: var(--md-emerald);
   --sv-danger-text-color: #FCA5A5;
   --sv-input-text: var(--md-text-primary);
-  --sv-input-placeholder: #5E6678;
+  --sv-input-placeholder: #64748B;
   --sv-input-bg: var(--md-bg-input);
   --sv-input-border: var(--md-border);
   --sv-input-border-focus: var(--md-primary);
   --sv-input-ring: rgba(129, 140, 248, 0.15);
   --sv-label-color: var(--md-text-secondary);
-  --sv-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --sv-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 
   /* ── Tabs & Buttons ── */
   --sv-tab-bg: rgba(255, 255, 255, 0.04);
@@ -78,7 +88,7 @@
   --sv-tab-active-border: rgba(129, 140, 248, 0.35);
   --sv-tab-active-text: var(--md-primary);
   --sv-btn-primary-bg: var(--md-primary);
-  --sv-btn-primary-text: #0F1115;
+  --sv-btn-primary-text: #0F1117;
   --sv-btn-secondary-bg: rgba(255, 255, 255, 0.06);
   --sv-btn-secondary-border: var(--md-border);
   --sv-btn-secondary-text: var(--md-text-primary);
@@ -88,12 +98,12 @@
   --sv-btn-danger-text: var(--md-secondary);
 
   /* ── Page Title ── */
-  --sv-page-title-color: #E8EAF0;
+  --sv-page-title-color: #F1F5F9;
 
   /* ── Fonts ── */
-  --md-font-display: 'Inter', sans-serif;
-  --md-font-body: 'Roboto', sans-serif;
-  --md-font-mono: 'JetBrains Mono', monospace;
+  --md-font-display: 'Space Grotesk', 'Inter', sans-serif;
+  --md-font-body: 'Inter', sans-serif;
+  --md-font-mono: 'IBM Plex Mono', monospace;
   --font-display: var(--md-font-display);
   --font-body: var(--md-font-body);
 
@@ -112,92 +122,96 @@
 }
 
 /* ── Light Theme ── */
-/* Selector matches html attribute set by blocking script in index.html
-   and kept in sync by useSellerTheme(). .md-shell scoping removed so
-   tokens apply before React renders (FOUC prevention). */
 :root[data-seller-theme='light'] .md-shell,
 :root[data-seller-theme="light"] .md-shell,
-.md-shell[data-theme="light"] {
-  --md-bg-deep: #F7F8FA;
+:root[data-theme='light'] .md-shell,
+:root[data-theme="light"] .md-shell,
+[data-seller-theme='light'] .md-shell,
+[data-theme='light'] .md-shell,
+.md-shell[data-theme="light"],
+.md-shell[data-seller-theme="light"],
+[data-seller-theme='light'],
+[data-theme='light'] {
+  --md-bg-deep: #F8FAFC;
   --md-surface: #FFFFFF;
-  --md-border: #E2E5ED;
-  /* Indigo accent — slightly deeper for light mode readability */
+  --md-border: #E2E8F0;
+  /* Indigo accent */
   --md-primary: #4F46E5;   /* indigo-600 */
   --md-secondary: #DC2626; /* red-600 — danger only */
-  --md-text-primary: #1A1D21;
-  --md-text-secondary: #4A5160;
+  --md-text-primary: #0F172A;
+  --md-text-secondary: #475569;
   --md-bg-input: #FFFFFF;
   --md-bg-header: #FFFFFF;
-  --md-bg-profile: #F0F1F5;
+  --md-bg-profile: #F1F5F9;
   --md-emerald: #16A34A;
   --md-amber: #D97706;
 
-  --sv-bg-primary: #F7F8FA;
+  --sv-bg-primary: #F8FAFC;
   --sv-bg-surface: #FFFFFF;
   --sv-bg-card: #FFFFFF;
-  --sv-bg-raised: #F0F1F5;
+  --sv-bg-raised: #F1F5F9;
   --sv-bg-input: #FFFFFF;
   --sv-surface: #FFFFFF;
-  --sv-surface-soft: #F7F8FA;
-  --sv-border-dim: rgba(0, 0, 0, 0.07);
-  --sv-border: #E2E5ED;
-  --sv-border-light: #E2E5ED;
+  --sv-surface-soft: #F8FAFC;
+  --sv-border-dim: #E2E8F0;
+  --sv-border: #E2E8F0;
+  --sv-border-light: #E2E8F0;
   --sv-border-bright: rgba(79, 70, 229, 0.30);
   --sv-accent: #4F46E5;
   --sv-accent-mid: #4338CA;
   --sv-accent-light: #6366F1;
   --sv-accent-pale: rgba(79, 70, 229, 0.08);
-  --sv-text: #1A1D21;
-  --sv-muted: #4A5160;
-  --sv-dim: #8B92A5;
+  --sv-text: #0F172A;
+  --sv-muted: #475569;
+  --sv-dim: #64748B;
   /* Money = green (success semantic) */
   --sv-money: #16A34A;
   --sv-success: #16A34A;
   --sv-warn: #D97706;
   --sv-danger: #DC2626;
-  --sv-text-secondary: #4A5160;
-  --sv-bg-section: #F7F8FA;
-  --sv-row-hover: rgba(0, 0, 0, 0.025);
-  --sv-row-divider: rgba(0, 0, 0, 0.06);
+  --sv-text-secondary: #475569;
+  --sv-bg-section: #F8FAFC;
+  --sv-row-hover: #F1F5F9;
+  --sv-row-divider: #E2E8F0;
   --sv-order-icon-bg: rgba(79, 70, 229, 0.07);
   --sv-order-icon-border: rgba(79, 70, 229, 0.18);
   --sv-order-icon-color: #4F46E5;
   --sv-card-money: #16A34A;
-  --sv-heading-section: #1A1D21;
+  --sv-heading-section: #0F172A;
   --sv-warn-bg: rgba(217, 119, 6, 0.07);
   --sv-warn-border: rgba(217, 119, 6, 0.25);
   --sv-warn-text: #92400E;
   --sv-success-text-color: #14532D;
   --sv-danger-text-color: #991B1B;
-  --sv-input-text: #1A1D21;
-  --sv-input-placeholder: #9CA3AF;
+  --sv-input-text: #0F172A;
+  --sv-input-placeholder: #94A3B8;
   --sv-input-bg: #FFFFFF;
-  --sv-input-border: #E2E5ED;
+  --sv-input-border: #CBD5E1;
   --sv-input-border-focus: #4F46E5;
   --sv-input-ring: rgba(79, 70, 229, 0.12);
-  --sv-label-color: #4A5160;
-  --sv-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234A5160' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --sv-label-color: #475569;
+  --sv-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 
-  --sv-tab-bg: #F7F8FA;
-  --sv-tab-border: #E2E5ED;
-  --sv-tab-text: #4A5160;
+  --sv-tab-bg: #F1F5F9;
+  --sv-tab-border: #E2E8F0;
+  --sv-tab-text: #475569;
   --sv-tab-active-bg: rgba(79, 70, 229, 0.08);
   --sv-tab-active-border: rgba(79, 70, 229, 0.28);
   --sv-tab-active-text: #4F46E5;
   --sv-btn-primary-bg: #4F46E5;
-  --sv-btn-primary-text: #fff;
-  --sv-btn-secondary-bg: #F7F8FA;
-  --sv-btn-secondary-border: #E2E5ED;
-  --sv-btn-secondary-text: #1A1D21;
-  --sv-btn-ghost-text: #4A5160;
+  --sv-btn-primary-text: #FFFFFF;
+  --sv-btn-secondary-bg: #FFFFFF;
+  --sv-btn-secondary-border: #CBD5E1;
+  --sv-btn-secondary-text: #0F172A;
+  --sv-btn-ghost-text: #475569;
   --sv-btn-danger-bg: rgba(220, 38, 38, 0.07);
   --sv-btn-danger-border: rgba(220, 38, 38, 0.22);
   --sv-btn-danger-text: #DC2626;
 
-  --sv-page-title-color: #1A1D21;
+  --sv-page-title-color: #0F172A;
 
-  --md-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --md-shadow-section: 0 4px 20px rgba(0, 0, 0, 0.08);
+  --md-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --md-shadow-section: 0 4px 20px rgba(0, 0, 0, 0.06);
   --md-shadow-btn-cyan: 0 4px 12px rgba(79, 70, 229, 0.22);
   --md-shadow-glow-cyan: 0 0 8px rgba(79, 70, 229, 0.22);
   --md-shadow-glow-pink: 0 0 8px rgba(220, 38, 38, 0.18);
@@ -2904,11 +2918,11 @@ tr:hover .md-best-sellers__product-name {
 }
 
 .md-theme-option__preview--dark {
-  background: #0F1115;
+  background: #0F1117;
 }
 
 .md-theme-option__preview--light {
-  background: #F7F8FA;
+  background: #F8FAFC;
 }
 
 .md-theme-option__preview-bar {
@@ -2917,7 +2931,7 @@ tr:hover .md-best-sellers__product-name {
 }
 
 .md-theme-option__preview--dark .md-theme-option__preview-bar:nth-child(1) {
-  background: #1A1D26;
+  background: #1A1D27;
   width: 60%;
 }
 

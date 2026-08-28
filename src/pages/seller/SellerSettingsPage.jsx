@@ -71,12 +71,12 @@ function ThemeCard({ themeKey, label, isActive, onClick }) {
       }}
     >
       <div style={{
-        width: '100%', height: 60, borderRadius: 8, background: themeKey === 'dark' ? '#0F1115' : '#F7F8FA',
-        border: themeKey === 'dark' ? '1px solid #2A2F3A' : '1px solid #E2E5ED',
+        width: '100%', height: 60, borderRadius: 8, background: themeKey === 'dark' ? '#0F1117' : '#F8FAFC',
+        border: themeKey === 'dark' ? '1px solid rgba(255,255,255,0.1)' : '1px solid #E2E8F0',
         display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6, padding: 10, marginBottom: 8,
       }}>
-        <div style={{ width: '40%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#818CF8' : '#6366F1' }} />
-        <div style={{ width: '70%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#2A2F3A' : '#E2E5ED' }} />
+        <div style={{ width: '40%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#818CF8' : '#4F46E5' }} />
+        <div style={{ width: '70%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? 'rgba(255,255,255,0.12)' : '#CBD5E1' }} />
       </div>
       <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)' }}>{label}</span>
     </button>
@@ -120,7 +120,7 @@ export default function SellerSettingsPage() {
     return () => { mounted = false; };
   }, [activeTab]);
 
-  const switchTheme = useCallback((key) => { if (key !== theme) toggleTheme(); }, [theme, toggleTheme]);
+  const switchTheme = useCallback((key) => { setTheme(key); }, [setTheme]);
 
   async function handleSaveProfile(e) {
     e.preventDefault();

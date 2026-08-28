@@ -7,7 +7,7 @@ const STORAGE_KEY = 'trustnest-theme';
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(() => {
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
+      const stored = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('seller-theme');
       if (stored === 'light' || stored === 'dark') return stored;
     } catch { /* localStorage may be unavailable in privacy mode */ }
     return 'light';
@@ -15,13 +15,16 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-seller-theme', theme);
     try {
       localStorage.setItem(STORAGE_KEY, theme);
+      localStorage.setItem('seller-theme', theme);
     } catch { /* localStorage may be unavailable in privacy mode */ }
   }, [theme]);
 
   const setTheme = useCallback((next) => {
-    setThemeState(next);
+    const val = next === 'dark' ? 'dark' : 'light';
+    setThemeState(val);
   }, []);
 
   const toggleTheme = useCallback(() => {

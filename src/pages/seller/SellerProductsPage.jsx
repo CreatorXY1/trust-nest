@@ -109,45 +109,8 @@ function archiveDaysLeft(expiresAt) {
 
 const THEME = `
 .tn {
-  --sv-bg-card: #101815;
-  --sv-surface-soft: #0C1310;
-  --sv-surface: #0A0F0D;
-  --sv-border: rgba(255,255,255,.09);
-  --sv-border-dim: rgba(255,255,255,.06);
-  --sv-border-bright: rgba(16,185,129,.35);
-  --sv-text: #EAF2EE;
-  --sv-muted: #93A69E;
-  --sv-dim: #63756D;
-  --sv-label-color: #7C8F86;
-  --sv-accent: #10b981;
-  --sv-accent-pale: rgba(16,185,129,.12);
-  --sv-money: #F2C14E;
-  --sv-danger: #F16565;
-  --sv-danger-text-color: #F58484;
-  --sv-success-text-color: #10b981;
-  --sv-input-bg: #0A0F0D;
-  --sv-input-border: rgba(255,255,255,.12);
-  --sv-input-text: #EAF2EE;
-  --sv-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2393A69E' stroke-width='1.4' fill='none'/%3E%3C/svg%3E");
-  --sv-btn-primary-bg: #F2C14E;
-  --sv-btn-primary-text: #16211B;
-  --sv-btn-secondary-bg: rgba(255,255,255,.04);
-  --sv-btn-secondary-text: #EAF2EE;
-  --sv-btn-secondary-border: rgba(255,255,255,.14);
-  --sv-btn-ghost-text: #93A69E;
-  --sv-btn-danger-bg: rgba(241,101,101,.08);
-  --sv-btn-danger-text: #F58484;
-  --sv-btn-danger-border: rgba(241,101,101,.28);
-  --md-shadow-card: 0 1px 2px rgba(0,0,0,.35);
-  --md-shadow-btn-cyan: none;
-  --md-font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
-  --md-font-body: 'Inter', system-ui, sans-serif;
-  --md-amber: #F0B429;
-  --md-emerald: #10b981;
-  --md-secondary: #93A69E;
-  background: var(--sv-surface);
-  color: var(--sv-text);
   font-family: var(--md-font-body);
+  color: var(--sv-text);
 }
 .tn *{box-sizing:border-box;}
 .tn ::placeholder{color:var(--sv-dim);}
@@ -161,15 +124,15 @@ const THEME = `
 const T = {
   card: {
     background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border)',
-    borderRadius: 18, overflow: 'hidden', boxShadow: 'var(--md-shadow-card)',
+    borderRadius: 16, overflow: 'hidden', boxShadow: 'var(--md-shadow-card)',
   },
   cardHeader: {
-    padding: '16px 20px', borderBottom: '1px solid var(--sv-border-dim)',
+    padding: '16px 20px', borderBottom: '1px solid var(--sv-border)',
     background: 'var(--sv-surface-soft)', display: 'flex', alignItems: 'center',
     justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
   },
   cardBody: { padding: 20, display: 'flex', flexDirection: 'column', gap: 16 },
-  label: { fontSize: 12, fontWeight: 600, color: 'var(--sv-label-color)', letterSpacing: '.04em', display: 'block', marginBottom: 5, textTransform: 'uppercase' },
+  label: { fontSize: 12, fontWeight: 700, color: 'var(--sv-muted)', letterSpacing: '.04em', display: 'block', marginBottom: 5, textTransform: 'uppercase' },
   input: {
     width: '100%', background: 'var(--sv-input-bg)', border: '1px solid var(--sv-input-border)',
     borderRadius: 10, padding: '10px 14px', fontSize: 13.5, color: 'var(--sv-input-text)',
@@ -512,7 +475,7 @@ export default function SellerProductsPage() {
   ];
 
   return (
-    <div className="tn" style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingBottom: 32, padding: 20, borderRadius: 20 }}>
+    <div className="tn" style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingBottom: 32 }}>
       <style>{THEME}</style>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 14, alignItems: 'flex-end' }}>
