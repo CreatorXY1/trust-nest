@@ -41,6 +41,8 @@
 
 **Seller onboarding navigation correction (2026-08-28):** Account Setup (Step 1) is a navigation-only account-creation state. Its Next action advances directly to Business Identity; only Steps 2–5 call the protected onboarding save API because the backend intentionally does not persist Step 1 through that contract.
 
+**Seller onboarding progress correction (2026-08-28):** The progress selector uses the server-provided `currentStep` boundary. Account Setup and reached steps are directly selectable, the immediate next step may save and advance, and later steps remain unavailable until their prerequisites are saved.
+
 ## 1. System Architecture Overview
 
 **Phase 0A update (2026-07-02):** `server.cjs` now composes a staged modular monolith. Product, notification, buyer, shared order, seller, escrow, wallet, dispute, analytics, verification/trust, messaging/communication, and authentication/account management domains have route/controller/service/repository slices under `backend/src/`.
@@ -2368,6 +2370,8 @@ Phase 0C added Helmet headers, endpoint-specific brute-force throttles, global A
 ## 23. Mobile-First Design
 
 ## Changelog
+
+- 2026-08-28 — Fixed seller onboarding progress-bar selection to allow Step 1 and reached steps while disabling later steps until prerequisites are saved. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`)
 
 - 2026-08-28 — Fixed seller onboarding Step 1 navigation so the account-only state advances directly to Step 2 without an invalid Step 1 persistence request. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`)
 - 2026-08-27 — Updated the avatar URL integration fixture to create the active seller business membership required by seller messaging authorization, restoring coverage for all 15 HTTP integration tests. (Author: GitHub Copilot; `src/test/integration/avatarUrls.test.js`)

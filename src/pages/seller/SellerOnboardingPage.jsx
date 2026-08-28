@@ -271,13 +271,15 @@ export default function SellerOnboardingPage() {
   // Navigate to a specific step via the progress bar — save first to prevent data loss
   async function goToStep(stepNumber) {
     if (stepNumber === activeStep) return;
-    // Steps 1 and beyond-current that have no form data: navigate freely
-    if (stepNumber < activeStep || stepNumber === 1) {
+    const reachedStep = Math.min(5, Math.max(1, Number(currentStatus.currentStep ?? 2)));
+    if (stepNumber > reachedStep + 1) return;
+
+    // Account Setup and already reached steps are navigated without saving.
+    if (stepNumber <= reachedStep) {
       setActiveStep(stepNumber);
       navigate(`/seller/onboarding?step=${stepNumber}`, { replace: true });
       return;
     }
-    // Moving forward: save current step first
     if (await saveStep(activeStep)) {
       setActiveStep(stepNumber);
       navigate(`/seller/onboarding?step=${stepNumber}`, { replace: true });
@@ -363,7 +365,8 @@ export default function SellerOnboardingPage() {
             <button
               key={step.number}
               type="button"
-              className="text-left focus:outline-none"
+              className="text-left focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={step.number > Math.min(5, Math.max(1, Number(currentStatus.currentStep ?? 2))) + 1 || saving}
               onClick={() => goToStep(step.number)}
               aria-current={activeStep === step.number ? 'step' : undefined}
               title={`Go to Step ${step.number}: ${step.title}`}
