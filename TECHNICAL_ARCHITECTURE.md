@@ -2,7 +2,7 @@
 
 > **Document Version:** 1.4.7
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-27
+> **Last Updated:** 2026-08-28
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 ---
@@ -32,6 +32,8 @@
 22. [Known Technical Debt](#22-known-technical-debt)
 
 ---
+
+**Theme architecture update (2026-08-28):** Seller theme state remains event/state based in `src/context/ThemeContext.jsx`, with `data-theme` and `data-seller-theme` attributes applied once per selected theme. The Seller Portal consumes semantic `--sv-*` and `--md-*` tokens from `src/pages/seller/styles/material-dark.css` and the shell styles in `src/components/layout/SellerLayout.jsx`; the sidebar now has theme-aware tokens rather than a fixed dark background. Recurring seller notification, system-status, and chatbot floating-button pulse animations were removed from the UI.
 
 ## 1. System Architecture Overview
 
