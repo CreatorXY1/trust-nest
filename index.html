@@ -17,19 +17,17 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Roboto:wght@400;500&family=JetBrains+Mono:wght@500;700&display=swap"
     rel="stylesheet" />
-  <!-- Theme hydration: sets data-seller-theme on <html> synchronously before first paint.
-       This eliminates the Flash Of Unstyled Content (FOUC) caused by reading localStorage
-       inside a React useEffect / useState initializer after JS has already hydrated.
-       Default: 'light' — matches the seller portal canonical default. -->
+  <!-- Theme hydration: sets data-theme & data-seller-theme on <html> synchronously before first paint.
+       Eliminates Flash Of Unstyled Content (FOUC) completely. Default: 'light'. -->
   <script>
     (function () {
       try {
-        var t = localStorage.getItem('seller-theme');
-        document.documentElement.setAttribute(
-          'data-seller-theme',
-          t === 'dark' ? 'dark' : 'light'
-        );
+        var t = localStorage.getItem('trustnest-theme') || localStorage.getItem('seller-theme') || 'light';
+        var theme = (t === 'dark') ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.setAttribute('data-seller-theme', theme);
       } catch (_) {
+        document.documentElement.setAttribute('data-theme', 'light');
         document.documentElement.setAttribute('data-seller-theme', 'light');
       }
     })();

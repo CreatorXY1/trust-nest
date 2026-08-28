@@ -24,7 +24,7 @@ function LineChart({ data, width = 1000, height = 300, showArea = true, color = 
 
   if (!rows.length) {
     return (
-      <div style={{ padding: '2rem 1rem', textAlign: 'center', color: '#9ca3af' }}>
+      <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--sv-muted)' }}>
         No data for this period.
       </div>
     );
@@ -114,7 +114,7 @@ function RevenueChart({ revenueByDay, formatAmount, loading }) {
 
       <div className="md-revenue-chart__svg-area">
         {loading ? (
-          <div style={{ padding: '3rem 1rem', textAlign: 'center', color: '#9ca3af' }}>
+          <div style={{ padding: '3rem 1rem', textAlign: 'center', color: 'var(--sv-muted)' }}>
             Loading revenue chart…
           </div>
         ) : (
@@ -151,7 +151,7 @@ function OrdersTrend({ ordersByDay, loading }) {
 
       <div className="md-orders-trend__chart">
         {loading ? (
-          <div style={{ padding: '2rem 1rem', textAlign: 'center', color: '#9ca3af' }}>
+          <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--sv-muted)' }}>
             Loading…
           </div>
         ) : (
@@ -201,7 +201,7 @@ function OrderCompletionCard({ metrics, ordersByStatus, loading }) {
             <p className="md-conversion__device-value">{row.value}</p>
           </div>
         )) : (
-          <p style={{ color: '#9ca3af', fontSize: '0.875rem' }}>No order status breakdown yet.</p>
+          <p style={{ color: 'var(--sv-muted)', fontSize: '0.875rem' }}>No order status breakdown yet.</p>
         )}
       </div>
     </div>
@@ -225,9 +225,9 @@ function InventoryHealthCard({ lowStockProducts, loading }) {
 
       <div className="md-inventory__list">
         {loading ? (
-          <p style={{ padding: '1rem', color: '#9ca3af' }}>Loading inventory…</p>
+          <p style={{ padding: '1rem', color: 'var(--sv-muted)' }}>Loading inventory…</p>
         ) : !items.length ? (
-          <p style={{ padding: '1rem', color: '#9ca3af' }}>No low-stock products right now.</p>
+          <p style={{ padding: '1rem', color: 'var(--sv-muted)' }}>No low-stock products right now.</p>
         ) : items.map((item) => {
           const level = getStockLevel(item.value);
           return (

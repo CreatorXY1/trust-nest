@@ -29,7 +29,7 @@ function StarRating({ rating }) {
       <svg
         key={i}
         className="w-4 h-4 inline-block"
-        fill={i <= rating ? 'var(--md-amber)' : 'rgba(255,255,255,0.15)'}
+        fill={i <= rating ? 'var(--md-amber)' : 'var(--sv-border)'}
         viewBox="0 0 24 24"
         style={{ marginRight: 2 }}
       >

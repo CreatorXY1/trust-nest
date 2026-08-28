@@ -6,6 +6,7 @@ import { PageLoader } from '../ui/Spinner';
 import { initials } from '../../utils/formatters';
 import BrandLogo from './BrandLogo';
 import NotificationBell from '../notifications/NotificationBell';
+import { useTheme } from '../../context/ThemeContext';
 import '../../pages/seller/styles/material-dark.css';
 
 /* ============================================================
@@ -17,22 +18,24 @@ const SELLER_SHELL_STYLES = `
 
 /* ── Light theme (default) ── */
 :root,
-[data-seller-theme='light'] {
-  --ink:           #1A1D21;
-  --ink-soft:      #4A5160;
-  --ink-faint:     #8B92A5;
-  --paper:         #F7F8FA;
+[data-seller-theme='light'],
+[data-theme='light'],
+.md-shell[data-theme='light'] {
+  --ink:           #0F172A;
+  --ink-soft:      #475569;
+  --ink-faint:     #64748B;
+  --paper:         #F8FAFC;
   --surface:       #FFFFFF;
-  --surface-sunken:#EEF0F4;
+  --surface-sunken:#F1F5F9;
   /* Indigo accent */
-  --brand:         #6366F1;
-  --brand-dark:    #1A1D21;
-  --brand-mid:     #252830;
-  --brand-light:   #818CF8;
-  --accent:        #6366F1;
-  --accent-dark:   #4F46E5;
-  --accent-soft:   rgba(99,102,241,0.10);
-  --border:        #E2E5ED;
+  --brand:         #4F46E5;
+  --brand-dark:    #181F2C;
+  --brand-mid:     #242D3D;
+  --brand-light:   #6366F1;
+  --accent:        #4F46E5;
+  --accent-dark:   #4338CA;
+  --accent-soft:   rgba(79, 70, 229, 0.08);
+  --border:        #E2E8F0;
   --border-dark:   rgba(0,0,0,0.06);
   /* Green = success/money only */
   --danger:        #DC2626;
@@ -41,9 +44,9 @@ const SELLER_SHELL_STYLES = `
   --radius-sm:     6px;
   --radius-md:     10px;
   --radius-lg:     16px;
-  --shadow-sm:     0 1px 3px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.04);
-  --shadow-md:     0 4px 16px rgba(0,0,0,0.10), 0 1px 4px rgba(0,0,0,0.06);
-  --shadow-lg:     0 10px 32px rgba(0,0,0,0.14), 0 2px 8px rgba(0,0,0,0.08);
+  --shadow-sm:     0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-md:     0 4px 16px rgba(0,0,0,0.08), 0 1px 4px rgba(0,0,0,0.04);
+  --shadow-lg:     0 10px 32px rgba(0,0,0,0.10), 0 2px 8px rgba(0,0,0,0.06);
   --sidebar-w:         248px;
   --sidebar-w-collapsed: 76px;
   --header-h:      64px;
@@ -54,22 +57,24 @@ const SELLER_SHELL_STYLES = `
 }
 
 /* ── Dark theme ── */
-[data-seller-theme='dark'] {
-  --ink:           #E8EAF0;
-  --ink-soft:      #9BA3B8;
-  --ink-faint:     #5E6678;
-  --paper:         #0F1115;
-  --surface:       #1A1D26;
-  --surface-sunken:#20242E;
+[data-seller-theme='dark'],
+[data-theme='dark'],
+.md-shell[data-theme='dark'] {
+  --ink:           #F1F5F9;
+  --ink-soft:      #94A3B8;
+  --ink-faint:     #64748B;
+  --paper:         #0F1117;
+  --surface:       #1A1D27;
+  --surface-sunken:#222634;
   --brand:         #818CF8;
-  --brand-dark:    #1A1D21;
-  --brand-mid:     #252830;
+  --brand-dark:    #181F2C;
+  --brand-mid:     #242D3D;
   --brand-light:   #A5B4FC;
   --accent:        #818CF8;
   --accent-dark:   #6366F1;
-  --accent-soft:   rgba(129,140,248,0.12);
-  --border:        rgba(255,255,255,0.08);
-  --border-dark:   rgba(255,255,255,0.05);
+  --accent-soft:   rgba(129, 140, 248, 0.12);
+  --border:        rgba(255, 255, 255, 0.08);
+  --border-dark:   rgba(255, 255, 255, 0.05);
   --danger:        #F87171;
   --success:       #34D399;
   --warning:       #FBBF24;
@@ -236,7 +241,7 @@ const SELLER_SHELL_STYLES = `
 .md-sidebar__section-title {
   font-family: var(--font-mono); font-size: 10px; font-weight: 600;
   letter-spacing: 0.14em; text-transform: uppercase;
-  color: rgba(255,255,255,0.32); padding: 4px 24px 10px; white-space: nowrap;
+  color: rgba(255,255,255,0.45); padding: 4px 24px 10px; white-space: nowrap;
 }
 .md-sidebar__section-title--spaced { margin-top: 14px; }
 .md-shell.is-collapsed .md-sidebar__section-title { opacity: 0; }
@@ -244,14 +249,15 @@ const SELLER_SHELL_STYLES = `
 .md-sidebar__link {
   position: relative; display: flex; align-items: center; gap: 12px;
   margin: 1px 10px 1px 0; padding: 10px 20px 10px 24px;
-  color: rgba(255,255,255,0.55); text-decoration: none;
+  color: #94A3B8; text-decoration: none;
   font-size: 13.5px; font-weight: 500;
   border-radius: 0 10px 10px 0; white-space: nowrap;
   transition: background 0.14s var(--ease), color 0.14s var(--ease);
 }
-.md-sidebar__link i { font-size: 17px; width: 20px; text-align: center; flex-shrink: 0; }
-.md-sidebar__link:hover { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.9); }
-.md-sidebar__link--active { background: rgba(255,255,255,0.10); color: #fff; font-weight: 600; }
+.md-sidebar__link i { font-size: 17px; width: 20px; text-align: center; flex-shrink: 0; color: #94A3B8; }
+.md-sidebar__link:hover { background: rgba(255,255,255,0.08); color: #F1F5F9; }
+.md-sidebar__link:hover i { color: #F1F5F9; }
+.md-sidebar__link--active { background: rgba(255,255,255,0.12); color: #FFFFFF; font-weight: 600; }
 .md-sidebar__link--active i { color: #818CF8; }
 .md-sidebar__link--active::before {
   content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
@@ -318,32 +324,8 @@ function SellerShellStyles() {
    Theme Hook — persists across sessions
    ============================================================ */
 export function useSellerTheme() {
-  const [theme, setThemeState] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const attr = document.documentElement.getAttribute('data-seller-theme');
-      if (attr === 'dark' || attr === 'light') return attr;
-      return localStorage.getItem('seller-theme') === 'dark' ? 'dark' : 'light';
-    }
-    return 'light';
-  });
-
-  const setTheme = useCallback((next) => {
-    const val = next === 'dark' ? 'dark' : 'light';
-    setThemeState(val);
-    localStorage.setItem('seller-theme', val);
-    document.documentElement.setAttribute('data-seller-theme', val);
-  }, []);
-
-  const toggle = useCallback(() => {
-    setThemeState((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      localStorage.setItem('seller-theme', next);
-      document.documentElement.setAttribute('data-seller-theme', next);
-      return next;
-    });
-  }, []);
-
-  return { theme, setTheme, toggle, isDark: theme === 'dark' };
+  const { theme, setTheme, toggleTheme } = useTheme();
+  return { theme, setTheme, toggle: toggleTheme, isDark: theme === 'dark' };
 }
 
 /* ============================================================
