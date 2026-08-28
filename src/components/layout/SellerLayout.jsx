@@ -136,12 +136,13 @@ const SELLER_SHELL_STYLES = `
 .md-header__brand-text { display: flex; flex-direction: column; line-height: 1.1; }
 .md-header__brand-name { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--ink); letter-spacing: -0.01em; }
 .md-header__brand-subtitle { font-size: 11px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; }
+.tn-header__status, .seller-auth-card__eyebrow { color: var(--ink-soft); }
 
 .md-header__search { flex: 1; max-width: 480px; }
 .md-header__search-wrapper { position: relative; display: flex; align-items: center; }
 .md-header__search-icon { position: absolute; left: 12px; font-size: 15px; color: var(--ink-faint); pointer-events: none; }
 .md-header__search-input {
-  width: 100%; height: 38px; padding: 0 72px 0 36px;
+  width: 100%; height: 38px; padding: 0 72px 0 40px;
   background: var(--surface-sunken); border: 1px solid var(--border);
   border-radius: var(--radius-md); font-size: 13.5px; color: var(--ink);
   font-family: var(--font-body); outline: none;

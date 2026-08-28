@@ -2,6 +2,12 @@
 
 ## Changelog
 
+- 2026-08-28 — Updated the default Vitest launcher to provide the isolated local PostgreSQL test URL when `TEST_DATABASE_URL` is not already set, so the financial PostgreSQL integration file runs instead of skipping its nine tests. (Author: GitHub Copilot; `scripts/run-tests.cjs`, `package.json`)
+
+- 2026-08-28 — Fixed seller onboarding Step 1 navigation so Next advances to Business Identity without sending the account-only step to the Steps 2–5 persistence API; Back/refresh navigation now remains usable. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`)
+
+- 2026-08-28 — Corrected seller light-theme contrast for dashboard status and onboarding eyebrow text, removed the redundant revenue label word, and increased seller search-field text spacing. (Author: GitHub Copilot; `src/components/layout/SellerLayout.jsx`, `src/pages/seller/SellerDashboardPage.jsx`)
+
 - 2026-08-28 — Corrected seller light/dark navigation surfaces, moved desktop sidebar collapse behavior to the original menu button, removed the duplicate control and Appearance Quick Toggle, made notifications theme-aware, and fixed dashboard onboarding and Live Products contrast. (Author: GitHub Copilot; `src/components/layout/SellerLayout.jsx`, `src/components/notifications/NotificationBell.css`, `src/pages/seller/SellerDashboardPage.jsx`, `src/pages/seller/SellerSettingsPage.jsx`)
 - 2026-08-28 — Removed recurring seller notification, system-status, and chatbot floating-button pulse animations, and replaced the authenticated portal's always-dark sidebar with semantic light/dark theme tokens. (Author: GitHub Copilot; `src/components/Chatbot.jsx`, `src/components/layout/SellerLayout.jsx`, `src/pages/seller/styles/material-dark.css`)
 - 2026-08-27 — Updated the avatar URL integration fixture to create the active seller business membership required by seller messaging authorization, restoring coverage for all 15 HTTP integration tests. (Author: GitHub Copilot; `src/test/integration/avatarUrls.test.js`)
