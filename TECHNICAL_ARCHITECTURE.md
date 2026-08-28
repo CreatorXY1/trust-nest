@@ -35,6 +35,8 @@
 
 **Theme architecture update (2026-08-28):** Seller theme state remains event/state based in `src/context/ThemeContext.jsx`, with `data-theme` and `data-seller-theme` attributes applied once per selected theme. The Seller Portal consumes semantic `--sv-*` and `--md-*` tokens from `src/pages/seller/styles/material-dark.css` and the shell styles in `src/components/layout/SellerLayout.jsx`; the sidebar now has theme-aware tokens rather than a fixed dark background. Recurring seller notification, system-status, and chatbot floating-button pulse animations were removed from the UI.
 
+**Seller UI correction update (2026-08-28):** The original three-line menu button now controls mobile navigation or desktop sidebar collapse based on viewport, while the duplicate desktop collapse button was removed. Seller notifications use `--sv-*` surface, text, border, and warning tokens. Dashboard onboarding banners and the Live Products ring use semantic theme tokens, and Settings > Appearance retains only the Color Theme selector.
+
 ## 1. System Architecture Overview
 
 **Phase 0A update (2026-07-02):** `server.cjs` now composes a staged modular monolith. Product, notification, buyer, shared order, seller, escrow, wallet, dispute, analytics, verification/trust, messaging/communication, and authentication/account management domains have route/controller/service/repository slices under `backend/src/`.

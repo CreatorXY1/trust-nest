@@ -2,6 +2,7 @@
 
 ## Changelog
 
+- 2026-08-28 — Corrected seller light/dark navigation surfaces, moved desktop sidebar collapse behavior to the original menu button, removed the duplicate control and Appearance Quick Toggle, made notifications theme-aware, and fixed dashboard onboarding and Live Products contrast. (Author: GitHub Copilot; `src/components/layout/SellerLayout.jsx`, `src/components/notifications/NotificationBell.css`, `src/pages/seller/SellerDashboardPage.jsx`, `src/pages/seller/SellerSettingsPage.jsx`)
 - 2026-08-28 — Removed recurring seller notification, system-status, and chatbot floating-button pulse animations, and replaced the authenticated portal's always-dark sidebar with semantic light/dark theme tokens. (Author: GitHub Copilot; `src/components/Chatbot.jsx`, `src/components/layout/SellerLayout.jsx`, `src/pages/seller/styles/material-dark.css`)
 - 2026-08-27 — Updated the avatar URL integration fixture to create the active seller business membership required by seller messaging authorization, restoring coverage for all 15 HTTP integration tests. (Author: GitHub Copilot; `src/test/integration/avatarUrls.test.js`)
 - 2026-08-27 — Removed the legacy Vite root max-width, centering, padding, and text alignment so the application shell fills the viewport without persistent left and right gutters. (Author: GitHub Copilot; `src/App.css`)
