@@ -1,7 +1,7 @@
 import { forwardRef, useId } from 'react';
 
 const Input = forwardRef(function Input(
-  { label, error, helper, prefix, suffix, className = '', wrapClass = '', id, ...props },
+  { label, error, helper, helperClassName = '', prefix, suffix, className = '', wrapClass = '', id, ...props },
   ref
 ) {
   const generatedId = useId();
@@ -26,9 +26,9 @@ const Input = forwardRef(function Input(
           id={inputId}
           className={`
             form-input
-            ${prefix  ? 'pl-9'  : ''}
-            ${suffix  ? 'pr-10' : ''}
-            ${error   ? 'error' : ''}
+            ${prefix ? 'pl-9' : ''}
+            ${suffix ? 'pr-10' : ''}
+            ${error ? 'error' : ''}
             ${className}
           `}
           {...props}
@@ -39,8 +39,8 @@ const Input = forwardRef(function Input(
           </span>
         )}
       </div>
-      {error  && <p className="text-xs text-red-400">{error}</p>}
-      {!error && helper && <p className="text-xs text-slate-dim">{helper}</p>}
+      {error && <p className="text-xs text-red-400">{error}</p>}
+      {!error && helper && <p className={`text-xs text-slate-dim ${helperClassName}`}>{helper}</p>}
     </div>
   );
 });

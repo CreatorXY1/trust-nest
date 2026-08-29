@@ -137,8 +137,9 @@ const SELLER_SHELL_STYLES = `
 .md-header__brand-name { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--ink); letter-spacing: -0.01em; }
 .md-header__brand-subtitle { font-size: 11px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; }
 .tn-header__status, .seller-auth-card__eyebrow { color: var(--ink-soft); }
+.md-resume-registration { border-color: var(--sv-btn-danger-border); background: var(--sv-btn-danger-bg); color: var(--sv-danger); }
 
-.md-header__search { flex: 1; max-width: 480px; }
+.md-header__search { flex: 1 1 320px; min-width: 320px; max-width: 480px; }
 .md-header__search-wrapper { position: relative; display: flex; align-items: center; }
 .md-header__search-icon { position: absolute; left: 12px; font-size: 15px; color: var(--ink-faint); pointer-events: none; }
 .md-header__search-input {
@@ -303,7 +304,8 @@ const SELLER_SHELL_STYLES = `
 
 @media (max-width: 1024px) {
   .md-sidebar:not(.md-sidebar--mobile) { display: none; }
-  .md-header__search { max-width: 280px; }
+  .md-header__search { flex: 0 1 280px; min-width: 240px; max-width: 280px; }
+  .md-header__search-kbd { display: none; }
 }
 
 @media (max-width: 780px) {
@@ -415,11 +417,11 @@ function SellerNav({ onNavigate, collapsed }) {
           <button
             type="button"
             onClick={() => { navigate(`/seller/onboarding?step=${resumeStep}`); onNavigate?.(); }}
+            className="md-resume-registration"
             style={{
               display: 'flex', alignItems: 'center', gap: 8, width: '100%',
               padding: collapsed ? '10px' : '9px 12px', borderRadius: 10,
-              border: '1px solid rgba(245,158,11,.35)', background: 'rgba(245,158,11,.08)',
-              color: '#F0B429', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+              fontSize: 13, fontWeight: 700, cursor: 'pointer',
               justifyContent: collapsed ? 'center' : 'flex-start',
               transition: 'background .15s, border-color .15s',
             }}

@@ -2,11 +2,19 @@
 
 ## Changelog
 
-- 2026-08-28 — Fixed seller onboarding progress-bar navigation so Step 1 and reached steps can be selected without invalid saves, while future steps remain unavailable until prerequisites are completed. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`)
+- 2026-08-29 — Simplified the buyer sign-in experience by removing the “Buyer” label, deleting the announcement banner, adding a compact customer/seller selector with a subtle blue accent, and switching the TrustNest logo pulse to a blue glow. (Author: Jeffrey Autentico; `src/components/layout/Layout.jsx`, `src/pages/auth/LoginPage.jsx`, `src/index.css`, `src/components/layout/Navbar.jsx`)
 
-- 2026-08-28 — Updated the default Vitest launcher to provide the isolated local PostgreSQL test URL when `TEST_DATABASE_URL` is not already set, so the financial PostgreSQL integration file runs instead of skipping its nine tests. (Author: GitHub Copilot; `scripts/run-tests.cjs`, `package.json`)
+- 2026-08-28 — Preserved a 320px minimum desktop width for the seller navigation search field so its placeholder remains visible alongside the icon and shortcut hint. (Author: GitHub Copilot; `src/components/layout/SellerLayout.jsx`)
 
-- 2026-08-28 — Fixed seller onboarding Step 1 navigation so Next advances to Business Identity without sending the account-only step to the Steps 2–5 persistence API; Back/refresh navigation now remains usable. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`)
+- 2026-08-28 — Isolated chatbot status/link selectors, corrected seller dashboard light-theme text leakage, changed registration controls to red, switched revenue branding to wallet/green, and added ring indicators to the Active orders and Low stock cards. (Author: GitHub Copilot; `src/components/Chatbot.jsx`, `src/components/layout/BrandLogo.jsx`, `src/components/layout/SellerLayout.jsx`, `src/index.css`, `src/pages/seller/SellerDashboardPage.jsx`)
+
+- 2026-08-28 — Standardized seller escrow summary cards to use the shared monochrome foreground color, removing per-metric RGB accent colors. (Author: GitHub Copilot; `src/pages/seller/SellerEscrowPage.jsx`)
+
+- 2026-08-28 — Fixed seller escrow activity queries returning HTTP 500 by qualifying the joined ledger seller filter as `el.seller_id`. (Author: GitHub Copilot; `backend/src/repositories/EscrowRepository.cjs`)
+
+- 2026-08-28 — Matched the shared form-input rule's full selector specificity, including its input-type exclusions, so seller search padding cannot be reset and the search icon no longer overlaps the placeholder; constrained the search field at tablet widths. (Author: GitHub Copilot; `src/pages/seller/styles/material-dark.css`, `src/components/layout/SellerLayout.jsx`)
+
+- 2026-08-28 — Corrected the seller search field's material theme override, which was resetting the icon spacing. (Author: GitHub Copilot; `src/pages/seller/styles/material-dark.css`)
 
 - 2026-08-28 — Corrected seller light-theme contrast for dashboard status and onboarding eyebrow text, removed the redundant revenue label word, and increased seller search-field text spacing. (Author: GitHub Copilot; `src/components/layout/SellerLayout.jsx`, `src/pages/seller/SellerDashboardPage.jsx`)
 

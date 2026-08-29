@@ -33,15 +33,25 @@
 
 ---
 
+**Public auth UI update (2026-08-29):** The buyer login page now uses the simplified title “Sign In,” includes a minimal segmented control for customer and seller sign-in options, removes the announcement bar from the shell, and changes the TrustNest logo pulsing highlight from gold to blue. This keeps the buyer entry flow focused while preserving the seller portal route switch.
+
 **Theme architecture update (2026-08-28):** Seller theme state remains event/state based in `src/context/ThemeContext.jsx`, with `data-theme` and `data-seller-theme` attributes applied once per selected theme. The Seller Portal consumes semantic `--sv-*` and `--md-*` tokens from `src/pages/seller/styles/material-dark.css` and the shell styles in `src/components/layout/SellerLayout.jsx`; the sidebar now has theme-aware tokens rather than a fixed dark background. Recurring seller notification, system-status, and chatbot floating-button pulse animations were removed from the UI.
+
+**Seller escrow visual consistency update (2026-08-28):** Escrow summary cards use the shared monochrome foreground token for their value text and top rule. Per-metric green, blue, amber, red, and purple colors were removed so the cards follow the portal's consistent white-and-black visual treatment.
+
+**Escrow query correction (2026-08-28):** Seller escrow activity filters now qualify `seller_id` with the `escrow_ledger` alias (`el.seller_id`) because the activity query joins both `escrow_ledger` and `escrow_payments`, each of which contains that column. This prevents PostgreSQL ambiguity errors and restores successful responses from `/api/seller/escrow` and `/api/seller/escrow/transactions`.
 
 **Seller UI correction update (2026-08-28):** The original three-line menu button now controls mobile navigation or desktop sidebar collapse based on viewport, while the duplicate desktop collapse button was removed. Seller notifications use `--sv-*` surface, text, border, and warning tokens. Dashboard onboarding banners and the Live Products ring use semantic theme tokens, and Settings > Appearance retains only the Color Theme selector.
 
 **Seller readability update (2026-08-28):** Seller shell status and onboarding eyebrow text now use the theme-aware `--ink-soft` token, the dashboard revenue eyebrow omits the redundant verification word, and the seller search field reserves additional left padding for its search icon.
 
-**Seller onboarding navigation correction (2026-08-28):** Account Setup (Step 1) is a navigation-only account-creation state. Its Next action advances directly to Business Identity; only Steps 2–5 call the protected onboarding save API because the backend intentionally does not persist Step 1 through that contract.
+**Seller search correction update (2026-08-28):** The material theme's later search-input override now reserves additional space on the right so the keyboard hint cannot crowd the placeholder.
 
-**Seller onboarding progress correction (2026-08-28):** The progress selector uses the server-provided `currentStep` boundary. Account Setup and reached steps are directly selectable, the immediate next step may save and advance, and later steps remain unavailable until their prerequisites are saved.
+**Seller search cascade correction update (2026-08-28):** The seller search input now explicitly outranks the shared form-input selector, preventing its icon spacing from being reset, and the header preserves a usable search width at constrained desktop/tablet sizes.
+
+**Seller dashboard theme correction update (2026-08-28):** Chatbot-only status and link selectors are namespaced to prevent cross-component leakage. Seller registration alerts and resume controls use red danger tokens, the revenue mark uses a wallet icon, the TrustNest wordmark uses green gradient text, and KPI ring indicators appear on Active orders, Low stock, and Live products.
+
+**Seller search sizing update (2026-08-28):** The desktop seller header search field now has a 320px minimum width, while the existing tablet breakpoint reduces it to 240px and hides the shortcut hint when space is constrained.
 
 ## 1. System Architecture Overview
 
@@ -2072,7 +2082,7 @@ Phase 0D adds a dedicated PostgreSQL integration boundary without changing the f
 - `scripts/financial-http-rbac-smoke.cjs` validates login, finance-admin release authorization, buyer/audit-viewer denials, and settlement uniqueness over HTTP.
 - `.github/workflows/ci.yml` gates lint, unit/property/frontend tests, financial service tests, PostgreSQL integration tests, build, Docker, configuration validation, security audit, and read-only smoke tests.
 
-The default `npm run test` command invokes `scripts/run-tests.cjs`, which supplies the disposable local `trustnest_test` URL on port `55432` when `TEST_DATABASE_URL` is absent. An explicitly supplied `TEST_DATABASE_URL` is preserved, and the PostgreSQL suite never falls back to `DATABASE_URL` or a development database. The disposable PostgreSQL service must be running before the full test command is executed.
+The PostgreSQL suite is intentionally skipped when `TEST_DATABASE_URL` is absent; it never falls back to `DATABASE_URL` or a development database.
 
 ---
 
@@ -2371,9 +2381,6 @@ Phase 0C added Helmet headers, endpoint-specific brute-force throttles, global A
 
 ## Changelog
 
-- 2026-08-28 — Fixed seller onboarding progress-bar selection to allow Step 1 and reached steps while disabling later steps until prerequisites are saved. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`)
-
-- 2026-08-28 — Fixed seller onboarding Step 1 navigation so the account-only state advances directly to Step 2 without an invalid Step 1 persistence request. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`)
 - 2026-08-27 — Updated the avatar URL integration fixture to create the active seller business membership required by seller messaging authorization, restoring coverage for all 15 HTTP integration tests. (Author: GitHub Copilot; `src/test/integration/avatarUrls.test.js`)
 - 2026-08-27 — Widened the public seller registration guide shell to a 1440px responsive content frame so section borders, cards, process steps, and CTAs use the available desktop width consistently. (Author: GitHub Copilot; `src/components/layout/Layout.jsx`, `src/index.css`)
 - 2026-08-26 — Refined the homepage against the supplied editorial-commerce reference: the hero now uses a shorter landscape frame and a locally bundled family-in-kitchen image cleared for website/e-commerce use under the [Pexels free-use photo license](https://www.pexels.com/license/), with a catalog-image fallback; `CategoryQuickLinks` now presents a `Most popular categories` horizontal rail ordered from the popular catalog feed; Featured Products and New Arrivals now expose accessible previous/next rails instead of direct `View all` jumps. Added `RailControls.jsx` and `useHorizontalRail.js`; existing API, route, cart/auth, payment, escrow, messaging, dispute, seller, admin, and role contracts remain unchanged. (Author: Codex)

@@ -11,15 +11,15 @@ const ACTIVITY_FILTERS = [
 ];
 
 /* ── Stat card — uses --sv-* tokens ── */
-function StatCard({ label, value, accent }) {
+function StatCard({ label, value }) {
   return (
     <div style={{
       background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border)', borderRadius: 14,
       padding: '16px 18px', boxShadow: 'var(--md-shadow-card)', position: 'relative', overflow: 'hidden',
     }}>
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: accent || 'var(--sv-accent)', borderRadius: '14px 14px 0 0' }} />
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: 'var(--sv-text)', borderRadius: '14px 14px 0 0' }} />
       <p style={{ margin: '0 0 8px', fontSize: 12, fontWeight: 700, color: 'var(--sv-muted)', letterSpacing: '.03em' }}>{label}</p>
-      <p style={{ margin: 0, fontFamily: 'var(--md-font-display)', fontSize: 22, fontWeight: 900, color: accent || 'var(--sv-accent)' }}>{value}</p>
+      <p style={{ margin: 0, fontFamily: 'var(--md-font-display)', fontSize: 22, fontWeight: 900, color: 'var(--sv-text)' }}>{value}</p>
     </div>
   );
 }
@@ -135,11 +135,11 @@ export default function SellerEscrowPage() {
         <>
           {/* Stats row */}
           <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-            <StatCard label="Available Balance"  value={currency(wallet.available_balance  ?? wallet.availableBalance  ?? 0)} accent="#10b981" />
-            <StatCard label="Held Balance"        value={currency(wallet.held_balance        ?? wallet.heldBalance        ?? 0)} accent="#60a5fa" />
-            <StatCard label="Released Balance"    value={currency(wallet.released_balance    ?? wallet.releasedBalance    ?? 0)} accent="#F0B429" />
-            <StatCard label="Refunded Balance"    value={currency(wallet.refunded_balance    ?? wallet.refundedBalance    ?? 0)} accent="#F58484" />
-            <StatCard label="Pending Releases"    value={currency(pendingAmount)}                                                accent="#a78bfa" />
+            <StatCard label="Available Balance"  value={currency(wallet.available_balance  ?? wallet.availableBalance  ?? 0)} />
+            <StatCard label="Held Balance"        value={currency(wallet.held_balance        ?? wallet.heldBalance        ?? 0)} />
+            <StatCard label="Released Balance"    value={currency(wallet.released_balance    ?? wallet.releasedBalance    ?? 0)} />
+            <StatCard label="Refunded Balance"    value={currency(wallet.refunded_balance    ?? wallet.refundedBalance    ?? 0)} />
+            <StatCard label="Pending Releases"    value={currency(pendingAmount)} />
           </div>
 
           {/* Body grid */}

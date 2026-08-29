@@ -208,7 +208,7 @@ function HeroRevenueCard({ amount, sparkline, changePct }) {
     <div className="tn-card tn-hero">
       <div className="tn-hero__info">
         <div className="tn-hero__eyebrow">
-          <i className="ti ti-shield-check" />
+          <i className="ti ti-wallet" />
           Revenue, this period
         </div>
         <p className="tn-hero__value">{amount}</p>
@@ -457,6 +457,7 @@ export default function SellerDashboardPage() {
         title: 'Active orders',
         value: String(metrics.activeOrders ?? 0),
         icon: 'ti-shopping-cart',
+        progress: 0,
         variant: 'default',
       },
       {
@@ -465,6 +466,7 @@ export default function SellerDashboardPage() {
         value: String(metrics.lowStockProducts ?? 0),
         subtitle: 'Items at or below 5 units',
         icon: 'ti-alert-triangle',
+        progress: 0,
         variant: 'danger',
       },
       {
@@ -507,15 +509,15 @@ export default function SellerDashboardPage() {
         .tn-dashboard * { box-sizing: border-box; }
         .tn-dashboard h1,.tn-dashboard h2,.tn-dashboard h3,.tn-dashboard h4 { font-family: var(--font-display,'Space Grotesk','Inter',sans-serif); margin:0; }
         .tn-onboarding { display:flex; flex-wrap:wrap; align-items:flex-start; gap:1rem; border:1px solid; border-radius:1rem; padding:1.25rem; }
-        .tn-onboarding--amber { background:var(--sv-warn-bg); border-color:var(--sv-warn-border); }
+        .tn-onboarding--amber { background:var(--sv-btn-danger-bg); border-color:var(--sv-btn-danger-border); }
         .tn-onboarding--blue { background:var(--sv-accent-pale); border-color:var(--sv-border-bright); }
         .tn-onboarding--red { background:var(--sv-btn-danger-bg); border-color:var(--sv-btn-danger-border); }
-        .tn-onboarding__icon { flex-shrink:0; color:var(--sv-warn-text); font-size:1.5rem; }
+        .tn-onboarding__icon { flex-shrink:0; color:var(--sv-danger); font-size:1.5rem; }
         .tn-onboarding--blue .tn-onboarding__icon { color:var(--sv-accent); }
         .tn-onboarding--red .tn-onboarding__icon { color:var(--sv-danger); }
         .tn-onboarding__label { margin:0; color:var(--sv-text); font-size:.875rem; font-weight:700; }
         .tn-onboarding__sub { margin:.25rem 0 0; color:var(--sv-muted); font-size:.75rem; }
-        .tn-onboarding__btn { flex-shrink:0; border:0; border-radius:10px; padding:.5rem 1rem; background:var(--sv-warn); color:#fff; font-size:.75rem; font-weight:700; cursor:pointer; }
+        .tn-onboarding__btn { flex-shrink:0; border:0; border-radius:10px; padding:.5rem 1rem; background:var(--sv-danger); color:#fff; font-size:.75rem; font-weight:700; cursor:pointer; }
         .tn-onboarding--blue .tn-onboarding__btn { background:var(--sv-accent); }
         .tn-onboarding--red .tn-onboarding__btn { background:var(--sv-danger); }
         .tn-header__title { font-size:clamp(1.6rem,2.5vw,2.25rem); font-weight:700; letter-spacing:-0.02em; color:var(--tn-text); }
@@ -562,8 +564,8 @@ export default function SellerDashboardPage() {
         .tn-activity__header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.25rem; }
         .tn-activity__heading { display:flex; align-items:center; gap:.6rem; color:var(--tn-text-muted); }
         .tn-activity__heading .tn-card__title { color:var(--tn-text); }
-        .tn-link { display:inline-flex; align-items:center; gap:.3rem; color:var(--tn-accent); font-size:.85rem; font-weight:600; text-decoration:none; }
-        .tn-link:hover { text-decoration:underline; }
+        .tn-link { display:inline-flex; align-items:center; gap:.3rem; color:var(--tn-text); font-size:.85rem; font-weight:600; text-decoration:none; }
+        .tn-link:hover { color:var(--tn-accent); text-decoration:underline; }
         .tn-activity__body { overflow-x:auto; }
         .tn-activity__empty { padding:2rem 1rem; text-align:center; color:var(--tn-text-muted); font-size:.9rem; }
         .tn-activity__empty--state { display:flex; flex-direction:column; align-items:center; gap:.5rem; }
