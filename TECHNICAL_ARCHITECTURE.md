@@ -33,6 +33,8 @@
 
 ---
 
+**OAuth navigation correction (2026-08-29):** `LoginPage` now registers all hooks before conditional loading/auth redirects. This preserves React hook order when the auth provider finishes bootstrapping after a Google OAuth cancellation or browser back navigation, preventing the login portal from becoming an empty `#root`. The transition is covered by `src/test/unit/loginPage.test.jsx`.
+
 **Public auth UI update (2026-08-29):** The buyer login page now uses the simplified title “Sign In,” includes a minimal segmented control for customer and seller sign-in options, removes the announcement bar from the shell, and changes the TrustNest logo pulsing highlight from gold to blue. This keeps the buyer entry flow focused while preserving the seller portal route switch.
 
 **Theme architecture update (2026-08-28):** Seller theme state remains event/state based in `src/context/ThemeContext.jsx`, with `data-theme` and `data-seller-theme` attributes applied once per selected theme. The Seller Portal consumes semantic `--sv-*` and `--md-*` tokens from `src/pages/seller/styles/material-dark.css` and the shell styles in `src/components/layout/SellerLayout.jsx`; the sidebar now has theme-aware tokens rather than a fixed dark background. Recurring seller notification, system-status, and chatbot floating-button pulse animations were removed from the UI.

@@ -78,6 +78,12 @@ export default function LoginPage() {
   const [errorDetails, setErrorDetails] = useState(null);
   const portalRedirectTimer = useRef(null);
 
+  useEffect(() => {
+    return () => {
+      if (portalRedirectTimer.current) clearTimeout(portalRedirectTimer.current);
+    };
+  }, []);
+
   // Enhanced OAuth callback error handling from URL parameters
   useEffect(() => {
     const error = searchParams.get('error');
@@ -137,12 +143,6 @@ export default function LoginPage() {
     }
     navigate(`/login?portal=${portal}`, { replace: true, state: location.state });
   }
-
-  useEffect(() => {
-    return () => {
-      if (portalRedirectTimer.current) clearTimeout(portalRedirectTimer.current);
-    };
-  }, []);
 
   async function handleSubmit(event) {
     event.preventDefault();
