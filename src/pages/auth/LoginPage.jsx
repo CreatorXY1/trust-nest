@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useRef } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
@@ -18,7 +18,7 @@ const LOGIN_PORTALS = [
     value: 'buyer',
     title: 'Buyer Portal',
     blurb: 'Shop products, manage orders, and track escrow payments.',
-    loginTitle: 'Buyer Sign In',
+    loginTitle: 'Sign In',
     loginSubtitle: 'Access your buyer account and continue shopping securely.',
     registerHref: '/register?type=buyer',
     available: true,
@@ -73,8 +73,10 @@ export default function LoginPage() {
     password: '',
   });
   const [submitting, setSubmitting] = useState(false);
+  const [portalLoading, setPortalLoading] = useState(false);
   const [error, setError] = useState('');
   const [errorDetails, setErrorDetails] = useState(null);
+  const portalRedirectTimer = useRef(null);
 
   // Enhanced OAuth callback error handling from URL parameters
   useEffect(() => {
@@ -126,11 +128,21 @@ export default function LoginPage() {
 
   function choosePortal(portal) {
     if (portal === 'seller') {
-      navigate('/seller/login', { replace: true, state: { from: location.state?.from } });
+      setPortalLoading(true);
+      if (portalRedirectTimer.current) clearTimeout(portalRedirectTimer.current);
+      portalRedirectTimer.current = setTimeout(() => {
+        navigate('/seller/login', { replace: true, state: { from: location.state?.from } });
+      }, 500);
       return;
     }
     navigate(`/login?portal=${portal}`, { replace: true, state: location.state });
   }
+
+  useEffect(() => {
+    return () => {
+      if (portalRedirectTimer.current) clearTimeout(portalRedirectTimer.current);
+    };
+  }, []);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -210,124 +222,164 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto">
-      <article className="glass rounded-2xl p-6 md:p-7">
-        <div className="flex items-center justify-between gap-3 mb-2">
-          <h1 className="text-3xl font-display font-bold">Buyer Sign In</h1>
+    <>
+      {portalLoading && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 backdrop-blur-sm">
+          <div className="rounded-2xl border border-sky-200 bg-white px-6 py-5 text-center shadow-xl">
+            <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-sky-200 border-t-sky-600" aria-hidden="true" />
+            <p className="text-sm font-semibold text-slate-700">Preparing seller sign in...</p>
+            <p className="mt-1 text-xs text-slate-500">Please wait a moment.</p>
+          </div>
         </div>
-        <p className="text-slate-muted mb-6">Access your buyer account and continue shopping securely.</p>
+      )}
 
-        {error && (
-          <div className="space-y-3 mb-4">
-            {(() => {
-              const errorInfo = getErrorDisplayInfo(errorDetails || { type: null, rawMessage: error, retryable: false }, error);
-              const errorClasses = getErrorSeverityClasses(errorInfo.severity);
+      <div className="max-w-md mx-auto">
+        <article className="glass rounded-2xl p-6 md:p-7">
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <h1 className="text-3xl font-display font-bold">Sign In</h1>
+          </div>
 
-              return (
-                <div className={errorClasses}>
-                  <div className="flex items-start gap-2">
-                    <div className="flex-1">
-                      <p>{errorInfo.message}</p>
+          <div className="mb-5 rounded-xl border border-sky-200 bg-sky-50/70 p-1">
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                onClick={() => choosePortal('buyer')}
+                aria-pressed={selectedPortal === 'buyer'}
+                className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${selectedPortal === 'buyer'
+                  ? 'bg-white text-sky-700 shadow-sm ring-1 ring-sky-200'
+                  : 'text-slate-600 hover:text-sky-700'
+                  }`}
+              >
+                Sign in as customer
+              </button>
+              <button
+                type="button"
+                onClick={() => choosePortal('seller')}
+                aria-pressed={selectedPortal === 'seller'}
+                className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${selectedPortal === 'seller'
+                  ? 'bg-white text-sky-700 shadow-sm ring-1 ring-sky-200'
+                  : 'text-slate-600 hover:text-sky-700'
+                  }`}
+              >
+                Sign in as Seller
+              </button>
+            </div>
+          </div>
 
-                      {/* Portal suggestion for role mismatch errors */}
-                      {errorInfo.showPortalSuggestion && errorInfo.suggestedPortal && (
-                        <div className="mt-2 pt-2 border-t border-current/20">
-                          <p className="text-xs opacity-90 mb-2">
-                            Try signing in with the correct portal:
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => choosePortal(errorInfo.suggestedPortal)}
-                            className="inline-flex items-center gap-1 text-xs bg-current/10 hover:bg-current/20 px-2 py-1 rounded transition-colors"
-                          >
-                            Switch to {getPortalDisplayName(errorInfo.suggestedPortal)}
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                            </svg>
-                          </button>
-                        </div>
-                      )}
+          <p className="text-slate-muted mb-6">Access your buyer account and continue shopping securely.</p>
 
-                      {/* Help text for retryable errors */}
-                      {errorInfo.retryable && errorInfo.helpText && (
-                        <div className="mt-2 pt-2 border-t border-current/20">
-                          <p className="text-xs opacity-90">
-                            {errorInfo.helpText}
-                          </p>
-                        </div>
-                      )}
+          {error && (
+            <div className="space-y-3 mb-4">
+              {(() => {
+                const errorInfo = getErrorDisplayInfo(errorDetails || { type: null, rawMessage: error, retryable: false }, error);
+                const errorClasses = getErrorSeverityClasses(errorInfo.severity);
+
+                return (
+                  <div className={errorClasses}>
+                    <div className="flex items-start gap-2">
+                      <div className="flex-1">
+                        <p>{errorInfo.message}</p>
+
+                        {/* Portal suggestion for role mismatch errors */}
+                        {errorInfo.showPortalSuggestion && errorInfo.suggestedPortal && (
+                          <div className="mt-2 pt-2 border-t border-current/20">
+                            <p className="text-xs opacity-90 mb-2">
+                              Try signing in with the correct portal:
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => choosePortal(errorInfo.suggestedPortal)}
+                              className="inline-flex items-center gap-1 text-xs bg-current/10 hover:bg-current/20 px-2 py-1 rounded transition-colors"
+                            >
+                              Switch to {getPortalDisplayName(errorInfo.suggestedPortal)}
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                              </svg>
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Help text for retryable errors */}
+                        {errorInfo.retryable && errorInfo.helpText && (
+                          <div className="mt-2 pt-2 border-t border-current/20">
+                            <p className="text-xs opacity-90">
+                              {errorInfo.helpText}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Dismiss button */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError('');
+                          setErrorDetails(null);
+                        }}
+                        className="opacity-70 hover:opacity-100 transition-opacity"
+                        aria-label="Dismiss error"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
                     </div>
-
-                    {/* Dismiss button */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setError('');
-                        setErrorDetails(null);
-                      }}
-                      className="opacity-70 hover:opacity-100 transition-opacity"
-                      aria-label="Dismiss error"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
                   </div>
-                </div>
-              );
-            })()}
-          </div>
-        )}
+                );
+              })()}
+            </div>
+          )}
 
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <Input
-            type="email"
-            label="Email"
-            required
-            autoComplete="email"
-            value={form.email}
-            onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <Input
+              type="email"
+              label="Email"
+              required
+              autoComplete="email"
+              value={form.email}
+              onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
+            />
+            <Input
+              type="password"
+              label="Password"
+              required
+              autoComplete="current-password"
+              value={form.password}
+              onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
+            />
+            <div className="text-right -mt-1">
+              <Link to="/forgot-password" className="text-xs text-gold-500 hover:text-gold-600">
+                Forgot password?
+              </Link>
+            </div>
+            <Button type="submit" fullWidth loading={submitting}>
+              Sign In
+            </Button>
+          </form>
+
+          <div className="relative my-6">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-gray-200"></div>
+            </div>
+            <div className="relative flex justify-center text-sm">
+              <span className="px-3 bg-white text-gray-400">or</span>
+            </div>
+          </div>
+
+          <GoogleSignInButton
+            portal="buyer"
+            disabled={submitting}
+            fullWidth
           />
-          <Input
-            type="password"
-            label="Password"
-            required
-            autoComplete="current-password"
-            value={form.password}
-            onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
-          />
-          <div className="text-right -mt-1">
-            <Link to="/forgot-password" className="text-xs text-gold-500 hover:text-gold-600">
-              Forgot password?
+
+          <p className="text-sm text-slate-muted mt-5 text-center">
+            New to TrustNest?{' '}
+            <Link to="/register?type=buyer" className="text-gold-500 hover:text-gold-600">
+              Create an account
             </Link>
-          </div>
-          <Button type="submit" fullWidth loading={submitting}>
-            Sign In
-          </Button>
-        </form>
-
-        <div className="relative my-6">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-gray-200"></div>
-          </div>
-          <div className="relative flex justify-center text-sm">
-            <span className="px-3 bg-white text-gray-400">or</span>
-          </div>
-        </div>
-
-        <GoogleSignInButton
-          portal="buyer"
-          disabled={submitting}
-          fullWidth
-        />
-
-        <p className="text-sm text-slate-muted mt-5 text-center">
-          New to TrustNest?{' '}
-          <Link to="/register?type=buyer" className="text-gold-500 hover:text-gold-600">
-            Create an account
-          </Link>
-        </p>
-      </article>
-    </div>
+          </p>
+        </article>
+      </div>
+    </>
   );
 }

@@ -63,9 +63,9 @@ export default function RegisterPage({ sellerPortal = false }) {
       return 'Name and email are required.';
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return 'Please enter a valid email address.';
-    if (form.password.length < 8 || (isSeller && (!/[a-z]/.test(form.password) || !/[A-Z]/.test(form.password) || !/[0-9]/.test(form.password)))) {
+    if (form.password.length < 8 || (isSeller && (!/[a-z]/.test(form.password) || !/[A-Z]/.test(form.password) || !/[0-9]/.test(form.password) || !/[^A-Za-z0-9]/.test(form.password)))) {
       return isSeller
-        ? 'Password must be at least 8 characters and include upper-case, lower-case, and a number.'
+        ? 'Password must contain at least 8 characters with upper-case, lower-case, symbol, and number.'
         : 'Password must be at least 8 characters.';
     }
     if (form.password !== form.confirmPassword) return 'Password confirmation does not match.';
@@ -141,13 +141,28 @@ export default function RegisterPage({ sellerPortal = false }) {
 
           {isSeller && (
             <>
-              <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
-                <strong>Step 1 of 5 — Account Setup.</strong> TrustNest currently supports verified businesses operating in Davao City, Philippines. Completion does not immediately approve selling.
+              <div className="rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+                <strong className="font-semibold text-inherit">Step 1 of 5 — Account Setup.</strong> TrustNest currently supports verified businesses operating in Davao City, Philippines. Completion does not immediately approve selling.
               </div>
               <div className="grid grid-cols-5 gap-1" aria-label="Seller registration progress">
-                {['Account', 'Business', 'Authority', 'Verify', 'Payout'].map((label, index) => (
-                  <div key={label} className={`h-2 rounded-full ${index === 0 ? 'bg-blue-500' : 'bg-slate-200'}`} title={`Step ${index + 1} of 5: ${label}`} />
-                ))}
+                {[
+                  { label: 'Account', color: 'bg-red-600' },
+                  { label: 'Business', color: 'bg-red-400' },
+                  { label: 'Authority', color: 'bg-red-300' },
+                  { label: 'Verify', color: 'bg-red-200' },
+                  { label: 'Payout', color: 'bg-red-100' },
+                ].map((step, index) => {
+                  const currentStep = 1;
+                  const isCompleted = index < currentStep;
+
+                  return (
+                    <div
+                      key={step.label}
+                      className={`h-2 rounded-sm ${isCompleted ? step.color : 'bg-slate-200'}`}
+                      title={`Step ${index + 1} of 5: ${step.label}`}
+                    />
+                  );
+                })}
               </div>
               <div className="grid gap-3 md:grid-cols-3">
                 <Input label="First Name" required autoComplete="given-name" value={form.firstName} onChange={(event) => update('firstName', event.target.value)} />
@@ -164,7 +179,16 @@ export default function RegisterPage({ sellerPortal = false }) {
           <Input type="email" label="Email Address" required autoComplete="email" value={form.email} onChange={(event) => update('email', event.target.value)} />
           <Input label="Phone Number" required={isSeller} autoComplete="tel" value={form.phone} onChange={(event) => update('phone', event.target.value)} helper={isSeller ? 'Verification status is tracked separately until the phone is verified.' : undefined} />
           <div className="grid gap-3 md:grid-cols-2">
-            <Input type="password" label="Password" required autoComplete="new-password" helper={isSeller ? 'At least 8 characters with upper-case, lower-case, and a number.' : 'Minimum 8 characters.'} value={form.password} onChange={(event) => update('password', event.target.value)} />
+            <Input
+              type="password"
+              label="Password"
+              required
+              autoComplete="new-password"
+              helper={isSeller ? 'The password must contain at least 8 characters with upper-case, lower-case, symbol, and number.' : 'Minimum 8 characters.'}
+              helperClassName={isSeller ? 'text-emerald-600' : ''}
+              value={form.password}
+              onChange={(event) => update('password', event.target.value)}
+            />
             <Input type="password" label="Confirm Password" required autoComplete="new-password" value={form.confirmPassword} onChange={(event) => update('confirmPassword', event.target.value)} />
           </div>
 

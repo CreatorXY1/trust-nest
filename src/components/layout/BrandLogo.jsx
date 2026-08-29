@@ -34,7 +34,7 @@ export default function BrandLogo({
       />
       <div className={textWrapperClassName} style={textWrapperStyle}>
         <div className={nameClassName} style={nameStyle}>
-          Trust<span className="gradient-gold">Nest</span>
+          Trust<span className="gradient-green">Nest</span>
         </div>
         {subtitle ? (
           <div className={subtitleClassName} style={subtitleStyle}>

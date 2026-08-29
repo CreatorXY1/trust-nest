@@ -318,7 +318,7 @@ class EscrowRepository {
     }
 
     async loadSellerEscrowActivity(sellerId, filters = {}) {
-        const where = ['seller_id = $1'];
+        const where = ['el.seller_id = $1'];
         const params = [sellerId];
         let idx = 2;
 

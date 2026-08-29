@@ -167,11 +167,11 @@ function getFaqLocalReply(message, { isAuthenticated = false, user = null } = {}
     case 'where to login':
       return isAuthenticated
         ? `You are already signed in. You can continue from your TrustNest account here: ${getPortalHome(user)}.`
-        : 'You can log in to your TrustNest account here: /login.';
+        : 'Customer sign in: /login. Business seller sign in: /seller/login.';
     case 'where to sign up':
       return isAuthenticated
         ? `You are already signed in. You can continue from your TrustNest account here: ${getPortalHome(user)}.`
-        : 'You can create your TrustNest account here: /register. After signing up, you can browse products, track orders, and use escrow-protected checkout.';
+        : 'Customer sign up: /register?type=buyer. Business seller sign up: /seller/register-guide.';
     case 'where to buy products':
       return 'You can browse and buy home essentials and tools here: /products. Open a product, review the seller details, then add it to your cart.';
     case 'track my order':
@@ -187,7 +187,7 @@ function getFaqLocalReply(message, { isAuthenticated = false, user = null } = {}
         ? 'Seller support issues can be sent from your seller feedback page here: /seller/feedback.'
         : 'You can file or review order disputes here: /disputes. TrustNest escrow helps protect your payment while our team reviews the evidence fairly.';
     case 'seller onboarding':
-      if (!isAuthenticated) return 'Seller onboarding requires a seller account. Create one here: /seller/register, or log in to your seller account here: /seller/login.';
+      if (!isAuthenticated) return 'Seller onboarding requires a seller account. Create one here: /seller/register-guide, or log in to your seller account here: /seller/login.';
       return isSellerUser(user)
         ? 'You can continue seller onboarding here: /seller/onboarding. If your store is already active, open your seller dashboard here: /seller/dashboard.'
         : 'You are signed in as a buyer, so seller onboarding is not available for this account. You can manage your buyer profile here: /profile.';
@@ -254,7 +254,7 @@ function getRoleAwareLocalReply(message, { isAuthenticated = false, user = null 
 
   if (sellerOnboardingIntent) {
     if (!isAuthenticated) {
-      return 'Seller onboarding requires a seller account. Create one here: /seller/register, or log in to your seller account here: /seller/login.';
+      return 'Seller onboarding requires a seller account. Create one here: /seller/register-guide, or log in to your seller account here: /seller/login.';
     }
     if (isSellerUser(user)) {
       return 'You can continue seller onboarding here: /seller/onboarding. If your store is already active, open your seller dashboard here: /seller/dashboard.';
@@ -279,7 +279,7 @@ function renderMessageText(text, { isAuthenticated = false, user = null } = {}) 
 
     if (part.includes('@') && !part.startsWith('/')) {
       return (
-        <a key={`${part}-${index}`} className="tn-link" href={`mailto:${part}`}>
+        <a key={`${part}-${index}`} className="tn-chat-link" href={`mailto:${part}`}>
           {part}
         </a>
       );
@@ -289,7 +289,7 @@ function renderMessageText(text, { isAuthenticated = false, user = null } = {}) 
       const { href, label } = getRoleAwareLink(part, { isAuthenticated, user });
 
       return (
-        <Link key={`${part}-${index}`} className="tn-link" to={href}>
+        <Link key={`${part}-${index}`} className="tn-chat-link" to={href}>
           {label}
         </Link>
       );
@@ -297,7 +297,7 @@ function renderMessageText(text, { isAuthenticated = false, user = null } = {}) 
 
     if (/^https?:\/\//i.test(part)) {
       return (
-        <a key={`${part}-${index}`} className="tn-link" href={part} target="_blank" rel="noreferrer">
+        <a key={`${part}-${index}`} className="tn-chat-link" href={part} target="_blank" rel="noreferrer">
           {part}
         </a>
       );
@@ -466,7 +466,7 @@ function ChatPanel({ onClose }) {
         </div>
         <div className="tn-header__info">
           <p className="tn-header__name">Kiana</p>
-          <p className="tn-header__status">
+          <p className="tn-chat-header__status">
             <span className="tn-status-dot" aria-hidden="true" />
             Online Customer Assistant
           </p>
@@ -716,7 +716,7 @@ const STYLES = /* css */ `
   }
   .tn-header__info { flex: 1; }
   .tn-header__name { color: #fff; font-weight: 600; font-size: 14px; letter-spacing: 0.01em; }
-  .tn-header__status {
+  .tn-chat-header__status {
     font-size: 12px;
     color: rgba(255, 255, 255, 0.55);
     display: flex;
@@ -824,13 +824,13 @@ const STYLES = /* css */ `
 
   .tn-time { font-size: 10.5px; color: #a0a8bc; margin-top: 4px; padding: 0 4px; }
 
-  .tn-link {
+  .tn-chat-link {
     color: #b45309;
     font-weight: 700;
     text-decoration: underline;
     text-underline-offset: 2px;
   }
-  .tn-link:hover { color: #92400e; }
+  .tn-chat-link:hover { color: #92400e; }
 
   /* Quick chips */
   .tn-chips {
@@ -944,10 +944,10 @@ const STYLES = /* css */ `
     color: #1a1a2e;
     border-color: #ffad33;
   }
-  [data-theme="dark"] .tn-link {
+  [data-theme="dark"] .tn-chat-link {
     color: #ffad33;
   }
-  [data-theme="dark"] .tn-link:hover { color: #ffeacc; }
+  [data-theme="dark"] .tn-chat-link:hover { color: #ffeacc; }
   [data-theme="dark"] .tn-dot { background: #7d8fa3; }
   [data-theme="dark"] .tn-time { color: #7d8fa3; }
   [data-theme="dark"] .tn-chips { background: #131921; }
