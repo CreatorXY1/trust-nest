@@ -187,12 +187,16 @@
 
 .tn-cta--gold {
   color: #fff;
-  background: var(--tn-gold-dark);
-  box-shadow: 0 7px 16px rgba(228, 121, 17, 0.24);
+  background: var(--tn-gold);
+  box-shadow: none;
 }
 
-.tn-cta--gold:hover {
-  background: #c45500;
+.tn-cta--gold:hover,
+.tn-cta--gold:focus-visible {
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(245, 158, 11, 0.22);
 }
 
 .tn-cta--quiet {
@@ -219,11 +223,15 @@
   color: var(--tn-ink-soft);
   border-color: var(--tn-border);
   background: var(--tn-surface);
+  box-shadow: none;
 }
 
-.tn-cta--outline:hover {
-  border-color: var(--tn-gold);
-  color: var(--tn-gold-dark);
+.tn-cta--outline:hover,
+.tn-cta--outline:focus-visible {
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(245, 158, 11, 0.22);
 }
 
 .tn-cta--light {

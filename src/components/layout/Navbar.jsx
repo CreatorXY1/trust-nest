@@ -59,8 +59,8 @@ export default function Navbar() {
   const navLinks = [
     { to: '/', label: 'Home' },
     { to: '/products', label: 'Products' },
-    { href: '/#categories', label: 'Categories' },
-    { href: '/#how-it-works', label: 'How it works' },
+    { to: '/stores', label: 'Stores' },
+    { to: '/about', label: 'About us' },
   ];
   if (portalLink) {
     navLinks.push(portalLink);

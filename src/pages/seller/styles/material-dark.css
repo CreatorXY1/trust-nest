@@ -102,8 +102,8 @@
   --sv-page-title-color: #F1F5F9;
 
   /* ── Fonts ── */
-  --md-font-display: 'Space Grotesk', 'Inter', sans-serif;
-  --md-font-body: 'Inter', sans-serif;
+  --md-font-display: 'Poppins', 'Inter', 'Segoe UI', sans-serif;
+  --md-font-body: 'Inter', 'Segoe UI', sans-serif;
   --md-font-mono: 'IBM Plex Mono', monospace;
   --font-display: var(--md-font-display);
   --font-body: var(--md-font-body);

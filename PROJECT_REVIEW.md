@@ -2,6 +2,18 @@
 
 ## Changelog
 
+- 2026-08-29 — Normalized the buyer/seller theme font stacks so switching between light and dark mode no longer changes the text typography; the shared design tokens now keep a consistent Inter/Poppins stack across the app. (Author: Jeffrey Autentico; `src/components/layout/SellerLayout.jsx`, `src/pages/seller/styles/material-dark.css`)
+
+- 2026-08-29 — Added a dedicated About page for TrustNest with a mission-first narrative, trust pillars, and conversion-focused CTA blocks; the buyer navbar now links directly to the new route. (Author: Jeffrey Autentico; `src/pages/AboutPage.jsx`, `src/App.jsx`, `src/components/layout/Navbar.jsx`)
+
+- 2026-08-29 — Adjusted the Davao store directory to respect the site dark theme: the map and stat cards now use dark surfaces with white foreground text, and the empty Featured picks section was removed. (Author: Jeffrey Autentico; `src/pages/stores/StoreSearchPage.jsx`, `src/index.css`)
+
+- 2026-08-29 — Restricted the Davao store directory to TrustNest-verified sellers only, removed placeholder/duplicate shop entries, kept the public map to a real Davao city image, and left the page in a verified-only empty state until seller addresses are approved. (Author: Jeffrey Autentico; `src/pages/stores/StoreSearchPage.jsx`)
+
+- 2026-08-29 — Added a dedicated Davao City store-directory experience with a searchable verified shop directory, a live city map, and product highlights kept distinct from the catalog page; the Stores nav item now routes to `/stores`. (Author: Jeffrey Autentico; `src/pages/stores/StoreSearchPage.jsx`, `src/App.jsx`, `src/components/layout/Navbar.jsx`)
+
+- 2026-08-29 — Replaced the buyer navigation links for Categories and How it works with functional Stores and About us links. (Author: GitHub Copilot; `src/components/layout/Navbar.jsx`)
+
 - 2026-08-29 — Fixed the buyer login portal disappearing after Google sign-in cancellation or browser back navigation by keeping `LoginPage` hook order stable across the auth bootstrap loading transition, and added a regression test. (Author: GitHub Copilot; `src/pages/auth/LoginPage.jsx`, `src/test/unit/loginPage.test.jsx`)
 
 - 2026-08-29 — Simplified the buyer sign-in experience by removing the “Buyer” label, deleting the announcement banner, adding a compact customer/seller selector with a subtle blue accent, and switching the TrustNest logo pulse to a blue glow. (Author: Jeffrey Autentico; `src/components/layout/Layout.jsx`, `src/pages/auth/LoginPage.jsx`, `src/index.css`, `src/components/layout/Navbar.jsx`)

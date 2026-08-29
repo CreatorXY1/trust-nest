@@ -33,6 +33,14 @@
 
 ---
 
+**About page implementation (2026-08-29):** A dedicated `/about` route now renders a TrustNest mission-first About page with trust pillars, seller/buyer protection messaging, and CTA sections aligned to the public marketplace branding. The buyer navbar routes the “About us” item to this dedicated page instead of the home-page anchor.
+
+**Davao shop directory dark-theme update (2026-08-29):** The `/stores` route now uses dark-mode-safe surfaces for its map and stat cards, with white foreground text in dark mode. The empty Featured picks section was removed so the storefront remains visually clean in both themes.
+
+**Davao shop directory update (2026-08-29):** A dedicated `/stores` route now exposes a Davao City storefront search experience. The public listing stays restricted to TrustNest-verified sellers only, with a real city map, and it intentionally remains empty until approved seller addresses are confirmed. This prevents fake or unregistered shops from being displayed while preserving the future verified-shop flow.
+
+**Buyer navigation update (2026-08-29):** The shared marketplace navbar now labels the catalog entry as “Stores” and points it to `/products`; the former “How it works” entry is now “About us” and points to the homepage’s `#why-trustnest` information section.
+
 **OAuth navigation correction (2026-08-29):** `LoginPage` now registers all hooks before conditional loading/auth redirects. This preserves React hook order when the auth provider finishes bootstrapping after a Google OAuth cancellation or browser back navigation, preventing the login portal from becoming an empty `#root`. The transition is covered by `src/test/unit/loginPage.test.jsx`.
 
 **Public auth UI update (2026-08-29):** The buyer login page now uses the simplified title “Sign In,” includes a minimal segmented control for customer and seller sign-in options, removes the announcement bar from the shell, and changes the TrustNest logo pulsing highlight from gold to blue. This keeps the buyer entry flow focused while preserving the seller portal route switch.
@@ -2382,6 +2390,8 @@ Phase 0C added Helmet headers, endpoint-specific brute-force throttles, global A
 ## 23. Mobile-First Design
 
 ## Changelog
+
+- 2026-08-29 — Normalized the buyer/seller theme font stacks so light/dark switching keeps the same typography instead of swapping families mid-theme transition; the app uses consistent Inter/Poppins CSS variables for both modes. (Author: Jeffrey Autentico; `src/components/layout/SellerLayout.jsx`, `src/pages/seller/styles/material-dark.css`)
 
 - 2026-08-27 — Updated the avatar URL integration fixture to create the active seller business membership required by seller messaging authorization, restoring coverage for all 15 HTTP integration tests. (Author: GitHub Copilot; `src/test/integration/avatarUrls.test.js`)
 - 2026-08-27 — Widened the public seller registration guide shell to a 1440px responsive content frame so section borders, cards, process steps, and CTAs use the available desktop width consistently. (Author: GitHub Copilot; `src/components/layout/Layout.jsx`, `src/index.css`)
