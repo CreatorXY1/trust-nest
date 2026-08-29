@@ -14,7 +14,7 @@ import '../../pages/seller/styles/material-dark.css';
    Kept in this file so the component is fully self-contained.
    ============================================================ */
 const SELLER_SHELL_STYLES = `
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&family=IBM+Plex+Mono:wght@500&display=swap');
 
 /* ── Light theme (default) ── */
 :root,
@@ -55,8 +55,8 @@ const SELLER_SHELL_STYLES = `
   --sidebar-w:         248px;
   --sidebar-w-collapsed: 76px;
   --header-h:      64px;
-  --font-display:  'Space Grotesk', 'Inter', sans-serif;
-  --font-body:     'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display:  'Poppins', 'Inter', 'Segoe UI', sans-serif;
+  --font-body:     'Inter', 'Segoe UI', sans-serif;
   --font-mono:     'IBM Plex Mono', 'SFMono-Regular', monospace;
   --ease:          cubic-bezier(0.4, 0, 0.2, 1);
 }
