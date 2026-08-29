@@ -2,6 +2,8 @@
 
 ## Changelog
 
+- 2026-08-29 — Fixed the buyer login portal disappearing after Google sign-in cancellation or browser back navigation by keeping `LoginPage` hook order stable across the auth bootstrap loading transition, and added a regression test. (Author: GitHub Copilot; `src/pages/auth/LoginPage.jsx`, `src/test/unit/loginPage.test.jsx`)
+
 - 2026-08-29 — Simplified the buyer sign-in experience by removing the “Buyer” label, deleting the announcement banner, adding a compact customer/seller selector with a subtle blue accent, and switching the TrustNest logo pulse to a blue glow. (Author: Jeffrey Autentico; `src/components/layout/Layout.jsx`, `src/pages/auth/LoginPage.jsx`, `src/index.css`, `src/components/layout/Navbar.jsx`)
 
 - 2026-08-28 — Preserved a 320px minimum desktop width for the seller navigation search field so its placeholder remains visible alongside the icon and shortcut hint. (Author: GitHub Copilot; `src/components/layout/SellerLayout.jsx`)
