@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
+import OtpVerificationModal from '../../components/auth/OtpVerificationModal';
 import BuyerSellerTransitionGuard, { useBuyerSellerTransition } from '../../components/auth/BuyerSellerTransitionGuard';
 
 function getRedirectPath(location, onboarding) {
@@ -20,8 +21,14 @@ export default function SellerLoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { login, selectSellerBusiness, loading, isAuthenticated, user, sellerContext } = useAuth();
-  const [form, setForm] = useState({ email: '', password: '' });
+  const { login, verifyOtp, resendOtp, selectSellerBusiness, loading, isAuthenticated, user, sellerContext } = useAuth();
+  const [form, setForm] = useState({ email: '', password: '', rememberMe: false });
+  const [otpState, setOtpState] = useState({
+    isOpen: false,
+    otpSessionId: '',
+    maskedEmail: '',
+    expiresIn: 60,
+  });
   const [selection, setSelection] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(() => searchParams.get('error') ?? '');
@@ -69,7 +76,19 @@ export default function SellerLoginPage() {
         portal: 'seller',
         email: form.email.trim(),
         password: form.password,
+        rememberMe: form.rememberMe,
       });
+
+      if (data?.otpRequired) {
+        setOtpState({
+          isOpen: true,
+          otpSessionId: data.otpSessionId,
+          maskedEmail: data.maskedEmail,
+          expiresIn: data.expiresIn || 60,
+        });
+        return;
+      }
+
       if (data.sellerContext?.requiresBusinessSelection) {
         setSelection(data.sellerContext);
         return;
@@ -80,6 +99,17 @@ export default function SellerLoginPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleOtpVerify({ otpSessionId, code }) {
+    const data = await verifyOtp({ otpSessionId, code });
+    setOtpState((prev) => ({ ...prev, isOpen: false }));
+
+    if (data.sellerContext?.requiresBusinessSelection) {
+      setSelection(data.sellerContext);
+      return;
+    }
+    navigate(getRedirectPath(location, data.onboarding), { replace: true });
   }
 
   async function handleSelectBusiness(businessId) {
@@ -124,57 +154,80 @@ export default function SellerLoginPage() {
   }
 
   return (
-    <section className="seller-auth-card" aria-labelledby="seller-login-title">
-      <p className="seller-auth-card__eyebrow">Seller Portal</p>
-      <h1 id="seller-login-title">Company Seller Sign In</h1>
-      <p className="seller-auth-card__description">Use the company email assigned to you by your business administrator.</p>
+    <>
+      <OtpVerificationModal
+        isOpen={otpState.isOpen}
+        onClose={() => setOtpState((prev) => ({ ...prev, isOpen: false }))}
+        otpSessionId={otpState.otpSessionId}
+        maskedEmail={otpState.maskedEmail}
+        expiresIn={otpState.expiresIn}
+        onVerify={handleOtpVerify}
+        onResend={resendOtp}
+        title="Seller Sign In Verification"
+        subtitle="For your security, enter the 6-digit verification code sent to your company email."
+      />
 
-      {(error || searchParams.get('error')) && (
-        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error || searchParams.get('error')}
+      <section className="seller-auth-card" aria-labelledby="seller-login-title">
+        <p className="seller-auth-card__eyebrow">Seller Portal</p>
+        <h1 id="seller-login-title">Company Seller Sign In</h1>
+        <p className="seller-auth-card__description">Use the company email assigned to you by your business administrator.</p>
+
+        {(error || searchParams.get('error')) && (
+          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error || searchParams.get('error')}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <Input
+            type="email"
+            label="Company Email"
+            required
+            autoComplete="email"
+            value={form.email}
+            onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
+          />
+          <Input
+            type="password"
+            label="Password"
+            required
+            autoComplete="current-password"
+            value={form.password}
+            onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
+          />
+          <div className="flex items-center justify-between">
+            <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-600 dark:text-slate-300 select-none">
+              <input
+                type="checkbox"
+                checked={form.rememberMe}
+                onChange={(e) => setForm((prev) => ({ ...prev, rememberMe: e.target.checked }))}
+                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500/20"
+              />
+              <span>Remember me</span>
+            </label>
+            <Link to="/seller/forgot-password" className="seller-auth-card__footer-link text-sm">Forgot password?</Link>
+          </div>
+          <Button type="submit" fullWidth loading={submitting}>Sign in to Seller Portal</Button>
+        </form>
+
+        <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-wide text-slate-400">
+          <span className="h-px flex-1 bg-slate-200" />
+          or
+          <span className="h-px flex-1 bg-slate-200" />
         </div>
-      )}
+        <GoogleSignInButton portal="seller" companyEmail={form.email} fullWidth />
 
-      <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-        <Input
-          type="email"
-          label="Company Email"
-          required
-          autoComplete="email"
-          value={form.email}
-          onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
-        />
-        <Input
-          type="password"
-          label="Password"
-          required
-          autoComplete="current-password"
-          value={form.password}
-          onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
-        />
-        <div className="flex justify-end">
-          <Link to="/seller/forgot-password" className="seller-auth-card__footer-link text-sm">Forgot password?</Link>
-        </div>
-        <Button type="submit" fullWidth loading={submitting}>Sign in to Seller Portal</Button>
-      </form>
-
-      <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-wide text-slate-400">
-        <span className="h-px flex-1 bg-slate-200" />
-        or
-        <span className="h-px flex-1 bg-slate-200" />
-      </div>
-      <GoogleSignInButton portal="seller" companyEmail={form.email} fullWidth />
-
-      <p className="mt-6 text-center text-sm text-slate-600">
-        Need a seller account?{' '}
-        <BuyerSellerTransitionGuard destination="/seller/register">
-          {(requestTransition) => (
-            <Link to="/seller/register" onClick={requestTransition} className="seller-auth-card__footer-link">
-              Register my business shop
-            </Link>
-          )}
-        </BuyerSellerTransitionGuard>
-      </p>
-    </section>
+        <p className="mt-6 text-center text-sm text-slate-600">
+          Need a seller account?{' '}
+          <BuyerSellerTransitionGuard destination="/seller/register">
+            {(requestTransition) => (
+              <Link to="/seller/register" onClick={requestTransition} className="seller-auth-card__footer-link">
+                Register my business shop
+              </Link>
+            )}
+          </BuyerSellerTransitionGuard>
+        </p>
+      </section>
+    </>
   );
 }

@@ -84,16 +84,16 @@ class AuthService {
         this.uuid = uuid;
         this.redis = redis;
         this.signToken = signToken;
-        this.normalizeEmail = normalizeEmail;
+        this.normalizeEmail = normalizeEmail || ((email) => String(email || '').trim().toLowerCase());
         this.hashResetToken = hashResetToken;
         this.resetTokenKey = resetTokenKey;
         this.resetUserKey = resetUserKey;
         this.resetUsedKey = resetUsedKey;
-        this.sanitizeText = sanitizeText;
+        this.sanitizeText = sanitizeText || ((text) => typeof text === 'string' ? text.trim() : text);
         this.USER_PUBLIC_SELECT = USER_PUBLIC_SELECT;
-        this.formatError = formatError;
-        this.mapDbError = mapDbError;
-        this.isDateDue = isDateDue;
+        this.formatError = formatError || ((err) => err?.message || 'Error occurred');
+        this.mapDbError = mapDbError || ((err) => err);
+        this.isDateDue = isDateDue || ((date) => Boolean(date && new Date(date) <= new Date()));
         this.finalizeAccountDeletion = finalizeAccountDeletion;
         this.accountDeletionInfo = accountDeletionInfo;
         this.getDeletionScheduleDate = getDeletionScheduleDate;
@@ -131,6 +131,10 @@ class AuthService {
 
     getPortalClientOrigin(portal) {
         return portal === 'seller' ? this.SELLER_CLIENT_ORIGIN : this.CLIENT_ORIGIN;
+    }
+
+    normalizeEmail(email) {
+        return String(email || '').trim().toLowerCase();
     }
 
     _sellerContextClaims(row) {
@@ -213,6 +217,153 @@ class AuthService {
         };
     }
 
+    _hashIdentifier(str) {
+        return this.crypto.createHash('sha256').update(String(str ?? 'unknown')).digest('hex').slice(0, 32);
+    }
+
+    _generateOtpCode() {
+        return String(this.crypto.randomInt(100000, 1000000));
+    }
+
+    _hashOtp(code) {
+        return this.crypto.createHash('sha256').update(String(code ?? '').trim()).digest('hex');
+    }
+
+    _maskEmail(email) {
+        const str = String(email ?? '');
+        const [user, domain] = str.split('@');
+        if (!domain) return str;
+        const maskedUser = user.length <= 2 ? user[0] + '***' : user[0] + '***' + user[user.length - 1];
+        return `${maskedUser}@${domain}`;
+    }
+
+    async _sendOtpEmail({ email, code, purpose }) {
+        const normalizedEmail = String(email ?? '').trim().toLowerCase();
+        const isRegistration = purpose?.includes('registration');
+        const subject = isRegistration
+            ? 'TrustNest Verification Code for Registration'
+            : 'TrustNest Login Verification Code';
+        const text = `Your TrustNest verification code is: ${code}\n\nThis code expires in 1 minute. Do not share this code with anyone.`;
+        const html = `
+            <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
+                <h2 style="color: #0f172a; margin-bottom: 8px;">TrustNest Verification</h2>
+                <p style="color: #475569; font-size: 14px;">Enter the following verification code to complete your ${isRegistration ? 'registration' : 'sign in'}:</p>
+                <div style="background: #f1f5f9; padding: 16px; text-align: center; border-radius: 6px; margin: 20px 0;">
+                    <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #0284c7;">${code}</span>
+                </div>
+                <p style="color: #dc2626; font-size: 13px; font-weight: bold;">This code expires in 1 minute.</p>
+                <p style="color: #94a3b8; font-size: 12px; margin-top: 24px;">If you did not request this code, please ignore this email.</p>
+            </div>
+        `;
+
+        if (this.ALPHA_EMAIL_MODE === 'console' || (process.env.NODE_ENV ?? 'development') === 'test') {
+            console.log(`[AuthOTP] Verification code for ${normalizedEmail}: ${code}`);
+            return { provider: 'console' };
+        }
+
+        const isSendGridProvider = ['sendgrid', 'twilio', 'twilio-sendgrid', 'twilio_sendgrid'].includes(this.PASSWORD_RESET_EMAIL_PROVIDER);
+        if (isSendGridProvider) {
+            const effectiveKey = this.SENDGRID_API_KEY || this.TWILIO_SENDGRID_API_KEY;
+            if (effectiveKey && typeof fetch === 'function') {
+                try {
+                    const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
+                        method: 'POST',
+                        headers: { Authorization: `Bearer ${effectiveKey}`, 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            personalizations: [{ to: [{ email: normalizedEmail }] }],
+                            from: { email: this.PASSWORD_RESET_EMAIL_FROM, name: this.PASSWORD_RESET_EMAIL_FROM_NAME },
+                            subject,
+                            content: [{ type: 'text/plain', value: text }, { type: 'text/html', value: html }],
+                        }),
+                    });
+                    if (response.ok) return { provider: 'sendgrid' };
+                } catch (err) {
+                    console.error('[AuthOTP] SendGrid error:', err?.message);
+                }
+            }
+        } else if (this.PASSWORD_RESET_EMAIL_PROVIDER === 'resend' && this.RESEND_API_KEY && typeof fetch === 'function') {
+            try {
+                const response = await fetch('https://api.resend.com/emails', {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${this.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        from: `${this.PASSWORD_RESET_EMAIL_FROM_NAME} <${this.PASSWORD_RESET_EMAIL_FROM}>`,
+                        to: [normalizedEmail], subject, text, html,
+                    }),
+                });
+                if (response.ok) return { provider: 'resend' };
+            } catch (err) {
+                console.error('[AuthOTP] Resend error:', err?.message);
+            }
+        }
+
+        console.log(`[AuthOTP] Verification code logged: ${code}`);
+        return { provider: 'console' };
+    }
+
+    async _checkLoginLockout({ email, clientIp }) {
+        const ipHash = this._hashIdentifier(clientIp);
+        const normalizedEmail = this.normalizeEmail(email);
+
+        const ipAccLockoutKey = `auth:lockout:ip_acc:${ipHash}:${normalizedEmail}`;
+        if (await this.redis.exists(ipAccLockoutKey)) {
+            throw new AuthServiceError('Too many incorrect login attempts. Please wait a few minutes before trying again.', 429);
+        }
+
+        const ipLockoutKey = `auth:lockout:ip:${ipHash}`;
+        if (await this.redis.exists(ipLockoutKey)) {
+            throw new AuthServiceError('Too many incorrect login attempts. Please wait a few minutes before trying again.', 429);
+        }
+    }
+
+    async _recordFailedLoginAttempt({ email, clientIp }) {
+        const ipHash = this._hashIdentifier(clientIp);
+        const normalizedEmail = this.normalizeEmail(email);
+
+        const ipAccKey = `auth:failed:ip_acc:${ipHash}:${normalizedEmail}`;
+        const ipAccAttempts = Number.parseInt((await this.redis.get(ipAccKey)) || '0', 10) + 1;
+        await this.redis.setex(ipAccKey, 900, String(ipAccAttempts));
+
+        if (ipAccAttempts >= 5) {
+            await this.redis.setex(`auth:lockout:ip_acc:${ipHash}:${normalizedEmail}`, 300, '1');
+        }
+
+        const ipKey = `auth:failed:ip:${ipHash}`;
+        const ipAttempts = Number.parseInt((await this.redis.get(ipKey)) || '0', 10) + 1;
+        await this.redis.setex(ipKey, 900, String(ipAttempts));
+
+        if (ipAttempts >= 15) {
+            await this.redis.setex(`auth:lockout:ip:${ipHash}`, 300, '1');
+        }
+    }
+
+    async _clearFailedLoginAttempts({ email, clientIp }) {
+        const ipHash = this._hashIdentifier(clientIp);
+        const normalizedEmail = this.normalizeEmail(email);
+        await Promise.all([
+            this.redis.del(`auth:failed:ip_acc:${ipHash}:${normalizedEmail}`),
+            this.redis.del(`auth:lockout:ip_acc:${ipHash}:${normalizedEmail}`),
+        ]);
+    }
+
+    validatePassword(password) {
+        if (typeof password !== 'string' || password.length <= 8) {
+            throw new AuthServiceError('Password must contain more than 8 characters', 400);
+        }
+        if (!/[A-Z]/.test(password)) {
+            throw new AuthServiceError('Password must contain at least one uppercase letter (A-Z)', 400);
+        }
+        if (!/[a-z]/.test(password)) {
+            throw new AuthServiceError('Password must contain at least one lowercase letter (a-z)', 400);
+        }
+        if (!/[0-9]/.test(password)) {
+            throw new AuthServiceError('Password must contain at least one number (0-9)', 400);
+        }
+        if (!/[^A-Za-z0-9]/.test(password)) {
+            throw new AuthServiceError('Password must contain at least one symbol or special character', 400);
+        }
+    }
+
     validateRegistrationPayload(data = {}, normalizedAccountType, { invitation = false } = {}) {
         const firstName = String(data.firstName ?? '').trim();
         const lastName = String(data.lastName ?? '').trim();
@@ -229,9 +380,7 @@ class AuthService {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
             throw new AuthServiceError('Please enter a valid email address', 400);
         }
-        if (password.length < 8 || (isSellerRegistration && (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)))) {
-            throw new AuthServiceError('Password must be at least 8 characters and include upper-case, lower-case, and a number', 400);
-        }
+        this.validatePassword(password);
         if (data.confirmPassword !== undefined && password !== String(data.confirmPassword)) {
             throw new AuthServiceError('Password confirmation does not match', 400);
         }
@@ -240,16 +389,16 @@ class AuthService {
         }
     }
 
-    // ── Registration ─────────────────────────────────────
+    // ── Registration (Generates OTP) ──────────────────────
 
-    async register(data) {
+    async register(data, { clientIp } = {}) {
         const {
             name, firstName, middleName, lastName, email, password, confirmPassword, phone,
             accountType, role, sellerType,
             businessType, storeName, businessAddress, businessCity, businessCountry,
             governmentIdNumber, businessRegistrationNumber, taxIdentificationNumber,
             payoutMethod, payoutAccount, preferredCurrency,
-            portal, sellerInvitationToken,
+            portal, sellerInvitationToken, googleTicket,
         } = data;
 
         const normalizedAccountType = normalizeAccountType(accountType ?? role ?? sellerType);
@@ -266,6 +415,24 @@ class AuthService {
         }
         this.validateRegistrationPayload(data, normalizedAccountType, { invitation: isInvitationRegistration });
 
+        const normalizedEmail = this.normalizeEmail(email);
+
+        let googleData = null;
+        if (googleTicket) {
+            const storedTicket = await this.redis.get(`google_reg_ticket:${googleTicket}`);
+            if (!storedTicket) {
+                throw new AuthServiceError('Google registration session has expired. Please sign in with Google again.', 400);
+            }
+            googleData = JSON.parse(storedTicket);
+            if (this.normalizeEmail(googleData.email) !== normalizedEmail) {
+                throw new AuthServiceError('Registration email must match the verified Google account.', 400);
+            }
+        }
+
+        if (await this.userRepository.emailExists(normalizedEmail)) {
+            throw new AuthServiceError('An account with this email already exists', 409);
+        }
+
         if (accountRole === 'seller' && preferredCurrency !== undefined
             && String(preferredCurrency).trim().toUpperCase() !== 'PHP') {
             throw new AuthServiceError('TrustNest seller registration is fixed to PHP.', 400);
@@ -275,109 +442,57 @@ class AuthService {
             throw new AuthServiceError('Seller business membership is not configured.', 503);
         }
 
-        const normalizedEmail = this.normalizeEmail(email);
-        const hash = await this.bcrypt.hash(password, this.SALT_ROUNDS);
-        const payload = {
-            business_type: this.sanitizeText(businessType, 80),
-            store_name: this.sanitizeText(storeName, 120),
-            business_address: this.sanitizeText(businessAddress, 240),
-            business_city: this.sanitizeText(businessCity, 120),
-            business_country: this.sanitizeText(businessCountry, 120),
-            government_id_number: this.sanitizeText(governmentIdNumber, 120),
-            business_registration_number: this.sanitizeText(businessRegistrationNumber, 120),
-            tax_identification_number: this.sanitizeText(taxIdentificationNumber, 120),
-            payout_method: this.sanitizeText(payoutMethod, 80),
-            payout_account: this.sanitizeText(payoutAccount, 160),
-            preferred_currency: accountRole === 'seller' ? 'PHP' : this.sanitizeText(preferredCurrency, 12)?.toUpperCase() ?? null,
-        };
-        const normalizedFirstName = this.sanitizeText(firstName, 80);
-        const normalizedMiddleName = this.sanitizeText(middleName, 80);
-        const normalizedLastName = this.sanitizeText(lastName, 80);
-        const accountName = accountRole === 'seller'
-            ? [normalizedFirstName, normalizedMiddleName, normalizedLastName].filter(Boolean).join(' ')
-            : String(name).trim();
-
-        const user = await this.userRepository.withTransaction(async (client) => {
-            if (await this.userRepository.emailExistsInTransaction(normalizedEmail, client)) {
-                throw new AuthServiceError('An account with this email already exists', 409);
-            }
-
-            let invitation = null;
-            if (isInvitationRegistration) {
-                const tokenHash = this.crypto.createHash('sha256').update(invitationToken).digest('hex');
-                invitation = await this.businessRepository.findPendingInvitationByTokenHash(tokenHash, client);
-                if (!invitation || this.normalizeEmail(invitation.email) !== normalizedEmail) {
-                    throw new AuthServiceError('Invalid or expired seller invitation.', 400);
-                }
-            }
-
-            const createdUser = await this.userRepository.createUser({
-                id: this.uuid(),
-                name: accountName,
-                firstName: normalizedFirstName,
-                middleName: normalizedMiddleName,
-                lastName: normalizedLastName,
-                email: normalizedEmail,
-                passwordHash: hash,
-                phone: this.sanitizeText(phone, 40),
-                role: accountRole,
-                sellerType: normalizedSellerType,
-                sellerOnboardingStep: isInvitationRegistration ? 1 : (accountRole === 'seller' ? 2 : 1),
-                sellerOnboardingCompleted: false,
-                sellerCanSell: false,
-                businessType: isInvitationRegistration ? null : null,
-                storeName: null,
-                businessAddress: null,
-                businessCity: null,
-                businessCountry: null,
-                governmentIdNumber: null,
-                businessRegistrationNumber: null,
-                taxIdentificationNumber: null,
-                payoutMethod: null,
-                payoutAccount: null,
-                preferredCurrency: accountRole === 'seller' ? 'PHP' : payload.preferred_currency,
-                emailVerificationStatus: 'PENDING',
-                phoneVerificationStatus: 'UNVERIFIED',
-                verificationStatus: 'UNVERIFIED',
-            }, this.USER_PUBLIC_SELECT, client);
-
-            if (accountRole === 'seller') {
-                if (isInvitationRegistration) {
-                    const accepted = await this.businessRepository.acceptInvitation({
-                        invitationId: invitation.invitation_id,
-                        userId: createdUser.id,
-                        email: normalizedEmail,
-                    }, client);
-                    if (!accepted) throw new AuthServiceError('Seller invitation is no longer available.', 409);
-                }
-            }
-
-            return createdUser;
-        });
-
-        if (accountRole !== 'seller') {
-            return { token: this.signToken(user), user, onboarding: null };
+        if (await this.redis.exists(`auth:otp_cooldown:${normalizedEmail}`)) {
+            throw new AuthServiceError('You have requested too many verification codes. Please wait a few minutes before requesting another code.', 429);
         }
 
-        const emailVerification = await this.requestEmailVerification(user.id);
-        const sellerState = isInvitationRegistration ? await this._getSellerState(user.id) : null;
-        return {
-            ...this._sellerSession(user, sellerState),
-            accountCreated: true,
-            emailVerificationRequired: true,
-            emailVerification,
-            onboarding: isInvitationRegistration ? this._sellerOnboarding(user, sellerState) : {
-                canSell: false,
-                step: 2,
-                completed: false,
-                status: 'ACCOUNT_CREATED',
+        const code = this._generateOtpCode();
+        const otpSessionId = this.uuid();
+        const otpHash = this._hashOtp(code);
+
+        const sessionPayload = {
+            otpSessionId,
+            purpose: googleData ? 'google_registration' : 'registration',
+            email: normalizedEmail,
+            googleTicket: googleTicket || null,
+            googleId: googleData?.googleId || null,
+            googlePicture: googleData?.picture || null,
+            registrationData: {
+                ...data,
+                normalizedAccountType,
+                accountRole,
+                normalizedSellerType,
+                isInvitationRegistration,
+                invitationToken,
             },
+            otpHash,
+            resendCount: 0,
+            failedAttempts: 0,
+            expiresAt: Date.now() + 60 * 1000,
+            clientIp,
         };
+
+        await this.redis.setex(`auth:otp:session:${otpSessionId}`, 900, JSON.stringify(sessionPayload));
+        await this._sendOtpEmail({ email: normalizedEmail, code, purpose: sessionPayload.purpose });
+
+        const response = {
+            otpRequired: true,
+            otpSessionId,
+            maskedEmail: this._maskEmail(normalizedEmail),
+            expiresIn: 60,
+            message: 'Enter the verification code sent to your email. This code expires in 1 minute.',
+        };
+
+        if ((process.env.NODE_ENV ?? 'development') === 'test' || this.ALPHA_EMAIL_MODE === 'console') {
+            response.devOtp = code;
+        }
+
+        return response;
     }
 
-    // ── Login ────────────────────────────────────────────
+    // ── Login (Generates 2-Step OTP) ──────────────────────
 
-    async login({ email, password, portal = 'buyer' }) {
+    async login({ email, password, portal = 'buyer', rememberMe = false }, { clientIp } = {}) {
         if (!email || !password) {
             throw new AuthServiceError('Email and password are required', 400);
         }
@@ -388,8 +503,12 @@ class AuthService {
         }
 
         const normalizedEmail = this.normalizeEmail(email);
+
+        await this._checkLoginLockout({ email: normalizedEmail, clientIp });
+
         const user = await this.userRepository.findByEmailWithPassword(normalizedEmail, this.USER_PUBLIC_SELECT);
         if (!user) {
+            await this._recordFailedLoginAttempt({ email: normalizedEmail, clientIp });
             throw new AuthServiceError('Invalid email or password', 401);
         }
 
@@ -403,8 +522,11 @@ class AuthService {
 
         const valid = await this.bcrypt.compare(password, user.password_hash);
         if (!valid) {
+            await this._recordFailedLoginAttempt({ email: normalizedEmail, clientIp });
             throw new AuthServiceError('Invalid email or password', 401);
         }
+
+        await this._clearFailedLoginAttempts({ email: normalizedEmail, clientIp });
 
         const { password_hash: _, ...safe } = user;
         const role = String(safe.role ?? '').toLowerCase();
@@ -415,11 +537,272 @@ class AuthService {
             const correctPortal = role === 'seller' ? 'seller' : 'admin';
             throw new AuthServiceError(`This account belongs to the ${correctPortal} portal. Please sign in there instead.`, 403);
         }
-        if (normalizedPortal === 'seller') {
-            return this._sellerSession(safe, await this._getOptionalSellerState(safe.id));
+
+        if (await this.redis.exists(`auth:otp_cooldown:${normalizedEmail}`)) {
+            throw new AuthServiceError('You have requested too many verification codes. Please wait a few minutes before requesting another code.', 429);
         }
 
-        return { token: this.signToken(safe), user: safe, onboarding: null };
+        const code = this._generateOtpCode();
+        const otpSessionId = this.uuid();
+        const otpHash = this._hashOtp(code);
+
+        const sessionPayload = {
+            otpSessionId,
+            purpose: 'login_2fa',
+            userId: safe.id,
+            email: safe.email,
+            portal: normalizedPortal,
+            rememberMe: Boolean(rememberMe),
+            otpHash,
+            resendCount: 0,
+            failedAttempts: 0,
+            expiresAt: Date.now() + 60 * 1000,
+            clientIp,
+        };
+
+        await this.redis.setex(`auth:otp:session:${otpSessionId}`, 900, JSON.stringify(sessionPayload));
+        await this._sendOtpEmail({ email: safe.email, code, purpose: 'login_2fa' });
+
+        const response = {
+            otpRequired: true,
+            otpSessionId,
+            maskedEmail: this._maskEmail(safe.email),
+            expiresIn: 60,
+            message: 'Enter the verification code sent to your email. This code expires in 1 minute.',
+        };
+
+        if ((process.env.NODE_ENV ?? 'development') === 'test' || this.ALPHA_EMAIL_MODE === 'console') {
+            response.devOtp = code;
+        }
+
+        return response;
+    }
+
+    // ── OTP Verification & Resend ────────────────────────
+
+    async verifyOtp({ otpSessionId, code }, { clientIp } = {}) {
+        const normalizedSessionId = String(otpSessionId ?? '').trim();
+        const normalizedCode = String(code ?? '').trim();
+
+        if (!normalizedSessionId || !normalizedCode) {
+            throw new AuthServiceError('Verification session ID and code are required.', 400);
+        }
+
+        const sessionKey = `auth:otp:session:${normalizedSessionId}`;
+        const rawSession = await this.redis.get(sessionKey);
+        if (!rawSession) {
+            throw new AuthServiceError('Invalid or expired verification session. Please request a new code.', 400);
+        }
+
+        let session;
+        try {
+            session = JSON.parse(rawSession);
+        } catch {
+            await this.redis.del(sessionKey);
+            throw new AuthServiceError('Invalid verification session. Please request a new code.', 400);
+        }
+
+        if (Date.now() > session.expiresAt) {
+            throw new AuthServiceError('Verification code has expired. Please request a new code.', 400);
+        }
+
+        if (session.otpHash !== this._hashOtp(normalizedCode)) {
+            session.failedAttempts = (session.failedAttempts || 0) + 1;
+            if (session.failedAttempts >= 5) {
+                await this.redis.del(sessionKey);
+                throw new AuthServiceError('Too many incorrect verification attempts. This code has been invalidated. Please request a new code.', 400);
+            }
+            await this.redis.setex(sessionKey, 900, JSON.stringify(session));
+            throw new AuthServiceError('Invalid verification code.', 400);
+        }
+
+        await this.redis.del(sessionKey);
+
+        if (session.purpose === 'login_2fa') {
+            const user = await this.userRepository.findById(session.userId, this.USER_PUBLIC_SELECT);
+            if (!user) throw new AuthServiceError('User not found', 404);
+
+            if (session.portal === 'seller') {
+                return this._sellerSession(user, await this._getOptionalSellerState(user.id));
+            }
+            return { token: this.signToken(user), user, onboarding: null };
+        }
+
+        if (session.purpose === 'registration' || session.purpose === 'google_registration') {
+            const reg = session.registrationData;
+            const hash = await this.bcrypt.hash(reg.password, this.SALT_ROUNDS);
+            const normalizedFirstName = this.sanitizeText(reg.firstName, 80);
+            const normalizedMiddleName = this.sanitizeText(reg.middleName, 80);
+            const normalizedLastName = this.sanitizeText(reg.lastName, 80);
+            const accountName = reg.accountRole === 'seller'
+                ? [normalizedFirstName, normalizedMiddleName, normalizedLastName].filter(Boolean).join(' ')
+                : String(reg.name).trim();
+
+            const user = await this.userRepository.withTransaction(async (client) => {
+                if (await this.userRepository.emailExistsInTransaction(session.email, client)) {
+                    throw new AuthServiceError('An account with this email already exists', 409);
+                }
+
+                let invitation = null;
+                if (reg.isInvitationRegistration) {
+                    const tokenHash = this.crypto.createHash('sha256').update(reg.invitationToken).digest('hex');
+                    invitation = await this.businessRepository.findPendingInvitationByTokenHash(tokenHash, client);
+                    if (!invitation || this.normalizeEmail(invitation.email) !== session.email) {
+                        throw new AuthServiceError('Invalid or expired seller invitation.', 400);
+                    }
+                }
+
+                const createdUser = await this.userRepository.createUser({
+                    id: this.uuid(),
+                    name: accountName,
+                    firstName: normalizedFirstName,
+                    middleName: normalizedMiddleName,
+                    lastName: normalizedLastName,
+                    email: session.email,
+                    passwordHash: hash,
+                    phone: this.sanitizeText(reg.phone, 40),
+                    role: reg.accountRole,
+                    sellerType: reg.normalizedSellerType,
+                    sellerOnboardingStep: reg.isInvitationRegistration ? 1 : (reg.accountRole === 'seller' ? 2 : 1),
+                    sellerOnboardingCompleted: false,
+                    sellerCanSell: false,
+                    businessType: null,
+                    storeName: null,
+                    businessAddress: null,
+                    businessCity: null,
+                    businessCountry: null,
+                    governmentIdNumber: null,
+                    businessRegistrationNumber: null,
+                    taxIdentificationNumber: null,
+                    payoutMethod: null,
+                    payoutAccount: null,
+                    preferredCurrency: reg.accountRole === 'seller' ? 'PHP' : this.sanitizeText(reg.preferredCurrency, 12)?.toUpperCase() ?? null,
+                    emailVerificationStatus: 'VERIFIED',
+                    phoneVerificationStatus: 'UNVERIFIED',
+                    verificationStatus: 'UNVERIFIED',
+                }, this.USER_PUBLIC_SELECT, client);
+
+                if (session.googleId) {
+                    await this.userRepository.linkGoogleId(createdUser.id, session.googleId, client);
+                    createdUser.google_id = session.googleId;
+                    if (session.googlePicture) {
+                        const avatarUrl = await this._handleProfilePictureUpdate(client, createdUser.id, null, session.googlePicture, true);
+                        createdUser.avatar_url = avatarUrl;
+                    }
+                }
+
+                if (reg.accountRole === 'seller') {
+                    if (reg.isInvitationRegistration) {
+                        const accepted = await this.businessRepository.acceptInvitation({
+                            invitationId: invitation.invitation_id,
+                            userId: createdUser.id,
+                            email: session.email,
+                        }, client);
+                        if (!accepted) throw new AuthServiceError('Seller invitation is no longer available.', 409);
+                    }
+                }
+
+                return createdUser;
+            });
+
+            if (session.googleTicket) {
+                await this.redis.del(`google_reg_ticket:${session.googleTicket}`);
+            }
+
+            if (reg.accountRole !== 'seller') {
+                return { token: this.signToken(user), user, onboarding: null };
+            }
+
+            const sellerState = reg.isInvitationRegistration ? await this._getSellerState(user.id) : null;
+            return {
+                ...this._sellerSession(user, sellerState),
+                accountCreated: true,
+                emailVerificationRequired: false,
+                onboarding: reg.isInvitationRegistration ? this._sellerOnboarding(user, sellerState) : {
+                    canSell: false,
+                    step: 2,
+                    completed: false,
+                    status: 'ACCOUNT_CREATED',
+                },
+            };
+        }
+
+        throw new AuthServiceError('Unknown verification session purpose.', 400);
+    }
+
+    async resendOtp({ otpSessionId }, { clientIp } = {}) {
+        const normalizedSessionId = String(otpSessionId ?? '').trim();
+        if (!normalizedSessionId) {
+            throw new AuthServiceError('Verification session ID is required.', 400);
+        }
+
+        const sessionKey = `auth:otp:session:${normalizedSessionId}`;
+        const rawSession = await this.redis.get(sessionKey);
+        if (!rawSession) {
+            throw new AuthServiceError('Invalid or expired verification session. Please start over.', 400);
+        }
+
+        let session;
+        try {
+            session = JSON.parse(rawSession);
+        } catch {
+            await this.redis.del(sessionKey);
+            throw new AuthServiceError('Invalid verification session. Please start over.', 400);
+        }
+
+        if (await this.redis.exists(`auth:otp_cooldown:${session.email}`)) {
+            throw new AuthServiceError('You have requested too many verification codes. Please wait a few minutes before requesting another code.', 429);
+        }
+
+        if (session.resendCount >= 5) {
+            await this.redis.setex(`auth:otp_cooldown:${session.email}`, 300, '1');
+            await this.redis.del(sessionKey);
+            throw new AuthServiceError('You have requested too many verification codes. Please wait a few minutes before requesting another code.', 429);
+        }
+
+        session.resendCount = (session.resendCount || 0) + 1;
+        const newCode = this._generateOtpCode();
+        session.otpHash = this._hashOtp(newCode);
+        session.expiresAt = Date.now() + 60 * 1000;
+        session.failedAttempts = 0;
+
+        await this.redis.setex(sessionKey, 900, JSON.stringify(session));
+        await this._sendOtpEmail({ email: session.email, code: newCode, purpose: session.purpose });
+
+        const response = {
+            success: true,
+            expiresIn: 60,
+            resendCount: session.resendCount,
+            maxResends: 5,
+            message: 'A new verification code has been sent to your email.',
+        };
+
+        if ((process.env.NODE_ENV ?? 'development') === 'test' || this.ALPHA_EMAIL_MODE === 'console') {
+            response.devOtp = newCode;
+        }
+
+        return response;
+    }
+
+    async getGoogleRegistrationContext(ticket) {
+        if (!ticket || typeof ticket !== 'string') {
+            throw new AuthServiceError('A registration ticket is required.', 400);
+        }
+        const ticketData = await this.redis.get(`google_reg_ticket:${ticket}`);
+        if (!ticketData) {
+            throw new AuthServiceError('This Google registration session is invalid or has expired. Please sign in with Google again.', 400);
+        }
+        try {
+            const parsed = JSON.parse(ticketData);
+            return {
+                email: parsed.email,
+                name: parsed.name,
+                picture: parsed.picture,
+                portal: parsed.portal,
+            };
+        } catch {
+            throw new AuthServiceError('Corrupted registration session. Please sign in with Google again.', 400);
+        }
     }
 
     // ── Get Me ───────────────────────────────────────────
@@ -866,9 +1249,7 @@ class AuthService {
         if (!token || !newPassword) {
             throw new AuthServiceError('Token and new password are required', 400);
         }
-        if (newPassword.length < 8) {
-            throw new AuthServiceError('Password must be at least 8 characters', 400);
-        }
+        this.validatePassword(newPassword);
 
         const tokenHash = this.hashResetToken(token);
         const key = this.resetTokenKey(tokenHash);
@@ -909,6 +1290,10 @@ class AuthService {
     // ── Change Password ──────────────────────────────────
 
     async changePassword(userId, { currentPassword, newPassword }) {
+        if (!newPassword) {
+            throw new AuthServiceError('New password is required', 400);
+        }
+        this.validatePassword(newPassword);
         const hash = await this.userRepository.getPasswordHash(userId);
         if (!hash) {
             throw new AuthServiceError('User not found', 404);
@@ -921,9 +1306,6 @@ class AuthService {
         await this.userRepository.updatePasswordHash(userId, newHash);
         return { success: true };
     }
-
-    // ── Profile Update ───────────────────────────────────
-
     async updateProfile(userId, data) {
         const {
             name, phone, birthdate, age, sex,
@@ -1405,22 +1787,30 @@ class AuthService {
             }
 
             // Create or link user
-            let user, token, isNewUser;
+            let result;
             try {
-                const result = await this._handleGoogleUser(googleProfile, portal, oauthStateData);
-                user = result.user;
-                token = result.token;
-                isNewUser = result.isNewUser;
+                result = await this._handleGoogleUser(googleProfile, portal, oauthStateData);
             } catch (userError) {
                 logGoogleOAuthError('OAuth Callback - User Account Handling', userError, reqContext);
                 throw userError;
             }
 
-            const actionType = isNewUser ? 'created' : 'linked';
-            console.log(`[GoogleAuth] Successfully ${actionType} ${user.role} account for ${user.email} via Google OAuth (Portal: ${portal}, IP: ${reqContext.ip})`);
+            await this._ensureOAuthDataCleanup(state, null);
+
+            if (result.isNewUser && result.googleTicket) {
+                console.log(`[GoogleAuth] New Google user detected for ${result.email}. Redirecting to registration with ticket (Portal: ${portal})`);
+                const redirectParams = new URLSearchParams({
+                    googleTicket: result.googleTicket,
+                    portal: portal,
+                });
+                const regPath = portal === 'seller' ? '/seller/register' : '/register';
+                return { type: 'redirect', url: `${this.getPortalClientOrigin(portal)}${regPath}?${redirectParams.toString()}` };
+            }
+
+            const { user, token } = result;
+            console.log(`[GoogleAuth] Successfully authenticated existing account for ${user.email} via Google OAuth (Portal: ${portal}, IP: ${reqContext.ip})`);
 
             verifyDataMinimizationCompliance(user);
-            await this._ensureOAuthDataCleanup(state, null);
 
             const redirectParams = new URLSearchParams({
                 token: token,
@@ -1733,45 +2123,24 @@ class AuthService {
                 throw new Error('A seller account can only be created from an authorized seller invitation.');
             }
 
-            const userId = this.uuid();
-            user = await this.userRepository.createGoogleUser({
-                id: userId,
-                name: name.trim().slice(0, 100),
-                email: normalizedEmail,
-                role,
-                sellerType,
+            const ticketId = this.uuid();
+            const ticketData = {
+                ticketId,
                 googleId,
-            }, client);
+                email: normalizedEmail,
+                name: name.trim().slice(0, 100),
+                picture: picture || null,
+                portal,
+                createdAt: Date.now(),
+            };
+            await this.redis.setex(`google_reg_ticket:${ticketId}`, 900, JSON.stringify(ticketData));
 
-            if (portal === 'seller') {
-                const invitation = sellerIdentity.invitations[0];
-                const accepted = await this.businessRepository.acceptInvitation({
-                    invitationId: invitation.invitation_id,
-                    userId,
-                    email: normalizedEmail,
-                }, client);
-                if (!accepted) throw new Error('Seller invitation is no longer available.');
-            }
-
-            const updatedAvatarUrl = await this._handleProfilePictureUpdate(client, user.id, null, picture, true);
-            user.avatar_url = updatedAvatarUrl;
-
-            if (!user.avatar_url) {
-                user.avatar_url = getDefaultProfilePictureUrl(user);
-                await this.userRepository.updateProfilePicture(user.id, user.avatar_url, client);
-            }
-
-            if (portal === 'seller') {
-                const publicUser = await this.userRepository.findById(user.id, this.USER_PUBLIC_SELECT, client);
-                const state = await this._getSellerState(user.id, null, client);
-                const session = this._sellerSession(publicUser, state);
-                console.log(`[GoogleAuth] Created invited seller account for ${normalizedEmail} via Google OAuth`);
-                return { user: publicUser, token: session.token, isNewUser: true };
-            }
-
-            const token = this.signToken(user);
-            console.log(`[GoogleAuth] Created new ${role} account for ${normalizedEmail} via Google OAuth`);
-            return { user, token, isNewUser: true };
+            return {
+                isNewUser: true,
+                googleTicket: ticketId,
+                email: normalizedEmail,
+                portal,
+            };
         });
     }
 

@@ -33,6 +33,7 @@ export default function OAuthCallbackPage() {
         const processCallback = async () => {
             try {
                 const token = searchParams.get('token');
+                const googleTicket = searchParams.get('googleTicket');
                 const portalParam = searchParams.get('portal') || 'buyer';
                 const errorParam = searchParams.get('error');
 
@@ -41,6 +42,12 @@ export default function OAuthCallbackPage() {
                 if (errorParam) {
                     setError(decodeURIComponent(errorParam));
                     setProcessing(false);
+                    return;
+                }
+
+                if (googleTicket) {
+                    const regPath = portalParam === 'seller' ? '/seller/register' : '/register';
+                    navigate(`${regPath}?googleTicket=${encodeURIComponent(googleTicket)}&portal=${encodeURIComponent(portalParam)}`, { replace: true });
                     return;
                 }
 

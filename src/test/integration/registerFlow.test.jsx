@@ -5,9 +5,15 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import RegisterPage from '../../pages/auth/RegisterPage';
 
 const registerMock = vi.fn();
+const verifyOtpMock = vi.fn();
+const resendOtpMock = vi.fn();
 
 vi.mock('../../context/AuthContext', () => ({
-  useAuth: () => ({ register: (...args) => registerMock(...args) }),
+  useAuth: () => ({
+    register: (...args) => registerMock(...args),
+    verifyOtp: (...args) => verifyOtpMock(...args),
+    resendOtp: (...args) => resendOtpMock(...args),
+  }),
 }));
 
 function renderRegisterPage(initialEntry) {
@@ -28,13 +34,13 @@ describe('RegisterPage registration flow', () => {
     registerMock.mockResolvedValue({ id: 'user-1', role: 'buyer' });
   });
 
-  it('redirects buyer registrations to the buyer dashboard', async () => {
+  it('redirects buyer registrations to the buyer dashboard when registration completes directly', async () => {
     const user = userEvent.setup();
     renderRegisterPage('/register?type=buyer');
     await user.type(screen.getByLabelText(/Full Name/), 'Jeffrey Buyer');
     await user.type(screen.getByLabelText(/Email Address/), 'buyer@example.com');
-    await user.type(screen.getByLabelText(/^Password/), 'buyer-pass-123');
-    await user.type(screen.getByLabelText(/Confirm Password/), 'buyer-pass-123');
+    await user.type(screen.getByLabelText(/^Password/), 'BuyerPass123!');
+    await user.type(screen.getByLabelText(/Confirm Password/), 'BuyerPass123!');
     await user.click(screen.getByRole('button', { name: /create account/i }));
 
     await waitFor(() => expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({
@@ -59,8 +65,8 @@ describe('RegisterPage registration flow', () => {
     await user.type(screen.getByLabelText(/Last Name/), 'Seller');
     await user.type(screen.getByLabelText(/Email Address/), 'seller@example.com');
     await user.type(screen.getByLabelText(/Phone Number/), '09171234567');
-    await user.type(screen.getByLabelText(/^Password/), 'Seller-pass-123');
-    await user.type(screen.getByLabelText(/Confirm Password/), 'Seller-pass-123');
+    await user.type(screen.getByLabelText(/^Password/), 'SellerPass123!');
+    await user.type(screen.getByLabelText(/Confirm Password/), 'SellerPass123!');
     await user.click(screen.getByRole('button', { name: /create account & continue/i }));
 
     await waitFor(() => expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({
@@ -88,7 +94,7 @@ describe('RegisterPage registration flow', () => {
     await user.type(screen.getByLabelText(/Confirm Password/), 'password123');
     await user.click(screen.getByRole('button', { name: /create account/i }));
 
-    expect(await screen.findByText(/include upper-case/i)).toBeInTheDocument();
+    expect(await screen.findByText(/security requirements/i)).toBeInTheDocument();
     expect(registerMock).not.toHaveBeenCalled();
   });
 });

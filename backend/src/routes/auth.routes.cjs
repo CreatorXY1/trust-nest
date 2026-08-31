@@ -35,6 +35,8 @@ function registerAuthRoutes(app, deps) {
         SALT_ROUNDS,
         CLIENT_ORIGIN,
         SELLER_CLIENT_ORIGIN,
+        CLIENT_URL,
+        SELLER_CLIENT_URL,
         SERVER_URL,
         GOOGLE_CLIENT_ID,
         GOOGLE_CLIENT_SECRET,
@@ -104,6 +106,18 @@ function registerAuthRoutes(app, deps) {
         keyGenerator: (req) => createRateLimitKey(req, ['state', 'portal']),
         message: 'Too many OAuth attempts. Please wait before trying again.',
     });
+    const otpVerifyLimiter = limiter({
+        namespace: 'auth_otp_verify',
+        windowMs: 15 * 60 * 1000,
+        max: 20,
+        message: 'Too many verification attempts. Please wait before trying again.',
+    });
+    const otpResendLimiter = limiter({
+        namespace: 'auth_otp_resend',
+        windowMs: 15 * 60 * 1000,
+        max: 10,
+        message: 'Too many resend attempts. Please wait before trying again.',
+    });
     const adminRegistrationLimiter = limiter({
         namespace: 'admin_registration',
         windowMs: 60 * 60 * 1000,
@@ -116,37 +130,25 @@ function registerAuthRoutes(app, deps) {
     const businessRepository = providedBusinessRepository || new BusinessRepository({ db });
     const sellerMembershipService = new SellerMembershipService({ businessRepository });
 
+    const buyerClientOrigin = CLIENT_ORIGIN ?? CLIENT_URL ?? 'http://localhost:5173';
+    const sellerClientOrigin = SELLER_CLIENT_ORIGIN ?? SELLER_CLIENT_URL ?? buyerClientOrigin;
+
     const authService = new AuthService({
         userRepository,
+        businessRepository,
+        sellerMembershipService,
+        redis,
         bcrypt,
         crypto,
         uuid,
-        redis,
         signToken,
-        normalizeEmail,
-        hashResetToken,
-        resetTokenKey,
-        resetUserKey,
-        resetUsedKey,
-        sanitizeText,
         USER_PUBLIC_SELECT,
-        formatError,
-        mapDbError,
-        isDateDue,
-        finalizeAccountDeletion,
-        accountDeletionInfo,
-        getDeletionScheduleDate,
-        uploadFile,
         SALT_ROUNDS,
-        CLIENT_ORIGIN,
-        SELLER_CLIENT_ORIGIN,
         SERVER_URL,
+        CLIENT_ORIGIN: buyerClientOrigin,
+        SELLER_CLIENT_ORIGIN: sellerClientOrigin,
         GOOGLE_CLIENT_ID,
         GOOGLE_CLIENT_SECRET,
-        ADMIN_BOOTSTRAP_KEY,
-        ADMIN_COMPANY_EMAIL_DOMAIN,
-        ADMIN_DEPARTMENT_VALUES,
-        ACCOUNT_DELETION_GRACE_DAYS,
         PASSWORD_RESET_TTL_SECONDS,
         PASSWORD_RESET_USED_TTL_SECONDS,
         PASSWORD_RESET_EMAIL_PROVIDER,
@@ -159,8 +161,6 @@ function registerAuthRoutes(app, deps) {
         ALPHA_EMAIL_ALLOWLIST,
         PROFILE_AVATAR_MAX_FILE_SIZE_BYTES,
         normalizeAdminRole,
-        businessRepository,
-        sellerMembershipService,
     });
 
     const authController = new AuthController({
@@ -176,10 +176,13 @@ function registerAuthRoutes(app, deps) {
     // Google OAuth
     app.get('/api/auth/google', oauthLimiter, authController.initiateGoogleOAuth);
     app.get('/api/auth/google/callback', oauthLimiter, authController.handleGoogleCallback);
+    app.get('/api/auth/google-registration-context', authController.getGoogleRegistrationContext);
 
-    // Registration & Login
+    // Registration, Login, and OTP Verification
     app.post('/api/auth/register', registrationLimiter, authController.register);
     app.post('/api/auth/login', loginLimiter, authController.login);
+    app.post('/api/auth/verify-otp', otpVerifyLimiter, authController.verifyOtp);
+    app.post('/api/auth/resend-otp', otpResendLimiter, authController.resendOtp);
     app.post('/api/auth/logout', auth, authController.logout);
     app.post('/api/auth/email-verification/request', auth, emailVerificationLimiter, authController.requestEmailVerification);
     app.post('/api/auth/email-verification/verify', emailVerificationLimiter, authController.verifyEmail);

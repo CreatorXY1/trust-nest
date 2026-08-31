@@ -2,6 +2,12 @@
 
 ## Changelog
 
+- 2026-08-31 — Fixed local login requests being sent to a hardcoded API port by making the Vite HTTP and Socket.IO proxy target configurable through `VITE_API_PROXY_TARGET`, preserving port 4000 as the default and supporting test backends such as port 4010. (Author: GitHub Copilot; `vite.config.js`, `.env.example`)
+
+- 2026-08-31 — Fixed the backend startup regression by restoring legacy client-origin compatibility for OAuth/auth route registration: `CLIENT_URL`/`SELLER_CLIENT_URL` now resolve through the current `CLIENT_ORIGIN`/`SELLER_CLIENT_ORIGIN` config without crashing server boot. (Author: Jeffrey Autentico; `server.cjs`, `backend/src/routes/auth.routes.cjs`)
+
+- 2026-08-31 — Corrected the About page theme contrast by forcing the dark-panel heading and eyebrow labels to remain white, and replaced the orange CTA/gold accent treatment with a neutral white-smoke palette for the public marketplace buttons. (Author: Jeffrey Autentico; `src/index.css`, `src/styles/marketplace.css`, `src/pages/AboutPage.jsx`)
+
 - 2026-08-29 — Normalized the buyer/seller theme font stacks so switching between light and dark mode no longer changes the text typography; the shared design tokens now keep a consistent Inter/Poppins stack across the app. (Author: Jeffrey Autentico; `src/components/layout/SellerLayout.jsx`, `src/pages/seller/styles/material-dark.css`)
 
 - 2026-08-29 — Added a dedicated About page for TrustNest with a mission-first narrative, trust pillars, and conversion-focused CTA blocks; the buyer navbar now links directly to the new route. (Author: Jeffrey Autentico; `src/pages/AboutPage.jsx`, `src/App.jsx`, `src/components/layout/Navbar.jsx`)

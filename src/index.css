@@ -1452,6 +1452,23 @@ button {
   border-color: rgba(148, 163, 184, 0.22);
 }
 
+.about-page-dark-panel {
+  color: #ffffff;
+}
+
+.about-page-dark-panel h2,
+.about-page-dark-panel h3,
+.about-page-dark-panel p,
+.about-page-dark-panel span,
+.about-page-dark-panel strong,
+.about-page-dark-panel .tn-section-eyebrow {
+  color: #ffffff;
+}
+
+.about-page-dark-panel .tn-section-eyebrow {
+  color: #f5f5f5;
+}
+
 [data-theme="dark"] .about-page-dark-panel {
   background: linear-gradient(135deg, #101c2d, #0f172a 45%, #17293d);
   border-color: rgba(148, 163, 184, 0.2);
