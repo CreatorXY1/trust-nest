@@ -1,0 +1,264 @@
+import { useState, useEffect, useRef, useCallback } from 'react';
+import Modal from '../ui/Modal';
+import Button from '../ui/Button';
+import Spinner from '../ui/Spinner';
+
+export default function OtpVerificationModal({
+  isOpen,
+  onClose,
+  otpSessionId,
+  maskedEmail,
+  expiresIn = 60,
+  onVerify,
+  onResend,
+  title = 'Verify Your Email',
+  subtitle,
+}) {
+  const [digits, setDigits] = useState(['', '', '', '', '', '']);
+  const [timeLeft, setTimeLeft] = useState(expiresIn);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [error, setError] = useState(null);
+  const [successMessage, setSuccessMessage] = useState(null);
+  const [cooldown, setCooldown] = useState(false);
+
+  const inputRefs = useRef([]);
+
+  // Reset state when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setDigits(['', '', '', '', '', '']);
+      setTimeLeft(expiresIn);
+      setError(null);
+      setSuccessMessage(null);
+      setCooldown(false);
+      setTimeout(() => {
+        inputRefs.current[0]?.focus();
+      }, 100);
+    }
+  }, [isOpen, expiresIn, otpSessionId]);
+
+  // Countdown timer
+  useEffect(() => {
+    if (!isOpen || timeLeft <= 0) return;
+    const timer = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isOpen, timeLeft]);
+
+  const handleDigitChange = (index, value) => {
+    setError(null);
+    const cleaned = value.replace(/\D/g, '');
+    if (!cleaned) {
+      const next = [...digits];
+      next[index] = '';
+      setDigits(next);
+      return;
+    }
+
+    // Handle single digit input
+    if (cleaned.length === 1) {
+      const next = [...digits];
+      next[index] = cleaned;
+      setDigits(next);
+      if (index < 5) {
+        inputRefs.current[index + 1]?.focus();
+      }
+      return;
+    }
+
+    // Handle paste across inputs
+    const chars = cleaned.slice(0, 6).split('');
+    const next = [...digits];
+    for (let i = 0; i < chars.length; i++) {
+      if (index + i < 6) {
+        next[index + i] = chars[i];
+      }
+    }
+    setDigits(next);
+    const nextFocusIndex = Math.min(index + chars.length, 5);
+    inputRefs.current[nextFocusIndex]?.focus();
+  };
+
+  const handleKeyDown = (index, e) => {
+    if (e.key === 'Backspace' && !digits[index] && index > 0) {
+      inputRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handlePaste = (e) => {
+    e.preventDefault();
+    const pasteData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!pasteData) return;
+    const next = ['', '', '', '', '', ''];
+    for (let i = 0; i < pasteData.length; i++) {
+      next[i] = pasteData[i];
+    }
+    setDigits(next);
+    const nextFocusIndex = Math.min(pasteData.length, 5);
+    inputRefs.current[nextFocusIndex]?.focus();
+  };
+
+  const code = digits.join('');
+  const isComplete = code.length === 6;
+
+  const handleVerify = useCallback(async () => {
+    if (!isComplete || isVerifying) return;
+    if (timeLeft <= 0) {
+      setError('Verification code has expired. Please request a new code.');
+      return;
+    }
+
+    setIsVerifying(true);
+    setError(null);
+    try {
+      await onVerify({ otpSessionId, code });
+    } catch (err) {
+      setError(err?.message || 'Invalid verification code. Please try again.');
+      setDigits(['', '', '', '', '', '']);
+      inputRefs.current[0]?.focus();
+    } finally {
+      setIsVerifying(false);
+    }
+  }, [code, isComplete, isVerifying, onVerify, otpSessionId, timeLeft]);
+
+  const handleResend = async () => {
+    if (isResending || cooldown) return;
+    setIsResending(true);
+    setError(null);
+    setSuccessMessage(null);
+    try {
+      const res = await onResend({ otpSessionId });
+      setTimeLeft(res?.expiresIn || 60);
+      setDigits(['', '', '', '', '', '']);
+      setSuccessMessage('A new 6-digit code has been sent to your email.');
+      inputRefs.current[0]?.focus();
+    } catch (err) {
+      if (err?.status === 429 || err?.message?.includes('too many') || err?.message?.includes('wait')) {
+        setCooldown(true);
+        setError('You have reached the maximum resend limit. Please wait 5 minutes before trying again.');
+      } else {
+        setError(err?.message || 'Failed to resend verification code. Please try again.');
+      }
+    } finally {
+      setIsResending(false);
+    }
+  };
+
+  const formatTimer = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={isVerifying ? undefined : onClose}
+      title={title}
+      size="sm"
+    >
+      <div className="space-y-6 pt-2">
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          {subtitle || (
+            <>
+              Enter the 6-digit verification code sent to{' '}
+              <span className="font-semibold text-slate-900 dark:text-white">{maskedEmail}</span>.
+            </>
+          )}
+        </p>
+
+        {error && (
+          <div className="p-3 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/40 rounded-lg text-sm text-red-700 dark:text-red-300">
+            {error}
+          </div>
+        )}
+
+        {successMessage && (
+          <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 rounded-lg text-sm text-emerald-700 dark:text-emerald-300">
+            {successMessage}
+          </div>
+        )}
+
+        {/* 6-Digit PIN input boxes */}
+        <div className="flex justify-center gap-2 sm:gap-3" onPaste={handlePaste}>
+          {digits.map((digit, idx) => (
+            <input
+              key={idx}
+              ref={(el) => (inputRefs.current[idx] = el)}
+              type="text"
+              inputMode="numeric"
+              maxLength={1}
+              value={digit}
+              disabled={isVerifying}
+              onChange={(e) => handleDigitChange(idx, e.target.value)}
+              onKeyDown={(e) => handleKeyDown(idx, e)}
+              className={`w-11 h-13 sm:w-12 sm:h-14 text-center text-2xl font-bold rounded-lg border focus:outline-none focus:ring-2 transition-all ${
+                timeLeft === 0
+                  ? 'border-red-300 dark:border-red-700 bg-red-50/50 dark:bg-red-950/20 text-slate-400'
+                  : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-brand-500 focus:ring-brand-500/20'
+              }`}
+            />
+          ))}
+        </div>
+
+        {/* Countdown & Status */}
+        <div className="flex items-center justify-between text-xs sm:text-sm">
+          {timeLeft > 0 ? (
+            <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              Code expires in: <strong className="text-slate-700 dark:text-slate-200 font-mono">{formatTimer(timeLeft)}</strong>
+            </span>
+          ) : (
+            <span className="text-red-600 dark:text-red-400 font-medium">
+              Code expired. Please request a new code.
+            </span>
+          )}
+
+          <button
+            type="button"
+            onClick={handleResend}
+            disabled={isResending || cooldown || (timeLeft > 0 && timeLeft < 55)}
+            className="text-brand-600 dark:text-brand-400 hover:underline font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isResending ? 'Resending...' : 'Resend Code'}
+          </button>
+        </div>
+
+        {/* Actions */}
+        <div className="flex gap-3 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={isVerifying}
+            className="flex-1"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={handleVerify}
+            disabled={!isComplete || isVerifying || timeLeft <= 0}
+            className="flex-1"
+          >
+            {isVerifying ? (
+              <span className="flex items-center justify-center gap-2">
+                <Spinner size="sm" /> Verifying...
+              </span>
+            ) : (
+              'Verify & Continue'
+            )}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

@@ -41,6 +41,9 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (credentials) => {
     setError(null);
     const data = await authAPI.login(credentials);
+    if (data.otpRequired) {
+      return data;
+    }
     setAuthToken(data.token);
     setUser(data.user);
     setSellerContext(data.sellerContext ?? null);
@@ -51,11 +54,31 @@ export function AuthProvider({ children }) {
   const register = useCallback(async (payload) => {
     setError(null);
     const data = await authAPI.register(payload);
+    if (data.otpRequired) {
+      return data;
+    }
     setAuthToken(data.token);
     setUser(data.user);
     setSellerContext(data.sellerContext ?? null);
     syncSessionSocket(data.token, data);
     return data;
+  }, []);
+
+  const verifyOtp = useCallback(async (payload) => {
+    setError(null);
+    const data = await authAPI.verifyOtp(payload);
+    if (data.token) {
+      setAuthToken(data.token);
+      setUser(data.user);
+      setSellerContext(data.sellerContext ?? null);
+      syncSessionSocket(data.token, data);
+    }
+    return data;
+  }, []);
+
+  const resendOtp = useCallback(async (payload) => {
+    setError(null);
+    return await authAPI.resendOtp(payload);
   }, []);
 
   const logout = useCallback(async () => {
@@ -121,6 +144,8 @@ export function AuthProvider({ children }) {
       error,
       login,
       register,
+      verifyOtp,
+      resendOtp,
       logout,
       updateUser,
       refreshUser,

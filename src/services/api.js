@@ -90,6 +90,9 @@ async function request(path, options = {}) {
 export const authAPI = {
   register: (data) => request('/auth/register', { method: 'POST', body: data }),
   login: (data) => request('/auth/login', { method: 'POST', body: data }),
+  verifyOtp: (data) => request('/auth/verify-otp', { method: 'POST', body: data }),
+  resendOtp: (data) => request('/auth/resend-otp', { method: 'POST', body: data }),
+  getGoogleRegistrationContext: (ticket) => request(`/auth/google-registration-context?ticket=${encodeURIComponent(ticket)}`),
   selectSellerBusiness: (businessId) =>
     request('/auth/seller/context', { method: 'POST', body: { businessId }, auth: true }),
   inviteSellerEmployee: (data) =>

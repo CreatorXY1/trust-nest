@@ -85,7 +85,7 @@ GOOGLE_REDIRECT_URI=https://trustnest-589r.onrender.com/api/auth/google/callback
 
 For production, update `SERVER_URL` to your actual domain:
 ```bash
-SERVER_URL=https://trust-nest.onrender.com
+SERVER_URL=https://trustnest-589r.onrender.com
 ```
 
 ## Step 6: Verify Configuration

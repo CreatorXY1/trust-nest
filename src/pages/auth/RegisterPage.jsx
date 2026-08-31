@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { authAPI } from '../../services/api';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
+import OtpVerificationModal from '../../components/auth/OtpVerificationModal';
 
 const ACCOUNT_TYPES = [
   { value: 'buyer', label: 'Buyer' },
@@ -23,8 +25,10 @@ function fieldValue(value) {
 export default function RegisterPage({ sellerPortal = false }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { register } = useAuth();
+  const { register, verifyOtp, resendOtp } = useAuth();
   const invitationToken = sellerPortal ? (searchParams.get('invite') ?? '') : '';
+  const googleTicket = searchParams.get('googleTicket') ?? '';
+
   const [form, setForm] = useState({
     accountType: sellerPortal ? 'business_seller' : normalizeAccountType(searchParams.get('type')),
     firstName: '',
@@ -36,12 +40,54 @@ export default function RegisterPage({ sellerPortal = false }) {
     password: '',
     confirmPassword: '',
   });
+  const [otpState, setOtpState] = useState({
+    isOpen: false,
+    otpSessionId: '',
+    maskedEmail: '',
+    expiresIn: 60,
+  });
+  const [googleContextLoading, setGoogleContextLoading] = useState(Boolean(googleTicket));
+  const [isGoogleVerified, setIsGoogleVerified] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
 
   const isSeller = form.accountType === 'business_seller';
   const isInvitationRegistration = isSeller && Boolean(invitationToken);
+
+  // Fetch Google registration context if googleTicket is present
+  useEffect(() => {
+    if (!googleTicket) return;
+
+    let isMounted = true;
+    authAPI.getGoogleRegistrationContext(googleTicket)
+      .then((data) => {
+        if (!isMounted) return;
+        setIsGoogleVerified(true);
+        setForm((prev) => {
+          const nameParts = (data.name || '').trim().split(/\s+/);
+          const firstName = nameParts[0] || '';
+          const lastName = nameParts.slice(1).join(' ') || '';
+          return {
+            ...prev,
+            email: data.email || prev.email,
+            name: data.name || prev.name,
+            firstName: prev.firstName || firstName,
+            lastName: prev.lastName || lastName,
+          };
+        });
+        setInfo('Verified Google Account connected. Please set a secure password to complete registration.');
+      })
+      .catch((err) => {
+        if (!isMounted) return;
+        setError(err.message || 'The Google registration session has expired. Please sign in with Google again.');
+      })
+      .finally(() => {
+        if (isMounted) setGoogleContextLoading(false);
+      });
+
+    return () => { isMounted = false; };
+  }, [googleTicket]);
 
   function update(field, value) {
     setForm((previous) => ({ ...previous, [field]: value }));
@@ -54,6 +100,17 @@ export default function RegisterPage({ sellerPortal = false }) {
     navigate(accountType === 'buyer' ? '/register?type=buyer' : '/register?type=business_seller', { replace: true });
   }
 
+  // Password rules validation
+  const pwd = form.password;
+  const passwordRules = [
+    { label: 'More than 8 characters (min. 9)', valid: pwd.length > 8 },
+    { label: 'At least 1 uppercase letter (A-Z)', valid: /[A-Z]/.test(pwd) },
+    { label: 'At least 1 lowercase letter (a-z)', valid: /[a-z]/.test(pwd) },
+    { label: 'At least 1 number (0-9)', valid: /[0-9]/.test(pwd) },
+    { label: 'At least 1 symbol or special character', valid: /[^A-Za-z0-9]/.test(pwd) },
+  ];
+  const isPasswordValid = passwordRules.every((r) => r.valid);
+
   function validate() {
     if (isSeller) {
       if (!form.firstName.trim() || !form.lastName.trim() || !form.email.trim() || !form.phone.trim()) {
@@ -63,10 +120,8 @@ export default function RegisterPage({ sellerPortal = false }) {
       return 'Name and email are required.';
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return 'Please enter a valid email address.';
-    if (form.password.length < 8 || (isSeller && (!/[a-z]/.test(form.password) || !/[A-Z]/.test(form.password) || !/[0-9]/.test(form.password) || !/[^A-Za-z0-9]/.test(form.password)))) {
-      return isSeller
-        ? 'Password must contain at least 8 characters with upper-case, lower-case, symbol, and number.'
-        : 'Password must be at least 8 characters.';
+    if (!isPasswordValid) {
+      return 'Password does not meet the security requirements. It must contain more than 8 characters, uppercase, lowercase, number, and symbol.';
     }
     if (form.password !== form.confirmPassword) return 'Password confirmation does not match.';
     return '';
@@ -87,7 +142,8 @@ export default function RegisterPage({ sellerPortal = false }) {
       const accountName = isSeller
         ? [form.firstName, form.middleName, form.lastName].map(fieldValue).filter(Boolean).join(' ')
         : form.name.trim();
-      await register({
+
+      const res = await register({
         accountType: form.accountType,
         name: accountName,
         firstName: fieldValue(form.firstName),
@@ -99,7 +155,19 @@ export default function RegisterPage({ sellerPortal = false }) {
         confirmPassword: form.confirmPassword,
         portal: isSeller ? 'seller' : undefined,
         sellerInvitationToken: invitationToken || undefined,
+        googleTicket: googleTicket || undefined,
       });
+
+      if (res?.otpRequired) {
+        setOtpState({
+          isOpen: true,
+          otpSessionId: res.otpSessionId,
+          maskedEmail: res.maskedEmail,
+          expiresIn: res.expiresIn || 60,
+        });
+        return;
+      }
+
       if (isSeller) {
         navigate(isInvitationRegistration ? '/seller/dashboard' : '/seller/onboarding?step=2', { replace: true });
       } else {
@@ -112,6 +180,17 @@ export default function RegisterPage({ sellerPortal = false }) {
     }
   }
 
+  async function handleOtpVerify({ otpSessionId, code }) {
+    const data = await verifyOtp({ otpSessionId, code });
+    setOtpState((prev) => ({ ...prev, isOpen: false }));
+
+    if (isSeller) {
+      navigate(isInvitationRegistration ? '/seller/dashboard' : '/seller/onboarding?step=2', { replace: true });
+    } else {
+      navigate('/buyer/dashboard', { replace: true });
+    }
+  }
+
   const title = isSeller ? 'Create Seller Account' : 'Create Buyer Account';
   const subtitle = isSeller
     ? isInvitationRegistration
@@ -120,90 +199,143 @@ export default function RegisterPage({ sellerPortal = false }) {
     : 'Minimal details required to start shopping on TrustNest.';
 
   return (
-    <div className={`max-w-3xl mx-auto ${sellerPortal ? 'seller-auth-registration-page' : ''}`}>
-      <article className={`glass rounded-2xl p-6 md:p-7 ${sellerPortal ? 'seller-auth-card seller-auth-card--wide' : ''}`}>
-        {sellerPortal && <p className="seller-auth-card__eyebrow">Seller Portal</p>}
-        <h1 className="text-3xl font-display font-bold mb-2">{title}</h1>
-        <p className="text-slate-muted mb-6">{subtitle}</p>
+    <>
+      <OtpVerificationModal
+        isOpen={otpState.isOpen}
+        onClose={() => setOtpState((prev) => ({ ...prev, isOpen: false }))}
+        otpSessionId={otpState.otpSessionId}
+        maskedEmail={otpState.maskedEmail}
+        expiresIn={otpState.expiresIn}
+        onVerify={handleOtpVerify}
+        onResend={resendOtp}
+        title="Verify Your Email to Complete Registration"
+        subtitle="We sent a 6-digit verification code to your email. Enter it below to activate your account."
+      />
 
-        {(error || info) && (
-          <div className={`rounded-lg px-3 py-2 text-sm mb-4 border ${error ? 'border-red-200 bg-red-50 text-red-600' : 'border-blue-200 bg-blue-50 text-blue-700'}`}>
-            {error || info}
-          </div>
-        )}
+      <div className={`max-w-3xl mx-auto ${sellerPortal ? 'seller-auth-registration-page' : ''}`}>
+        <article className={`glass rounded-2xl p-6 md:p-7 ${sellerPortal ? 'seller-auth-card seller-auth-card--wide' : ''}`}>
+          {sellerPortal && <p className="seller-auth-card__eyebrow">Seller Portal</p>}
+          <h1 className="text-3xl font-display font-bold mb-2">{title}</h1>
+          <p className="text-slate-muted mb-6">{subtitle}</p>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {!sellerPortal && (
-            <Select label="Account Type" value={form.accountType} onChange={(event) => changeAccountType(event.target.value)}>
-              {ACCOUNT_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-            </Select>
+          {isGoogleVerified && (
+            <div className="flex items-center gap-2.5 p-3.5 mb-4 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 text-sky-800 dark:text-sky-200 text-sm">
+              <svg className="w-5 h-5 text-sky-600 flex-shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+              </svg>
+              <span>Verified Google Account (<strong className="font-semibold">{form.email}</strong>). Complete setup below.</span>
+            </div>
           )}
 
-          {isSeller && (
-            <>
-              <div className="rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
-                <strong className="font-semibold text-inherit">Step 1 of 5 — Account Setup.</strong> TrustNest currently supports verified businesses operating in Davao City, Philippines. Completion does not immediately approve selling.
-              </div>
-              <div className="grid grid-cols-5 gap-1" aria-label="Seller registration progress">
-                {[
-                  { label: 'Account', color: 'bg-red-600' },
-                  { label: 'Business', color: 'bg-red-400' },
-                  { label: 'Authority', color: 'bg-red-300' },
-                  { label: 'Verify', color: 'bg-red-200' },
-                  { label: 'Payout', color: 'bg-red-100' },
-                ].map((step, index) => {
-                  const currentStep = 1;
-                  const isCompleted = index < currentStep;
-
-                  return (
-                    <div
-                      key={step.label}
-                      className={`h-2 rounded-sm ${isCompleted ? step.color : 'bg-slate-200'}`}
-                      title={`Step ${index + 1} of 5: ${step.label}`}
-                    />
-                  );
-                })}
-              </div>
-              <div className="grid gap-3 md:grid-cols-3">
-                <Input label="First Name" required autoComplete="given-name" value={form.firstName} onChange={(event) => update('firstName', event.target.value)} />
-                <Input label="Middle Name" helper="Optional" autoComplete="additional-name" value={form.middleName} onChange={(event) => update('middleName', event.target.value)} />
-                <Input label="Last Name" required autoComplete="family-name" value={form.lastName} onChange={(event) => update('lastName', event.target.value)} />
-              </div>
-            </>
+          {(error || info) && !isGoogleVerified && (
+            <div className={`rounded-lg px-3 py-2 text-sm mb-4 border ${error ? 'border-red-200 bg-red-50 text-red-600' : 'border-blue-200 bg-blue-50 text-blue-700'}`}>
+              {error || info}
+            </div>
           )}
 
-          {!isSeller && (
-            <Input label="Full Name" required autoComplete="name" value={form.name} onChange={(event) => update('name', event.target.value)} />
-          )}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {!sellerPortal && !googleTicket && (
+              <Select label="Account Type" value={form.accountType} onChange={(event) => changeAccountType(event.target.value)}>
+                {ACCOUNT_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </Select>
+            )}
 
-          <Input type="email" label="Email Address" required autoComplete="email" value={form.email} onChange={(event) => update('email', event.target.value)} />
-          <Input label="Phone Number" required={isSeller} autoComplete="tel" value={form.phone} onChange={(event) => update('phone', event.target.value)} helper={isSeller ? 'Verification status is tracked separately until the phone is verified.' : undefined} />
-          <div className="grid gap-3 md:grid-cols-2">
+            {isSeller && (
+              <>
+                <div className="rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+                  <strong className="font-semibold text-inherit">Step 1 of 5 — Account Setup.</strong> TrustNest currently supports verified businesses operating in Davao City, Philippines. Completion does not immediately approve selling.
+                </div>
+                <div className="grid grid-cols-5 gap-1" aria-label="Seller registration progress">
+                  {[
+                    { label: 'Account', color: 'bg-red-600' },
+                    { label: 'Business', color: 'bg-red-400' },
+                    { label: 'Authority', color: 'bg-red-300' },
+                    { label: 'Verify', color: 'bg-red-200' },
+                    { label: 'Payout', color: 'bg-red-100' },
+                  ].map((step, index) => {
+                    const currentStep = 1;
+                    const isCompleted = index < currentStep;
+
+                    return (
+                      <div
+                        key={step.label}
+                        className={`h-2 rounded-sm ${isCompleted ? step.color : 'bg-slate-200'}`}
+                        title={`Step ${index + 1} of 5: ${step.label}`}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="grid gap-3 md:grid-cols-3">
+                  <Input label="First Name" required autoComplete="given-name" value={form.firstName} onChange={(event) => update('firstName', event.target.value)} />
+                  <Input label="Middle Name" helper="Optional" autoComplete="additional-name" value={form.middleName} onChange={(event) => update('middleName', event.target.value)} />
+                  <Input label="Last Name" required autoComplete="family-name" value={form.lastName} onChange={(event) => update('lastName', event.target.value)} />
+                </div>
+              </>
+            )}
+
+            {!isSeller && (
+              <Input label="Full Name" required autoComplete="name" value={form.name} onChange={(event) => update('name', event.target.value)} />
+            )}
+
             <Input
-              type="password"
-              label="Password"
+              type="email"
+              label="Email Address"
               required
-              autoComplete="new-password"
-              helper={isSeller ? 'The password must contain at least 8 characters with upper-case, lower-case, symbol, and number.' : 'Minimum 8 characters.'}
-              helperClassName={isSeller ? 'text-emerald-600' : ''}
-              value={form.password}
-              onChange={(event) => update('password', event.target.value)}
+              autoComplete="email"
+              value={form.email}
+              disabled={Boolean(googleTicket)}
+              onChange={(event) => update('email', event.target.value)}
+              helper={Boolean(googleTicket) ? 'Email is locked to the verified Google account.' : undefined}
             />
-            <Input type="password" label="Confirm Password" required autoComplete="new-password" value={form.confirmPassword} onChange={(event) => update('confirmPassword', event.target.value)} />
-          </div>
+            <Input label="Phone Number" required={isSeller} autoComplete="tel" value={form.phone} onChange={(event) => update('phone', event.target.value)} helper={isSeller ? 'Verification status is tracked separately until the phone is verified.' : undefined} />
+            
+            <div className="grid gap-3 md:grid-cols-2">
+              <Input
+                type="password"
+                label="Password"
+                required
+                autoComplete="new-password"
+                value={form.password}
+                onChange={(event) => update('password', event.target.value)}
+              />
+              <Input
+                type="password"
+                label="Confirm Password"
+                required
+                autoComplete="new-password"
+                value={form.confirmPassword}
+                onChange={(event) => update('confirmPassword', event.target.value)}
+              />
+            </div>
 
-          {isSeller && <p className="text-xs text-slate-dim">After account creation, you will identify your business, prove your authority, submit evidence for review, and configure a verified PHP payout method.</p>}
+            {/* Live Password Requirements Checklist */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Password Requirements</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                {passwordRules.map((rule, idx) => (
+                  <div key={idx} className={`flex items-center gap-2 ${rule.valid ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-slate-500 dark:text-slate-400'}`}>
+                    <span className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold ${rule.valid ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-600' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}`}>
+                      {rule.valid ? '✓' : '○'}
+                    </span>
+                    <span>{rule.label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
 
-          <Button type="submit" loading={submitting} fullWidth>
-            {isSeller ? (isInvitationRegistration ? 'Join Business Team' : 'Create Account & Continue') : 'Create Account'}
-          </Button>
-        </form>
+            {isSeller && <p className="text-xs text-slate-dim">After account creation, you will identify your business, prove your authority, submit evidence for review, and configure a verified PHP payout method.</p>}
 
-        <p className="text-sm text-slate-muted mt-5 text-center">
-          Already have an account?{' '}
-          <Link to={isSeller ? '/seller/login' : '/login'} className="text-gold-500 hover:text-gold-600">Sign in</Link>
-        </p>
-      </article>
-    </div>
+            <Button type="submit" loading={submitting || googleContextLoading} fullWidth>
+              {isSeller ? (isInvitationRegistration ? 'Join Business Team' : 'Create Account & Continue') : 'Create Account'}
+            </Button>
+          </form>
+
+          <p className="text-sm text-slate-muted mt-5 text-center">
+            Already have an account?{' '}
+            <Link to={isSeller ? '/seller/login' : '/login'} className="text-gold-500 hover:text-gold-600">Sign in</Link>
+          </p>
+        </article>
+      </div>
+    </>
   );
 }

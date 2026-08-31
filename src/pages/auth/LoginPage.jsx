@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
+import OtpVerificationModal from '../../components/auth/OtpVerificationModal';
 import { PageLoader } from '../../components/ui/Spinner';
 import { getPortalHome as getAuthenticatedHome } from '../../utils/authSession';
 import {
@@ -66,11 +67,18 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { login, logout, loading, isAuthenticated, user } = useAuth();
+  const { login, logout, verifyOtp, resendOtp, loading, isAuthenticated, user } = useAuth();
 
   const [form, setForm] = useState({
     email: '',
     password: '',
+    rememberMe: false,
+  });
+  const [otpState, setOtpState] = useState({
+    isOpen: false,
+    otpSessionId: '',
+    maskedEmail: '',
+    expiresIn: 60,
   });
   const [submitting, setSubmitting] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
@@ -159,19 +167,26 @@ export default function LoginPage() {
         email: form.email.trim(),
         password: form.password,
         portal: selectedPortal,
+        rememberMe: form.rememberMe,
       });
-      const user = authData?.user ?? authData;
 
+      if (authData?.otpRequired) {
+        setOtpState({
+          isOpen: true,
+          otpSessionId: authData.otpSessionId,
+          maskedEmail: authData.maskedEmail,
+          expiresIn: authData.expiresIn || 60,
+        });
+        return;
+      }
+
+      const user = authData?.user ?? authData;
       if (!isPortalMatchUser(selectedPortal, user)) {
         logout();
 
-        // Determine the correct portal for better error messaging
         const userRole = user.role?.toLowerCase();
         let correctPortal = 'buyer';
-
-        if (userRole === 'seller') {
-          correctPortal = 'seller';
-        }
+        if (userRole === 'seller') correctPortal = 'seller';
 
         const errorMessage = `This account belongs to the ${getPortalDisplayName(correctPortal)}. Please sign in there instead.`;
         setError(errorMessage);
@@ -182,13 +197,9 @@ export default function LoginPage() {
           false,
           correctPortal
         ));
-
         return;
       }
 
-      // If there was an explicit redirect (user clicked a protected route before auth),
-      // only honor it when it belongs to the same portal the user selected. Otherwise
-      // send the user to the selected portal home to avoid accidental cross-portal redirects.
       const hasExplicitRedirect = redirectTo !== '/';
       if (hasExplicitRedirect) {
         const redirectPortal = portalFromPath(redirectTo);
@@ -202,12 +213,14 @@ export default function LoginPage() {
       const errorMessage = err.message ?? 'Login failed.';
       setError(errorMessage);
 
-      // Categorize login errors for better user experience
       let errorType = GOOGLE_AUTH_ERROR_TYPES.UNKNOWN_ERROR;
       let retryable = true;
 
       if (errorMessage.includes('Invalid email or password') || errorMessage.includes('credentials')) {
         errorType = 'INVALID_CREDENTIALS';
+        retryable = false;
+      } else if (errorMessage.includes('Too many incorrect login attempts') || err.status === 429) {
+        errorType = 'RATE_LIMITED';
         retryable = false;
       } else if (errorMessage.includes('network') || errorMessage.includes('timeout')) {
         errorType = GOOGLE_AUTH_ERROR_TYPES.NETWORK_ERROR;
@@ -221,6 +234,32 @@ export default function LoginPage() {
     }
   }
 
+  async function handleOtpVerify({ otpSessionId, code }) {
+    const data = await verifyOtp({ otpSessionId, code });
+    setOtpState((prev) => ({ ...prev, isOpen: false }));
+
+    const verifiedUser = data?.user ?? data;
+    if (!isPortalMatchUser(selectedPortal, verifiedUser)) {
+      logout();
+      const userRole = verifiedUser?.role?.toLowerCase();
+      let correctPortal = 'buyer';
+      if (userRole === 'seller') correctPortal = 'seller';
+      const errorMessage = `This account belongs to the ${getPortalDisplayName(correctPortal)}. Please sign in there instead.`;
+      setError(errorMessage);
+      return;
+    }
+
+    const hasExplicitRedirect = redirectTo !== '/';
+    if (hasExplicitRedirect) {
+      const redirectPortal = portalFromPath(redirectTo);
+      if (redirectPortal === selectedPortal) {
+        navigate(redirectTo, { replace: true });
+        return;
+      }
+    }
+    navigate(getPortalHome(selectedPortal), { replace: true });
+  }
+
   return (
     <>
       {portalLoading && (
@@ -232,6 +271,18 @@ export default function LoginPage() {
           </div>
         </div>
       )}
+
+      <OtpVerificationModal
+        isOpen={otpState.isOpen}
+        onClose={() => setOtpState((prev) => ({ ...prev, isOpen: false }))}
+        otpSessionId={otpState.otpSessionId}
+        maskedEmail={otpState.maskedEmail}
+        expiresIn={otpState.expiresIn}
+        onVerify={handleOtpVerify}
+        onResend={resendOtp}
+        title="Sign In Verification"
+        subtitle="For your security, enter the 6-digit verification code sent to your email to complete sign in."
+      />
 
       <div className="max-w-md mx-auto">
         <article className="glass rounded-2xl p-6 md:p-7">
@@ -347,7 +398,16 @@ export default function LoginPage() {
               value={form.password}
               onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
             />
-            <div className="text-right -mt-1">
+            <div className="flex items-center justify-between pt-1">
+              <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-600 dark:text-slate-300 select-none">
+                <input
+                  type="checkbox"
+                  checked={form.rememberMe}
+                  onChange={(e) => setForm((prev) => ({ ...prev, rememberMe: e.target.checked }))}
+                  className="rounded border-slate-300 text-brand-600 focus:ring-brand-500/20"
+                />
+                <span>Remember me</span>
+              </label>
               <Link to="/forgot-password" className="text-xs text-gold-500 hover:text-gold-600">
                 Forgot password?
               </Link>

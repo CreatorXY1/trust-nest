@@ -96,8 +96,8 @@ export default function AboutPage() {
                 </div>
 
                 <div className="about-page-dark-panel rounded-[28px] border border-slate-200 bg-[#0f1111] p-6 md:p-8 text-white shadow-[0_15px_30px_rgba(15,17,17,0.12)]">
-                    <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#ffb14d]">Why it exists</p>
-                    <h3 className="mt-4 text-2xl font-semibold tracking-[-0.04em]">Trust should be part of the product.</h3>
+                    <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#f5f5f5]">Why it exists</p>
+                    <h3 className="mt-4 text-2xl font-semibold tracking-[-0.04em] text-white">Trust should be part of the product.</h3>
                     <p className="mt-4 text-base leading-7 text-slate-300">
                         In local and digital commerce, confidence is what turns interest into action. TrustNest is designed to help people
                         make better decisions, feel informed, and complete transactions with less risk.

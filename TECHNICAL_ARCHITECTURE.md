@@ -33,6 +33,10 @@
 
 ---
 
+**About page theme correction (2026-08-31):** The `/about` page now forces the dark-panel heading and eyebrow copy to stay white regardless of the site’s theme state, and the orange/gold CTA accent has been replaced with an off-white white-smoke palette so the TrustNest branding remains neutral in the public storefront.
+
+**Development API proxy correction (2026-08-31):** Vite now uses the shared `VITE_API_PROXY_TARGET` value for both `/api` and Socket.IO development proxy traffic. It defaults to `http://localhost:4000`, while local test servers on another port, such as `4010`, can be selected without changing frontend code.
+
 **About page implementation (2026-08-29):** A dedicated `/about` route now renders a TrustNest mission-first About page with trust pillars, seller/buyer protection messaging, and CTA sections aligned to the public marketplace branding. The buyer navbar routes the “About us” item to this dedicated page instead of the home-page anchor.
 
 **Davao shop directory dark-theme update (2026-08-29):** The `/stores` route now uses dark-mode-safe surfaces for its map and stat cards, with white foreground text in dark mode. The empty Featured picks section was removed so the storefront remains visually clean in both themes.
@@ -2390,6 +2394,8 @@ Phase 0C added Helmet headers, endpoint-specific brute-force throttles, global A
 ## 23. Mobile-First Design
 
 ## Changelog
+
+- 2026-08-31 — Restored OAuth/auth startup compatibility by passing both legacy and canonical client-origin config names into the modular route setup, preventing `CLIENT_URL` undefined crashes while preserving the current `CLIENT_ORIGIN`/`SELLER_CLIENT_ORIGIN` contract. (Author: Jeffrey Autentico; `server.cjs`, `backend/src/routes/auth.routes.cjs`)
 
 - 2026-08-29 — Normalized the buyer/seller theme font stacks so light/dark switching keeps the same typography instead of swapping families mid-theme transition; the app uses consistent Inter/Poppins CSS variables for both modes. (Author: Jeffrey Autentico; `src/components/layout/SellerLayout.jsx`, `src/pages/seller/styles/material-dark.css`)
 

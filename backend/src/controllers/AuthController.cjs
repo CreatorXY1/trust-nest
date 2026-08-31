@@ -18,9 +18,10 @@ class AuthController {
 
     register = async (req, res) => {
         try {
-            const result = await this.authService.register(req.body);
-            this.securityLogger?.info('auth_register_success', req, { userId: result.user?.id, role: result.user?.role });
-            return res.status(201).json(result);
+            const clientIp = req.ip || req.connection?.remoteAddress;
+            const result = await this.authService.register(req.body, { clientIp });
+            this.securityLogger?.info('auth_register_otp_initiated', req, { email: req.body?.email, role: req.body?.role || req.body?.accountType });
+            return res.status(200).json(result);
         } catch (err) {
             if (err instanceof AuthServiceError) {
                 this.securityLogger?.warn('auth_register_failure', req, {
@@ -47,8 +48,9 @@ class AuthController {
 
     login = async (req, res) => {
         try {
-            const result = await this.authService.login(req.body);
-            this.securityLogger?.info('auth_login_success', req, { userId: result.user?.id, role: result.user?.role });
+            const clientIp = req.ip || req.connection?.remoteAddress;
+            const result = await this.authService.login(req.body, { clientIp });
+            this.securityLogger?.info('auth_login_otp_initiated', req, { email: req.body?.email });
             return res.json(result);
         } catch (err) {
             if (err instanceof AuthServiceError) {
@@ -58,6 +60,52 @@ class AuthController {
             console.error('[Login]', err.message);
             const mapped = this.mapDbError(err, 'Login failed. Please try again.');
             return res.status(mapped.status).json({ message: mapped.message });
+        }
+    };
+
+    verifyOtp = async (req, res) => {
+        try {
+            const clientIp = req.ip || req.connection?.remoteAddress;
+            const result = await this.authService.verifyOtp(req.body, { clientIp });
+            this.securityLogger?.info('auth_otp_verify_success', req, { userId: result.user?.id, role: result.user?.role });
+            return res.json(result);
+        } catch (err) {
+            if (err instanceof AuthServiceError) {
+                this.securityLogger?.warn('auth_otp_verify_failure', req, { status: err.status, reason: err.message });
+                return res.status(err.status).json({ message: err.message });
+            }
+            console.error('[VerifyOtp]', err.message);
+            const mapped = this.mapDbError(err, 'Verification failed. Please try again.');
+            return res.status(mapped.status).json({ message: mapped.message });
+        }
+    };
+
+    resendOtp = async (req, res) => {
+        try {
+            const clientIp = req.ip || req.connection?.remoteAddress;
+            const result = await this.authService.resendOtp(req.body, { clientIp });
+            this.securityLogger?.info('auth_otp_resend_success', req, { otpSessionId: req.body?.otpSessionId });
+            return res.json(result);
+        } catch (err) {
+            if (err instanceof AuthServiceError) {
+                this.securityLogger?.warn('auth_otp_resend_failure', req, { status: err.status, reason: err.message });
+                return res.status(err.status).json({ message: err.message });
+            }
+            console.error('[ResendOtp]', err.message);
+            return res.status(500).json({ message: 'Failed to resend verification code. Please try again.' });
+        }
+    };
+
+    getGoogleRegistrationContext = async (req, res) => {
+        try {
+            const result = await this.authService.getGoogleRegistrationContext(req.query.ticket);
+            return res.json(result);
+        } catch (err) {
+            if (err instanceof AuthServiceError) {
+                return res.status(err.status).json({ message: err.message });
+            }
+            console.error('[GoogleRegContext]', err.message);
+            return res.status(400).json({ message: 'Failed to retrieve Google registration details.' });
         }
     };
 
