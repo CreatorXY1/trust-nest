@@ -7,9 +7,11 @@ describe('AuthEnhancements - Security & Business Rules', () => {
   let mockUserRepo;
   let mockBcrypt;
   let mockCrypto;
+  let currentPasswordHash;
 
   beforeEach(() => {
     const store = new Map();
+    currentPasswordHash = 'Password123!';
     mockRedis = {
       store,
       get: vi.fn(async (key) => store.get(key) || null),
@@ -19,7 +21,15 @@ describe('AuthEnhancements - Security & Business Rules', () => {
     };
 
     mockUserRepo = {
-      findByEmailWithPassword: vi.fn(),
+      findByEmailWithPassword: vi.fn(async (email, userPublicSelect) => {
+        if (email !== 'buyer@example.com') return null;
+        return {
+          id: 'user-999',
+          email: 'buyer@example.com',
+          role: 'buyer',
+          password_hash: currentPasswordHash,
+        };
+      }),
       findByEmailForOAuth: vi.fn(),
       emailExists: vi.fn(async () => false),
       emailExistsInTransaction: vi.fn(async () => false),
@@ -27,11 +37,15 @@ describe('AuthEnhancements - Security & Business Rules', () => {
       findById: vi.fn(async (id) => ({ id, email: 'test@example.com', role: 'buyer' })),
       linkGoogleId: vi.fn(async () => true),
       updateProfilePicture: vi.fn(async () => true),
+      updatePasswordHash: vi.fn(async (_userId, passwordHash) => {
+        currentPasswordHash = passwordHash;
+        return true;
+      }),
       withTransaction: vi.fn(async (callback) => callback({})),
     };
 
     mockBcrypt = {
-      compare: vi.fn(async (plain, hash) => plain === hash),
+      compare: vi.fn(async (plain, hash) => hash === plain || hash === `hashed_${plain}`),
       hash: vi.fn(async (plain) => `hashed_${plain}`),
     };
 
@@ -51,11 +65,15 @@ describe('AuthEnhancements - Security & Business Rules', () => {
       crypto: mockCrypto,
       uuid: () => 'uuid-123',
       signToken: () => 'jwt.token.mock',
+      hashResetToken: (token) => `hash:${token}`,
+      resetTokenKey: (tokenHash) => `pwdreset:token:${tokenHash}`,
+      resetUserKey: (userId) => `pwdreset:user:${userId}`,
+      resetUsedKey: (tokenHash) => `pwdreset:used:${tokenHash}`,
       SERVER_URL: 'http://localhost:4000',
-      CLIENT_URL: 'http://localhost:5173',
-      SELLER_CLIENT_URL: 'http://localhost:5174',
+      CLIENT_ORIGIN: 'http://localhost:5173',
+      SELLER_CLIENT_ORIGIN: 'http://localhost:5174',
       GOOGLE_CLIENT_ID: 'google-client-id',
-      GOOGLE_CLIENT_SECRET: 'google-client-secret',
+      GOOGLE_CLIENT_SECRET: 'MOCK_GOOGLE_CLIENT_SECRET',
       PASSWORD_RESET_TTL_SECONDS: 900,
       PASSWORD_RESET_USED_TTL_SECONDS: 86400,
       ALPHA_EMAIL_MODE: 'console',
@@ -249,6 +267,75 @@ describe('AuthEnhancements - Security & Business Rules', () => {
       // Verify OTP completes registration and deletes single-use ticket
       await authService.verifyOtp({ otpSessionId: 'uuid-123', code: '123456' }, { clientIp: '127.0.0.1' });
       expect(mockRedis.store.has('google_reg_ticket:uuid-123')).toBe(false);
+    });
+  });
+
+  describe('6. Password Reset Flow', () => {
+    it('issues a one-time reset link, updates the password, and rejects token reuse', async () => {
+      const forgotRes = await authService.forgotPassword({
+        email: 'buyer@example.com',
+        portal: 'buyer',
+      });
+
+      expect(forgotRes.message).toBe('If an account exists, password reset instructions have been sent.');
+      expect(forgotRes.resetUrl).toContain('http://localhost:5173/reset-password?token=mocktoken');
+      expect(forgotRes.expiresInSeconds).toBe(900);
+      expect(mockRedis.store.get('pwdreset:user:user-999')).toBe('hash:mocktoken');
+      expect(mockRedis.store.has('pwdreset:token:hash:mocktoken')).toBe(true);
+
+      await expect(authService.login({
+        email: 'buyer@example.com',
+        password: 'OldPassword123!',
+        portal: 'buyer',
+      }, { clientIp: '127.0.0.1' })).rejects.toThrow('Invalid email or password');
+
+      const resetRes = await authService.resetPassword({
+        token: 'mocktoken',
+        newPassword: 'NewPassword123!',
+      });
+
+      expect(resetRes.success).toBe(true);
+      expect(mockUserRepo.updatePasswordHash).toHaveBeenCalledWith('user-999', 'hashed_NewPassword123!');
+      expect(mockRedis.store.has('pwdreset:token:hash:mocktoken')).toBe(false);
+      expect(mockRedis.store.get('pwdreset:used:hash:mocktoken')).toBe('1');
+
+      await expect(authService.resetPassword({
+        token: 'mocktoken',
+        newPassword: 'AnotherPassword123!',
+      })).rejects.toThrow('This reset link has already been used. Please request a new one.');
+
+      await expect(authService.login({
+        email: 'buyer@example.com',
+        password: 'Password123!',
+        portal: 'buyer',
+      }, { clientIp: '127.0.0.1' })).rejects.toThrow('Invalid email or password');
+
+      const loginRes = await authService.login({
+        email: 'buyer@example.com',
+        password: 'NewPassword123!',
+        portal: 'buyer',
+      }, { clientIp: '127.0.0.1' });
+
+      expect(loginRes.otpRequired).toBe(true);
+    });
+
+    it('does not reveal whether an email address exists', async () => {
+      const response = await authService.forgotPassword({
+        email: 'unknown@example.com',
+        portal: 'buyer',
+      });
+
+      expect(response).toEqual({
+        message: 'If an account exists, password reset instructions have been sent.',
+      });
+      expect(mockRedis.store.size).toBe(0);
+    });
+
+    it('rejects invalid or expired reset tokens', async () => {
+      await expect(authService.resetPassword({
+        token: 'missing-token',
+        newPassword: 'Password123!',
+      })).rejects.toThrow('Invalid or expired reset token. Please request a new reset link.');
     });
   });
 });

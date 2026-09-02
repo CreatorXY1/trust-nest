@@ -32,6 +32,7 @@ class AuthServiceError extends Error {
 
 class AuthService {
     constructor({
+        db,
         userRepository,
         bcrypt,
         crypto,
@@ -70,7 +71,7 @@ class AuthService {
         SENDGRID_API_KEY,
         TWILIO_SENDGRID_API_KEY,
         RESEND_API_KEY,
-        ALPHA_EMAIL_MODE = 'disabled',
+        ALPHA_EMAIL_MODE = 'console',
         ALPHA_EMAIL_ALLOWLIST = [],
         PROFILE_AVATAR_MAX_FILE_SIZE_BYTES,
         normalizeAdminRole,
@@ -79,6 +80,7 @@ class AuthService {
         SELLER_CLIENT_ORIGIN,
     }) {
         this.userRepository = userRepository;
+        this.db = db;
         this.bcrypt = bcrypt;
         this.crypto = crypto;
         this.uuid = uuid;
@@ -111,13 +113,23 @@ class AuthService {
         this.PASSWORD_RESET_TTL_SECONDS = PASSWORD_RESET_TTL_SECONDS;
         this.PASSWORD_RESET_USED_TTL_SECONDS = PASSWORD_RESET_USED_TTL_SECONDS;
         this.EMAIL_VERIFICATION_TTL_SECONDS = EMAIL_VERIFICATION_TTL_SECONDS;
-        this.PASSWORD_RESET_EMAIL_PROVIDER = PASSWORD_RESET_EMAIL_PROVIDER;
+        const rawProvider = String(PASSWORD_RESET_EMAIL_PROVIDER ?? '').trim().toLowerCase();
+        const KNOWN_PROVIDERS = Object.freeze(['console', 'sendgrid', 'twilio', 'twilio-sendgrid', 'twilio_sendgrid', 'resend']);
+        const normalizedProvider = KNOWN_PROVIDERS.includes(rawProvider) ? rawProvider : 'console';
+        if (rawProvider !== '' && !KNOWN_PROVIDERS.includes(rawProvider)) {
+            console.warn(
+                `[AuthConfig] Unknown PASSWORD_RESET_EMAIL_PROVIDER value "${rawProvider}". Falling back to "console" (local-only, no external delivery). ` +
+                `Valid values are: ${KNOWN_PROVIDERS.join(', ')}. ` +
+                'If this is unexpected, check the .env value for typos and restart the backend server so process.env is reloaded.'
+            );
+        }
+        this.PASSWORD_RESET_EMAIL_PROVIDER = normalizedProvider;
         this.PASSWORD_RESET_EMAIL_FROM = PASSWORD_RESET_EMAIL_FROM;
         this.PASSWORD_RESET_EMAIL_FROM_NAME = PASSWORD_RESET_EMAIL_FROM_NAME;
         this.SENDGRID_API_KEY = SENDGRID_API_KEY;
         this.TWILIO_SENDGRID_API_KEY = TWILIO_SENDGRID_API_KEY;
         this.RESEND_API_KEY = RESEND_API_KEY;
-        this.ALPHA_EMAIL_MODE = String(ALPHA_EMAIL_MODE ?? 'disabled').trim().toLowerCase();
+        this.ALPHA_EMAIL_MODE = (String(ALPHA_EMAIL_MODE ?? '').trim().toLowerCase() || 'console');
         this.ALPHA_EMAIL_ALLOWLIST = (Array.isArray(ALPHA_EMAIL_ALLOWLIST)
             ? ALPHA_EMAIL_ALLOWLIST
             : String(ALPHA_EMAIL_ALLOWLIST ?? '').split(','))
@@ -127,6 +139,80 @@ class AuthService {
         this.normalizeAdminRole = normalizeAdminRole;
         this.businessRepository = businessRepository;
         this.sellerMembershipService = sellerMembershipService;
+        // 30-day TTL for trusted devices
+        this.TRUSTED_DEVICE_TTL_DAYS = 30;
+    }
+
+    // ── Trusted-Device Helpers ───────────────────────────
+
+    /**
+     * Generate a cryptographically random device token and return both the
+     * plaintext (sent to the client once) and its SHA-256 hash (stored in DB).
+     */
+    _generateDeviceToken() {
+        const plaintext = this.crypto.randomBytes(32).toString('hex');
+        const hash = this.crypto.createHash('sha256').update(plaintext).digest('hex');
+        return { plaintext, hash };
+    }
+
+    _hashDeviceToken(plaintext) {
+        return this.crypto.createHash('sha256').update(String(plaintext)).digest('hex');
+    }
+
+    /**
+     * Persist a trusted-device record after successful OTP + rememberMe.
+     * Returns the plaintext token to be sent to the client.
+     */
+    async _createTrustedDevice(userId, portal) {
+        const { plaintext, hash } = this._generateDeviceToken();
+        const expiresAt = new Date(Date.now() + this.TRUSTED_DEVICE_TTL_DAYS * 24 * 60 * 60 * 1000);
+        await this.db.query(
+            `INSERT INTO trusted_devices (user_id, portal, device_token_hash, expires_at)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (user_id, portal, device_token_hash) DO UPDATE
+               SET last_used_at = NOW(), expires_at = $4`,
+            [userId, portal, hash, expiresAt]
+        );
+        return plaintext;
+    }
+
+    /**
+     * Check whether a submitted device token is valid for the given user+portal.
+     * Returns true and bumps last_used_at if valid; false otherwise.
+     */
+    async _verifyTrustedDevice(userId, portal, deviceToken) {
+        if (!deviceToken || !userId || !portal) return false;
+        const hash = this._hashDeviceToken(deviceToken);
+        const result = await this.db.query(
+            `UPDATE trusted_devices
+                SET last_used_at = NOW()
+              WHERE user_id = $1
+                AND portal    = $2
+                AND device_token_hash = $3
+                AND expires_at > NOW()
+              RETURNING id`,
+            [userId, portal, hash]
+        );
+        return result.rowCount > 0;
+    }
+
+    /**
+     * Revoke all trusted devices for a user (optionally scoped to a portal).
+     * Called on password change, password reset, etc.
+     */
+    async _revokeAllTrustedDevices(userId, portal = null) {
+        if (!this.db) return;
+        if (portal) {
+            await this.db.query(
+                'DELETE FROM trusted_devices WHERE user_id = $1 AND portal = $2',
+                [userId, portal]
+            );
+        } else {
+            await this.db.query(
+                'DELETE FROM trusted_devices WHERE user_id = $1',
+                [userId]
+            );
+        }
     }
 
     getPortalClientOrigin(portal) {
@@ -492,7 +578,7 @@ class AuthService {
 
     // ── Login (Generates 2-Step OTP) ──────────────────────
 
-    async login({ email, password, portal = 'buyer', rememberMe = false }, { clientIp } = {}) {
+    async login({ email, password, portal = 'buyer', rememberMe = false, deviceToken = null }, { clientIp } = {}) {
         if (!email || !password) {
             throw new AuthServiceError('Email and password are required', 400);
         }
@@ -536,6 +622,30 @@ class AuthService {
         if (normalizedPortal === 'buyer' && role !== 'buyer' && role !== 'admin') {
             const correctPortal = role === 'seller' ? 'seller' : 'admin';
             throw new AuthServiceError(`This account belongs to the ${correctPortal} portal. Please sign in there instead.`, 403);
+        }
+
+        // ── Trusted-Device Check ──────────────────────────────────────────────
+        // If the client supplies a device_token that was previously issued for
+        // this user+portal after a successful OTP+RememberMe flow, skip OTP and
+        // return a fresh session token directly.  The token is verified
+        // server-side — frontend state alone cannot bypass this.
+        if (deviceToken) {
+            const isTrusted = await this._verifyTrustedDevice(safe.id, normalizedPortal, deviceToken);
+            if (isTrusted) {
+                if (normalizedPortal === 'seller') {
+                    return {
+                        ...this._sellerSession(safe, await this._getOptionalSellerState(safe.id)),
+                        trustedDevice: true,
+                    };
+                }
+                return {
+                    token: this.signToken(safe),
+                    user: safe,
+                    onboarding: null,
+                    trustedDevice: true,
+                };
+            }
+            // Token supplied but not valid (expired/revoked) — fall through to OTP.
         }
 
         if (await this.redis.exists(`auth:otp_cooldown:${normalizedEmail}`)) {
@@ -622,10 +732,27 @@ class AuthService {
             const user = await this.userRepository.findById(session.userId, this.USER_PUBLIC_SELECT);
             if (!user) throw new AuthServiceError('User not found', 404);
 
-            if (session.portal === 'seller') {
-                return this._sellerSession(user, await this._getOptionalSellerState(user.id));
+            // ── Remember Me: create trusted-device record ─────────────────────
+            // Generate a device token if the user opted in; return it alongside
+            // the session token so the client can persist it for future logins.
+            let newDeviceToken = null;
+            if (session.rememberMe) {
+                newDeviceToken = await this._createTrustedDevice(user.id, session.portal);
             }
-            return { token: this.signToken(user), user, onboarding: null };
+
+            if (session.portal === 'seller') {
+                const sellerResult = this._sellerSession(user, await this._getOptionalSellerState(user.id));
+                return {
+                    ...sellerResult,
+                    ...(newDeviceToken ? { deviceToken: newDeviceToken } : {}),
+                };
+            }
+            return {
+                token: this.signToken(user),
+                user,
+                onboarding: null,
+                ...(newDeviceToken ? { deviceToken: newDeviceToken } : {}),
+            };
         }
 
         if (session.purpose === 'registration' || session.purpose === 'google_registration') {
@@ -1119,15 +1246,19 @@ class AuthService {
         const portal = String(user.role ?? '').toLowerCase() === 'seller' ? 'seller' : 'buyer';
         const verificationUrl = `${this.getPortalClientOrigin(portal)}/verify-email?token=${encodeURIComponent(token)}`;
         let sentByEmail = false;
+        let deliveryMode = null;
+        const isDevelopment = (process.env.NODE_ENV ?? 'development') !== 'production';
         try {
             const result = await this._sendEmailVerificationEmail({
                 email: user.email,
                 verificationUrl,
                 expiresSeconds: this.EMAIL_VERIFICATION_TTL_SECONDS,
             });
+            deliveryMode = result.provider === 'console' ? 'console' : 'email';
             sentByEmail = result.provider !== 'console';
             if (sentByEmail) console.log(`[Auth] Email verification sent via ${result.provider}${result.messageId ? ' with provider message id' : ''}`);
         } catch (emailError) {
+            deliveryMode = 'email-failed';
             console.error('[EmailVerificationDelivery]', this.formatError(emailError));
         }
 
@@ -1138,8 +1269,21 @@ class AuthService {
                 ? 'Verification instructions have been sent to your email address.'
                 : 'Email verification is pending. Configure the approved email delivery provider and request a new link.',
         };
-        if ((process.env.NODE_ENV ?? 'development') !== 'production' && !sentByEmail) {
+        if (deliveryMode === 'console' && isDevelopment) {
             response.verificationUrl = verificationUrl;
+        } else if (deliveryMode === 'email-failed') {
+            if (isDevelopment) {
+                console.warn(
+                    '[Auth][DEV] External email verification delivery failed → logging verification URL to server terminal ONLY (NOT sent in HTTP response). ' +
+                    'Use this link during local testing. Fix the provider config so real emails send in deployed envs.\n' +
+                    `[Auth][DEV] Verification URL for user id=${user.id} email=${user.email}: ${verificationUrl}`
+                );
+            } else {
+                console.warn(
+                    '[Auth] External email verification delivery failed. Verification URL is NOT included in the HTTP response. ' +
+                    'Check the [EmailVerificationDelivery] error log above for provider-specific details.'
+                );
+            }
         }
         return response;
     }
@@ -1214,6 +1358,7 @@ class AuthService {
             const resetPath = normalizedPortal === 'seller' ? '/seller/reset-password' : '/reset-password';
             const resetUrl = `${this.getPortalClientOrigin(normalizedPortal)}${resetPath}?token=${encodeURIComponent(resetToken)}`;
             let sentByEmail = false;
+            let deliveryMode = null;
 
             try {
                 const result = await this._sendPasswordResetEmail({
@@ -1221,21 +1366,36 @@ class AuthService {
                     resetUrl,
                     expiresSeconds: this.PASSWORD_RESET_TTL_SECONDS,
                 });
+                deliveryMode = result.provider === 'console' ? 'console' : 'email';
                 sentByEmail = result.provider !== 'console';
                 if (sentByEmail) {
                     console.log(`[Auth] Password reset email sent via ${result.provider}${result.messageId ? ' with provider message id' : ''}`);
                 }
             } catch (emailErr) {
+                deliveryMode = 'email-failed';
                 const details = this.formatError(emailErr);
                 console.error('[ForgotPasswordEmail]', details);
             }
 
-            if (!sentByEmail) {
-                console.log('[Auth] Password reset prepared without external delivery.');
+            if (deliveryMode === 'console') {
+                console.log('[Auth] Password reset prepared without external delivery (console mode).');
                 if (isDevelopment) {
                     response.resetToken = resetToken;
                     response.resetUrl = resetUrl;
                     response.expiresInSeconds = this.PASSWORD_RESET_TTL_SECONDS;
+                }
+            } else if (deliveryMode === 'email-failed') {
+                if (isDevelopment) {
+                    console.warn(
+                        '[Auth][DEV] External password reset email delivery failed → logging reset URL to server terminal ONLY (NOT sent in HTTP response, NOT shown on page). ' +
+                        'Use this link during local testing. Fix the provider config (see [ForgotPasswordEmail] error above) so real emails send in deployed envs.\n' +
+                        `[Auth][DEV] Reset URL for user id=${user.id} email=${user.email} portal=${normalizedPortal}: ${resetUrl}`
+                    );
+                } else {
+                    console.warn(
+                        '[Auth] External password reset email delivery failed. Reset URL is NOT included in the HTTP response to avoid leaking it via the page. ' +
+                        'Check the [ForgotPasswordEmail] error log above for provider-specific details (SendGrid API key, sender verification, quotas, network, or Resend credentials).'
+                    );
                 }
             }
         }
@@ -1284,6 +1444,10 @@ class AuthService {
             this.redis.setex(this.resetUsedKey(tokenHash), this.PASSWORD_RESET_USED_TTL_SECONDS, '1'),
         ]);
 
+        // Revoke all trusted devices after a password reset — forces fresh OTP
+        // on every device on next login, regardless of portal.
+        await this._revokeAllTrustedDevices(userId);
+
         return { success: true, message: 'Password has been reset successfully' };
     }
 
@@ -1304,6 +1468,9 @@ class AuthService {
         }
         const newHash = await this.bcrypt.hash(newPassword, this.SALT_ROUNDS);
         await this.userRepository.updatePasswordHash(userId, newHash);
+        // Revoke all trusted devices after a password change — forces fresh OTP
+        // on every device on next login.
+        await this._revokeAllTrustedDevices(userId);
         return { success: true };
     }
     async updateProfile(userId, data) {
@@ -2201,12 +2368,31 @@ class AuthService {
 
     // ── Private: Password Reset Email ────────────────────
 
+    _assertExternalDeliveryConfigured(operationName) {
+        const mode = this.ALPHA_EMAIL_MODE;
+        const provider = this.PASSWORD_RESET_EMAIL_PROVIDER;
+        const externalModes = ['live', 'production', 'allowlist'];
+        if (!externalModes.includes(mode)) return;
+        if (provider === 'console') {
+            throw new Error(
+                `${operationName} is configured with ALPHA_EMAIL_MODE="${mode}" which requires external email delivery, ` +
+                `but PASSWORD_RESET_EMAIL_PROVIDER is "${provider}" (no external provider selected). ` +
+                'Set PASSWORD_RESET_EMAIL_PROVIDER to "sendgrid" or "resend", and fill in the corresponding API key plus PASSWORD_RESET_EMAIL_FROM, ' +
+                'then restart the backend server so process.env is reloaded. If you only want local/console delivery, set ALPHA_EMAIL_MODE="console".'
+            );
+        }
+    }
+
     async _sendEmailVerificationEmail({ email, verificationUrl, expiresSeconds }) {
         const normalizedEmail = String(email ?? '').trim().toLowerCase();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) throw new Error('Email verification recipient is invalid');
         if (this.ALPHA_EMAIL_MODE === 'console') return { provider: 'console' };
-        if (this.ALPHA_EMAIL_MODE !== 'allowlist') throw new Error('Alpha email delivery is disabled until a safe mode is configured');
-        if (this.ALPHA_EMAIL_ALLOWLIST.length === 0 || !this.ALPHA_EMAIL_ALLOWLIST.includes(normalizedEmail)) {
+        this._assertExternalDeliveryConfigured('Email verification delivery');
+
+        const requiresAllowlist = this.ALPHA_EMAIL_MODE === 'allowlist';
+        const allowsExternalDelivery = requiresAllowlist || ['live', 'production'].includes(this.ALPHA_EMAIL_MODE);
+        if (!allowsExternalDelivery) throw new Error('Alpha email delivery is disabled until a safe mode is configured');
+        if (requiresAllowlist && (this.ALPHA_EMAIL_ALLOWLIST.length === 0 || !this.ALPHA_EMAIL_ALLOWLIST.includes(normalizedEmail))) {
             throw new Error('Email verification recipient is not allowlisted for Alpha email delivery');
         }
         if (typeof fetch !== 'function') throw new Error('Global fetch is not available in this Node runtime');
@@ -2230,7 +2416,7 @@ class AuthService {
                     content: [{ type: 'text/plain', value: text }, { type: 'text/html', value: html }],
                 }),
             });
-            if (!response.ok) throw new Error(`SendGrid error (${response.status})`);
+            if (!response.ok) throw new Error(this._formatProviderError('SendGrid', response.status, await this._readProviderErrorText(response)));
             return { provider: 'sendgrid', messageId: response.headers.get('x-message-id') ?? null };
         }
         if (this.PASSWORD_RESET_EMAIL_PROVIDER === 'resend') {
@@ -2243,7 +2429,7 @@ class AuthService {
                     to: [normalizedEmail], subject, text, html,
                 }),
             });
-            if (!response.ok) throw new Error(`Resend error (${response.status})`);
+            if (!response.ok) throw new Error(this._formatProviderError('Resend', response.status, await this._readProviderErrorText(response)));
             const data = await response.json().catch(() => null);
             return { provider: 'resend', messageId: data?.id ?? null };
         }
@@ -2259,16 +2445,20 @@ class AuthService {
         if (this.ALPHA_EMAIL_MODE === 'console') {
             return { provider: 'console' };
         }
+        this._assertExternalDeliveryConfigured('Password reset email delivery');
 
-        if (this.ALPHA_EMAIL_MODE !== 'allowlist') {
+        const requiresAllowlist = this.ALPHA_EMAIL_MODE === 'allowlist';
+        const allowsExternalDelivery = requiresAllowlist || ['live', 'production'].includes(this.ALPHA_EMAIL_MODE);
+
+        if (!allowsExternalDelivery) {
             throw new Error('Alpha email delivery is disabled until a safe mode is configured');
         }
 
-        if (this.ALPHA_EMAIL_ALLOWLIST.length === 0) {
+        if (requiresAllowlist && this.ALPHA_EMAIL_ALLOWLIST.length === 0) {
             throw new Error('Alpha email allowlist is required for external delivery');
         }
 
-        if (!this.ALPHA_EMAIL_ALLOWLIST.includes(normalizedEmail)) {
+        if (requiresAllowlist && !this.ALPHA_EMAIL_ALLOWLIST.includes(normalizedEmail)) {
             throw new Error('Password reset recipient is not allowlisted for Alpha email delivery');
         }
 
@@ -2307,8 +2497,8 @@ class AuthService {
             });
 
             if (!response.ok) {
-                const errorText = await response.text().catch(() => '');
-                throw new Error(`SendGrid error (${response.status}): ${errorText || 'Unknown error'}`);
+                const errorText = await this._readProviderErrorText(response);
+                throw new Error(this._formatProviderError('SendGrid', response.status, errorText));
             }
             const messageId = response.headers.get('x-message-id') ?? null;
             return { provider: 'sendgrid', messageId };
@@ -2328,14 +2518,81 @@ class AuthService {
             });
 
             if (!response.ok) {
-                const errorText = await response.text().catch(() => '');
-                throw new Error(`Resend error (${response.status}): ${errorText || 'Unknown error'}`);
+                const errorText = await this._readProviderErrorText(response);
+                throw new Error(this._formatProviderError('Resend', response.status, errorText));
             }
             const data = await response.json().catch(() => null);
             return { provider: 'resend', messageId: data?.id ?? null };
         }
 
         return { provider: 'console' };
+    }
+
+    async _readProviderErrorText(response) {
+        if (!response || typeof response.text !== 'function') return '';
+        try {
+            return await response.text();
+        } catch {
+            return '';
+        }
+    }
+
+    _formatProviderError(providerName, statusCode, rawBody) {
+        const messages = [];
+        const body = String(rawBody ?? '').trim();
+        if (body) {
+            try {
+                const parsed = JSON.parse(body);
+                if (Array.isArray(parsed?.errors)) {
+                    for (const err of parsed.errors) {
+                        if (typeof err === 'string') messages.push(err);
+                        else if (err && typeof err.message === 'string') {
+                            const parts = [err.message];
+                            if (err.field) parts.push(`(field=${err.field})`);
+                            if (err.help) parts.push(`(help=${err.help})`);
+                            messages.push(parts.join(' '));
+                        }
+                    }
+                } else if (parsed && typeof parsed.message === 'string') {
+                    messages.push(parsed.message);
+                } else if (parsed && typeof parsed.error === 'string') {
+                    messages.push(parsed.error);
+                } else {
+                    messages.push(body);
+                }
+            } catch {
+                messages.push(body.length > 300 ? `${body.slice(0, 300)}...` : body);
+            }
+        }
+        const detail = messages.length > 0 ? messages.join(' | ') : 'Unknown provider error';
+        const hints = [];
+        if (String(providerName).toLowerCase() === 'sendgrid') {
+            if (statusCode === 401) {
+                if (/credits|quota|maximum|exceeded/i.test(detail)) {
+                    hints.push('ACTION: SendGrid free-tier credits are exhausted. Upgrade your SendGrid plan at https://app.sendgrid.com/settings/billing or switch PASSWORD_RESET_EMAIL_PROVIDER to "resend" / "console".');
+                } else {
+                    hints.push('ACTION: Verify SENDGRID_API_KEY is valid, not revoked, and has Mail Send permission. Check https://app.sendgrid.com/settings/api_keys');
+                }
+            } else if (statusCode === 403) {
+                hints.push('ACTION: SendGrid sender address is not verified. Go to https://app.sendgrid.com/settings/sender_auth and verify the from domain or use Single Sender Verification for PASSWORD_RESET_EMAIL_FROM.');
+            } else if (statusCode === 429) {
+                hints.push('ACTION: SendGrid rate limits hit. Retry after the backoff window, or raise the per-second quota in SendGrid.');
+            } else if (statusCode >= 500) {
+                hints.push('ACTION: SendGrid service issue. Check https://status.sendgrid.com and retry later.');
+            }
+        } else if (String(providerName).toLowerCase() === 'resend') {
+            if (statusCode === 401) {
+                hints.push('ACTION: Verify RESEND_API_KEY is valid and not expired. Check https://resend.com/api-keys');
+            } else if (statusCode === 403) {
+                hints.push('ACTION: Resend sending domain is not verified. Add and verify the domain at https://resend.com/domains.');
+            }
+        }
+        if (hints.length === 0 && statusCode >= 400 && statusCode < 500) {
+            hints.push('ACTION: Review provider credentials, sender verification, and account status in the provider dashboard.');
+        }
+        return hints.length > 0
+            ? `${providerName} error (${statusCode}): ${detail} ${hints.join(' ')}`
+            : `${providerName} error (${statusCode}): ${detail}`;
     }
 }
 

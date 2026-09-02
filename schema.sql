@@ -1306,3 +1306,23 @@ WHERE u.role = 'seller'
   AND existing.id IS NULL;
 
 COMMIT;
+
+-- ── Trusted Devices (Remember Me) ────────────────────────────────────────────
+-- A row is created when a user completes OTP with "Remember me" checked.
+-- The plaintext device_token is returned to the client once; only the SHA-256
+-- hash is stored here so a DB breach cannot be used to bypass OTP.
+CREATE TABLE IF NOT EXISTS trusted_devices (
+  id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id         UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  -- portal keeps customer and seller trust records isolated
+  portal          TEXT        NOT NULL CHECK (portal IN ('buyer','seller')),
+  device_token_hash TEXT      NOT NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at      TIMESTAMPTZ NOT NULL,
+  last_used_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (user_id, portal, device_token_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_trusted_devices_user_portal
+  ON trusted_devices (user_id, portal);
+CREATE INDEX IF NOT EXISTS idx_trusted_devices_expires_at
+  ON trusted_devices (expires_at);

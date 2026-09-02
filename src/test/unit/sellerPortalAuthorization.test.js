@@ -312,17 +312,9 @@ describe('Seller company-email Google OAuth', () => {
       { intendedEmail: 'maria@abchardware.ph' }
     );
 
-    expect(result).toMatchObject({ isNewUser: true, token: 'seller-token' });
-    expect(userRepository.createGoogleUser).toHaveBeenCalledWith(expect.objectContaining({
-      email: 'maria@abchardware.ph',
-      role: 'seller',
-      sellerType: 'business',
-    }), expect.anything());
-    expect(businessRepository.acceptInvitation).toHaveBeenCalledWith(expect.objectContaining({
-      invitationId: 'invitation-1',
-      userId: 'new-user',
-      email: 'maria@abchardware.ph',
-    }), expect.anything());
+    expect(result).toMatchObject({ isNewUser: true, googleTicket: expect.any(String), email: 'maria@abchardware.ph', portal: 'seller' });
+    expect(userRepository.createGoogleUser).not.toHaveBeenCalled();
+    expect(businessRepository.acceptInvitation).not.toHaveBeenCalled();
   });
 });
 

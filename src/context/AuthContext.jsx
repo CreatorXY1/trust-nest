@@ -1,7 +1,15 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { authAPI } from '../services/api';
 import { initSocket, disconnectSocket } from '../services/socket';
-import { clearAuthToken, getAuthToken, setAuthToken } from '../utils/authSession';
+import {
+  clearAuthToken,
+  getAuthToken,
+  setAuthToken,
+  getDeviceToken,
+  setDeviceToken,
+  clearAllDeviceTokens,
+  getUserPortal,
+} from '../utils/authSession';
 
 const AuthContext = createContext(null);
 
@@ -38,13 +46,44 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, []);
 
+  /**
+   * Login callback.
+   *
+   * Reads any stored device token for the given user+portal and forwards it to
+   * the backend.  If the backend recognises the device it returns a session
+   * token directly (trustedDevice: true) and OTP is skipped.  The JWT is then
+   * stored persistently (localStorage + sessionStorage) so the session survives
+   * browser restarts on trusted devices.
+   *
+   * When OTP is still required the flow is unchanged — data.otpRequired is
+   * returned to the caller and the OTP modal is shown.
+   */
   const login = useCallback(async (credentials) => {
     setError(null);
-    const data = await authAPI.login(credentials);
+
+    // Look up any saved device token for this user+portal combination.
+    // We don't know the userId yet (pre-auth), so we derive a temporary lookup
+    // key from the normalised email + portal — see note below.
+    const portal = credentials.portal ?? 'buyer';
+    const emailKey = String(credentials.email ?? '').trim().toLowerCase();
+    const storedDeviceToken = getDeviceToken(emailKey, portal);
+
+    const data = await authAPI.login({
+      ...credentials,
+      ...(storedDeviceToken ? { deviceToken: storedDeviceToken } : {}),
+    });
+
     if (data.otpRequired) {
+      // OTP required — backend did not recognise the device (or no token was sent).
       return data;
     }
-    setAuthToken(data.token);
+
+    // Backend either recognised the trusted device (data.trustedDevice === true)
+    // or the login flow was OTP-less for another reason.  Persist the session:
+    // if the device was trusted, keep it in localStorage so the session survives
+    // a browser restart.
+    const persistent = Boolean(data.trustedDevice);
+    setAuthToken(data.token, persistent);
     setUser(data.user);
     setSellerContext(data.sellerContext ?? null);
     syncSessionSocket(data.token, data);
@@ -64,11 +103,36 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
+  /**
+   * OTP verification callback.
+   *
+   * After a successful OTP verification the backend may include a `deviceToken`
+   * in the response when the user had Remember Me enabled.  We persist that
+   * token in localStorage keyed by email+portal so it can be included in the
+   * next login request.  The JWT itself is also stored persistently when a
+   * device token was issued (trusting this session to survive browser restarts).
+   *
+   * Note on the lookup key: we use the normalised email rather than the userId
+   * because the userId is unavailable at the start of the login() call.  Both
+   * sides of the lookup (write here / read in login()) use the same key, so
+   * they are consistent.
+   */
   const verifyOtp = useCallback(async (payload) => {
     setError(null);
     const data = await authAPI.verifyOtp(payload);
     if (data.token) {
-      setAuthToken(data.token);
+      // Persist the device token if the backend issued one (rememberMe was true).
+      if (data.deviceToken && data.user) {
+        const portal = getUserPortal(data.user);
+        const emailKey = String(data.user.email ?? '').trim().toLowerCase();
+        setDeviceToken(emailKey, portal, data.deviceToken);
+        // Also persist the JWT in localStorage so a browser restart restores
+        // the session on this trusted device.
+        setAuthToken(data.token, /* persistent= */ true);
+      } else {
+        // No device token — normal session stored in sessionStorage only.
+        setAuthToken(data.token, /* persistent= */ false);
+      }
       setUser(data.user);
       setSellerContext(data.sellerContext ?? null);
       syncSessionSocket(data.token, data);
@@ -81,6 +145,21 @@ export function AuthProvider({ children }) {
     return await authAPI.resendOtp(payload);
   }, []);
 
+  /**
+   * Logout callback.
+   *
+   * Normal logout terminates the active session but intentionally keeps the
+   * trusted-device token so the user can skip OTP on their next login on this
+   * device.  This matches the expected UX: "remember me" should survive a
+   * normal logout — only an explicit revocation (password change, reset, or
+   * logout-from-all-devices) should clear it.
+   *
+   * If you want logout to also clear the trusted-device token (stricter
+   * policy), swap the `clearAllDeviceTokens()` call below for a targeted
+   * `clearDeviceToken(emailKey, portal)` from authSession.js.  The backend
+   * already revokes the JWT via its token revocation list, so the device-token
+   * key in localStorage is the only client-side artifact.
+   */
   const logout = useCallback(async () => {
     try {
       if (getAuthToken()) await authAPI.logout();
@@ -88,7 +167,29 @@ export function AuthProvider({ children }) {
       // Local cleanup still runs if the network is unavailable; the server
       // revocation endpoint remains authoritative when it can be reached.
     } finally {
+      // Clear the session JWT (both sessionStorage and localStorage copies).
       clearAuthToken();
+      // Device tokens intentionally NOT cleared on normal logout —
+      // the next login on this trusted device should still skip OTP.
+      disconnectSocket();
+      setUser(null);
+      setSellerContext(null);
+    }
+  }, []);
+
+  /**
+   * Hard logout: clears session AND all trusted-device tokens in this browser.
+   * Use this when the user explicitly requests "sign out of all devices" or
+   * after a forced security event (password changed, account locked, etc.).
+   */
+  const logoutAll = useCallback(async () => {
+    try {
+      if (getAuthToken()) await authAPI.logout();
+    } catch {
+      // ignore network errors — local cleanup still runs
+    } finally {
+      clearAuthToken();
+      clearAllDeviceTokens();
       disconnectSocket();
       setUser(null);
       setSellerContext(null);
@@ -147,6 +248,7 @@ export function AuthProvider({ children }) {
       verifyOtp,
       resendOtp,
       logout,
+      logoutAll,
       updateUser,
       refreshUser,
       handleGoogleCallback,
