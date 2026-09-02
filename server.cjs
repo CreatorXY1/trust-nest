@@ -218,7 +218,7 @@ const PASSWORD_RESET_EMAIL_FROM_NAME = process.env.PASSWORD_RESET_EMAIL_FROM_NAM
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY ?? '';
 const TWILIO_SENDGRID_API_KEY = process.env.TWILIO_SENDGRID_API_KEY ?? '';
 const RESEND_API_KEY = process.env.RESEND_API_KEY ?? '';
-const ALPHA_EMAIL_MODE = String(process.env.ALPHA_EMAIL_MODE ?? 'disabled').trim().toLowerCase();
+const ALPHA_EMAIL_MODE = (String(process.env.ALPHA_EMAIL_MODE).trim().toLowerCase() || 'console');
 const ALPHA_EMAIL_ALLOWLIST = String(process.env.ALPHA_EMAIL_ALLOWLIST ?? '')
     .split(',')
     .map((value) => value.trim().toLowerCase())
@@ -1808,6 +1808,23 @@ async function ensureSellerOnboardingTables() {
     await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_payout_accounts_business ON seller_payout_accounts (business_id, verification_status)`);
 }
 
+async function ensureTrustedDevicesTable() {
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS trusted_devices (
+          id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id         UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          portal          TEXT        NOT NULL CHECK (portal IN ('buyer','seller')),
+          device_token_hash TEXT      NOT NULL,
+          created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          expires_at      TIMESTAMPTZ NOT NULL,
+          last_used_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (user_id, portal, device_token_hash)
+        )
+    `);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trusted_devices_user_portal ON trusted_devices (user_id, portal)`);
+    await db.query(`CREATE INDEX IF NOT EXISTS idx_trusted_devices_expires_at ON trusted_devices (expires_at)`);
+}
+
 // ── TRUST AND REPUTATION SYSTEM SERVICE ──
 
 async function getTrustScoreCategory(score) {
@@ -3034,6 +3051,7 @@ server.listen(PORT, () => {
             await ensureGoogleOAuthColumns();
             await ensureSellerBusinessTables();
             await ensureSellerOnboardingTables();
+            await ensureTrustedDevicesTable();
             const releaseEscrowFundsJob = createReleaseEscrowJob({
                 db,
                 releaseOrderEscrow: modularRuntime.escrowService.releaseOrderEscrow.bind(modularRuntime.escrowService),
@@ -3062,6 +3080,7 @@ server.listen(PORT, () => {
             console.log('   Google OAuth columns: ready\n');
             console.log('   Seller business tables: ready\n');
             console.log('   Seller five-step onboarding tables: ready\n');
+            console.log('   Trusted devices table: ready\n');
             backgroundJobs.start();
         })
         .catch((err) => {

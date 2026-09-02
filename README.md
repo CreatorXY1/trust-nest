@@ -43,7 +43,7 @@ For Google Sign-in functionality across the Buyer and Seller Portals:
 - Buyer and Seller Portal authentication remain separate; Seller Portal access resolves an active backend business membership
 - Seller Google sign-in requires a pre-authorized company email and an exact match with Google's verified email
 - New seller businesses complete the five-step Davao City seller registration and verification flow; seller and marketplace financial values are fixed to PHP
-- Invited employees may create/link a seller account only through their business invitation
+- Invited employees may create/link a seller account only through their business invitation; new accounts receive a short-lived `googleTicket` that must be confirmed in a second step before the user is created and the invitation accepted
 - Profile picture integration from Google
 - Enhanced security with CSRF protection
 
@@ -58,6 +58,29 @@ Local Seller Portal entry points are:
 Seller password login resolves the account's active `business_memberships` record. A single membership routes directly to its business dashboard; multiple memberships return only the authorized businesses for selection. The backend rejects missing, suspended, inactive, deleted, or cross-business contexts. Existing products, orders, wallets, escrow, settlements, disputes, analytics, and conversations remain keyed by the preserved seller owner (`seller_id`); employee membership grants access without rewriting those financial relationships.
 
 Run `scripts/migrations/20260826_seller_business_memberships.sql` against an existing database, or allow the server's idempotent startup reconciliation to create `businesses`, `business_memberships`, and `seller_invitations`. Existing seller users are backfilled as owner memberships; accounts missing reliable store identity are marked `migration_status = 'REVIEW_REQUIRED'`.
+
+#### Trusted Devices (Remember Me)
+
+The schema includes a `trusted_devices` table that supports "Remember me" behaviour at the OTP step. When a user completes OTP verification with "Remember me" checked, a device token is issued to the client. Only the SHA-256 hash of that token is stored, so a database breach cannot be used to bypass OTP. Tokens are scoped per `(user_id, portal)` so buyer and seller trust records are kept isolated, and each row carries an `expires_at` timestamp for automatic expiry.
+
+**Login flow with a trusted device:** On each login attempt `AuthContext` looks up any stored device token for the given email + portal combination and forwards it to the backend alongside the credentials. If the backend recognises the device it skips OTP entirely (`trustedDevice: true` in the response) and the JWT is written to `localStorage` so the session survives a browser restart. If no valid device token is present the normal OTP challenge is shown.
+
+**OTP verification:** After a successful OTP verification with "Remember me" checked the backend returns a `deviceToken`. `AuthContext` stores it in `localStorage` under the key `tn_dt_<portal>_<emailKey>` (where `emailKey` is the lower-cased, trimmed email) and also writes the JWT to `localStorage` for persistent sessions. Without "Remember me" the JWT is kept in `sessionStorage` only, scoping it to the tab/window lifetime.
+
+**Normal logout** (`logout`) terminates the active session but intentionally preserves device tokens so the next login on this trusted device still skips OTP. Only the session JWT is cleared.
+
+**Hard logout** (`logoutAll`) clears the session JWT **and** all trusted-device tokens in the browser (`tn_dt_*` keys). Use this for explicit "sign out of all devices" actions or after a forced security event.
+
+All trusted devices for a user are also automatically revoked server-side when their credentials change — both **password reset** (via the forgot-password flow) and **password change** (from within the account) clear every device trust record across all portals. This forces a fresh OTP challenge on the next login from every previously-remembered device. The client mirrors this by calling `clearAllDeviceTokens()`, which removes every `tn_dt_*` key from `localStorage`.
+
+**`useAuth()` context values related to trusted devices:**
+
+| Value | Description |
+|---|---|
+| `login(credentials)` | Automatically includes any stored device token; skips OTP when the backend recognises the device |
+| `verifyOtp(payload)` | Stores a `deviceToken` from the response when Remember Me is enabled |
+| `logout()` | Clears the session JWT; preserves device tokens |
+| `logoutAll()` | Clears the session JWT **and** all device tokens in this browser |
 
 ## 3. Register Admin from Desktop App (Recommended)
 
@@ -154,7 +177,7 @@ For Google Sign-in functionality:
 - Buyers can sign in with Google through the Buyer Portal
 - Seller Google sign-in requires an authorized company email entered before redirecting to Google
 - The callback compares Google's verified email to the server-stored membership or invitation email; `login_hint` is not authorization
-- Invited employees may be created or linked only after the invitation and exact email match are validated
+- Invited employees may be created or linked only after the invitation and exact email match are validated; for brand-new accounts this returns a short-lived `googleTicket` (plus `email` and `portal`) instead of creating the user immediately — the frontend must POST that ticket to complete registration and accept the invitation in a separate step
 - Portal access validation prevents cross-portal access
 - Profile picture integration from Google accounts
 - Enhanced security with state validation and CSRF protection

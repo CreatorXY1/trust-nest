@@ -185,6 +185,59 @@ describe('P1.5.2 private evidence storage boundary', () => {
 });
 
 describe('P1.5.2 Alpha email safety boundary', () => {
+    it('defaults to console mode so password resets do not fail closed when no alpha config is set', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        const service = new AuthService({
+            userRepository: {},
+            bcrypt: {},
+            crypto: {},
+            uuid: vi.fn(),
+            redis: {},
+            signToken: vi.fn(),
+            normalizeEmail: (value) => String(value).trim().toLowerCase(),
+            hashResetToken: vi.fn(),
+            resetTokenKey: vi.fn(),
+            resetUserKey: vi.fn(),
+            resetUsedKey: vi.fn(),
+            sanitizeText: (value) => String(value ?? ''),
+            USER_PUBLIC_SELECT: '*',
+            formatError: (error) => error?.message ?? 'error',
+            mapDbError: (error) => error,
+            isDateDue: vi.fn(() => false),
+            finalizeAccountDeletion: vi.fn(),
+            accountDeletionInfo: vi.fn(),
+            getDeletionScheduleDate: vi.fn(),
+            uploadFile: vi.fn(),
+            SALT_ROUNDS: 12,
+            CLIENT_ORIGIN: 'http://localhost:5173',
+            SERVER_URL: 'http://localhost:4000',
+            GOOGLE_CLIENT_ID: '',
+            GOOGLE_CLIENT_SECRET: '',
+            ADMIN_BOOTSTRAP_KEY: '',
+            ADMIN_COMPANY_EMAIL_DOMAIN: '',
+            ADMIN_DEPARTMENT_VALUES: [],
+            ACCOUNT_DELETION_GRACE_DAYS: 30,
+            PASSWORD_RESET_TTL_SECONDS: 900,
+            PASSWORD_RESET_USED_TTL_SECONDS: 86400,
+            PASSWORD_RESET_EMAIL_PROVIDER: 'sendgrid',
+            PASSWORD_RESET_EMAIL_FROM: 'no-reply@example.invalid',
+            PASSWORD_RESET_EMAIL_FROM_NAME: 'TrustNest Test',
+            SENDGRID_API_KEY: 'synthetic-sendgrid-key',
+            TWILIO_SENDGRID_API_KEY: '',
+            RESEND_API_KEY: '',
+            PROFILE_AVATAR_MAX_FILE_SIZE_BYTES: 6 * 1024 * 1024,
+            normalizeAdminRole: (value) => value,
+        });
+
+        await expect(service._sendPasswordResetEmail({
+            email: 'buyer@example.invalid',
+            resetUrl: 'http://localhost/reset-password?token=synthetic',
+            expiresSeconds: 900,
+        })).resolves.toEqual({ provider: 'console' });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('console-only mode never invokes an external provider, even when SendGrid is configured', async () => {
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
@@ -220,6 +273,44 @@ describe('P1.5.2 Alpha email safety boundary', () => {
             .toBe('approved@example.invalid');
     });
 
+    it('live mode allows external delivery without an allowlist', async () => {
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            headers: { get: () => 'synthetic-message-id' },
+        }));
+        vi.stubGlobal('fetch', fetchMock);
+        const service = createAuthService({
+            mode: 'live',
+            provider: 'sendgrid',
+        });
+
+        await expect(service._sendPasswordResetEmail({
+            email: 'customer@example.invalid',
+            resetUrl: 'http://localhost/reset-password?token=synthetic',
+            expiresSeconds: 900,
+        })).resolves.toMatchObject({ provider: 'sendgrid', messageId: 'synthetic-message-id' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('production mode allows external delivery without an allowlist', async () => {
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            headers: { get: () => 'synthetic-prod-message-id' },
+        }));
+        vi.stubGlobal('fetch', fetchMock);
+        const service = createAuthService({
+            mode: 'production',
+            provider: 'sendgrid',
+        });
+
+        await expect(service._sendPasswordResetEmail({
+            email: 'customer@example.invalid',
+            resetUrl: 'http://localhost/reset-password?token=synthetic',
+            expiresSeconds: 900,
+        })).resolves.toMatchObject({ provider: 'sendgrid', messageId: 'synthetic-prod-message-id' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it('rejects disallowed, missing-allowlist, malformed, and unknown-mode recipients without provider calls', async () => {
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
@@ -252,5 +343,411 @@ describe('P1.5.2 Alpha email safety boundary', () => {
         })).rejects.toThrow('disabled');
 
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('P1.5.2 Alpha email verification safety boundary', () => {
+    it('defaults to console mode so email verification does not fail closed when no alpha config is set', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        const service = new AuthService({
+            userRepository: {},
+            bcrypt: {},
+            crypto: {},
+            uuid: vi.fn(),
+            redis: {},
+            signToken: vi.fn(),
+            normalizeEmail: (value) => String(value).trim().toLowerCase(),
+            hashResetToken: vi.fn(),
+            resetTokenKey: vi.fn(),
+            resetUserKey: vi.fn(),
+            resetUsedKey: vi.fn(),
+            sanitizeText: (value) => String(value ?? ''),
+            USER_PUBLIC_SELECT: '*',
+            formatError: (error) => error?.message ?? 'error',
+            mapDbError: (error) => error,
+            isDateDue: vi.fn(() => false),
+            finalizeAccountDeletion: vi.fn(),
+            accountDeletionInfo: vi.fn(),
+            getDeletionScheduleDate: vi.fn(),
+            uploadFile: vi.fn(),
+            SALT_ROUNDS: 12,
+            CLIENT_ORIGIN: 'http://localhost:5173',
+            SERVER_URL: 'http://localhost:4000',
+            GOOGLE_CLIENT_ID: '',
+            GOOGLE_CLIENT_SECRET: '',
+            ADMIN_BOOTSTRAP_KEY: '',
+            ADMIN_COMPANY_EMAIL_DOMAIN: '',
+            ADMIN_DEPARTMENT_VALUES: [],
+            ACCOUNT_DELETION_GRACE_DAYS: 30,
+            PASSWORD_RESET_TTL_SECONDS: 900,
+            PASSWORD_RESET_USED_TTL_SECONDS: 86400,
+            EMAIL_VERIFICATION_TTL_SECONDS: 86400,
+            PASSWORD_RESET_EMAIL_PROVIDER: 'sendgrid',
+            PASSWORD_RESET_EMAIL_FROM: 'no-reply@example.invalid',
+            PASSWORD_RESET_EMAIL_FROM_NAME: 'TrustNest Test',
+            SENDGRID_API_KEY: 'synthetic-sendgrid-key',
+            TWILIO_SENDGRID_API_KEY: '',
+            RESEND_API_KEY: '',
+            PROFILE_AVATAR_MAX_FILE_SIZE_BYTES: 6 * 1024 * 1024,
+            normalizeAdminRole: (value) => value,
+        });
+
+        await expect(service._sendEmailVerificationEmail({
+            email: 'buyer@example.invalid',
+            verificationUrl: 'http://localhost/verify-email?token=synthetic',
+            expiresSeconds: 86400,
+        })).resolves.toEqual({ provider: 'console' });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('console-only mode never invokes an external provider for email verification', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        const service = createAuthService({ mode: 'console', provider: 'sendgrid' });
+
+        await expect(service._sendEmailVerificationEmail({
+            email: 'buyer@example.invalid',
+            verificationUrl: 'http://localhost/verify-email?token=synthetic',
+            expiresSeconds: 86400,
+        })).resolves.toEqual({ provider: 'console' });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('allowlisted recipients can receive email verification via mocked provider', async () => {
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            headers: { get: () => null },
+        }));
+        vi.stubGlobal('fetch', fetchMock);
+        const service = createAuthService({
+            mode: 'allowlist',
+            allowlist: ['approved@example.invalid'],
+            provider: 'sendgrid',
+        });
+
+        await expect(service._sendEmailVerificationEmail({
+            email: 'Approved@Example.Invalid',
+            verificationUrl: 'http://localhost/verify-email?token=synthetic',
+            expiresSeconds: 86400,
+        })).resolves.toMatchObject({ provider: 'sendgrid' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('live mode allows email verification external delivery without an allowlist', async () => {
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            headers: { get: () => 'synthetic-verification-message-id' },
+        }));
+        vi.stubGlobal('fetch', fetchMock);
+        const service = createAuthService({
+            mode: 'live',
+            provider: 'sendgrid',
+        });
+
+        await expect(service._sendEmailVerificationEmail({
+            email: 'customer@example.invalid',
+            verificationUrl: 'http://localhost/verify-email?token=synthetic',
+            expiresSeconds: 86400,
+        })).resolves.toMatchObject({ provider: 'sendgrid', messageId: 'synthetic-verification-message-id' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('production mode allows email verification external delivery without an allowlist', async () => {
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            headers: { get: () => 'synthetic-prod-verification-id' },
+        }));
+        vi.stubGlobal('fetch', fetchMock);
+        const service = createAuthService({
+            mode: 'production',
+            provider: 'sendgrid',
+        });
+
+        await expect(service._sendEmailVerificationEmail({
+            email: 'customer@example.invalid',
+            verificationUrl: 'http://localhost/verify-email?token=synthetic',
+            expiresSeconds: 86400,
+        })).resolves.toMatchObject({ provider: 'sendgrid', messageId: 'synthetic-prod-verification-id' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects disallowed, malformed, and unknown-mode email verification recipients without provider calls', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+
+        await expect(createAuthService({
+            mode: 'allowlist',
+            allowlist: ['approved@example.invalid'],
+        })._sendEmailVerificationEmail({
+            email: 'other@example.invalid',
+            verificationUrl: 'http://localhost/verify-email?token=synthetic',
+            expiresSeconds: 86400,
+        })).rejects.toThrow('not allowlisted');
+
+        await expect(createAuthService({ mode: 'allowlist', allowlist: ['approved@example.invalid'] })._sendEmailVerificationEmail({
+            email: 'malformed-recipient',
+            verificationUrl: 'http://localhost/verify-email?token=synthetic',
+            expiresSeconds: 86400,
+        })).rejects.toThrow('recipient is invalid');
+
+        await expect(createAuthService({ mode: 'disabled', provider: 'sendgrid' })._sendEmailVerificationEmail({
+            email: 'approved@example.invalid',
+            verificationUrl: 'http://localhost/verify-email?token=synthetic',
+            expiresSeconds: 86400,
+        })).rejects.toThrow('disabled');
+
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('P1.5.2 provider-mode mismatch guard (_assertExternalDeliveryConfigured)', () => {
+    it('throws a descriptive config error when live mode is set but provider is still "console"', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        const service = createAuthService({ mode: 'live', provider: 'console' });
+
+        await expect(service._sendPasswordResetEmail({
+            email: 'buyer@example.invalid',
+            resetUrl: 'http://localhost/reset-password?token=synthetic',
+            expiresSeconds: 900,
+        })).rejects.toThrow(/PASSWORD_RESET_EMAIL_PROVIDER.*console.*no external provider/i);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('throws a descriptive config error when production mode is set but provider is "console"', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        const service = createAuthService({ mode: 'production', provider: 'console' });
+
+        await expect(service._sendEmailVerificationEmail({
+            email: 'buyer@example.invalid',
+            verificationUrl: 'http://localhost/verify-email?token=synthetic',
+            expiresSeconds: 86400,
+        })).rejects.toThrow(/PASSWORD_RESET_EMAIL_PROVIDER.*console.*no external provider/i);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('throws a descriptive config error when allowlist mode is set but provider is "console"', async () => {
+        const service = createAuthService({ mode: 'allowlist', allowlist: ['approved@example.invalid'], provider: 'console' });
+
+        await expect(service._sendPasswordResetEmail({
+            email: 'approved@example.invalid',
+            resetUrl: 'http://localhost/reset-password?token=synthetic',
+            expiresSeconds: 900,
+        })).rejects.toThrow(/PASSWORD_RESET_EMAIL_PROVIDER.*console.*no external provider/i);
+    });
+
+    it('does NOT throw a mismatch error in console mode — console provider + console mode is always valid', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        // console mode short-circuits before _assertExternalDeliveryConfigured is reached
+        const service = createAuthService({ mode: 'console', provider: 'console' });
+
+        await expect(service._sendPasswordResetEmail({
+            email: 'buyer@example.invalid',
+            resetUrl: 'http://localhost/reset-password?token=synthetic',
+            expiresSeconds: 900,
+        })).resolves.toEqual({ provider: 'console' });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('P1.5.2 Resend provider path', () => {
+    it('password reset uses Resend API when provider is "resend" and mode is live', async () => {
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            json: async () => ({ id: 'resend-msg-id-1' }),
+        }));
+        vi.stubGlobal('fetch', fetchMock);
+        const service = new AuthService({
+            userRepository: {},
+            bcrypt: {},
+            crypto: {},
+            uuid: vi.fn(),
+            redis: {},
+            signToken: vi.fn(),
+            normalizeEmail: (v) => String(v).trim().toLowerCase(),
+            hashResetToken: vi.fn(),
+            resetTokenKey: vi.fn(),
+            resetUserKey: vi.fn(),
+            resetUsedKey: vi.fn(),
+            sanitizeText: (v) => String(v ?? ''),
+            USER_PUBLIC_SELECT: '*',
+            formatError: (e) => e?.message ?? 'error',
+            mapDbError: (e) => e,
+            isDateDue: vi.fn(() => false),
+            finalizeAccountDeletion: vi.fn(),
+            accountDeletionInfo: vi.fn(),
+            getDeletionScheduleDate: vi.fn(),
+            uploadFile: vi.fn(),
+            SALT_ROUNDS: 12,
+            CLIENT_ORIGIN: 'http://localhost:5173',
+            SERVER_URL: 'http://localhost:4000',
+            GOOGLE_CLIENT_ID: '',
+            GOOGLE_CLIENT_SECRET: '',
+            ADMIN_BOOTSTRAP_KEY: '',
+            ADMIN_COMPANY_EMAIL_DOMAIN: '',
+            ADMIN_DEPARTMENT_VALUES: [],
+            ACCOUNT_DELETION_GRACE_DAYS: 30,
+            PASSWORD_RESET_TTL_SECONDS: 900,
+            PASSWORD_RESET_USED_TTL_SECONDS: 86400,
+            PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+            PASSWORD_RESET_EMAIL_FROM: 'no-reply@example.invalid',
+            PASSWORD_RESET_EMAIL_FROM_NAME: 'TrustNest Test',
+            SENDGRID_API_KEY: '',
+            TWILIO_SENDGRID_API_KEY: '',
+            RESEND_API_KEY: 're_synthetic_key',
+            ALPHA_EMAIL_MODE: 'live',
+            ALPHA_EMAIL_ALLOWLIST: [],
+            PROFILE_AVATAR_MAX_FILE_SIZE_BYTES: 6 * 1024 * 1024,
+            normalizeAdminRole: (v) => v,
+        });
+
+        const result = await service._sendPasswordResetEmail({
+            email: 'customer@example.invalid',
+            resetUrl: 'http://localhost/reset-password?token=synthetic',
+            expiresSeconds: 900,
+        });
+        expect(result).toMatchObject({ provider: 'resend', messageId: 'resend-msg-id-1' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, opts] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://api.resend.com/emails');
+        expect(opts.headers.Authorization).toBe('Bearer re_synthetic_key');
+        const body = JSON.parse(opts.body);
+        expect(body.to).toEqual(['customer@example.invalid']);
+    });
+
+    it('email verification uses Resend API when provider is "resend" and mode is live', async () => {
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            json: async () => ({ id: 'resend-verify-id-1' }),
+        }));
+        vi.stubGlobal('fetch', fetchMock);
+        const service = new AuthService({
+            userRepository: {},
+            bcrypt: {},
+            crypto: {},
+            uuid: vi.fn(),
+            redis: {},
+            signToken: vi.fn(),
+            normalizeEmail: (v) => String(v).trim().toLowerCase(),
+            hashResetToken: vi.fn(),
+            resetTokenKey: vi.fn(),
+            resetUserKey: vi.fn(),
+            resetUsedKey: vi.fn(),
+            sanitizeText: (v) => String(v ?? ''),
+            USER_PUBLIC_SELECT: '*',
+            formatError: (e) => e?.message ?? 'error',
+            mapDbError: (e) => e,
+            isDateDue: vi.fn(() => false),
+            finalizeAccountDeletion: vi.fn(),
+            accountDeletionInfo: vi.fn(),
+            getDeletionScheduleDate: vi.fn(),
+            uploadFile: vi.fn(),
+            SALT_ROUNDS: 12,
+            CLIENT_ORIGIN: 'http://localhost:5173',
+            SERVER_URL: 'http://localhost:4000',
+            GOOGLE_CLIENT_ID: '',
+            GOOGLE_CLIENT_SECRET: '',
+            ADMIN_BOOTSTRAP_KEY: '',
+            ADMIN_COMPANY_EMAIL_DOMAIN: '',
+            ADMIN_DEPARTMENT_VALUES: [],
+            ACCOUNT_DELETION_GRACE_DAYS: 30,
+            PASSWORD_RESET_TTL_SECONDS: 900,
+            PASSWORD_RESET_USED_TTL_SECONDS: 86400,
+            EMAIL_VERIFICATION_TTL_SECONDS: 86400,
+            PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+            PASSWORD_RESET_EMAIL_FROM: 'no-reply@example.invalid',
+            PASSWORD_RESET_EMAIL_FROM_NAME: 'TrustNest Test',
+            SENDGRID_API_KEY: '',
+            TWILIO_SENDGRID_API_KEY: '',
+            RESEND_API_KEY: 're_synthetic_key',
+            ALPHA_EMAIL_MODE: 'live',
+            ALPHA_EMAIL_ALLOWLIST: [],
+            PROFILE_AVATAR_MAX_FILE_SIZE_BYTES: 6 * 1024 * 1024,
+            normalizeAdminRole: (v) => v,
+        });
+
+        const result = await service._sendEmailVerificationEmail({
+            email: 'seller@example.invalid',
+            verificationUrl: 'http://localhost/verify-email?token=synthetic',
+            expiresSeconds: 86400,
+        });
+        expect(result).toMatchObject({ provider: 'resend', messageId: 'resend-verify-id-1' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, opts] = fetchMock.mock.calls[0];
+        expect(url).toBe('https://api.resend.com/emails');
+        const body = JSON.parse(opts.body);
+        expect(body.to).toEqual(['seller@example.invalid']);
+    });
+
+    it('throws RESEND_API_KEY required error when provider is resend but key is missing', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        const service = new AuthService({
+            userRepository: {},
+            bcrypt: {},
+            crypto: {},
+            uuid: vi.fn(),
+            redis: {},
+            signToken: vi.fn(),
+            normalizeEmail: (v) => String(v).trim().toLowerCase(),
+            hashResetToken: vi.fn(),
+            resetTokenKey: vi.fn(),
+            resetUserKey: vi.fn(),
+            resetUsedKey: vi.fn(),
+            sanitizeText: (v) => String(v ?? ''),
+            USER_PUBLIC_SELECT: '*',
+            formatError: (e) => e?.message ?? 'error',
+            mapDbError: (e) => e,
+            isDateDue: vi.fn(() => false),
+            finalizeAccountDeletion: vi.fn(),
+            accountDeletionInfo: vi.fn(),
+            getDeletionScheduleDate: vi.fn(),
+            uploadFile: vi.fn(),
+            SALT_ROUNDS: 12,
+            CLIENT_ORIGIN: 'http://localhost:5173',
+            SERVER_URL: 'http://localhost:4000',
+            GOOGLE_CLIENT_ID: '',
+            GOOGLE_CLIENT_SECRET: '',
+            ADMIN_BOOTSTRAP_KEY: '',
+            ADMIN_COMPANY_EMAIL_DOMAIN: '',
+            ADMIN_DEPARTMENT_VALUES: [],
+            ACCOUNT_DELETION_GRACE_DAYS: 30,
+            PASSWORD_RESET_TTL_SECONDS: 900,
+            PASSWORD_RESET_USED_TTL_SECONDS: 86400,
+            PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+            PASSWORD_RESET_EMAIL_FROM: 'no-reply@example.invalid',
+            PASSWORD_RESET_EMAIL_FROM_NAME: 'TrustNest Test',
+            SENDGRID_API_KEY: '',
+            TWILIO_SENDGRID_API_KEY: '',
+            RESEND_API_KEY: '',  // intentionally missing
+            ALPHA_EMAIL_MODE: 'live',
+            ALPHA_EMAIL_ALLOWLIST: [],
+            PROFILE_AVATAR_MAX_FILE_SIZE_BYTES: 6 * 1024 * 1024,
+            normalizeAdminRole: (v) => v,
+        });
+
+        await expect(service._sendPasswordResetEmail({
+            email: 'customer@example.invalid',
+            resetUrl: 'http://localhost/reset-password?token=synthetic',
+            expiresSeconds: 900,
+        })).rejects.toThrow('RESEND_API_KEY is required');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('_formatProviderError includes Resend domain-not-verified action hint for 403', () => {
+        const service = createAuthService({ mode: 'live', provider: 'resend' });
+        const formatted = service._formatProviderError('Resend', 403, JSON.stringify({ message: 'The domain is not verified' }));
+        expect(formatted).toMatch(/Resend sending domain is not verified/);
+        expect(formatted).toMatch(/resend\.com\/domains/);
+    });
+
+    it('_formatProviderError includes Resend invalid-key action hint for 401', () => {
+        const service = createAuthService({ mode: 'live', provider: 'resend' });
+        const formatted = service._formatProviderError('Resend', 401, JSON.stringify({ message: 'API key is invalid' }));
+        expect(formatted).toMatch(/RESEND_API_KEY is valid and not expired/);
+        expect(formatted).toMatch(/resend\.com\/api-keys/);
     });
 });

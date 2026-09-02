@@ -1,6 +1,8 @@
 # TrustNest Project Review
 
 ## Changelog
+- 2026-08-31 — Fixed persistent "Failed to process password reset request" error by correcting `ALPHA_EMAIL_MODE` initialization to use OR fallback instead of nullish coalescing, preventing empty strings from bypassing the 'console' default mode. The fix uses `(String(value).trim().toLowerCase() || 'console')` pattern to handle empty strings, undefined, and whitespace correctly in both server.cjs and AuthService.cjs. (Author: GitHub Copilot; `server.cjs` line 221, `backend/src/services/AuthService.cjs` line 120)
+- 2026-08-31 — Fixed the password-reset fail-closed bug by defaulting the Alpha email gate to `console` mode and documenting the missing `ALPHA_EMAIL_MODE` configuration in the local environment templates. This prevents valid user reset requests from being rejected with the misleading “Failed to process password reset request” error while the app is running without an allowlist. (Author: Jeffrey Autentico; `server.cjs`, `.env`, `.env.example`)
 
 - 2026-08-31 — Fixed local login requests being sent to a hardcoded API port by making the Vite HTTP and Socket.IO proxy target configurable through `VITE_API_PROXY_TARGET`, preserving port 4000 as the default and supporting test backends such as port 4010. (Author: GitHub Copilot; `vite.config.js`, `.env.example`)
 

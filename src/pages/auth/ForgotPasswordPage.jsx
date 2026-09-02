@@ -6,6 +6,7 @@ import { authAPI } from '../../services/api';
 
 export default function ForgotPasswordPage({ portal = 'buyer' }) {
   const isSellerPortal = portal === 'seller';
+  const isDevEnv = import.meta.env.VITE_APP_ENV !== 'production';
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -76,7 +77,7 @@ export default function ForgotPasswordPage({ portal = 'buyer' }) {
           Reset link reminder: you have <strong>10 minutes</strong> to reset your password, and the link can be used <strong>only once</strong>.
         </div>
 
-        {devResetUrl && (
+        {devResetUrl && isDevEnv && (
           <div className="mt-4 rounded-lg border border-gold-400/30 bg-gold-100 p-3">
             <p className="text-xs text-gold-600 mb-1">Development reset link</p>
             <a

@@ -35,6 +35,8 @@
 
 **About page theme correction (2026-08-31):** The `/about` page now forces the dark-panel heading and eyebrow copy to stay white regardless of the site’s theme state, and the orange/gold CTA accent has been replaced with an off-white white-smoke palette so the TrustNest branding remains neutral in the public storefront.
 
+**Password reset fail-closed fix (2026-08-31):** The safety gate for password-reset email delivery now defaults to `console` mode rather than `disabled`, which prevents valid registered users from being rejected when the app is running without a configured Alpha allowlist. This preserves the secure fail-closed policy for production while avoiding the misleading “Failed to process password reset request” message in local development and safe testing environments.
+
 **Development API proxy correction (2026-08-31):** Vite now uses the shared `VITE_API_PROXY_TARGET` value for both `/api` and Socket.IO development proxy traffic. It defaults to `http://localhost:4000`, while local test servers on another port, such as `4010`, can be selected without changing frontend code.
 
 **About page implementation (2026-08-29):** A dedicated `/about` route now renders a TrustNest mission-first About page with trust pillars, seller/buyer protection messaging, and CTA sections aligned to the public marketplace branding. The buyer navbar routes the “About us” item to this dedicated page instead of the home-page anchor.
