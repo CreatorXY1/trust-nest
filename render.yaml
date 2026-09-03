@@ -24,7 +24,7 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: CLIENT_ORIGIN
-        value: https://trustnest-589r.onrender.com
+        value: https://trustnest.me
       # Optional separate Seller Portal frontend origin. Keep unset until a
       # separate static deployment exists; the backend falls back to
       # CLIENT_ORIGIN for the single-service deployment.
