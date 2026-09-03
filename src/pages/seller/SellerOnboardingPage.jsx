@@ -146,7 +146,11 @@ export default function SellerOnboardingPage() {
       setError('');
       setMessage('');
       const result = await authAPI.requestEmailVerification();
-      setMessage(result.message ?? 'Check your email for a verification link.');
+      if (result.sent) {
+        setMessage(result.message ?? 'Verification instructions have been sent to your email.');
+      } else {
+        setError(result.message ?? 'Verification email could not be sent. Please try again.');
+      }
     } catch (verificationError) {
       setError(verificationError.message ?? 'Unable to request an email verification link.');
     } finally {

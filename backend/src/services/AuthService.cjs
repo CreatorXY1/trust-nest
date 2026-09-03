@@ -1270,8 +1270,11 @@ class AuthService {
             sentByEmail = result.provider !== 'console';
             if (sentByEmail) console.log(`[Auth] Email verification sent via ${result.provider}${result.messageId ? ' with provider message id' : ''}`);
         } catch (emailError) {
-            deliveryMode = 'email-failed';
             console.error('[EmailVerificationDelivery]', this.formatError(emailError));
+            throw new AuthServiceError(
+                'Email verification delivery failed. Please try again or contact support.',
+                503
+            );
         }
 
         const response = {
@@ -1283,19 +1286,6 @@ class AuthService {
         };
         if (deliveryMode === 'console' && isDevelopment) {
             response.verificationUrl = verificationUrl;
-        } else if (deliveryMode === 'email-failed') {
-            if (isDevelopment) {
-                console.warn(
-                    '[Auth][DEV] External email verification delivery failed → logging verification URL to server terminal ONLY (NOT sent in HTTP response). ' +
-                    'Use this link during local testing. Fix the provider config so real emails send in deployed envs.\n' +
-                    `[Auth][DEV] Verification URL for user id=${user.id} email=${user.email}: ${verificationUrl}`
-                );
-            } else {
-                console.warn(
-                    '[Auth] External email verification delivery failed. Verification URL is NOT included in the HTTP response. ' +
-                    'Check the [EmailVerificationDelivery] error log above for provider-specific details.'
-                );
-            }
         }
         return response;
     }
