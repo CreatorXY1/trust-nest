@@ -358,7 +358,7 @@ class AuthService {
         `;
 
         if (this.ALPHA_EMAIL_MODE === 'console' || (process.env.NODE_ENV ?? 'development') === 'test') {
-            console.log(`[AuthOTP] Verification code for ${normalizedEmail}: ${code}`);
+            console.log(`[AuthOTP] OTP generated for ${normalizedEmail} (value redacted — console mode)`);
             return { provider: 'console' };
         }
 
