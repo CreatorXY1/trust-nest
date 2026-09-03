@@ -33,7 +33,9 @@
     "smoke:production": "node scripts/production-smoke.cjs",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
-    "test:coverage": "vitest --coverage"
+    "test:coverage": "vitest --coverage",
+    "test:otp:bug": "node --test backend/src/services/__tests__/AuthService.otp.bug.test.cjs",
+    "test:otp:preserve": "node --test backend/src/services/__tests__/AuthService.otp.preserve.test.cjs"
   },
   "dependencies": {
     "@tabler/icons-webfont": "^3.46.0",
