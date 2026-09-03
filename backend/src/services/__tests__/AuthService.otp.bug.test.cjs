@@ -1,14 +1,22 @@
 'use strict';
 
 /**
- * Bug Condition Exploration Tests — Seller Login OTP Email
+ * Bug Condition Exploration Tests — OTP Email Delivery Failure
  *
  * These tests are EXPECTED TO FAIL on unfixed code. A test failure here means
  * the bug is confirmed and the root-cause analysis is correct.
  *
  * Validates: Requirements 1.1, 1.2, 1.4
  *
- * Property 1: For any (provider, mockHttpStatus) where ALPHA_EMAIL_MODE='live'
+ * Property 1 (THIS SPEC — otp-email-delivery-failure):
+ *   For any (email, code, purpose) where ALPHA_EMAIL_MODE='console' and
+ *   PASSWORD_RESET_EMAIL_PROVIDER='resend', _sendOtpEmail() returns
+ *   { provider: 'console' } instead of { provider: 'resend' } on UNFIXED code.
+ *   The test ASSERTS provider === 'resend', so it FAILS on unfixed code —
+ *   confirming the ALPHA_EMAIL_MODE console short-circuit bug.
+ *
+ * Property 1 (legacy — seller-login-otp-email spec):
+ *   For any (provider, mockHttpStatus) where ALPHA_EMAIL_MODE='live'
  *   and mockHttpStatus is non-2xx, _sendOtpEmail() SHOULD return
  *   { provider: 'console' } on UNFIXED code — confirming the silent fallback.
  *
@@ -135,6 +143,277 @@ const non2xxStatus = fc.integer({ min: 400, max: 599 });
 
 // Live-mode providers that attempt external HTTP delivery.
 const liveProvider = fc.constantFrom('resend', 'sendgrid');
+
+// Valid email addresses (realistic but arbitrary).
+const validEmail = fc.emailAddress();
+
+// 6-digit OTP codes (as strings), mirroring actual OTP generation.
+const otpCode = fc.stringMatching(/^\d{6}$/);
+
+// OTP purposes that map to the two login entry points.
+const otpPurpose = fc.constantFrom('login_2fa', 'registration');
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Bug Condition (otp-email-delivery-failure) — ALPHA_EMAIL_MODE='console'
+// short-circuits Resend delivery even when provider is configured as 'resend'.
+//
+// THESE TESTS ARE EXPECTED TO FAIL on unfixed code.
+// A test failure = bug confirmed.
+// Validates: Requirements 1.1, 1.2, 1.4
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe('Bug Condition — Direct unit: ALPHA_EMAIL_MODE=console blocks Resend even when provider=resend (EXPECTED TO FAIL on unfixed code)', () => {
+    it('should return { provider: "resend" } — FAILS on unfixed code because ALPHA_EMAIL_MODE=console short-circuits first', async () => {
+        /**
+         * Bug condition: render.yaml sets ALPHA_EMAIL_MODE=console in production.
+         * Even though PASSWORD_RESET_EMAIL_PROVIDER=resend, _sendOtpEmail() never
+         * reaches the Resend branch — it returns { provider: 'console' } immediately.
+         *
+         * EXPECTED OUTCOME: FAILS — the function returns { provider: 'console' }
+         * instead of { provider: 'resend' }, confirming the bug.
+         *
+         * Counter-example: _sendOtpEmail({ email: 'user@example.com', code: '123456',
+         *   purpose: 'login_2fa' }) → { provider: 'console' } (not { provider: 'resend' })
+         */
+        const service = makeAuthService({
+            ALPHA_EMAIL_MODE: 'console',            // exact value render.yaml hardcodes
+            PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+            RESEND_API_KEY: 'test-resend-api-key',
+        });
+
+        let fetchCalled = false;
+        const result = await withMockFetch(
+            async () => {
+                fetchCalled = true;
+                return { ok: true, status: 200, text: async () => '{"id":"msg_ok"}', json: async () => ({ id: 'msg_ok' }) };
+            },
+            () => service._sendOtpEmail({ email: 'user@example.com', code: '188808', purpose: 'login_2fa' })
+        );
+
+        // This assertion FAILS on unfixed code (result is { provider: 'console' }).
+        // When it fails, the counterexample is:
+        //   _sendOtpEmail({ email: 'user@example.com', code: '188808', purpose: 'login_2fa' })
+        //   → { provider: 'console' }  (expected: { provider: 'resend' })
+        assert.equal(result?.provider, 'resend',
+            `[Bug Condition] UNFIXED: ALPHA_EMAIL_MODE=console caused _sendOtpEmail() to return ` +
+            `{ provider: '${result?.provider}' } instead of { provider: 'resend' } — ` +
+            `Resend was never called (fetchCalled=${fetchCalled})`
+        );
+    });
+
+    it('should call fetch exactly once to https://api.resend.com/emails — FAILS on unfixed code because fetch is never called', async () => {
+        /**
+         * On unfixed code, the console short-circuit fires before any fetch call,
+         * so fetchCallCount stays 0. This confirms Resend is never contacted.
+         *
+         * EXPECTED OUTCOME: FAILS — fetchCallCount is 0 instead of 1.
+         *
+         * Counter-example: fetch was never invoked when ALPHA_EMAIL_MODE='console'
+         */
+        const service = makeAuthService({
+            ALPHA_EMAIL_MODE: 'console',
+            PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+            RESEND_API_KEY: 'test-resend-api-key',
+        });
+
+        let fetchCallCount = 0;
+        let capturedUrl = null;
+        await withMockFetch(
+            async (url) => {
+                fetchCallCount++;
+                capturedUrl = url;
+                return { ok: true, status: 200, text: async () => '{"id":"msg_ok"}', json: async () => ({ id: 'msg_ok' }) };
+            },
+            () => service._sendOtpEmail({ email: 'seller@example.com', code: '654321', purpose: 'login_2fa' })
+        );
+
+        // This assertion FAILS on unfixed code (fetchCallCount is 0, not 1).
+        assert.equal(fetchCallCount, 1,
+            `[Bug Condition] UNFIXED: fetch was called ${fetchCallCount} time(s) — ` +
+            `expected 1 call to https://api.resend.com/emails. ` +
+            `ALPHA_EMAIL_MODE=console prevents any HTTP call from being made.`
+        );
+    });
+
+    it('exposes raw OTP value in console.log — security finding §10 (PASSES on unfixed code — confirms exposure)', async () => {
+        /**
+         * On unfixed code the console short-circuit logs:
+         *   [AuthOTP] Verification code for <email>: <code>
+         *
+         * This test PASSES on unfixed code, confirming the OTP is exposed in logs.
+         * After the fix this test will FAIL (the log line is redacted).
+         *
+         * This is the security finding from bugfix.md §10.
+         */
+        const service = makeAuthService({
+            ALPHA_EMAIL_MODE: 'console',
+            PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+            RESEND_API_KEY: 'test-resend-api-key',
+        });
+
+        const capturedLogs = [];
+        const originalLog = console.log;
+        console.log = (...args) => capturedLogs.push(args.join(' '));
+
+        try {
+            await withMockFetch(
+                async () => ({ ok: true, status: 200, text: async () => '{}', json: async () => ({}) }),
+                () => service._sendOtpEmail({ email: 'user@example.com', code: '188808', purpose: 'login_2fa' })
+            );
+        } finally {
+            console.log = originalLog;
+        }
+
+        const logOutput = capturedLogs.join('\n');
+
+        // On UNFIXED code: the OTP value '188808' appears in the log — security exposure confirmed.
+        // On FIXED code: the log will say 'value redacted' and this assertion will FAIL.
+        assert.ok(
+            logOutput.includes('188808'),
+            `[Security §10] UNFIXED: expected raw OTP code '188808' in log output but got: ${logOutput}`
+        );
+    });
+
+    it('seller login entry point: ALPHA_EMAIL_MODE=console also blocks Resend for seller OTP (FAILS on unfixed code)', async () => {
+        /**
+         * Both customer login and seller login share the same AuthService instance.
+         * This confirms the bug affects seller login identically.
+         *
+         * EXPECTED OUTCOME: FAILS — returns { provider: 'console' } instead of { provider: 'resend' }
+         */
+        const service = makeAuthService({
+            ALPHA_EMAIL_MODE: 'console',
+            PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+            RESEND_API_KEY: 'test-resend-api-key',
+        });
+
+        let fetchCalled = false;
+        const result = await withMockFetch(
+            async () => {
+                fetchCalled = true;
+                return { ok: true, status: 200, text: async () => '{"id":"msg_ok"}', json: async () => ({ id: 'msg_ok' }) };
+            },
+            () => service._sendOtpEmail({ email: 'seller@company.com', code: '999001', purpose: 'login_2fa' })
+        );
+
+        // Fails on unfixed code — confirms seller login is equally affected.
+        assert.equal(result?.provider, 'resend',
+            `[Bug Condition - Seller] UNFIXED: seller _sendOtpEmail() returned ` +
+            `{ provider: '${result?.provider}' } — ALPHA_EMAIL_MODE=console blocks both portals`
+        );
+    });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Property 1 (PBT — otp-email-delivery-failure spec):
+// For ALL (email, code, purpose) where ALPHA_EMAIL_MODE='console' and
+// PASSWORD_RESET_EMAIL_PROVIDER='resend', _sendOtpEmail() MUST return
+// { provider: 'resend' } (not { provider: 'console' }) on FIXED code.
+//
+// THIS TEST IS EXPECTED TO FAIL on unfixed code — failure confirms the bug.
+// Validates: Requirements 1.1, 1.2, 1.4
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe('Property 1 (PBT — otp-email-delivery-failure): _sendOtpEmail() must call Resend for all inputs when ALPHA_EMAIL_MODE=console short-circuits it (EXPECTED TO FAIL on unfixed code)', () => {
+    it('asserts provider===resend for all (email, code, purpose) — FAILS on unfixed code with counterexample showing console short-circuit', async () => {
+        /**
+         * **Validates: Requirements 1.1, 1.2, 1.4**
+         *
+         * Scoped PBT: ALPHA_EMAIL_MODE='console', PASSWORD_RESET_EMAIL_PROVIDER='resend',
+         * valid RESEND_API_KEY, Resend mock returns 200 — any (email, code, purpose).
+         *
+         * On UNFIXED code: the console short-circuit fires for every input triple,
+         * returning { provider: 'console' }. The assertion `provider === 'resend'`
+         * fails, and fast-check will report the counterexample.
+         *
+         * Counter-example format:
+         *   _sendOtpEmail({ email: <email>, code: <code>, purpose: <purpose> })
+         *   → { provider: 'console' }  (expected: { provider: 'resend' })
+         *
+         * EXPECTED OUTCOME: FAILS on unfixed code (fast-check finds counterexample
+         * on the very first run, since the bug fires for every input).
+         */
+        await fc.assert(
+            fc.asyncProperty(validEmail, otpCode, otpPurpose, async (email, code, purpose) => {
+                const service = makeAuthService({
+                    ALPHA_EMAIL_MODE: 'console',
+                    PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+                    RESEND_API_KEY: 'test-resend-api-key',
+                });
+
+                const result = await withMockFetch(
+                    async () => ({
+                        ok: true,
+                        status: 200,
+                        text: async () => '{"id":"msg_abc"}',
+                        json: async () => ({ id: 'msg_abc' }),
+                    }),
+                    () => service._sendOtpEmail({ email, code, purpose })
+                );
+
+                // This assertion FAILS on unfixed code for every (email, code, purpose).
+                // fast-check will report the first failing triple as the counterexample.
+                assert.equal(
+                    result?.provider,
+                    'resend',
+                    `[Property 1] UNFIXED counterexample: _sendOtpEmail({ email: '${email}', ` +
+                    `code: '${code}', purpose: '${purpose}' }) → { provider: '${result?.provider}' } ` +
+                    `— ALPHA_EMAIL_MODE=console blocked the Resend call`
+                );
+            }),
+            {
+                numRuns: 20,
+                verbose: true,
+            }
+        );
+    });
+
+    it('asserts fetch was called for all inputs — FAILS on unfixed code confirming no HTTP call is made', async () => {
+        /**
+         * **Validates: Requirements 1.1, 1.4**
+         *
+         * Complementary PBT: asserts fetch call count === 1 for all inputs
+         * when ALPHA_EMAIL_MODE='console'. On unfixed code, fetchCallCount is
+         * always 0 — confirming the HTTP call is fully bypassed.
+         */
+        await fc.assert(
+            fc.asyncProperty(validEmail, otpCode, otpPurpose, async (email, code, purpose) => {
+                const service = makeAuthService({
+                    ALPHA_EMAIL_MODE: 'console',
+                    PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+                    RESEND_API_KEY: 'test-resend-api-key',
+                });
+
+                let fetchCallCount = 0;
+                await withMockFetch(
+                    async () => {
+                        fetchCallCount++;
+                        return {
+                            ok: true,
+                            status: 200,
+                            text: async () => '{"id":"msg_abc"}',
+                            json: async () => ({ id: 'msg_abc' }),
+                        };
+                    },
+                    () => service._sendOtpEmail({ email, code, purpose })
+                );
+
+                // On unfixed code: fetchCallCount is always 0.
+                assert.equal(
+                    fetchCallCount,
+                    1,
+                    `[Property 1] UNFIXED counterexample: fetch call count for ` +
+                    `_sendOtpEmail({ email: '${email}', code: '${code}', purpose: '${purpose}' }) ` +
+                    `= ${fetchCallCount} (expected 1) — ALPHA_EMAIL_MODE=console bypassed the HTTP call`
+                );
+            }),
+            {
+                numRuns: 20,
+                verbose: true,
+            }
+        );
+    });
+});
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Bug 1 — Direct unit-style assertion (unfixed code returns { provider:'console' })

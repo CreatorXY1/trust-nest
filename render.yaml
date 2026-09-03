@@ -31,14 +31,18 @@ services:
       - key: SELLER_CLIENT_ORIGIN
         sync: false
       - key: PASSWORD_RESET_EMAIL_PROVIDER
-        value: console
+        value: resend
       - key: ALPHA_EMAIL_MODE
-        value: console
+        value: live
+      - key: RESEND_API_KEY
+        sync: false
       - key: ALPHA_EMAIL_ALLOWLIST
         sync: false
       - key: SENDGRID_API_KEY
         sync: false
       - key: PASSWORD_RESET_EMAIL_FROM
+        sync: false
+      - key: PASSWORD_RESET_EMAIL_FROM_NAME
         sync: false
       - key: REQUIRE_STRIPE_IN_PRODUCTION
         value: "true"

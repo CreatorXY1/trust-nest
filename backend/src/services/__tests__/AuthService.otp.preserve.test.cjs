@@ -255,6 +255,348 @@ describe('Property 2 (PBT): console mode always returns { provider: "console" } 
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
+// Property 3 — NODE_ENV='test' short-circuit is unchanged (preservation)
+// Validates: Requirement 3.2
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe('Property 3 (PBT): NODE_ENV="test" always returns { provider: "console" } regardless of ALPHA_EMAIL_MODE', () => {
+    it('holds for all (email, code) when NODE_ENV="test" — MUST PASS on unfixed and fixed code', async () => {
+        /**
+         * **Validates: Requirements 3.2**
+         *
+         * The second clause of the short-circuit guard in _sendOtpEmail():
+         *
+         *   if (this.ALPHA_EMAIL_MODE === 'console' || (process.env.NODE_ENV ?? 'development') === 'test') {
+         *     console.log(...);
+         *     return { provider: 'console' };
+         *   }
+         *
+         * When NODE_ENV='test', the function MUST short-circuit regardless of
+         * ALPHA_EMAIL_MODE — this keeps test suites hermetic (no real network calls).
+         * The fix must leave this path completely intact.
+         */
+        const originalNodeEnv = process.env.NODE_ENV;
+        process.env.NODE_ENV = 'test';
+
+        try {
+            await fc.assert(
+                fc.asyncProperty(
+                    fc.emailAddress(),
+                    fc.stringMatching(/^\d{6}$/),
+                    fc.constantFrom('login_2fa', 'registration'),
+                    async (email, code, purpose) => {
+                        // Use live mode with a real provider to confirm NODE_ENV=test overrides ALPHA_EMAIL_MODE
+                        const service = makeAuthService({
+                            ALPHA_EMAIL_MODE: 'live',
+                            PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+                            RESEND_API_KEY: 'test-resend-key',
+                        });
+
+                        const failIfCalled = async () => {
+                            throw new Error('[Property 3] fetch should never be called when NODE_ENV="test"');
+                        };
+
+                        const { result, fetchCallCount } = await withFetchSpy(
+                            failIfCalled,
+                            () => service._sendOtpEmail({ email, code, purpose })
+                        );
+
+                        assert.deepEqual(
+                            result,
+                            { provider: 'console' },
+                            `[Property 3] NODE_ENV=test, ALPHA_EMAIL_MODE=live: ` +
+                            `expected { provider: 'console' }, got ${JSON.stringify(result)}`
+                        );
+
+                        assert.equal(
+                            fetchCallCount,
+                            0,
+                            `[Property 3] NODE_ENV=test: expected zero fetch calls, got ${fetchCallCount}`
+                        );
+                    }
+                ),
+                { numRuns: 30, verbose: true }
+            );
+        } finally {
+            // Always restore NODE_ENV to avoid polluting other tests
+            if (originalNodeEnv === undefined) {
+                delete process.env.NODE_ENV;
+            } else {
+                process.env.NODE_ENV = originalNodeEnv;
+            }
+        }
+    });
+
+    it('direct unit: NODE_ENV="test" overrides ALPHA_EMAIL_MODE="live" — returns { provider: "console" } with zero fetch calls', async () => {
+        const originalNodeEnv = process.env.NODE_ENV;
+        process.env.NODE_ENV = 'test';
+
+        try {
+            const service = makeAuthService({
+                ALPHA_EMAIL_MODE: 'live',
+                PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+                RESEND_API_KEY: 'test-resend-key',
+            });
+
+            const { result, fetchCallCount } = await withFetchSpy(
+                async () => { throw new Error('[Property 3] fetch must not be called in test mode'); },
+                () => service._sendOtpEmail({ email: 'user@example.com', code: '123456', purpose: 'login_2fa' })
+            );
+
+            assert.deepEqual(result, { provider: 'console' },
+                '[Property 3] NODE_ENV=test with ALPHA_EMAIL_MODE=live must still return { provider: "console" }'
+            );
+            assert.equal(fetchCallCount, 0,
+                '[Property 3] NODE_ENV=test must not call fetch regardless of ALPHA_EMAIL_MODE'
+            );
+        } finally {
+            if (originalNodeEnv === undefined) {
+                delete process.env.NODE_ENV;
+            } else {
+                process.env.NODE_ENV = originalNodeEnv;
+            }
+        }
+    });
+
+    it('direct unit: NODE_ENV="test" overrides ALPHA_EMAIL_MODE="allowlist" — returns { provider: "console" } with zero fetch calls', async () => {
+        const originalNodeEnv = process.env.NODE_ENV;
+        process.env.NODE_ENV = 'test';
+
+        try {
+            const service = makeAuthService({
+                ALPHA_EMAIL_MODE: 'allowlist',
+                PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+                RESEND_API_KEY: 'test-resend-key',
+            });
+
+            const { result, fetchCallCount } = await withFetchSpy(
+                async () => { throw new Error('[Property 3] fetch must not be called in test mode'); },
+                () => service._sendOtpEmail({ email: 'user@example.com', code: '654321', purpose: 'registration' })
+            );
+
+            assert.deepEqual(result, { provider: 'console' },
+                '[Property 3] NODE_ENV=test with ALPHA_EMAIL_MODE=allowlist must still return { provider: "console" }'
+            );
+            assert.equal(fetchCallCount, 0,
+                '[Property 3] NODE_ENV=test must not call fetch regardless of ALPHA_EMAIL_MODE=allowlist'
+            );
+        } finally {
+            if (originalNodeEnv === undefined) {
+                delete process.env.NODE_ENV;
+            } else {
+                process.env.NODE_ENV = originalNodeEnv;
+            }
+        }
+    });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Requirement 3.3 — Non-2xx Resend response throws (does NOT fall back)
+// Validates: Requirement 3.3
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe('Requirement 3.3 (example): non-2xx Resend response throws an error — does NOT silently fall back to { provider: "console" }', () => {
+    it('throws when Resend returns HTTP 422 with ALPHA_EMAIL_MODE="live" — MUST PASS on unfixed and fixed code', async () => {
+        /**
+         * **Validates: Requirement 3.3**
+         *
+         * When ALPHA_EMAIL_MODE='live' and the Resend API returns a non-2xx
+         * status, _sendOtpEmail() MUST throw an error. There is NO silent
+         * fallback to { provider: 'console' } — the error propagates so the
+         * call site can handle delivery failures visibly.
+         *
+         * This behavior already exists on UNFIXED code (the non-2xx throw path
+         * is present in AuthService). This test confirms it must stay unchanged.
+         */
+        const originalNodeEnv = process.env.NODE_ENV;
+        // Ensure we are NOT in test mode so the live branch runs
+        process.env.NODE_ENV = 'development';
+
+        try {
+            const service = makeAuthService({
+                ALPHA_EMAIL_MODE: 'live',
+                PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+                RESEND_API_KEY: 'test-resend-key',
+            });
+
+            const mock422Fetch = async () => ({
+                ok: false,
+                status: 422,
+                text: async () => 'Unverified sender domain',
+                json: async () => ({}),
+            });
+
+            let threw = false;
+            let thrownError = null;
+            await withFetchSpy(mock422Fetch, async () => {
+                try {
+                    await service._sendOtpEmail({ email: 'user@example.com', code: '123456', purpose: 'login_2fa' });
+                } catch (err) {
+                    threw = true;
+                    thrownError = err;
+                }
+            });
+
+            assert.ok(threw,
+                '[Req 3.3] _sendOtpEmail() must throw when Resend returns HTTP 422 — ' +
+                'it must NOT silently return { provider: "console" }'
+            );
+            assert.ok(
+                thrownError?.message?.includes('422'),
+                `[Req 3.3] thrown error message must reference the HTTP status code — got: ${thrownError?.message}`
+            );
+        } finally {
+            if (originalNodeEnv === undefined) {
+                delete process.env.NODE_ENV;
+            } else {
+                process.env.NODE_ENV = originalNodeEnv;
+            }
+        }
+    });
+
+    it('throws when Resend returns HTTP 401 (unauthorized) — MUST PASS on unfixed and fixed code', async () => {
+        const originalNodeEnv = process.env.NODE_ENV;
+        process.env.NODE_ENV = 'development';
+
+        try {
+            const service = makeAuthService({
+                ALPHA_EMAIL_MODE: 'live',
+                PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+                RESEND_API_KEY: 'bad-key',
+            });
+
+            const mock401Fetch = async () => ({
+                ok: false,
+                status: 401,
+                text: async () => 'Unauthorized',
+                json: async () => ({}),
+            });
+
+            let threw = false;
+            let thrownError = null;
+            await withFetchSpy(mock401Fetch, async () => {
+                try {
+                    await service._sendOtpEmail({ email: 'user@example.com', code: '999000', purpose: 'login_2fa' });
+                } catch (err) {
+                    threw = true;
+                    thrownError = err;
+                }
+            });
+
+            assert.ok(threw,
+                '[Req 3.3] _sendOtpEmail() must throw when Resend returns HTTP 401 — ' +
+                'silent fallback to { provider: "console" } is NOT acceptable'
+            );
+        } finally {
+            if (originalNodeEnv === undefined) {
+                delete process.env.NODE_ENV;
+            } else {
+                process.env.NODE_ENV = originalNodeEnv;
+            }
+        }
+    });
+
+    it('throws when Resend returns HTTP 500 (server error) — MUST PASS on unfixed and fixed code', async () => {
+        const originalNodeEnv = process.env.NODE_ENV;
+        process.env.NODE_ENV = 'development';
+
+        try {
+            const service = makeAuthService({
+                ALPHA_EMAIL_MODE: 'live',
+                PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+                RESEND_API_KEY: 'test-resend-key',
+            });
+
+            const mock500Fetch = async () => ({
+                ok: false,
+                status: 500,
+                text: async () => 'Internal Server Error',
+                json: async () => ({}),
+            });
+
+            let threw = false;
+            await withFetchSpy(mock500Fetch, async () => {
+                try {
+                    await service._sendOtpEmail({ email: 'user@example.com', code: '100200', purpose: 'login_2fa' });
+                } catch {
+                    threw = true;
+                }
+            });
+
+            assert.ok(threw,
+                '[Req 3.3] _sendOtpEmail() must throw when Resend returns HTTP 500'
+            );
+        } finally {
+            if (originalNodeEnv === undefined) {
+                delete process.env.NODE_ENV;
+            } else {
+                process.env.NODE_ENV = originalNodeEnv;
+            }
+        }
+    });
+
+    it('PBT: throws for any non-2xx Resend status when ALPHA_EMAIL_MODE="live" — MUST PASS on unfixed and fixed code', async () => {
+        /**
+         * **Validates: Requirement 3.3**
+         *
+         * Property: for every non-2xx status code, _sendOtpEmail() with
+         * ALPHA_EMAIL_MODE='live' and PASSWORD_RESET_EMAIL_PROVIDER='resend'
+         * MUST throw — never silently return.
+         */
+        const originalNodeEnv = process.env.NODE_ENV;
+        process.env.NODE_ENV = 'development';
+
+        try {
+            await fc.assert(
+                fc.asyncProperty(
+                    fc.integer({ min: 400, max: 599 }),
+                    async (status) => {
+                        const service = makeAuthService({
+                            ALPHA_EMAIL_MODE: 'live',
+                            PASSWORD_RESET_EMAIL_PROVIDER: 'resend',
+                            RESEND_API_KEY: 'test-resend-key',
+                        });
+
+                        const mockNon2xxFetch = async () => ({
+                            ok: false,
+                            status,
+                            text: async () => `Error ${status}`,
+                            json: async () => ({}),
+                        });
+
+                        let threw = false;
+                        await withFetchSpy(mockNon2xxFetch, async () => {
+                            try {
+                                await service._sendOtpEmail({
+                                    email: 'user@example.com',
+                                    code: '123456',
+                                    purpose: 'login_2fa',
+                                });
+                            } catch {
+                                threw = true;
+                            }
+                        });
+
+                        assert.ok(
+                            threw,
+                            `[Req 3.3 PBT] _sendOtpEmail() must throw for HTTP ${status} — ` +
+                            `silent fallback to { provider: 'console' } is NOT acceptable`
+                        );
+                    }
+                ),
+                { numRuns: 40, verbose: true }
+            );
+        } finally {
+            if (originalNodeEnv === undefined) {
+                delete process.env.NODE_ENV;
+            } else {
+                process.env.NODE_ENV = originalNodeEnv;
+            }
+        }
+    });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
 // Property 4 — Redis URL deduplication does not affect a clean config
 // Validates: Requirements 3.2, 3.3, 3.5
 // ═══════════════════════════════════════════════════════════════════════════
