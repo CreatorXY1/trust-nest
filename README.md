@@ -184,12 +184,22 @@ For Google Sign-in functionality:
 
 ### D) Optional email for Forgot Password
 
-- Default in `render.yaml` is `PASSWORD_RESET_EMAIL_PROVIDER=console`.
-- For real email delivery, set:
+- Default in `render.yaml` is `PASSWORD_RESET_EMAIL_PROVIDER=console` — OTP codes are printed to server logs only.
+- For real email delivery, configure one of the supported providers:
+
+**SendGrid:**
   - `PASSWORD_RESET_EMAIL_PROVIDER=sendgrid`
   - `SENDGRID_API_KEY=...`
   - `PASSWORD_RESET_EMAIL_FROM=...`
   - `PASSWORD_RESET_EMAIL_FROM_NAME=TrustNest`
+
+**Resend:**
+  - `PASSWORD_RESET_EMAIL_PROVIDER=resend`
+  - `RESEND_API_KEY=...`
+  - `PASSWORD_RESET_EMAIL_FROM=...`
+  - `PASSWORD_RESET_EMAIL_FROM_NAME=TrustNest`
+
+> **Note:** When a real provider is configured, delivery failures throw an error with the HTTP status and response body included in the message. There is no silent fallback — a failed API call will surface as a visible error to help diagnose misconfigured keys or sender addresses.
 
 ### Free-tier notes (important)
 

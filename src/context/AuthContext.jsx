@@ -33,6 +33,16 @@ export function AuthProvider({ children }) {
     if (!token) { setLoading(false); return; }
     authAPI.me()
       .then((data) => {
+        // me() returns null when the server responds 401 (stale/revoked token).
+        // Clear the token silently without producing a rejected promise — this
+        // prevents the browser from logging a console 401 on the login page.
+        if (!data) {
+          clearAuthToken();
+          disconnectSocket();
+          setUser(null);
+          setSellerContext(null);
+          return;
+        }
         setUser(data.user);
         setSellerContext(data.sellerContext ?? null);
         syncSessionSocket(token, data);

@@ -130,6 +130,21 @@ class AuthService {
         this.TWILIO_SENDGRID_API_KEY = TWILIO_SENDGRID_API_KEY;
         this.RESEND_API_KEY = RESEND_API_KEY;
         this.ALPHA_EMAIL_MODE = (String(ALPHA_EMAIL_MODE ?? '').trim().toLowerCase() || 'console');
+        // Warn at startup if Resend is configured with an unverified free-tier sender domain.
+        // Resend's free tier only allows delivery from verified custom domains; @resend.dev addresses
+        // will be rejected with a 4xx error at send time, causing OTP delivery to silently fail.
+        if (
+            normalizedProvider === 'resend' &&
+            String(PASSWORD_RESET_EMAIL_FROM ?? '').trim().toLowerCase().endsWith('@resend.dev') &&
+            (String(ALPHA_EMAIL_MODE ?? '').trim().toLowerCase() || 'console') !== 'console'
+        ) {
+            console.warn(
+                '[AuthConfig] WARNING: PASSWORD_RESET_EMAIL_FROM is set to an @resend.dev address ' +
+                `("${PASSWORD_RESET_EMAIL_FROM}"). Resend's free tier only delivers from verified ` +
+                'custom domains — OTP emails will be rejected with a non-2xx response at runtime. ' +
+                'Set PASSWORD_RESET_EMAIL_FROM to a verified sender address to fix this.'
+            );
+        }
         this.ALPHA_EMAIL_ALLOWLIST = (Array.isArray(ALPHA_EMAIL_ALLOWLIST)
             ? ALPHA_EMAIL_ALLOWLIST
             : String(ALPHA_EMAIL_ALLOWLIST ?? '').split(','))
@@ -351,40 +366,37 @@ class AuthService {
         if (isSendGridProvider) {
             const effectiveKey = this.SENDGRID_API_KEY || this.TWILIO_SENDGRID_API_KEY;
             if (effectiveKey && typeof fetch === 'function') {
-                try {
-                    const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
-                        method: 'POST',
-                        headers: { Authorization: `Bearer ${effectiveKey}`, 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            personalizations: [{ to: [{ email: normalizedEmail }] }],
-                            from: { email: this.PASSWORD_RESET_EMAIL_FROM, name: this.PASSWORD_RESET_EMAIL_FROM_NAME },
-                            subject,
-                            content: [{ type: 'text/plain', value: text }, { type: 'text/html', value: html }],
-                        }),
-                    });
-                    if (response.ok) return { provider: 'sendgrid' };
-                } catch (err) {
-                    console.error('[AuthOTP] SendGrid error:', err?.message);
-                }
-            }
-        } else if (this.PASSWORD_RESET_EMAIL_PROVIDER === 'resend' && this.RESEND_API_KEY && typeof fetch === 'function') {
-            try {
-                const response = await fetch('https://api.resend.com/emails', {
+                const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
                     method: 'POST',
-                    headers: { Authorization: `Bearer ${this.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+                    headers: { Authorization: `Bearer ${effectiveKey}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        from: `${this.PASSWORD_RESET_EMAIL_FROM_NAME} <${this.PASSWORD_RESET_EMAIL_FROM}>`,
-                        to: [normalizedEmail], subject, text, html,
+                        personalizations: [{ to: [{ email: normalizedEmail }] }],
+                        from: { email: this.PASSWORD_RESET_EMAIL_FROM, name: this.PASSWORD_RESET_EMAIL_FROM_NAME },
+                        subject,
+                        content: [{ type: 'text/plain', value: text }, { type: 'text/html', value: html }],
                     }),
                 });
-                if (response.ok) return { provider: 'resend' };
-            } catch (err) {
-                console.error('[AuthOTP] Resend error:', err?.message);
+                if (response.ok) return { provider: 'sendgrid' };
+                const body = await response.text().catch(() => '');
+                throw new Error(
+                    `[AuthOTP] SendGrid delivery failed — HTTP ${response.status}: ${body.slice(0, 200)}`
+                );
             }
+        } else if (this.PASSWORD_RESET_EMAIL_PROVIDER === 'resend' && this.RESEND_API_KEY && typeof fetch === 'function') {
+            const response = await fetch('https://api.resend.com/emails', {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${this.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    from: `${this.PASSWORD_RESET_EMAIL_FROM_NAME} <${this.PASSWORD_RESET_EMAIL_FROM}>`,
+                    to: [normalizedEmail], subject, text, html,
+                }),
+            });
+            if (response.ok) return { provider: 'resend' };
+            const body = await response.text().catch(() => '');
+            throw new Error(
+                `[AuthOTP] Resend delivery failed — HTTP ${response.status}: ${body.slice(0, 200)}`
+            );
         }
-
-        console.log(`[AuthOTP] Verification code logged: ${code}`);
-        return { provider: 'console' };
     }
 
     async _checkLoginLockout({ email, clientIp }) {

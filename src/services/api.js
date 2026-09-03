@@ -101,7 +101,17 @@ export const authAPI = {
     request('/auth/seller/invitations/accept', { method: 'POST', body: { token }, auth: true }),
   forgotPassword: (data) => request('/auth/forgot-password', { method: 'POST', body: data }),
   resetPassword: (data) => request('/auth/reset-password', { method: 'POST', body: data }),
-  me: () => request('/auth/me', { auth: true }),
+  me: async () => {
+    // Use a direct fetch call so a 401 (stale/revoked token) resolves to null
+    // instead of throwing — preventing an unhandled console error on page load.
+    const token = getToken();
+    const res = await fetch(buildApiUrl('/auth/me'), {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (res.status === 401) return null; // stale token — caller will clear it
+    if (!res.ok) throw new Error(`/auth/me request failed with status ${res.status}`);
+    return res.json();
+  },
   logout: () => request('/auth/logout', { method: 'POST', auth: true }),
   requestEmailVerification: () => request('/auth/email-verification/request', { method: 'POST', auth: true }),
   verifyEmail: (token) => request('/auth/email-verification/verify', { method: 'POST', body: { token } }),
