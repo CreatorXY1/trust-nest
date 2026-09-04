@@ -88,7 +88,14 @@ export default function SellerOnboardingPage() {
     if (nextPayload?.business) {
       setForm((previous) => ({
         ...previous,
-        business: { ...previous.business, ...nextPayload.business },
+        business: {
+          ...previous.business,
+          ...nextPayload.business,
+          // Locked TrustNest deployment values — always override API response
+          city: 'Davao City',
+          region: 'Davao del Sur',
+          country: 'Philippines',
+        },
       }));
     }
     if (nextPayload?.ownership) {
@@ -97,12 +104,20 @@ export default function SellerOnboardingPage() {
         ownership: {
           ...previous.ownership,
           ...nextPayload.ownership,
+          isOwner: nextPayload.ownership.isOwner ?? previous.ownership.isOwner,
           beneficialOwners: nextPayload.beneficialOwners ?? previous.ownership.beneficialOwners,
         },
       }));
     }
     if (nextPayload?.compliance) {
-      setForm((previous) => ({ ...previous, compliance: { ...previous.compliance, ...nextPayload.compliance } }));
+      setForm((previous) => ({
+        ...previous,
+        compliance: {
+          ...previous.compliance,
+          ...nextPayload.compliance,
+          taxNotApplicable: nextPayload.compliance.taxNotApplicable ?? previous.compliance.taxNotApplicable,
+        },
+      }));
     }
     if (nextPayload?.payout) {
       setForm((previous) => ({
@@ -414,10 +429,10 @@ export default function SellerOnboardingPage() {
             </div>
             <Textarea label="Business Address" required value={form.business.businessAddress} onChange={(event) => update('business', 'businessAddress', event.target.value)} />
             <div className="grid gap-3 md:grid-cols-4">
-              <Input label="City / Municipality" required value={form.business.city} readOnly />
-              <Input label="Province / Region" required value={form.business.region} readOnly />
+              <Input label="City / Municipality" required value={form.business.city} readOnly helper="🔒 Enforced by TrustNest — sellers must operate in Davao City." />
+              <Input label="Province / Region" required value={form.business.region} readOnly helper="🔒 Enforced by TrustNest." />
               <Input label="Postal / ZIP Code" required value={form.business.postalCode} onChange={(event) => update('business', 'postalCode', event.target.value)} />
-              <Input label="Country" required value={form.business.country} readOnly />
+              <Input label="Country" required value={form.business.country} readOnly helper="🔒 Enforced by TrustNest." />
             </div>
             <div className="grid gap-3 md:grid-cols-3"><Input label="Business Contact Number" required value={form.business.businessContactNumber} onChange={(event) => update('business', 'businessContactNumber', event.target.value)} /><Input label="Business Email" helper="Optional" value={form.business.businessEmail} onChange={(event) => update('business', 'businessEmail', event.target.value)} /><Input label="Website / Social Media" helper="Optional" value={form.business.websiteSocial} onChange={(event) => update('business', 'websiteSocial', event.target.value)} /></div>
           </section>
