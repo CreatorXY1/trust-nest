@@ -767,6 +767,15 @@ class AuthService {
             };
         }
 
+        if (session.purpose === 'google_login_2fa') {
+            const user = await this.userRepository.findById(session.userId, this.USER_PUBLIC_SELECT);
+            if (!user) throw new AuthServiceError('User not found', 404);
+
+            const extraClaims = session.sellerContext || {};
+            const token = this.signToken(user, extraClaims);
+            return { token, user };
+        }
+
         if (session.purpose === 'registration' || session.purpose === 'google_registration') {
             const reg = session.registrationData;
             const hash = await this.bcrypt.hash(reg.password, this.SALT_ROUNDS);
@@ -1976,17 +1985,20 @@ class AuthService {
                 return { type: 'redirect', url: `${this.getPortalClientOrigin(portal)}${regPath}?${redirectParams.toString()}` };
             }
 
-            const { user, token } = result;
-            console.log(`[GoogleAuth] Successfully authenticated existing account for ${user.email} via Google OAuth (Portal: ${portal}, IP: ${reqContext.ip})`);
-
-            verifyDataMinimizationCompliance(user);
-
-            const redirectParams = new URLSearchParams({
-                token: token,
-                portal: portal,
-            });
-            const callbackPath = portal === 'seller' ? '/seller/auth/callback' : '/auth/callback';
-            return { type: 'redirect', url: `${this.getPortalClientOrigin(portal)}${callbackPath}?${redirectParams.toString()}` };
+            // OTP required: redirect with OTP session params (no live token)
+            if (result.otpRequired) {
+                console.log(`[GoogleAuth] OTP required for existing user via Google OAuth (Portal: ${portal}, IP: ${reqContext.ip})`);
+                const redirectParams = new URLSearchParams({
+                    otpRequired: 'true',
+                    otpSessionId: result.otpSessionId,
+                    maskedEmail: result.maskedEmail,
+                    expiresIn: String(result.expiresIn || 60),
+                    portal,
+                });
+                if (result.devOtp) redirectParams.set('devOtp', result.devOtp);
+                const callbackPath = portal === 'seller' ? '/seller/auth/callback' : '/auth/callback';
+                return { type: 'redirect', url: `${this.getPortalClientOrigin(portal)}${callbackPath}?${redirectParams.toString()}` };
+            }
 
         } catch (err) {
             const errorResponse = createGoogleOAuthErrorResponse(err, portal, 'oauth_callback');
@@ -2274,16 +2286,45 @@ class AuthService {
                     ? await this.userRepository.findById(user.id, this.USER_PUBLIC_SELECT, client)
                     : user;
 
-                if (portal === 'seller') {
-                    const state = await this._getSellerState(user.id, null, client);
-                    return {
-                        user: publicUser,
-                        token: this.signToken(publicUser, this._sellerContextClaims(state.context)),
-                        isNewUser: false,
-                    };
+                // OTP cooldown guard — same pattern as login()
+                if (await this.redis.exists(`auth:otp_cooldown:${normalizedEmail}`)) {
+                    throw new AuthServiceError('You have requested too many verification codes. Please wait a few minutes before requesting another code.', 429);
                 }
 
-                return { user, token: this.signToken(user), isNewUser: false };
+                const code = this._generateOtpCode();
+                const otpHash = this._hashOtp(code);
+                const otpSessionId = this.uuid();
+
+                const sessionPayload = {
+                    otpSessionId,
+                    purpose: 'google_login_2fa',
+                    userId: user.id,
+                    email: user.email,
+                    portal,
+                    otpHash,
+                    resendCount: 0,
+                    failedAttempts: 0,
+                };
+
+                if (portal === 'seller') {
+                    const state = await this._getSellerState(user.id, null, client);
+                    sessionPayload.sellerContext = this._sellerContextClaims(state.context);
+                }
+
+                await this.redis.setex(`auth:otp:session:${otpSessionId}`, 900, JSON.stringify(sessionPayload));
+                await this._sendOtpEmail({ email: user.email, code, purpose: 'google_login_2fa' });
+
+                const response = {
+                    otpRequired: true,
+                    otpSessionId,
+                    maskedEmail: this._maskEmail(user.email),
+                    expiresIn: 60,
+                    portal,
+                };
+                if ((process.env.NODE_ENV ?? 'development') === 'test' || this.ALPHA_EMAIL_MODE === 'console') {
+                    response.devOtp = code;
+                }
+                return response;
             }
 
             const role = getPortalRole(portal);

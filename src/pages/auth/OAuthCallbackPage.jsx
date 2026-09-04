@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Spinner from '../../components/ui/Spinner';
+import OtpVerificationModal from '../../components/auth/OtpVerificationModal';
 
 function getPortalDashboard(portalName, user) {
     if (portalName) {
@@ -24,10 +25,16 @@ function getPortalDashboard(portalName, user) {
 export default function OAuthCallbackPage() {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
-    const { handleGoogleCallback } = useAuth();
+    const { handleGoogleCallback, verifyOtp, resendOtp } = useAuth();
     const [error, setError] = useState(null);
     const [processing, setProcessing] = useState(true);
     const [portal, setPortal] = useState('buyer');
+    const [otpState, setOtpState] = useState({
+        isOpen: false,
+        otpSessionId: '',
+        maskedEmail: '',
+        expiresIn: 60,
+    });
 
     useEffect(() => {
         const processCallback = async () => {
@@ -41,6 +48,17 @@ export default function OAuthCallbackPage() {
 
                 if (errorParam) {
                     setError(decodeURIComponent(errorParam));
+                    setProcessing(false);
+                    return;
+                }
+
+                if (searchParams.get('otpRequired') === 'true') {
+                    setOtpState({
+                        isOpen: true,
+                        otpSessionId: searchParams.get('otpSessionId') || '',
+                        maskedEmail: searchParams.get('maskedEmail') || '',
+                        expiresIn: Number(searchParams.get('expiresIn')) || 60,
+                    });
                     setProcessing(false);
                     return;
                 }
@@ -74,6 +92,18 @@ export default function OAuthCallbackPage() {
 
         processCallback();
     }, [searchParams, navigate, handleGoogleCallback]);
+
+    async function handleOtpVerify({ otpSessionId, code }) {
+        const data = await verifyOtp({ otpSessionId, code });
+        setOtpState((prev) => ({ ...prev, isOpen: false }));
+        const redirectPath = getPortalDashboard(portal, data?.user);
+        navigate(redirectPath, { replace: true });
+    }
+
+    function handleOtpClose() {
+        const loginPath = portal === 'seller' ? '/seller/login' : '/login';
+        navigate(loginPath, { replace: true });
+    }
 
     if (processing) {
         return (
@@ -127,5 +157,16 @@ export default function OAuthCallbackPage() {
         );
     }
 
-    return null;
+    return (
+        <OtpVerificationModal
+            isOpen={otpState.isOpen}
+            onClose={handleOtpClose}
+            otpSessionId={otpState.otpSessionId}
+            maskedEmail={otpState.maskedEmail}
+            expiresIn={otpState.expiresIn}
+            onVerify={handleOtpVerify}
+            onResend={resendOtp}
+            title="Google Sign-In Verification"
+        />
+    );
 }
