@@ -3,12 +3,14 @@ import Modal from '../ui/Modal';
 import Button from '../ui/Button';
 import Spinner from '../ui/Spinner';
 
+const OTP_EXPIRES_IN_SECONDS = 5 * 60;
+
 export default function OtpVerificationModal({
   isOpen,
   onClose,
   otpSessionId,
   maskedEmail,
-  expiresIn = 60,
+  expiresIn = OTP_EXPIRES_IN_SECONDS,
   onVerify,
   onResend,
   title = 'Verify Your Email',
@@ -136,7 +138,7 @@ export default function OtpVerificationModal({
     setSuccessMessage(null);
     try {
       const res = await onResend({ otpSessionId });
-      setTimeLeft(res?.expiresIn || 60);
+      setTimeLeft(res?.expiresIn || OTP_EXPIRES_IN_SECONDS);
       setDigits(['', '', '', '', '', '']);
       setSuccessMessage('A new 6-digit code has been sent to your email.');
       inputRefs.current[0]?.focus();
@@ -200,11 +202,10 @@ export default function OtpVerificationModal({
               disabled={isVerifying}
               onChange={(e) => handleDigitChange(idx, e.target.value)}
               onKeyDown={(e) => handleKeyDown(idx, e)}
-              className={`w-11 h-13 sm:w-12 sm:h-14 text-center text-2xl font-bold rounded-lg border focus:outline-none focus:ring-2 transition-all ${
-                timeLeft === 0
+              className={`w-11 h-13 sm:w-12 sm:h-14 text-center text-2xl font-bold rounded-lg border focus:outline-none focus:ring-2 transition-all ${timeLeft === 0
                   ? 'border-red-300 dark:border-red-700 bg-red-50/50 dark:bg-red-950/20 text-slate-400'
                   : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-brand-500 focus:ring-brand-500/20'
-              }`}
+                }`}
             />
           ))}
         </div>

@@ -957,6 +957,8 @@ main.jsx
 - **Read state:** `markRead()` calls `PATCH /api/notifications/:id/read`; `markAllRead()` calls `PATCH /api/notifications/read-all` and updates the local presentation optimistically.
 
 #### `ThemeContext`
+- 2026-09-04 — Authentication UX now uses a five-minute OTP TTL across registration, password login, Google login, and resend responses. Seller public auth styling now has explicit light/dark surfaces, mobile link visibility, stronger prompts, green completed onboarding progress, and dark ownership labels. (Author: GitHub Copilot; `backend/src/services/AuthService.cjs`, `src/components/auth/OtpVerificationModal.jsx`, `src/pages/auth/LoginPage.jsx`, `src/pages/auth/OAuthCallbackPage.jsx`, `src/pages/auth/RegisterPage.jsx`, `src/pages/seller/SellerLoginPage.jsx`, `src/pages/seller/SellerOnboardingPage.jsx`, `src/styles/seller-public.css`)
+
 - **State:** `theme` — `'light'` | `'dark'`
 - **Persistence:** `localStorage`
 

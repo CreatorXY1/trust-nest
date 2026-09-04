@@ -7,6 +7,8 @@ import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
 import OtpVerificationModal from '../../components/auth/OtpVerificationModal';
 import BuyerSellerTransitionGuard, { useBuyerSellerTransition } from '../../components/auth/BuyerSellerTransitionGuard';
 
+const OTP_EXPIRES_IN_SECONDS = 5 * 60;
+
 function getRedirectPath(location, onboarding) {
   const from = location.state?.from;
   if (typeof from === 'string' && from.startsWith('/seller') && from !== '/seller/dashboard') return from;
@@ -27,7 +29,7 @@ export default function SellerLoginPage() {
     isOpen: false,
     otpSessionId: '',
     maskedEmail: '',
-    expiresIn: 60,
+    expiresIn: OTP_EXPIRES_IN_SECONDS,
   });
   const [selection, setSelection] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -84,7 +86,7 @@ export default function SellerLoginPage() {
           isOpen: true,
           otpSessionId: data.otpSessionId,
           maskedEmail: data.maskedEmail,
-          expiresIn: data.expiresIn || 60,
+          expiresIn: data.expiresIn || OTP_EXPIRES_IN_SECONDS,
         });
         return;
       }

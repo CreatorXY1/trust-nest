@@ -23,6 +23,8 @@ const {
     getSellerTypeForPortal,
 } = require('../utils/authHelpers.cjs');
 
+const OTP_TTL_SECONDS = 5 * 60;
+
 class AuthServiceError extends Error {
     constructor(message, status = 500) {
         super(message);
@@ -355,7 +357,7 @@ class AuthService {
         const subject = isRegistration
             ? 'TrustNest Verification Code for Registration'
             : 'TrustNest Login Verification Code';
-        const text = `Your TrustNest verification code is: ${code}\n\nThis code expires in 1 minute. Do not share this code with anyone.`;
+        const text = `Your TrustNest verification code is: ${code}\n\nThis code expires in 5 minutes. Do not share this code with anyone.`;
         const html = `
             <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
                 <h2 style="color: #0f172a; margin-bottom: 8px;">TrustNest Verification</h2>
@@ -363,7 +365,7 @@ class AuthService {
                 <div style="background: #f1f5f9; padding: 16px; text-align: center; border-radius: 6px; margin: 20px 0;">
                     <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #0284c7;">${code}</span>
                 </div>
-                <p style="color: #dc2626; font-size: 13px; font-weight: bold;">This code expires in 1 minute.</p>
+                <p style="color: #dc2626; font-size: 13px; font-weight: bold;">This code expires in 5 minutes.</p>
                 <p style="color: #94a3b8; font-size: 12px; margin-top: 24px;">If you did not request this code, please ignore this email.</p>
             </div>
         `;
@@ -577,7 +579,7 @@ class AuthService {
             otpHash,
             resendCount: 0,
             failedAttempts: 0,
-            expiresAt: Date.now() + 60 * 1000,
+            expiresAt: Date.now() + OTP_TTL_SECONDS * 1000,
             clientIp,
         };
 
@@ -588,8 +590,8 @@ class AuthService {
             otpRequired: true,
             otpSessionId,
             maskedEmail: this._maskEmail(normalizedEmail),
-            expiresIn: 60,
-            message: 'Enter the verification code sent to your email. This code expires in 1 minute.',
+            expiresIn: OTP_TTL_SECONDS,
+            message: 'Enter the verification code sent to your email. This code expires in 5 minutes.',
         };
 
         if ((process.env.NODE_ENV ?? 'development') === 'test' || this.ALPHA_EMAIL_MODE === 'console') {
@@ -689,7 +691,7 @@ class AuthService {
             otpHash,
             resendCount: 0,
             failedAttempts: 0,
-            expiresAt: Date.now() + 60 * 1000,
+            expiresAt: Date.now() + OTP_TTL_SECONDS * 1000,
             clientIp,
         };
 
@@ -700,8 +702,8 @@ class AuthService {
             otpRequired: true,
             otpSessionId,
             maskedEmail: this._maskEmail(safe.email),
-            expiresIn: 60,
-            message: 'Enter the verification code sent to your email. This code expires in 1 minute.',
+            expiresIn: OTP_TTL_SECONDS,
+            message: 'Enter the verification code sent to your email. This code expires in 5 minutes.',
         };
 
         if ((process.env.NODE_ENV ?? 'development') === 'test' || this.ALPHA_EMAIL_MODE === 'console') {
@@ -922,7 +924,7 @@ class AuthService {
         session.resendCount = (session.resendCount || 0) + 1;
         const newCode = this._generateOtpCode();
         session.otpHash = this._hashOtp(newCode);
-        session.expiresAt = Date.now() + 60 * 1000;
+        session.expiresAt = Date.now() + OTP_TTL_SECONDS * 1000;
         session.failedAttempts = 0;
 
         await this.redis.setex(sessionKey, 900, JSON.stringify(session));
@@ -930,7 +932,7 @@ class AuthService {
 
         const response = {
             success: true,
-            expiresIn: 60,
+            expiresIn: OTP_TTL_SECONDS,
             resendCount: session.resendCount,
             maxResends: 5,
             message: 'A new verification code has been sent to your email.',
@@ -2008,7 +2010,7 @@ class AuthService {
                     otpRequired: 'true',
                     otpSessionId: result.otpSessionId,
                     maskedEmail: result.maskedEmail,
-                    expiresIn: String(result.expiresIn || 60),
+                    expiresIn: String(result.expiresIn || OTP_TTL_SECONDS),
                     portal,
                 });
                 if (result.devOtp) redirectParams.set('devOtp', result.devOtp);
@@ -2361,7 +2363,7 @@ class AuthService {
                     otpRequired: true,
                     otpSessionId,
                     maskedEmail: this._maskEmail(user.email),
-                    expiresIn: 60,
+                    expiresIn: OTP_TTL_SECONDS,
                     portal,
                 };
                 if ((process.env.NODE_ENV ?? 'development') === 'test' || this.ALPHA_EMAIL_MODE === 'console') {
