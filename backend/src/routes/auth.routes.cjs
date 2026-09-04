@@ -203,6 +203,7 @@ function registerAuthRoutes(app, deps) {
     app.post('/api/auth/login', loginLimiter, authController.login);
     app.post('/api/auth/verify-otp', otpVerifyLimiter, authController.verifyOtp);
     app.post('/api/auth/resend-otp', otpResendLimiter, authController.resendOtp);
+    app.post('/api/auth/save-device', auth, authController.saveDevice);
     app.post('/api/auth/logout', auth, authController.logout);
     app.post('/api/auth/email-verification/request', auth, emailVerificationLimiter, authController.requestEmailVerification);
     app.post('/api/auth/email-verification/verify', emailVerificationLimiter, authController.verifyEmail);
