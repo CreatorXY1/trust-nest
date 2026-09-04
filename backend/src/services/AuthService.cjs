@@ -230,6 +230,17 @@ class AuthService {
         }
     }
 
+    /**
+     * Public entry point for post-OTP device saving (Google Sign-In flow).
+     * Thin wrapper around _createTrustedDevice — no logic duplication.
+     * Returns { deviceToken: string } — same shape as the password rememberMe flow.
+     */
+    async saveDevice(userId, portal) {
+        if (!userId || !portal) throw new AuthServiceError('userId and portal are required', 400);
+        const plaintext = await this._createTrustedDevice(userId, portal);
+        return { deviceToken: plaintext };
+    }
+
     getPortalClientOrigin(portal) {
         return portal === 'seller' ? this.SELLER_CLIENT_ORIGIN : this.CLIENT_ORIGIN;
     }

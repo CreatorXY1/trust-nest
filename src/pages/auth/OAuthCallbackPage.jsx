@@ -3,6 +3,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Spinner from '../../components/ui/Spinner';
 import OtpVerificationModal from '../../components/auth/OtpVerificationModal';
+import SaveDeviceModal from '../../components/auth/SaveDeviceModal';
+import { authAPI } from '../../services/api';
+import { setDeviceToken } from '../../utils/authSession';
 
 function getPortalDashboard(portalName, user) {
     if (portalName) {
@@ -35,6 +38,8 @@ export default function OAuthCallbackPage() {
         maskedEmail: '',
         expiresIn: 60,
     });
+    const [saveDeviceState, setSaveDeviceState] = useState(null);
+    // shape: { user, portal, redirectPath } — set after verifyOtp() resolves
 
     useEffect(() => {
         const processCallback = async () => {
@@ -97,7 +102,23 @@ export default function OAuthCallbackPage() {
         const data = await verifyOtp({ otpSessionId, code });
         setOtpState((prev) => ({ ...prev, isOpen: false }));
         const redirectPath = getPortalDashboard(portal, data?.user);
-        navigate(redirectPath, { replace: true });
+        setSaveDeviceState({ user: data?.user ?? data, portal, redirectPath });
+        // DO NOT call navigate here — wait for modal response
+    }
+
+    async function handleSaveDevice(wantsSave) {
+        if (wantsSave) {
+            try {
+                const result = await authAPI.saveDevice({
+                    userId: saveDeviceState.user.id,
+                    portal: saveDeviceState.portal,
+                });
+                setDeviceToken(saveDeviceState.user.id, saveDeviceState.portal, result.deviceToken);
+            } catch {
+                // best-effort — failure MUST NOT block login (requirement 3.6)
+            }
+        }
+        navigate(saveDeviceState.redirectPath, { replace: true });
     }
 
     function handleOtpClose() {
@@ -158,15 +179,25 @@ export default function OAuthCallbackPage() {
     }
 
     return (
-        <OtpVerificationModal
-            isOpen={otpState.isOpen}
-            onClose={handleOtpClose}
-            otpSessionId={otpState.otpSessionId}
-            maskedEmail={otpState.maskedEmail}
-            expiresIn={otpState.expiresIn}
-            onVerify={handleOtpVerify}
-            onResend={resendOtp}
-            title="Google Sign-In Verification"
-        />
+        <>
+            <OtpVerificationModal
+                isOpen={otpState.isOpen}
+                onClose={handleOtpClose}
+                otpSessionId={otpState.otpSessionId}
+                maskedEmail={otpState.maskedEmail}
+                expiresIn={otpState.expiresIn}
+                onVerify={handleOtpVerify}
+                onResend={resendOtp}
+                title="Google Sign-In Verification"
+            />
+            {saveDeviceState && !processing && !error && (
+                <SaveDeviceModal
+                    isOpen={true}
+                    portal={saveDeviceState.portal}
+                    onYes={() => handleSaveDevice(true)}
+                    onNo={() => handleSaveDevice(false)}
+                />
+            )}
+        </>
     );
 }

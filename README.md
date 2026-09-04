@@ -181,6 +181,8 @@ For Google Sign-in functionality:
 - Portal access validation prevents cross-portal access
 - Profile picture integration from Google accounts
 - Enhanced security with state validation and CSRF protection
+- **OTP challenge on Google Sign-In:** When the backend requires additional verification, the OAuth callback redirects with `otpRequired=true` (plus `otpSessionId`, `maskedEmail`, and `expiresIn` query params). The callback page surfaces an OTP modal; on successful verification the user is routed to the correct portal dashboard. Dismissing the modal redirects back to the portal's login page.
+- **Save Device after Google Sign-In:** After a successful Google Sign-In — whether the backend returned a token directly (no OTP required) or the user completed an OTP challenge — the callback page prompts with a "Save Device" modal so they can trust the current device. On confirmation it calls `POST /api/auth/save-device` and stores the returned `deviceToken` via `setDeviceToken`, giving the same remembered-device behaviour as the OTP "Remember me" path. The modal is shown after OTP verification resolves (OTP modal closes first, then Save Device modal appears); declining or dismissing it continues navigation to the portal dashboard without saving the device.
 
 ### D) Optional email for Forgot Password
 
@@ -226,6 +228,16 @@ For Google Sign-in functionality:
 All require:
 - Admin JWT token (`role = admin`) for team/admin operations
 - Operations department membership (`admin_department = OPERATIONS`) and role `ACCESS_CONTROL_ADMIN` to create/revoke admin invite codes
+
+## Auth API Endpoints
+
+- `POST /api/auth/login` - Log in with email + password
+- `POST /api/auth/verify-otp` - Verify the OTP challenge after login
+- `POST /api/auth/resend-otp` - Resend the OTP to the user's email
+- `POST /api/auth/save-device` *(auth required)* - Save the current device as trusted for the authenticated user; body: `{ userId, portal }` where `portal` is `"buyer"` or `"seller"`. Returns `{ deviceToken }` — same shape as the Remember Me flow. Use this after sign-in flows (e.g. Google OAuth) where OTP is bypassed but the user still wants to trust the device.
+- `POST /api/auth/logout` *(auth required)* - End the active session (preserves device tokens)
+- `POST /api/auth/email-verification/request` *(auth required)* - Request an email verification link
+- `POST /api/auth/email-verification/verify` - Verify the email verification token
 
 ## Google OAuth API Endpoints
 

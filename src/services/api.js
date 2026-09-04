@@ -92,6 +92,8 @@ export const authAPI = {
   login: (data) => request('/auth/login', { method: 'POST', body: data }),
   verifyOtp: (data) => request('/auth/verify-otp', { method: 'POST', body: data }),
   resendOtp: (data) => request('/auth/resend-otp', { method: 'POST', body: data }),
+  saveDevice: (data) =>
+    request('/auth/save-device', { method: 'POST', body: data, auth: true }),
   getGoogleRegistrationContext: (ticket) => request(`/auth/google-registration-context?ticket=${encodeURIComponent(ticket)}`),
   selectSellerBusiness: (businessId) =>
     request('/auth/seller/context', { method: 'POST', body: { businessId }, auth: true }),

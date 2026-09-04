@@ -451,6 +451,31 @@ class AuthController {
         // The service always returns a redirect result (success or error)
         return res.redirect(result.url);
     };
+
+    saveDevice = async (req, res) => {
+        try {
+            const { userId, portal } = req.body;
+
+            // Must be saving their own device
+            if (!req.user || req.user.id !== userId) {
+                return res.status(403).json({ message: 'Forbidden: cannot save device for another user.' });
+            }
+
+            // Validate portal
+            if (!['buyer', 'seller'].includes(portal)) {
+                return res.status(400).json({ message: 'Invalid portal. Must be "buyer" or "seller".' });
+            }
+
+            const result = await this.authService.saveDevice(userId, portal);
+            return res.json(result);
+        } catch (err) {
+            if (err instanceof AuthServiceError) {
+                return res.status(err.status).json({ message: err.message });
+            }
+            console.error('[SaveDevice]', err.message);
+            return res.status(500).json({ message: 'Failed to save device. Please try again.' });
+        }
+    };
 }
 
 module.exports = { AuthController };
