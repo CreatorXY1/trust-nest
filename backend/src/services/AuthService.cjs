@@ -1868,10 +1868,15 @@ class AuthService {
             }
         }
 
+        const rawDeviceToken = typeof reqContext?.deviceToken === 'string'
+            ? reqContext.deviceToken.trim().slice(0, 128)
+            : '';
+
         const state = this.crypto.randomBytes(32).toString('hex');
         const stateData = {
             portal,
             ...(intendedEmail ? { intendedEmail } : {}),
+            ...(rawDeviceToken ? { deviceToken: rawDeviceToken } : {}),
             timestamp: Date.now(),
             nonce: this.crypto.randomBytes(16).toString('hex'),
             userAgent: reqContext.userAgent,
@@ -2296,6 +2301,33 @@ class AuthService {
                 const publicUser = portal === 'seller'
                     ? await this.userRepository.findById(user.id, this.USER_PUBLIC_SELECT, client)
                     : user;
+
+                // ── Trusted-Device Check (mirrors login()) ────────────────────────────
+                // If the OAuth state carried a device token that was previously issued for
+                // this user+portal after a successful OTP+RememberMe flow, skip OTP and
+                // return a session directly.  Server-side hash verification prevents
+                // spoofing — frontend localStorage alone cannot bypass this check.
+                if (stateData?.deviceToken) {
+                    const isTrusted = await this._verifyTrustedDevice(
+                        publicUser.id, portal, stateData.deviceToken
+                    );
+                    if (isTrusted) {
+                        if (portal === 'seller') {
+                            const sellerSessionState = await this._getSellerState(publicUser.id, null, client);
+                            return {
+                                ...this._sellerSession(publicUser, sellerSessionState),
+                                trustedDevice: true,
+                            };
+                        }
+                        return {
+                            token: this.signToken(publicUser),
+                            user: publicUser,
+                            onboarding: null,
+                            trustedDevice: true,
+                        };
+                    }
+                    // Token present but invalid (expired/revoked) — fall through to OTP.
+                }
 
                 // OTP cooldown guard — same pattern as login()
                 if (await this.redis.exists(`auth:otp_cooldown:${normalizedEmail}`)) {
