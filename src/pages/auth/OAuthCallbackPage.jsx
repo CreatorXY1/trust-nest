@@ -7,6 +7,8 @@ import SaveDeviceModal from '../../components/auth/SaveDeviceModal';
 import { authAPI } from '../../services/api';
 import { setDeviceToken } from '../../utils/authSession';
 
+const OTP_EXPIRES_IN_SECONDS = 5 * 60;
+
 function getPortalDashboard(portalName, user) {
     if (portalName) {
         switch (portalName) {
@@ -36,7 +38,7 @@ export default function OAuthCallbackPage() {
         isOpen: false,
         otpSessionId: '',
         maskedEmail: '',
-        expiresIn: 60,
+        expiresIn: OTP_EXPIRES_IN_SECONDS,
     });
     const [saveDeviceState, setSaveDeviceState] = useState(null);
     // shape: { user, portal, redirectPath } — set after verifyOtp() resolves

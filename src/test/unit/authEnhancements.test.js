@@ -120,7 +120,7 @@ describe('AuthEnhancements - Security & Business Rules', () => {
 
       expect(res.otpRequired).toBe(true);
       expect(res.otpSessionId).toBe('uuid-123');
-      expect(res.expiresIn).toBe(60);
+      expect(res.expiresIn).toBe(300);
       expect(res.maskedEmail).toContain('@example.com');
 
       const session = JSON.parse(mockRedis.store.get('auth:otp:session:uuid-123'));
@@ -186,7 +186,7 @@ describe('AuthEnhancements - Security & Business Rules', () => {
 
       expect(loginRes.otpRequired).toBe(true);
       expect(loginRes.otpSessionId).toBe('uuid-123');
-      expect(loginRes.expiresIn).toBe(60);
+      expect(loginRes.expiresIn).toBe(300);
 
       // Verifying login OTP issues token
       const verifyRes = await authService.verifyOtp({

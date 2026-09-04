@@ -6,6 +6,8 @@ import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
 import OtpVerificationModal from '../../components/auth/OtpVerificationModal';
 
+const OTP_EXPIRES_IN_SECONDS = 5 * 60;
+
 const ACCOUNT_TYPES = [
   { value: 'buyer', label: 'Buyer' },
   { value: 'business_seller', label: 'Business Seller' },
@@ -44,7 +46,7 @@ export default function RegisterPage({ sellerPortal = false }) {
     isOpen: false,
     otpSessionId: '',
     maskedEmail: '',
-    expiresIn: 60,
+    expiresIn: OTP_EXPIRES_IN_SECONDS,
   });
   const [googleContextLoading, setGoogleContextLoading] = useState(Boolean(googleTicket));
   const [isGoogleVerified, setIsGoogleVerified] = useState(false);
@@ -163,7 +165,7 @@ export default function RegisterPage({ sellerPortal = false }) {
           isOpen: true,
           otpSessionId: res.otpSessionId,
           maskedEmail: res.maskedEmail,
-          expiresIn: res.expiresIn || 60,
+          expiresIn: res.expiresIn || OTP_EXPIRES_IN_SECONDS,
         });
         return;
       }
@@ -288,7 +290,7 @@ export default function RegisterPage({ sellerPortal = false }) {
               helper={Boolean(googleTicket) ? 'Email is locked to the verified Google account.' : undefined}
             />
             <Input label="Phone Number" required={isSeller} autoComplete="tel" value={form.phone} onChange={(event) => update('phone', event.target.value)} helper={isSeller ? 'Verification status is tracked separately until the phone is verified.' : undefined} />
-            
+
             <div className="grid gap-3 md:grid-cols-2">
               <Input
                 type="password"

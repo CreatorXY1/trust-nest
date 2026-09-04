@@ -14,6 +14,8 @@ import {
   GOOGLE_AUTH_ERROR_TYPES
 } from '../../utils/googleAuthErrors';
 
+const OTP_EXPIRES_IN_SECONDS = 5 * 60;
+
 const LOGIN_PORTALS = [
   {
     value: 'buyer',
@@ -78,7 +80,7 @@ export default function LoginPage() {
     isOpen: false,
     otpSessionId: '',
     maskedEmail: '',
-    expiresIn: 60,
+    expiresIn: OTP_EXPIRES_IN_SECONDS,
   });
   const [submitting, setSubmitting] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
@@ -175,7 +177,7 @@ export default function LoginPage() {
           isOpen: true,
           otpSessionId: authData.otpSessionId,
           maskedEmail: authData.maskedEmail,
-          expiresIn: authData.expiresIn || 60,
+          expiresIn: authData.expiresIn || OTP_EXPIRES_IN_SECONDS,
         });
         return;
       }
