@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { buildApiUrl } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+import { getDeviceToken } from '../../utils/authSession';
 
 // Google Icon SVG component
 function GoogleIcon() {
@@ -35,6 +37,7 @@ export default function GoogleSignInButton({
 }) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    const { user } = useAuth();
 
     const handleGoogleSignIn = async () => {
         if (disabled || loading) return;
@@ -64,6 +67,8 @@ export default function GoogleSignInButton({
                 portal,
                 ...(portal === 'seller' ? { companyEmail: String(companyEmail).trim() } : {}),
             });
+            const storedToken = getDeviceToken(user?.id, portal);
+            if (storedToken) params.set('deviceToken', storedToken);
             const oauthUrl = buildApiUrl(`/auth/google?${params.toString()}`);
 
             // Add a small delay to show loading state
