@@ -399,10 +399,11 @@ class AuthController {
     // ── Google OAuth ─────────────────────────────────────
 
     initiateGoogleOAuth = async (req, res) => {
-        const { portal, companyEmail } = req.query;
+        const { portal, companyEmail, deviceToken } = req.query;
         const context = {
             portal,
             companyEmail,
+            deviceToken,
             userAgent: req.get('User-Agent'),
             ip: req.ip || req.connection.remoteAddress,
             source: 'oauth_init'
@@ -420,16 +421,7 @@ class AuthController {
             const errorResponse = createGoogleOAuthErrorResponse(err, portal || 'buyer', 'oauth_init');
             this.securityLogger?.warn('oauth_init_failure', req, { portal, reason: errorResponse.type });
 
-            const errorParams = new URLSearchParams({
-                portal: portal || 'buyer',
-                error: errorResponse.message,
-                source: 'oauth_init',
-                type: errorResponse.type
-            });
-
-            const clientOrigin = this.authService.getPortalClientOrigin(portal);
-            const loginPath = portal === 'seller' ? '/seller/login' : '/login';
-            return res.redirect(`${clientOrigin}${loginPath}?${errorParams.toString()}`);
+            return res.status(500).json(errorResponse);
         }
     };
 
