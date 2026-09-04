@@ -39,13 +39,13 @@ export default function GoogleSignInButton({
     const [error, setError] = useState(null);
     const { user } = useAuth();
 
-    const handleGoogleSignIn = async () => {
+    const handleGoogleSignIn = () => {
         if (disabled || loading) return;
 
         // Clear any previous errors
         setError(null);
 
-        // Validate portal parameter
+        // Validate portal parameter (client-side UX guard — backend also validates)
         if (!portal || !['buyer', 'seller'].includes(portal)) {
             const errorMsg = 'Invalid portal selected. Please refresh the page and try again.';
             setError(errorMsg);
@@ -59,62 +59,25 @@ export default function GoogleSignInButton({
             return;
         }
 
-        try {
-            setLoading(true);
+        setLoading(true);
 
-            // The backend owns OAuth state generation, storage, and validation.
-            const params = new URLSearchParams({
-                portal,
-                ...(portal === 'seller' ? { companyEmail: String(companyEmail).trim() } : {}),
-            });
-            const storedToken = getDeviceToken(user?.id, portal);
-            if (storedToken) params.set('deviceToken', storedToken);
-            const oauthUrl = buildApiUrl(`/auth/google?${params.toString()}`);
+        // The backend owns OAuth state generation, storage, and validation.
+        // We navigate directly — the browser follows the full redirect chain natively:
+        //   /api/auth/google → accounts.google.com → /api/auth/google/callback → /auth/callback
+        //
+        // Using fetch + redirect:'manual' is WRONG: the browser returns an opaque redirect
+        // response (status 0, Location: null) for cross-origin redirects, so we can never
+        // read the Location header. Direct navigation avoids that entirely.
+        const params = new URLSearchParams({
+            portal,
+            ...(portal === 'seller' ? { companyEmail: String(companyEmail).trim() } : {}),
+        });
+        const storedToken = getDeviceToken(user?.id, portal);
+        if (storedToken) params.set('deviceToken', storedToken);
+        const oauthUrl = buildApiUrl(`/auth/google?${params.toString()}`);
 
-            // Fetch the OAuth endpoint to check for errors before redirecting
-            // Use redirect: 'manual' to capture redirect responses without following them
-            const response = await fetch(oauthUrl, {
-                method: 'GET',
-                credentials: 'include',
-                redirect: 'manual'
-            });
-
-            // Check if response is a redirect (success case)
-            if (response.status === 302 || response.status === 301) {
-                const redirectUrl = response.headers.get('Location');
-                if (redirectUrl) {
-                    window.location.href = redirectUrl;
-                    return;
-                }
-            }
-
-            // Handle error responses from backend
-            if (!response.ok) {
-                const contentType = response.headers.get('content-type');
-                if (contentType?.includes('application/json')) {
-                    const errorData = await response.json();
-                    const errorMsg = errorData.message || errorData.userMessage || 'Failed to initiate Google sign-in. Please try again.';
-                    setError(errorMsg);
-                    if (onError) onError(errorMsg);
-                } else {
-                    setError('Failed to initiate Google sign-in. Please try again.');
-                    if (onError) onError('Failed to initiate Google sign-in.');
-                }
-                setLoading(false);
-                return;
-            }
-
-            // If we get here, something unexpected happened
-            setError('Unexpected response from server. Please try again.');
-            setLoading(false);
-
-        } catch (error) {
-            console.error('Failed to initiate Google Sign-in:', error);
-            const errorMsg = error.message || 'Failed to start Google sign-in. Please try again.';
-            setError(errorMsg);
-            if (onError) onError(errorMsg);
-            setLoading(false);
-        }
+        window.location.href = oauthUrl;
+        // Note: setLoading(false) is intentionally omitted — the page is navigating away.
     };
 
     // Determine button state and styling
