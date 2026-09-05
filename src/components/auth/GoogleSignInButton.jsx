@@ -32,7 +32,6 @@ export default function GoogleSignInButton({
     disabled = false,
     className = '',
     fullWidth = false,
-    companyEmail = '',
     onError = null // Optional error callback
 }) {
     const [loading, setLoading] = useState(false);
