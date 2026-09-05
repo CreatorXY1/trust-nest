@@ -73,16 +73,16 @@ export function useBuyerSellerTransition(destination) {
     <Modal
       isOpen={isOpen}
       onClose={closeDialog}
-      title="Switch to the Seller Portal?"
+      title="Seller Portal Access Restricted"
       size="sm"
       className="seller-transition-dialog"
     >
       <div className="seller-transition-dialog__icon" aria-hidden="true">
         <i className="ti ti-building-store" />
       </div>
-      <p className="seller-transition-dialog__lead">You&apos;re currently signed in as a buyer.</p>
+      <p className="seller-transition-dialog__lead">Seller Portal Access Restricted</p>
       <p className="seller-transition-dialog__body">
-        To sign in to the Seller Portal, you must first log out of your buyer account.
+        You must logout your account first before going to the seller login portal page.
       </p>
       {error ? <p className="seller-transition-dialog__error" role="alert">{error}</p> : null}
       <div className="seller-transition-dialog__actions">
