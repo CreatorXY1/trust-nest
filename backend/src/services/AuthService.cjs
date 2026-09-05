@@ -785,7 +785,7 @@ class AuthService {
             if (!user) throw new AuthServiceError('User not found', 404);
 
             if (session.portal === 'seller') {
-                const sellerState = await this._getSellerState(user.id);
+                const sellerState = await this._getOptionalSellerState(user.id);
                 return this._sellerSession(user, sellerState);
             }
 
@@ -2289,7 +2289,7 @@ class AuthService {
 
                 let sellerSessionState = null;
                 if (portal === 'seller') {
-                    sellerSessionState = await this._getSellerState(user.id, null, client);
+                    sellerSessionState = await this._getOptionalSellerState(user.id, client);
                 }
 
                 const updatedAvatarUrl = await this._handleProfilePictureUpdate(client, user.id, user.avatar_url, picture, false);

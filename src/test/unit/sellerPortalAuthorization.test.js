@@ -340,7 +340,7 @@ describe('Seller Google OAuth & Account Authorization', () => {
     await expect(action).rejects.toThrow(/belongs to the buyer portal/i);
   });
 
-  it('rejects seller accounts that have no active seller business membership', async () => {
+  it('allows seller accounts without active business membership to proceed to OTP (membership enforced later on protected routes)', async () => {
     const sellerUser = {
       id: 'seller-user-no-biz',
       email: 'seller@orphaned.ph',
@@ -352,6 +352,7 @@ describe('Seller Google OAuth & Account Authorization', () => {
     const { service } = createAuthService({
       userRepository: {
         findByEmailForOAuth: vi.fn(async () => sellerUser),
+        findById: vi.fn(async () => sellerUser),
       },
       businessRepository: {
         findSellerIdentityByEmail: vi.fn(async () => ({ memberships: [], invitations: [] })),
@@ -359,7 +360,7 @@ describe('Seller Google OAuth & Account Authorization', () => {
       },
     });
 
-    const action = service._handleGoogleUser(
+    const result = await service._handleGoogleUser(
       {
         id: 'google-seller-1',
         email: 'seller@orphaned.ph',
@@ -369,7 +370,10 @@ describe('Seller Google OAuth & Account Authorization', () => {
       'seller'
     );
 
-    await expect(action).rejects.toThrow(/not associated with an active TrustNest business seller/i);
+    expect(result.otpRequired).toBe(true);
+    expect(result.otpSessionId).toBeDefined();
+    expect(result.portal).toBe('seller');
+    expect(result.maskedEmail).toMatch(/s\*\*\*r@orphaned\.ph/);
   });
 
   it('successfully authorizes registered seller and issues OTP when device is not trusted', async () => {
