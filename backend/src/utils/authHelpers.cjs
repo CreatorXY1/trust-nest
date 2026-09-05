@@ -275,9 +275,11 @@ function categorizeGoogleOAuthError(error, context = 'unknown') {
         errorMessage.includes('account belongs') ||
         errorMessage.includes('not authorized') ||
         errorMessage.includes('not registered') ||
+        errorMessage.includes("hasn't been registered") ||
         errorMessage.includes('seller business') ||
         errorMessage.includes('seller invitation') ||
-        errorMessage.includes('company email')
+        errorMessage.includes('company email') ||
+        errorMessage.includes('not associated')
     ) {
         return {
             type: 'PORTAL_ACCESS_ERROR',

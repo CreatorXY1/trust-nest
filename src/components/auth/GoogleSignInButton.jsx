@@ -52,13 +52,6 @@ export default function GoogleSignInButton({
             if (onError) onError(errorMsg);
             return;
         }
-        if (portal === 'seller' && !String(companyEmail ?? '').trim()) {
-            const errorMsg = 'Enter your company email before continuing with Google sign-in.';
-            setError(errorMsg);
-            if (onError) onError(errorMsg);
-            return;
-        }
-
         setLoading(true);
 
         // The backend owns OAuth state generation, storage, and validation.
@@ -70,7 +63,6 @@ export default function GoogleSignInButton({
         // read the Location header. Direct navigation avoids that entirely.
         const params = new URLSearchParams({
             portal,
-            ...(portal === 'seller' ? { companyEmail: String(companyEmail).trim() } : {}),
         });
         const storedToken = getDeviceToken(user?.id, portal);
         if (storedToken) params.set('deviceToken', storedToken);

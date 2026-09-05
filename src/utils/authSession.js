@@ -83,17 +83,40 @@ function deviceTokenKey(userId, portal) {
  * successful OTP+RememberMe login.
  */
 export function setDeviceToken(userId, portal, token) {
-  if (!userId || !portal || !token) return;
-  getLocalStorage()?.setItem(deviceTokenKey(userId, portal), String(token).trim());
+  if (!portal || !token) return;
+  const cleanToken = String(token).trim();
+  const ls = getLocalStorage();
+  if (userId) {
+    ls?.setItem(deviceTokenKey(userId, portal), cleanToken);
+  }
+  ls?.setItem(`${DEVICE_TOKEN_PREFIX}${portal}_latest`, cleanToken);
 }
 
 /**
  * Read the trusted-device token for a given user+portal combination.
+ * If userId is not supplied, resolves the latest device token stored for the portal.
  * Returns an empty string when none is stored.
  */
 export function getDeviceToken(userId, portal) {
-  if (!userId || !portal) return '';
-  return normalizeToken(getLocalStorage()?.getItem(deviceTokenKey(userId, portal)));
+  if (!portal) return '';
+  const ls = getLocalStorage();
+  if (userId) {
+    const specific = normalizeToken(ls?.getItem(deviceTokenKey(userId, portal)));
+    if (specific) return specific;
+  }
+  const latest = normalizeToken(ls?.getItem(`${DEVICE_TOKEN_PREFIX}${portal}_latest`));
+  if (latest) return latest;
+
+  if (!userId && ls) {
+    for (let i = 0; i < ls.length; i++) {
+      const key = ls.key(i);
+      if (key && key.startsWith(`${DEVICE_TOKEN_PREFIX}${portal}_`)) {
+        const val = normalizeToken(ls.getItem(key));
+        if (val) return val;
+      }
+    }
+  }
+  return '';
 }
 
 /**
@@ -102,8 +125,12 @@ export function getDeviceToken(userId, portal) {
  * (the token will not survive a logout; only a Remember-Me re-login reinstates it).
  */
 export function clearDeviceToken(userId, portal) {
-  if (!userId || !portal) return;
-  getLocalStorage()?.removeItem(deviceTokenKey(userId, portal));
+  if (!portal) return;
+  const ls = getLocalStorage();
+  if (userId) {
+    ls?.removeItem(deviceTokenKey(userId, portal));
+  }
+  ls?.removeItem(`${DEVICE_TOKEN_PREFIX}${portal}_latest`);
 }
 
 /**
