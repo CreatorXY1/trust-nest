@@ -409,11 +409,38 @@ class AuthController {
             source: 'oauth_init'
         };
 
+        const wantsJson = Boolean(
+            req.xhr ||
+            (req.headers.accept && req.headers.accept.includes('application/json') && !req.headers.accept.includes('text/html'))
+        );
+
+        const redirectWithError = (errorBody, statusCode = 302) => {
+            if (wantsJson) {
+                return res.status(statusCode).json(errorBody);
+            }
+            const targetPortal = portal === 'seller' ? 'seller' : 'buyer';
+            const clientOrigin = this.authService?.getPortalClientOrigin
+                ? this.authService.getPortalClientOrigin(targetPortal)
+                : (targetPortal === 'seller' ? (process.env.SELLER_CLIENT_ORIGIN || process.env.CLIENT_ORIGIN || 'http://localhost:5173') : (process.env.CLIENT_ORIGIN || 'http://localhost:5173'));
+            const loginPath = targetPortal === 'seller' ? '/seller/login' : '/login';
+            const errorParams = new URLSearchParams({
+                portal: targetPortal,
+                error: errorBody?.message || 'Authentication failed. Please try again.',
+                type: errorBody?.type || 'UNKNOWN_ERROR',
+                source: errorBody?.source || 'oauth_init',
+                retryable: String(errorBody?.retryable ?? false),
+            });
+            if (errorBody?.suggestedAction) {
+                errorParams.set('suggestedAction', errorBody.suggestedAction);
+            }
+            return res.redirect(`${clientOrigin}${loginPath}?${errorParams.toString()}`);
+        };
+
         try {
             const result = await this.authService.initiateGoogleOAuth(portal, context);
 
             if (result.type === 'error') {
-                return res.status(result.status).json(result.body);
+                return redirectWithError(result.body, result.status);
             }
             return res.redirect(result.url);
         } catch (err) {
@@ -421,7 +448,7 @@ class AuthController {
             const errorResponse = createGoogleOAuthErrorResponse(err, portal || 'buyer', 'oauth_init');
             this.securityLogger?.warn('oauth_init_failure', req, { portal, reason: errorResponse.type });
 
-            return res.status(500).json(errorResponse);
+            return redirectWithError(errorResponse, 500);
         }
     };
 

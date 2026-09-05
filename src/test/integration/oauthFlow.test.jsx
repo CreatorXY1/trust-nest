@@ -74,11 +74,11 @@ describe('Integration: Complete OAuth Flow', () => {
         expect(signInButton).not.toBeDisabled();
     });
 
-    it('should store token in sessionStorage when OAuth callback succeeds', async () => {
+    it('stores token in localStorage (cross-tab accessible) when OAuth callback succeeds', async () => {
         renderCallbackPage('?token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.mock-jwt-token&portal=buyer');
 
         await waitFor(() => {
-            expect(sessionStorage.setItem).toHaveBeenCalledWith(
+            expect(localStorage.setItem).toHaveBeenCalledWith(
                 'tn_token',
                 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.mock-jwt-token'
             );
@@ -109,23 +109,23 @@ describe('Integration: Complete OAuth Flow', () => {
         });
     });
 
-    it('should handle OAuth callback with missing token - no sessionStorage write', async () => {
+    it('should handle OAuth callback with missing token - no localStorage write', async () => {
         // Render callback page with no token param
         renderCallbackPage('?portal=buyer');
 
-        // Without a token, sessionStorage should not be set with tn_token
+        // Without a token, localStorage should not be set with tn_token
         await waitFor(() => {
-            const calls = sessionStorage.setItem.mock.calls;
+            const calls = localStorage.setItem.mock.calls;
             const tokenCalls = calls.filter(([key]) => key === 'tn_token');
             expect(tokenCalls.length).toBe(0);
         }, { timeout: 3000 });
     });
 
-    it('should handle OAuth callback with valid token - stores in sessionStorage', async () => {
+    it('should handle OAuth callback with valid token - stores in localStorage', async () => {
         renderCallbackPage('?token=valid-jwt-token&portal=buyer');
 
         await waitFor(() => {
-            expect(sessionStorage.setItem).toHaveBeenCalledWith('tn_token', 'valid-jwt-token');
+            expect(localStorage.setItem).toHaveBeenCalledWith('tn_token', 'valid-jwt-token');
         }, { timeout: 3000 });
     });
 
@@ -134,7 +134,7 @@ describe('Integration: Complete OAuth Flow', () => {
 
         await waitFor(() => {
             // Should not store a token on error
-            expect(sessionStorage.setItem).not.toHaveBeenCalledWith('tn_token', expect.anything());
+            expect(localStorage.setItem).not.toHaveBeenCalledWith('tn_token', expect.anything());
         }, { timeout: 3000 });
     });
 
@@ -142,7 +142,7 @@ describe('Integration: Complete OAuth Flow', () => {
         renderCallbackPage('?token=session-test-token&portal=buyer');
 
         await waitFor(() => {
-            expect(sessionStorage.setItem).toHaveBeenCalledWith('tn_token', 'session-test-token');
+            expect(localStorage.setItem).toHaveBeenCalledWith('tn_token', 'session-test-token');
         }, { timeout: 3000 });
 
         // Should never store Google-specific tokens
@@ -177,7 +177,7 @@ describe('Integration: Complete OAuth Flow', () => {
         renderCallbackPage('?token=seller-jwt-token&portal=seller');
 
         await waitFor(() => {
-            expect(sessionStorage.setItem).toHaveBeenCalledWith('tn_token', 'seller-jwt-token');
+            expect(localStorage.setItem).toHaveBeenCalledWith('tn_token', 'seller-jwt-token');
         }, { timeout: 3000 });
     });
 
@@ -187,7 +187,7 @@ describe('Integration: Complete OAuth Flow', () => {
 
         // Should not store a token when there's an error
         await waitFor(() => {
-            const calls = sessionStorage.setItem.mock.calls;
+            const calls = localStorage.setItem.mock.calls;
             const tokenCalls = calls.filter(([key]) => key === 'tn_token');
             expect(tokenCalls.length).toBe(0);
         }, { timeout: 3000 });
