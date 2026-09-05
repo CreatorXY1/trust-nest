@@ -103,7 +103,9 @@ export default function OAuthCallbackPage() {
     async function handleOtpVerify({ otpSessionId, code }) {
         const data = await verifyOtp({ otpSessionId, code });
         setOtpState((prev) => ({ ...prev, isOpen: false }));
-        const redirectPath = getPortalDashboard(portal, data?.user);
+        const redirectPath = (portal === 'seller' && data?.sellerContext?.requiresBusinessSelection)
+            ? '/seller/login?select=1'
+            : getPortalDashboard(portal, data?.user);
         setSaveDeviceState({ user: data?.user ?? data, portal, redirectPath });
         // DO NOT call navigate here — wait for modal response
     }

@@ -210,7 +210,7 @@ export default function SellerLoginPage() {
           or
           <span className="h-px flex-1 bg-slate-200" />
         </div>
-        <GoogleSignInButton portal="seller" companyEmail={form.email} fullWidth />
+        <GoogleSignInButton portal="seller" fullWidth />
 
         <p className="mt-6 text-center text-sm text-slate-600">
           Need a seller account?{' '}

@@ -399,10 +399,9 @@ class AuthController {
     // ── Google OAuth ─────────────────────────────────────
 
     initiateGoogleOAuth = async (req, res) => {
-        const { portal, companyEmail, deviceToken } = req.query;
+        const { portal, deviceToken } = req.query;
         const context = {
             portal,
-            companyEmail,
             deviceToken,
             userAgent: req.get('User-Agent'),
             ip: req.ip || req.connection.remoteAddress,

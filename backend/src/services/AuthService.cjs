@@ -784,6 +784,11 @@ class AuthService {
             const user = await this.userRepository.findById(session.userId, this.USER_PUBLIC_SELECT);
             if (!user) throw new AuthServiceError('User not found', 404);
 
+            if (session.portal === 'seller') {
+                const sellerState = await this._getSellerState(user.id);
+                return this._sellerSession(user, sellerState);
+            }
+
             const extraClaims = session.sellerContext || {};
             const token = this.signToken(user, extraClaims);
             return { token, user };
@@ -1854,22 +1859,6 @@ class AuthService {
             return { type: 'error', status: 503, body: { ...errorResponse, fallbackMethod: 'email_password' } };
         }
 
-        let intendedEmail = null;
-        if (portal === 'seller') {
-            intendedEmail = this.normalizeEmail(reqContext?.companyEmail);
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(intendedEmail)) {
-                const error = new Error('Enter your company email before continuing with Google sign-in.');
-                const errorResponse = createGoogleOAuthErrorResponse(error, portal, 'oauth_init');
-                return { type: 'error', status: 400, body: errorResponse };
-            }
-            const identity = await this.businessRepository?.findSellerIdentityByEmail(intendedEmail);
-            if (!identity?.memberships?.length && !identity?.invitations?.length) {
-                const error = new Error('That company email is not authorized for a TrustNest seller business.');
-                const errorResponse = createGoogleOAuthErrorResponse(error, portal, 'oauth_init');
-                return { type: 'error', status: 403, body: errorResponse };
-            }
-        }
-
         const rawDeviceToken = typeof reqContext?.deviceToken === 'string'
             ? reqContext.deviceToken.trim().slice(0, 128)
             : '';
@@ -1877,12 +1866,11 @@ class AuthService {
         const state = this.crypto.randomBytes(32).toString('hex');
         const stateData = {
             portal,
-            ...(intendedEmail ? { intendedEmail } : {}),
             ...(rawDeviceToken ? { deviceToken: rawDeviceToken } : {}),
             timestamp: Date.now(),
             nonce: this.crypto.randomBytes(16).toString('hex'),
-            userAgent: reqContext.userAgent,
-            ip: reqContext.ip,
+            userAgent: reqContext?.userAgent,
+            ip: reqContext?.ip,
         };
 
         await this.redis.setex(`oauth_state:${state}`, 600, JSON.stringify(stateData));
@@ -1890,10 +1878,9 @@ class AuthService {
         const googleAuthUrl = buildGoogleAuthUrl(state, {
             GOOGLE_CLIENT_ID: this.GOOGLE_CLIENT_ID,
             SERVER_URL: this.SERVER_URL,
-            ...(intendedEmail ? { loginHint: intendedEmail } : {}),
         });
 
-        console.log(`[GoogleAuth] OAuth initiated successfully for ${portal} portal from IP: ${reqContext.ip}`);
+        console.log(`[GoogleAuth] OAuth initiated successfully for ${portal} portal from IP: ${reqContext?.ip}`);
 
         return { type: 'redirect', url: googleAuthUrl };
     }
@@ -1953,14 +1940,8 @@ class AuthService {
                     throw new Error('Incomplete profile information received from Google');
                 }
                 if (portal === 'seller') {
-                    if (!oauthStateData?.intendedEmail) {
-                        throw new Error('Seller Google sign-in session is missing its intended company email.');
-                    }
                     if (googleProfile.emailVerified !== true) {
                         throw new Error('Google did not verify this company email. Please use a verified company Google account.');
-                    }
-                    if (this.normalizeEmail(googleProfile.email) !== this.normalizeEmail(oauthStateData.intendedEmail)) {
-                        throw new Error('The Google account email must exactly match the company email entered on the Seller Portal.');
                     }
                 }
 
@@ -2001,6 +1982,17 @@ class AuthService {
                 });
                 const regPath = portal === 'seller' ? '/seller/register' : '/register';
                 return { type: 'redirect', url: `${this.getPortalClientOrigin(portal)}${regPath}?${redirectParams.toString()}` };
+            }
+
+            // Direct token (e.g. trusted device bypass): redirect with session token
+            if (result.token) {
+                console.log(`[GoogleAuth] Direct token issued for ${result.user?.email || googleProfile.email} (Portal: ${portal})`);
+                const redirectParams = new URLSearchParams({
+                    token: result.token,
+                    portal: portal,
+                });
+                const callbackPath = portal === 'seller' ? '/seller/auth/callback' : '/auth/callback';
+                return { type: 'redirect', url: `${this.getPortalClientOrigin(portal)}${callbackPath}?${redirectParams.toString()}` };
             }
 
             // OTP required: redirect with OTP session params (no live token)
@@ -2236,9 +2228,6 @@ class AuthService {
         if (!email.includes('@') || email.length > 254) throw new Error('Invalid email address format received from Google');
         if (name.length > 100 || name.trim().length === 0) throw new Error('Invalid name field received from Google profile');
         if (portal === 'seller') {
-            if (!stateData?.intendedEmail || normalizedEmail !== this.normalizeEmail(stateData.intendedEmail)) {
-                throw new Error('The Google account email must exactly match the company email entered on the Seller Portal.');
-            }
             if (emailVerified !== true) {
                 throw new Error('Google did not verify this company email. Please use a verified company Google account.');
             }
@@ -2253,8 +2242,8 @@ class AuthService {
                 ? await this.businessRepository.findSellerIdentityByEmail(normalizedEmail, client)
                 : null;
 
-            if (portal === 'seller' && !sellerIdentity?.memberships?.length && !sellerIdentity?.invitations?.length) {
-                throw new Error('That company email is not authorized for a TrustNest seller business.');
+            if (portal === 'seller' && !user) {
+                throw new Error("This account hasn't been registered. Please create your seller account before signing in.");
             }
 
             if (user) {
@@ -2269,15 +2258,15 @@ class AuthService {
                     const roleDescription = getRoleDescription(user.role, user.seller_type);
                     throw new Error(`This ${roleDescription} account belongs to the ${correctPortal} portal. Please sign in at the ${correctPortal} portal instead.`);
                 }
-                if (portal === 'seller' && user.role !== 'seller' && !sellerIdentity.invitations.length) {
-                    throw new Error('This account is not registered as a seller or authorized by a seller invitation.');
+                if (portal === 'seller' && user.role !== 'seller' && !sellerIdentity?.invitations?.length) {
+                    throw new Error('This customer account belongs to the buyer portal. Please sign in at the buyer portal instead.');
                 }
 
                 if (user.google_id && user.google_id !== googleId) {
                     throw new Error('This email is already linked to a different Google account. Please use the correct Google account or contact support.');
                 }
 
-                if (portal === 'seller' && user.role === 'buyer') {
+                if (portal === 'seller' && user.role === 'buyer' && sellerIdentity?.invitations?.length) {
                     user = await this.userRepository.promoteToSeller(user.id, this.USER_PUBLIC_SELECT, client);
                 } else if (portal === 'seller' && user.role !== 'seller') {
                     throw new Error('This account cannot be added to a seller business.');
@@ -2288,7 +2277,7 @@ class AuthService {
                     user.google_id = googleId;
                 }
 
-                if (portal === 'seller' && !sellerIdentity.memberships.length) {
+                if (portal === 'seller' && !sellerIdentity?.memberships?.length && sellerIdentity?.invitations?.length) {
                     const invitation = sellerIdentity.invitations[0];
                     const accepted = await this.businessRepository.acceptInvitation({
                         invitationId: invitation.invitation_id,
@@ -2296,6 +2285,11 @@ class AuthService {
                         email: normalizedEmail,
                     }, client);
                     if (!accepted) throw new Error('Seller invitation is no longer available.');
+                }
+
+                let sellerSessionState = null;
+                if (portal === 'seller') {
+                    sellerSessionState = await this._getSellerState(user.id, null, client);
                 }
 
                 const updatedAvatarUrl = await this._handleProfilePictureUpdate(client, user.id, user.avatar_url, picture, false);
@@ -2307,7 +2301,7 @@ class AuthService {
                 // ── Trusted-Device Check (mirrors login()) ────────────────────────────
                 // If the OAuth state carried a device token that was previously issued for
                 // this user+portal after a successful OTP+RememberMe flow, skip OTP and
-                // return a session directly.  Server-side hash verification prevents
+                // return a session directly. Server-side hash verification prevents
                 // spoofing — frontend localStorage alone cannot bypass this check.
                 if (stateData?.deviceToken) {
                     const isTrusted = await this._verifyTrustedDevice(
@@ -2315,7 +2309,6 @@ class AuthService {
                     );
                     if (isTrusted) {
                         if (portal === 'seller') {
-                            const sellerSessionState = await this._getSellerState(publicUser.id, null, client);
                             return {
                                 ...this._sellerSession(publicUser, sellerSessionState),
                                 trustedDevice: true,
@@ -2352,8 +2345,7 @@ class AuthService {
                 };
 
                 if (portal === 'seller') {
-                    const state = await this._getSellerState(user.id, null, client);
-                    sessionPayload.sellerContext = this._sellerContextClaims(state.context);
+                    sessionPayload.sellerContext = this._sellerContextClaims(sellerSessionState?.context);
                 }
 
                 await this.redis.setex(`auth:otp:session:${otpSessionId}`, 900, JSON.stringify(sessionPayload));
@@ -2374,9 +2366,6 @@ class AuthService {
 
             const role = getPortalRole(portal);
             const sellerType = getSellerTypeForPortal(portal);
-            if (portal === 'seller' && !sellerIdentity.invitations.length) {
-                throw new Error('A seller account can only be created from an authorized seller invitation.');
-            }
 
             const ticketId = this.uuid();
             const ticketData = {

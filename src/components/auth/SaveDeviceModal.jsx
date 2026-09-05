@@ -20,12 +20,12 @@ export default function SaveDeviceModal({ isOpen, onYes, onNo, portal }) {
     <Modal
       isOpen={isOpen}
       onClose={onNo}
-      title="Save this device?"
+      title="Do you want to save this account to this device?"
       size="sm"
     >
       <p className="text-slate-600 mb-6">
-        Save this <span className="font-medium">{portalLabel}</span> account to this
-        device so future Google sign-ins skip the OTP step.
+        Do you want to save this <span className="font-medium">{portalLabel}</span> account to this
+        device so future Google sign-ins skip the verification code step?
       </p>
 
       {/* Button order matches visual order for correct focus flow (req. 2.6 / a11y) */}
@@ -35,14 +35,14 @@ export default function SaveDeviceModal({ isOpen, onYes, onNo, portal }) {
           onClick={onNo}
           className="px-4 py-2 rounded-lg text-sm text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
         >
-          No, skip
+          No
         </button>
         <button
           type="button"
           onClick={onYes}
           className="px-5 py-2 rounded-lg text-sm font-medium bg-gold-400 hover:bg-gold-500 text-white transition-colors"
         >
-          Yes, save this device
+          Yes
         </button>
       </div>
     </Modal>
