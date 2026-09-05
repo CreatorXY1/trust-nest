@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import CategoryQuickLinks from '../components/home/CategoryQuickLinks';
 import HowItWorksSection from '../components/home/HowItWorksSection';
 import ProductSection from '../components/home/ProductSection';
@@ -9,6 +9,49 @@ import TrustSignalsSection from '../components/home/TrustSignalsSection';
 import WhyTrustNestSection from '../components/home/WhyTrustNestSection';
 import { useAuth } from '../context/AuthContext';
 import { productsAPI } from '../services/api';
+import Modal from '../components/ui/Modal';
+
+/**
+ * PortalConflictDialog
+ *
+ * Displayed when an authenticated customer navigates to /seller/login (or any
+ * seller auth route) and is redirected back here by SellerAuthLayout with
+ * the `?portal_conflict=seller_login` query parameter.
+ *
+ * IMPORTANT: This dialog is a UI NOTIFICATION ONLY.  The authorization
+ * decision ("this buyer cannot access the seller login page") is made
+ * exclusively by SellerAuthLayout.  This component must never be used as
+ * an authorization gate — it only displays a message after the fact.
+ */
+function PortalConflictDialog({ isOpen, onClose }) {
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Seller Portal Access Restricted"
+      size="sm"
+      className="seller-transition-dialog"
+    >
+      <div className="seller-transition-dialog__icon" aria-hidden="true">
+        <i className="ti ti-building-store" />
+      </div>
+      <p className="seller-transition-dialog__lead">Seller Portal Access Restricted</p>
+      <p className="seller-transition-dialog__body">
+        You must logout your account first before going to the seller login portal page.
+      </p>
+      <div className="seller-transition-dialog__actions">
+        <button
+          type="button"
+          onClick={onClose}
+          className="seller-transition-dialog__cancel"
+          autoFocus
+        >
+          Close
+        </button>
+      </div>
+    </Modal>
+  );
+}
 
 function normalizeProducts(data) {
   return Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
@@ -16,11 +59,51 @@ function normalizeProducts(data) {
 
 export default function HomePage() {
   const { isAuthenticated } = useAuth();
+  const [searchParams] = useSearchParams();
   const [featuredProducts, setFeaturedProducts] = useState([]);
   const [newArrivals, setNewArrivals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [featuredError, setFeaturedError] = useState('');
   const [newArrivalsError, setNewArrivalsError] = useState('');
+
+  // Portal conflict dialog state.
+  // The param is a UI signal from SellerAuthLayout meaning: "an authenticated
+  // customer tried to visit a seller auth route and was redirected here".
+  // We read it once, then remove it from the URL so it does not persist
+  // across refreshes, bookmarks, or sharing of the URL.
+  const [showPortalConflictDialog, setShowPortalConflictDialog] = useState(
+    () => searchParams.get('portal_conflict') === 'seller_login'
+  );
+
+  useEffect(() => {
+    if (searchParams.get('portal_conflict') === 'seller_login') {
+      // Remove the param from the URL without a navigation/re-render.
+      // replaceState keeps history clean; the dialog is already open.
+      // Use a try/catch: in test environments window.location.href may be
+      // empty or a relative path that new URL() cannot parse.
+      try {
+        const base = window.location.href || (window.location.origin + window.location.pathname + window.location.search);
+        const url = new URL(base);
+        url.searchParams.delete('portal_conflict');
+        window.history.replaceState({}, '', url.pathname + (url.search || ''));
+      } catch {
+        // Fallback: remove the param from just the search string
+        try {
+          const params = new URLSearchParams(window.location.search);
+          params.delete('portal_conflict');
+          const newSearch = params.toString() ? `?${params.toString()}` : '';
+          window.history.replaceState({}, '', window.location.pathname + newSearch);
+        } catch {
+          // Last resort: no-op — the dialog showed but the URL wasn't cleaned
+        }
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function closePortalConflictDialog() {
+    setShowPortalConflictDialog(false);
+  }
 
   useEffect(() => {
     let ignore = false;
@@ -62,6 +145,12 @@ export default function HomePage() {
 
   return (
     <div className="tn-home">
+      {/* Portal conflict notification dialog (UI signal only — NOT an auth gate) */}
+      <PortalConflictDialog
+        isOpen={showPortalConflictDialog}
+        onClose={closePortalConflictDialog}
+      />
+
       <section className="tn-home-hero" aria-labelledby="home-hero-title">
         <HeroShowcase heroImage={heroImage} fallbackImage={heroFallbackImage} />
       </section>

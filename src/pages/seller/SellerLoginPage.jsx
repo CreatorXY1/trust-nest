@@ -5,7 +5,9 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
 import OtpVerificationModal from '../../components/auth/OtpVerificationModal';
-import BuyerSellerTransitionGuard, { useBuyerSellerTransition } from '../../components/auth/BuyerSellerTransitionGuard';
+// BuyerSellerTransitionGuard is kept for Footer/Navbar link interception
+// but SellerAuthLayout is now the authoritative guard for this route's buyer redirect.
+import BuyerSellerTransitionGuard from '../../components/auth/BuyerSellerTransitionGuard';
 
 const OTP_EXPIRES_IN_SECONDS = 5 * 60;
 
@@ -34,7 +36,6 @@ export default function SellerLoginPage() {
   const [selection, setSelection] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(() => searchParams.get('error') ?? '');
-  const { isAuthenticatedBuyer, requestTransition, dialog } = useBuyerSellerTransition('/seller/login');
 
   const memberships = useMemo(
     () => selection?.memberships ?? sellerContext?.memberships ?? [],
@@ -45,22 +46,14 @@ export default function SellerLoginPage() {
     if (sellerContext?.requiresBusinessSelection) setSelection(sellerContext);
   }, [sellerContext]);
 
-  useEffect(() => {
-    if (!loading && isAuthenticatedBuyer) requestTransition();
-  }, [loading, isAuthenticatedBuyer, requestTransition]);
+  // SellerAuthLayout is the authoritative guard for buyer → /seller/login attempts.
+  // By the time this page renders, SellerAuthLayout has already verified the user
+  // is either a seller or unauthenticated.  We do NOT re-implement the buyer
+  // redirect here to avoid competing authorities.
 
-  if (loading) return null;
-  if (isAuthenticatedBuyer) {
-    return (
-      <section className="seller-auth-transition-state seller-auth-card" aria-labelledby="seller-transition-title">
-        <p className="seller-auth-card__eyebrow">Seller Portal</p>
-        <h1 id="seller-transition-title">Seller sign in is a separate workspace.</h1>
-        <p className="seller-auth-card__description">Log out of the buyer account to continue with company seller sign in.</p>
-        {dialog}
-      </section>
-    );
-  }
-  if (isAuthenticated && user?.role === 'seller' && !selection && !sellerContext?.requiresBusinessSelection) {
+  // Defense-in-depth: if a seller is already authenticated with no pending
+  // business selection, redirect to the appropriate seller page immediately.
+  if (!loading && isAuthenticated && user?.role === 'seller' && !selection && !sellerContext?.requiresBusinessSelection) {
     return <Navigate to={getRedirectPath(location, { step: user.seller_onboarding_step, completed: user.seller_onboarding_completed, canSell: user.seller_can_sell })} replace />;
   }
 

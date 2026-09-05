@@ -62,8 +62,8 @@ describe('Seller Portal buyer navigation', () => {
 
     await user.click(screen.getByRole('link', { name: 'Seller sign in' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText("You're currently signed in as a buyer.")).toBeInTheDocument();
-    expect(screen.getByText('To sign in to the Seller Portal, you must first log out of your buyer account.')).toBeInTheDocument();
+    expect(screen.getAllByText('Seller Portal Access Restricted').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/You must logout your account first before going to the seller login portal page/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
