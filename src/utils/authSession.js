@@ -3,11 +3,6 @@ export const AUTH_TOKEN_KEY = 'tn_token';
 // they are device-specific and customer/seller states stay isolated.
 const DEVICE_TOKEN_PREFIX = 'tn_dt_';
 
-function getSessionStorage() {
-  if (typeof window === 'undefined') return null;
-  return window.sessionStorage;
-}
-
 function getLocalStorage() {
   if (typeof window === 'undefined') return null;
   return window.localStorage;
@@ -18,53 +13,59 @@ function normalizeToken(token) {
 }
 
 // ── Session token (JWT) ──────────────────────────────────────────────────────
+//
+// The JWT is stored in localStorage so it is shared across all tabs in the
+// same browser.  sessionStorage is tab-scoped — each new tab starts empty,
+// which caused the AuthContext bootstrap to see no token and render the app
+// as unauthenticated even when the user had an active session in another tab.
+//
+// Security trade-off (intentional, documented):
+//   • localStorage is accessible to JavaScript on the same origin, so a
+//     successful XSS attack could read the token.  This is the same risk
+//     that already exists for the trusted-device tokens (separate key) which
+//     have always lived in localStorage.
+//   • The backend performs server-side token revocation via Redis on every
+//     logout call (/api/auth/logout → revokeToken).  A stolen token cannot
+//     be replayed after the user logs out.
+//   • Helmet CSP is active on the backend, providing XSS mitigation.
+//   • JWT TTL is 7 days (JWT_EXPIRES_IN env).  Short-lived tokens bound risk.
+//
+// Future: migrate to HttpOnly, SameSite=Strict cookies once the deployment
+// topology moves client and API onto a shared apex domain (prerequisite for
+// SameSite cookies across the Google OAuth server-side redirect flow).
 
+/**
+ * Read the current JWT session token.
+ * Returns an empty string when no token is stored.
+ */
 export function getAuthToken() {
-  const ss = getSessionStorage();
-  const sessionToken = normalizeToken(ss?.getItem(AUTH_TOKEN_KEY));
-  if (sessionToken) return sessionToken;
-
-  // Migrate any token that was previously stored in localStorage to sessionStorage.
-  const ls = getLocalStorage();
-  const legacyToken = normalizeToken(ls?.getItem(AUTH_TOKEN_KEY));
-  if (legacyToken) {
-    ss?.setItem(AUTH_TOKEN_KEY, legacyToken);
-    ls?.removeItem(AUTH_TOKEN_KEY);
-  }
-  return legacyToken;
+  return normalizeToken(getLocalStorage()?.getItem(AUTH_TOKEN_KEY));
 }
 
 /**
- * Store the JWT.
- * @param {string} token
- * @param {boolean} [persistent=false] When true the token is also written to
- *   localStorage so the session survives browser restarts (used when the
- *   backend recognised a trusted device and skipped OTP).
+ * Store the JWT so it is accessible across all browser tabs.
+ *
+ * The `persistent` parameter is retained for API compatibility but no longer
+ * changes the storage location — all sessions now live in localStorage.
+ * It is kept so callers that distinguish trusted-device vs. normal logins
+ * continue to compile without changes.
+ *
+ * @param {string}  token
+ * @param {boolean} [persistent=false] Accepted but currently a no-op;
+ *   retained for call-site compatibility.
  */
 export function setAuthToken(token, persistent = false) {
+  void persistent; // storage location is always localStorage; see module comment
   const nextToken = normalizeToken(token);
-  const ss = getSessionStorage();
   const ls = getLocalStorage();
-
   if (!nextToken) {
-    ss?.removeItem(AUTH_TOKEN_KEY);
     ls?.removeItem(AUTH_TOKEN_KEY);
     return;
   }
-
-  ss?.setItem(AUTH_TOKEN_KEY, nextToken);
-
-  if (persistent) {
-    // Also persist in localStorage so a browser restart restores the session.
-    ls?.setItem(AUTH_TOKEN_KEY, nextToken);
-  } else {
-    // Remove any previously-persisted copy so the session stays tab-scoped.
-    ls?.removeItem(AUTH_TOKEN_KEY);
-  }
+  ls?.setItem(AUTH_TOKEN_KEY, nextToken);
 }
 
 export function clearAuthToken() {
-  getSessionStorage()?.removeItem(AUTH_TOKEN_KEY);
   getLocalStorage()?.removeItem(AUTH_TOKEN_KEY);
 }
 

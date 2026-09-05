@@ -96,9 +96,10 @@ describe('Property 17: Backward Compatibility Preservation', () => {
                     google_id: null // Existing user without Google linking
                 };
 
-                // Simulate password verification
+                // Simulate password verification (synchronous mock — fc.property callbacks cannot be async)
+                mockAuth.comparePassword.mockReturnValue(true);
                 const passwordVerificationResult = mockAuth.comparePassword(credentials.password, mockUser.password_hash);
-                expect(passwordVerificationResult).resolves.toBe(true);
+                expect(passwordVerificationResult).toBe(true);
 
                 // Simulate JWT generation (same format as before)
                 const expectedToken = mockAuth.generateJWT({
@@ -320,10 +321,10 @@ describe('Property 17: Backward Compatibility Preservation', () => {
                 // New field should be null for existing users
                 expect(migratedUser.google_id).toBe(null);
 
-                // Existing authentication should still work
-                mockAuth.comparePassword.mockResolvedValue(true);
+                // Existing authentication should still work (synchronous mock — fc.property callbacks cannot be async)
+                mockAuth.comparePassword.mockReturnValue(true);
                 const loginResult = mockAuth.comparePassword('password', migratedUser.password_hash);
-                expect(loginResult).resolves.toBe(true);
+                expect(loginResult).toBe(true);
             }
         ), { numRuns: 20 });
 

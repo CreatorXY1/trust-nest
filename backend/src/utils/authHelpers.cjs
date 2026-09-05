@@ -269,11 +269,19 @@ function categorizeGoogleOAuthError(error, context = 'unknown') {
         };
     }
 
-    // Portal access and role mismatch errors
-    if (errorMessage.includes('portal') || errorMessage.includes('account belongs')) {
+    // Portal access and authorization errors
+    if (
+        errorMessage.includes('portal') ||
+        errorMessage.includes('account belongs') ||
+        errorMessage.includes('not authorized') ||
+        errorMessage.includes('not registered') ||
+        errorMessage.includes('seller business') ||
+        errorMessage.includes('seller invitation') ||
+        errorMessage.includes('company email')
+    ) {
         return {
             type: 'PORTAL_ACCESS_ERROR',
-            userMessage: errorMessage, // Keep the detailed portal message
+            userMessage: errorMessage, // Keep the detailed portal / authorization message
             logMessage: `Portal access denied: ${errorMessage}`,
             category: 'authorization',
             retryable: false
@@ -303,9 +311,13 @@ function categorizeGoogleOAuthError(error, context = 'unknown') {
         };
     }
 
-    // Profile data errors
-    if (errorMessage.includes('profile') || errorMessage.includes('email') ||
-        errorMessage.includes('Incomplete')) {
+    // Profile data errors (specifically Google profile payload issues)
+    if (
+        errorMessage.includes('Google profile') ||
+        errorMessage.includes('profile information') ||
+        errorMessage.includes('Incomplete profile') ||
+        errorMessage.includes('from Google')
+    ) {
         return {
             type: 'PROFILE_DATA_ERROR',
             userMessage: 'Unable to retrieve complete profile information from Google. Please try again.',

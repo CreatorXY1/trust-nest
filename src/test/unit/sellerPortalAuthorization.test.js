@@ -7,6 +7,8 @@ import {
   SellerMembershipService,
   SellerMembershipError,
 } from '../../../backend/src/services/SellerMembershipService.cjs';
+import { AuthController } from '../../../backend/src/controllers/AuthController.cjs';
+import { categorizeGoogleOAuthError } from '../../../backend/src/utils/authHelpers.cjs';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -243,7 +245,7 @@ describe('Seller company-email Google OAuth', () => {
     expect(stateData).toMatchObject({ portal: 'seller', intendedEmail: 'employee@abchardware.ph' });
   });
 
-  it('rejects an unauthorized company email at OAuth initiation', async () => {
+  it('rejects an unauthorized company email at OAuth initiation with PORTAL_ACCESS_ERROR and accurate message', async () => {
     const { service } = createAuthService();
 
     const result = await service.initiateGoogleOAuth('seller', {
@@ -252,7 +254,114 @@ describe('Seller company-email Google OAuth', () => {
       ip: '127.0.0.1',
     });
 
-    expect(result).toMatchObject({ type: 'error', status: 403 });
+    expect(result).toMatchObject({
+      type: 'error',
+      status: 403,
+      body: {
+        type: 'PORTAL_ACCESS_ERROR',
+        message: 'That company email is not authorized for a TrustNest seller business.',
+        category: 'authorization',
+        retryable: false,
+      },
+    });
+  });
+
+  it('redirects browser to /seller/login on unauthorized seller OAuth initiation error', async () => {
+    const { service } = createAuthService();
+    const controller = new AuthController({
+      authService: service,
+      formatError: (err) => err.message,
+      mapDbError: () => ({ status: 500, message: 'mapped' }),
+      profileAvatarUpload: {},
+      PROFILE_AVATAR_MAX_FILE_SIZE_BYTES: 1024,
+      securityLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      revokeToken: vi.fn(),
+    });
+
+    const req = {
+      query: { portal: 'seller', companyEmail: 'unknown@company.ph' },
+      get: (header) => (header === 'User-Agent' ? 'browser-test' : undefined),
+      headers: { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+      ip: '127.0.0.1',
+      xhr: false,
+    };
+
+    let redirectUrl = null;
+    const res = {
+      redirect: vi.fn((url) => {
+        redirectUrl = url;
+      }),
+      status: vi.fn().mockReturnThis(),
+      json: vi.fn(),
+    };
+
+    await controller.initiateGoogleOAuth(req, res);
+
+    expect(res.redirect).toHaveBeenCalled();
+    expect(res.json).not.toHaveBeenCalled();
+    expect(redirectUrl).toContain('/seller/login?');
+    const parsed = new URL(redirectUrl);
+    expect(parsed.searchParams.get('portal')).toBe('seller');
+    expect(parsed.searchParams.get('type')).toBe('PORTAL_ACCESS_ERROR');
+    expect(parsed.searchParams.get('error')).toBe('That company email is not authorized for a TrustNest seller business.');
+    expect(parsed.searchParams.get('source')).toBe('oauth_init');
+  });
+
+  it('returns JSON status 403 for API clients requesting JSON on unauthorized seller OAuth initiation', async () => {
+    const { service } = createAuthService();
+    const controller = new AuthController({
+      authService: service,
+      formatError: (err) => err.message,
+      mapDbError: () => ({ status: 500, message: 'mapped' }),
+      profileAvatarUpload: {},
+      PROFILE_AVATAR_MAX_FILE_SIZE_BYTES: 1024,
+      securityLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      revokeToken: vi.fn(),
+    });
+
+    const req = {
+      query: { portal: 'seller', companyEmail: 'unknown@company.ph' },
+      get: (header) => (header === 'User-Agent' ? 'curl/8.0' : undefined),
+      headers: { accept: 'application/json' },
+      ip: '127.0.0.1',
+      xhr: false,
+    };
+
+    const res = {
+      statusCode: 200,
+      body: null,
+      redirect: vi.fn(),
+      status: vi.fn(function (code) {
+        this.statusCode = code;
+        return this;
+      }),
+      json: vi.fn(function (payload) {
+        this.body = payload;
+        return this;
+      }),
+    };
+
+    await controller.initiateGoogleOAuth(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.redirect).not.toHaveBeenCalled();
+    expect(res.body).toMatchObject({
+      type: 'PORTAL_ACCESS_ERROR',
+      message: 'That company email is not authorized for a TrustNest seller business.',
+    });
+  });
+
+  it('categorizes seller company email authorization errors under PORTAL_ACCESS_ERROR and not PROFILE_DATA_ERROR', () => {
+    const authError = new Error('That company email is not authorized for a TrustNest seller business.');
+    const categorized = categorizeGoogleOAuthError(authError, 'oauth_init');
+    expect(categorized.type).toBe('PORTAL_ACCESS_ERROR');
+    expect(categorized.userMessage).toBe('That company email is not authorized for a TrustNest seller business.');
+    expect(categorized.category).toBe('authorization');
+
+    const profileError = new Error('Incomplete profile information received from Google');
+    const profileCategorized = categorizeGoogleOAuthError(profileError, 'oauth_callback');
+    expect(profileCategorized.type).toBe('PROFILE_DATA_ERROR');
+    expect(profileCategorized.category).toBe('data_validation');
   });
 
   it('rejects a personal Google identity before account handling', async () => {
