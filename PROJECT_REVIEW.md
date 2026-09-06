@@ -1,6 +1,7 @@
 # TrustNest Project Review
 
 ## Changelog
+- 2026-09-06 — Corrected seller onboarding progress-bar state logic so the active step is white, completed or previously left steps are green, and future steps are gray; removed the blue/red progress-bar paths and added leave/revisit regression coverage. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`, `src/styles/seller-public.css`, `src/test/unit/SellerOnboardingPage.stepBar.test.jsx`)
 - 2026-08-31 — Fixed persistent "Failed to process password reset request" error by correcting `ALPHA_EMAIL_MODE` initialization to use OR fallback instead of nullish coalescing, preventing empty strings from bypassing the 'console' default mode. The fix uses `(String(value).trim().toLowerCase() || 'console')` pattern to handle empty strings, undefined, and whitespace correctly in both server.cjs and AuthService.cjs. (Author: GitHub Copilot; `server.cjs` line 221, `backend/src/services/AuthService.cjs` line 120)
 - 2026-08-31 — Fixed the password-reset fail-closed bug by defaulting the Alpha email gate to `console` mode and documenting the missing `ALPHA_EMAIL_MODE` configuration in the local environment templates. This prevents valid user reset requests from being rejected with the misleading “Failed to process password reset request” error while the app is running without an allowlist. (Author: Jeffrey Autentico; `server.cjs`, `.env`, `.env.example`)
 

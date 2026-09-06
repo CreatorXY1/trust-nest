@@ -324,10 +324,6 @@
   font-size: 0.72rem;
 }
 
-.seller-onboarding-step--complete>div {
-  background-color: #16a34a;
-}
-
 .seller-onboarding-choice label,
 .seller-onboarding-choice label span {
   color: #0f172a;
