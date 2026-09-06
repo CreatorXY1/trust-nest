@@ -406,6 +406,18 @@ class SellerOnboardingService {
         }
     }
 
+    requirePreviousStepCompleted(application, step) {
+        const requirements = {
+            3: { field: 'business_status', allowed: ['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED'], label: 'Business Identity' },
+            4: { field: 'ownership_status', allowed: ['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED'], label: 'Ownership & Authorization' },
+            5: { field: 'compliance_status', allowed: ['INCOMPLETE', 'SUBMITTED', 'UNDER_REVIEW', 'VERIFIED'], label: 'Verification & Compliance' },
+        };
+        const requirement = requirements[step];
+        if (requirement && !requirement.allowed.includes(String(application?.[requirement.field] ?? '').toUpperCase())) {
+            throw new SellerOnboardingServiceError(`Complete ${requirement.label} before continuing.`, 409);
+        }
+    }
+
     async saveStep({ userId, user, step, data, auditContext = {} }) {
         this.requireSeller(user);
         const currentStep = Number(step);
@@ -415,6 +427,7 @@ class SellerOnboardingService {
             const application = await this.ensureApplication(userId, client);
             this.validateVersion(application, data.version);
             if (currentStep >= 3) await this.requireVerifiedEmail(userId, client);
+            this.requirePreviousStepCompleted(application, currentStep);
             if (currentStep <= 4
                 && ['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED'].includes(application.compliance_status)
                 && !['REJECTED', 'NEEDS_RESUBMISSION'].includes(application.overall_status)) {
@@ -586,7 +599,7 @@ class SellerOnboardingService {
             });
             return { document: safeDocument(document) };
         } catch (error) {
-            if (this.deleteSensitiveFile) await this.deleteSensitiveFile(storageKey).catch(() => {});
+            if (this.deleteSensitiveFile) await this.deleteSensitiveFile(storageKey).catch(() => { });
             throw new SellerOnboardingServiceError('The document could not be recorded. Please retry the upload.', 503);
         }
     }

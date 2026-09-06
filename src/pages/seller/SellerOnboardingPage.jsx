@@ -14,7 +14,27 @@ const STEPS = [
 ];
 
 const COMPLETED_STEP_STATUSES = new Set(['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED', 'COMPLETE', 'SELLER_ACTIVATED']);
-const INCOMPLETE_STEP_STATUSES = new Set(['NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED']);
+function isCompletedStep(stepNumber, status, currentStep = Number.POSITIVE_INFINITY) {
+  const normalized = String(status ?? 'NOT_STARTED').toUpperCase();
+  if (stepNumber === 1) return currentStep > 1 && ['ACCOUNT_CREATED', 'VERIFIED'].includes(normalized);
+  return COMPLETED_STEP_STATUSES.has(normalized);
+}
+
+function getStepStatuses(onboarding = {}) {
+  return {
+    1: onboarding.accountStatus ?? 'ACCOUNT_CREATED',
+    2: onboarding.businessStatus ?? 'NOT_STARTED',
+    3: onboarding.ownershipStatus ?? 'NOT_STARTED',
+    4: onboarding.complianceStatus ?? 'NOT_STARTED',
+    5: onboarding.payoutStatus ?? 'NOT_STARTED',
+  };
+}
+
+function getNextRequiredStep(onboarding = {}) {
+  const statuses = getStepStatuses(onboarding);
+  const currentStep = Number(onboarding.currentStep ?? 1);
+  return STEPS.find((step) => !isCompletedStep(step.number, statuses[step.number], currentStep))?.number ?? 5;
+}
 
 const emptyForm = {
   business: {
@@ -140,11 +160,20 @@ export default function SellerOnboardingPage() {
   useEffect(() => {
     let mounted = true;
     sellerOnboardingAPI.get()
-      .then((result) => { if (mounted) applyPayload(result); })
+      .then((result) => {
+        if (!mounted) return;
+        applyPayload(result);
+        const requestedStep = Math.min(5, Math.max(1, Number(searchParams.get('step') || 1)));
+        const nextRequiredStep = getNextRequiredStep(result.onboarding);
+        if (requestedStep > nextRequiredStep) {
+          setActiveStep(nextRequiredStep);
+          navigate(`/seller/onboarding?step=${nextRequiredStep}`, { replace: true });
+        }
+      })
       .catch((loadError) => { if (mounted) setError(loadError.message ?? 'Unable to load onboarding.'); })
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
-  }, []);
+  }, [navigate, searchParams]);
 
   const stepStatus = {
     1: currentStatus.accountStatus ?? 'ACCOUNT_CREATED',
@@ -278,6 +307,10 @@ export default function SellerOnboardingPage() {
 
   async function next() {
     if (activeStep === 1) {
+      if (!isCompletedStep(1, stepStatus[1], Number(currentStatus.currentStep ?? 1))) {
+        setError('Complete Account Setup before continuing.');
+        return;
+      }
       const nextStep = 2;
       setActiveStep(nextStep);
       navigate(`/seller/onboarding?step=${nextStep}`, { replace: true });
@@ -293,11 +326,10 @@ export default function SellerOnboardingPage() {
   // Navigate to a specific step via the progress bar — save first to prevent data loss
   async function goToStep(stepNumber) {
     if (stepNumber === activeStep) return;
-    const reachedStep = persistedNextStep;
-    if (stepNumber > reachedStep + 1) return;
+    if (stepNumber > nextRequiredStep) return;
 
     // Account Setup and already reached steps are navigated without saving.
-    if (stepNumber <= reachedStep) {
+    if (stepNumber < nextRequiredStep) {
       setActiveStep(stepNumber);
       navigate(`/seller/onboarding?step=${stepNumber}`, { replace: true });
       return;
@@ -351,15 +383,10 @@ export default function SellerOnboardingPage() {
     );
   }
 
-  const persistedNextStep = Math.min(5, Math.max(1, Number(currentStatus.currentStep ?? 1)));
   const completedSteps = new Set(STEPS
-    .filter((step) => {
-      const status = String(stepStatus[step.number] ?? 'NOT_STARTED').toUpperCase();
-      return !INCOMPLETE_STEP_STATUSES.has(status)
-        && (step.number < persistedNextStep || COMPLETED_STEP_STATUSES.has(status));
-    })
+    .filter((step) => isCompletedStep(step.number, stepStatus[step.number], Number(currentStatus.currentStep ?? 1)))
     .map((step) => step.number));
-  const nextRequiredStep = STEPS.find((step) => !completedSteps.has(step.number))?.number ?? null;
+  const nextRequiredStep = STEPS.find((step) => !completedSteps.has(step.number))?.number ?? 5;
 
   function stepState(stepNum) {
     if (completedSteps.has(stepNum)) return 'COMPLETED';
@@ -393,7 +420,7 @@ export default function SellerOnboardingPage() {
               key={step.number}
               type="button"
               className="seller-onboarding-step text-left focus:outline-none disabled:cursor-not-allowed"
-              disabled={step.number > persistedNextStep + 1 || saving}
+              disabled={step.number > nextRequiredStep || saving}
               onClick={() => goToStep(step.number)}
               aria-current={activeStep === step.number ? 'step' : undefined}
               title={`Go to Step ${step.number}: ${step.title}`}

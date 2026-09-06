@@ -37,6 +37,27 @@ describe('SellerOnboardingService security and scope rules', () => {
     })).toThrow('Davao City');
   });
 
+  it.each([
+    [3, { business_status: 'NOT_STARTED' }, 'Business Identity'],
+    [4, { business_status: 'SUBMITTED', ownership_status: 'INCOMPLETE' }, 'Ownership & Authorization'],
+    [5, { business_status: 'SUBMITTED', ownership_status: 'SUBMITTED', compliance_status: 'NOT_STARTED' }, 'Verification & Compliance'],
+  ])('rejects Step %s saves when the previous step is incomplete', async (step, application, requiredStep) => {
+    const service = createService({
+      findApplicationBySellerId: vi.fn(async () => ({ id: 'app-1', version: 0, ...application })),
+      withTransaction: async (work) => work({}),
+    });
+
+    await expect(service.saveStep({
+      userId: seller.id,
+      user: seller,
+      step,
+      data: { version: 0 },
+    })).rejects.toMatchObject({
+      status: 409,
+      message: `Complete ${requiredStep} before continuing.`,
+    });
+  });
+
   it('rejects non-PHP payout currency at the service boundary', () => {
     const service = createService();
     expect(() => service.validatePayout({
@@ -135,7 +156,7 @@ describe('SellerOnboardingService security and scope rules', () => {
       })),
       upsertPayout,
       updateApplication: vi.fn(async () => ({})),
-      writeAudit: vi.fn(async () => {}),
+      writeAudit: vi.fn(async () => { }),
       withTransaction: async (work) => work({}),
     });
 
