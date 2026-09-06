@@ -9,6 +9,8 @@
 
 **Seller onboarding sequence enforcement (2026-09-06):** Step access now uses per-step completion statuses rather than reached-step position alone. The frontend redirects direct future-step URLs and disables future stepper entries; the onboarding service rejects Step 3, 4, or 5 saves until the preceding step status is complete enough to proceed. Regression coverage exists for both UI navigation and backend save attempts.
 
+**Product media normalization (2026-09-06):** Product responses normalize legacy image strings and JSON-encoded image arrays into a deduplicated array of non-empty URLs. Buyer cards use the first normalized image and display the existing initial placeholder only when media is absent or fails to load. Regression coverage exists in `backend/src/services/__tests__/ProductService.images.test.cjs`.
+
 ---
 
 ## Table of Contents

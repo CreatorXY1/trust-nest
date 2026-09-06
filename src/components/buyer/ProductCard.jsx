@@ -12,6 +12,7 @@ export default function ProductCard({ product }) {
   const [added, setAdded] = useState(false);
   const [imgError, setImgError] = useState(false);
 
+  const image = Array.isArray(product.images) ? product.images[0] : product.image;
   const discount = product.discount > 0 ? product.discount : null;
   const isOutOfStock = product.stock === 0;
 
@@ -37,9 +38,9 @@ export default function ProductCard({ product }) {
   return (
     <article className="tn-product-card group">
       <Link to={`/products/${product.id}`} className="tn-product-card__media" aria-label={`View ${product.name}`}>
-        {!imgError && product.image ? (
+        {!imgError && image ? (
           <img
-            src={product.image}
+            src={image}
             alt={product.name}
             onError={() => setImgError(true)}
             loading="lazy"
