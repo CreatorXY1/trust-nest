@@ -1,8 +1,8 @@
 # TrustNest — Technical Architecture
 
-> **Document Version:** 1.4.7
+> **Document Version:** 1.4.8
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-28
+> **Last Updated:** 2026-09-06
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 ---
@@ -2398,6 +2398,8 @@ Phase 0C added Helmet headers, endpoint-specific brute-force throttles, global A
 ## 23. Mobile-First Design
 
 ## Changelog
+
+- 2026-09-06 — Seller onboarding progress bars now use a single navigation/status model: active is white, completed or previously left is green, and future is gray. Removed the CSS override and red/blue bar states, with focused regression tests for leaving and revisiting Step 2. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`, `src/styles/seller-public.css`, `src/test/unit/SellerOnboardingPage.stepBar.test.jsx`)
 
 - 2026-08-31 — Restored OAuth/auth startup compatibility by passing both legacy and canonical client-origin config names into the modular route setup, preventing `CLIENT_URL` undefined crashes while preserving the current `CLIENT_ORIGIN`/`SELLER_CLIENT_ORIGIN` contract. (Author: Jeffrey Autentico; `server.cjs`, `backend/src/routes/auth.routes.cjs`)
 
