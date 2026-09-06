@@ -7,6 +7,8 @@
 
 **Seller onboarding theme correction (2026-09-06):** Ownership radio labels now use the seller material theme's primary text token, keeping Yes and No dark in light mode and readable light in dark mode.
 
+**Seller onboarding sequence enforcement (2026-09-06):** Step access now uses per-step completion statuses rather than reached-step position alone. The frontend redirects direct future-step URLs and disables future stepper entries; the onboarding service rejects Step 3, 4, or 5 saves until the preceding step status is complete enough to proceed. Regression coverage exists for both UI navigation and backend save attempts.
+
 ---
 
 ## Table of Contents

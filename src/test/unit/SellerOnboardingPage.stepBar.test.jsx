@@ -74,6 +74,15 @@ describe('Seller onboarding step bar colors', () => {
         });
     });
 
+    it('redirects a direct future-step URL to the first incomplete step', async () => {
+        renderOnboarding({ ...initialOnboarding, currentStep: 2 }, 4);
+
+        await waitFor(() => expect(screen.getByRole('heading', { name: 'Business Identity' })).toBeInTheDocument());
+
+        expect(screen.getByTitle('Go to Step 2: Business Identity')).toHaveAttribute('aria-current', 'step');
+        expect(screen.getByTitle('Go to Step 3: Ownership & Authorization')).toBeDisabled();
+    });
+
     it.each([
         [2, { ...initialOnboarding, currentStep: 2 }],
         [3, { ...initialOnboarding, currentStep: 3, businessStatus: 'SUBMITTED' }],
