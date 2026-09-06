@@ -353,9 +353,9 @@ export default function SellerOnboardingPage() {
     const s = String(stepStatus[stepNum] ?? 'NOT_STARTED').toUpperCase();
     if (['VERIFIED', 'COMPLETE', 'SELLER_ACTIVATED'].includes(s)) return 'bg-emerald-500';
     if (['NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED'].includes(s)) return 'bg-red-400';
-    if (['SUBMITTED', 'UNDER_REVIEW'].includes(s)) return 'bg-blue-400';
-    if (stepNum < activeStep) return 'bg-emerald-500';
-    if (stepNum === activeStep) return 'bg-emerald-400';
+    if (stepNum < activeStep) return 'bg-emerald-500'; // Mark as completed (visited and left behind)
+    if (stepNum === activeStep && ['SUBMITTED', 'UNDER_REVIEW'].includes(s)) return 'bg-blue-400'; // Current step pending review
+    if (stepNum === activeStep) return 'bg-emerald-400'; // Current step
     return 'bg-slate-200';
   }
 
@@ -384,7 +384,7 @@ export default function SellerOnboardingPage() {
             <button
               key={step.number}
               type="button"
-              className={`seller-onboarding-step text-left focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${['VERIFIED', 'COMPLETE', 'SELLER_ACTIVATED'].includes(String(stepStatus[step.number] ?? '').toUpperCase()) ? 'seller-onboarding-step--complete' : ''}`}
+              className={`seller-onboarding-step text-left focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${(step.number < activeStep || ['VERIFIED', 'COMPLETE', 'SELLER_ACTIVATED'].includes(String(stepStatus[step.number] ?? '').toUpperCase())) ? 'seller-onboarding-step--complete' : ''}`}
               disabled={step.number > Math.min(5, Math.max(1, Number(currentStatus.currentStep ?? 2))) + 1 || saving}
               onClick={() => goToStep(step.number)}
               aria-current={activeStep === step.number ? 'step' : undefined}
