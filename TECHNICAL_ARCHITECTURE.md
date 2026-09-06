@@ -5,6 +5,8 @@
 > **Last Updated:** 2026-09-06
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
+**Seller onboarding theme correction (2026-09-06):** Ownership radio labels now use the seller material theme's primary text token, keeping Yes and No dark in light mode and readable light in dark mode.
+
 ---
 
 ## Table of Contents
