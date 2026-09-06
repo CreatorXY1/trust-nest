@@ -2399,7 +2399,7 @@ Phase 0C added Helmet headers, endpoint-specific brute-force throttles, global A
 
 ## Changelog
 
-- 2026-09-06 — Seller onboarding progress bars now use a single navigation/status model: active is white, completed or previously left is green, and future is gray. Removed the CSS override and red/blue bar states, with focused regression tests for leaving and revisiting Step 2. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`, `src/styles/seller-public.css`, `src/test/unit/SellerOnboardingPage.stepBar.test.jsx`)
+- 2026-09-06 — Seller onboarding progress bars now derive semantic states from persisted progress and status: completed is green, the next uncompleted step is white, and future is gray. Scoped colors avoid dark-theme utility overrides, disabled opacity no longer changes bar appearance, rejected/resubmission states remain incomplete, and semantic regression tests cover repeated navigation. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`, `src/styles/seller-public.css`, `src/test/unit/SellerOnboardingPage.stepBar.test.jsx`)
 
 - 2026-08-31 — Restored OAuth/auth startup compatibility by passing both legacy and canonical client-origin config names into the modular route setup, preventing `CLIENT_URL` undefined crashes while preserving the current `CLIENT_ORIGIN`/`SELLER_CLIENT_ORIGIN` contract. (Author: Jeffrey Autentico; `server.cjs`, `backend/src/routes/auth.routes.cjs`)
 

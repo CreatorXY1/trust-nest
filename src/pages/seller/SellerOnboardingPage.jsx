@@ -13,6 +13,9 @@ const STEPS = [
   { number: 5, title: 'Payout Setup', short: 'Payout' },
 ];
 
+const COMPLETED_STEP_STATUSES = new Set(['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED', 'COMPLETE', 'SELLER_ACTIVATED']);
+const INCOMPLETE_STEP_STATUSES = new Set(['NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED']);
+
 const emptyForm = {
   business: {
     businessType: '', legalBusinessName: '', storeBrandName: '', businessAddress: '', barangay: '',
@@ -290,7 +293,7 @@ export default function SellerOnboardingPage() {
   // Navigate to a specific step via the progress bar — save first to prevent data loss
   async function goToStep(stepNumber) {
     if (stepNumber === activeStep) return;
-    const reachedStep = Math.min(5, Math.max(1, Number(currentStatus.currentStep ?? 2)));
+    const reachedStep = persistedNextStep;
     if (stepNumber > reachedStep + 1) return;
 
     // Account Setup and already reached steps are navigated without saving.
@@ -348,12 +351,20 @@ export default function SellerOnboardingPage() {
     );
   }
 
-  // ── Step colour helper for progress bar ──────────────────────
-  function stepBarColor(stepNum) {
-    const s = String(stepStatus[stepNum] ?? 'NOT_STARTED').toUpperCase();
-    if (stepNum === activeStep) return 'bg-white';
-    if (stepNum < activeStep || ['VERIFIED', 'COMPLETE', 'SELLER_ACTIVATED'].includes(s)) return 'bg-emerald-500';
-    return 'bg-slate-200';
+  const persistedNextStep = Math.min(5, Math.max(1, Number(currentStatus.currentStep ?? 1)));
+  const completedSteps = new Set(STEPS
+    .filter((step) => {
+      const status = String(stepStatus[step.number] ?? 'NOT_STARTED').toUpperCase();
+      return !INCOMPLETE_STEP_STATUSES.has(status)
+        && (step.number < persistedNextStep || COMPLETED_STEP_STATUSES.has(status));
+    })
+    .map((step) => step.number));
+  const nextRequiredStep = STEPS.find((step) => !completedSteps.has(step.number))?.number ?? null;
+
+  function stepState(stepNum) {
+    if (completedSteps.has(stepNum)) return 'COMPLETED';
+    if (stepNum === nextRequiredStep) return 'ACTIVE';
+    return 'FUTURE';
   }
 
   const uploaded = (type) => documents.find((document) => document.documentType === type && !['REJECTED', 'NEEDS_RESUBMISSION'].includes(document.status));
@@ -381,13 +392,16 @@ export default function SellerOnboardingPage() {
             <button
               key={step.number}
               type="button"
-              className="seller-onboarding-step text-left focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={step.number > Math.min(5, Math.max(1, Number(currentStatus.currentStep ?? 2))) + 1 || saving}
+              className="seller-onboarding-step text-left focus:outline-none disabled:cursor-not-allowed"
+              disabled={step.number > persistedNextStep + 1 || saving}
               onClick={() => goToStep(step.number)}
               aria-current={activeStep === step.number ? 'step' : undefined}
               title={`Go to Step ${step.number}: ${step.title}`}
             >
-              <div className={`h-2 rounded-full transition-colors ${stepBarColor(step.number)}`} />
+              <div
+                className={`seller-onboarding-step__bar seller-onboarding-step__bar--${stepState(step.number).toLowerCase()}`}
+                data-step-state={stepState(step.number)}
+              />
               <span className="mt-2 block text-xs font-medium text-slate-muted">Step {step.number} of 5</span>
               <span className="hidden md:block text-xs text-slate-dim">{step.short}</span>
             </button>
