@@ -346,7 +346,7 @@
 
 .seller-onboarding-choice label,
 .seller-onboarding-choice label span {
-  color: #0f172a;
+  color: var(--md-text-primary, #0f172a);
 }
 
 /* ---------------------------------------------------------------------------
@@ -741,7 +741,7 @@
 [data-theme="dark"] .seller-onboarding-choice label span,
 [data-seller-theme="dark"] .seller-onboarding-choice label,
 [data-seller-theme="dark"] .seller-onboarding-choice label span {
-  color: #0f172a;
+  color: var(--md-text-primary, #f1f5f9);
 }
 
 [data-theme="dark"] .seller-auth-card,
