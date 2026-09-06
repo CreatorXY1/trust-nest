@@ -327,6 +327,8 @@
 .seller-onboarding-step__bar {
   height: 0.5rem;
   border-radius: 9999px;
+  border: 1px solid #64748b;
+  box-sizing: border-box;
   transition: background-color 150ms ease;
 }
 

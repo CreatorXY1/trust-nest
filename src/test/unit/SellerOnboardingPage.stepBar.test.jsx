@@ -69,6 +69,9 @@ describe('Seller onboarding step bar colors', () => {
         expect(stateOf(3)).toBe('FUTURE');
         expect(stepBar(1)).toHaveClass('seller-onboarding-step__bar--active');
         expect(stepBar(1)).not.toHaveClass('bg-white');
+        [1, 2, 3, 4, 5].forEach((stepNumber) => {
+            expect(stepBar(stepNumber)).toHaveClass('seller-onboarding-step__bar');
+        });
     });
 
     it.each([
