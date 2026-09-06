@@ -19,6 +19,22 @@ function getProductArchiveExpiryDate(graceDays = 30) {
     return expiresAt;
 }
 
+function normalizeImageUrls(value) {
+    let entries = value;
+    if (typeof entries === 'string') {
+        const trimmed = entries.trim();
+        if (!trimmed) return [];
+        try {
+            const parsed = JSON.parse(trimmed);
+            entries = Array.isArray(parsed) ? parsed : [trimmed];
+        } catch {
+            entries = [trimmed];
+        }
+    }
+    if (!Array.isArray(entries)) return [];
+    return Array.from(new Set(entries.map((entry) => String(entry ?? '').trim()).filter(Boolean)));
+}
+
 function normalizeSellerProduct(row, { normalizeCurrencyCode, normalizeProductTextList } = {}) {
     const normalizeCurrency = normalizeCurrencyCode ?? ((value) => String(value ?? '').trim().toUpperCase());
     const normalizeTextList = normalizeProductTextList ?? ((value, fallback = []) => (Array.isArray(value) ? value : fallback));
@@ -52,7 +68,7 @@ function normalizeSellerProduct(row, { normalizeCurrencyCode, normalizeProductTe
                 : parseFloat(row.seller_original_price),
         discount: row.discount == null ? null : parseInt(row.discount, 10),
         stock: parseInt(row.stock ?? 0, 10),
-        images: Array.isArray(row.images) ? row.images : [],
+        images: normalizeImageUrls(row.images),
         specs: normalizeTextList(row.specs, []),
         variants: normalizeTextList(row.variants, []),
         escrowFee: parseFloat(row.escrow_fee ?? 0),
@@ -73,5 +89,6 @@ function normalizeSellerProduct(row, { normalizeCurrencyCode, normalizeProductTe
 module.exports = {
     calculateDiscountedSellerPrice,
     getProductArchiveExpiryDate,
+    normalizeImageUrls,
     normalizeSellerProduct,
 };

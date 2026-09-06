@@ -1,5 +1,7 @@
 'use strict';
 
+const { normalizeImageUrls } = require('../utils/sellerHelpers.cjs');
+
 class ProductService {
     constructor({ productRepository, normalizeCurrencyCode, normalizeProductTextList }) {
         this.productRepository = productRepository;
@@ -62,8 +64,8 @@ class ProductService {
                     ? (row.original_price ? parseFloat(row.original_price) : null)
                     : parseFloat(row.seller_original_price),
             discount: row.discount == null ? null : parseInt(row.discount, 10),
-            image: Array.isArray(row.images) ? row.images[0] : null,
-            images: row.images ?? [],
+            image: normalizeImageUrls(row.images)[0] ?? null,
+            images: normalizeImageUrls(row.images),
             rating: parseFloat(row.avg_rating ?? 0),
             reviewCount: parseInt(row.review_count ?? 0),
             stock: parseInt(row.stock ?? 0),
