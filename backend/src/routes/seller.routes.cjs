@@ -90,7 +90,8 @@ function registerSellerOnboardingRoutes(app, deps) {
         formatError: deps.formatError,
         securityLogger: deps.securityLogger,
     });
-    const { auth, requireSellerAccount, requireRoles, requireAdminRoles } = deps;
+    const { auth, requireSellerAccount, requireRoles, requireAdmin } = deps;
+    const adminGuard = requireAdmin || requireRoles('admin');
 
     app.get('/api/seller/onboarding', auth, requireSellerAccount, controller.get);
     app.put('/api/seller/onboarding', auth, requireSellerAccount, controller.save);
@@ -109,8 +110,7 @@ function registerSellerOnboardingRoutes(app, deps) {
     app.patch(
         '/api/admin/seller-payouts/:id/review',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles('PAYMENT_SETTLEMENT_OFFICER', 'SELLER_VERIFICATION_SPECIALIST', 'TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'),
+        adminGuard,
         controller.reviewPayout
     );
 }

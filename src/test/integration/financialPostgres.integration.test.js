@@ -102,7 +102,7 @@ async function createFixture({ amount = 1000, status = 'PENDING', hold = true } 
     );
     await db.query(
         `INSERT INTO users (id, name, email, password_hash, role, admin_role, admin_department)
-         VALUES ($1, 'Phase 0D Admin', $2, 'test-only', 'admin', 'DISPUTE_RESOLUTION_SPECIALIST', 'BUYER_SUPPORT_AND_CUSTOMER_SERVICE')`,
+         VALUES ($1, 'Phase 0D Admin', $2, 'test-only', 'admin', 'ADMIN', NULL)`,
         [adminId, adminEmail]
     );
 
@@ -377,7 +377,7 @@ suite('Phase 0D PostgreSQL financial integration', () => {
         const sellerWins = await createFixture({ amount: 500 });
         const dispute = await sellerWins.disputeService.createDispute({ orderId: sellerWins.orderId, category: 'DAMAGED_PRODUCT', description: 'Test dispute', requestedResolution: 'REFUND', userId: sellerWins.buyerId, ip: '127.0.0.1', userAgent: 'dispute-test' });
         expect((await readFinancialState(sellerWins.orderId, sellerWins.sellerId)).payment.financial_state).toBe('FROZEN');
-        await sellerWins.disputeService.resolveDispute({ disputeId: dispute.disputeId, resolutionType: 'SELLER_WINS', decisionSummary: 'Seller evidence accepted', refundAmount: 0, adminId: sellerWins.adminId, adminRole: 'DISPUTE_RESOLUTION_SPECIALIST', ip: '127.0.0.1', userAgent: 'dispute-admin' });
+        await sellerWins.disputeService.resolveDispute({ disputeId: dispute.disputeId, resolutionType: 'SELLER_WINS', decisionSummary: 'Seller evidence accepted', refundAmount: 0, adminId: sellerWins.adminId, adminRole: 'ADMIN', ip: '127.0.0.1', userAgent: 'dispute-admin' });
         const sellerState = await readFinancialState(sellerWins.orderId, sellerWins.sellerId);
         expect(sellerState.payment.financial_state).toBe('HELD');
         expect(sellerState.ledger.at(-1).transaction_type).toBe('ADJUSTMENT');
@@ -385,7 +385,7 @@ suite('Phase 0D PostgreSQL financial integration', () => {
 
         const buyerWins = await createFixture({ amount: 800 });
         const buyerDispute = await buyerWins.disputeService.createDispute({ orderId: buyerWins.orderId, category: 'DAMAGED_PRODUCT', description: 'Test refund dispute', requestedResolution: 'REFUND', userId: buyerWins.buyerId, ip: '127.0.0.1', userAgent: 'dispute-test' });
-        await buyerWins.disputeService.resolveDispute({ disputeId: buyerDispute.disputeId, resolutionType: 'BUYER_WINS', decisionSummary: 'Buyer evidence accepted', refundAmount: 800, adminId: buyerWins.adminId, adminRole: 'DISPUTE_RESOLUTION_SPECIALIST', ip: '127.0.0.1', userAgent: 'dispute-admin' });
+        await buyerWins.disputeService.resolveDispute({ disputeId: buyerDispute.disputeId, resolutionType: 'BUYER_WINS', decisionSummary: 'Buyer evidence accepted', refundAmount: 800, adminId: buyerWins.adminId, adminRole: 'ADMIN', ip: '127.0.0.1', userAgent: 'dispute-admin' });
         expect((await readFinancialState(buyerWins.orderId, buyerWins.sellerId)).payment.financial_state).toBe('REFUNDED');
     });
 
@@ -416,7 +416,7 @@ suite('Phase 0D PostgreSQL financial integration', () => {
             decisionSummary: 'PostgreSQL persistence test',
             refundAmount: 400,
             adminId: env.adminId,
-            adminRole: 'DISPUTE_RESOLUTION_SPECIALIST',
+            adminRole: 'ADMIN',
             ip: '127.0.0.1',
             userAgent: 'dispute-admin',
         });
@@ -428,7 +428,7 @@ suite('Phase 0D PostgreSQL financial integration', () => {
             decisionSummary: 'Duplicate PostgreSQL resolution',
             refundAmount: 400,
             adminId: env.adminId,
-            adminRole: 'DISPUTE_RESOLUTION_SPECIALIST',
+            adminRole: 'ADMIN',
         })).rejects.toMatchObject({ status: 409 });
 
         expect(await readFinancialState(env.orderId, env.sellerId)).toEqual(financialCounts);

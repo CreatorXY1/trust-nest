@@ -662,7 +662,7 @@ describe('Property 4 (PBT): a single valid REDIS_URL is passed through to Redis 
          */
         const dotenv = require('dotenv');
         const upstashUrl = 'rediss://default:secret@relative-ghost-112474.upstash.io:6379';
-        const localUrl = 'redis://localhost:56379';
+        const localUrl = 'redis://localhost:57379';
 
         // Simulate what the current .env looks like (duplicate REDIS_URL).
         const envContent = `REDIS_URL=${upstashUrl}\nREDIS_URL=${localUrl}\n`;

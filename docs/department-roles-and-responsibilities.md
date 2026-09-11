@@ -1,9 +1,11 @@
 # TrustNest Department Roles & Responsibilities
 
-> **Document Version:** 1.0.0  
+> **Document Version:** 1.1.0  
 > **Created:** 2026-07-21  
-> **Status:** Source of Truth — Organizational Architecture  
-> **Companion Documents:** `department-structure.md`, `admin-system.md`, `production-workflow.md`
+> **Updated:** 2026-09-07 (Model A Unified Admin Architecture)  
+> **Status:** Historical Reference / Deprecated — Superseded by Model A Unified Admin Architecture  
+> **Important Notice:** As of Model A migration, specialized administrative roles (`ACCESS_CONTROL_ADMIN`, `PAYMENT_SETTLEMENT_OFFICER`, `ESCROW_RELEASE_OFFICER`, `DISPUTE_RESOLUTION_SPECIALIST`, `TRUST_AND_SAFETY_ANALYST`, `SELLER_VERIFICATION_SPECIALIST`, `CUSTOMER_SUPPORT_SPECIALIST`, `COMPLIANCE_AUDITOR`, `AUDIT_VIEWER`) are deprecated and consolidated into the single unified `ADMIN` role. All authorization checks are now anchored solely to `users.role = 'admin'`.  
+> **Companion Documents:** `PROJECT_OVERVIEW.md` §3.3, `admin-system.md`
 
 ---
 

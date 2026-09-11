@@ -152,7 +152,7 @@ class UserRepository {
             `INSERT INTO users (
               id, name, email, password_hash, role, admin_role, admin_employee_id, admin_department, is_verified
            )
-           VALUES ($1,$2,$3,$4,'admin','ACCESS_CONTROL_ADMIN',$5,$6,TRUE)
+           VALUES ($1,$2,$3,$4,'admin','ADMIN',$5,$6,TRUE)
            RETURNING ${userPublicSelect}`,
             [
                 data.id,

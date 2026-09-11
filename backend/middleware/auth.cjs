@@ -191,20 +191,23 @@ function requireSellerAccount(req, res, next) {
     return requirePermission(PERMISSIONS.ACCESS_SELLER)(req, res, next);
 }
 
+function requireAdmin(req, res, next) {
+    if (!req.user) {
+        return res.status(401).json({ message: 'Authentication required' });
+    }
+    if (req.user.role !== 'admin') {
+        securityLogger.warn('admin_access_denied', req, { role: req.user.role });
+        return res.status(403).json({ message: 'Admin access required' });
+    }
+    return next();
+}
+
+/**
+ * @deprecated Model A: All administrative endpoints now use requireAdmin.
+ * Retained temporarily for backward compatibility with external clients or legacy tests.
+ */
 function requireAdminRoles(...allowedAdminRoles) {
-    const normalized = allowedAdminRoles.map((role) => utils.normalizeAdminRole(role));
-    return (req, res, next) => {
-        if (!req.user || !hasPermission(req.user.role, PERMISSIONS.ACCESS_ADMIN)) {
-            securityLogger.warn('admin_access_denied', req, { allowedAdminRoles });
-            return res.status(403).json({ message: 'Admin access required' });
-        }
-        const role = utils.ensureAdminRole(req.user);
-        if (!normalized.includes(role)) {
-            securityLogger.warn('admin_role_denied', req, { allowedAdminRoles: normalized, adminRole: role });
-            return res.status(403).json({ message: 'Your admin role does not allow this action' });
-        }
-        return next();
-    };
+    return requireAdmin;
 }
 
 const signToken = (user, sellerContext = null) =>
@@ -213,7 +216,7 @@ const signToken = (user, sellerContext = null) =>
             id: user.id,
             email: user.email,
             role: user.role ?? 'buyer',
-            adminRole: user.admin_role ?? null,
+            adminRole: user.role === 'admin' ? (user.admin_role ?? 'ADMIN') : null,
             sellerType: user.seller_type ?? null,
             sellerCanSell: Boolean(user.seller_can_sell),
             businessId: sellerContext?.businessId ?? null,
@@ -237,6 +240,7 @@ module.exports = {
     requireRoles,
     requireBuyerAccount,
     requireSellerAccount,
+    requireAdmin,
     requireAdminRoles,
     signToken,
     hasPermission,

@@ -38,3 +38,8 @@ phase0-milestone1-backend-decomposition.md
 admin_system/build/
 admin_system/dist/
 *.spec
+
+
+node_modules/
+.cache/
+dist/

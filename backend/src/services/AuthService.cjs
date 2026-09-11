@@ -649,6 +649,22 @@ class AuthService {
             throw new AuthServiceError(`This account belongs to the ${correctPortal} portal. Please sign in there instead.`, 403);
         }
 
+        // ── Admin Role Bypass ─────────────────────────────────────────────────
+        // Admins are pre-verified personnel onboarded via invite/bootstrap codes
+        // issued by Technology & Development. Consistent with bootstrapAdmin()
+        // and registerAdmin() which both return tokens directly without OTP,
+        // we skip the 2-step OTP flow for the 'admin' role. The Python admin
+        // client (admin_app.py) performs a single-step login and expects a
+        // token in the immediate response.
+        if (role === 'admin') {
+            return {
+                token: this.signToken(safe),
+                user: safe,
+                onboarding: null,
+                adminLogin: true,
+            };
+        }
+
         // ── Trusted-Device Check ──────────────────────────────────────────────
         // If the client supplies a device_token that was previously issued for
         // this user+portal after a successful OTP+RememberMe flow, skip OTP and
@@ -1130,7 +1146,6 @@ class AuthService {
             }
 
             const passwordHash = await this.bcrypt.hash(password, this.SALT_ROUNDS);
-            const normalizedDepartment = normalizeAdminDepartment(department, 'TECHNOLOGY_AND_DEVELOPMENT', this.ADMIN_DEPARTMENT_VALUES);
 
             const user = await this.userRepository.createBootstrapAdmin({
                 id: this.uuid(),
@@ -1138,7 +1153,7 @@ class AuthService {
                 email: normalizedEmail,
                 passwordHash,
                 employeeId: this.sanitizeText(employeeId, 80),
-                department: this.sanitizeText(normalizedDepartment, 120),
+                department: null,
             }, this.USER_PUBLIC_SELECT, client);
 
             return {
@@ -1152,8 +1167,8 @@ class AuthService {
     // ── Admin Registration (Invite Code) ─────────────────
 
     async registerAdmin({ name, email, password, inviteCode, employeeId, department, birthdate, age, sex, fullAddress }) {
-        if (!name || !email || !password || !inviteCode || !department || !birthdate || !age || !sex || !fullAddress) {
-            throw new AuthServiceError('Name, company email, password, department, birthdate, age, sex, full address, and invite code are required', 400);
+        if (!name || !email || !password || !inviteCode || !birthdate || !age || !sex || !fullAddress) {
+            throw new AuthServiceError('Name, company email, password, birthdate, age, sex, full address, and invite code are required', 400);
         }
         if (String(password).length < 10) {
             throw new AuthServiceError('Admin password must be at least 10 characters', 400);
@@ -1169,10 +1184,6 @@ class AuthService {
 
         const normalizedEmail = this.normalizeEmail(email);
         const inviteHash = hashInviteCode(inviteCode);
-        const normalizedDepartment = normalizeAdminDepartment(department, '', this.ADMIN_DEPARTMENT_VALUES);
-        if (!normalizedDepartment) {
-            throw new AuthServiceError('Please select a valid department', 400);
-        }
 
         return await this.userRepository.withTransaction(async (client) => {
             const emailExists = await this.userRepository.emailExistsInTransaction(normalizedEmail, client);
@@ -1200,12 +1211,6 @@ class AuthService {
             }
             if (employeeId && !/^[0-9]{6}$/.test(String(employeeId))) {
                 throw new AuthServiceError('Employee ID must be a 6-digit numeric code.', 400);
-            }
-
-            const inviteRole = this.normalizeAdminRole(invite.admin_role, 'AUDIT_VIEWER');
-            const inviteDepartment = normalizeAdminDepartment(invite.invite_department, 'TECHNOLOGY_AND_DEVELOPMENT', this.ADMIN_DEPARTMENT_VALUES);
-            if (inviteDepartment !== normalizedDepartment) {
-                throw new AuthServiceError(`Access code is for ${inviteDepartment} department. Select the matching department.`, 400);
             }
 
             // Validate additional applicant qualifications
@@ -1239,9 +1244,9 @@ class AuthService {
                 name: String(name).trim(),
                 email: normalizedEmail,
                 passwordHash,
-                adminRole: inviteRole,
+                adminRole: 'ADMIN',
                 employeeId: this.sanitizeText(employeeId, 80),
-                department: this.sanitizeText(inviteDepartment, 120),
+                department: null,
                 birthdate: bd.toISOString().slice(0, 10),
                 age: ageInt,
                 sex: this.sanitizeText(normalizedSex, 12),

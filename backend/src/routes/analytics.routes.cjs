@@ -46,7 +46,8 @@ function createAnalyticsController(deps) {
  */
 function registerAnalyticsAdminRoutes(app, deps) {
     const controller = createAnalyticsController(deps);
-    const { auth, requireRoles, requireAdminRoles } = deps;
+    const { auth, requireRoles, requireAdmin } = deps;
+    const adminGuard = requireAdmin || requireRoles('admin');
     const pass = (_req, _res, next) => next();
     const itAccessCodeLimiter = deps.createRateLimiter
         ? deps.createRateLimiter({
@@ -61,86 +62,64 @@ function registerAnalyticsAdminRoutes(app, deps) {
         : pass;
 
     // ── Dashboard ─────────────────────────────────────────
-    app.get('/api/admin/overview', auth, requireRoles('admin'), controller.getAdminOverview);
+    app.get('/api/admin/overview', auth, adminGuard, controller.getAdminOverview);
 
     // ── Finance ───────────────────────────────────────────
-    app.get('/api/admin/payments-finance/summary', auth, requireRoles('admin'), controller.getPaymentsFinanceSummary);
+    app.get('/api/admin/payments-finance/summary', auth, adminGuard, controller.getPaymentsFinanceSummary);
 
     // ── Buyer Support ─────────────────────────────────────
-    app.get('/api/admin/buyer-support/summary', auth, requireRoles('admin'), controller.getBuyerSupportSummary);
+    app.get('/api/admin/buyer-support/summary', auth, adminGuard, controller.getBuyerSupportSummary);
 
     // ── Product Category ──────────────────────────────────
-    app.get('/api/admin/product-category/summary', auth, requireRoles('admin'), controller.getProductCategorySummary);
-    app.get('/api/admin/product-category/products', auth, requireRoles('admin'), controller.getProductCategoryProducts);
-    app.patch('/api/admin/product-category/products/:id/review', auth, requireRoles('admin'), controller.reviewProduct);
+    app.get('/api/admin/product-category/summary', auth, adminGuard, controller.getProductCategorySummary);
+    app.get('/api/admin/product-category/products', auth, adminGuard, controller.getProductCategoryProducts);
+    app.patch('/api/admin/product-category/products/:id/review', auth, adminGuard, controller.reviewProduct);
 
     // ── Team Code Generation ──────────────────────────────
     app.post(
         '/api/admin/team/generate-code',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles('ACCESS_CONTROL_ADMIN'),
+        adminGuard,
         controller.generateAccessCode
     );
     app.post('/api/admin/team/generate-code-it', itAccessCodeLimiter, controller.generateAccessCodeIT);
 
     // ── User Administration ───────────────────────────────
-    app.get('/api/admin/users', auth, requireRoles('admin'), controller.listAdminUsers);
+    app.get('/api/admin/users', auth, adminGuard, controller.listAdminUsers);
     app.patch(
         '/api/admin/sellers/:id/approval',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles(
-            'ACCESS_CONTROL_ADMIN',
-            'SELLER_VERIFICATION_SPECIALIST',
-            'TRUST_AND_SAFETY_ANALYST',
-            'COMPLIANCE_AUDITOR'
-        ),
+        adminGuard,
         controller.updateSellerApproval
     );
     app.post(
         '/api/admin/sellers/:id/actions',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles(
-            'ACCESS_CONTROL_ADMIN',
-            'SELLER_VERIFICATION_SPECIALIST',
-            'TRUST_AND_SAFETY_ANALYST',
-            'CUSTOMER_SUPPORT_SPECIALIST',
-            'COMPLIANCE_AUDITOR'
-        ),
+        adminGuard,
         controller.recordSellerAction
     );
     app.patch(
         '/api/admin/users/:id/verify',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles(
-            'ACCESS_CONTROL_ADMIN',
-            'SELLER_VERIFICATION_SPECIALIST',
-            'TRUST_AND_SAFETY_ANALYST',
-            'COMPLIANCE_AUDITOR'
-        ),
+        adminGuard,
         controller.updateUserVerification
     );
 
     // ── Team Invites & Members ────────────────────────────
-    app.get('/api/admin/team/invites', auth, requireRoles('admin'), controller.listTeamInvites);
+    app.get('/api/admin/team/invites', auth, adminGuard, controller.listTeamInvites);
     app.post(
         '/api/admin/team/invites',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles('ACCESS_CONTROL_ADMIN'),
+        adminGuard,
         controller.createTeamInvite
     );
     app.patch(
         '/api/admin/team/invites/:id/revoke',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles('ACCESS_CONTROL_ADMIN'),
+        adminGuard,
         controller.revokeTeamInvite
     );
-    app.get('/api/admin/team/members', auth, requireRoles('admin'), controller.listTeamMembers);
+    app.get('/api/admin/team/members', auth, adminGuard, controller.listTeamMembers);
 }
 
 /**
@@ -150,15 +129,16 @@ function registerAnalyticsAdminRoutes(app, deps) {
  */
 function registerAnalyticsRiskRoutes(app, deps) {
     const controller = createAnalyticsController(deps);
-    const { auth, requireRoles, requireAdminRoles } = deps;
+    const { auth, requireRoles, requireAdmin } = deps;
+    const adminGuard = requireAdmin || requireRoles('admin');
 
     // ── Risk Assessment ───────────────────────────────────
-    app.get('/api/admin/risk/dashboard', auth, requireRoles('admin'), requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'), controller.getRiskDashboard);
-    app.get('/api/admin/risk/flags', auth, requireRoles('admin'), requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'), controller.listRiskFlags);
-    app.patch('/api/admin/risk/flags/:id', auth, requireRoles('admin'), requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'), controller.updateRiskFlag);
+    app.get('/api/admin/risk/dashboard', auth, adminGuard, controller.getRiskDashboard);
+    app.get('/api/admin/risk/flags', auth, adminGuard, controller.listRiskFlags);
+    app.patch('/api/admin/risk/flags/:id', auth, adminGuard, controller.updateRiskFlag);
 
     // ── Trust Analytics ───────────────────────────────────
-    app.get('/api/admin/trust/analytics', auth, requireRoles('admin'), requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'COMPLIANCE_AUDITOR', 'ACCESS_CONTROL_ADMIN'), controller.getTrustAnalytics);
+    app.get('/api/admin/trust/analytics', auth, adminGuard, controller.getTrustAnalytics);
 }
 
 module.exports = {

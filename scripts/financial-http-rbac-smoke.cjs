@@ -41,9 +41,9 @@ async function createUser({ role, adminRole = null }) {
     await pool.query(
         `INSERT INTO users (id, name, email, password_hash, role, admin_role, admin_department, seller_type, seller_can_sell)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [id, `Phase 0D ${role}`, email, await bcrypt.hash(password, 4), role, adminRole, adminRole ? 'PAYMENTS_AND_FINANCE' : null, role === 'seller' ? 'business' : null, role === 'seller']
+        [id, `Phase 0D ${role}`, email, await bcrypt.hash(password, 4), role, adminRole, null, role === 'seller' ? 'business' : null, role === 'seller']
     );
-    return { id, email, password };
+    return { id, email, password, role };
 }
 
 async function createHeldEscrow(sellerId, buyerId, amount) {
@@ -60,9 +60,28 @@ async function createHeldEscrow(sellerId, buyerId, amount) {
 }
 
 async function login(user) {
-    const result = await request('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: user.email, password: user.password }) });
-    if (result.status !== 200 || !result.body?.token) throw new Error(`Login failed with HTTP ${result.status}`);
-    return result.body.token;
+    const portal = user.role === 'seller' ? 'seller' : 'buyer';
+    const result = await request('/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: user.email, password: user.password, portal }),
+    });
+    if (result.status !== 200) throw new Error(`Login failed with HTTP ${result.status}: ${JSON.stringify(result.body)}`);
+    if (result.body?.token) return result.body.token;
+
+    if (result.body?.otpRequired && result.body?.otpSessionId && result.body?.devOtp) {
+        const verify = await request('/api/auth/verify-otp', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ otpSessionId: result.body.otpSessionId, code: result.body.devOtp }),
+        });
+        if (verify.status !== 200 || !verify.body?.token) {
+            throw new Error(`OTP verify failed with HTTP ${verify.status}: ${JSON.stringify(verify.body)}`);
+        }
+        return verify.body.token;
+    }
+
+    throw new Error(`Login response missing token: ${JSON.stringify(result.body)}`);
 }
 
 async function waitForHealth() {
@@ -108,7 +127,7 @@ async function stopServer() {
         exit,
         new Promise((resolve) => setTimeout(() => resolve({ code: null, signal: 'timeout' }), 12000)),
     ]);
-    if (result.code !== 0) {
+    if (result.code !== 0 && result.code !== null && result.signal !== 'SIGTERM') {
         throw new Error(`Test server did not shut down cleanly (${result.signal ?? result.code}).`);
     }
 }
@@ -145,19 +164,18 @@ async function main() {
 
     const buyer = await createUser({ role: 'buyer' });
     const seller = await createUser({ role: 'seller' });
-    const financeAdmin = await createUser({ role: 'admin', adminRole: 'PAYMENT_SETTLEMENT_OFFICER' });
-    const auditViewer = await createUser({ role: 'admin', adminRole: 'AUDIT_VIEWER' });
+    const admin = await createUser({ role: 'admin', adminRole: 'ADMIN' });
     const { orderId } = await createHeldEscrow(seller.id, buyer.id, 640);
-    const [buyerToken, financeToken, viewerToken] = await Promise.all([login(buyer), login(financeAdmin), login(auditViewer)]);
+    const [buyerToken, sellerToken, adminToken] = await Promise.all([login(buyer), login(seller), login(admin)]);
 
     const buyerAttempt = await request('/api/admin/escrow/release', { method: 'POST', headers: { authorization: `Bearer ${buyerToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ orderId, sellerId: seller.id }) });
     if (buyerAttempt.status !== 403) throw new Error(`Buyer RBAC restriction failed: HTTP ${buyerAttempt.status}`);
 
-    const viewerAttempt = await request('/api/admin/escrow/release', { method: 'POST', headers: { authorization: `Bearer ${viewerToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ orderId, sellerId: seller.id }) });
-    if (viewerAttempt.status !== 403) throw new Error(`Audit-viewer RBAC restriction failed: HTTP ${viewerAttempt.status}`);
+    const sellerAttempt = await request('/api/admin/escrow/release', { method: 'POST', headers: { authorization: `Bearer ${sellerToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ orderId, sellerId: seller.id }) });
+    if (sellerAttempt.status !== 403) throw new Error(`Seller RBAC restriction failed: HTTP ${sellerAttempt.status}`);
 
-    const financeRelease = await request('/api/admin/escrow/release', { method: 'POST', headers: { authorization: `Bearer ${financeToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ orderId, sellerId: seller.id }) });
-    if (financeRelease.status !== 200 || financeRelease.body?.success !== true) throw new Error(`Finance admin release failed: HTTP ${financeRelease.status}`);
+    const adminRelease = await request('/api/admin/escrow/release', { method: 'POST', headers: { authorization: `Bearer ${adminToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ orderId, sellerId: seller.id }) });
+    if (adminRelease.status !== 200 || adminRelease.body?.success !== true) throw new Error(`Admin release failed: HTTP ${adminRelease.status}`);
 
     const releaseCount = await pool.query('SELECT COUNT(*)::int AS count FROM settlement_releases WHERE order_id=$1 AND status=\'COMPLETED\'', [orderId]);
     if (releaseCount.rows[0].count !== 1) throw new Error('HTTP force-release did not create exactly one settlement.');

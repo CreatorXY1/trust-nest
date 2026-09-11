@@ -10,6 +10,7 @@ const {
     revokeToken,
     requireRoles,
     requireAdminRoles,
+    requireAdmin,
     signToken,
 } = require('../../../backend/middleware/auth.cjs');
 const { db } = require('../../../backend/db.cjs');
@@ -127,7 +128,7 @@ describe('P1.5 security authorization regressions', () => {
         }
     });
 
-    it('rejects AUDIT_VIEWER at the active dispute-resolution route before the controller', () => {
+    it('rejects non-admin at the active dispute-resolution route before the controller', () => {
         const routes = [];
         const app = {
             get: (path, ...handlers) => routes.push({ method: 'GET', path, handlers }),
@@ -139,6 +140,7 @@ describe('P1.5 security authorization regressions', () => {
             auth: (_req, _res, next) => next(),
             requireRoles,
             requireAdminRoles,
+            requireAdmin,
             formatError: (error) => error.message,
             toInteger: (value) => Number(value),
             escrowService: {},
@@ -149,7 +151,7 @@ describe('P1.5 security authorization regressions', () => {
 
         const route = routes.find((candidate) => candidate.path === '/api/admin/disputes/:id/resolve');
         const req = {
-            user: { id: 'audit-1', role: 'admin', admin_role: 'AUDIT_VIEWER' },
+            user: { id: 'buyer-1', role: 'buyer' },
             headers: {},
         };
         const res = responseDouble();
@@ -159,10 +161,10 @@ describe('P1.5 security authorization regressions', () => {
         }
 
         expect(res.statusCode).toBe(403);
-        expect(nextCount).toBe(2);
+        expect(nextCount).toBe(1);
     });
 
-    it('allows the documented dispute-resolution specialist through the route gate', () => {
+    it('allows the unified admin through the dispute-resolution route gate', () => {
         const routes = [];
         const app = {
             get: (path, ...handlers) => routes.push({ method: 'GET', path, handlers }),
@@ -174,6 +176,7 @@ describe('P1.5 security authorization regressions', () => {
             auth: (_req, _res, next) => next(),
             requireRoles,
             requireAdminRoles,
+            requireAdmin,
             formatError: (error) => error.message,
             toInteger: (value) => Number(value),
             escrowService: {},
@@ -184,7 +187,7 @@ describe('P1.5 security authorization regressions', () => {
 
         const route = routes.find((candidate) => candidate.path === '/api/admin/disputes/:id/resolve');
         const req = {
-            user: { id: 'dispute-admin-1', role: 'admin', admin_role: 'DISPUTE_RESOLUTION_SPECIALIST' },
+            user: { id: 'admin-1', role: 'admin', admin_role: 'ADMIN' },
             headers: {},
         };
         const res = responseDouble();
@@ -194,7 +197,7 @@ describe('P1.5 security authorization regressions', () => {
         }
 
         expect(res.statusCode).toBe(200);
-        expect(nextCount).toBe(3);
+        expect(nextCount).toBe(2);
     });
 
     it('rejects QR buyer/order tampering and accepts only a valid signed payload', () => {

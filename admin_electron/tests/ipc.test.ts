@@ -1,0 +1,125 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ADMIN_CHANNELS } from '../shared/ipc-contracts';
+import { registerIpcHandlers, unregisterIpcHandlers } from '../main/ipcHandlers';
+
+const { registeredHandlers } = vi.hoisted(() => ({
+  registeredHandlers: new Map<string, Function>(),
+}));
+
+vi.mock('electron', () => ({
+  app: {
+    getVersion: () => '1.0.0',
+  },
+  ipcMain: {
+    handle: (channel: string, handler: Function) => {
+      registeredHandlers.set(channel, handler);
+    },
+    removeHandler: (channel: string) => {
+      registeredHandlers.delete(channel);
+    },
+  },
+  shell: {
+    openExternal: vi.fn().mockResolvedValue(true),
+  },
+}));
+
+describe('IPC Channels, Allowlisting & Runtime Schema Validation', () => {
+  const mockSecureStore = {
+    isReady: vi.fn().mockReturnValue(true),
+    hasStoredSession: vi.fn().mockReturnValue(false),
+  } as any;
+
+  const mockApiClient = {
+    ping: vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      latencyMs: 42,
+      timestamp: '2026-09-08T00:00:00.000Z',
+    }),
+  } as any;
+
+  beforeEach(() => {
+    registeredHandlers.clear();
+    registerIpcHandlers({
+      secureStore: mockSecureStore,
+      apiClient: mockApiClient,
+    });
+  });
+
+  it('registers only strictly allowlisted channels', () => {
+    const channels = Array.from(registeredHandlers.keys()).sort();
+    const expectedChannels = [
+      ADMIN_CHANNELS.SYSTEM_INFO,
+      ADMIN_CHANNELS.SESSION_STATUS,
+      ADMIN_CHANNELS.PING_BACKEND,
+      ADMIN_CHANNELS.OPEN_EXTERNAL,
+      ADMIN_CHANNELS.LOGIN,
+      ADMIN_CHANNELS.VERIFY_OTP,
+      ADMIN_CHANNELS.GET_SESSION,
+      ADMIN_CHANNELS.LOGOUT,
+      ADMIN_CHANNELS.REGISTER,
+    ].sort();
+
+    expect(channels).toEqual(expectedChannels);
+  });
+
+  it('strictly prohibits generic API IPC channels', () => {
+    expect(registeredHandlers.has('api-request')).toBe(false);
+    expect(registeredHandlers.has('request')).toBe(false);
+    expect(registeredHandlers.has('http-request')).toBe(false);
+    expect(registeredHandlers.has('generic-api')).toBe(false);
+    expect(registeredHandlers.has('ipc-invoke')).toBe(false);
+  });
+
+  it('handles admin:system-info correctly and returns sanitized info', async () => {
+    const handler = registeredHandlers.get(ADMIN_CHANNELS.SYSTEM_INFO)!;
+    const response = await handler({}, {});
+
+    expect(response.success).toBe(true);
+    expect(response.data.appVersion).toBe('1.0.0');
+    expect(response.data.platform).toBe(process.platform);
+  });
+
+  it('handles admin:session-status without leaking filesystem paths', async () => {
+    const handler = registeredHandlers.get(ADMIN_CHANNELS.SESSION_STATUS)!;
+    const response = await handler({}, {});
+
+    expect(response.success).toBe(true);
+    expect(response.data.storageReady).toBe(true);
+    expect(response.data.hasStoredSession).toBe(false);
+    expect(response.data.filePath).toBeUndefined();
+    expect(response.data.key).toBeUndefined();
+  });
+
+  it('validates open-external payload and rejects malformed inputs via Zod', async () => {
+    const handler = registeredHandlers.get(ADMIN_CHANNELS.OPEN_EXTERNAL)!;
+
+    // Missing url property
+    const res1 = await handler({}, {});
+    expect(res1.success).toBe(false);
+    expect(res1.error.code).toBe('VALIDATION_ERROR');
+
+    // Empty url string
+    const res2 = await handler({}, { url: '' });
+    expect(res2.success).toBe(false);
+    expect(res2.error.code).toBe('VALIDATION_ERROR');
+
+    // Non-string url
+    const res3 = await handler({}, { url: 12345 });
+    expect(res3.success).toBe(false);
+    expect(res3.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('rejects unauthorized external URLs with FORBIDDEN_URL error', async () => {
+    const handler = registeredHandlers.get(ADMIN_CHANNELS.OPEN_EXTERNAL)!;
+
+    const res = await handler({}, { url: 'https://evil.com' });
+    expect(res.success).toBe(false);
+    expect(res.error.code).toBe('FORBIDDEN_URL');
+  });
+
+  it('cleans up handlers when unregistered', () => {
+    unregisterIpcHandlers();
+    expect(registeredHandlers.size).toBe(0);
+  });
+});

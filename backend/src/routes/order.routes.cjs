@@ -24,31 +24,25 @@ function createOrderController(deps) {
 
 function registerAdminOrderRoutes(app, deps) {
     const controller = createOrderController(deps);
-    const { auth, requireRoles, requireAdminRoles } = deps;
+    const { auth, requireRoles, requireAdmin } = deps;
+    const adminGuard = requireAdmin || requireRoles('admin');
 
-    app.get('/api/admin/orders', auth, requireRoles('admin'), controller.listAdminOrders);
+    app.get('/api/admin/orders', auth, adminGuard, controller.listAdminOrders);
     app.patch(
         '/api/admin/orders/:id/status',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles(
-            'ACCESS_CONTROL_ADMIN',
-            'PAYMENT_SETTLEMENT_OFFICER',
-            'ESCROW_RELEASE_OFFICER',
-            'DISPUTE_RESOLUTION_SPECIALIST',
-            'TRUST_AND_SAFETY_ANALYST',
-            'CUSTOMER_SUPPORT_SPECIALIST'
-        ),
+        adminGuard,
         controller.updateAdminOrderStatus
     );
 }
 
 function registerAdminLogisticsRoutes(app, deps) {
     const controller = createOrderController(deps);
-    const { auth, requireRoles } = deps;
+    const { auth, requireRoles, requireAdmin } = deps;
+    const adminGuard = requireAdmin || requireRoles('admin');
 
-    app.get('/api/admin/logistics/summary', auth, requireRoles('admin'), controller.getLogisticsSummary);
-    app.post('/api/admin/orders/:id/logistics', auth, requireRoles('admin'), controller.updateOrderLogistics);
+    app.get('/api/admin/logistics/summary', auth, adminGuard, controller.getLogisticsSummary);
+    app.post('/api/admin/orders/:id/logistics', auth, adminGuard, controller.updateOrderLogistics);
 }
 
 function registerSellerOrderRoutes(app, deps) {

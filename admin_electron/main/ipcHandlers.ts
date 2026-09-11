@@ -1,0 +1,403 @@
+import { app, ipcMain } from 'electron';
+import {
+  ADMIN_CHANNELS,
+  IpcResult,
+  LoginRequestSchema,
+  VerifyOtpRequestSchema,
+  RegisterRequestSchema,
+  OpenExternalRequestSchema,
+  LoginResult,
+  VerifyOtpResult,
+  SessionResult,
+  LogoutResult,
+  RegisterResult,
+  PingBackendResult,
+  SessionStatus,
+  SystemInfo,
+  sanitizeError,
+  ApiError,
+  OtpError,
+  AuthError,
+} from '../shared/ipc-contracts';
+import { SecureSessionStore } from './secureStore';
+import { AdminApiClient, extractAdminUser } from './apiClient';
+import { OtpChallengeStore, OtpChallengeExpiredError, OtpChallengeInvalidError } from './challengeStore';
+import { openExternalSafe } from './security';
+
+export interface IpcHandlerDependencies {
+  secureStore: SecureSessionStore;
+  apiClient: AdminApiClient;
+  challengeStore?: OtpChallengeStore;
+}
+
+/**
+ * Registers all allowlisted IPC handlers in the Electron Main process.
+ *
+ * Security invariants enforced here:
+ * - INV-01: Renderer never receives a JWT.
+ * - INV-02: Renderer never receives the backend otpSessionId.
+ * - INV-03: OTP session state exists only in main-process memory.
+ * - INV-04: Stored JWT is only a credential candidate.
+ * - INV-05: /api/auth/me validates every token before authenticated: true.
+ * - INV-06: 401/403 clears stored credential.
+ * - INV-07: Network failure does not clear stored credential.
+ * - INV-10: Newly issued tokens validated via /api/auth/me before persistence.
+ * - INV-12: No generic HTTP tunnel.
+ */
+export function registerIpcHandlers({
+  secureStore,
+  apiClient,
+  challengeStore: injectedChallengeStore,
+}: IpcHandlerDependencies): OtpChallengeStore {
+  // The challenge store is created here and never exposed outside main process
+  const challengeStore = injectedChallengeStore ?? new OtpChallengeStore();
+
+  // ── Job 2.2 Handlers (preserved exactly) ──────────────────────────────────
+
+  // 1. System Info
+  ipcMain.handle(
+    ADMIN_CHANNELS.SYSTEM_INFO,
+    async (): Promise<IpcResult<SystemInfo>> => {
+      try {
+        const info: SystemInfo = {
+          appVersion: app.getVersion() || '1.0.0',
+          electronVersion: process.versions.electron || 'unknown',
+          nodeVersion: process.versions.node || 'unknown',
+          platform: process.platform,
+          arch: process.arch,
+        };
+        return { success: true, data: info };
+      } catch (err) {
+        return { success: false, error: sanitizeError(err) };
+      }
+    }
+  );
+
+  // 2. Session Status (legacy — preserved for Job 2.2 tests)
+  ipcMain.handle(
+    ADMIN_CHANNELS.SESSION_STATUS,
+    async (): Promise<IpcResult<SessionStatus>> => {
+      try {
+        const status: SessionStatus = {
+          storageReady: secureStore.isReady(),
+          hasStoredSession: secureStore.hasStoredSession(),
+        };
+        return { success: true, data: status };
+      } catch (err) {
+        return { success: false, error: sanitizeError(err) };
+      }
+    }
+  );
+
+  // 3. Backend Ping
+  ipcMain.handle(
+    ADMIN_CHANNELS.PING_BACKEND,
+    async (): Promise<IpcResult<PingBackendResult>> => {
+      try {
+        const result = await apiClient.ping();
+        return { success: true, data: result };
+      } catch (err) {
+        return { success: false, error: sanitizeError(err) };
+      }
+    }
+  );
+
+  // 4. Safe External URL
+  ipcMain.handle(
+    ADMIN_CHANNELS.OPEN_EXTERNAL,
+    async (_, rawPayload: unknown): Promise<IpcResult<{ success: boolean }>> => {
+      try {
+        const validated = OpenExternalRequestSchema.parse(rawPayload);
+        const success = await openExternalSafe(validated.url);
+        return { success: true, data: { success } };
+      } catch (err) {
+        return { success: false, error: sanitizeError(err) };
+      }
+    }
+  );
+
+  // ── Job 2.4 Auth Handlers ─────────────────────────────────────────────────
+
+  // 5. admin:login
+  // INV-01: Token never returned to renderer.
+  // INV-02: backendOtpSessionId mapped to opaque challengeId before returning.
+  // INV-10: Token validated via /api/auth/me before persistence.
+  ipcMain.handle(
+    ADMIN_CHANNELS.LOGIN,
+    async (_, rawPayload: unknown): Promise<IpcResult<LoginResult>> => {
+      try {
+        const { email, password } = LoginRequestSchema.parse(rawPayload);
+
+        const backendResponse = await apiClient.login(email, password);
+
+        if (backendResponse.otpRequired === true) {
+          // INV-02: backend otpSessionId goes into challengeStore, never to renderer
+          if (!backendResponse.otpSessionId) {
+            throw new ApiError('Backend returned otpRequired without an otpSessionId');
+          }
+
+          const challengeId = challengeStore.create(
+            backendResponse.otpSessionId,
+            backendResponse.maskedEmail,
+            backendResponse.expiresIn
+          );
+
+          // INV-02: return challengeId (opaque nonce), NOT the backend otpSessionId
+          return {
+            success: true,
+            data: {
+              status: 'OTP_REQUIRED',
+              challengeId,
+              maskedEmail: backendResponse.maskedEmail,
+              expiresIn: backendResponse.expiresIn,
+            },
+          };
+        }
+
+        // Direct admin login — validate token before persisting (INV-10)
+        if (!backendResponse.token) {
+          throw new ApiError('Backend did not return a token for admin login');
+        }
+
+        const meResponse = await apiClient.getMe(backendResponse.token);
+        if (!meResponse.user) {
+          throw new AuthError('Could not confirm admin identity after login');
+        }
+
+        const adminUser = extractAdminUser(meResponse.user);
+
+        // INV-01: Token saved in secureStore, never forwarded to renderer
+        secureStore.saveSession(backendResponse.token);
+
+        return {
+          success: true,
+          data: {
+            status: 'AUTHENTICATED',
+            user: adminUser,
+          },
+        };
+      } catch (err) {
+        return { success: false, error: sanitizeError(err) };
+      }
+    }
+  );
+
+  // 6. admin:verify-otp
+  // INV-02: challengeId resolved to backendOtpSessionId inside main process.
+  // INV-10: Token validated via /api/auth/me before persistence.
+  ipcMain.handle(
+    ADMIN_CHANNELS.VERIFY_OTP,
+    async (_, rawPayload: unknown): Promise<IpcResult<VerifyOtpResult>> => {
+      try {
+        const { challengeId, code } = VerifyOtpRequestSchema.parse(rawPayload);
+
+        // Resolve and consume the opaque challengeId → backend otpSessionId
+        let backendOtpSessionId: string | null;
+        try {
+          backendOtpSessionId = challengeStore.consume(challengeId);
+        } catch (err) {
+          if (err instanceof OtpChallengeExpiredError) {
+            throw new OtpError('OTP_EXPIRED', err.message);
+          }
+          if (err instanceof OtpChallengeInvalidError) {
+            throw new OtpError('OTP_INVALID', err.message);
+          }
+          throw err;
+        }
+
+        if (backendOtpSessionId === null) {
+          throw new OtpError('OTP_UNKNOWN_CHALLENGE', 'Verification session not found. Please sign in again.');
+        }
+
+        // INV-02: backendOtpSessionId used here, never returned
+        const backendResponse = await apiClient.verifyOtp(backendOtpSessionId, code);
+
+        if (!backendResponse.token) {
+          throw new ApiError('Backend did not return a token after OTP verification');
+        }
+
+        // INV-10: Validate token before persisting
+        const meResponse = await apiClient.getMe(backendResponse.token);
+        if (!meResponse.user) {
+          throw new AuthError('Could not confirm admin identity after OTP verification');
+        }
+
+        const adminUser = extractAdminUser(meResponse.user);
+
+        // INV-01: Token saved in secureStore, never returned to renderer
+        secureStore.saveSession(backendResponse.token);
+
+        return {
+          success: true,
+          data: { user: adminUser },
+        };
+      } catch (err) {
+        return { success: false, error: sanitizeError(err) };
+      }
+    }
+  );
+
+  // 7. admin:get-session
+  // INV-04: Stored token is only a credential candidate.
+  // INV-05: /api/auth/me validates before authenticated: true.
+  // INV-06: 401/403 clears session.
+  // INV-07: Network failure does NOT clear session.
+  ipcMain.handle(
+    ADMIN_CHANNELS.GET_SESSION,
+    async (): Promise<IpcResult<SessionResult>> => {
+      try {
+        if (!secureStore.isReady()) {
+          return {
+            success: true,
+            data: { authenticated: false, reason: 'STORAGE_UNAVAILABLE' },
+          };
+        }
+
+        const stored = secureStore.getSession();
+        if (!stored) {
+          return {
+            success: true,
+            data: { authenticated: false, reason: 'NO_SESSION' },
+          };
+        }
+
+        // INV-04: Token is only a candidate — must be validated by backend
+        let meResponse;
+        try {
+          meResponse = await apiClient.getMe(stored.token);
+        } catch (err) {
+          const apiErr = err instanceof ApiError ? err : null;
+
+          if (apiErr && (apiErr.httpStatus === 401 || apiErr.httpStatus === 403)) {
+            // INV-06: Definitive rejection — clear the stored credential
+            secureStore.clearSession();
+            return {
+              success: true,
+              data: { authenticated: false, reason: 'SESSION_INVALID' },
+            };
+          }
+
+          // INV-07: Network/backend failure — retain credential, report unavailable
+          return {
+            success: true,
+            data: { authenticated: false, reason: 'BACKEND_UNAVAILABLE' },
+          };
+        }
+
+        if (!meResponse.user) {
+          secureStore.clearSession();
+          return {
+            success: true,
+            data: { authenticated: false, reason: 'SESSION_INVALID' },
+          };
+        }
+
+        // Verify Model A — must be a unified admin account
+        const role = String((meResponse.user as Record<string, unknown>).role ?? '').toLowerCase();
+        if (role !== 'admin') {
+          secureStore.clearSession();
+          return {
+            success: true,
+            data: { authenticated: false, reason: 'SESSION_INVALID' },
+          };
+        }
+
+        const adminUser = extractAdminUser(meResponse.user as Record<string, unknown>);
+
+        // INV-05: Only return authenticated: true after backend validation
+        return {
+          success: true,
+          data: { authenticated: true, user: adminUser },
+        };
+      } catch (err) {
+        return { success: false, error: sanitizeError(err) };
+      }
+    }
+  );
+
+  // 8. admin:logout
+  // Local credential ALWAYS cleared regardless of backend outcome.
+  ipcMain.handle(
+    ADMIN_CHANNELS.LOGOUT,
+    async (): Promise<IpcResult<LogoutResult>> => {
+      try {
+        // Best-effort backend token revocation
+        const stored = secureStore.getSession();
+        if (stored?.token) {
+          await apiClient.logout(stored.token);
+        }
+
+        // Always clear locally regardless of network outcome
+        secureStore.clearSession();
+        challengeStore.clearAll();
+
+        return { success: true, data: { success: true } };
+      } catch (err) {
+        // Even if something above threw, clear local state
+        try { secureStore.clearSession(); } catch { /* ignore */ }
+        try { challengeStore.clearAll(); } catch { /* ignore */ }
+        return { success: false, error: sanitizeError(err) };
+      }
+    }
+  );
+
+  // 9. admin:register
+  // INV-01: Token never returned to renderer.
+  // INV-10: Token validated via /api/auth/me before persistence.
+  // INV-14: No department or specialized admin role.
+  ipcMain.handle(
+    ADMIN_CHANNELS.REGISTER,
+    async (_, rawPayload: unknown): Promise<IpcResult<RegisterResult>> => {
+      try {
+        const fields = RegisterRequestSchema.parse(rawPayload);
+
+        // Confirm password validation is renderer-side only.
+        // age is sent to backend for server-side verification.
+        const backendResponse = await apiClient.registerAdmin({
+          name: fields.name,
+          email: fields.email,
+          password: fields.password,
+          inviteCode: fields.inviteCode,
+          employeeId: fields.employeeId,
+          birthdate: fields.birthdate,
+          age: fields.age,
+          sex: fields.sex,
+          fullAddress: fields.fullAddress,
+        });
+
+        if (!backendResponse.token) {
+          throw new ApiError('Backend did not return a token after registration');
+        }
+
+        // INV-10: Validate the newly issued token before persisting
+        const meResponse = await apiClient.getMe(backendResponse.token);
+        if (!meResponse.user) {
+          throw new AuthError('Could not confirm admin identity after registration');
+        }
+
+        const adminUser = extractAdminUser(meResponse.user as Record<string, unknown>);
+
+        // INV-01: Token saved in secureStore, never returned to renderer
+        secureStore.saveSession(backendResponse.token);
+
+        return {
+          success: true,
+          data: { user: adminUser },
+        };
+      } catch (err) {
+        return { success: false, error: sanitizeError(err) };
+      }
+    }
+  );
+
+  return challengeStore;
+}
+
+/**
+ * Removes all registered IPC handlers.
+ */
+export function unregisterIpcHandlers(): void {
+  for (const channel of Object.values(ADMIN_CHANNELS)) {
+    ipcMain.removeHandler(channel);
+  }
+}
