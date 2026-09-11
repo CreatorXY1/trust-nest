@@ -50,7 +50,14 @@ export function buildSuggestedAddressLine(location) {
 
 export async function reverseGeocode(latitude, longitude, options = {}) {
   const { normalizeCountry = normalizeCountryName } = options;
-  const endpoint = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}&localityLanguage=en`;
+  const apiBase = import.meta.env.VITE_API_BASE ?? '/api';
+  const path = `/location/reverse-geocode?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}`;
+  const endpoint = /^https?:\/\//i.test(apiBase)
+    ? `${apiBase.replace(/\/+$/, '')}${path}`
+    : new URL(
+      `${apiBase}${path}`,
+      typeof window !== 'undefined' ? (window.location?.origin || 'http://localhost') : 'http://localhost'
+    ).toString();
   const response = await fetch(endpoint);
 
   if (!response.ok) {

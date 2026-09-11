@@ -91,7 +91,8 @@ class BuyerService {
         return {
             escrow: {
                 orderId,
-                protected: true,
+                protected: order.payment_method !== 'COD',
+                paymentMethod: order.payment_method,
                 payments: payments.map((row) => ({
                     id: row.id,
                     sellerId: row.seller_id,
@@ -171,8 +172,8 @@ class BuyerService {
         if (!normalizedPaymentMethod) {
             throw new BuyerServiceError('Payment method must be Card Payment, Bank Account, E-wallet, or Cash on Delivery (COD).', 400);
         }
-        if (normalizedPaymentMethod !== 'CARD') {
-            throw new BuyerServiceError('Only card payment is available through the verified Stripe checkout flow.', 400);
+        if (!['CARD', 'COD'].includes(normalizedPaymentMethod)) {
+            throw new BuyerServiceError('Only card payment or cash on delivery is available at checkout.', 400);
         }
 
         const seenProductIds = new Set();
@@ -210,13 +211,16 @@ class BuyerService {
                 const itemUnitPrice = parseFloat(p.seller_price ?? p.price);
                 subtotal += itemUnitPrice * item.quantity;
                 const itemPrice = itemUnitPrice * item.quantity;
-                const feePercent = parseFloat(p.escrow_fee ?? 2.5);
-                escrowFee += itemPrice * (feePercent / 100);
+                if (normalizedPaymentMethod === 'CARD') {
+                    const feePercent = parseFloat(p.escrow_fee ?? 2.5);
+                    escrowFee += itemPrice * (feePercent / 100);
+                }
             }
 
             const shipping = 0;
             const total = subtotal + shipping + escrowFee;
             const orderId = `ORD-${Date.now().toString(36).toUpperCase()}-${this.uuid()}`;
+            const initialStatus = normalizedPaymentMethod === 'COD' ? 'CONFIRMED' : 'PENDING';
 
             await this.buyerRepository.createOrder(client, {
                 orderId,
@@ -228,6 +232,7 @@ class BuyerService {
                 total,
                 shippingAddress,
                 paymentMethod: normalizedPaymentMethod,
+                status: initialStatus,
             });
 
             for (const item of items) {
@@ -245,11 +250,13 @@ class BuyerService {
 
             await this.appendOrderTrackingEvent(client, {
                 orderId,
-                status: 'PENDING',
-                note: 'Order created; awaiting payment confirmation',
+                status: initialStatus,
+                note: normalizedPaymentMethod === 'COD'
+                    ? 'Cash on delivery order placed; payment is due on delivery'
+                    : 'Order created; awaiting payment confirmation',
             });
 
-            return { orderId, total, status: 'PENDING' };
+            return { orderId, total, status: initialStatus };
         });
     }
 
@@ -259,6 +266,16 @@ class BuyerService {
             if (!order) throw new BuyerServiceError('Order not found', 404);
             if (!['DELIVERED', 'HANDOVER_VERIFIED'].includes(order.status)) {
                 throw new BuyerServiceError('Order is not in a deliverable state', 400);
+            }
+
+            if (order.payment_method === 'COD') {
+                await this.buyerRepository.updateOrderStatus(client, orderId, 'COMPLETED');
+                await this.appendOrderTrackingEvent(client, {
+                    orderId,
+                    status: 'COMPLETED',
+                    note: 'Cash on delivery payment received. Order completed.',
+                });
+                return { success: true, status: 'COMPLETED' };
             }
 
             await this.releaseOrderEscrow(client, order, 'MANUAL', {
@@ -327,7 +344,7 @@ class BuyerService {
     async createPaymentIntent({ orderId, userId }) {
         const order = await this.buyerRepository.findBuyerOrder(orderId, userId);
         if (!order) throw new BuyerServiceError('Order not found', 404);
-        if (order.payment_method !== 'CARD') throw new BuyerServiceError('Only card payment is available through the verified Stripe checkout flow.', 400);
+        if (order.payment_method !== 'CARD') throw new BuyerServiceError('This order does not require online card payment.', 400);
         if (order.status === 'PAYMENT_HELD') {
             return {
                 paymentIntentId: order.payment_intent_id,
@@ -630,11 +647,13 @@ class BuyerService {
             await this.buyerRepository.updateOrderStatus(client, decoded.orderId, 'HANDOVER_VERIFIED');
             const updatedOrder = { ...order, status: 'HANDOVER_VERIFIED' };
 
-            await this.releaseOrderEscrow(client, updatedOrder, 'MANUAL', {
-                performedBy: userId,
-                ip,
-                userAgent,
-            });
+            if (order.payment_method !== 'COD') {
+                await this.releaseOrderEscrow(client, updatedOrder, 'MANUAL', {
+                    performedBy: userId,
+                    ip,
+                    userAgent,
+                });
+            }
 
             await this.appendOrderTrackingEvent(client, {
                 orderId: decoded.orderId,
