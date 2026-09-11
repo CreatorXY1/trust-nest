@@ -9,7 +9,7 @@ function makeRepository() {
     withTransaction: (work) => work(repo),
     findOrderByCheckoutKey: async (_client, buyerId, checkoutKey) => [...repo.orders.values()].find((order) => order.buyer_id === buyerId && order.checkout_key === checkoutKey) ?? null,
     findActiveProductsForOrder: async () => repo.products,
-    createOrder: async (_client, data) => repo.orders.set(data.orderId, { id: data.orderId, buyer_id: data.buyerId, total: String(data.total), status: 'PENDING', payment_method: data.paymentMethod, payment_intent_id: null, checkout_key: data.checkoutKey }),
+    createOrder: async (_client, data) => repo.orders.set(data.orderId, { id: data.orderId, buyer_id: data.buyerId, total: String(data.total), status: data.status ?? 'PENDING', payment_method: data.paymentMethod, payment_intent_id: null, checkout_key: data.checkoutKey }),
     createOrderItem: async (_client, data) => repo.orderItems.set(data.orderId, [{ product_id: data.productId, quantity: data.quantity, seller_id: data.sellerId }]),
     decrementProductStock: async (_client, productId, quantity) => { repo.products.find((product) => product.id === productId).stock -= quantity; },
     findBuyerOrder: async (orderId, buyerId) => { const order = repo.orders.get(orderId); return order?.buyer_id === buyerId ? { ...order } : null; },
@@ -78,6 +78,26 @@ describe('buyer payment/order boundary', () => {
     expect(second).toMatchObject({ orderId: first.orderId, existing: true });
     expect(buyerRepository.orders.get(first.orderId).status).toBe('PENDING');
     expect(buyerRepository.products[0].stock).toBe(2);
+  });
+
+  it('confirms cash-on-delivery orders without creating a payment intent', async () => {
+    const { service, buyerRepository, appendOrderTrackingEvent } = makeService();
+    const order = await service.createOrder({
+      userId: 'buyer-1',
+      checkoutKey: 'checkout-cod-123456',
+      items: [{ productId: 'product-1', quantity: 1 }],
+      shippingAddress: { id: 'address-1' },
+      paymentMethod: 'COD',
+    });
+
+    expect(order).toMatchObject({ status: 'CONFIRMED' });
+    expect(buyerRepository.orders.get(order.orderId).status).toBe('CONFIRMED');
+    expect(appendOrderTrackingEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      status: 'CONFIRMED',
+      note: expect.stringContaining('Cash on delivery'),
+    }));
+    await expect(service.createPaymentIntent({ orderId: order.orderId, userId: 'buyer-1' }))
+      .rejects.toThrow('does not require online card payment');
   });
 
   it('holds escrow only after a matching mock payment is confirmed and is idempotent', async () => {

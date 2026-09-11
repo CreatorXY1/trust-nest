@@ -163,11 +163,14 @@ jobs:
         id: npm-audit
         continue-on-error: true
         run: |
-          npm audit --audit-level=high --json > "$CI_ARTIFACT_DIR/npm-audit.json" 2>&1
-          EXIT_CODE=$?
+          if npm audit --audit-level=high --json > "$CI_ARTIFACT_DIR/npm-audit.json" 2>&1; then
+            EXIT_CODE=0
+          else
+            EXIT_CODE=$?
+          fi
           # Exit code 1 = network/registry error; exit code 4 = vulnerabilities found.
           # Only block CI on exit code 4 (actual high/critical vulnerabilities).
-          if [ $EXIT_CODE -eq 4 ]; then
+          if [ "$EXIT_CODE" -eq 4 ]; then
             echo "npm_audit_has_vulns=true" >> "$GITHUB_OUTPUT"
           else
             echo "npm_audit_has_vulns=false" >> "$GITHUB_OUTPUT"
