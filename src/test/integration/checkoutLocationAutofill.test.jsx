@@ -203,4 +203,38 @@ describe('CheckoutPage location autofill', () => {
       expect(clearCartMock).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('places a cash-on-delivery order without creating a Stripe payment intent', async () => {
+    const user = userEvent.setup();
+    listAddressesMock.mockResolvedValue({
+      addresses: [{
+        id: 'address-1',
+        full_name: 'Jeffrey Autentico',
+        phone: '09170000000',
+        line1: '1 Trust Street',
+        city: 'Davao',
+        province: 'Davao del Sur',
+        zip: '8000',
+        country: 'Philippines',
+        is_default: true,
+      }],
+    });
+    createOrderMock.mockResolvedValue({ orderId: 'ORD-COD-1', status: 'CONFIRMED' });
+
+    render(
+      <MemoryRouter>
+        <CheckoutPage />
+      </MemoryRouter>
+    );
+
+    await screen.findByText(/1 Trust Street/);
+    await user.click(screen.getByRole('radio', { name: /Cash on Delivery/i }));
+    await user.click(screen.getByRole('button', { name: /Place order/i }));
+
+    await waitFor(() => {
+      expect(createOrderMock).toHaveBeenCalledWith(expect.objectContaining({ paymentMethod: 'COD' }));
+      expect(createIntentMock).not.toHaveBeenCalled();
+      expect(clearCartMock).toHaveBeenCalledTimes(1);
+    });
+  });
 });

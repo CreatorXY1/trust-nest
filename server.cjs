@@ -239,6 +239,11 @@ const JSON_BODY_LIMIT = process.env.JSON_BODY_LIMIT ?? '1mb';
 const URL_ENCODED_BODY_LIMIT = process.env.URL_ENCODED_BODY_LIMIT ?? '1mb';
 const CURRENCY_RATES_BASE = 'PHP';
 const CURRENCY_RATES_PROVIDER_URL = process.env.CURRENCY_RATES_PROVIDER_URL ?? 'https://open.er-api.com/v6/latest';
+const REVERSE_GEOCODE_PROVIDER_URL = process.env.REVERSE_GEOCODE_PROVIDER_URL ?? 'https://api.bigdatacloud.net/data/reverse-geocode-client';
+const REVERSE_GEOCODE_TIMEOUT_MS = Math.max(
+    1000,
+    parseInt(process.env.REVERSE_GEOCODE_TIMEOUT_MS ?? '8000', 10)
+);
 const CURRENCY_RATES_TTL_MS = Math.max(
     60 * 1000,
     parseInt(process.env.CURRENCY_RATES_TTL_MS ?? String(6 * 60 * 60 * 1000), 10)
@@ -2872,6 +2877,47 @@ const USER_PUBLIC_SELECT = `
   deleted_at::text AS deleted_at,
   created_at
 `;
+
+// Reverse geocoding is intentionally proxied through the backend. Calling the
+// provider directly from the browser is blocked by the production CSP and can
+// also fail when the provider's CORS policy changes.
+app.get('/api/location/reverse-geocode', async (req, res) => {
+    const latitude = Number(req.query.latitude);
+    const longitude = Number(req.query.longitude);
+
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+        !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+        return res.status(400).json({ message: 'Valid latitude and longitude are required.' });
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REVERSE_GEOCODE_TIMEOUT_MS);
+
+    try {
+        const providerUrl = new URL(REVERSE_GEOCODE_PROVIDER_URL);
+        providerUrl.searchParams.set('latitude', String(latitude));
+        providerUrl.searchParams.set('longitude', String(longitude));
+        providerUrl.searchParams.set('localityLanguage', 'en');
+
+        const response = await fetch(providerUrl, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            signal: controller.signal,
+        });
+
+        if (!response.ok) {
+            throw new Error(`Reverse geocoding provider returned ${response.status}`);
+        }
+
+        const payload = await response.json();
+        return res.json(payload);
+    } catch (err) {
+        console.warn('[ReverseGeocode]', err?.name === 'AbortError' ? 'provider timeout' : (err?.message ?? 'provider request failed'));
+        return res.status(502).json({ message: 'Location details are temporarily unavailable. Please enter the address manually.' });
+    } finally {
+        clearTimeout(timeout);
+    }
+});
 
 // The curated e-commerce HTTP surface is composed from the extracted route,
 // controller, service, and repository modules.

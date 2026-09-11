@@ -421,7 +421,9 @@ export function OrderDetailPage() {
 
       {(location.state?.newOrder || feedback) && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
-          {feedback || 'Order placed successfully. Payment is now secured in escrow.'}
+          {feedback || (order.payment_method === 'COD'
+            ? 'Order placed successfully. Payment is due in cash when the order arrives.'
+            : 'Order placed successfully. Payment is now secured in escrow.')}
         </div>
       )}
 
@@ -591,7 +593,7 @@ export function OrderDetailPage() {
             <p className="text-xs text-slate-dim mt-4">Placed on {dateTime(order.created_at)}</p>
           </article>
 
-          {escrow && (
+          {escrow?.protected ? (
             <article className="glass rounded-2xl p-5">
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div>
@@ -630,7 +632,14 @@ export function OrderDetailPage() {
                 )}
               </div>
             </article>
-          )}
+          ) : escrow ? (
+            <article className="glass rounded-2xl p-5">
+              <h2 className="text-xl font-display font-semibold mb-2">Cash on Delivery</h2>
+              <p className="text-sm text-slate-muted">
+                Payment is due in cash to the delivery partner when your order arrives. Please confirm receipt after delivery.
+              </p>
+            </article>
+          ) : null}
 
           <article className="glass rounded-2xl p-5 space-y-3">
             <h2 className="text-xl font-display font-semibold">Actions</h2>
