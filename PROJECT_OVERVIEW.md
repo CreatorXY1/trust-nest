@@ -95,31 +95,15 @@ The reusable `BuyerSellerTransitionGuard` protects seller authentication and act
 - Views wallet balances (available, held, released, refunded), escrow activity ledger, pending settlements, and monthly financial reports via the **Escrow dashboard** *(Phase 3)*
 
 ### 3.3 Admin (Desktop Application)
+Admin accounts operate under **Model A (Unified ADMIN Authorization)**:
 
-Admin accounts belong to departments with specific roles:
+**Admin Authorization Architecture:**
+- All 9 previous specialized roles and 8 administrative departments have been consolidated into a single unified `ADMIN` role.
+- `users.role = 'admin'` is the sole authority granting full administrative capability across all operations: disputes, escrow release/refund/freeze/adjustment, seller verification, user administration, order monitoring, and admin onboarding.
+- Department assignments and specialized roles (`ACCESS_CONTROL_ADMIN`, `PAYMENT_SETTLEMENT_OFFICER`, `ESCROW_RELEASE_OFFICER`, `DISPUTE_RESOLUTION_SPECIALIST`, `TRUST_AND_SAFETY_ANALYST`, `SELLER_VERIFICATION_SPECIALIST`, `CUSTOMER_SUPPORT_SPECIALIST`, `COMPLIANCE_AUDITOR`, `AUDIT_VIEWER`) are consolidated and deprecated.
+- Audit attribution (`admin_id`, `resolved_by`, `reviewed_by`) and the IT emergency master-password security control are fully preserved.
 
-**Departments:**
-- `PRODUCT_AND_CATEGORY_MANAGEMENT`
-- `SELLER_MANAGEMENT_AND_VENDOR_RELATIONS`
-- `BUYER_SUPPORT_AND_CUSTOMER_SERVICE`
-- `TECHNOLOGY_AND_DEVELOPMENT`
-- `PAYMENTS_AND_FINANCE`
-- `LOGISTICS_AND_FULFILLMENT`
-- `MARKETING_AND_GROWTH`
-- `LEGAL_AND_COMPLIANCE`
-
-**Admin Roles:**
-- `ACCESS_CONTROL_ADMIN` — creates and revokes admin invites; manages team
-- `PAYMENT_SETTLEMENT_OFFICER` — handles payment/finance dashboard; force-release, refund, partial-refund, and adjust escrow *(Phase 3)*
-- `ESCROW_RELEASE_OFFICER` — manages escrow release and freeze operations *(Phase 3)*
-- `DISPUTE_RESOLUTION_SPECIALIST` — reviews and resolves disputes; can refund/freeze escrow tied to a dispute *(Phase 3)*
-- `TRUST_AND_SAFETY_ANALYST` — monitors users and platform safety; can freeze escrow *(Phase 3)*
-- `SELLER_VERIFICATION_SPECIALIST` — approves/rejects seller verifications
-- `CUSTOMER_SUPPORT_SPECIALIST` — handles buyer support tickets
-- `COMPLIANCE_AUDITOR` — auditing and compliance checks; can refund/adjust escrow and view all reports *(Phase 3)*
-- `AUDIT_VIEWER` — read-only access to audit data
-
-In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/admin/escrow`) is available in the React frontend for escrow overview, ledger browsing, settlement tracking, monitoring, audit trail review, and the force-release/freeze/refund/adjustment actions listed above *(Phase 3)*.
+In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/admin/escrow`) is available in the React frontend for escrow overview, ledger browsing, settlement tracking, monitoring, audit trail review, and escrow actions.
 
 ---
 
@@ -470,7 +454,7 @@ ADMIN_INVITE_TTL_HOURS=168                    # Invite expiry (default: 7 days)
 ADMIN_BOOTSTRAP_KEY=...                        # Legacy bootstrap (optional)
 IT_MASTER_PASSWORD=...                         # IT panel unlock password
 IT_SERVICE_EMAIL=...                           # Auto-login for IT service account
-IT_SERVICE_PASSWORD=...                        # Must be TECHNOLOGY_AND_DEVELOPMENT / ACCESS_CONTROL_ADMIN
+IT_SERVICE_PASSWORD=...                        # Active administrator account with role = admin
 
 # Google OAuth (optional)
 GOOGLE_CLIENT_ID=...
@@ -639,9 +623,9 @@ admin_system/
 
 ### Admin Onboarding Flow
 
-1. **IT Department** generates an invite code via the desktop app (IT panel requires `IT_MASTER_PASSWORD`)
-2. **Operations `ACCESS_CONTROL_ADMIN`** creates admin invites (specifying department + role)
-3. **Employee** registers using company email + department + role + invite code
+1. **IT Department** generates an emergency break-glass invite code via the desktop app (IT panel requires `IT_MASTER_PASSWORD`)
+2. **Logged-in Administrator (`role = admin`)** creates admin invites via the Admin Team tab
+3. **Employee** registers using company email + invite code
 
 ### Desktop App Modules
 
