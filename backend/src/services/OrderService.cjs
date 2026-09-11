@@ -94,7 +94,7 @@ class OrderService {
             if (!order) throw new OrderServiceError('Order not found', 404);
 
             await this.orderRepository.updateOrderStatus(client, orderId, normalizedStatus);
-            if (normalizedStatus === 'HANDOVER_VERIFIED' || normalizedStatus === 'COMPLETED') {
+            if ((normalizedStatus === 'HANDOVER_VERIFIED' || normalizedStatus === 'COMPLETED') && order.payment_method !== 'COD') {
                 await this.releaseOrderEscrow(client, order, 'ADMIN_OVERRIDE', {
                     performedBy: user.id,
                     ip,
@@ -109,7 +109,7 @@ class OrderService {
                     reason: normalizedNote || 'Order disputed by admin',
                 });
             }
-            if (normalizedStatus === 'REFUNDED') {
+            if (normalizedStatus === 'REFUNDED' && order.payment_method !== 'COD') {
                 await this.refundOrderPayments(client, order, 'FULL', {
                     performedBy: user.id,
                     ip,
