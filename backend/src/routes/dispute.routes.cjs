@@ -28,56 +28,48 @@ function createDisputeController(deps) {
 
 function registerAdminDisputeRoutes(app, deps) {
     const controller = createDisputeController(deps);
-    const { auth, requireRoles, requireAdminRoles } = deps;
+    const { auth, requireRoles, requireAdmin } = deps;
+    const adminGuard = requireAdmin || requireRoles('admin');
 
     app.get(
         '/api/admin/disputes/analytics',
         auth,
-        requireRoles('admin'),
+        adminGuard,
         controller.getDisputeAnalytics
     );
 
     app.get(
         '/api/admin/disputes',
         auth,
-        requireRoles('admin'),
+        adminGuard,
         controller.listAdminDisputes
     );
 
     app.get(
         '/api/admin/disputes/:id',
         auth,
-        requireRoles('admin'),
+        adminGuard,
         controller.getDisputeDetails
     );
 
     app.patch(
         '/api/admin/disputes/:id',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles(
-            'ACCESS_CONTROL_ADMIN',
-            'DISPUTE_RESOLUTION_SPECIALIST',
-            'TRUST_AND_SAFETY_ANALYST',
-            'CUSTOMER_SUPPORT_SPECIALIST',
-            'COMPLIANCE_AUDITOR'
-        ),
+        adminGuard,
         controller.updateDisputeAdminStatus
     );
 
     app.post(
         '/api/admin/disputes/:id/resolve',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles(...DISPUTE_RESOLUTION_ADMIN_ROLES),
+        adminGuard,
         controller.resolveDispute
     );
 
     app.post(
         '/api/admin/disputes/:id/appeal/resolve',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles(...DISPUTE_RESOLUTION_ADMIN_ROLES),
+        adminGuard,
         controller.resolveAppeal
     );
 }

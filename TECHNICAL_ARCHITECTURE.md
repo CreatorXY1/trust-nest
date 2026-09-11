@@ -1477,7 +1477,7 @@ Client                           Server
   "id": "uuid",
   "email": "user@example.com",
   "role": "buyer|seller|admin",
-  "adminRole": "ACCESS_CONTROL_ADMIN|null",
+  "adminRole": "ADMIN|null",
   "jti": "unique-token-id",
   "sellerType": "business|null",
   "sellerCanSell": true,
@@ -1490,7 +1490,7 @@ Client                           Server
 }
 ```
 
-**Auth middleware** performs a live DB lookup on every authenticated request to check if account exists and is not deleted.
+**Auth middleware** performs a live DB lookup on every authenticated request to check if account exists and is not deleted. Under **Model A (Unified Admin Authorization)**, `users.role = 'admin'` is the sole canonical authority for administrative access, granting full administrative permissions across all operations.
 
 ### 8.1.1 Seller Portal session flow
 
@@ -1529,7 +1529,7 @@ For Seller Portal OAuth, the initial request must include the entered company em
 
 ### 8.3 Authorization Matrix
 
-| Resource | Buyer | Seller (business) | Admin | Public |
+| Resource | Buyer | Seller (business) | Admin (Model A) | Public |
 |---|---|---|---|---|
 | Browse products | ✓ | ✓ | ✓ | ✓ |
 | Checkout / create order | ✓ | ✗ | ✗ | ✗ |
@@ -1538,9 +1538,10 @@ For Seller Portal OAuth, the initial request must include the entered company em
 | Manage own products | ✗ | ✓ | ✗ | ✗ |
 | Seller dashboard | ✗ | ✓ | ✗ | ✗ |
 | Admin dashboard | ✗ | ✗ | ✓ | ✗ |
-| Resolve disputes | ✗ | ✗ | `ACCESS_CONTROL_ADMIN` or `DISPUTE_RESOLUTION_SPECIALIST` | ✗ |
+| Resolve disputes | ✗ | ✗ | ✓ | ✗ |
 | Verify sellers | ✗ | ✗ | ✓ | ✗ |
-| Create admin invites | ✗ | ✗ | ACCESS_CONTROL_ADMIN only | ✗ |
+| Create admin invites | ✗ | ✗ | ✓ | ✗ |
+| Escrow release/refund/freeze | ✗ | ✗ | ✓ | ✗ |
 
 ---
 
@@ -1905,14 +1906,14 @@ Finds orders in `DELIVERED` or `HANDOVER_VERIFIED` status whose `updated_at` is 
 | GET | `/api/admin/orders` | JWT + admin | All orders |
 | PATCH | `/api/admin/orders/:id/status` | JWT + admin | Update order status |
 | GET | `/api/admin/disputes` | JWT + admin | All disputes |
-| PATCH | `/api/admin/disputes/:id` | JWT + admin (role-specific for financial status changes) | Update dispute status; resolution/refund paths require `ACCESS_CONTROL_ADMIN` or `DISPUTE_RESOLUTION_SPECIALIST` |
+| PATCH | `/api/admin/disputes/:id` | JWT + admin | Update dispute status; resolution/refund paths (Model A: any authenticated admin) |
 | GET | `/api/admin/users` | JWT + admin | All users |
 | PATCH | `/api/admin/users/:id/verify` | JWT + admin | Toggle seller verification |
 | GET | `/api/admin/team/members` | JWT + admin | Admin team list |
 | GET | `/api/admin/team/invites` | JWT + admin | Admin invite list |
-| POST | `/api/admin/team/invites` | JWT + admin (ACCESS_CONTROL_ADMIN) | Create invite |
-| PATCH | `/api/admin/team/invites/:id/revoke` | JWT + admin (ACCESS_CONTROL_ADMIN) | Revoke invite |
-| POST | `/api/admin/team/generate-code-it` | IT_MASTER_PASSWORD | Generate IT access code |
+| POST | `/api/admin/team/invites` | JWT + admin | Create invite (Model A: unified ADMIN invite) |
+| PATCH | `/api/admin/team/invites/:id/revoke` | JWT + admin | Revoke invite |
+| POST | `/api/admin/team/generate-code-it` | IT_MASTER_PASSWORD | Generate IT access code (rate-limited, emergency break-glass) |
 | GET | `/api/admin/payments-finance/summary` | JWT + admin | Payment/finance dashboard |
 | GET | `/api/admin/buyer-support/summary` | JWT + admin | Support dashboard |
 | GET | `/api/admin/product-category/summary` | JWT + admin | Product/category dashboard |
@@ -1925,11 +1926,11 @@ Finds orders in `DELIVERED` or `HANDOVER_VERIFIED` status whose `updated_at` is 
 | GET | `/api/admin/escrow/settlements` | JWT + admin | All settlement releases *(Phase 3)* |
 | GET | `/api/admin/escrow/monitoring` | JWT + admin | Large transactions, refund-rate outliers, seller risk flags, high-risk accounts *(Phase 3)* |
 | GET | `/api/admin/escrow/audit` | JWT + admin | Global audit trail *(Phase 3)* |
-| POST | `/api/admin/escrow/release` | JWT + admin (`ACCESS_CONTROL_ADMIN`, `PAYMENT_SETTLEMENT_OFFICER`, `ESCROW_RELEASE_OFFICER`) | Force-release escrow for an order (optionally a single seller) *(Phase 3)* |
-| POST | `/api/admin/escrow/refund` | JWT + admin (`ACCESS_CONTROL_ADMIN`, `PAYMENT_SETTLEMENT_OFFICER`, `DISPUTE_RESOLUTION_SPECIALIST`, `COMPLIANCE_AUDITOR`) | Issue a FULL refund for an order (optionally a single seller) *(Phase 3)* |
-| POST | `/api/admin/escrow/partial-refund` | JWT + admin (same roles as refund) | Issue a PARTIAL refund for a specific seller/amount *(Phase 3)* |
-| POST | `/api/admin/escrow/freeze` | JWT + admin (`ACCESS_CONTROL_ADMIN`, `ESCROW_RELEASE_OFFICER`, `DISPUTE_RESOLUTION_SPECIALIST`, `TRUST_AND_SAFETY_ANALYST`, `COMPLIANCE_AUDITOR`) | Freeze escrow for a seller on an order *(Phase 3)* |
-| POST | `/api/admin/escrow/adjustment` | JWT + admin (`ACCESS_CONTROL_ADMIN`, `PAYMENT_SETTLEMENT_OFFICER`, `COMPLIANCE_AUDITOR`) | CREDIT/DEBIT adjustment to a seller's escrow payment *(Phase 3)* |
+| POST | `/api/admin/escrow/release` | JWT + admin | Force-release escrow for an order (optionally a single seller) (Model A: any authenticated admin) |
+| POST | `/api/admin/escrow/refund` | JWT + admin | Issue a FULL refund for an order (optionally a single seller) (Model A: any authenticated admin) |
+| POST | `/api/admin/escrow/partial-refund` | JWT + admin | Issue a PARTIAL refund for a specific seller/amount (Model A: any authenticated admin) |
+| POST | `/api/admin/escrow/freeze` | JWT + admin | Freeze escrow for a seller on an order (Model A: any authenticated admin) |
+| POST | `/api/admin/escrow/adjustment` | JWT + admin | CREDIT/DEBIT adjustment to a seller's escrow payment (Model A: any authenticated admin) |
 | GET | `/api/admin/reports/escrow` | JWT + admin | Monthly financial report (gross volume, released/refund totals, settlement metrics) *(Phase 3)* |
 
 ### 17.7 Seller Operations Endpoints
@@ -2523,13 +2524,13 @@ The phase report is [`docs/phase0d-g4d1-ci-diagnostics-artifact-remediation-repo
 
 | Operation | Allowed actors |
 |---|---|
-| View admin dispute analytics/list/detail | Any authenticated `admin`, including `AUDIT_VIEWER` |
-| Resolve dispute / resolve appeal / issue resolution refund | `ACCESS_CONTROL_ADMIN`, `DISPUTE_RESOLUTION_SPECIALIST` |
-| Freeze escrow through the admin dispute update path | `ACCESS_CONTROL_ADMIN`, `DISPUTE_RESOLUTION_SPECIALIST`, `ESCROW_RELEASE_OFFICER`, `TRUST_AND_SAFETY_ANALYST`, `COMPLIANCE_AUDITOR` |
+| View admin dispute analytics/list/detail | Any authenticated `admin` (`users.role = 'admin'`) |
+| Resolve dispute / resolve appeal / issue resolution refund | Any authenticated `admin` (`users.role = 'admin'`) |
+| Freeze escrow through the admin dispute update path | Any authenticated `admin` (`users.role = 'admin'`) |
 | View/respond as buyer or seller | Existing resource-owner and portal rules |
-| Any administrative resolution as `AUDIT_VIEWER` | Denied; read-only |
+| Non-admin actors accessing admin dispute endpoints | Denied (HTTP 401/403) |
 
-The route middleware and `DisputeService` both enforce the resolution boundary. Financial writes occur only after the service authorization check and inside the existing shared `EscrowService` transaction.
+The route middleware (`requireAdmin`) and `DisputeService` enforce the administrative boundary (`users.role = 'admin'`). Financial writes occur inside the shared `EscrowService` transaction. Audit attribution (`resolved_by`, `admin_id`) is faithfully recorded for every dispute resolution action.
 
 ### Logout and credential lifecycle
 

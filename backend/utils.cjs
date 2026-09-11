@@ -112,13 +112,13 @@ function formatError(err) {
     return parts.join(' | ') || 'Unknown error';
 }
 
-function normalizeAdminRole(value, fallback = 'AUDIT_VIEWER') {
+function normalizeAdminRole(value, fallback = 'ADMIN') {
     if (!value) return fallback;
-    return String(value).trim().toUpperCase();
+    return 'ADMIN';
 }
 
 function ensureAdminRole(userLike) {
-    return normalizeAdminRole(userLike?.admin_role, 'ACCESS_CONTROL_ADMIN');
+    return 'ADMIN';
 }
 
 function resolveSenderRole(userLike) {

@@ -34,6 +34,15 @@ except ImportError:
 IT_DEPT_PASSWORD_ENV = "IT_MASTER_PASSWORD"
 
 
+class AdminOtpRequired(RuntimeError):
+    """Raised when password login succeeds but the API still requires email OTP."""
+
+    def __init__(self, otp_session_id: str, masked_email: str = "", message: str = "") -> None:
+        super().__init__(message or "Enter the verification code sent to your email.")
+        self.otp_session_id = otp_session_id
+        self.masked_email = masked_email
+
+
 def _configured_it_password() -> str:
     return os.getenv(IT_DEPT_PASSWORD_ENV, "").strip()
 
@@ -138,8 +147,27 @@ class ApiClient:
             raise RuntimeError(f"Connection failed: {exc.reason}") from exc
 
     def login(self, email: str, password: str) -> dict:
-        payload = self._call("POST", "/auth/login",
-                             {"email": email, "password": password})
+        payload = self._call("POST", "/auth/login", {
+            "email": email,
+            "password": password,
+            "portal": "buyer",
+        })
+        return self._complete_auth_payload(payload)
+
+    def verify_otp(self, otp_session_id: str, code: str) -> dict:
+        payload = self._call("POST", "/auth/verify-otp", {
+            "otpSessionId": otp_session_id,
+            "code": code,
+        })
+        return self._complete_auth_payload(payload)
+
+    def _complete_auth_payload(self, payload: dict) -> dict:
+        if payload.get("otpRequired") and payload.get("otpSessionId"):
+            raise AdminOtpRequired(
+                otp_session_id=str(payload.get("otpSessionId")),
+                masked_email=str(payload.get("maskedEmail") or ""),
+                message=str(payload.get("message") or ""),
+            )
         token = payload.get("token")
         if not token:
             raise RuntimeError("Login succeeded but token was not returned.")
@@ -333,14 +361,14 @@ class ApiClient:
     def revoke_admin_invite(self, invite_id: str) -> dict:
         return self._call("PATCH", f"/admin/team/invites/{invite_id}/revoke", {})
 
-    def generate_admin_code(self, admin_role: str, department: str, expires_hours: int = 168, generate_employee_id: bool = True) -> dict:
+    def generate_admin_code(self, admin_role: str = "ADMIN", department: str = "", expires_hours: int = 168, generate_employee_id: bool = True) -> dict:
         return self._call(
             "POST", "/admin/team/generate-code",
             {"adminRole": admin_role, "department": department,
                 "expiresHours": expires_hours, "generateEmployeeId": generate_employee_id},
         )
 
-    def generate_admin_code_it(self, it_password: str, department: str, admin_role: str = "ACCESS_CONTROL_ADMIN", expires_hours: int = 168, generate_employee_id: bool = True) -> dict:
+    def generate_admin_code_it(self, it_password: str, department: str = "", admin_role: str = "ADMIN", expires_hours: int = 168, generate_employee_id: bool = True) -> dict:
         """Generate and persist an access code using the IT master password (no admin login required)."""
         return self._call(
             "POST", "/admin/team/generate-code-it",
@@ -694,6 +722,7 @@ class AdminSystemApp(tk.Tk):
     USER_ROLE_OPTIONS = ["ALL", "buyer", "seller", "admin"]
     SELLER_TYPE_OPTIONS = ["ALL", "business"]
     ADMIN_ROLE_OPTIONS = [
+        "ADMIN",
         "ACCESS_CONTROL_ADMIN",
         "PAYMENT_SETTLEMENT_OFFICER",
         "ESCROW_RELEASE_OFFICER",
@@ -1183,6 +1212,7 @@ class AdminSystemApp(tk.Tk):
             pass
 
         # IT generator state
+        self.otp_window: tk.Toplevel | None = None
         self.it_login_window: tk.Toplevel | None = None
         self.it_panel_window: tk.Toplevel | None = None
         self.it_last_access_code_var = tk.StringVar(
@@ -1551,24 +1581,16 @@ class AdminSystemApp(tk.Tk):
 
         def _task():
             user = self.api.login(email=email, password=password)
-            role = str(user.get("role", "")).lower()
-            if role != "admin":
-                self.api.token = None
-                raise RuntimeError("This account is not an admin account.")
+            self._assert_admin_user(user)
             return user
 
         def _done(user):
-            self.current_user = user
-            self.current_department_code = admin_department_from_user(user)
-            admin_role = str(user.get("admin_role")
-                             or "ACCESS_CONTROL_ADMIN").upper()
-            self._set_status(
-                f"Signed in as {user.get('name', user.get('email', 'admin'))} "
-                f"({admin_role} - {admin_department_label(self.current_department_code)})")
-            self._save_current_session()
-            self._build_main_ui()
+            self._finish_admin_login(user)
 
         def _err(exc):
+            if isinstance(exc, AdminOtpRequired):
+                self._prompt_admin_otp(exc)
+                return
             self._set_status("Login failed")
             messagebox.showerror("Login Failed", str(exc))
 
@@ -1580,6 +1602,95 @@ class AdminSystemApp(tk.Tk):
             on_error=_err,
             close_before_done=False,
         )
+
+    def _assert_admin_user(self, user: dict) -> None:
+        role = str(user.get("role", "")).lower()
+        if role != "admin":
+            self.api.token = None
+            raise RuntimeError("This account is not an admin account.")
+
+    def _finish_admin_login(self, user: dict) -> None:
+        self.current_user = user
+        self.current_department_code = admin_department_from_user(user)
+        admin_role = str(user.get("admin_role") or "ADMIN").upper()
+        self._set_status(
+            f"Signed in as {user.get('name', user.get('email', 'admin'))} "
+            f"({admin_role} - {admin_department_label(self.current_department_code)})")
+        self._save_current_session()
+        self._build_main_ui()
+
+    def _prompt_admin_otp(self, challenge: AdminOtpRequired) -> None:
+        if getattr(self, "otp_window", None) is not None and self.otp_window.winfo_exists():
+            self.otp_window.lift()
+            self.otp_window.focus_force()
+            return
+
+        win = tk.Toplevel(self)
+        self.otp_window = win
+        win.title("Verify Admin Login")
+        win.geometry("440x220")
+        win.minsize(400, 200)
+        win.transient(self)
+        win.configure(bg=T.BG)
+
+        frame = tk.Frame(win, bg=T.BG2, padx=16, pady=14)
+        frame.pack(fill="both", expand=True)
+
+        destination = challenge.masked_email or "your admin email"
+        tk.Label(frame, text="Email verification required",
+                 bg=T.BG2, fg=T.TEXT, font=T.F_HEAD).pack(anchor="w")
+        tk.Label(
+            frame,
+            text=f"Password was accepted. Enter the code sent to {destination}.",
+            bg=T.BG2, fg=T.TEXT2, font=T.F_UI, wraplength=390, justify="left",
+        ).pack(anchor="w", pady=(4, 10))
+
+        otp_var = tk.StringVar()
+        otp_entry = _entry(frame, otp_var, width=36)
+        otp_entry.pack(anchor="w", pady=(0, 12))
+        otp_entry.focus_set()
+
+        def _submit() -> None:
+            code = otp_var.get().strip()
+            if not code:
+                messagebox.showwarning(
+                    "Missing Code", "Please enter the verification code from your email.")
+                return
+
+            def _task():
+                user = self.api.verify_otp(challenge.otp_session_id, code)
+                self._assert_admin_user(user)
+                return user
+
+            def _done(user):
+                try:
+                    win.destroy()
+                except Exception:
+                    pass
+                self.otp_window = None
+                self._finish_admin_login(user)
+
+            def _err(exc):
+                self._set_status("Login failed")
+                messagebox.showerror("Login Failed", str(exc))
+
+            self._run_async(
+                _task,
+                message="Verifying code…",
+                sub="Completing admin sign-in…",
+                on_done=_done,
+                on_error=_err,
+                parent=win,
+                close_before_done=False,
+            )
+
+        btn_row = tk.Frame(frame, bg=T.BG2)
+        btn_row.pack(fill="x")
+        _btn(btn_row, "Verify Code", _submit, accent=True).pack(side="left")
+        _btn(btn_row, "Cancel", lambda: (win.destroy(), setattr(self, "otp_window", None)),
+             small=True).pack(side="right")
+        win.bind("<Return>", lambda _event: _submit())
+        win.protocol("WM_DELETE_WINDOW", lambda: (win.destroy(), setattr(self, "otp_window", None)))
 
     # ── ADMIN REGISTRATION WINDOW ───────────────────────────────────────────
     def _close_admin_registration_window(self) -> None:
@@ -1746,7 +1857,7 @@ class AdminSystemApp(tk.Tk):
         def _task():
             if self.api.token is not None:
                 return self.api.generate_admin_code(
-                    admin_role="ACCESS_CONTROL_ADMIN",
+                    admin_role="ADMIN",
                     department=dept,
                     expires_hours=168,
                     generate_employee_id=True,
@@ -1755,7 +1866,7 @@ class AdminSystemApp(tk.Tk):
                 return self.api.generate_admin_code_it(
                     it_password=self.it_unlocked_password,
                     department=dept,
-                    admin_role="ACCESS_CONTROL_ADMIN",
+                    admin_role="ADMIN",
                     expires_hours=168,
                     generate_employee_id=True,
                 )
@@ -2039,7 +2150,7 @@ class AdminSystemApp(tk.Tk):
             self.current_department_code = admin_department_from_user(user)
             self._close_admin_registration_window()
             admin_role = str(user.get("admin_role")
-                             or "ACCESS_CONTROL_ADMIN").upper()
+                             or "ADMIN").upper()
             self._set_status(
                 f"Admin registered: {user.get('email')} "
                 f"({admin_role} - {admin_department_label(self.current_department_code)})")
@@ -2094,8 +2205,8 @@ class AdminSystemApp(tk.Tk):
     # ── MAIN UI ─────────────────────────────────────────────────────────────
     def _current_admin_role(self) -> str:
         if not self.current_user:
-            return "ACCESS_CONTROL_ADMIN"
-        return str(self.current_user.get("admin_role") or "ACCESS_CONTROL_ADMIN").upper()
+            return "ADMIN"
+        return str(self.current_user.get("admin_role") or "ADMIN").upper()
 
     def _current_department(self) -> str:
         if self.current_user:
@@ -2104,10 +2215,7 @@ class AdminSystemApp(tk.Tk):
         return self.current_department_code
 
     def _has_full_admin_control(self) -> bool:
-        return (
-            self._current_department() == "TECHNOLOGY_AND_DEVELOPMENT"
-            and self._current_admin_role() == "ACCESS_CONTROL_ADMIN"
-        )
+        return True
 
     def _department_profile(self) -> dict:
         dept = self._current_department()
@@ -2118,68 +2226,42 @@ class AdminSystemApp(tk.Tk):
         return {
             "title": title,
             "purpose": (
-                "Use this department dashboard for assigned objectives, "
+                "Use this administration dashboard for assigned objectives, "
                 "daily checks, and TrustNest admin coordination."
             ),
             "objectives": [
                 (
-                    "Department Process",
+                    "Administration Process",
                     [
-                        "Review assigned department activity.",
-                        "Use relevant shared tabs for customer, seller, order, or dispute checks.",
-                        "Coordinate with Technology & Development for access-control changes.",
+                        "Review platform and seller activity.",
+                        "Use functional tabs for customer, seller, order, or dispute checks.",
+                        "Coordinate platform access control and moderation.",
                     ],
                 )
             ],
         }
 
     def _visible_department_tabs(self) -> set[str]:
-        if self._has_full_admin_control():
-            return {"platform_dashboard", "orders", "disputes", "users", "admin_team"}
-
-        dept = self._current_department()
-        if dept == "PRODUCT_AND_CATEGORY_MANAGEMENT":
-            return {"department_dashboard", "users"}
-        if dept == "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS":
-            return {"department_dashboard", "users", "disputes"}
-        if dept == "BUYER_SUPPORT_AND_CUSTOMER_SERVICE":
-            return {"department_dashboard", "orders", "disputes", "users"}
-        if dept == "PAYMENTS_AND_FINANCE":
-            return {"department_dashboard", "orders", "disputes", "users"}
-        if dept == "LOGISTICS_AND_FULFILLMENT":
-            return {"department_dashboard", "orders", "disputes", "users"}
-        if dept == "LEGAL_AND_COMPLIANCE":
-            return {"department_dashboard", "disputes", "users"}
-        if dept == "MARKETING_AND_GROWTH":
-            return {"department_dashboard", "users"}
-        return {"department_dashboard"}
+        return {
+            "platform_dashboard",
+            "orders",
+            "disputes",
+            "users",
+            "seller_management",
+            "payments_finance",
+            "logistics",
+            "product_category",
+            "buyer_support",
+            "admin_team",
+        }
 
     def _department_user_role_scope(self) -> str | None:
-        dept = self._current_department()
-        if dept in ("PRODUCT_AND_CATEGORY_MANAGEMENT", "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS"):
-            return "seller"
-        if dept == "BUYER_SUPPORT_AND_CUSTOMER_SERVICE":
-            return "buyer"
         return None
 
     def _department_user_role_values(self) -> list[str]:
-        dept = self._current_department()
-        if dept in ("PRODUCT_AND_CATEGORY_MANAGEMENT", "SELLER_MANAGEMENT_AND_VENDOR_RELATIONS"):
-            return ["seller"]
-        if dept == "BUYER_SUPPORT_AND_CUSTOMER_SERVICE":
-            return ["buyer"]
-        if dept in ("PAYMENTS_AND_FINANCE", "LOGISTICS_AND_FULFILLMENT"):
-            return ["ALL", "buyer", "seller"]
-        if dept in ("MARKETING_AND_GROWTH", "LEGAL_AND_COMPLIANCE"):
-            return ["buyer", "seller"]
         return self.USER_ROLE_OPTIONS
 
     def _department_users_tab_label(self) -> str:
-        role_scope = self._department_user_role_scope()
-        if role_scope == "seller":
-            return "Sellers"
-        if role_scope == "buyer":
-            return "Buyers"
         return "Users"
 
     def _reset_view_refs(self) -> None:
@@ -2278,7 +2360,7 @@ class AdminSystemApp(tk.Tk):
             highlightthickness=1, highlightbackground=T.BORDER,
         )
         badge_bg.pack(side="left")
-        tk.Label(badge_bg, text=f"  {dept_label}  ",
+        tk.Label(badge_bg, text="  ADMIN  ",
                  bg=T.BG4, fg=T.ACCENT, font=T.F_SMALL,
                  pady=3).pack()
 
@@ -2305,19 +2387,16 @@ class AdminSystemApp(tk.Tk):
         self.notebook = ttk.Notebook(self.main_frame)
         self.notebook.pack(fill="both", expand=True, padx=4, pady=(2, 4))
 
-        visible_tabs = self._visible_department_tabs()
-        if "platform_dashboard" in visible_tabs:
-            self._build_dashboard_tab()
-        else:
-            self._build_department_dashboard_tab()
-        if "orders" in visible_tabs:
-            self._build_orders_tab()
-        if "disputes" in visible_tabs:
-            self._build_disputes_tab()
-        if "users" in visible_tabs:
-            self._build_users_tab()
-        if "admin_team" in visible_tabs:
-            self._build_admin_team_tab()
+        self._build_dashboard_tab()
+        self._build_orders_tab()
+        self._build_disputes_tab()
+        self._build_users_tab()
+        self._build_seller_management_dashboard_tab()
+        self._build_payments_finance_dashboard_tab()
+        self._build_logistics_dashboard_tab()
+        self._build_product_category_dashboard_tab()
+        self._build_buyer_support_dashboard_tab()
+        self._build_admin_team_tab()
         self._refresh_all()
 
     # ── DASHBOARD TAB ───────────────────────────────────────────────────────
@@ -4838,8 +4917,7 @@ class AdminSystemApp(tk.Tk):
         self.notebook.add(tab, text="  Admin Team  ")
         self.admin_team_tab = tab
 
-        role_value = str(self.current_user.get("admin_role") or "ACCESS_CONTROL_ADMIN").upper() \
-            if self.current_user else "ACCESS_CONTROL_ADMIN"
+        role_value = self._current_admin_role()
         self.current_admin_role_var = tk.StringVar(
             value=f"Signed-in role: {role_value}")
         tk.Label(tab, textvariable=self.current_admin_role_var,

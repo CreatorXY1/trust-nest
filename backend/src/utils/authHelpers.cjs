@@ -79,23 +79,8 @@ function getSellerTypeForPortal(portal) {
  * @param {string} fallback
  * @param {string[]} departmentValues - ADMIN_DEPARTMENT_VALUES array
  */
-function normalizeAdminDepartment(value, fallback = '', departmentValues = []) {
-    const raw = String(value ?? '')
-        .trim()
-        .toUpperCase()
-        .replace(/&/g, 'AND')
-        .replace(/[\s-]+/g, '_')
-        .replace(/\//g, '_AND_');
-    if (!raw) return fallback;
-
-    // Map common synonyms to the new department values
-    if (raw === 'INFORMATION_TECHNOLOGY' || raw === 'IT') return 'TECHNOLOGY_AND_DEVELOPMENT';
-    if (raw === 'RISK_AND_COMPLIANCE' || raw === 'COMPLIANCE') return 'LEGAL_AND_COMPLIANCE';
-    if (raw === 'FINANCE') return 'PAYMENTS_AND_FINANCE';
-    if (raw === 'SUPPORT' || raw === 'CUSTOMER_SERVICE') return 'BUYER_SUPPORT_AND_CUSTOMER_SERVICE';
-    if (raw === 'DISPUTES' || raw === 'DISPUTE') return 'BUYER_SUPPORT_AND_CUSTOMER_SERVICE';
-    if (departmentValues.includes(raw)) return raw;
-    return fallback;
+function normalizeAdminDepartment(value, fallback = null, departmentValues = []) {
+    return null;
 }
 
 /**

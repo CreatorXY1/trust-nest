@@ -1,9 +1,11 @@
 # TrustNest Department Structure
 
-> **Document Version:** 1.0.0  
+> **Document Version:** 1.1.0  
 > **Created:** 2026-07-21  
-> **Status:** Source of Truth — Organizational Architecture  
-> **Companion Documents:** `department-roles-and-responsibilities.md`, `admin-system.md`, `PROJECT_OVERVIEW.md` §3.3
+> **Updated:** 2026-09-07 (Model A Unified Admin Architecture)  
+> **Status:** Historical Reference / Deprecated — Superseded by Model A Unified Admin Architecture  
+> **Important Notice:** As of Model A migration, administrative permissions and access boundaries are no longer department-scoped. All authenticated administrators (`users.role = 'admin'`) possess unified platform authority. Department structures documented herein represent historical context and cosmetic taxonomy only.  
+> **Companion Documents:** `PROJECT_OVERVIEW.md` §3.3, `admin-system.md`
 
 ---
 

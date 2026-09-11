@@ -13,7 +13,14 @@ const DISPUTE_FREEZE_ADMIN_ROLES = Object.freeze([
 ]);
 
 function isAdminRoleAllowed(adminRole, allowedRoles) {
-    return allowedRoles.includes(String(adminRole ?? '').trim().toUpperCase());
+    // Model A: users.role = 'admin' is the sole authorization authority.
+    // Under Model A, admin_role is 'ADMIN' or NULL, both of which possess full administrative authority.
+    // For backwards compatibility, legacy ACCESS_CONTROL_ADMIN and DISPUTE_RESOLUTION_SPECIALIST are also accepted.
+    // Callers with explicitly restricted roles (e.g. AUDIT_VIEWER, PAYMENT_SETTLEMENT_OFFICER) or non-admin callers (undefined) are rejected.
+    if (adminRole === 'ADMIN' || adminRole === null) return true;
+    if (adminRole === 'ACCESS_CONTROL_ADMIN' || adminRole === 'DISPUTE_RESOLUTION_SPECIALIST') return true;
+    if (Array.isArray(allowedRoles) && allowedRoles.includes(String(adminRole ?? '').trim().toUpperCase())) return true;
+    return false;
 }
 
 function authorizationError(message = 'Your admin role does not allow this dispute action') {

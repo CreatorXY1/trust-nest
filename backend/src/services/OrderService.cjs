@@ -81,13 +81,7 @@ class OrderService {
             throw new OrderServiceError('Unsupported order status for admin update', 400);
         }
 
-        const adminRole = this.ensureAdminRole(user);
-        if (
-            ['PAYMENT_SETTLEMENT_OFFICER', 'ESCROW_RELEASE_OFFICER'].includes(adminRole)
-            && !FINANCE_ORDER_STATUSES.has(normalizedStatus)
-        ) {
-            throw new OrderServiceError('Finance admins can only apply approved finance order statuses.', 403);
-        }
+        // Model A: All authenticated administrators have full capability across all approved admin order statuses.
 
         return this.orderRepository.withTransaction(async (client) => {
             const order = await this.orderRepository.findOrderById(client, orderId);

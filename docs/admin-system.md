@@ -1,9 +1,11 @@
 # TrustNest Admin System (Desktop Application)
 
-> **Document Version:** 1.0.0  
+> **Document Version:** 1.1.0  
 > **Created:** 2026-07-21  
-> **Status:** Source of Truth — Operations Architecture  
-> **Companion Documents:** `PROJECT_OVERVIEW.md` §10, `TECHNICAL_ARCHITECTURE.md` §13, `department-structure.md`, `department-roles-and-responsibilities.md`
+> **Updated:** 2026-09-07 (Model A Unified Admin Architecture)  
+> **Status:** Active — Model A Unified Admin Architecture  
+> **Note on Model A:** Under Model A, all administrative accounts carry unified `ADMIN` authority governed solely by `users.role = 'admin'`. Department assignments and specialized roles are deprecated and no longer authorization boundaries. All 10 desktop application tabs are unconditionally mounted and accessible to any authenticated administrator.  
+> **Companion Documents:** `PROJECT_OVERVIEW.md` §3.3, `TECHNICAL_ARCHITECTURE.md`, `department-structure.md`
 
 ---
 

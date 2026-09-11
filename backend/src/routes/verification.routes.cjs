@@ -34,8 +34,9 @@ function registerVerificationRoutes(app, deps) {
         requireSellerType,
         requireSellerContextIfSeller,
         requireSellerMembershipRole,
-        requireAdminRoles,
+        requireAdmin,
     } = deps;
+    const adminGuard = requireAdmin || requireRoles('admin');
 
     app.post(
         '/api/verification/submit',
@@ -54,31 +55,24 @@ function registerVerificationRoutes(app, deps) {
         verificationController.resubmitVerification
     );
 
-    const verificationAdmins = requireAdminRoles(
-        'SELLER_VERIFICATION_SPECIALIST',
-        'TRUST_AND_SAFETY_ANALYST',
-        'ACCESS_CONTROL_ADMIN'
-    );
-    app.get('/api/admin/verifications', auth, requireRoles('admin'), verificationAdmins, verificationController.listAdminVerifications);
-    app.get('/api/admin/verifications/:id', auth, requireRoles('admin'), verificationAdmins, verificationController.getAdminVerificationById);
-    app.get('/api/admin/verifications/:id/documents/:documentId', auth, requireRoles('admin'), verificationAdmins, verificationController.getAdminVerificationDocument);
-    app.patch('/api/admin/verifications/:id/review', auth, requireRoles('admin'), verificationAdmins, verificationController.reviewVerification);
+    app.get('/api/admin/verifications', auth, adminGuard, verificationController.listAdminVerifications);
+    app.get('/api/admin/verifications/:id', auth, adminGuard, verificationController.getAdminVerificationById);
+    app.get('/api/admin/verifications/:id/documents/:documentId', auth, adminGuard, verificationController.getAdminVerificationDocument);
+    app.patch('/api/admin/verifications/:id/review', auth, adminGuard, verificationController.reviewVerification);
     app.patch(
         '/api/admin/verifications/:id/suspend',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'),
+        adminGuard,
         verificationController.suspendVerification
     );
-    app.post('/api/admin/verifications/:id/reinstate', auth, requireRoles('admin'), verificationAdmins, verificationController.reinstateVerification);
+    app.post('/api/admin/verifications/:id/reinstate', auth, adminGuard, verificationController.reinstateVerification);
 
     app.get('/api/trust/score/me', auth, requireSellerType('business'), verificationController.getOwnTrustScore);
     app.get('/api/trust/score/:sellerId', verificationController.getPublicTrustScore);
     app.post(
         '/api/trust/score/:sellerId/recalculate',
         auth,
-        requireRoles('admin'),
-        requireAdminRoles('TRUST_AND_SAFETY_ANALYST', 'ACCESS_CONTROL_ADMIN'),
+        adminGuard,
         verificationController.recalculateTrustScore
     );
 }

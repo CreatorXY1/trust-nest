@@ -34,7 +34,8 @@ async function main() {
     const result = await pool.query(
       `UPDATE users
           SET role='admin',
-              admin_role='OWNER',
+              admin_role='ADMIN',
+              admin_department=NULL,
               seller_type=NULL,
               seller_onboarding_step=1,
               seller_onboarding_completed=FALSE,

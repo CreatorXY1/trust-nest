@@ -197,6 +197,33 @@ describe('AuthEnhancements - Security & Business Rules', () => {
       expect(verifyRes.token).toBe('jwt.token.mock');
       expect(verifyRes.user.id).toBe('user-999');
     });
+
+    it('issues a token immediately for admin accounts and skips the OTP email', async () => {
+      mockUserRepo.findByEmailWithPassword.mockResolvedValue({
+        id: 'admin-1',
+        email: 'admin@trustnest.example',
+        role: 'admin',
+        admin_role: 'ADMIN',
+        password_hash: 'Password123!',
+      });
+      const sendOtpEmail = vi.spyOn(authService, '_sendOtpEmail').mockResolvedValue({ provider: 'console' });
+
+      const loginRes = await authService.login({
+        email: 'admin@trustnest.example',
+        password: 'Password123!',
+        portal: 'buyer',
+      }, { clientIp: '127.0.0.1' });
+
+      expect(loginRes.token).toBe('jwt.token.mock');
+      expect(loginRes.adminLogin).toBe(true);
+      expect(loginRes.user).toMatchObject({
+        id: 'admin-1',
+        email: 'admin@trustnest.example',
+        role: 'admin',
+      });
+      expect(loginRes.otpRequired).toBeUndefined();
+      expect(sendOtpEmail).not.toHaveBeenCalled();
+    });
   });
 
   describe('4. Failed Login Protection & Lockout', () => {

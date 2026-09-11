@@ -28,7 +28,7 @@ Import `schema.sql` into PostgreSQL, then configure `.env`:
 - `ADMIN_BOOTSTRAP_KEY=...` (legacy/optional bootstrap route only)
 - `IT_MASTER_PASSWORD=...` (IT Department master password — used by the desktop app to unlock the IT panel; defaults to a built-in value if not set)
 - `IT_SERVICE_EMAIL=...` (optional — IT service account email; when set alongside `IT_SERVICE_PASSWORD`, the desktop app silently auto-logs in when the IT panel is unlocked so access code generation works without a separate manual login)
-- `IT_SERVICE_PASSWORD=...` (optional — IT service account password; must be a `TECHNOLOGY_AND_DEVELOPMENT / ACCESS_CONTROL_ADMIN` account)
+- `IT_SERVICE_PASSWORD=...` (optional — IT service account password; must be an active administrator account with `role = admin`)
 
 ### Google OAuth (Optional)
 
@@ -92,21 +92,13 @@ npm run admin:app
 
 Admin onboarding is invite-based:
 
-- Operations access-control admin (`ACCESS_CONTROL_ADMIN`) generates invite code in **Admin Team > Create Admin Invite**
-- Access control selects both:
-  - `Department` (OPERATIONS / PAYMENTS / ESCROW / DISPUTE_RESOLUTION / TRUST_AND_SAFETY / CUSTOMER_SUPPORT)
-  - `Role` (selected independently based on assigned responsibility)
-- Employee uses **Register Admin (Invite)** in desktop app:
+- Any authenticated administrator can generate an invite code in **Admin Team > Create Admin Invite** (or generate an IT break-glass code with `IT_MASTER_PASSWORD`).
+- Under **Model A (Unified Admin)**, all administrators hold the unified `ADMIN` role with full administrative capability. Department gating and specialized roles have been consolidated.
+- Employee uses **Register Admin (Invite)** in the desktop app:
   - Company email
-  - Department + role (must match invite)
+  - Password & Employee ID
   - Invite code
-
-The app provides:
-- Overview metrics (buyers/sellers/orders/disputes/deletion queue)
-- Order monitoring + admin status updates
-- Dispute monitoring + resolution updates
-- User monitoring + seller verification toggles
-- Admin team management (members + invite-based admin onboarding)
+- Every authenticated admin user has full access across all operational tabs (Dashboard, Orders, Disputes, Users, Seller Management, Finance & Payments, Logistics, Products & Categories, Buyer Support, Admin Team).
 
 ## 4. Optional: Promote Existing Account to Admin (Legacy Utility)
 
@@ -227,8 +219,7 @@ For Google Sign-in functionality:
 - `PATCH /api/admin/team/invites/:id/revoke`
 
 All require:
-- Admin JWT token (`role = admin`) for team/admin operations
-- Operations department membership (`admin_department = OPERATIONS`) and role `ACCESS_CONTROL_ADMIN` to create/revoke admin invite codes
+- Admin JWT token (`role = admin`) for team/admin operations under Model A unified administration (departments and specialized admin roles are deprecated and no longer authorization boundaries).
 
 ## Auth API Endpoints
 
