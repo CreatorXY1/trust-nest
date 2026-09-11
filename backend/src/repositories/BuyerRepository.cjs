@@ -190,11 +190,11 @@ class BuyerRepository {
         return result.rows;
     }
 
-    async createOrder(client, { orderId, buyerId, checkoutKey, subtotal, shipping, escrowFee, total, shippingAddress, paymentMethod }) {
+    async createOrder(client, { orderId, buyerId, checkoutKey, subtotal, shipping, escrowFee, total, shippingAddress, paymentMethod, status = 'PENDING' }) {
         await client.query(
             `INSERT INTO orders (id, buyer_id, status, subtotal, shipping, escrow_fee, total, shipping_address, payment_method, checkout_key)
-       VALUES ($1,$2,'PENDING',$3,$4,$5,$6,$7,$8,$9)`,
-            [orderId, buyerId, subtotal, shipping, escrowFee, total, JSON.stringify(shippingAddress), paymentMethod, checkoutKey]
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+            [orderId, buyerId, status, subtotal, shipping, escrowFee, total, JSON.stringify(shippingAddress), paymentMethod, checkoutKey]
         );
     }
 

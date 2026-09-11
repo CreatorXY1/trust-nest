@@ -34,6 +34,7 @@ function formatInCurrency(amount, currencyCode) {
 
 const PAYMENT_METHODS = [
   { value: 'CARD', title: 'Card Payment', note: 'Pay securely through Stripe.' },
+  { value: 'COD', title: 'Cash on Delivery', note: 'Pay in cash when your order arrives.' },
 ];
 
 function newCheckoutKey() {
@@ -41,7 +42,7 @@ function newCheckoutKey() {
   return `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function getItemPricing(item) {
+function getItemPricing(item, includeEscrow = true) {
   const finalUnit = Number(item.price) || 0;
   const originalUnitRaw = Number(item.originalPrice);
   const originalUnit = Number.isFinite(originalUnitRaw) && originalUnitRaw > 0 ? originalUnitRaw : finalUnit;
@@ -49,7 +50,7 @@ function getItemPricing(item) {
   const discountPercent = Number(item.discountPercent) > 0 ? Number(item.discountPercent) : 0;
   const discountAmount = Math.max((originalUnit - finalUnit) * quantity, 0);
   const productPrice = finalUnit * quantity;
-  const escrowPercent = Number(item.escrowFeePercent) || 0;
+  const escrowPercent = includeEscrow ? Number(item.escrowFeePercent) || 0 : 0;
   const escrowFee = productPrice * (escrowPercent / 100);
 
   return {
@@ -78,7 +79,7 @@ const EMPTY_ADDRESS = {
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { formatAmount, formatRaw } = useCurrency();
+  const { formatRaw } = useCurrency();
   const { items, subtotal, escrowFees, clearCart, isEmpty } = useCart();
 
   const [addresses, setAddresses] = useState([]);
@@ -100,7 +101,8 @@ export default function CheckoutPage() {
   const checkoutKeyRef = useRef(null);
 
   const shipping = isEmpty ? 0 : SHIPPING_FEE;
-  const total = subtotal + escrowFees + shipping;
+  const checkoutEscrowFees = paymentMethod === 'COD' ? 0 : escrowFees;
+  const total = subtotal + checkoutEscrowFees + shipping;
   const mapEmbedUrl = useMemo(
     () => getLocationMapEmbedUrl(detectedLocation),
     [detectedLocation]
@@ -323,6 +325,10 @@ export default function CheckoutPage() {
 
       const data = await ordersAPI.create(payload);
       if (data.status === 'PAYMENT_HELD') {
+        finishCheckout(data.orderId);
+        return;
+      }
+      if (paymentMethod === 'COD') {
         finishCheckout(data.orderId);
         return;
       }
@@ -574,6 +580,7 @@ export default function CheckoutPage() {
                   name="paymentMethod"
                   checked={paymentMethod === option.value}
                   onChange={() => setPaymentMethod(option.value)}
+                  disabled={Boolean(paymentSession)}
                   className="mt-1"
                 />
                 <span>
@@ -583,6 +590,11 @@ export default function CheckoutPage() {
               </label>
             ))}
           </div>
+          {paymentMethod === 'COD' && !paymentSession ? (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              Pay the full order total in cash to the delivery partner when your order arrives. Please keep the exact amount ready when possible.
+            </div>
+          ) : null}
           {paymentSession && !paymentSession.mock ? (
             <div className="mt-5 space-y-3 border-t border-gray-200 pt-4">
               <p className="text-sm text-slate-muted">Complete the Stripe payment before the order is secured in escrow.</p>
@@ -596,7 +608,7 @@ export default function CheckoutPage() {
         <h2 className="text-xl font-display font-semibold">Order Summary</h2>
         <div className="space-y-2 text-sm">
           {items.map((item) => {
-            const pricing = getItemPricing(item);
+            const pricing = getItemPricing(item, paymentMethod !== 'COD');
             return (
               <div key={item.key} className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-1.5">
                 <div className="flex items-start justify-between gap-3">
@@ -633,7 +645,7 @@ export default function CheckoutPage() {
           </div>
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Escrow fees</span>
-            <span className="text-slate-text">{formatRaw(escrowFees)}</span>
+            <span className="text-slate-text">{formatRaw(checkoutEscrowFees)}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-slate-muted">Shipping</span>
@@ -649,10 +661,14 @@ export default function CheckoutPage() {
           </p>
         </div>
 
-        <EscrowBadge size="lg" />
+        {paymentMethod === 'COD' ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+            Cash on delivery selected. Payment is due when the order arrives.
+          </div>
+        ) : <EscrowBadge size="lg" />}
 
         <Button fullWidth size="lg" loading={placingOrder || confirmingPayment} onClick={handlePlaceOrder}>
-          {paymentSession ? 'Pay securely' : 'Continue to payment'}
+          {paymentSession ? 'Pay securely' : paymentMethod === 'COD' ? 'Place order' : 'Continue to payment'}
         </Button>
 
         {paymentSession ? (
