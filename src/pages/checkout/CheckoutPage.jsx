@@ -241,7 +241,12 @@ export default function CheckoutPage() {
       const position = await requestCurrentPosition();
       const latitude = position.coords.latitude;
       const longitude = position.coords.longitude;
-      const details = await reverseGeocode(latitude, longitude);
+      let details = {};
+      try {
+        details = await reverseGeocode(latitude, longitude);
+      } catch {
+        // Coordinates still provide a useful map preview when address lookup is unavailable.
+      }
 
       setDetectedLocation({
         latitude,

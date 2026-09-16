@@ -71,6 +71,7 @@ export async function reverseGeocode(latitude, longitude, options = {}) {
   const country = normalizeCountry(payload.countryName || '');
   const postcode = payload.postcode || '';
   const plusCode = payload.plusCode || '';
+  const addressLine1 = payload.addressLine1 || payload.address?.road || '';
 
   return {
     city,
@@ -79,7 +80,7 @@ export async function reverseGeocode(latitude, longitude, options = {}) {
     postcode,
     locality,
     plusCode,
-    addressLine1: buildSuggestedAddressLine({ locality, city, plusCode }),
+    addressLine1: addressLine1 || buildSuggestedAddressLine({ locality, city, plusCode }),
   };
 }
 
