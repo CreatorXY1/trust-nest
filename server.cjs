@@ -240,6 +240,7 @@ const URL_ENCODED_BODY_LIMIT = process.env.URL_ENCODED_BODY_LIMIT ?? '1mb';
 const CURRENCY_RATES_BASE = 'PHP';
 const CURRENCY_RATES_PROVIDER_URL = process.env.CURRENCY_RATES_PROVIDER_URL ?? 'https://open.er-api.com/v6/latest';
 const REVERSE_GEOCODE_PROVIDER_URL = process.env.REVERSE_GEOCODE_PROVIDER_URL ?? 'https://api.bigdatacloud.net/data/reverse-geocode-client';
+const REVERSE_GEOCODE_FALLBACK_URL = process.env.REVERSE_GEOCODE_FALLBACK_URL ?? 'https://nominatim.openstreetmap.org/reverse';
 const REVERSE_GEOCODE_TIMEOUT_MS = Math.max(
     1000,
     parseInt(process.env.REVERSE_GEOCODE_TIMEOUT_MS ?? '8000', 10)
@@ -2741,6 +2742,21 @@ const USER_PUBLIC_SELECT = `
 // Reverse geocoding is intentionally proxied through the backend. Calling the
 // provider directly from the browser is blocked by the production CSP and can
 // also fail when the provider's CORS policy changes.
+async function fetchReverseGeocode(url, headers) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REVERSE_GEOCODE_TIMEOUT_MS);
+
+    try {
+        return await fetch(url, {
+            method: 'GET',
+            headers,
+            signal: controller.signal,
+        });
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
 app.get('/api/location/reverse-geocode', async (req, res) => {
     const latitude = Number(req.query.latitude);
     const longitude = Number(req.query.longitude);
@@ -2750,32 +2766,48 @@ app.get('/api/location/reverse-geocode', async (req, res) => {
         return res.status(400).json({ message: 'Valid latitude and longitude are required.' });
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), REVERSE_GEOCODE_TIMEOUT_MS);
-
     try {
         const providerUrl = new URL(REVERSE_GEOCODE_PROVIDER_URL);
         providerUrl.searchParams.set('latitude', String(latitude));
         providerUrl.searchParams.set('longitude', String(longitude));
         providerUrl.searchParams.set('localityLanguage', 'en');
 
-        const response = await fetch(providerUrl, {
-            method: 'GET',
-            headers: { Accept: 'application/json' },
-            signal: controller.signal,
-        });
+        let response;
+        try {
+            response = await fetchReverseGeocode(providerUrl, { Accept: 'application/json' });
+        } catch (err) {
+            console.warn('[ReverseGeocode] primary provider failed:', err?.message ?? 'request failed');
+        }
+
+        if (!response?.ok) {
+            const fallbackUrl = new URL(REVERSE_GEOCODE_FALLBACK_URL);
+            fallbackUrl.searchParams.set('lat', String(latitude));
+            fallbackUrl.searchParams.set('lon', String(longitude));
+            fallbackUrl.searchParams.set('format', 'jsonv2');
+            response = await fetchReverseGeocode(fallbackUrl, {
+                Accept: 'application/json',
+                'User-Agent': 'TrustNest/1.0 (location lookup)',
+            });
+        }
 
         if (!response.ok) {
-            throw new Error(`Reverse geocoding provider returned ${response.status}`);
+            throw new Error(`Reverse geocoding providers returned ${response.status}`);
         }
 
         const payload = await response.json();
-        return res.json(payload);
+        const address = payload.address ?? {};
+        return res.json({
+            ...payload,
+            city: payload.city || address.city || address.town || address.village || address.municipality || '',
+            principalSubdivision: payload.principalSubdivision || address.state || address.region || '',
+            countryName: payload.countryName || address.country || '',
+            postcode: payload.postcode || address.postcode || '',
+            locality: payload.locality || address.suburb || address.neighbourhood || '',
+            addressLine1: payload.addressLine1 || [address.house_number, address.road].filter(Boolean).join(' '),
+        });
     } catch (err) {
         console.warn('[ReverseGeocode]', err?.name === 'AbortError' ? 'provider timeout' : (err?.message ?? 'provider request failed'));
         return res.status(502).json({ message: 'Location details are temporarily unavailable. Please enter the address manually.' });
-    } finally {
-        clearTimeout(timeout);
     }
 });
 

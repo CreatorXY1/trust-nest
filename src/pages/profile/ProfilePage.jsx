@@ -328,8 +328,10 @@ export default function ProfilePage() {
     } else if (locationTarget === 'address') {
       setAddressForm((prev) => ({
         ...prev,
+        line1: detectedLocation.addressLine1 || prev.line1,
         city: detectedLocation.city || prev.city,
         province: detectedLocation.region || prev.province,
+        zip: detectedLocation.postcode || prev.zip,
         country: detectedLocation.country || prev.country,
       }));
     }
@@ -743,93 +745,93 @@ export default function ProfilePage() {
             <article className="glass rounded-2xl p-5">
               <h2 className="text-xl font-display font-semibold mb-4">Personal Information</h2>
               <form onSubmit={handleSavePersonalInfo} className="space-y-3">
-              <Input
-                label="Full Name"
-                required
-                value={personalForm.name}
-                onChange={(event) => setPersonalForm((prev) => ({ ...prev, name: event.target.value }))}
-              />
-              <div className="grid gap-3 md:grid-cols-2">
                 <Input
-                  type="date"
-                  label="Birthdate"
-                  value={personalForm.birthdate}
-                  onChange={(event) => setPersonalForm((prev) => ({ ...prev, birthdate: event.target.value }))}
+                  label="Full Name"
+                  required
+                  value={personalForm.name}
+                  onChange={(event) => setPersonalForm((prev) => ({ ...prev, name: event.target.value }))}
                 />
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Input
+                    type="date"
+                    label="Birthdate"
+                    value={personalForm.birthdate}
+                    onChange={(event) => setPersonalForm((prev) => ({ ...prev, birthdate: event.target.value }))}
+                  />
+                  <Input
+                    type="number"
+                    min="0"
+                    max="130"
+                    label="Age"
+                    value={personalForm.age}
+                    onChange={(event) => setPersonalForm((prev) => ({ ...prev, age: event.target.value }))}
+                  />
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Select
+                    label="Sex"
+                    value={personalForm.sex}
+                    onChange={(event) => setPersonalForm((prev) => ({ ...prev, sex: event.target.value }))}
+                  >
+                    <option value="">Prefer not to say</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Non-binary">Non-binary</option>
+                  </Select>
+                  <Select
+                    label="Marital Status"
+                    value={personalForm.maritalStatus}
+                    onChange={(event) => setPersonalForm((prev) => ({ ...prev, maritalStatus: event.target.value }))}
+                  >
+                    <option value="">Prefer not to say</option>
+                    <option value="Single">Single</option>
+                    <option value="Married">Married</option>
+                    <option value="Separated">Separated</option>
+                    <option value="Divorced">Divorced</option>
+                    <option value="Widowed">Widowed</option>
+                  </Select>
+                </div>
+                <CountrySelectWithLocation
+                  label="Country"
+                  value={personalForm.country}
+                  onChange={(event) => {
+                    const selectedCountry = normalizeCountryName(event.target.value);
+                    const nextCurrency = getCurrencyForCountry(selectedCountry);
+                    setPersonalForm((prev) => ({
+                      ...prev,
+                      country: selectedCountry,
+                      preferredCurrency: nextCurrency || prev.preferredCurrency,
+                    }));
+                  }}
+                  onShareLocation={() => handleShareLocation('personal')}
+                  helper="Choose from 195 supported countries or detect automatically."
+                />
+                {isBusinessSeller ? (
+                  <Input label="Marketplace Currency" value="PHP" readOnly helper="TrustNest uses PHP for this Davao City marketplace." />
+                ) : (
+                  <Select
+                    label="Preferred Currency"
+                    value={personalForm.preferredCurrency}
+                    onChange={(event) =>
+                      setPersonalForm((prev) => ({ ...prev, preferredCurrency: event.target.value.toUpperCase() }))
+                    }
+                  >
+                    <option value="">Select currency</option>
+                    {CURRENCY_OPTIONS.map((currency) => (
+                      <option key={currency.code} value={currency.code}>
+                        {currency.code} - {currency.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
                 <Input
-                  type="number"
-                  min="0"
-                  max="130"
-                  label="Age"
-                  value={personalForm.age}
-                  onChange={(event) => setPersonalForm((prev) => ({ ...prev, age: event.target.value }))}
+                  label="Live In"
+                  placeholder="City / Province / Country"
+                  value={personalForm.livesIn}
+                  onChange={(event) => setPersonalForm((prev) => ({ ...prev, livesIn: event.target.value }))}
                 />
-              </div>
-              <div className="grid gap-3 md:grid-cols-2">
-                <Select
-                  label="Sex"
-                  value={personalForm.sex}
-                  onChange={(event) => setPersonalForm((prev) => ({ ...prev, sex: event.target.value }))}
-                >
-                  <option value="">Prefer not to say</option>
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Non-binary">Non-binary</option>
-                </Select>
-                <Select
-                  label="Marital Status"
-                  value={personalForm.maritalStatus}
-                  onChange={(event) => setPersonalForm((prev) => ({ ...prev, maritalStatus: event.target.value }))}
-                >
-                  <option value="">Prefer not to say</option>
-                  <option value="Single">Single</option>
-                  <option value="Married">Married</option>
-                  <option value="Separated">Separated</option>
-                  <option value="Divorced">Divorced</option>
-                  <option value="Widowed">Widowed</option>
-                </Select>
-              </div>
-              <CountrySelectWithLocation
-                label="Country"
-                value={personalForm.country}
-                onChange={(event) => {
-                  const selectedCountry = normalizeCountryName(event.target.value);
-                  const nextCurrency = getCurrencyForCountry(selectedCountry);
-                  setPersonalForm((prev) => ({
-                    ...prev,
-                    country: selectedCountry,
-                    preferredCurrency: nextCurrency || prev.preferredCurrency,
-                  }));
-                }}
-                onShareLocation={() => handleShareLocation('personal')}
-                helper="Choose from 195 supported countries or detect automatically."
-              />
-              {isBusinessSeller ? (
-                <Input label="Marketplace Currency" value="PHP" readOnly helper="TrustNest uses PHP for this Davao City marketplace." />
-              ) : (
-                <Select
-                  label="Preferred Currency"
-                  value={personalForm.preferredCurrency}
-                  onChange={(event) =>
-                    setPersonalForm((prev) => ({ ...prev, preferredCurrency: event.target.value.toUpperCase() }))
-                  }
-                >
-                  <option value="">Select currency</option>
-                  {CURRENCY_OPTIONS.map((currency) => (
-                    <option key={currency.code} value={currency.code}>
-                      {currency.code} - {currency.name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-              <Input
-                label="Live In"
-                placeholder="City / Province / Country"
-                value={personalForm.livesIn}
-                onChange={(event) => setPersonalForm((prev) => ({ ...prev, livesIn: event.target.value }))}
-              />
-              <Button type="submit" loading={personalSaving}>Save Personal Information</Button>
-            </form>
+                <Button type="submit" loading={personalSaving}>Save Personal Information</Button>
+              </form>
             </article>
           ) : null}
 
@@ -872,78 +874,78 @@ export default function ProfilePage() {
                 {editingAddressId ? 'Edit Address' : 'Add New Address'}
               </h2>
               <form onSubmit={handleAddressSubmit} className="space-y-3">
-              <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Input
+                    label="Full Name"
+                    required
+                    value={addressForm.fullName}
+                    onChange={(event) => setAddressForm((prev) => ({ ...prev, fullName: event.target.value }))}
+                  />
+                  <Input
+                    label="Phone"
+                    required
+                    value={addressForm.phone}
+                    onChange={(event) => setAddressForm((prev) => ({ ...prev, phone: event.target.value }))}
+                  />
+                </div>
                 <Input
-                  label="Full Name"
+                  label="Line 1"
                   required
-                  value={addressForm.fullName}
-                  onChange={(event) => setAddressForm((prev) => ({ ...prev, fullName: event.target.value }))}
-                />
-                <Input
-                  label="Phone"
-                  required
-                  value={addressForm.phone}
-                  onChange={(event) => setAddressForm((prev) => ({ ...prev, phone: event.target.value }))}
-                />
-              </div>
-              <Input
-                label="Line 1"
-                required
-                value={addressForm.line1}
-                onChange={(event) => setAddressForm((prev) => ({ ...prev, line1: event.target.value }))}
-              />
-              <Input
-                label="Line 2 (Optional)"
-                value={addressForm.line2}
-                onChange={(event) => setAddressForm((prev) => ({ ...prev, line2: event.target.value }))}
-              />
-              <div className="grid gap-3 md:grid-cols-3">
-                <Input
-                  label="City"
-                  required
-                  value={addressForm.city}
-                  onChange={(event) => setAddressForm((prev) => ({ ...prev, city: event.target.value }))}
+                  value={addressForm.line1}
+                  onChange={(event) => setAddressForm((prev) => ({ ...prev, line1: event.target.value }))}
                 />
                 <Input
-                  label="Province"
-                  required
-                  value={addressForm.province}
-                  onChange={(event) => setAddressForm((prev) => ({ ...prev, province: event.target.value }))}
+                  label="Line 2 (Optional)"
+                  value={addressForm.line2}
+                  onChange={(event) => setAddressForm((prev) => ({ ...prev, line2: event.target.value }))}
                 />
-                <Input
-                  label="ZIP"
-                  required
-                  value={addressForm.zip}
-                  onChange={(event) => setAddressForm((prev) => ({ ...prev, zip: event.target.value }))}
+                <div className="grid gap-3 md:grid-cols-3">
+                  <Input
+                    label="City"
+                    required
+                    value={addressForm.city}
+                    onChange={(event) => setAddressForm((prev) => ({ ...prev, city: event.target.value }))}
+                  />
+                  <Input
+                    label="Province"
+                    required
+                    value={addressForm.province}
+                    onChange={(event) => setAddressForm((prev) => ({ ...prev, province: event.target.value }))}
+                  />
+                  <Input
+                    label="ZIP"
+                    required
+                    value={addressForm.zip}
+                    onChange={(event) => setAddressForm((prev) => ({ ...prev, zip: event.target.value }))}
+                  />
+                </div>
+                <CountrySelectWithLocation
+                  label="Country"
+                  value={addressForm.country}
+                  onChange={(event) => {
+                    const selectedCountry = normalizeCountryName(event.target.value);
+                    setAddressForm((prev) => ({ ...prev, country: selectedCountry }));
+                  }}
+                  onShareLocation={() => handleShareLocation('address')}
+                  helper="Choose from 195 countries or detect from your current location."
                 />
-              </div>
-              <CountrySelectWithLocation
-                label="Country"
-                value={addressForm.country}
-                onChange={(event) => {
-                  const selectedCountry = normalizeCountryName(event.target.value);
-                  setAddressForm((prev) => ({ ...prev, country: selectedCountry }));
-                }}
-                onShareLocation={() => handleShareLocation('address')}
-                helper="Choose from 195 countries or detect from your current location."
-              />
-              <label className="flex items-center gap-2 text-sm text-slate-muted">
-                <input
-                  type="checkbox"
-                  checked={addressForm.isDefault}
-                  onChange={(event) => setAddressForm((prev) => ({ ...prev, isDefault: event.target.checked }))}
-                />
-                Set as default
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" loading={addressSaving}>
-                  {editingAddressId ? 'Update Address' : 'Save Address'}
-                </Button>
-                {editingAddressId ? (
-                  <Button type="button" variant="ghost" onClick={resetAddressForm}>Cancel Edit</Button>
-                ) : null}
-              </div>
-            </form>
+                <label className="flex items-center gap-2 text-sm text-slate-muted">
+                  <input
+                    type="checkbox"
+                    checked={addressForm.isDefault}
+                    onChange={(event) => setAddressForm((prev) => ({ ...prev, isDefault: event.target.checked }))}
+                  />
+                  Set as default
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" loading={addressSaving}>
+                    {editingAddressId ? 'Update Address' : 'Save Address'}
+                  </Button>
+                  {editingAddressId ? (
+                    <Button type="button" variant="ghost" onClick={resetAddressForm}>Cancel Edit</Button>
+                  ) : null}
+                </div>
+              </form>
             </article>
           ) : null}
         </div>

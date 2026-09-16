@@ -5,6 +5,8 @@
 > **Last Updated:** 2026-09-16
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
+**Location sharing resilience (2026-09-16):** `GET /api/location/reverse-geocode` tries the configured BigDataCloud provider and independently falls back to OpenStreetMap Nominatim with a descriptive user agent. The response normalizes city, region, country, postal code, locality, and street address fields for checkout and profile autofill; profile address forms now apply both street and ZIP values. Checkout preserves geolocation coordinates and the embedded live map even when both geocoders are temporarily unavailable.
+
 **Admin Electron IPC contract update (2026-09-16):** The registration, safe-order-status, and safe-dispute-status enum schemas in `admin_electron/shared/ipc-contracts.ts` use Zod 4's `error` option instead of the removed `errorMap` option. Existing validation messages and the mutation allowlists are unchanged.
 
 **Local test infrastructure update (2026-09-16):** The disposable PostgreSQL service in `docker-compose.test.yml` publishes container port `5432` on host port `15432`. The previous host port `55432` falls within a Windows excluded port range on the development machine. Local `TEST_DATABASE_URL` defaults and test helpers use the new port; the test runner also normalizes a stale local `55432` override, while CI continues to connect to PostgreSQL on its service-network port `5432`.

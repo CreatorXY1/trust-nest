@@ -1,6 +1,7 @@
 # TrustNest Project Review
 
 ## Changelog
+- 2026-09-16 — Made checkout and profile location sharing resilient to reverse-geocoding provider failures by adding an independent OpenStreetMap fallback, normalizing street-level address fields, filling profile street and ZIP fields, and preserving coordinates for the live map when address lookup is unavailable. (Author: GitHub Copilot; `server.cjs`, `src/utils/location.js`, `src/pages/checkout/CheckoutPage.jsx`, `src/pages/profile/ProfilePage.jsx`)
 - 2026-09-16 — Updated the admin Electron IPC contract’s three Zod enum schemas from the removed Zod 3 `errorMap` option to the Zod 4 `error` option, preserving validation messages and restoring TypeScript compilation for the edited contract. (Author: GitHub Copilot; `admin_electron/shared/ipc-contracts.ts`)
 - 2026-09-16 — Normalized the legacy local `55432` test database override to the current disposable PostgreSQL port so `npm run test` executes live integration suites instead of failing during setup. (Author: GitHub Copilot; `scripts/run-tests.cjs`)
 - 2026-09-16 — Changed the disposable test PostgreSQL host port from Windows-excluded `55432` to `15432` and updated local test database defaults and fixtures. (Author: GitHub Copilot; `docker-compose.test.yml`, `.env`, `scripts/run-tests.cjs`, `scripts/test-backend-authorization.cjs`, `scripts/test-model-a-migration.cjs`, `src/test/bugConditionExploration.test.jsx`)
