@@ -6,6 +6,14 @@ import {
   VerifyOtpRequestSchema,
   RegisterRequestSchema,
   OpenExternalRequestSchema,
+  OrdersListRequestSchema,
+  OrdersUpdateStatusRequestSchema,
+  DisputesListRequestSchema,
+  DisputesGetRequestSchema,
+  DisputesUpdateRequestSchema,
+  UsersListRequestSchema,
+  UsersVerifyRequestSchema,
+  AcceptAssignmentRequestSchema,
   LoginResult,
   VerifyOtpResult,
   SessionResult,
@@ -14,6 +22,17 @@ import {
   PingBackendResult,
   SessionStatus,
   SystemInfo,
+  AdminOverviewData,
+  AdminOrdersData,
+  AdminOrderUpdateResult,
+  AdminDisputesData,
+  AdminDisputeDetail,
+  AdminDisputeUpdateResult,
+  AdminUsersData,
+  AdminUserVerifyResult,
+  AdminAssignmentData,
+  AcceptAssignmentResult,
+  SanitizedError,
   sanitizeError,
   ApiError,
   OtpError,
@@ -164,10 +183,23 @@ export function registerIpcHandlers({
           throw new AuthError('Could not confirm admin identity after login');
         }
 
-        const adminUser = extractAdminUser(meResponse.user);
+        const adminUser = extractAdminUser(
+          meResponse.user as Record<string, unknown>,
+          meResponse.adminContext
+        );
 
         // INV-01: Token saved in secureStore, never forwarded to renderer
         secureStore.saveSession(backendResponse.token);
+
+        if (adminUser.assignmentContext && adminUser.assignmentContext.assignmentStatus !== 'ACTIVE') {
+          return {
+            success: true,
+            data: {
+              status: 'ASSIGNMENT_REQUIRED',
+              user: adminUser,
+            },
+          };
+        }
 
         return {
           success: true,
@@ -222,7 +254,10 @@ export function registerIpcHandlers({
           throw new AuthError('Could not confirm admin identity after OTP verification');
         }
 
-        const adminUser = extractAdminUser(meResponse.user);
+        const adminUser = extractAdminUser(
+          meResponse.user as Record<string, unknown>,
+          meResponse.adminContext
+        );
 
         // INV-01: Token saved in secureStore, never returned to renderer
         secureStore.saveSession(backendResponse.token);
@@ -302,7 +337,22 @@ export function registerIpcHandlers({
           };
         }
 
-        const adminUser = extractAdminUser(meResponse.user as Record<string, unknown>);
+        const adminUser = extractAdminUser(
+          meResponse.user as Record<string, unknown>,
+          meResponse.adminContext
+        );
+
+        if (adminUser.assignmentContext && adminUser.assignmentContext.assignmentStatus !== 'ACTIVE') {
+          // INV-J: Stored credential is preserved, but authenticated: false with reason: ASSIGNMENT_REQUIRED
+          return {
+            success: true,
+            data: {
+              authenticated: false,
+              reason: 'ASSIGNMENT_REQUIRED',
+              user: adminUser,
+            },
+          };
+        }
 
         // INV-05: Only return authenticated: true after backend validation
         return {
@@ -320,24 +370,17 @@ export function registerIpcHandlers({
   ipcMain.handle(
     ADMIN_CHANNELS.LOGOUT,
     async (): Promise<IpcResult<LogoutResult>> => {
-      try {
-        // Best-effort backend token revocation
-        const stored = secureStore.getSession();
-        if (stored?.token) {
-          await apiClient.logout(stored.token);
-        }
+      // Always clear locally first — this must succeed regardless of backend
+      const token = secureStore.getSession()?.token ?? null;
+      try { secureStore.clearSession(); } catch { /* ignore */ }
+      try { challengeStore.clearAll(); } catch { /* ignore */ }
 
-        // Always clear locally regardless of network outcome
-        secureStore.clearSession();
-        challengeStore.clearAll();
-
-        return { success: true, data: { success: true } };
-      } catch (err) {
-        // Even if something above threw, clear local state
-        try { secureStore.clearSession(); } catch { /* ignore */ }
-        try { challengeStore.clearAll(); } catch { /* ignore */ }
-        return { success: false, error: sanitizeError(err) };
+      // Best-effort backend token revocation (fire-and-forget)
+      if (token) {
+        apiClient.logout(token).catch(() => { /* best-effort */ });
       }
+
+      return { success: true, data: { success: true } };
     }
   );
 
@@ -375,7 +418,10 @@ export function registerIpcHandlers({
           throw new AuthError('Could not confirm admin identity after registration');
         }
 
-        const adminUser = extractAdminUser(meResponse.user as Record<string, unknown>);
+        const adminUser = extractAdminUser(
+          meResponse.user as Record<string, unknown>,
+          meResponse.adminContext
+        );
 
         // INV-01: Token saved in secureStore, never returned to renderer
         secureStore.saveSession(backendResponse.token);
@@ -388,6 +434,157 @@ export function registerIpcHandlers({
         return { success: false, error: sanitizeError(err) };
       }
     }
+  );
+
+  // ── Job 2.5 — Authenticated Handler Wrapper ───────────────────────────────
+
+  /**
+   * Wrapper for all authenticated operational handlers.
+   *
+   * Session lifecycle:
+   * - HTTP 401: Token invalid/expired → clears session → returns AUTH_ERROR → renderer shows login.
+   * - HTTP 403: Authenticated but forbidden → SESSION PRESERVED → returns FORBIDDEN → inline denial.
+   * - Network errors: Session preserved → returns BACKEND_UNAVAILABLE.
+   */
+  async function handleAuthenticated<TReq, TRes>(
+    rawPayload: unknown,
+    schema: { parse: (v: unknown) => TReq } | null,
+    apiCall: (token: string, payload: TReq) => Promise<TRes>
+  ): Promise<IpcResult<TRes>> {
+    try {
+      const validated = schema ? schema.parse(rawPayload) : (rawPayload as TReq);
+      const session = secureStore.getSession();
+      if (!session?.token) {
+        return { success: false, error: { code: 'AUTH_ERROR', message: 'No active session' } };
+      }
+      const data = await apiCall(session.token, validated);
+      return { success: true, data };
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.httpStatus === 401) {
+          // Session is expired/invalid — evict credential
+          try { secureStore.clearSession(); } catch { /* ignore */ }
+        }
+        // 403 does NOT clear session — error is returned as-is (sanitized)
+      }
+      return { success: false, error: sanitizeError(err) };
+    }
+  }
+
+  // ── Job 2.5 Handlers ──────────────────────────────────────────────────────
+
+  // 10. admin:dashboard:getOverview
+  ipcMain.handle(
+    ADMIN_CHANNELS.DASHBOARD_GET_OVERVIEW,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminOverviewData>> =>
+      handleAuthenticated<undefined, AdminOverviewData>(
+        rawPayload,
+        null,
+        (token) => apiClient.getAdminOverview(token)
+      )
+  );
+
+  // 11. admin:orders:list
+  ipcMain.handle(
+    ADMIN_CHANNELS.ORDERS_LIST,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminOrdersData>> =>
+      handleAuthenticated(
+        rawPayload,
+        OrdersListRequestSchema,
+        (token, query) => apiClient.listAdminOrders(token, query ?? undefined)
+      )
+  );
+
+  // 12. admin:orders:updateStatus
+  // Financial safety: Zod schema rejects COMPLETED/REFUNDED/DISPUTED/HANDOVER_VERIFIED
+  ipcMain.handle(
+    ADMIN_CHANNELS.ORDERS_UPDATE_STATUS,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminOrderUpdateResult>> =>
+      handleAuthenticated(
+        rawPayload,
+        OrdersUpdateStatusRequestSchema,
+        (token, req) => apiClient.updateAdminOrderStatus(token, req.orderId, req.status, req.note)
+      )
+  );
+
+  // 13. admin:disputes:list
+  ipcMain.handle(
+    ADMIN_CHANNELS.DISPUTES_LIST,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminDisputesData>> =>
+      handleAuthenticated(
+        rawPayload,
+        DisputesListRequestSchema,
+        (token, query) => apiClient.listAdminDisputes(token, query ?? undefined)
+      )
+  );
+
+  // 14. admin:disputes:get
+  ipcMain.handle(
+    ADMIN_CHANNELS.DISPUTES_GET,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminDisputeDetail>> =>
+      handleAuthenticated(
+        rawPayload,
+        DisputesGetRequestSchema,
+        (token, req) => apiClient.getAdminDisputeDetail(token, req.disputeId)
+      )
+  );
+
+  // 15. admin:disputes:update
+  // Non-financial operational status only (OPEN | IN_REVIEW). orderStatus absent.
+  ipcMain.handle(
+    ADMIN_CHANNELS.DISPUTES_UPDATE,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminDisputeUpdateResult>> =>
+      handleAuthenticated(
+        rawPayload,
+        DisputesUpdateRequestSchema,
+        (token, req) =>
+          apiClient.updateAdminDisputeStatus(token, req.disputeId, req.status, req.resolutionNote)
+      )
+  );
+
+  // 16. admin:users:list
+  ipcMain.handle(
+    ADMIN_CHANNELS.USERS_LIST,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminUsersData>> =>
+      handleAuthenticated(
+        rawPayload,
+        UsersListRequestSchema,
+        (token, query) => apiClient.listAdminUsers(token, query ?? undefined)
+      )
+  );
+
+  // 17. admin:users:verify
+  // Confirmed: mutates ONLY users.is_verified (AnalyticsRepository.cjs:547-557).
+  ipcMain.handle(
+    ADMIN_CHANNELS.USERS_VERIFY,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminUserVerifyResult>> =>
+      handleAuthenticated(
+        rawPayload,
+        UsersVerifyRequestSchema,
+        (token, req) => apiClient.updateUserVerification(token, req.userId, req.isVerified)
+      )
+  );
+
+  // 18. admin:assignment:get
+  ipcMain.handle(
+    ADMIN_CHANNELS.ASSIGNMENT_GET,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminAssignmentData>> =>
+      handleAuthenticated(
+        rawPayload,
+        null,
+        (token) => apiClient.getAssignment(token)
+      )
+  );
+
+  // 19. admin:assignment:accept
+  ipcMain.handle(
+    ADMIN_CHANNELS.ASSIGNMENT_ACCEPT,
+    (_, rawPayload: unknown): Promise<IpcResult<AcceptAssignmentResult>> =>
+      handleAuthenticated(
+        rawPayload,
+        AcceptAssignmentRequestSchema,
+        (token, req) => apiClient.acceptAssignment(token, req.code)
+      )
   );
 
   return challengeStore;

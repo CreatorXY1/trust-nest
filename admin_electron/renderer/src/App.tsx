@@ -6,6 +6,7 @@ import { LoginView } from './views/LoginView';
 import { OtpChallengeView } from './views/OtpChallengeView';
 import { RegisterModal } from './views/RegisterModal';
 import { AdminShell } from './views/AdminShell';
+import { AssignmentRequiredView } from './views/AssignmentRequiredView';
 
 // ── Window type declaration ──────────────────────────────────────────────────
 declare global {
@@ -24,6 +25,7 @@ type ViewState =
       maskedEmail?: string;
     }
   | { view: 'REGISTER' }
+  | { view: 'ASSIGNMENT_REQUIRED'; user: AdminUser }
   | { view: 'ADMIN_SHELL'; user: AdminUser; connectivityWarning?: boolean };
 
 // ── App Component ────────────────────────────────────────────────────────────
@@ -49,6 +51,8 @@ export const App: React.FC = () => {
           // INV-08: Backend failure does NOT unlock AdminShell.
           // Show login with connectivity warning so the admin knows the situation.
           setViewState({ view: 'LOGIN', connectivityWarning: true });
+        } else if (result.reason === 'ASSIGNMENT_REQUIRED' && result.user) {
+          setViewState({ view: 'ASSIGNMENT_REQUIRED', user: result.user });
         } else {
           // NO_SESSION, SESSION_INVALID, STORAGE_UNAVAILABLE — require fresh login
           setViewState({ view: 'LOGIN' });
@@ -60,16 +64,31 @@ export const App: React.FC = () => {
   }, [api]);
 
   // ── Login success handlers ─────────────────────────────────────────────────
-  const handleAuthenticated = useCallback((result: LoginResult & { status: 'AUTHENTICATED' }) => {
-    setViewState({ view: 'ADMIN_SHELL', user: result.user });
-  }, []);
+  const handleAuthenticated = useCallback(
+    (result: LoginResult & { status: 'AUTHENTICATED' | 'ASSIGNMENT_REQUIRED' }) => {
+      if (
+        result.status === 'ASSIGNMENT_REQUIRED' ||
+        (result.user.assignmentContext &&
+          result.user.assignmentContext.assignmentStatus !== 'ACTIVE')
+      ) {
+        setViewState({ view: 'ASSIGNMENT_REQUIRED', user: result.user });
+      } else {
+        setViewState({ view: 'ADMIN_SHELL', user: result.user });
+      }
+    },
+    []
+  );
 
   const handleOtpRequired = useCallback((challengeId: string, maskedEmail?: string) => {
     setViewState({ view: 'OTP_CHALLENGE', challengeId, maskedEmail });
   }, []);
 
   const handleOtpAuthenticated = useCallback((user: AdminUser) => {
-    setViewState({ view: 'ADMIN_SHELL', user });
+    if (user.assignmentContext && user.assignmentContext.assignmentStatus !== 'ACTIVE') {
+      setViewState({ view: 'ASSIGNMENT_REQUIRED', user });
+    } else {
+      setViewState({ view: 'ADMIN_SHELL', user });
+    }
   }, []);
 
   const handleOtpBack = useCallback(() => {
@@ -81,7 +100,11 @@ export const App: React.FC = () => {
   }, []);
 
   const handleRegistered = useCallback((user: AdminUser) => {
-    setViewState({ view: 'ADMIN_SHELL', user });
+    if (user.assignmentContext && user.assignmentContext.assignmentStatus !== 'ACTIVE') {
+      setViewState({ view: 'ASSIGNMENT_REQUIRED', user });
+    } else {
+      setViewState({ view: 'ADMIN_SHELL', user });
+    }
   }, []);
 
   const handleRegisterCancel = useCallback(() => {
@@ -91,6 +114,20 @@ export const App: React.FC = () => {
   const handleLogout = useCallback(() => {
     setViewState({ view: 'LOGIN' });
   }, []);
+
+  const handleAssigned = useCallback(async () => {
+    if (!api) return;
+    try {
+      const sessionRes = await api.getSession();
+      if (sessionRes.authenticated) {
+        setViewState({ view: 'ADMIN_SHELL', user: sessionRes.user });
+      } else if (sessionRes.reason === 'ASSIGNMENT_REQUIRED' && sessionRes.user) {
+        setViewState({ view: 'ASSIGNMENT_REQUIRED', user: sessionRes.user });
+      }
+    } catch {
+      // fallback
+    }
+  }, [api]);
 
   // ── Render ────────────────────────────────────────────────────────────────
   switch (viewState.view) {
@@ -130,11 +167,21 @@ export const App: React.FC = () => {
         </>
       );
 
+    case 'ASSIGNMENT_REQUIRED':
+      return (
+        <AssignmentRequiredView
+          user={viewState.user}
+          onAssigned={handleAssigned}
+          onLogout={handleLogout}
+        />
+      );
+
     case 'ADMIN_SHELL':
       return (
         <AdminShell
           user={viewState.user}
           onLogout={handleLogout}
+          onAssignmentRequired={(user) => setViewState({ view: 'ASSIGNMENT_REQUIRED', user })}
           connectivityWarning={viewState.connectivityWarning}
         />
       );

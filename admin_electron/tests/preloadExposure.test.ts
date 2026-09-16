@@ -25,15 +25,62 @@ describe('Preload API Surface & Renderer Isolation', () => {
     await import('../preload/index');
   });
 
-  it('exposes exactly the 4 approved, typed methods on window.adminApi', () => {
+  it('exposes exactly the 19 approved, typed methods on window.adminApi (Job 2.2 + Job 2.4 + Job 2.5 + Job 2.6)', () => {
     const exposedKeys = Object.keys(exposedApi).sort();
-    const expectedKeys = ['getSessionStatus', 'getSystemInfo', 'openExternal', 'pingBackend'].sort();
+    const expectedKeys = [
+      // Job 2.2 (preserved)
+      'getSessionStatus',
+      'getSystemInfo',
+      'openExternal',
+      'pingBackend',
+      // Job 2.4 (auth)
+      'getSession',
+      'login',
+      'logout',
+      'register',
+      'verifyOtp',
+      // Job 2.5 (operational)
+      'getDashboardOverview',
+      'listOrders',
+      'updateOrderStatus',
+      'listDisputes',
+      'getDisputeDetail',
+      'updateDisputeStatus',
+      'listUsers',
+      'verifyUser',
+      // Job 2.6 (assignment)
+      'getAssignment',
+      'acceptAssignment',
+    ].sort();
 
     expect(exposedKeys).toEqual(expectedKeys);
+
+    // Job 2.2 methods remain typed
     expect(typeof exposedApi.getSystemInfo).toBe('function');
     expect(typeof exposedApi.getSessionStatus).toBe('function');
     expect(typeof exposedApi.pingBackend).toBe('function');
     expect(typeof exposedApi.openExternal).toBe('function');
+
+    // Job 2.4 methods are typed
+    expect(typeof exposedApi.login).toBe('function');
+    expect(typeof exposedApi.verifyOtp).toBe('function');
+    expect(typeof exposedApi.getSession).toBe('function');
+    expect(typeof exposedApi.logout).toBe('function');
+    expect(typeof exposedApi.register).toBe('function');
+
+    // Job 2.5 methods are typed
+    expect(typeof exposedApi.getDashboardOverview).toBe('function');
+    expect(typeof exposedApi.listOrders).toBe('function');
+    expect(typeof exposedApi.updateOrderStatus).toBe('function');
+    expect(typeof exposedApi.listDisputes).toBe('function');
+    expect(typeof exposedApi.getDisputeDetail).toBe('function');
+    expect(typeof exposedApi.updateDisputeStatus).toBe('function');
+    expect(typeof exposedApi.listUsers).toBe('function');
+    expect(typeof exposedApi.verifyUser).toBe('function');
+
+    // Job 2.6 methods are typed
+    expect(typeof exposedApi.getAssignment).toBe('function');
+    expect(typeof exposedApi.acceptAssignment).toBe('function');
   });
 
   it('does NOT expose raw ipcRenderer or event emitters', () => {

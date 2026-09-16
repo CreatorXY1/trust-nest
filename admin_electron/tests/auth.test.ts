@@ -137,7 +137,7 @@ describe('IPC Channels — Allowlist (backward-compatible with Job 2.2)', () => 
 
   afterEach(() => unregisterIpcHandlers());
 
-  it('registers exactly the expected channels (Job 2.2 + Job 2.4)', () => {
+  it('registers exactly the expected channels (Job 2.2 + Job 2.4 + Job 2.5 + Job 2.6)', () => {
     const channels = Array.from(registeredHandlers.keys()).sort();
     const expected = [
       ADMIN_CHANNELS.SYSTEM_INFO,
@@ -149,6 +149,18 @@ describe('IPC Channels — Allowlist (backward-compatible with Job 2.2)', () => 
       ADMIN_CHANNELS.GET_SESSION,
       ADMIN_CHANNELS.LOGOUT,
       ADMIN_CHANNELS.REGISTER,
+      // Job 2.5 operational channels
+      ADMIN_CHANNELS.DASHBOARD_GET_OVERVIEW,
+      ADMIN_CHANNELS.ORDERS_LIST,
+      ADMIN_CHANNELS.ORDERS_UPDATE_STATUS,
+      ADMIN_CHANNELS.DISPUTES_LIST,
+      ADMIN_CHANNELS.DISPUTES_GET,
+      ADMIN_CHANNELS.DISPUTES_UPDATE,
+      ADMIN_CHANNELS.USERS_LIST,
+      ADMIN_CHANNELS.USERS_VERIFY,
+      // Job 2.6 assignment channels
+      ADMIN_CHANNELS.ASSIGNMENT_GET,
+      ADMIN_CHANNELS.ASSIGNMENT_ACCEPT,
     ].sort();
     expect(channels).toEqual(expected);
   });
@@ -295,6 +307,43 @@ describe('admin:login', () => {
 
     expect(res.success).toBe(false);
     expect(res.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('rejects login if /api/auth/me returns non-admin role and does NOT save session', async () => {
+    const secureStore = makeSecureStore();
+    const apiClient = makeApiClient({
+      getMe: vi.fn().mockResolvedValue({
+        user: { ...VALID_ADMIN_USER, role: 'buyer' },
+        onboarding: null,
+      }),
+    });
+    registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
+    login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
+
+    const res = await login({}, { email: 'buyer@trustnest.com', password: 'pass' });
+
+    expect(res.success).toBe(false);
+    // extractAdminUser throws ApiError(message, 403) → FORBIDDEN code
+    // 403 means: authenticated but account role is not admin → session not cleared
+    expect(res.error.code).toBe('FORBIDDEN');
+    expect(res.error.message).toContain('not authorized as a TrustNest Admin');
+    expect(secureStore.saveSession).not.toHaveBeenCalled();
+  });
+
+  it('INV-09 — safeStorage failure during login fails closed with STORAGE_ERROR (no plaintext fallback)', async () => {
+    const { StorageError } = await import('../shared/ipc-contracts');
+    const secureStore = makeSecureStore();
+    secureStore.saveSession.mockImplementation(() => {
+      throw new StorageError('OS safeStorage encryption is unavailable. Plaintext credential persistence is prohibited.');
+    });
+    const apiClient = makeApiClient();
+    registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
+    login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
+
+    const res = await login({}, { email: 'admin@trustnest.com', password: 'pass' });
+
+    expect(res.success).toBe(false);
+    expect(res.error.code).toBe('STORAGE_ERROR');
   });
 });
 

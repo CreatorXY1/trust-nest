@@ -23,6 +23,11 @@ const {
     normalizeTeamInvite,
     normalizeTeamMember,
 } = require('../utils/analyticsHelpers.cjs');
+const {
+    CANONICAL_MODULES,
+    computeEffectivePermissions,
+    computeEffectiveModules,
+} = require('../../middleware/auth.cjs');
 
 class AnalyticsService {
     constructor({
@@ -368,10 +373,50 @@ class AnalyticsService {
         return null;
     }
 
-    async generateAccessCode({ adminRole, department, expiresHours, generateEmployeeId }, adminUser) {
+    async generateAccessCode(
+        { adminRole, department, expiresHours, generateEmployeeId, email, intendedEmail, targetTeam, targetFunctionalRole, targetModules, targetPermissions },
+        adminUser,
+        adminAssignment
+    ) {
         if (!this.canGenerateAdminInvites(adminUser)) {
             return { error: 'Only administrators can generate access codes.', status: 403 };
         }
+
+        const boundEmail = this.normalizeEmail(email || intendedEmail || '');
+        if (!boundEmail || !boundEmail.includes('@')) {
+            return { error: 'Valid intended employee email is required', code: 'MISSING_INTENDED_EMAIL', status: 400 };
+        }
+
+        const callerFunctionalRole = adminAssignment?.functionalRole;
+        const callerTeam = adminAssignment?.team;
+
+        let finalTeam = targetTeam;
+        let finalRole = targetFunctionalRole || 'TEAM_MEMBER';
+
+        if (callerFunctionalRole === 'TEAM_LEADER') {
+            if (targetTeam && targetTeam !== callerTeam) {
+                return { error: 'Team Leader may only generate codes for their own team', code: 'FORBIDDEN_TEAM_BOUNDARY', status: 403 };
+            }
+            if (targetFunctionalRole && targetFunctionalRole !== 'TEAM_MEMBER') {
+                return { error: 'Team Leader cannot invite or designate Team Leaders or Platform Administrators', code: 'FORBIDDEN_DELEGATION', status: 403 };
+            }
+            finalTeam = callerTeam;
+            finalRole = 'TEAM_MEMBER';
+        } else if (callerFunctionalRole === 'PLATFORM_ADMINISTRATOR') {
+            finalTeam = targetTeam || 'PLATFORM_GOVERNANCE';
+            if (finalRole === 'PLATFORM_ADMINISTRATOR') {
+                return { error: 'Platform Administrator designation must be performed via governance assignments API or CLI bootstrap', code: 'FORBIDDEN_DELEGATION', status: 403 };
+            }
+        } else {
+            return { error: 'Team members are not permitted to generate invites or access codes', code: 'PERMISSION_DENIED', status: 403 };
+        }
+
+        if (!CANONICAL_MODULES[finalTeam]) {
+            return { error: `Invalid targetTeam "${finalTeam}"`, code: 'INVALID_TEAM', status: 400 };
+        }
+
+        const effectiveModules = computeEffectiveModules(targetModules, finalTeam, finalRole);
+        const effectivePermissions = computeEffectivePermissions(targetPermissions, finalTeam, finalRole);
 
         const normalizedRole = 'ADMIN';
         const normalizedDept = null;
@@ -393,6 +438,11 @@ class AnalyticsService {
                 assignedEmployeeId,
                 createdBy: adminUser.id,
                 expiresHours: ttl,
+                intendedEmail: boundEmail,
+                targetTeam: finalTeam,
+                targetFunctionalRole: finalRole,
+                targetModules: effectiveModules,
+                targetPermissions: effectivePermissions,
             }, client);
 
             await client.query('COMMIT');
@@ -404,6 +454,11 @@ class AnalyticsService {
                     assignedEmployeeId: row.assigned_employee_id,
                     createdAt: row.created_at,
                     expiresAt: row.expires_at,
+                    intendedEmail: row.intended_email,
+                    targetTeam: row.target_team,
+                    targetFunctionalRole: row.target_functional_role,
+                    targetModules: row.target_modules,
+                    targetPermissions: row.target_permissions,
                 },
                 accessCode,
                 assignedEmployeeId,
@@ -469,8 +524,9 @@ class AnalyticsService {
         }
     }
 
-    async listTeamInvites({ status, limit }) {
+    async listTeamInvites({ status, limit }, adminAssignment) {
         const where = [];
+        const params = [];
         const normalizedStatus = String(status ?? 'active').trim().toLowerCase();
 
         if (normalizedStatus === 'active') {
@@ -487,21 +543,62 @@ class AnalyticsService {
             where.push('i.revoked_at IS NOT NULL');
         }
 
-        const rows = await this.analyticsRepository.getFilteredInvites({ where, limit });
+        if (adminAssignment?.functionalRole === 'TEAM_LEADER') {
+            params.push(adminAssignment.team);
+            where.push(`i.target_team = $${params.length}`);
+        }
+
+        const rows = await this.analyticsRepository.getFilteredInvites({ where, params, limit });
         return { invites: rows.map(normalizeTeamInvite) };
     }
 
-    async createTeamInvite({ email: rawEmail, department, adminRole, expiresHours, generateEmployeeId }, adminUser) {
+    async createTeamInvite(
+        { email: rawEmail, department, adminRole, expiresHours, generateEmployeeId, targetTeam, targetFunctionalRole, targetModules, targetPermissions },
+        adminUser,
+        adminAssignment
+    ) {
         if (!this.canGenerateAdminInvites(adminUser)) {
             return { error: 'Only administrators can generate admin invite codes.', status: 403 };
         }
 
         const email = this.normalizeEmail(rawEmail ?? '');
+        if (!email || !email.includes('@')) return { error: 'Valid employee email is required', code: 'MISSING_INTENDED_EMAIL', status: 400 };
+
+        const callerFunctionalRole = adminAssignment?.functionalRole;
+        const callerTeam = adminAssignment?.team;
+
+        let finalTeam = targetTeam;
+        let finalRole = targetFunctionalRole || 'TEAM_MEMBER';
+
+        if (callerFunctionalRole === 'TEAM_LEADER') {
+            if (targetTeam && targetTeam !== callerTeam) {
+                return { error: 'Team Leader may only generate invites for their own team', code: 'FORBIDDEN_TEAM_BOUNDARY', status: 403 };
+            }
+            if (targetFunctionalRole && targetFunctionalRole !== 'TEAM_MEMBER') {
+                return { error: 'Team Leader cannot invite or designate Team Leaders or Platform Administrators', code: 'FORBIDDEN_DELEGATION', status: 403 };
+            }
+            finalTeam = callerTeam;
+            finalRole = 'TEAM_MEMBER';
+        } else if (callerFunctionalRole === 'PLATFORM_ADMINISTRATOR') {
+            finalTeam = targetTeam || 'PLATFORM_GOVERNANCE';
+            if (finalRole === 'PLATFORM_ADMINISTRATOR') {
+                return { error: 'Platform Administrator designation must be performed via governance assignments API or CLI bootstrap', code: 'FORBIDDEN_DELEGATION', status: 403 };
+            }
+        } else {
+            return { error: 'Team members are not permitted to generate invites or access codes', code: 'PERMISSION_DENIED', status: 403 };
+        }
+
+        if (!CANONICAL_MODULES[finalTeam]) {
+            return { error: `Invalid targetTeam "${finalTeam}"`, code: 'INVALID_TEAM', status: 400 };
+        }
+
+        const effectiveModules = computeEffectiveModules(targetModules, finalTeam, finalRole);
+        const effectivePermissions = computeEffectivePermissions(targetPermissions, finalTeam, finalRole);
+
         const normalizedDept = null;
         const normalizedRole = 'ADMIN';
         const ttl = Math.min(Math.max(this.toInteger(expiresHours, this.adminInviteTtlHours), 1), 720);
 
-        if (!email || !email.includes('@')) return { error: 'Valid employee email is required', status: 400 };
         if (!this.isAllowedAdminCompanyEmail(email)) {
             return {
                 error: this.adminCompanyEmailDomain
@@ -557,6 +654,10 @@ class AnalyticsService {
                 assignedEmployeeId,
                 createdBy: adminUser.id,
                 expiresHours: ttl,
+                targetTeam: finalTeam,
+                targetFunctionalRole: finalRole,
+                targetModules: effectiveModules,
+                targetPermissions: effectivePermissions,
             }, client);
 
             await client.query('COMMIT');
@@ -569,6 +670,10 @@ class AnalyticsService {
                     assignedEmployeeId: invite.assigned_employee_id,
                     createdAt: invite.created_at,
                     expiresAt: invite.expires_at,
+                    targetTeam: invite.target_team,
+                    targetFunctionalRole: invite.target_functional_role,
+                    targetModules: invite.target_modules,
+                    targetPermissions: invite.target_permissions,
                 },
                 inviteCode: accessCode,
                 accessCode: accessCode,
@@ -583,9 +688,15 @@ class AnalyticsService {
         }
     }
 
-    async revokeTeamInvite(inviteId, adminUser) {
+    async revokeTeamInvite(inviteId, adminUser, adminAssignment) {
         if (!this.canGenerateAdminInvites(adminUser)) {
             return { error: 'Only administrators can revoke admin invite codes.', status: 403 };
+        }
+        if (adminAssignment?.functionalRole === 'TEAM_LEADER') {
+            const existing = await this.analyticsRepository.findInviteById(inviteId);
+            if (existing && existing.target_team !== adminAssignment.team) {
+                return { error: 'Cannot revoke invite from another team', code: 'FORBIDDEN_TEAM_BOUNDARY', status: 403 };
+            }
         }
         const row = await this.analyticsRepository.revokeInvite(inviteId, adminUser.id);
         if (!row) return null;
@@ -601,8 +712,9 @@ class AnalyticsService {
         };
     }
 
-    async listTeamMembers() {
-        const rows = await this.analyticsRepository.getTeamMembers();
+    async listTeamMembers(adminAssignment) {
+        const teamFilter = adminAssignment?.functionalRole === 'TEAM_LEADER' ? adminAssignment.team : null;
+        const rows = await this.analyticsRepository.getTeamMembers({ team: teamFilter });
         return {
             members: rows.map((row) => normalizeTeamMember(row, this.ensureAdminRole)),
         };

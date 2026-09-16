@@ -1,4 +1,24 @@
-import { ApiError, PingBackendResult, AdminUser } from '../shared/ipc-contracts';
+import {
+  ApiError,
+  PingBackendResult,
+  AdminUser,
+  AdminAssignmentContext,
+  AdminTeam,
+  AdminFunctionalRole,
+  AssignmentStatus,
+  AdminAssignmentData,
+  AcceptAssignmentResult,
+  SafeOrderStatus,
+  SafeDisputeStatus,
+  AdminOverviewData,
+  AdminOrdersData,
+  AdminOrderUpdateResult,
+  AdminDisputesData,
+  AdminDisputeDetail,
+  AdminDisputeUpdateResult,
+  AdminUsersData,
+  AdminUserVerifyResult,
+} from '../shared/ipc-contracts';
 
 export const DEFAULT_BACKEND_URL = 'https://trustnest-589r.onrender.com/api';
 export const REQUEST_TIMEOUT_MS = 25000;
@@ -42,6 +62,7 @@ interface BackendLoginResponse {
 
 interface BackendMeResponse {
   user?: Record<string, unknown>;
+  adminContext?: Record<string, unknown>;
   onboarding?: null;
 }
 
@@ -318,16 +339,386 @@ export class AdminApiClient {
 
     return body;
   }
+
+  // ── Job 2.5 — Wave-1 Operational Methods ─────────────────────────────────
+
+  /** GET /api/admin/overview — Global platform metrics and recent activity. */
+  public async getAdminOverview(token: string): Promise<AdminOverviewData> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/overview`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+      },
+    });
+    let body: AdminOverviewData;
+    try { body = (await response.json()) as AdminOverviewData; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) {
+      throw new ApiError(
+        (body as unknown as { message?: string }).message || 'Failed to fetch overview',
+        response.status
+      );
+    }
+    return body;
+  }
+
+  /** GET /api/admin/orders — List admin orders with optional status/q/limit filters. */
+  public async listAdminOrders(
+    token: string,
+    query?: { status?: string; q?: string; limit?: number }
+  ): Promise<AdminOrdersData> {
+    const params = new URLSearchParams();
+    if (query?.status) params.set('status', query.status);
+    if (query?.q) params.set('q', query.q);
+    if (query?.limit != null) params.set('limit', String(query.limit));
+    const qs = params.toString();
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/orders${qs ? `?${qs}` : ''}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+          'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+        },
+      }
+    );
+    let body: AdminOrdersData;
+    try { body = (await response.json()) as AdminOrdersData; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) {
+      throw new ApiError(
+        (body as unknown as { message?: string }).message || 'Failed to fetch orders',
+        response.status
+      );
+    }
+    return body;
+  }
+
+  /**
+   * PATCH /api/admin/orders/:id/status — Update order status (safe statuses only).
+   * The SafeOrderStatus type ensures COMPLETED, REFUNDED, DISPUTED, HANDOVER_VERIFIED
+   * cannot be passed as parameters at the call-site.
+   */
+  public async updateAdminOrderStatus(
+    token: string,
+    orderId: string,
+    status: SafeOrderStatus,
+    note?: string
+  ): Promise<AdminOrderUpdateResult> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/orders/${encodeURIComponent(orderId)}/status`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+        },
+        body: JSON.stringify({ status, ...(note ? { note } : {}) }),
+      }
+    );
+    let body: AdminOrderUpdateResult;
+    try { body = (await response.json()) as AdminOrderUpdateResult; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) {
+      throw new ApiError(
+        (body as unknown as { message?: string }).message || 'Failed to update order status',
+        response.status
+      );
+    }
+    return body;
+  }
+
+  /** GET /api/admin/disputes — List admin disputes with optional status/limit filters. */
+  public async listAdminDisputes(
+    token: string,
+    query?: { status?: string; limit?: number }
+  ): Promise<AdminDisputesData> {
+    const params = new URLSearchParams();
+    if (query?.status) params.set('status', query.status);
+    if (query?.limit != null) params.set('limit', String(query.limit));
+    const qs = params.toString();
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/disputes${qs ? `?${qs}` : ''}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+          'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+        },
+      }
+    );
+    let body: AdminDisputesData;
+    try { body = (await response.json()) as AdminDisputesData; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) {
+      throw new ApiError(
+        (body as unknown as { message?: string }).message || 'Failed to fetch disputes',
+        response.status
+      );
+    }
+    return body;
+  }
+
+  /** GET /api/admin/disputes/:id — Get dispute detail with evidence, messages, logs. */
+  public async getAdminDisputeDetail(
+    token: string,
+    disputeId: string
+  ): Promise<AdminDisputeDetail> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/disputes/${encodeURIComponent(disputeId)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+          'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+        },
+      }
+    );
+    let body: AdminDisputeDetail;
+    try { body = (await response.json()) as AdminDisputeDetail; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) {
+      throw new ApiError(
+        (body as unknown as { message?: string }).message || 'Failed to fetch dispute detail',
+        response.status
+      );
+    }
+    return body;
+  }
+
+  /**
+   * PATCH /api/admin/disputes/:id — Operational dispute status update.
+   * SafeDisputeStatus type restricts to OPEN | IN_REVIEW (non-financial only).
+   * orderStatus is deliberately NOT sent to prevent escrow side-effects.
+   */
+  public async updateAdminDisputeStatus(
+    token: string,
+    disputeId: string,
+    status: SafeDisputeStatus,
+    resolutionNote?: string
+  ): Promise<AdminDisputeUpdateResult> {
+    const payload: Record<string, unknown> = { status };
+    if (resolutionNote) payload.resolutionNote = resolutionNote;
+    // CRITICAL: orderStatus is NOT included in the payload.
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/disputes/${encodeURIComponent(disputeId)}`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+        },
+        body: JSON.stringify(payload),
+      }
+    );
+    let responseBody: AdminDisputeUpdateResult;
+    try { responseBody = (await response.json()) as AdminDisputeUpdateResult; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) {
+      throw new ApiError(
+        (responseBody as unknown as { message?: string }).message || 'Failed to update dispute',
+        response.status
+      );
+    }
+    return responseBody;
+  }
+
+  /** GET /api/admin/users — List admin users with optional role/sellerType/q/includeDeleted/limit filters. */
+  public async listAdminUsers(
+    token: string,
+    query?: {
+      role?: string;
+      sellerType?: string;
+      q?: string;
+      includeDeleted?: boolean;
+      limit?: number;
+    }
+  ): Promise<AdminUsersData> {
+    const params = new URLSearchParams();
+    if (query?.role) params.set('role', query.role);
+    if (query?.sellerType) params.set('sellerType', query.sellerType);
+    if (query?.q) params.set('q', query.q);
+    if (query?.includeDeleted != null) params.set('includeDeleted', String(query.includeDeleted));
+    if (query?.limit != null) params.set('limit', String(query.limit));
+    const qs = params.toString();
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/users${qs ? `?${qs}` : ''}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+          'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+        },
+      }
+    );
+    let body: AdminUsersData;
+    try { body = (await response.json()) as AdminUsersData; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) {
+      throw new ApiError(
+        (body as unknown as { message?: string }).message || 'Failed to fetch users',
+        response.status
+      );
+    }
+    return body;
+  }
+
+  /**
+   * PATCH /api/admin/users/:id/verify — Toggle user identity verification.
+   * Confirmed by AnalyticsRepository.cjs:547-557: mutates ONLY users.is_verified.
+   * Does NOT affect seller_can_sell or seller_onboarding_completed.
+   */
+  public async updateUserVerification(
+    token: string,
+    userId: string,
+    isVerified: boolean
+  ): Promise<AdminUserVerifyResult> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/users/${encodeURIComponent(userId)}/verify`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+        },
+        body: JSON.stringify({ isVerified }),
+      }
+    );
+    let body: AdminUserVerifyResult;
+    try { body = (await response.json()) as AdminUserVerifyResult; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) {
+      throw new ApiError(
+        (body as unknown as { message?: string }).message || 'Failed to update user verification',
+        response.status
+      );
+    }
+    return body;
+  }
+
+  // ── Job 2.6 — Admin Assignment Methods ─────────────────────────────────────
+
+  /** GET /api/admin/assignment/me — Retrieve current user assignment context */
+  public async getAssignment(token: string): Promise<AdminAssignmentData> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/assignment/me`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+      },
+    });
+    let body: any;
+    try {
+      body = await response.json();
+    } catch {
+      throw new ApiError('Server returned an invalid response', response.status);
+    }
+    if (!response.ok) {
+      throw new ApiError(
+        body.message || body.error || 'Failed to retrieve assignment context',
+        response.status
+      );
+    }
+
+    const rawAssignment = body.assignment;
+    return {
+      assignmentStatus: body.assignmentStatus || (rawAssignment ? rawAssignment.status : 'UNASSIGNED'),
+      assignment: rawAssignment
+        ? {
+            id: String(rawAssignment.id),
+            team: rawAssignment.team as AdminTeam,
+            functionalRole: (rawAssignment.functionalRole || rawAssignment.functional_role) as AdminFunctionalRole,
+            modules: Array.isArray(rawAssignment.modules) ? rawAssignment.modules : [],
+            effectivePermissions: Array.isArray(rawAssignment.effectivePermissions)
+              ? rawAssignment.effectivePermissions
+              : (Array.isArray(rawAssignment.permissions) ? rawAssignment.permissions : []),
+            status: (rawAssignment.status as AssignmentStatus) || 'ACTIVE',
+            assignedAt: rawAssignment.assigned_at || rawAssignment.assignedAt,
+          }
+        : null,
+    };
+  }
+
+  /** POST /api/admin/assignment/accept — Redeem an assignment code atomically */
+  public async acceptAssignment(token: string, code: string): Promise<AcceptAssignmentResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/assignment/accept`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+      },
+      body: JSON.stringify({ code }),
+    });
+    let body: any;
+    try {
+      body = await response.json();
+    } catch {
+      throw new ApiError('Server returned an invalid response', response.status);
+    }
+    if (!response.ok) {
+      throw new ApiError(
+        body.error || body.message || 'Failed to accept assignment code',
+        response.status
+      );
+    }
+
+    const rawAssignment = body.assignment;
+    return {
+      success: true,
+      assignmentStatus: body.assignmentStatus || 'ACTIVE',
+      assignment: {
+        id: String(rawAssignment.id),
+        team: rawAssignment.team as AdminTeam,
+        functionalRole: (rawAssignment.functionalRole || rawAssignment.functional_role) as AdminFunctionalRole,
+        modules: Array.isArray(rawAssignment.modules) ? rawAssignment.modules : [],
+        effectivePermissions: Array.isArray(rawAssignment.effectivePermissions)
+          ? rawAssignment.effectivePermissions
+          : (Array.isArray(rawAssignment.permissions) ? rawAssignment.permissions : []),
+        status: (rawAssignment.status as AssignmentStatus) || 'ACTIVE',
+        assignedAt: rawAssignment.assigned_at || rawAssignment.assignedAt,
+      },
+    };
+  }
 }
+
+
 
 /**
  * Extracts a renderer-safe AdminUser from a raw backend user object.
  * Strips all sensitive fields. Asserts admin role.
  */
-export function extractAdminUser(rawUser: Record<string, unknown>): AdminUser {
+export function extractAdminUser(
+  rawUser: Record<string, unknown>,
+  rawAdminContext?: Record<string, unknown> | null
+): AdminUser {
   const role = String(rawUser.role ?? '').toLowerCase();
   if (role !== 'admin') {
     throw new ApiError('Account is not authorized as a TrustNest Admin.', 403);
+  }
+
+  const ac = (rawAdminContext || rawUser.adminContext) as Record<string, unknown> | undefined;
+  let assignmentContext: AdminAssignmentContext | undefined = undefined;
+
+  if (ac) {
+    assignmentContext = {
+      assignmentId: ac.assignmentId != null ? String(ac.assignmentId) : (ac.id != null ? String(ac.id) : null),
+      team: (ac.team as AdminTeam) || null,
+      functionalRole: (ac.functionalRole as AdminFunctionalRole) || (ac.functional_role as AdminFunctionalRole) || null,
+      modules: Array.isArray(ac.modules) ? (ac.modules as string[]) : [],
+      effectivePermissions: Array.isArray(ac.effectivePermissions)
+        ? (ac.effectivePermissions as string[])
+        : (Array.isArray(ac.permissions) ? (ac.permissions as string[]) : []),
+      assignmentStatus: (ac.assignmentStatus as AssignmentStatus) || (ac.status as AssignmentStatus) || 'UNASSIGNED',
+    };
   }
 
   return {
@@ -340,5 +731,6 @@ export function extractAdminUser(rawUser: Record<string, unknown>): AdminUser {
     employee_id:
       rawUser.employee_id != null ? String(rawUser.employee_id) : null,
     created_at: rawUser.created_at != null ? String(rawUser.created_at) : undefined,
+    assignmentContext,
   };
 }

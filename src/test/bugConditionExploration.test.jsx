@@ -131,9 +131,9 @@ describe('Bug Condition 1.2: Postgres IPv6 vs IPv4 ECONNREFUSED', () => {
             fc.property(
                 // Generate plausible database URL strings that might be misconfigured
                 fc.constantFrom(
-                    'postgresql://trustnest_test:trustnest_test@localhost:55432/trustnest_test',
-                    'postgresql://trustnest_test:trustnest_test@::1:55432/trustnest_test',
-                    'postgresql://trustnest_test:trustnest_test@127.0.0.1:55432/trustnest_test'
+                    'postgresql://trustnest_test:trustnest_test@localhost:15432/trustnest_test',
+                    'postgresql://trustnest_test:trustnest_test@::1:15432/trustnest_test',
+                    'postgresql://trustnest_test:trustnest_test@127.0.0.1:15432/trustnest_test'
                 ),
                 (dbUrl) => {
                     // Any URL using "localhost" or "::1" is potentially vulnerable to the IPv6 mismatch bug
@@ -173,7 +173,7 @@ describe('Bug Condition 1.2: Postgres IPv6 vs IPv4 ECONNREFUSED', () => {
 
     it('should confirm the ci.yml TEST_DATABASE_URL uses 127.0.0.1', () => {
         // The fixed TEST_DATABASE_URL in ci.yml must use 127.0.0.1
-        const expectedUrl = 'postgresql://trustnest_test:trustnest_test@127.0.0.1:55432/trustnest_test';
+        const expectedUrl = 'postgresql://trustnest_test:trustnest_test@127.0.0.1:15432/trustnest_test';
         expect(expectedUrl).toContain('127.0.0.1');
         expect(expectedUrl).not.toContain('localhost');
         expect(expectedUrl).not.toContain('::1');

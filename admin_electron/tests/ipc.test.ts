@@ -27,15 +27,25 @@ describe('IPC Channels, Allowlisting & Runtime Schema Validation', () => {
   const mockSecureStore = {
     isReady: vi.fn().mockReturnValue(true),
     hasStoredSession: vi.fn().mockReturnValue(false),
+    getSession: vi.fn().mockReturnValue(null),
+    clearSession: vi.fn(),
+    saveSession: vi.fn(),
+    isAvailable: vi.fn().mockReturnValue(true),
   } as any;
 
   const mockApiClient = {
-    ping: vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      latencyMs: 42,
-      timestamp: '2026-09-08T00:00:00.000Z',
-    }),
+    ping: vi.fn().mockResolvedValue({ ok: true, status: 200, latencyMs: 42, timestamp: '2026-09-08T00:00:00.000Z' }),
+    login: vi.fn(), verifyOtp: vi.fn(), getMe: vi.fn(), logout: vi.fn(), registerAdmin: vi.fn(),
+    getAdminOverview: vi.fn().mockResolvedValue({}),
+    listAdminOrders: vi.fn().mockResolvedValue({ orders: [] }),
+    updateAdminOrderStatus: vi.fn().mockResolvedValue({ success: true }),
+    listAdminDisputes: vi.fn().mockResolvedValue({ disputes: [] }),
+    getAdminDisputeDetail: vi.fn().mockResolvedValue({ dispute: {}, evidence: [], messages: [], statusLogs: [], resolutions: [], appeals: [] }),
+    updateAdminDisputeStatus: vi.fn().mockResolvedValue({ success: true }),
+    listAdminUsers: vi.fn().mockResolvedValue({ users: [] }),
+    updateUserVerification: vi.fn().mockResolvedValue({ user: {} }),
+    getAssignment: vi.fn().mockResolvedValue({ assignment: null, assignmentStatus: 'UNASSIGNED' }),
+    acceptAssignment: vi.fn().mockResolvedValue({ success: true, assignmentStatus: 'ACTIVE', assignment: {} }),
   } as any;
 
   beforeEach(() => {
@@ -46,7 +56,7 @@ describe('IPC Channels, Allowlisting & Runtime Schema Validation', () => {
     });
   });
 
-  it('registers only strictly allowlisted channels', () => {
+  it('registers only strictly allowlisted channels (Job 2.2 + Job 2.4 + Job 2.5 + Job 2.6)', () => {
     const channels = Array.from(registeredHandlers.keys()).sort();
     const expectedChannels = [
       ADMIN_CHANNELS.SYSTEM_INFO,
@@ -58,6 +68,18 @@ describe('IPC Channels, Allowlisting & Runtime Schema Validation', () => {
       ADMIN_CHANNELS.GET_SESSION,
       ADMIN_CHANNELS.LOGOUT,
       ADMIN_CHANNELS.REGISTER,
+      // Job 2.5
+      ADMIN_CHANNELS.DASHBOARD_GET_OVERVIEW,
+      ADMIN_CHANNELS.ORDERS_LIST,
+      ADMIN_CHANNELS.ORDERS_UPDATE_STATUS,
+      ADMIN_CHANNELS.DISPUTES_LIST,
+      ADMIN_CHANNELS.DISPUTES_GET,
+      ADMIN_CHANNELS.DISPUTES_UPDATE,
+      ADMIN_CHANNELS.USERS_LIST,
+      ADMIN_CHANNELS.USERS_VERIFY,
+      // Job 2.6
+      ADMIN_CHANNELS.ASSIGNMENT_GET,
+      ADMIN_CHANNELS.ASSIGNMENT_ACCEPT,
     ].sort();
 
     expect(channels).toEqual(expectedChannels);

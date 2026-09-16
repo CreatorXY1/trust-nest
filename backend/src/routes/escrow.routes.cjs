@@ -30,44 +30,53 @@ function registerSellerEscrowRoutes(app, deps) {
 
 function registerAdminEscrowRoutes(app, deps) {
     const controller = createEscrowController(deps);
-    const { auth, requireRoles, requireAdmin } = deps;
-    const adminGuard = requireAdmin || requireRoles('admin');
+    const { auth } = deps;
+    const requireModuleAccess = deps.requireModuleAccess || require('../../middleware/auth.cjs').requireModuleAccess;
+    const requirePermissionCheck = deps.requirePermissionCheck || require('../../middleware/auth.cjs').requirePermissionCheck;
 
-    app.get('/api/admin/escrow', auth, adminGuard, controller.getAdminEscrowOverview);
-    app.get('/api/admin/escrow/ledger', auth, adminGuard, controller.getAdminEscrowLedger);
-    app.get('/api/admin/escrow/settlements', auth, adminGuard, controller.getAdminEscrowSettlements);
-    app.get('/api/admin/escrow/monitoring', auth, adminGuard, controller.getAdminEscrowMonitoring);
-    app.get('/api/admin/escrow/audit', auth, adminGuard, controller.getAdminEscrowAudit);
-    app.get('/api/admin/reports/escrow', auth, adminGuard, controller.getAdminEscrowReports);
+    const paymentsModuleGuard = requireModuleAccess('payments');
+    const paymentsViewGuard = requirePermissionCheck('payments.view', 'FINANCE_AND_ESCROW');
+
+    app.get('/api/admin/escrow', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowOverview);
+    app.get('/api/admin/escrow/ledger', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowLedger);
+    app.get('/api/admin/escrow/settlements', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowSettlements);
+    app.get('/api/admin/escrow/monitoring', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowMonitoring);
+    app.get('/api/admin/escrow/audit', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowAudit);
+    app.get('/api/admin/reports/escrow', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowReports);
 
     app.post(
         '/api/admin/escrow/release',
         auth,
-        adminGuard,
+        paymentsModuleGuard,
+        requirePermissionCheck('escrow.release', 'FINANCE_AND_ESCROW'),
         controller.postAdminEscrowRelease
     );
     app.post(
         '/api/admin/escrow/refund',
         auth,
-        adminGuard,
+        paymentsModuleGuard,
+        requirePermissionCheck('escrow.refund', 'FINANCE_AND_ESCROW'),
         controller.postAdminEscrowRefund
     );
     app.post(
         '/api/admin/escrow/partial-refund',
         auth,
-        adminGuard,
+        paymentsModuleGuard,
+        requirePermissionCheck('escrow.partial_refund', 'FINANCE_AND_ESCROW'),
         controller.postAdminEscrowPartialRefund
     );
     app.post(
         '/api/admin/escrow/freeze',
         auth,
-        adminGuard,
+        paymentsModuleGuard,
+        requirePermissionCheck('escrow.freeze', 'FINANCE_AND_ESCROW'),
         controller.postAdminEscrowFreeze
     );
     app.post(
         '/api/admin/escrow/adjustment',
         auth,
-        adminGuard,
+        paymentsModuleGuard,
+        requirePermissionCheck('escrow.adjustment', 'FINANCE_AND_ESCROW'),
         controller.postAdminEscrowAdjustment
     );
 }

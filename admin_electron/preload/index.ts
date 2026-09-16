@@ -11,51 +11,35 @@ import {
   SessionResult,
   LogoutResult,
   RegisterResult,
+  AdminOverviewData,
+  AdminOrdersData,
+  AdminOrderUpdateResult,
+  AdminDisputesData,
+  AdminDisputeDetail,
+  AdminDisputeUpdateResult,
+  AdminUsersData,
+  AdminUserVerifyResult,
+  AdminAssignmentData,
+  AcceptAssignmentResult,
+  OrdersListRequest,
+  OrdersUpdateStatusRequest,
+  DisputesListRequest,
+  DisputesUpdateRequest,
+  UsersListRequest,
+  UsersVerifyRequest,
   AppError,
 } from '../shared/ipc-contracts';
 
-// ── Typed API exposed to the renderer ───────────────────────────────────────
-
 export interface AdminApi {
-  // Job 2.2 — Infrastructure (preserved)
   getSystemInfo(): Promise<SystemInfo>;
   /** @deprecated Use getSession() for full authenticated session validation. */
   getSessionStatus(): Promise<SessionStatus>;
   pingBackend(): Promise<PingBackendResult>;
   openExternal(url: string): Promise<OpenExternalResult>;
-
-  // Job 2.4 — Authentication
-  /**
-   * Authenticates with email and password.
-   * Returns AUTHENTICATED (with user) or OTP_REQUIRED (with opaque challengeId).
-   * NEVER returns a JWT — token is handled exclusively in the main process.
-   */
   login(email: string, password: string): Promise<LoginResult>;
-
-  /**
-   * Verifies an OTP code for a pending challenge.
-   * challengeId is the opaque nonce returned by login() — NOT the backend otpSessionId.
-   * NEVER returns a JWT.
-   */
   verifyOtp(challengeId: string, code: string): Promise<VerifyOtpResult>;
-
-  /**
-   * Validates the stored session against the backend /api/auth/me.
-   * Returns { authenticated: true, user } ONLY after successful backend validation.
-   * A locally stored token is only a credential candidate, not proof of auth.
-   */
   getSession(): Promise<SessionResult>;
-
-  /**
-   * Revokes backend session and destroys local encrypted credential.
-   * Always succeeds locally even if the backend call fails.
-   */
   logout(): Promise<LogoutResult>;
-
-  /**
-   * Registers a new admin using a pre-issued invite code.
-   * NEVER returns a JWT.
-   */
   register(fields: {
     name: string;
     email: string;
@@ -67,9 +51,17 @@ export interface AdminApi {
     sex: 'male' | 'female' | 'other';
     fullAddress: string;
   }): Promise<RegisterResult>;
+  getDashboardOverview(): Promise<AdminOverviewData>;
+  listOrders(query?: OrdersListRequest): Promise<AdminOrdersData>;
+  updateOrderStatus(req: OrdersUpdateStatusRequest): Promise<AdminOrderUpdateResult>;
+  listDisputes(query?: DisputesListRequest): Promise<AdminDisputesData>;
+  getDisputeDetail(disputeId: string): Promise<AdminDisputeDetail>;
+  updateDisputeStatus(req: DisputesUpdateRequest): Promise<AdminDisputeUpdateResult>;
+  listUsers(query?: UsersListRequest): Promise<AdminUsersData>;
+  verifyUser(req: UsersVerifyRequest): Promise<AdminUserVerifyResult>;
+  getAssignment(): Promise<AdminAssignmentData>;
+  acceptAssignment(code: string): Promise<AcceptAssignmentResult>;
 }
-
-// ── IPC helper ───────────────────────────────────────────────────────────────
 
 async function invokeChannel<T>(channel: string, payload?: unknown): Promise<T> {
   const result: IpcResult<T> = await ipcRenderer.invoke(channel, payload);
@@ -79,30 +71,39 @@ async function invokeChannel<T>(channel: string, payload?: unknown): Promise<T> 
   return result.data;
 }
 
-// ── Concrete adminApi implementation ─────────────────────────────────────────
-
 const adminApi: AdminApi = {
-  // Job 2.2 (preserved)
   getSystemInfo: () => invokeChannel<SystemInfo>(ADMIN_CHANNELS.SYSTEM_INFO),
   getSessionStatus: () => invokeChannel<SessionStatus>(ADMIN_CHANNELS.SESSION_STATUS),
   pingBackend: () => invokeChannel<PingBackendResult>(ADMIN_CHANNELS.PING_BACKEND),
   openExternal: (url: string) =>
     invokeChannel<OpenExternalResult>(ADMIN_CHANNELS.OPEN_EXTERNAL, { url }),
-
-  // Job 2.4 auth
   login: (email: string, password: string) =>
     invokeChannel<LoginResult>(ADMIN_CHANNELS.LOGIN, { email, password }),
-
   verifyOtp: (challengeId: string, code: string) =>
     invokeChannel<VerifyOtpResult>(ADMIN_CHANNELS.VERIFY_OTP, { challengeId, code }),
-
   getSession: () => invokeChannel<SessionResult>(ADMIN_CHANNELS.GET_SESSION),
-
   logout: () => invokeChannel<LogoutResult>(ADMIN_CHANNELS.LOGOUT),
-
   register: (fields) => invokeChannel<RegisterResult>(ADMIN_CHANNELS.REGISTER, fields),
+  getDashboardOverview: () =>
+    invokeChannel<AdminOverviewData>(ADMIN_CHANNELS.DASHBOARD_GET_OVERVIEW),
+  listOrders: (query?) =>
+    invokeChannel<AdminOrdersData>(ADMIN_CHANNELS.ORDERS_LIST, query),
+  updateOrderStatus: (req) =>
+    invokeChannel<AdminOrderUpdateResult>(ADMIN_CHANNELS.ORDERS_UPDATE_STATUS, req),
+  listDisputes: (query?) =>
+    invokeChannel<AdminDisputesData>(ADMIN_CHANNELS.DISPUTES_LIST, query),
+  getDisputeDetail: (disputeId) =>
+    invokeChannel<AdminDisputeDetail>(ADMIN_CHANNELS.DISPUTES_GET, { disputeId }),
+  updateDisputeStatus: (req) =>
+    invokeChannel<AdminDisputeUpdateResult>(ADMIN_CHANNELS.DISPUTES_UPDATE, req),
+  listUsers: (query?) =>
+    invokeChannel<AdminUsersData>(ADMIN_CHANNELS.USERS_LIST, query),
+  verifyUser: (req) =>
+    invokeChannel<AdminUserVerifyResult>(ADMIN_CHANNELS.USERS_VERIFY, req),
+  getAssignment: () =>
+    invokeChannel<AdminAssignmentData>(ADMIN_CHANNELS.ASSIGNMENT_GET),
+  acceptAssignment: (code: string) =>
+    invokeChannel<AcceptAssignmentResult>(ADMIN_CHANNELS.ASSIGNMENT_ACCEPT, { code }),
 };
 
-// Expose strictly the typed adminApi interface to the Renderer isolated context.
-// No filesystem, no token, no apiClient, no safeStorage is exposed.
 contextBridge.exposeInMainWorld('adminApi', adminApi);

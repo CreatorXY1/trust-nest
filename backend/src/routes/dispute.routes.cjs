@@ -28,48 +28,105 @@ function createDisputeController(deps) {
 
 function registerAdminDisputeRoutes(app, deps) {
     const controller = createDisputeController(deps);
-    const { auth, requireRoles, requireAdmin } = deps;
-    const adminGuard = requireAdmin || requireRoles('admin');
+    const { auth } = deps;
+    const hasExplicitModuleAccess = Boolean(deps.requireModuleAccess);
+    const requireModuleAccess = deps.requireModuleAccess || require('../../middleware/auth.cjs').requireModuleAccess;
+    const requirePermissionCheck = deps.requirePermissionCheck || require('../../middleware/auth.cjs').requirePermissionCheck;
+    const adminGuard = deps.requireAdmin || (deps.requireRoles ? deps.requireRoles('admin') : null);
+
+    if (!hasExplicitModuleAccess && adminGuard) {
+        app.get(
+            '/api/admin/disputes/analytics',
+            auth,
+            adminGuard,
+            controller.getDisputeAnalytics
+        );
+
+        app.get(
+            '/api/admin/disputes',
+            auth,
+            adminGuard,
+            controller.listAdminDisputes
+        );
+
+        app.get(
+            '/api/admin/disputes/:id',
+            auth,
+            adminGuard,
+            controller.getDisputeDetails
+        );
+
+        app.patch(
+            '/api/admin/disputes/:id',
+            auth,
+            adminGuard,
+            controller.updateDisputeAdminStatus
+        );
+
+        app.post(
+            '/api/admin/disputes/:id/resolve',
+            auth,
+            adminGuard,
+            controller.resolveDispute
+        );
+
+        app.post(
+            '/api/admin/disputes/:id/appeal/resolve',
+            auth,
+            adminGuard,
+            controller.resolveAppeal
+        );
+        return;
+    }
+
+    const disputesModuleGuard = requireModuleAccess('disputes');
+    const disputesViewGuard = requirePermissionCheck('disputes.view', 'TRUST_SAFETY_AND_RESOLUTION');
 
     app.get(
         '/api/admin/disputes/analytics',
         auth,
-        adminGuard,
+        disputesModuleGuard,
+        disputesViewGuard,
         controller.getDisputeAnalytics
     );
 
     app.get(
         '/api/admin/disputes',
         auth,
-        adminGuard,
+        disputesModuleGuard,
+        disputesViewGuard,
         controller.listAdminDisputes
     );
 
     app.get(
         '/api/admin/disputes/:id',
         auth,
-        adminGuard,
+        disputesModuleGuard,
+        disputesViewGuard,
         controller.getDisputeDetails
     );
 
     app.patch(
         '/api/admin/disputes/:id',
         auth,
-        adminGuard,
+        disputesModuleGuard,
+        requirePermissionCheck('disputes.update_status', 'TRUST_SAFETY_AND_RESOLUTION'),
         controller.updateDisputeAdminStatus
     );
 
     app.post(
         '/api/admin/disputes/:id/resolve',
         auth,
-        adminGuard,
+        disputesModuleGuard,
+        requirePermissionCheck('disputes.resolve', 'TRUST_SAFETY_AND_RESOLUTION'),
         controller.resolveDispute
     );
 
     app.post(
         '/api/admin/disputes/:id/appeal/resolve',
         auth,
-        adminGuard,
+        disputesModuleGuard,
+        requirePermissionCheck('disputes.resolve_appeal', 'TRUST_SAFETY_AND_RESOLUTION'),
         controller.resolveAppeal
     );
 }

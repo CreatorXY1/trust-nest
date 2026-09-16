@@ -168,7 +168,7 @@ describe('Preservation 3.2: Integration tests target isolated trustnest_test dat
             fc.property(
                 // Generate plausible test DB URL forms
                 fc.constantFrom(
-                    'postgresql://trustnest_test:trustnest_test@127.0.0.1:55432/trustnest_test',
+                    'postgresql://trustnest_test:trustnest_test@127.0.0.1:15432/trustnest_test',
                     'postgresql://trustnest_test:trustnest_test@127.0.0.1:5432/trustnest_test'
                 ),
                 (dbUrl) => {
@@ -197,7 +197,7 @@ describe('Preservation 3.2: Integration tests target isolated trustnest_test dat
         const isProductionDatabase = (url) =>
             url.includes('neon.tech') || url.includes('production') || url.includes('prod.');
 
-        const testUrl = 'postgresql://trustnest_test:trustnest_test@127.0.0.1:55432/trustnest_test';
+        const testUrl = 'postgresql://trustnest_test:trustnest_test@127.0.0.1:15432/trustnest_test';
         const prodUrl = 'postgresql://user:pass@ep-cool-name.us-east-1.aws.neon.tech/neondb';
 
         expect(isTestDatabase(testUrl)).toBe(true);
