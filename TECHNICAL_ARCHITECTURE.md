@@ -1,9 +1,17 @@
 # TrustNest — Technical Architecture
 
-> **Document Version:** 1.4.8
+> **Document Version:** 1.6.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-09-06
+> **Last Updated:** 2026-09-16
 > **Companion Document:** `PROJECT_OVERVIEW.md`
+
+**Admin Electron IPC contract update (2026-09-16):** The registration, safe-order-status, and safe-dispute-status enum schemas in `admin_electron/shared/ipc-contracts.ts` use Zod 4's `error` option instead of the removed `errorMap` option. Existing validation messages and the mutation allowlists are unchanged.
+
+**Local test infrastructure update (2026-09-16):** The disposable PostgreSQL service in `docker-compose.test.yml` publishes container port `5432` on host port `15432`. The previous host port `55432` falls within a Windows excluded port range on the development machine. Local `TEST_DATABASE_URL` defaults and test helpers use the new port; the test runner also normalizes a stale local `55432` override, while CI continues to connect to PostgreSQL on its service-network port `5432`.
+
+**ERD workflow review (2026-09-14):** Section 3 updated from `schema.sql` plus spec review of all merged changes since 2026-09-13. §3.1 Core marketplace ERD now reflects the full `trusted_devices` column set (`portal`, `last_used_at`) and the complete `notifications` shape. A new §3.4 Auth Session ERD captures the as-built OTP session model across all five purposes (`login_2fa`, `registration`, `google_registration`, `google_login_2fa`, `password_reset`), the trusted-device bypass flow (Google OAuth round-trip via Redis state), and the `POST /api/auth/save-device` endpoint added by the Google save-device spec. §8.2 Google OAuth 2.0 Flow is updated to show the OTP gate for existing users, the trusted-device short-circuit, and the save-device prompt. New §8.4 documents the full OTP Authentication Flow with all purpose variants.
+
+**ERD workflow review (2026-09-13):** Section 3 was rebuilt from `schema.sql` plus the Job 2.5 / Job 2.5.1 admin architecture review. As-built diagrams now include seller business membership, five-step onboarding, dispute-center satellites, trust/KYB, and Model A admin identity. A separate proposed diagram records Governed Model A assignment (`admin_assignments`) without treating those tables as already migrated.
 
 **Seller onboarding theme correction (2026-09-06):** Ownership radio labels now use the seller material theme's primary text token, keeping Yes and No dark in light mode and readable light in dark mode.
 
@@ -122,7 +130,7 @@ TrustNest is a **modular monolith** — all backend logic is organized into clea
 │   PostgreSQL DB  │  │  Redis Cache     │  │  External Services        │
 │   (Neon in prod) │  │  (In-memory      │  │  - Stripe (Payments)      │
 │                  │  │   fallback)      │  │  - AWS S3 (Media)         │
-│  Tables: 16+     │  │                 │  │  - Google OAuth           │
+│  Tables: 48      │  │                 │  │  - Google OAuth           │
 │  Schema: schema  │  │  Keys:          │  │  - SendGrid (Email)       │
 │  .sql + runtime  │  │  pwdreset:*     │  │  - Google Gemini (AI)     │
 │  ensure fns      │  │  currency:*     │  │  - ui-avatars.com         │
@@ -165,7 +173,7 @@ graph TB
     end
 
     subgraph DataLayer["Data Layer"]
-        PG[("PostgreSQL\nNeon in production\n16+ tables")]
+        PG[("PostgreSQL\nNeon in production\n48 tables")]
         REDIS_DB[("Redis\nIn-memory fallback\nin development")]
     end
 
@@ -257,17 +265,17 @@ graph TB
          │                        │   │  · OAuth state (10-min TTL)      │
          │  users / products      │   │  · Password reset tokens         │
          │  orders / order_items  │   │  · Currency rate cache           │
-         │  order_tracking*       │   │  · In-memory fallback if no URL  │
-         │  disputes / reviews    │   └──────────────────────────────────┘
+         │  tracking / handover   │   │  · In-memory fallback if no URL  │
+         │  disputes* / reviews   │   └──────────────────────────────────┘
          │  conversations /       │
          │    messages            │           External Services
-         │  feedback_entries      │   ┌──────────────────────────────────┐
-         │  addresses             │   │  · Stripe  — Payments/Webhooks   │
-         │  admin_codes /         │   │  · AWS S3  — Media Storage       │
-         │    admin_invites       │   │  · Google  — OAuth 2.0           │
-         │  evidence_files        │   │  · SendGrid — Email              │
-         │  addresses             │   │  · ui-avatars.com — Avatars      │
-         │  evidence_files        │   │  · FX Provider — Currency Rates  │
+         │  businesses /          │   ┌──────────────────────────────────┐
+         │    memberships         │   │  · Stripe  — Payments/Webhooks   │
+         │  escrow / wallets      │   │  · AWS S3  — Media Storage       │
+         │  admin_codes /         │   │  · Google  — OAuth 2.0           │
+         │    admin_invites       │   │  · SendGrid — Email              │
+         │  verifications /       │   │  · ui-avatars.com — Avatars      │
+         │    trust / payouts     │   │  · FX Provider — Currency Rates  │
          └────────────────────────┘   └──────────────────────────────────┘
 ```
 
@@ -275,47 +283,32 @@ graph TB
 
 ## 3. Database ER Diagram
 
-### 3.1 Mermaid ER Diagram
+Source of truth: [`schema.sql`](schema.sql). Diagrams below are split by workflow domain so they stay readable. They reflect the **as-built** PostgreSQL model (48 tables) after Model A unified admin (`admin_role = 'ADMIN'` only) plus seller business membership and the dispute center.
+
+**Workflow review (2026-09-13):** marketplace production still runs seller onboarding → listing → checkout → escrow hold → fulfillment/handover → release, with disputes freezing funds. Admin operations currently authenticate as unified `users.role = 'admin'` with no assignment table. Job 2.5.1 selected a future `admin_assignments` table for Governed Model A; that schema is drawn in §3.4 and is **not** in the live database.
+
+### 3.1 Core marketplace ERD (as-built)
+
+Buyer catalog, checkout, messaging, and account surfaces.
 
 ```mermaid
 erDiagram
-    users ||--o{ products : "sells"
-    users ||--o{ orders : "places"
-    users ||--o{ conversations : "buyer in"
-    users ||--o{ conversations : "seller in"
-    users ||--o{ disputes : "files"
-    users ||--o{ reviews : "writes"
-    users ||--o{ messages : "sends"
-    users ||--o{ feedback_entries : "submits"
-    users ||--o{ addresses : "has"
-    users ||--o{ admin_codes : "created_by"
-    users ||--o{ admin_invites : "created_by"
-    users ||--o{ admin_seller_actions : "performed_on"
-
-    products ||--o{ order_items : "in"
-    products ||--o{ reviews : "reviewed in"
-
-    orders ||--o{ order_items : "contains"
-    orders ||--o{ order_tracking : "tracked by"
-    orders ||--o{ order_tracking_locations : "located at"
-    orders ||--o{ disputes : "disputed in"
-    orders ||--o{ reviews : "reviewed after"
-    orders ||--o{ evidence_files : "has evidence"
-
-    conversations ||--o{ messages : "has"
-
-    users ||--o| seller_wallets : "owns"
-    orders ||--o{ escrow_payments : "secures"
-    users ||--o{ escrow_payments : "seller of"
-    users ||--o{ escrow_payments : "buyer of"
-    escrow_payments ||--o{ escrow_ledger : "logs to"
-    orders ||--o{ escrow_ledger : "ledger for"
-    orders ||--o{ settlement_releases : "released via"
-    orders ||--o{ escrow_refunds : "refunded via"
-    orders ||--o{ escrow_freezes : "frozen via"
-    orders ||--o{ escrow_adjustments : "adjusted via"
-    orders ||--o{ audit_trail : "audited via"
-    users ||--o{ audit_trail : "acted by"
+    users ||--o{ products : sells
+    users ||--o{ orders : places
+    users ||--o{ conversations : buyer_in
+    users ||--o{ conversations : seller_in
+    users ||--o{ reviews : writes
+    users ||--o{ messages : sends
+    users ||--o{ feedback_entries : submits
+    users ||--o{ addresses : has
+    users ||--o{ notifications : receives
+    users ||--o{ trusted_devices : remembers
+    products ||--o{ order_items : contained_in
+    products ||--o{ reviews : reviewed_in
+    products ||--o{ conversations : discussed_in
+    orders ||--o{ order_items : contains
+    orders ||--o{ reviews : reviewed_after
+    conversations ||--o{ messages : has
 
     users {
         UUID id PK
@@ -324,19 +317,15 @@ erDiagram
         TEXT password_hash
         TEXT role
         TEXT admin_role
-        TEXT admin_department
         TEXT seller_type
         BOOLEAN seller_can_sell
         BOOLEAN seller_onboarding_completed
         TEXT store_name
-        TEXT avatar_url
-        TEXT google_id UK
         BOOLEAN is_verified
-        TIMESTAMPTZ deletion_scheduled_for
+        TEXT google_id UK
+        INTEGER trust_score
+        TEXT verification_status
         TIMESTAMPTZ deleted_at
-        NUMERIC avg_rating
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
     }
 
     products {
@@ -346,20 +335,9 @@ erDiagram
         TEXT category
         TEXT condition
         NUMERIC price
-        TEXT seller_currency
-        NUMERIC seller_price
-        INTEGER discount
         INTEGER stock
-        TEXT_ARRAY images
-        JSONB specs
-        JSONB variants
         NUMERIC escrow_fee
         BOOLEAN is_active
-        TIMESTAMPTZ archived_at
-        TIMESTAMPTZ archive_expires_at
-        NUMERIC avg_rating
-        INTEGER review_count
-        INTEGER sales_count
     }
 
     orders {
@@ -370,12 +348,8 @@ erDiagram
         NUMERIC shipping
         NUMERIC escrow_fee
         NUMERIC total
-        JSONB shipping_address
-        TEXT payment_method
         TEXT payment_intent_id
-        TEXT checkout_key
         TEXT courier_tracking_id
-        TIMESTAMPTZ created_at
     }
 
     order_items {
@@ -387,35 +361,6 @@ erDiagram
         NUMERIC price
     }
 
-    order_tracking {
-        UUID id PK
-        TEXT order_id FK
-        TEXT status
-        TEXT note
-        TIMESTAMPTZ created_at
-    }
-
-    order_tracking_locations {
-        UUID id PK
-        TEXT order_id FK
-        TEXT status
-        TEXT label
-        NUMERIC latitude
-        NUMERIC longitude
-        TIMESTAMPTZ created_at
-    }
-
-    disputes {
-        TEXT id PK
-        TEXT order_id FK
-        UUID buyer_id FK
-        TEXT status
-        TEXT description
-        TEXT resolution_note
-        UUID resolved_by FK
-        TIMESTAMPTZ created_at
-    }
-
     reviews {
         UUID id PK
         UUID product_id FK
@@ -423,7 +368,6 @@ erDiagram
         UUID buyer_id FK
         SMALLINT rating
         TEXT body
-        TIMESTAMPTZ created_at
     }
 
     conversations {
@@ -431,8 +375,6 @@ erDiagram
         UUID buyer_id FK
         UUID seller_id FK
         UUID product_id FK
-        TEXT order_id FK
-        TIMESTAMPTZ updated_at
     }
 
     messages {
@@ -441,22 +383,105 @@ erDiagram
         UUID sender_id FK
         TEXT content
         TEXT attachment_url
-        TEXT attachment_type
-        BOOLEAN is_edited
+        BOOLEAN is_read
         TIMESTAMPTZ deleted_at
-        TIMESTAMPTZ created_at
     }
 
-    admin_invites {
+    addresses {
         UUID id PK
-        TEXT email
-        TEXT admin_role
-        TEXT invite_department
-        TEXT invite_code_hash
-        UUID created_by FK
+        UUID user_id FK
+        TEXT line1
+        TEXT city
+        TEXT province
+        BOOLEAN is_default
+    }
+
+    feedback_entries {
+        UUID id PK
+        UUID user_id FK
+        TEXT title
+        TEXT message
+        TEXT status
+    }
+
+    notifications {
+        UUID id PK
+        UUID user_id FK
+        TEXT type
+        TEXT title
+        TEXT message
+        JSONB data
+        BOOLEAN is_read
+        TIMESTAMPTZ read_at
+    }
+
+    trusted_devices {
+        UUID id PK
+        UUID user_id FK
+        TEXT portal
+        TEXT device_token_hash
         TIMESTAMPTZ expires_at
-        TIMESTAMPTZ used_at
-        UUID used_by FK
+        TIMESTAMPTZ last_used_at
+    }
+```
+
+### 3.1.1 Fulfillment and escrow ERD (as-built)
+
+Team 1 (Fulfillment & Logistics) and Team 4 (Finance & Escrow) share `orders` but must not share write authority. Order status `COMPLETED` / `HANDOVER_VERIFIED` / `REFUNDED` currently trigger escrow side-effects in `OrderService`.
+
+```mermaid
+erDiagram
+    users ||--o| seller_wallets : owns
+    users ||--o{ orders : places
+    users ||--o{ escrow_payments : seller_of
+    users ||--o{ escrow_payments : buyer_of
+    orders ||--o{ order_items : contains
+    orders ||--o{ order_tracking : tracked_by
+    orders ||--o{ order_tracking_locations : located_at
+    orders ||--o{ order_handover_tokens : issued_for
+    orders ||--o{ evidence_files : has_evidence
+    orders ||--o{ escrow_payments : secures
+    orders ||--o{ escrow_ledger : ledger_for
+    orders ||--o{ settlement_releases : released_via
+    orders ||--o{ escrow_refunds : refunded_via
+    orders ||--o{ escrow_freezes : frozen_via
+    orders ||--o{ escrow_adjustments : adjusted_via
+    orders ||--o{ audit_trail : audited_via
+    users ||--o{ audit_trail : acted_by
+    users ||--o{ seller_payout_accounts : payout_to
+
+    orders {
+        TEXT id PK
+        UUID buyer_id FK
+        TEXT status
+        TEXT courier_partner
+        TEXT courier_tracking_id
+        TEXT courier_label_url
+        TEXT delivery_proof_url
+    }
+
+    order_tracking {
+        UUID id PK
+        TEXT order_id FK
+        TEXT status
+        TEXT note
+    }
+
+    order_tracking_locations {
+        UUID id PK
+        TEXT order_id FK
+        NUMERIC latitude
+        NUMERIC longitude
+        TEXT label
+    }
+
+    order_handover_tokens {
+        UUID id PK
+        TEXT order_id FK
+        UUID buyer_id FK
+        TEXT token_hash UK
+        TIMESTAMPTZ expires_at
+        TIMESTAMPTZ consumed_at
     }
 
     evidence_files {
@@ -465,34 +490,16 @@ erDiagram
         UUID uploader_id FK
         TEXT file_url
         TEXT file_type
-        TIMESTAMPTZ created_at
-    }
-
-    feedback_entries {
-        UUID id PK
-        UUID user_id FK
-        TEXT message
-        TIMESTAMPTZ created_at
-    }
-
-    addresses {
-        UUID id PK
-        UUID user_id FK
-        TEXT label
-        TEXT full_address
-        BOOLEAN is_default
-        TIMESTAMPTZ created_at
+        TEXT s3_key
     }
 
     seller_wallets {
         UUID id PK
-        UUID seller_id FK "UNIQUE"
+        UUID seller_id FK
         NUMERIC available_balance
         NUMERIC held_balance
         NUMERIC released_balance
         NUMERIC refunded_balance
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
     }
 
     escrow_payments {
@@ -503,25 +510,15 @@ erDiagram
         NUMERIC amount
         NUMERIC refunded_amount
         TEXT financial_state
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
     }
 
     escrow_ledger {
         UUID id PK
         TEXT order_id FK
         UUID seller_id FK
-        UUID buyer_id FK
         TEXT transaction_type
         NUMERIC amount
-        NUMERIC balance_before
-        NUMERIC balance_after
-        TEXT reference_id
-        TEXT notes
         UUID performed_by FK
-        INET ip_address
-        TEXT user_agent
-        TIMESTAMPTZ created_at
     }
 
     settlement_releases {
@@ -531,44 +528,29 @@ erDiagram
         NUMERIC amount
         TEXT release_method
         TEXT status
-        TIMESTAMPTZ released_at
-        TIMESTAMPTZ created_at
-        TIMESTAMPTZ updated_at
     }
 
     escrow_refunds {
         UUID id PK
         TEXT order_id FK
-        UUID seller_id FK
         NUMERIC amount
         TEXT refund_type
-        TEXT status
-        TEXT reason
         UUID performed_by FK
-        TIMESTAMPTZ created_at
     }
 
     escrow_freezes {
         UUID id PK
         TEXT order_id FK
-        UUID seller_id FK
         TEXT status
-        TEXT reason
         UUID performed_by FK
-        TIMESTAMPTZ resolved_at
-        UUID resolved_by FK
-        TIMESTAMPTZ created_at
     }
 
     escrow_adjustments {
         UUID id PK
         TEXT order_id FK
-        UUID seller_id FK
         NUMERIC amount
         TEXT direction
-        TEXT reason
         UUID performed_by FK
-        TIMESTAMPTZ created_at
     }
 
     audit_trail {
@@ -576,11 +558,303 @@ erDiagram
         UUID user_id FK
         TEXT action
         TEXT order_id FK
-        NUMERIC amount
-        INET ip_address
-        TEXT user_agent
         JSONB metadata
-        TIMESTAMPTZ created_at
+    }
+
+    seller_payout_accounts {
+        UUID id PK
+        UUID seller_id FK
+        UUID business_id FK
+        TEXT method
+        TEXT currency
+        TEXT verification_status
+        BOOLEAN is_active
+    }
+```
+
+### 3.1.2 Dispute center ERD (as-built)
+
+Team 2 (Trust, Safety & Resolution). `disputes.id` is UUID. Opening a dispute freezes escrow; resolution types map to refund/release paths.
+
+```mermaid
+erDiagram
+    orders ||--o{ disputes : disputed_in
+    users ||--o{ disputes : buyer_files
+    users ||--o{ disputes : seller_of
+    disputes ||--o{ dispute_evidence : has
+    disputes ||--o{ dispute_messages : has
+    disputes ||--o{ dispute_status_logs : logs
+    disputes ||--o| dispute_resolutions : resolved_by
+    disputes ||--o{ dispute_appeals : appealed_in
+    disputes ||--o{ dispute_notifications : notifies
+    users ||--o{ buyer_risk_flags : flagged_as_buyer
+    users ||--o{ seller_risk_flags : flagged_as_seller
+
+    disputes {
+        UUID id PK
+        TEXT order_id FK
+        UUID buyer_id FK
+        UUID seller_id FK
+        TEXT status
+        TEXT category
+        TEXT requested_resolution
+        UUID admin_id FK
+        UUID resolved_by FK
+    }
+
+    dispute_evidence {
+        UUID id PK
+        UUID dispute_id FK
+        UUID uploaded_by FK
+        TEXT file_url
+        TEXT file_type
+        INTEGER file_size
+    }
+
+    dispute_messages {
+        UUID id PK
+        UUID dispute_id FK
+        UUID sender_id FK
+        TEXT message
+        BOOLEAN is_internal_note
+    }
+
+    dispute_status_logs {
+        UUID id PK
+        UUID dispute_id FK
+        TEXT old_status
+        TEXT new_status
+        UUID changed_by FK
+    }
+
+    dispute_resolutions {
+        UUID id PK
+        UUID dispute_id FK
+        TEXT resolution_type
+        NUMERIC refund_amount
+        UUID resolved_by FK
+    }
+
+    dispute_appeals {
+        UUID id PK
+        UUID dispute_id FK
+        UUID submitted_by FK
+        TEXT status
+        UUID reviewed_by FK
+    }
+
+    dispute_notifications {
+        UUID id PK
+        UUID dispute_id FK
+        UUID user_id FK
+        TEXT type
+        BOOLEAN is_read
+    }
+
+    buyer_risk_flags {
+        UUID id PK
+        UUID buyer_id FK
+        TEXT flag_type
+        TEXT severity
+        TEXT status
+    }
+
+    seller_risk_flags {
+        UUID id PK
+        UUID seller_id FK
+        TEXT flag_type
+        TEXT severity
+        TEXT status
+    }
+```
+
+### 3.1.3 Seller identity, KYB, and trust ERD (as-built)
+
+Team 3 (Merchant & Catalog). Commerce rows stay keyed by `seller_id` on `users`; `businesses.seller_account_id` is the preserved resource owner.
+
+```mermaid
+erDiagram
+    users ||--o{ businesses : owns_account
+    users ||--o{ business_memberships : member_of
+    users ||--o{ seller_onboarding_applications : onboards
+    users ||--o{ seller_verifications : submits
+    users ||--o| trust_scores : scored_as
+    users ||--o{ trust_score_history : history_for
+    users ||--o{ seller_badges : earns
+    users ||--o{ admin_seller_actions : acted_on
+    businesses ||--o{ business_memberships : has
+    businesses ||--o{ seller_invitations : invites
+    businesses ||--o| business_ownership : ownership_of
+    businesses ||--o{ beneficial_owners : beneficial
+    businesses ||--o{ seller_payout_accounts : payouts
+    businesses ||--o{ seller_onboarding_applications : application_for
+    seller_verifications ||--o{ verification_documents : documents
+    seller_verifications ||--o{ verification_logs : logs
+
+    businesses {
+        UUID id PK
+        UUID seller_account_id FK
+        TEXT display_name
+        TEXT verification_status
+        TEXT status
+        TEXT migration_status
+    }
+
+    business_memberships {
+        UUID id PK
+        UUID business_id FK
+        UUID user_id FK
+        TEXT company_email
+        TEXT business_role
+        TEXT status
+    }
+
+    seller_invitations {
+        UUID id PK
+        UUID business_id FK
+        TEXT email
+        TEXT token_hash UK
+        TEXT business_role
+        TEXT status
+        TIMESTAMPTZ expires_at
+    }
+
+    seller_onboarding_applications {
+        UUID id PK
+        UUID seller_id FK
+        UUID business_id FK
+        INTEGER current_step
+        TEXT overall_status
+        BOOLEAN seller_activated
+    }
+
+    business_ownership {
+        UUID id PK
+        UUID business_id FK
+        UUID registrant_id FK
+        BOOLEAN is_owner
+        TEXT status
+    }
+
+    beneficial_owners {
+        UUID id PK
+        UUID business_id FK
+        TEXT full_name
+        NUMERIC ownership_percentage
+        TEXT status
+    }
+
+    seller_verifications {
+        UUID id PK
+        UUID seller_id FK
+        TEXT status
+        UUID reviewed_by FK
+    }
+
+    verification_documents {
+        UUID id PK
+        UUID verification_id FK
+        TEXT document_type
+        TEXT storage_key
+        TEXT status
+    }
+
+    verification_logs {
+        UUID id PK
+        UUID verification_id FK
+        TEXT action
+        UUID performed_by FK
+    }
+
+    trust_scores {
+        UUID id PK
+        UUID seller_id FK
+        INTEGER score
+        TEXT category
+    }
+
+    trust_score_history {
+        UUID id PK
+        UUID seller_id FK
+        INTEGER previous_score
+        INTEGER new_score
+        TEXT change_reason
+    }
+
+    seller_badges {
+        UUID id PK
+        UUID seller_id FK
+        TEXT badge_type
+        BOOLEAN is_active
+    }
+
+    admin_seller_actions {
+        UUID id PK
+        UUID seller_id FK
+        UUID admin_id FK
+        TEXT action_type
+        TEXT note
+    }
+```
+
+### 3.1.4 Admin identity ERD (as-built Model A)
+
+Team 5 identity gate today: `users.role = 'admin'`. `admin_role` is constrained to `'ADMIN'`. `invite_department` / `code_department` are retired and unused as a security boundary. There is **no** assignment, team, or module table.
+
+```mermaid
+erDiagram
+    users ||--o{ admin_codes : created
+    users ||--o{ admin_codes : used
+    users ||--o{ admin_invites : created
+    users ||--o{ admin_invites : used
+    users ||--o{ admin_seller_actions : performed
+    users ||--o{ audit_trail : recorded
+
+    users {
+        UUID id PK
+        TEXT email UK
+        TEXT role
+        TEXT admin_role
+        TEXT admin_employee_id
+        TEXT admin_department
+    }
+
+    admin_codes {
+        UUID id PK
+        TEXT admin_role
+        TEXT code_department
+        TEXT access_code_hash
+        UUID created_by FK
+        UUID used_by FK
+        TIMESTAMPTZ expires_at
+        TIMESTAMPTZ revoked_at
+    }
+
+    admin_invites {
+        UUID id PK
+        TEXT email
+        TEXT admin_role
+        TEXT invite_department
+        TEXT invite_code_hash
+        UUID created_by FK
+        UUID used_by FK
+        TIMESTAMPTZ expires_at
+        TIMESTAMPTZ revoked_at
+    }
+
+    admin_seller_actions {
+        UUID id PK
+        UUID seller_id FK
+        UUID admin_id FK
+        TEXT action_type
+    }
+
+    audit_trail {
+        UUID id PK
+        UUID user_id FK
+        TEXT action
+        TEXT order_id FK
+        JSONB metadata
     }
 ```
 
@@ -676,6 +950,112 @@ The application statuses are `NOT_STARTED`, `INCOMPLETE`, `SUBMITTED`, `UNDER_RE
          └──< audit_trail
                user_id · action · order_id · amount · ip_address · metadata
 ```
+
+---
+
+### 3.4 Auth session ERD (as-built)
+
+Covers the OTP/MFA layer, trusted-device bypass, and Google OAuth round-trip state. All session data is Redis-resident (never PostgreSQL) except `trusted_devices`, which is the only persisted row that survives beyond a single request. `POST /api/auth/save-device` (added by the Google save-device spec) is the sole endpoint that creates a `trusted_devices` row outside of the password-login OTP+RememberMe path.
+
+**Redis key patterns (as-built):**
+
+| Key pattern | TTL | Purpose |
+|---|---|---|
+| `auth:otp:session:<otpSessionId>` | 300 s (5 min) | Active OTP session — all purposes |
+| `auth:otp_cooldown:<normalizedEmail>` | 60 s | Rate-limit guard; prevents OTP spam |
+| `auth:email-verification:token:<hashedToken>` | 86 400 s | Email verification link token |
+| `auth:email-verification:user:<userId>` | 86 400 s | Reverse lookup: userId → token |
+| `auth:google:state:<stateId>` | 600 s | OAuth CSRF state + portal/email/deviceToken |
+| `auth:pwdreset:<hashedToken>` | varies | Password reset token |
+
+**OTP session payload shape (all purposes):**
+
+```json
+{
+  "purpose": "login_2fa | registration | google_registration | google_login_2fa | password_reset",
+  "userId": "uuid",
+  "email": "user@example.com",
+  "portal": "buyer | seller",
+  "otpHash": "<bcrypt hash of 6-digit code>",
+  "resendCount": 0,
+  "failedAttempts": 0,
+  "sellerContext": {}
+}
+```
+
+The `google_login_2fa` purpose is identical to `login_2fa` in shape. `sellerContext` is populated only for seller-portal sessions and carries the same claims embedded in the seller JWT.
+
+```mermaid
+erDiagram
+    users ||--o{ trusted_devices : remembers
+    users ||--o{ trusted_devices : "save-device (Google)"
+
+    users {
+        UUID id PK
+        TEXT email UK
+        TEXT role
+        TEXT email_verification_status
+        TEXT verification_status
+    }
+
+    trusted_devices {
+        UUID id PK
+        UUID user_id FK
+        TEXT portal
+        TEXT device_token_hash
+        TIMESTAMPTZ expires_at
+        TIMESTAMPTZ last_used_at
+    }
+
+    OTP_Session["OTP Session (Redis)"] {
+        TEXT key "auth:otp:session:<id>"
+        TEXT purpose "login_2fa | registration | google_registration | google_login_2fa"
+        UUID userId
+        TEXT email
+        TEXT portal
+        TEXT otpHash
+        INT resendCount
+        INT failedAttempts
+        JSONB sellerContext
+        INT ttl "300 s"
+    }
+
+    OTP_Cooldown["OTP Cooldown (Redis)"] {
+        TEXT key "auth:otp_cooldown:<email>"
+        INT ttl "60 s"
+    }
+
+    Google_OAuth_State["Google OAuth State (Redis)"] {
+        TEXT key "auth:google:state:<stateId>"
+        TEXT portal
+        TEXT intendedEmail
+        TEXT deviceToken "forwarded from GoogleSignInButton"
+        TEXT nonce
+        INT ttl "600 s"
+    }
+
+    Email_Verification["Email Verification Token (Redis)"] {
+        TEXT key "auth:email-verification:token:<hash>"
+        TEXT reverseKey "auth:email-verification:user:<userId>"
+        INT ttl "86400 s"
+    }
+```
+
+**Trusted-device bypass paths (as-built):**
+
+| Login method | Device token source | Bypass point | Result |
+|---|---|---|---|
+| Password login (`login()`) | `req.body.deviceToken` | Before OTP generation in `login()` | `{ token, trustedDevice: true }` — OTP skipped |
+| Google Sign-In (`_handleGoogleUser()`) | `stateData.deviceToken` forwarded from `GoogleSignInButton` → `initiateGoogleOAuth` → Redis OAuth state → callback | Before OTP cooldown check in `_handleGoogleUser()` | `{ token, trustedDevice: true }` — OTP skipped |
+
+**Save-device paths (as-built):**
+
+| Trigger | Endpoint | Storage |
+|---|---|---|
+| Password login + OTP + "Remember me" checked | `verifyOtp()` internal — `_createTrustedDevice(userId, portal)` | `trusted_devices` row; plaintext token returned in `{ deviceToken }` |
+| Google Sign-In + OTP verified → `SaveDeviceModal` "Yes" | `POST /api/auth/save-device` (`auth` middleware required) | `trusted_devices` row via `AuthService.saveDevice(userId, portal)` → `_createTrustedDevice()` |
+
+The `device_token_hash` stored in `trusted_devices` is a SHA-256 hash of the plaintext token. The plaintext is returned to the client exactly once and stored in `localStorage` under the key `tn_dt_<portal>_<userId>` (managed by `utils/authSession.js`). A DB breach of `trusted_devices` cannot be used to bypass OTP because only the hash is persisted.
 
 ---
 
@@ -1500,32 +1880,94 @@ Seller requests are revalidated against live membership/business state by `requi
 
 ### 8.2 Google OAuth 2.0 Flow
 
+Three outcomes are possible from `_handleGoogleUser()`: new-user registration ticket, OTP gate (existing user without a valid trusted device), or direct session (existing user with a valid trusted device). The save-device prompt is shown by `OAuthCallbackPage` after OTP is verified.
+
 ```
-Browser                   Express Server               Google
-  │                            │                          │
-  │── GET /api/auth/google ───►│                          │
-  │   ?portal=buyer            │── Generate state token   │
-  │                            │── Store in Redis          │
-  │◄─ 302 Redirect ────────────│                          │
-  │                            │                          │
-  │── (follow redirect) ──────────────────────────────────►│
-  │                            │                          │── Auth prompt
-  │◄─ (OAuth code) ───────────────────────────────────────│
-  │                            │                          │
-  │── GET /api/auth/google/callback ───────────────────── ►│
-  │   ?code=...&state=...       │                          │
-  │                            │── Validate state (CSRF)  │
-  │                            │── Exchange code for token │
-  │                            │── Find or create user     │
-  │                            │── Sign JWT                │
-  │◄─ 302 → /auth/callback?token=... ──────────────────── │
-  │                            │                          │
-  │── OAuthCallbackPage reads token from URL
-  │── Calls handleGoogleCallback(token)
-  │── Redirects to appropriate portal home
+Browser                        Express Server                      Google
+  │                                 │                                 │
+  │── GET /api/auth/google ─────────►                                 │
+  │   ?portal=buyer                 │── Read deviceToken from query   │
+  │   &deviceToken=<stored|absent>  │── Generate state nonce          │
+  │                                 │── Store stateData in Redis      │
+  │                                 │   { portal, deviceToken,        │
+  │                                 │     intendedEmail, nonce, ... } │
+  │◄─ 302 Redirect ─────────────────│                                 │
+  │                                 │                                 │
+  │── (follow redirect) ────────────────────────────────────────────►│
+  │                                 │                                 │── Auth prompt
+  │◄─ (OAuth code + state) ──────────────────────────────────────────│
+  │                                 │                                 │
+  │── GET /api/auth/google/callback ►                                 │
+  │   ?code=...&state=...           │── Validate state (CSRF + nonce) │
+  │                                 │── Exchange code for Google token│
+  │                                 │── Load stateData from Redis     │
+  │                                 │                                 │
+  │                                 │── _handleGoogleUser():          │
+  │                                 │                                 │
+  │                                 │   ┌─ NEW USER? ────────────────┐│
+  │                                 │   │ return googleTicket redirect││
+  │                                 │   └────────────────────────────┘│
+  │                                 │                                  │
+  │                                 │   ┌─ EXISTING USER ────────────┐│
+  │                                 │   │                            ││
+  │                                 │   │ stateData.deviceToken?     ││
+  │                                 │   │   └─ _verifyTrustedDevice()││
+  │                                 │   │        ├─ VALID ──────────►│ return { token,
+  │                                 │   │        │                   ││         trustedDevice: true }
+  │                                 │   │        └─ INVALID/ABSENT   ││
+  │                                 │   │             │              ││
+  │                                 │   │         Generate OTP       ││
+  │                                 │   │         Store Redis session ││
+  │                                 │   │         purpose:           ││
+  │                                 │   │          google_login_2fa  ││
+  │                                 │   │         _sendOtpEmail()    ││
+  │                                 │   │         return {           ││
+  │                                 │   │           otpRequired:true ││
+  │                                 │   │           otpSessionId     ││
+  │                                 │   │         }                  ││
+  │                                 │   └────────────────────────────┘│
+  │                                 │                                  │
+  │   ┌── Trusted device path ──────────────────────────────────────┐ │
+  │◄──┤ 302 → /auth/callback?token=...&trustedDevice=true           │ │
+  │   │ OAuthCallbackPage: handleGoogleCallback(token) → dashboard  │ │
+  │   └─────────────────────────────────────────────────────────────┘ │
+  │                                                                    │
+  │   ┌── New user path ────────────────────────────────────────────┐ │
+  │◄──┤ 302 → /auth/callback?googleTicket=...                       │ │
+  │   │ OAuthCallbackPage: navigate to /register?googleTicket=...   │ │
+  │   └─────────────────────────────────────────────────────────────┘ │
+  │                                                                    │
+  │   ┌── OTP gate path ────────────────────────────────────────────┐ │
+  │◄──┤ 302 → /auth/callback?otpRequired=true&otpSessionId=...      │ │
+  │   │ OAuthCallbackPage: render <OtpVerificationModal>            │ │
+  │   │                                                             │ │
+  │   │  User enters OTP code                                       │ │
+  │   │  POST /api/auth/verify-otp                                  │ │
+  │   │    purpose: google_login_2fa                                │ │
+  │   │    → { token, user }                                        │ │
+  │   │                                                             │ │
+  │   │  handleGoogleCallback(token)                                │ │
+  │   │                                                             │ │
+  │   │  Render <SaveDeviceModal>                                   │ │
+  │   │    "Yes" → POST /api/auth/save-device                       │ │
+  │   │              { userId, portal }                             │ │
+  │   │            → { deviceToken }                                │ │
+  │   │            setDeviceToken(userId, portal, deviceToken)      │ │
+  │   │            stored in localStorage: tn_dt_<portal>_<userId>  │ │
+  │   │    "No"  → navigate to dashboard (no token stored)          │ │
+  │   └─────────────────────────────────────────────────────────────┘ │
 ```
 
 For Seller Portal OAuth, the initial request must include the entered company email. The server verifies that this email already belongs to an active seller membership or a verified-business invitation, stores it in the short-lived Redis OAuth state, and sends it as an advisory `login_hint`. The callback requires Google's verified profile email to exactly match the state email, then rechecks the membership/invitation before linking or creating the employee account. A seller cannot create a business from a frontend company name, `login_hint`, hosted-domain claim, or arbitrary business ID.
+
+**Google OAuth paths summary (as-built):**
+
+| Scenario | Callback redirect params | `OAuthCallbackPage` action |
+|---|---|---|
+| New user | `?googleTicket=<id>&portal=buyer` | Navigate to `/register?googleTicket=…` |
+| Existing user — valid trusted device | `?token=<jwt>&trustedDevice=true` | `handleGoogleCallback(token)` → dashboard |
+| Existing user — no/invalid device token | `?otpRequired=true&otpSessionId=<id>&maskedEmail=…` | Show `<OtpVerificationModal>`, then `<SaveDeviceModal>` after OTP verified |
+| Error | `?error=<message>` | Show error UI |
 
 ### 8.3 Authorization Matrix
 
@@ -1542,6 +1984,114 @@ For Seller Portal OAuth, the initial request must include the entered company em
 | Verify sellers | ✗ | ✗ | ✓ | ✗ |
 | Create admin invites | ✗ | ✗ | ✓ | ✗ |
 | Escrow release/refund/freeze | ✗ | ✗ | ✓ | ✗ |
+
+---
+
+### 8.4 OTP Authentication Flow
+
+All one-time-password challenges use a single `verifyOtp()` endpoint dispatching on `session.purpose`. The TTL for all OTP sessions is **300 seconds (5 minutes)**. A resend is rate-limited by a 60-second cooldown key.
+
+#### 8.4.1 Purpose dispatch table
+
+| Purpose | Trigger | Portal | On verified | Trusted-device eligible |
+|---|---|---|---|---|
+| `login_2fa` | Password login — existing user | buyer or seller | Return `{ token, user }` | Yes — `rememberMe: true` creates `trusted_devices` row |
+| `registration` | Buyer registration — new account | buyer | Return `{ token, user }` (account activated) | No |
+| `google_registration` | Google Sign-In — new user completing registration | buyer or seller | Return `{ token, user }` (account linked) | No |
+| `google_login_2fa` | Google Sign-In — existing user, no valid trusted device | buyer or seller | Return `{ token, user }` | Yes — `SaveDeviceModal` shown; `POST /api/auth/save-device` on "Yes" |
+| `password_reset` | Forgot-password flow | buyer or seller | Password updated, session invalidated | No |
+
+#### 8.4.2 Password login OTP flow (as-built)
+
+```
+Client                              Server (AuthService)
+  │                                      │
+  │── POST /api/auth/login ──────────────►│
+  │   { email, password, portal,         │── bcrypt.compare()
+  │     deviceToken? }                   │
+  │                                      │── deviceToken present?
+  │                                      │     └─ _verifyTrustedDevice()
+  │                                      │          VALID → return { token, trustedDevice: true }
+  │                                      │          INVALID → continue ↓
+  │                                      │
+  │                                      │── Check otp_cooldown key (60 s)
+  │                                      │── _generateOtpCode() + _hashOtp()
+  │                                      │── redis.setex('auth:otp:session:<id>', 300, payload)
+  │                                      │      purpose: 'login_2fa'
+  │                                      │── _sendOtpEmail()
+  │◄─ { otpRequired: true,               │
+  │     otpSessionId, maskedEmail,       │
+  │     expiresIn: 60 }                  │
+  │                                      │
+  │  <OtpVerificationModal shown>        │
+  │                                      │
+  │── POST /api/auth/verify-otp ─────────►│
+  │   { otpSessionId, code,              │── Load session from Redis
+  │     rememberMe? }                    │── bcrypt.compare(code, session.otpHash)
+  │                                      │── rememberMe?
+  │                                      │     └─ _createTrustedDevice(userId, portal)
+  │                                      │          → trusted_devices row
+  │                                      │          → plaintext token returned once
+  │◄─ { token, user, deviceToken? } ─────│
+```
+
+#### 8.4.3 Google Sign-In OTP flow (as-built, existing user)
+
+```
+Client                              Server (AuthService)
+  │                                      │
+  │  GoogleSignInButton reads            │
+  │  localStorage tn_dt_<portal>_<uid>   │
+  │  appends deviceToken to OAuth URL    │
+  │                                      │
+  │── GET /api/auth/google ──────────────►│── stateData.deviceToken = sanitized token
+  │   ?portal=buyer                      │── redis.setex('auth:google:state:<id>', 600, stateData)
+  │   &deviceToken=<stored>              │
+  │                                      │
+  │  [ Google OAuth round-trip ]         │
+  │                                      │
+  │── GET /api/auth/google/callback ─────►│── Load stateData from Redis
+  │   ?code=...&state=...                │── _handleGoogleUser(profile, portal, stateData)
+  │                                      │
+  │                                      │   stateData.deviceToken present?
+  │                                      │     └─ _verifyTrustedDevice()
+  │                                      │          VALID → { token, trustedDevice: true }
+  │                                      │                   ↓ redirect ?token=...
+  │                                      │          INVALID/ABSENT → continue ↓
+  │                                      │
+  │                                      │   Check otp_cooldown key
+  │                                      │   _generateOtpCode() + _hashOtp()
+  │                                      │   redis.setex('auth:otp:session:<id>', 300, {
+  │                                      │     purpose: 'google_login_2fa', ... })
+  │                                      │   _sendOtpEmail()
+  │◄─ 302 ?otpRequired=true              │
+  │        &otpSessionId=...             │
+  │        &maskedEmail=...              │
+  │                                      │
+  │  OAuthCallbackPage renders           │
+  │  <OtpVerificationModal>              │
+  │                                      │
+  │── POST /api/auth/verify-otp ─────────►│── purpose matches 'google_login_2fa'
+  │   { otpSessionId, code }             │── return { token, user }
+  │◄─ { token, user } ───────────────────│
+  │                                      │
+  │  handleGoogleCallback(token)         │
+  │                                      │
+  │  <SaveDeviceModal shown>             │
+  │    "Yes" ──► POST /api/auth/save-device
+  │              { userId, portal }      │── AuthService.saveDevice()
+  │              ◄── { deviceToken }     │── _createTrustedDevice(userId, portal)
+  │    setDeviceToken(uid, portal, tok)  │── trusted_devices row created
+  │    navigate → dashboard              │
+  │    "No"  ──► navigate → dashboard   │
+```
+
+#### 8.4.4 OTP resend behavior
+
+- Resend increments `session.resendCount` in the existing Redis session (same `otpSessionId`).
+- A new OTP code is generated and the session TTL is reset to 300 s.
+- The 60-second cooldown key (`auth:otp_cooldown:<email>`) is re-set on every send/resend to prevent spam.
+- `session.failedAttempts` increments on each wrong code; the session is deleted after excessive failures, forcing the user to restart.
 
 ---
 
@@ -2582,7 +3132,7 @@ The complete remediation evidence matrix is recorded in [`docs/p152-alpha-safety
 
 The local Docker boundary uses Docker Desktop's `desktop-linux` context with WSL2. The prior CLI hang was isolated to the Docker Desktop control plane: the Linux engine was stopped, its named pipe was absent, and Docker logs recorded an update-recovery staging-space failure. After freeing host space and reinitializing only Docker Desktop processes, the backend and Linux engine pipes returned; Docker Engine 29.4.3, Compose v5.1.4, `docker info`, and `docker ps` were directly responsive.
 
-`docker-compose.test.yml` remains the disposable integration boundary: PostgreSQL 16 is published on `55432`, Redis 7 on `56379`, and PostgreSQL data remains in the named `trustnest_test_pgdata` volume. A marker row survived a PostgreSQL container restart. No Docker prune, factory reset, volume deletion, or unrelated-project container teardown was used.
+`docker-compose.test.yml` remains the disposable integration boundary: PostgreSQL 16 is published on host port `15432` (container port `5432`), Redis 7 on `6479`, and PostgreSQL data remains in the named `trustnest_test_pgdata` volume. A marker row survived a PostgreSQL container restart. No Docker prune, factory reset, volume deletion, or unrelated-project container teardown was used.
 
 ### Scheduled-job restart evidence
 

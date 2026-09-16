@@ -46,80 +46,123 @@ function createAnalyticsController(deps) {
  */
 function registerAnalyticsAdminRoutes(app, deps) {
     const controller = createAnalyticsController(deps);
-    const { auth, requireRoles, requireAdmin } = deps;
-    const adminGuard = requireAdmin || requireRoles('admin');
-    const pass = (_req, _res, next) => next();
-    const itAccessCodeLimiter = deps.createRateLimiter
-        ? deps.createRateLimiter({
-            redis: deps.redis,
-            logger: deps.securityLogger,
-            namespace: 'admin_it_access_code',
-            windowMs: 15 * 60 * 1000,
-            max: 5,
-            keyGenerator: (req) => deps.createRateLimitKey(req, ['department', 'adminRole']),
-            message: 'Too many IT access-code attempts. Please wait before trying again.',
-        })
-        : pass;
+    const { auth } = deps;
+    const requireModuleAccess = deps.requireModuleAccess || require('../../middleware/auth.cjs').requireModuleAccess;
+    const requirePermissionCheck = deps.requirePermissionCheck || require('../../middleware/auth.cjs').requirePermissionCheck;
 
     // ── Dashboard ─────────────────────────────────────────
-    app.get('/api/admin/overview', auth, adminGuard, controller.getAdminOverview);
+    app.get('/api/admin/overview', auth, requireModuleAccess('dashboard'), controller.getAdminOverview);
 
     // ── Finance ───────────────────────────────────────────
-    app.get('/api/admin/payments-finance/summary', auth, adminGuard, controller.getPaymentsFinanceSummary);
+    app.get(
+        '/api/admin/payments-finance/summary',
+        auth,
+        requireModuleAccess('payments'),
+        requirePermissionCheck('payments.view', 'FINANCE_AND_ESCROW'),
+        controller.getPaymentsFinanceSummary
+    );
 
     // ── Buyer Support ─────────────────────────────────────
-    app.get('/api/admin/buyer-support/summary', auth, adminGuard, controller.getBuyerSupportSummary);
+    app.get(
+        '/api/admin/buyer-support/summary',
+        auth,
+        requireModuleAccess('buyer_support'),
+        requirePermissionCheck('buyer_support.view', 'TRUST_SAFETY_AND_RESOLUTION'),
+        controller.getBuyerSupportSummary
+    );
 
     // ── Product Category ──────────────────────────────────
-    app.get('/api/admin/product-category/summary', auth, adminGuard, controller.getProductCategorySummary);
-    app.get('/api/admin/product-category/products', auth, adminGuard, controller.getProductCategoryProducts);
-    app.patch('/api/admin/product-category/products/:id/review', auth, adminGuard, controller.reviewProduct);
+    app.get(
+        '/api/admin/product-category/summary',
+        auth,
+        requireModuleAccess('products'),
+        requirePermissionCheck('products.view', 'MERCHANT_AND_CATALOG'),
+        controller.getProductCategorySummary
+    );
+    app.get(
+        '/api/admin/product-category/products',
+        auth,
+        requireModuleAccess('products'),
+        requirePermissionCheck('products.view', 'MERCHANT_AND_CATALOG'),
+        controller.getProductCategoryProducts
+    );
+    app.patch(
+        '/api/admin/product-category/products/:id/review',
+        auth,
+        requireModuleAccess('products'),
+        requirePermissionCheck('products.review', 'MERCHANT_AND_CATALOG'),
+        controller.reviewProduct
+    );
 
     // ── Team Code Generation ──────────────────────────────
     app.post(
         '/api/admin/team/generate-code',
         auth,
-        adminGuard,
+        requirePermissionCheck('admin.invite.generate'),
         controller.generateAccessCode
     );
-    app.post('/api/admin/team/generate-code-it', itAccessCodeLimiter, controller.generateAccessCodeIT);
+    app.post('/api/admin/team/generate-code-it', (_req, res) => {
+        return res.status(410).json({
+            error: 'This endpoint is deprecated and disabled under Governed Model A',
+            code: 'DEPRECATED_ENDPOINT',
+        });
+    });
 
     // ── User Administration ───────────────────────────────
-    app.get('/api/admin/users', auth, adminGuard, controller.listAdminUsers);
+    app.get(
+        '/api/admin/users',
+        auth,
+        requireModuleAccess('users'),
+        requirePermissionCheck('users.view', 'PLATFORM_GOVERNANCE'),
+        controller.listAdminUsers
+    );
     app.patch(
         '/api/admin/sellers/:id/approval',
         auth,
-        adminGuard,
+        requireModuleAccess('sellers'),
+        requirePermissionCheck('sellers.update_approval', 'MERCHANT_AND_CATALOG'),
         controller.updateSellerApproval
     );
     app.post(
         '/api/admin/sellers/:id/actions',
         auth,
-        adminGuard,
+        requireModuleAccess('sellers'),
+        requirePermissionCheck('sellers.record_action', 'MERCHANT_AND_CATALOG'),
         controller.recordSellerAction
     );
     app.patch(
         '/api/admin/users/:id/verify',
         auth,
-        adminGuard,
+        requireModuleAccess('users'),
+        requirePermissionCheck('users.verify', 'PLATFORM_GOVERNANCE'),
         controller.updateUserVerification
     );
 
     // ── Team Invites & Members ────────────────────────────
-    app.get('/api/admin/team/invites', auth, adminGuard, controller.listTeamInvites);
+    app.get(
+        '/api/admin/team/invites',
+        auth,
+        requirePermissionCheck('admin_team.view'),
+        controller.listTeamInvites
+    );
     app.post(
         '/api/admin/team/invites',
         auth,
-        adminGuard,
+        requirePermissionCheck('admin.invite.generate'),
         controller.createTeamInvite
     );
     app.patch(
         '/api/admin/team/invites/:id/revoke',
         auth,
-        adminGuard,
+        requirePermissionCheck('admin.invite.revoke'),
         controller.revokeTeamInvite
     );
-    app.get('/api/admin/team/members', auth, adminGuard, controller.listTeamMembers);
+    app.get(
+        '/api/admin/team/members',
+        auth,
+        requirePermissionCheck('admin_team.view'),
+        controller.listTeamMembers
+    );
 }
 
 /**
@@ -129,16 +172,26 @@ function registerAnalyticsAdminRoutes(app, deps) {
  */
 function registerAnalyticsRiskRoutes(app, deps) {
     const controller = createAnalyticsController(deps);
-    const { auth, requireRoles, requireAdmin } = deps;
-    const adminGuard = requireAdmin || requireRoles('admin');
+    const { auth } = deps;
+    const requireModuleAccess = deps.requireModuleAccess || require('../../middleware/auth.cjs').requireModuleAccess;
+    const requirePermissionCheck = deps.requirePermissionCheck || require('../../middleware/auth.cjs').requirePermissionCheck;
+
+    const disputesModuleGuard = requireModuleAccess('disputes');
+    const disputesViewGuard = requirePermissionCheck('disputes.view', 'TRUST_SAFETY_AND_RESOLUTION');
 
     // ── Risk Assessment ───────────────────────────────────
-    app.get('/api/admin/risk/dashboard', auth, adminGuard, controller.getRiskDashboard);
-    app.get('/api/admin/risk/flags', auth, adminGuard, controller.listRiskFlags);
-    app.patch('/api/admin/risk/flags/:id', auth, adminGuard, controller.updateRiskFlag);
+    app.get('/api/admin/risk/dashboard', auth, disputesModuleGuard, disputesViewGuard, controller.getRiskDashboard);
+    app.get('/api/admin/risk/flags', auth, disputesModuleGuard, disputesViewGuard, controller.listRiskFlags);
+    app.patch(
+        '/api/admin/risk/flags/:id',
+        auth,
+        disputesModuleGuard,
+        requirePermissionCheck('disputes.update_status', 'TRUST_SAFETY_AND_RESOLUTION'),
+        controller.updateRiskFlag
+    );
 
     // ── Trust Analytics ───────────────────────────────────
-    app.get('/api/admin/trust/analytics', auth, adminGuard, controller.getTrustAnalytics);
+    app.get('/api/admin/trust/analytics', auth, disputesModuleGuard, disputesViewGuard, controller.getTrustAnalytics);
 }
 
 module.exports = {

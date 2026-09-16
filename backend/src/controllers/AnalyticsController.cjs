@@ -124,10 +124,16 @@ class AnalyticsController {
                 department: req.body?.department,
                 expiresHours: req.body?.expiresHours,
                 generateEmployeeId: req.body?.generateEmployeeId,
-            }, req.user);
+                email: req.body?.email,
+                intendedEmail: req.body?.intendedEmail,
+                targetTeam: req.body?.targetTeam,
+                targetFunctionalRole: req.body?.targetFunctionalRole,
+                targetModules: req.body?.targetModules,
+                targetPermissions: req.body?.targetPermissions,
+            }, req.user, req.adminAssignment);
             if (result.error) {
                 this.securityLogger?.warn('admin_access_code_generate_denied', req, { status: result.status, reason: result.error });
-                return res.status(result.status).json({ message: result.error });
+                return res.status(result.status).json({ message: result.error, error: result.error, code: result.code });
             }
             this.securityLogger?.warn('admin_access_code_generated', req, {
                 adminRole: result.code?.adminRole,
@@ -266,7 +272,7 @@ class AnalyticsController {
         const limit = Math.min(Math.max(requestedLimit, 1), 300);
 
         try {
-            const data = await this.analyticsService.listTeamInvites({ status, limit });
+            const data = await this.analyticsService.listTeamInvites({ status, limit }, req.adminAssignment);
             return res.json(data);
         } catch (err) {
             console.error('[AdminTeamInvitesList]', this.formatError(err));
@@ -279,10 +285,10 @@ class AnalyticsController {
      */
     createTeamInvite = async (req, res) => {
         try {
-            const result = await this.analyticsService.createTeamInvite(req.body ?? {}, req.user);
+            const result = await this.analyticsService.createTeamInvite(req.body ?? {}, req.user, req.adminAssignment);
             if (result.error) {
                 this.securityLogger?.warn('admin_team_invite_create_denied', req, { status: result.status, reason: result.error });
-                return res.status(result.status).json({ message: result.error });
+                return res.status(result.status).json({ message: result.error, error: result.error, code: result.code });
             }
             this.securityLogger?.warn('admin_team_invite_created', req, {
                 email: result.invite?.email,
@@ -303,9 +309,9 @@ class AnalyticsController {
      */
     revokeTeamInvite = async (req, res) => {
         try {
-            const data = await this.analyticsService.revokeTeamInvite(req.params.id, req.user);
+            const data = await this.analyticsService.revokeTeamInvite(req.params.id, req.user, req.adminAssignment);
             if (data && data.error) {
-                return res.status(data.status).json({ message: data.error });
+                return res.status(data.status).json({ message: data.error, error: data.error, code: data.code });
             }
             if (!data) {
                 return res.status(404).json({ message: 'Active invite not found or already consumed' });
@@ -321,9 +327,9 @@ class AnalyticsController {
     /**
      * GET /api/admin/team/members
      */
-    listTeamMembers = async (_req, res) => {
+    listTeamMembers = async (req, res) => {
         try {
-            const data = await this.analyticsService.listTeamMembers();
+            const data = await this.analyticsService.listTeamMembers(req.adminAssignment);
             return res.json(data);
         } catch (err) {
             console.error('[AdminTeamMembersList]', this.formatError(err));

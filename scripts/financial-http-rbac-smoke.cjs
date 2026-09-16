@@ -114,8 +114,16 @@ async function startServerIfRequested() {
         },
         stdio: ['ignore', 'pipe', 'pipe'],
     });
-    child.stdout.on('data', (chunk) => process.env.DEBUG_PHASE0D_HTTP === 'true' && process.stderr.write(chunk));
-    child.stderr.on('data', (chunk) => process.env.DEBUG_PHASE0D_HTTP === 'true' && process.stderr.write(chunk));
+    const serverLogs = [];
+    child.stdout.on('data', (chunk) => {
+        serverLogs.push(chunk.toString());
+        if (process.env.DEBUG_PHASE0D_HTTP === 'true') process.stderr.write(chunk);
+    });
+    child.stderr.on('data', (chunk) => {
+        serverLogs.push(chunk.toString());
+        if (process.env.DEBUG_PHASE0D_HTTP === 'true') process.stderr.write(chunk);
+    });
+    global.__serverLogs = serverLogs;
     await waitForHealth();
 }
 
@@ -148,6 +156,7 @@ async function cleanupTestData() {
                 await pool.query('DELETE FROM orders WHERE id = ANY($1::text[])', [orderIds]);
             }
             await pool.query('DELETE FROM products WHERE seller_id = ANY($1::uuid[])', [userIds]);
+            await pool.query('DELETE FROM admin_assignments WHERE user_id = ANY($1::uuid[])', [userIds]);
             await pool.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [userIds]);
         }
         await pool.query('COMMIT');
@@ -165,6 +174,11 @@ async function main() {
     const buyer = await createUser({ role: 'buyer' });
     const seller = await createUser({ role: 'seller' });
     const admin = await createUser({ role: 'admin', adminRole: 'ADMIN' });
+    await pool.query(
+        `INSERT INTO admin_assignments (user_id, team, functional_role, modules, permissions, status, assigned_at)
+         VALUES ($1, 'FINANCE_AND_ESCROW', 'TEAM_LEADER', ARRAY['payments', 'dashboard'], '["payments.view", "escrow.release", "escrow.freeze"]'::jsonb, 'ACTIVE', NOW())`,
+        [admin.id]
+    );
     const { orderId } = await createHeldEscrow(seller.id, buyer.id, 640);
     const [buyerToken, sellerToken, adminToken] = await Promise.all([login(buyer), login(seller), login(admin)]);
 
@@ -175,7 +189,7 @@ async function main() {
     if (sellerAttempt.status !== 403) throw new Error(`Seller RBAC restriction failed: HTTP ${sellerAttempt.status}`);
 
     const adminRelease = await request('/api/admin/escrow/release', { method: 'POST', headers: { authorization: `Bearer ${adminToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ orderId, sellerId: seller.id }) });
-    if (adminRelease.status !== 200 || adminRelease.body?.success !== true) throw new Error(`Admin release failed: HTTP ${adminRelease.status}`);
+    if (adminRelease.status !== 200 || adminRelease.body?.success !== true) throw new Error(`Admin release failed: HTTP ${adminRelease.status} - ${JSON.stringify(adminRelease.body)}`);
 
     const releaseCount = await pool.query('SELECT COUNT(*)::int AS count FROM settlement_releases WHERE order_id=$1 AND status=\'COMPLETED\'', [orderId]);
     if (releaseCount.rows[0].count !== 1) throw new Error('HTTP force-release did not create exactly one settlement.');
@@ -184,6 +198,11 @@ async function main() {
 
 main().catch((error) => {
     console.error(`HTTP financial integration failed: ${error.message}`);
+    if (global.__serverLogs?.length) {
+        console.error('--- Server Logs ---');
+        console.error(global.__serverLogs.join(''));
+        console.error('--- End Server Logs ---');
+    }
     process.exitCode = 1;
 }).finally(async () => {
     try {

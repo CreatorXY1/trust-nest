@@ -84,17 +84,40 @@ All trusted devices for a user are also automatically revoked server-side when t
 
 ## 3. Register Admin from Desktop App (Recommended)
 
+### A) Run Electron Admin App (Recommended - Modern)
+
+**For Development (with hot reload):**
+
+```bash
+npm run admin:electron:dev
+```
+
+This runs the Electron app with live reloading for development and debugging.
+
+**To Build & Run Production Electron App:**
+
+```bash
+npm run admin:electron:build
+npm run admin:electron
+```
+
+### B) Legacy Python Admin App
+
 Run Admin app:
 
 ```bash
 npm run admin:app
 ```
 
+---
+
+### Admin Onboarding
+
 Admin onboarding is invite-based:
 
 - Any authenticated administrator can generate an invite code in **Admin Team > Create Admin Invite** (or generate an IT break-glass code with `IT_MASTER_PASSWORD`).
 - Under **Model A (Unified Admin)**, all administrators hold the unified `ADMIN` role with full administrative capability. Department gating and specialized roles have been consolidated.
-- Employee uses **Register Admin (Invite)** in the desktop app:
+- Employee uses **Register Admin (Invite)** in the desktop app (Electron or Python):
   - Company email
   - Password & Employee ID
   - Invite code
@@ -108,7 +131,7 @@ If you need emergency/manual promotion:
 npm run admin:promote -- admin@email.com
 ```
 
-## 5. Build Windows Admin Executable (.exe)
+## 5. Build Windows Admin Executable (.exe) (Legacy Python)
 
 Build:
 

@@ -117,7 +117,19 @@ CREATE TABLE IF NOT EXISTS admin_codes (
   used_at TIMESTAMPTZ,
   used_by UUID REFERENCES users(id) ON DELETE SET NULL,
   revoked_at TIMESTAMPTZ,
-  revoked_by UUID REFERENCES users(id) ON DELETE SET NULL
+  revoked_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  target_team TEXT CHECK (target_team IS NULL OR target_team IN (
+    'FULFILLMENT_AND_LOGISTICS','TRUST_SAFETY_AND_RESOLUTION',
+    'MERCHANT_AND_CATALOG','FINANCE_AND_ESCROW','PLATFORM_GOVERNANCE'
+  )),
+  target_functional_role TEXT CHECK (target_functional_role IS NULL OR target_functional_role IN (
+    'TEAM_MEMBER','TEAM_LEADER','PLATFORM_ADMINISTRATOR'
+  )),
+  target_modules TEXT[] DEFAULT '{}',
+  target_permissions JSONB DEFAULT '[]'::JSONB,
+  intended_email TEXT,
+  created_by_team TEXT,
+  created_by_role TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_admin_codes_hash ON admin_codes (access_code_hash);
@@ -141,12 +153,70 @@ CREATE TABLE IF NOT EXISTS admin_invites (
   used_at TIMESTAMPTZ,
   used_by UUID REFERENCES users(id) ON DELETE SET NULL,
   revoked_at TIMESTAMPTZ,
-  revoked_by UUID REFERENCES users(id) ON DELETE SET NULL
+  revoked_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  target_team TEXT CHECK (target_team IS NULL OR target_team IN (
+    'FULFILLMENT_AND_LOGISTICS','TRUST_SAFETY_AND_RESOLUTION',
+    'MERCHANT_AND_CATALOG','FINANCE_AND_ESCROW','PLATFORM_GOVERNANCE'
+  )),
+  target_functional_role TEXT CHECK (target_functional_role IS NULL OR target_functional_role IN (
+    'TEAM_MEMBER','TEAM_LEADER','PLATFORM_ADMINISTRATOR'
+  )),
+  target_modules TEXT[] DEFAULT '{}',
+  target_permissions JSONB DEFAULT '[]'::JSONB,
+  created_by_team TEXT,
+  created_by_role TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_admin_invites_email ON admin_invites (email);
 CREATE INDEX IF NOT EXISTS idx_admin_invites_active ON admin_invites (email, expires_at)
   WHERE used_at IS NULL AND revoked_at IS NULL;
+
+-- ============================================================
+--  Admin Assignments (Governed Model A)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS admin_assignments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  team TEXT NOT NULL CHECK (team IN (
+    'FULFILLMENT_AND_LOGISTICS',
+    'TRUST_SAFETY_AND_RESOLUTION',
+    'MERCHANT_AND_CATALOG',
+    'FINANCE_AND_ESCROW',
+    'PLATFORM_GOVERNANCE'
+  )),
+  functional_role TEXT NOT NULL CHECK (functional_role IN (
+    'TEAM_MEMBER', 'TEAM_LEADER', 'PLATFORM_ADMINISTRATOR'
+  )),
+  modules TEXT[] NOT NULL DEFAULT '{}',
+  permissions JSONB NOT NULL DEFAULT '[]'::JSONB,
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN (
+    'ACTIVE', 'SUSPENDED', 'REVOKED'
+  )),
+  assigned_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  invite_id UUID REFERENCES admin_invites(id) ON DELETE SET NULL,
+  code_id UUID REFERENCES admin_codes(id) ON DELETE SET NULL,
+  assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  suspended_at TIMESTAMPTZ,
+  suspended_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  revoked_at TIMESTAMPTZ,
+  revoked_by UUID REFERENCES users(id) ON DELETE SET NULL
+);
+
+-- INV-A: At most one ACTIVE assignment per admin
+CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_per_admin
+  ON admin_assignments (user_id) WHERE status = 'ACTIVE';
+
+-- INV-M: At most one ACTIVE Team Leader per functional team
+CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_team_leader_per_team
+  ON admin_assignments (team, functional_role)
+  WHERE status = 'ACTIVE' AND functional_role = 'TEAM_LEADER';
+
+CREATE INDEX IF NOT EXISTS idx_admin_assignments_user_active
+  ON admin_assignments (user_id) WHERE status = 'ACTIVE';
+CREATE INDEX IF NOT EXISTS idx_admin_assignments_team_active
+  ON admin_assignments (team) WHERE status = 'ACTIVE';
+CREATE INDEX IF NOT EXISTS idx_admin_assignments_team_role_active
+  ON admin_assignments (team, functional_role) WHERE status = 'ACTIVE';
 
 -- ============================================================
 --  Seller Management Actions

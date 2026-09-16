@@ -583,29 +583,62 @@ class AnalyticsRepository {
     }
 
     async insertAccessCode(codeData, client) {
-        const { id, adminRole, department, accessCodeHash, assignedEmployeeId, createdBy, expiresHours } = codeData;
-        const params = createdBy
-            ? [id, adminRole, department, accessCodeHash, assignedEmployeeId, createdBy, expiresHours]
-            : [id, adminRole, department, accessCodeHash, assignedEmployeeId, expiresHours];
-        const sql = createdBy
-            ? `INSERT INTO admin_codes (id, admin_role, code_department, access_code_hash, assigned_employee_id, created_by, expires_at)
-               VALUES ($1,$2,$3,$4,$5,$6, NOW() + (($7::text || ' hours')::interval))
-               RETURNING id, admin_role, code_department, assigned_employee_id, created_at, expires_at`
-            : `INSERT INTO admin_codes (id, admin_role, code_department, access_code_hash, assigned_employee_id, expires_at)
-               VALUES ($1,$2,$3,$4,$5, NOW() + (($6::text || ' hours')::interval))
-               RETURNING id, admin_role, code_department, assigned_employee_id, created_at, expires_at`;
+        const {
+            id,
+            adminRole,
+            department,
+            accessCodeHash,
+            assignedEmployeeId,
+            createdBy,
+            expiresHours,
+            intendedEmail = null,
+            targetTeam = null,
+            targetFunctionalRole = null,
+            targetModules = null,
+            targetPermissions = null,
+        } = codeData;
+
+        const sql = `INSERT INTO admin_codes (
+            id, admin_role, code_department, access_code_hash, assigned_employee_id, created_by, expires_at,
+            intended_email, target_team, target_functional_role, target_modules, target_permissions
+        ) VALUES (
+            $1, $2, $3, $4, $5, $6, NOW() + (($7::text || ' hours')::interval),
+            $8, $9, $10, $11, $12
+        ) RETURNING id, admin_role, code_department, assigned_employee_id, created_at, expires_at,
+                    intended_email, target_team, target_functional_role, target_modules, target_permissions`;
+
+        const params = [
+            id,
+            adminRole,
+            department,
+            accessCodeHash,
+            assignedEmployeeId,
+            createdBy || null,
+            expiresHours,
+            intendedEmail,
+            targetTeam,
+            targetFunctionalRole,
+            targetModules,
+            targetPermissions ? JSON.stringify(targetPermissions) : null,
+        ];
+
         const result = await client.query(sql, params);
         return result.rows[0] ?? null;
     }
 
-    async getFilteredInvites({ where, limit }) {
+    async getFilteredInvites({ where = [], params = [], limit = 100 }) {
         const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+        const limitParamIndex = params.length + 1;
         const result = await this.db.query(
             `SELECT
               i.id,
               i.email,
               i.admin_role,
               i.invite_department,
+              i.target_team,
+              i.target_functional_role,
+              i.target_modules,
+              i.target_permissions,
               i.created_at,
               i.expires_at,
               i.used_at,
@@ -622,8 +655,8 @@ class AnalyticsRepository {
            LEFT JOIN users revoked_user ON revoked_user.id = i.revoked_by
            ${whereClause}
            ORDER BY i.created_at DESC
-           LIMIT $1`,
-            [limit]
+           LIMIT $${limitParamIndex}`,
+            [...params, limit]
         );
         return result.rows;
     }
@@ -671,14 +704,51 @@ class AnalyticsRepository {
     }
 
     async insertInvite(inviteData, client) {
-        const { id, email, adminRole, department, accessCodeHash, assignedEmployeeId, createdBy, expiresHours } = inviteData;
+        const {
+            id,
+            email,
+            adminRole,
+            department,
+            accessCodeHash,
+            assignedEmployeeId,
+            createdBy,
+            expiresHours,
+            targetTeam = null,
+            targetFunctionalRole = null,
+            targetModules = null,
+            targetPermissions = null,
+        } = inviteData;
+
         const result = await client.query(
             `INSERT INTO admin_invites (
-              id, email, admin_role, invite_department, invite_code_hash, assigned_employee_id, created_by, expires_at
+              id, email, admin_role, invite_department, invite_code_hash, assigned_employee_id, created_by, expires_at,
+              target_team, target_functional_role, target_modules, target_permissions
            )
-           VALUES ($1,$2,$3,$4,$5,$6,$7, NOW() + (($8::text || ' hours')::interval))
-           RETURNING id, email, admin_role, invite_department, assigned_employee_id, created_at, expires_at`,
-            [id, email, adminRole, department, accessCodeHash, assignedEmployeeId, createdBy, expiresHours]
+           VALUES ($1,$2,$3,$4,$5,$6,$7, NOW() + (($8::text || ' hours')::interval), $9, $10, $11, $12)
+           RETURNING id, email, admin_role, invite_department, assigned_employee_id, created_at, expires_at,
+                     target_team, target_functional_role, target_modules, target_permissions`,
+            [
+                id,
+                email,
+                adminRole,
+                department,
+                accessCodeHash,
+                assignedEmployeeId,
+                createdBy,
+                expiresHours,
+                targetTeam,
+                targetFunctionalRole,
+                targetModules,
+                targetPermissions ? JSON.stringify(targetPermissions) : null,
+            ]
+        );
+        return result.rows[0] ?? null;
+    }
+
+    async findInviteById(inviteId) {
+        const result = await this.db.query(
+            `SELECT * FROM admin_invites WHERE id = $1`,
+            [inviteId]
         );
         return result.rows[0] ?? null;
     }
@@ -692,27 +762,41 @@ class AnalyticsRepository {
               AND used_at IS NULL
               AND revoked_at IS NULL
               AND expires_at > NOW()
-          RETURNING id, email, admin_role, created_at, expires_at, revoked_at`,
+          RETURNING id, email, admin_role, target_team, target_functional_role, created_at, expires_at, revoked_at`,
             [inviteId, adminId]
         );
         return result.rows[0] ?? null;
     }
 
-    async getTeamMembers() {
-        const result = await this.db.query(
-            `SELECT
-              id,
-              name,
-              email,
-              admin_role,
-              admin_employee_id,
-              admin_department,
-              created_at
-           FROM users
-           WHERE role='admin'
-             AND deleted_at IS NULL
-           ORDER BY created_at DESC`
-        );
+    async getTeamMembers({ team = null } = {}) {
+        let sql = `
+            SELECT
+              u.id,
+              u.name,
+              u.email,
+              u.admin_role,
+              u.admin_employee_id,
+              u.admin_department,
+              u.created_at,
+              a.id AS assignment_id,
+              a.team,
+              a.functional_role,
+              a.modules,
+              a.permissions,
+              a.status AS assignment_status,
+              a.assigned_at
+           FROM users u
+           LEFT JOIN admin_assignments a ON a.user_id = u.id AND a.status = 'ACTIVE'
+           WHERE u.role = 'admin'
+             AND u.deleted_at IS NULL
+        `;
+        const params = [];
+        if (team) {
+            params.push(team);
+            sql += ` AND a.team = $1`;
+        }
+        sql += ` ORDER BY u.created_at DESC`;
+        const result = await this.db.query(sql, params);
         return result.rows;
     }
 

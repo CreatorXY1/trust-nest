@@ -13,8 +13,15 @@ const { registerWalletRoutes } = require('../routes/wallet.routes.cjs');
 const { registerAdminDisputeRoutes, registerUserDisputeRoutes } = require('../routes/dispute.routes.cjs');
 const { registerVerificationRoutes } = require('../routes/verification.routes.cjs');
 const { registerAnalyticsAdminRoutes, registerAnalyticsRiskRoutes } = require('../routes/analytics.routes.cjs');
+const { registerAdminAssignmentRoutes } = require('../routes/adminAssignment.routes.cjs');
 const { registerNotificationRoutes } = require('../routes/notification.routes.cjs');
 const { registerChatRoutes } = require('../routes/chat.routes.cjs');
+const {
+    requireActiveAssignment,
+    requireModuleAccess,
+    requirePermissionCheck,
+    getActiveAdminAssignment,
+} = require('../../middleware/auth.cjs');
 
 function createEscrowService(deps) {
     return new EscrowService({
@@ -42,10 +49,15 @@ function registerModularRoutes(app, deps) {
         releaseOrderEscrow: escrowService.releaseOrderEscrow.bind(escrowService),
         refundOrderPayments: escrowService.refundOrderPayments.bind(escrowService),
         freezeOrderEscrow: escrowService.freezeOrderEscrow.bind(escrowService),
+        requireActiveAssignment: deps.requireActiveAssignment || requireActiveAssignment,
+        requireModuleAccess: deps.requireModuleAccess || requireModuleAccess,
+        requirePermissionCheck: deps.requirePermissionCheck || requirePermissionCheck,
+        getActiveAdminAssignment: deps.getActiveAdminAssignment || getActiveAdminAssignment,
     };
 
     registerSystemRoutes(app, routeDeps);
     registerAuthRoutes(app, routeDeps);
+    registerAdminAssignmentRoutes(app, routeDeps);
     registerAnalyticsAdminRoutes(app, routeDeps);
     registerProductRoutes(app, routeDeps);
     registerOrderRoutes(app, routeDeps);

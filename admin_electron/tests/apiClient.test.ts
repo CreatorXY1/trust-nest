@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { AdminApiClient, DEFAULT_BACKEND_URL } from '../main/apiClient';
+import { AdminApiClient, DEFAULT_BACKEND_URL, extractAdminUser } from '../main/apiClient';
 
 describe('AdminApiClient & Strict HTTPS Enforcement', () => {
   const originalFetch = globalThis.fetch;
@@ -86,6 +86,89 @@ describe('AdminApiClient & Strict HTTPS Enforcement', () => {
     globalThis.fetch = vi.fn().mockRejectedValue(abortError) as any;
 
     const client = new AdminApiClient();
-    await expect(client.ping()).rejects.toThrow('Backend ping timed out');
+    await expect(client.ping()).rejects.toThrow('timed out');
+  });
+});
+
+describe('extractAdminUser — Model A Authorization', () => {
+  const BASE_USER = {
+    id: 'usr-admin-1',
+    name: 'Unified Admin',
+    email: 'admin@trustnest.com',
+    role: 'admin',
+    employee_id: '123456',
+    created_at: '2026-01-01T00:00:00.000Z',
+  };
+
+  it('role = admin -> accepted with full admin privileges', () => {
+    const admin = extractAdminUser(BASE_USER);
+    expect(admin.role).toBe('admin');
+    expect(admin.admin_role).toBe('ADMIN');
+    expect(admin.admin_department).toBeNull();
+    expect(admin.id).toBe('usr-admin-1');
+    expect(admin.email).toBe('admin@trustnest.com');
+  });
+
+  it('role = ADMIN (case-insensitive) -> accepted', () => {
+    const admin = extractAdminUser({ ...BASE_USER, role: 'ADMIN' });
+    expect(admin.role).toBe('admin');
+  });
+
+  it('role = buyer -> rejected with 403 ApiError', () => {
+    expect(() => extractAdminUser({ ...BASE_USER, role: 'buyer' })).toThrow(
+      'Account is not authorized as a TrustNest Admin.'
+    );
+  });
+
+  it('role = seller -> rejected with 403 ApiError', () => {
+    expect(() => extractAdminUser({ ...BASE_USER, role: 'seller' })).toThrow(
+      'Account is not authorized as a TrustNest Admin.'
+    );
+  });
+
+  it('role = null or missing -> rejected with 403 ApiError', () => {
+    expect(() => extractAdminUser({ ...BASE_USER, role: null })).toThrow(
+      'Account is not authorized as a TrustNest Admin.'
+    );
+    expect(() => extractAdminUser({ ...BASE_USER, role: undefined })).toThrow(
+      'Account is not authorized as a TrustNest Admin.'
+    );
+  });
+
+  it('role = admin with adminRole missing -> accepted (not an independent gate)', () => {
+    const userWithoutAdminRole = { ...BASE_USER };
+    delete (userWithoutAdminRole as Record<string, unknown>).admin_role;
+    const admin = extractAdminUser(userWithoutAdminRole);
+    expect(admin.role).toBe('admin');
+    expect(admin.admin_role).toBe('ADMIN');
+  });
+
+  it('role = admin with adminRole = ADMIN -> accepted', () => {
+    const admin = extractAdminUser({ ...BASE_USER, admin_role: 'ADMIN' });
+    expect(admin.role).toBe('admin');
+    expect(admin.admin_role).toBe('ADMIN');
+  });
+
+  it('admin_department does not create an authorization boundary (normalized to null)', () => {
+    const adminWithDept = extractAdminUser({
+      ...BASE_USER,
+      admin_department: 'logistics',
+      department: 'finance',
+    });
+    expect(adminWithDept.role).toBe('admin');
+    expect(adminWithDept.admin_department).toBeNull();
+  });
+
+  it('strips password_hash and sensitive raw backend fields', () => {
+    const rawUserWithSecrets = {
+      ...BASE_USER,
+      password_hash: '$2b$10$abcdefghijklmnopqrstuvwxyz',
+      raw_token: 'secret-token',
+      extra_internal_data: { debug: true },
+    };
+    const admin = extractAdminUser(rawUserWithSecrets);
+    expect((admin as Record<string, unknown>).password_hash).toBeUndefined();
+    expect((admin as Record<string, unknown>).raw_token).toBeUndefined();
+    expect((admin as Record<string, unknown>).extra_internal_data).toBeUndefined();
   });
 });

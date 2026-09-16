@@ -329,6 +329,10 @@ function normalizeTeamInvite(row) {
         email: row.email,
         adminRole: row.admin_role,
         department: row.invite_department,
+        targetTeam: row.target_team || null,
+        targetFunctionalRole: row.target_functional_role || null,
+        targetModules: row.target_modules || [],
+        targetPermissions: row.target_permissions || [],
         createdAt: row.created_at,
         expiresAt: row.expires_at,
         usedAt: row.used_at,
@@ -356,7 +360,13 @@ function normalizeTeamMember(row, ensureAdminRole) {
         adminRole: ensureAdminRole(row),
         employeeId: row.admin_employee_id,
         department: row.admin_department,
+        team: row.team || null,
+        functionalRole: row.functional_role || null,
+        assignmentStatus: row.assignment_status || 'UNASSIGNED',
+        modules: row.modules || [],
+        permissions: row.permissions || [],
         createdAt: row.created_at,
+        assignedAt: row.assigned_at || null,
     };
 }
 

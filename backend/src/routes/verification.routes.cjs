@@ -38,6 +38,11 @@ function registerVerificationRoutes(app, deps) {
     } = deps;
     const adminGuard = requireAdmin || requireRoles('admin');
 
+    const requireModuleAccess = deps.requireModuleAccess || require('../../middleware/auth.cjs').requireModuleAccess;
+    const requirePermissionCheck = deps.requirePermissionCheck || require('../../middleware/auth.cjs').requirePermissionCheck;
+    const sellersModuleGuard = requireModuleAccess('sellers');
+    const sellersViewGuard = requirePermissionCheck('sellers.view', 'MERCHANT_AND_CATALOG');
+
     app.post(
         '/api/verification/submit',
         auth,
@@ -55,24 +60,32 @@ function registerVerificationRoutes(app, deps) {
         verificationController.resubmitVerification
     );
 
-    app.get('/api/admin/verifications', auth, adminGuard, verificationController.listAdminVerifications);
-    app.get('/api/admin/verifications/:id', auth, adminGuard, verificationController.getAdminVerificationById);
-    app.get('/api/admin/verifications/:id/documents/:documentId', auth, adminGuard, verificationController.getAdminVerificationDocument);
-    app.patch('/api/admin/verifications/:id/review', auth, adminGuard, verificationController.reviewVerification);
+    app.get('/api/admin/verifications', auth, sellersModuleGuard, sellersViewGuard, verificationController.listAdminVerifications);
+    app.get('/api/admin/verifications/:id', auth, sellersModuleGuard, sellersViewGuard, verificationController.getAdminVerificationById);
+    app.get('/api/admin/verifications/:id/documents/:documentId', auth, sellersModuleGuard, sellersViewGuard, verificationController.getAdminVerificationDocument);
+    app.patch('/api/admin/verifications/:id/review', auth, sellersModuleGuard, requirePermissionCheck('sellers.review_verification', 'MERCHANT_AND_CATALOG'), verificationController.reviewVerification);
     app.patch(
         '/api/admin/verifications/:id/suspend',
         auth,
-        adminGuard,
+        sellersModuleGuard,
+        requirePermissionCheck('sellers.suspend_verification', 'MERCHANT_AND_CATALOG'),
         verificationController.suspendVerification
     );
-    app.post('/api/admin/verifications/:id/reinstate', auth, adminGuard, verificationController.reinstateVerification);
+    app.post(
+        '/api/admin/verifications/:id/reinstate',
+        auth,
+        sellersModuleGuard,
+        requirePermissionCheck('sellers.reinstate_verification', 'MERCHANT_AND_CATALOG'),
+        verificationController.reinstateVerification
+    );
 
     app.get('/api/trust/score/me', auth, requireSellerType('business'), verificationController.getOwnTrustScore);
     app.get('/api/trust/score/:sellerId', verificationController.getPublicTrustScore);
     app.post(
         '/api/trust/score/:sellerId/recalculate',
         auth,
-        adminGuard,
+        sellersModuleGuard,
+        sellersViewGuard,
         verificationController.recalculateTrustScore
     );
 }

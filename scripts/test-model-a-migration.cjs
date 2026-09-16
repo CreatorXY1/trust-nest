@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Pool } = require('pg');
 
-const testDbUrl = String(process.env.TEST_DATABASE_URL ?? 'postgresql://trustnest_test:trustnest_test@localhost:55432/trustnest_test').trim();
+const testDbUrl = String(process.env.TEST_DATABASE_URL ?? 'postgresql://trustnest_test:trustnest_test@localhost:15432/trustnest_test').trim();
 if (!/trustnest[_-]test$/i.test(testDbUrl) || !testDbUrl.includes('localhost') && !testDbUrl.includes('127.0.0.1')) {
     throw new Error('Refusing to run: must target local disposable trustnest_test database.');
 }

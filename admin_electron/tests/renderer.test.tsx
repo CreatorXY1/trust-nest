@@ -1,16 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { App } from '../renderer/src/App';
 import type { AdminApi } from '../preload/index';
 
+/**
+ * Renderer tests for the Job 2.4 App state machine.
+ *
+ * The App starts in CHECKING_SESSION (SplashScreen), calls api.getSession(),
+ * then transitions to LOGIN or ADMIN_SHELL based on the result.
+ *
+ * The Job 2.2 tests for the static header/ping UI are superseded by this
+ * state-machine-based test suite.
+ */
 describe('React Admin Shell Component (Renderer Process)', () => {
-  let mockAdminApi: AdminApi;
+  const MOCK_ADMIN_USER = {
+    id: 'usr-1',
+    name: 'Test Admin',
+    email: 'admin@trustnest.com',
+    role: 'admin' as const,
+    admin_role: 'ADMIN' as const,
+    admin_department: null,
+  };
 
-  beforeEach(() => {
-    mockAdminApi = {
+  function makeMockApi(overrides: Partial<AdminApi> = {}): AdminApi {
+    return {
       getSystemInfo: vi.fn().mockResolvedValue({
         appVersion: '1.0.0',
-        electronVersion: '35.0.0',
+        electronVersion: '44.2.0',
         nodeVersion: '22.0.0',
         platform: 'win32',
         arch: 'x64',
@@ -25,69 +41,98 @@ describe('React Admin Shell Component (Renderer Process)', () => {
         latencyMs: 38,
         timestamp: '2026-09-08T00:00:00.000Z',
       }),
-      openExternal: vi.fn().mockResolvedValue({
-        success: true,
-      }),
+      openExternal: vi.fn().mockResolvedValue({ success: true }),
+      // Job 2.4 auth
+      getSession: vi.fn().mockResolvedValue({ authenticated: false, reason: 'NO_SESSION' }),
+      login: vi.fn().mockResolvedValue({ status: 'AUTHENTICATED', user: MOCK_ADMIN_USER }),
+      verifyOtp: vi.fn().mockResolvedValue({ user: MOCK_ADMIN_USER }),
+      logout: vi.fn().mockResolvedValue({ success: true }),
+      register: vi.fn().mockResolvedValue({ user: MOCK_ADMIN_USER }),
+      ...overrides,
     };
+  }
 
-    window.adminApi = mockAdminApi;
+  beforeEach(() => {
+    window.adminApi = makeMockApi();
   });
 
-  it('renders the header with wordmark and Model A authoritative status badge', async () => {
+  it('renders SplashScreen while checking session, then transitions to LoginView', async () => {
+    // getSession resolves to NO_SESSION → transitions to LOGIN
+    window.adminApi = makeMockApi({
+      getSession: vi.fn().mockResolvedValue({ authenticated: false, reason: 'NO_SESSION' }),
+    });
+
     render(<App />);
 
-    expect(screen.getByText('TrustNest Admin Control Center')).toBeDefined();
+    // During CHECKING_SESSION, splash is shown
+    expect(screen.getByRole('status', { name: /loading/i })).toBeDefined();
 
-    // Verify exact Model A informational text per requirement
-    expect(
-      screen.getByText(
-        'Authorization Model: Model A — Unified Admin / Server authority: users.role = admin'
-      )
-    ).toBeDefined();
+    // After getSession resolves, LoginView should appear
+    await waitFor(() => {
+      expect(screen.getByText('TrustNest')).toBeDefined();
+      expect(screen.getByLabelText(/company email/i)).toBeDefined();
+    });
+
+    expect(window.adminApi!.getSession).toHaveBeenCalled();
+  });
+
+  it('transitions to AdminShell when session is already authenticated', async () => {
+    window.adminApi = makeMockApi({
+      getSession: vi.fn().mockResolvedValue({
+        authenticated: true,
+        user: MOCK_ADMIN_USER,
+      }),
+    });
+
+    render(<App />);
 
     await waitFor(() => {
-      expect(mockAdminApi.getSystemInfo).toHaveBeenCalled();
-      expect(mockAdminApi.getSessionStatus).toHaveBeenCalled();
+      // AdminShell renders the wordmark and user name
+      expect(screen.getByText('TrustNest')).toBeDefined();
+      expect(screen.getByText('Test Admin')).toBeDefined();
     });
   });
 
-  it('displays safeStorage OS encryption readiness status', async () => {
+  it('shows login with connectivity warning when backend is unavailable', async () => {
+    window.adminApi = makeMockApi({
+      getSession: vi.fn().mockResolvedValue({
+        authenticated: false,
+        reason: 'BACKEND_UNAVAILABLE',
+      }),
+    });
+
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText('Hardware/OS Encrypted')).toBeDefined();
-      expect(screen.getByText('Stored Session: None')).toBeDefined();
+      expect(screen.getByText(/backend is currently unreachable/i)).toBeDefined();
     });
   });
 
-  it('triggers pingBackend and updates latency display on user action', async () => {
+  it('login submit calls api.login and transitions to AdminShell on success', async () => {
+    window.adminApi = makeMockApi({
+      getSession: vi.fn().mockResolvedValue({ authenticated: false, reason: 'NO_SESSION' }),
+      login: vi.fn().mockResolvedValue({ status: 'AUTHENTICATED', user: MOCK_ADMIN_USER }),
+    });
+
     render(<App />);
 
-    const pingButton = screen.getByRole('button', { name: /Ping Backend/i });
-    expect(pingButton).toBeDefined();
+    await waitFor(() => {
+      expect(screen.getByLabelText(/company email/i)).toBeDefined();
+    });
 
-    fireEvent.click(pingButton);
+    fireEvent.change(screen.getByLabelText(/company email/i), {
+      target: { value: 'admin@trustnest.com' },
+    });
+    // Use the input's explicit label text to avoid matching the 'Show password' button
+    const passwordInput = document.getElementById('login-password') as HTMLInputElement;
+    fireEvent.change(passwordInput, {
+      target: { value: 'securepassword' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
 
     await waitFor(() => {
-      expect(mockAdminApi.pingBackend).toHaveBeenCalled();
-      expect(screen.getByText('38 ms')).toBeDefined();
-      expect(screen.getByText('HTTP 200')).toBeDefined();
-    });
-  });
-
-  it('triggers allowlisted external URL check via adminApi', async () => {
-    render(<App />);
-
-    const extButton = screen.getByRole('button', {
-      name: /Verify Allowlisted Destination/i,
-    });
-    expect(extButton).toBeDefined();
-
-    fireEvent.click(extButton);
-
-    await waitFor(() => {
-      expect(mockAdminApi.openExternal).toHaveBeenCalledWith('https://trustnest.com');
-      expect(screen.getByText('Allowlisted external destination opened.')).toBeDefined();
+      expect(window.adminApi!.login).toHaveBeenCalledWith('admin@trustnest.com', 'securepassword');
+      expect(screen.getByText('Test Admin')).toBeDefined();
     });
   });
 

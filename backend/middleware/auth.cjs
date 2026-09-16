@@ -232,6 +232,281 @@ const signToken = (user, sellerContext = null) =>
         }
     );
 
+// ── Governed Model A: Canonical Authorization Policies & Engine ──────────────
+
+const CANONICAL_MODULES = {
+    FULFILLMENT_AND_LOGISTICS: ['orders', 'logistics', 'dashboard'],
+    TRUST_SAFETY_AND_RESOLUTION: ['disputes', 'buyer_support', 'dashboard'],
+    MERCHANT_AND_CATALOG: ['sellers', 'products', 'dashboard'],
+    FINANCE_AND_ESCROW: ['payments', 'dashboard'],
+    PLATFORM_GOVERNANCE: [
+        'users',
+        'admin_team',
+        'dashboard',
+        'platform_governance',
+        'orders',
+        'logistics',
+        'disputes',
+        'buyer_support',
+        'sellers',
+        'products',
+        'payments',
+        'risk_review',
+    ],
+};
+
+const CANONICAL_POLICY = {
+    FULFILLMENT_AND_LOGISTICS: {
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'orders.view',
+            'orders.update_status',
+            'logistics.view',
+            'logistics.update',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'orders.view',
+            'orders.update_status',
+            'logistics.view',
+            'logistics.update',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+        ],
+    },
+    TRUST_SAFETY_AND_RESOLUTION: {
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'disputes.view',
+            'disputes.update_status',
+            'buyer_support.view',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'disputes.view',
+            'disputes.update_status',
+            'buyer_support.view',
+            'disputes.resolve',
+            'disputes.resolve_appeal',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+        ],
+    },
+    MERCHANT_AND_CATALOG: {
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'sellers.view',
+            'sellers.review_verification',
+            'sellers.record_action',
+            'products.view',
+            'products.review',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'sellers.view',
+            'sellers.review_verification',
+            'sellers.record_action',
+            'products.view',
+            'products.review',
+            'sellers.suspend_verification',
+            'sellers.reinstate_verification',
+            'sellers.update_approval',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+        ],
+    },
+    FINANCE_AND_ESCROW: {
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'payments.view',
+            'escrow.freeze',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'payments.view',
+            'escrow.freeze',
+            'escrow.release',
+            'escrow.refund',
+            'escrow.partial_refund',
+            'escrow.adjustment',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+        ],
+    },
+    PLATFORM_GOVERNANCE: {
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'users.view',
+            'users.verify',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'users.view',
+            'users.verify',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+        ],
+        PLATFORM_ADMINISTRATOR: [
+            'dashboard.view',
+            'users.view',
+            'users.verify',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+            'admin.assignment.manage',
+        ],
+    },
+};
+
+function computeEffectivePermissions(grantedPermissions = [], team, functionalRole) {
+    const policy = CANONICAL_POLICY[team]?.[functionalRole] || [];
+    let granted = grantedPermissions;
+    if (typeof granted === 'string') {
+        try {
+            granted = JSON.parse(granted);
+        } catch {
+            granted = [];
+        }
+    }
+    if (!Array.isArray(granted)) {
+        granted = [];
+    }
+    const grantedSet = new Set(granted);
+    return policy.filter(p => grantedSet.has(p));
+}
+
+function computeEffectiveModules(assignedModules = [], team, functionalRole) {
+    const canonical = CANONICAL_MODULES[team] || [];
+    const canonicalSet = new Set(canonical);
+    const assigned = Array.isArray(assignedModules) ? assignedModules : [];
+    return assigned.filter(m => canonicalSet.has(m));
+}
+
+async function getActiveAdminAssignment(userId) {
+    const res = await db.query(
+        `SELECT id, user_id, team, functional_role, modules, permissions, status,
+                assigned_by, invite_id, code_id, assigned_at
+           FROM admin_assignments
+          WHERE user_id = $1
+       ORDER BY CASE WHEN status = 'ACTIVE' THEN 1 WHEN status = 'SUSPENDED' THEN 2 ELSE 3 END,
+                assigned_at DESC
+          LIMIT 1`,
+        [userId]
+    );
+
+    if (res.rows.length === 0) {
+        return null;
+    }
+
+    const row = res.rows[0];
+    const effectivePermissions = computeEffectivePermissions(row.permissions, row.team, row.functional_role);
+    const effectiveModules = computeEffectiveModules(row.modules, row.team, row.functional_role);
+
+    return {
+        id: row.id,
+        userId: row.user_id,
+        team: row.team,
+        functionalRole: row.functional_role,
+        modules: effectiveModules,
+        rawModules: row.modules,
+        permissions: effectivePermissions,
+        rawPermissions: row.permissions,
+        effectivePermissions,
+        effectiveModules,
+        status: row.status,
+        assignedBy: row.assigned_by,
+        inviteId: row.invite_id,
+        codeId: row.code_id,
+        assignedAt: row.assigned_at,
+    };
+}
+
+async function requireActiveAssignment(req, res, next) {
+    if (!req.user) {
+        return res.status(401).json({ message: 'Authentication required' });
+    }
+    if (req.user.role !== 'admin') {
+        securityLogger.warn('admin_access_denied', req, { role: req.user.role });
+        return res.status(403).json({ message: 'Admin access required' });
+    }
+
+    try {
+        const assignment = await getActiveAdminAssignment(req.user.id);
+        if (!assignment || assignment.status !== 'ACTIVE') {
+            const status = assignment?.status || 'UNASSIGNED';
+            const code = status === 'SUSPENDED'
+                ? 'ASSIGNMENT_SUSPENDED'
+                : status === 'REVOKED'
+                ? 'ASSIGNMENT_REVOKED'
+                : 'ASSIGNMENT_REQUIRED';
+            const message = status === 'SUSPENDED'
+                ? 'Admin assignment is suspended'
+                : status === 'REVOKED'
+                ? 'Admin assignment has been revoked'
+                : 'Admin account requires assignment';
+
+            return res.status(403).json({
+                error: message,
+                code,
+                status,
+            });
+        }
+
+        req.adminAssignment = assignment;
+        req.effectivePermissions = new Set(assignment.effectivePermissions);
+        req.effectiveModules = new Set(assignment.effectiveModules);
+        return next();
+    } catch (err) {
+        console.error('[requireActiveAssignment]', utils.formatError(err));
+        return res.status(500).json({ message: 'Failed to resolve admin assignment' });
+    }
+}
+
+function requireModuleAccess(moduleId) {
+    return async (req, res, next) => {
+        await requireActiveAssignment(req, res, () => {
+            if (!req.effectiveModules.has(moduleId)) {
+                return res.status(403).json({
+                    error: `Access to module "${moduleId}" is not permitted for your team assignment`,
+                    code: 'MODULE_ACCESS_DENIED',
+                    module: moduleId,
+                    team: req.adminAssignment.team,
+                });
+            }
+            return next();
+        });
+    };
+}
+
+function requirePermissionCheck(permission, serverRequiredTeam = null) {
+    return async (req, res, next) => {
+        await requireActiveAssignment(req, res, () => {
+            if (serverRequiredTeam && req.adminAssignment.team !== serverRequiredTeam) {
+                return res.status(403).json({
+                    error: `Operation requires team "${serverRequiredTeam}"`,
+                    code: 'FORBIDDEN_TEAM_BOUNDARY',
+                    requiredTeam: serverRequiredTeam,
+                    userTeam: req.adminAssignment.team,
+                });
+            }
+
+            if (!req.effectivePermissions.has(permission)) {
+                return res.status(403).json({
+                    error: `Permission "${permission}" is required`,
+                    code: 'PERMISSION_DENIED',
+                    requiredPermission: permission,
+                });
+            }
+            return next();
+        });
+    };
+}
+
 module.exports = {
     auth,
     configureTokenRevocation,
@@ -245,4 +520,12 @@ module.exports = {
     signToken,
     hasPermission,
     PERMISSIONS,
+    CANONICAL_MODULES,
+    CANONICAL_POLICY,
+    computeEffectivePermissions,
+    computeEffectiveModules,
+    getActiveAdminAssignment,
+    requireActiveAssignment,
+    requireModuleAccess,
+    requirePermissionCheck,
 };

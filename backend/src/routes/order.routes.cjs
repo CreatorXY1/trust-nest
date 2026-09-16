@@ -24,25 +24,50 @@ function createOrderController(deps) {
 
 function registerAdminOrderRoutes(app, deps) {
     const controller = createOrderController(deps);
-    const { auth, requireRoles, requireAdmin } = deps;
-    const adminGuard = requireAdmin || requireRoles('admin');
+    const { auth } = deps;
+    const requireModuleAccess = deps.requireModuleAccess || require('../../middleware/auth.cjs').requireModuleAccess;
+    const requirePermissionCheck = deps.requirePermissionCheck || require('../../middleware/auth.cjs').requirePermissionCheck;
 
-    app.get('/api/admin/orders', auth, adminGuard, controller.listAdminOrders);
+    const ordersModuleGuard = requireModuleAccess('orders');
+
+    app.get(
+        '/api/admin/orders',
+        auth,
+        ordersModuleGuard,
+        requirePermissionCheck('orders.view', 'FULFILLMENT_AND_LOGISTICS'),
+        controller.listAdminOrders
+    );
     app.patch(
         '/api/admin/orders/:id/status',
         auth,
-        adminGuard,
+        ordersModuleGuard,
+        requirePermissionCheck('orders.update_status', 'FULFILLMENT_AND_LOGISTICS'),
         controller.updateAdminOrderStatus
     );
 }
 
 function registerAdminLogisticsRoutes(app, deps) {
     const controller = createOrderController(deps);
-    const { auth, requireRoles, requireAdmin } = deps;
-    const adminGuard = requireAdmin || requireRoles('admin');
+    const { auth } = deps;
+    const requireModuleAccess = deps.requireModuleAccess || require('../../middleware/auth.cjs').requireModuleAccess;
+    const requirePermissionCheck = deps.requirePermissionCheck || require('../../middleware/auth.cjs').requirePermissionCheck;
 
-    app.get('/api/admin/logistics/summary', auth, adminGuard, controller.getLogisticsSummary);
-    app.post('/api/admin/orders/:id/logistics', auth, adminGuard, controller.updateOrderLogistics);
+    const logisticsModuleGuard = requireModuleAccess('logistics');
+
+    app.get(
+        '/api/admin/logistics/summary',
+        auth,
+        logisticsModuleGuard,
+        requirePermissionCheck('logistics.view', 'FULFILLMENT_AND_LOGISTICS'),
+        controller.getLogisticsSummary
+    );
+    app.post(
+        '/api/admin/orders/:id/logistics',
+        auth,
+        logisticsModuleGuard,
+        requirePermissionCheck('logistics.update', 'FULFILLMENT_AND_LOGISTICS'),
+        controller.updateOrderLogistics
+    );
 }
 
 function registerSellerOrderRoutes(app, deps) {

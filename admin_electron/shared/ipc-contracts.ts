@@ -15,6 +15,22 @@ export const ADMIN_CHANNELS = {
   GET_SESSION: 'admin:get-session',
   LOGOUT: 'admin:logout',
   REGISTER: 'admin:register',
+
+  // Job 2.5 — Wave-1 operational feature channels (8 channels)
+  // NOTE: admin:disputes:resolve and admin:disputes:resolveAppeal are
+  //       DEFERRED — Future Finance/Dispute Authorization Phase.
+  DASHBOARD_GET_OVERVIEW: 'admin:dashboard:getOverview',
+  ORDERS_LIST: 'admin:orders:list',
+  ORDERS_UPDATE_STATUS: 'admin:orders:updateStatus',
+  DISPUTES_LIST: 'admin:disputes:list',
+  DISPUTES_GET: 'admin:disputes:get',
+  DISPUTES_UPDATE: 'admin:disputes:update',
+  USERS_LIST: 'admin:users:list',
+  USERS_VERIFY: 'admin:users:verify',
+
+  // Job 2.6 — Admin assignment & module access enforcement channels
+  ASSIGNMENT_GET: 'admin:assignment:get',
+  ASSIGNMENT_ACCEPT: 'admin:assignment:accept',
 } as const;
 
 export type AdminChannel = (typeof ADMIN_CHANNELS)[keyof typeof ADMIN_CHANNELS];
@@ -66,11 +82,46 @@ export const RegisterRequestSchema = z.object({
   birthdate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Birthdate must be in YYYY-MM-DD format'),
   age: z.number().int().min(18, 'Minimum age is 18'),
   sex: z.enum(['male', 'female', 'other'], {
-    errorMap: () => ({ message: 'Sex must be Male, Female, or Other' }),
+    error: 'Sex must be Male, Female, or Other',
   }),
   fullAddress: z.string().min(8, 'Full address must be at least 8 characters'),
 });
 export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
+
+// ── Job 2.6 Types ────────────────────────────────────────────────────────────
+
+export const ASSIGNMENT_STATUSES = [
+  'ACTIVE',
+  'UNASSIGNED',
+  'SUSPENDED',
+  'REVOKED',
+] as const;
+export type AssignmentStatus = (typeof ASSIGNMENT_STATUSES)[number];
+
+export const ADMIN_TEAMS = [
+  'FULFILLMENT_AND_LOGISTICS',
+  'TRUST_SAFETY_AND_RESOLUTION',
+  'MERCHANT_AND_CATALOG',
+  'FINANCE_AND_ESCROW',
+  'PLATFORM_GOVERNANCE',
+] as const;
+export type AdminTeam = (typeof ADMIN_TEAMS)[number];
+
+export const ADMIN_FUNCTIONAL_ROLES = [
+  'TEAM_MEMBER',
+  'TEAM_LEADER',
+  'PLATFORM_ADMINISTRATOR',
+] as const;
+export type AdminFunctionalRole = (typeof ADMIN_FUNCTIONAL_ROLES)[number];
+
+export interface AdminAssignmentContext {
+  assignmentId?: string | null;
+  team?: AdminTeam | null;
+  functionalRole?: AdminFunctionalRole | null;
+  modules: string[];
+  effectivePermissions: string[];
+  assignmentStatus: AssignmentStatus;
+}
 
 // ── Renderer-Safe Response Types (no JWTs cross this boundary) ───────────────
 
@@ -87,26 +138,32 @@ export interface AdminUser {
   admin_department: null;
   employee_id?: string | null;
   created_at?: string;
+  assignmentContext?: AdminAssignmentContext;
 }
 
 /**
  * LoginResult — renderer never receives a token.
- * AUTHENTICATED: direct admin login (no OTP required).
+ * AUTHENTICATED: direct admin login with active assignment.
+ * ASSIGNMENT_REQUIRED: admin is authenticated but has no active assignment.
  * OTP_REQUIRED: challengeId is an opaque main-process-generated nonce.
  *               The backend otpSessionId NEVER reaches the renderer.
  */
 export type LoginResult =
   | {
-      status: 'AUTHENTICATED';
-      user: AdminUser;
-    }
+    status: 'AUTHENTICATED';
+    user: AdminUser;
+  }
   | {
-      status: 'OTP_REQUIRED';
-      /** Opaque random nonce mapping to the backend otpSessionId inside main process. */
-      challengeId: string;
-      maskedEmail?: string;
-      expiresIn?: number;
-    };
+    status: 'ASSIGNMENT_REQUIRED';
+    user: AdminUser;
+  }
+  | {
+    status: 'OTP_REQUIRED';
+    /** Opaque random nonce mapping to the backend otpSessionId inside main process. */
+    challengeId: string;
+    maskedEmail?: string;
+    expiresIn?: number;
+  };
 
 /**
  * VerifyOtpResult — renderer receives only sanitized user data.
@@ -117,17 +174,24 @@ export interface VerifyOtpResult {
 
 /**
  * SessionResult — result of startup credential validation via /api/auth/me.
- * authenticated: true ONLY after backend confirmed the token is valid.
+ * authenticated: true ONLY after backend confirmed the token is valid AND assignment is active.
+ * ASSIGNMENT_REQUIRED: valid admin token, but unassigned/suspended/revoked assignment.
  */
 export type SessionResult =
   | {
-      authenticated: true;
-      user: AdminUser;
-    }
+    authenticated: true;
+    user: AdminUser;
+  }
   | {
-      authenticated: false;
-      reason: 'NO_SESSION' | 'SESSION_INVALID' | 'STORAGE_UNAVAILABLE' | 'BACKEND_UNAVAILABLE';
-    };
+    authenticated: false;
+    reason:
+    | 'NO_SESSION'
+    | 'SESSION_INVALID'
+    | 'STORAGE_UNAVAILABLE'
+    | 'BACKEND_UNAVAILABLE'
+    | 'ASSIGNMENT_REQUIRED';
+    user?: AdminUser;
+  };
 
 /**
  * LogoutResult — always succeeds locally.
@@ -182,6 +246,8 @@ export type ErrorCode =
   | 'TIMEOUT'
   | 'FORBIDDEN_URL'
   | 'AUTH_ERROR'
+  | 'FORBIDDEN'              // HTTP 403: authenticated but not authorized — session preserved
+  | 'FORBIDDEN_ORDER_STATUS' // Rejected mutation of financially consequential order status
   | 'INVALID_CREDENTIALS'
   | 'OTP_INVALID'
   | 'OTP_EXPIRED'
@@ -189,6 +255,9 @@ export type ErrorCode =
   | 'RATE_LIMITED'
   | 'BACKEND_UNAVAILABLE'
   | 'STORAGE_UNAVAILABLE'
+  | 'ASSIGNMENT_REQUIRED'
+  | 'ASSIGNMENT_SUSPENDED'
+  | 'ASSIGNMENT_REVOKED'
   | 'UNKNOWN_ERROR';
 
 export interface SanitizedError {
@@ -230,9 +299,12 @@ export class ApiError extends AppError {
   readonly httpStatus?: number;
 
   constructor(message: string, httpStatus?: number) {
-    // Map HTTP status codes to typed error codes
+    // Map HTTP status codes to typed error codes.
+    // CRITICAL: 401 (invalid/expired token) → AUTH_ERROR (clears session).
+    //           403 (authenticated but forbidden) → FORBIDDEN (preserves session).
     let code: ErrorCode = 'API_ERROR';
-    if (httpStatus === 401 || httpStatus === 403) code = 'AUTH_ERROR';
+    if (httpStatus === 401) code = 'AUTH_ERROR';
+    else if (httpStatus === 403) code = 'FORBIDDEN';
     else if (httpStatus === 429) code = 'RATE_LIMITED';
     else if (httpStatus !== undefined && httpStatus >= 500) code = 'BACKEND_UNAVAILABLE';
     super(code, message);
@@ -286,7 +358,285 @@ export function sanitizeError(error: unknown): SanitizedError {
   };
 }
 
+
+// ── Job 2.5 — Safe Order Status (Mutation Allowlist) ─────────────────────────
+
+/**
+ * The ONLY order statuses permitted as mutation targets in the Order Team workflow.
+ * COMPLETED, REFUNDED, DISPUTED, HANDOVER_VERIFIED trigger automated escrow
+ * side-effects (release/refund/freeze) in OrderService.cjs:91-113.
+ * Omission is defense-in-depth; backend remains the sole security boundary.
+ */
+export const SAFE_ORDER_STATUSES = [
+  'PROCESSING',
+  'SHIPPED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+] as const;
+export type SafeOrderStatus = (typeof SAFE_ORDER_STATUSES)[number];
+
+/**
+ * Safe dispute statuses for operational investigation (non-financial).
+ * RESOLVED and CLOSED are deferred pending Finance/Dispute Authorization.
+ */
+export const SAFE_DISPUTE_STATUSES = ['OPEN', 'IN_REVIEW'] as const;
+export type SafeDisputeStatus = (typeof SAFE_DISPUTE_STATUSES)[number];
+
+// ── Job 2.5 — Zod Request Schemas ────────────────────────────────────────────
+
+export const DashboardOverviewRequestSchema = z.object({}).optional();
+
+export const OrdersListRequestSchema = z.object({
+  status: z.string().optional(),
+  q: z.string().optional(),
+  limit: z.number().int().min(1).max(200).optional(),
+}).optional();
+export type OrdersListRequest = z.infer<typeof OrdersListRequestSchema>;
+
+export const OrdersUpdateStatusRequestSchema = z.object({
+  orderId: z.string().min(1, 'Order ID is required'),
+  status: z.enum(SAFE_ORDER_STATUSES, {
+    error:
+      'Order status mutation must be one of: PROCESSING, SHIPPED, OUT_FOR_DELIVERY, DELIVERED. ' +
+      'COMPLETED, REFUNDED, DISPUTED, HANDOVER_VERIFIED are not permitted as mutation targets.',
+  }),
+  note: z.string().max(500, 'Note cannot exceed 500 characters').optional(),
+});
+export type OrdersUpdateStatusRequest = z.infer<typeof OrdersUpdateStatusRequestSchema>;
+
+export const DisputesListRequestSchema = z.object({
+  status: z.string().optional(),
+  limit: z.number().int().min(1).max(200).optional(),
+}).optional();
+export type DisputesListRequest = z.infer<typeof DisputesListRequestSchema>;
+
+export const DisputesGetRequestSchema = z.object({
+  disputeId: z.string().min(1, 'Dispute ID is required'),
+});
+export type DisputesGetRequest = z.infer<typeof DisputesGetRequestSchema>;
+
+export const DisputesUpdateRequestSchema = z.object({
+  disputeId: z.string().min(1, 'Dispute ID is required'),
+  status: z.enum(SAFE_DISPUTE_STATUSES, {
+    error:
+      'Operational update permits OPEN or IN_REVIEW only. ' +
+      'RESOLVED/CLOSED require Finance/Dispute Authorization (deferred).',
+  }),
+  /** Optional note. CRITICAL: orderStatus is deliberately absent to prevent escrow mutations. */
+  resolutionNote: z.string().max(1000, 'Note cannot exceed 1000 characters').optional(),
+});
+export type DisputesUpdateRequest = z.infer<typeof DisputesUpdateRequestSchema>;
+
+export const UsersListRequestSchema = z.object({
+  role: z.string().optional(),
+  sellerType: z.string().optional(),
+  q: z.string().optional(),
+  includeDeleted: z.boolean().optional(),
+  limit: z.number().int().min(1).max(300).optional(),
+}).optional();
+export type UsersListRequest = z.infer<typeof UsersListRequestSchema>;
+
+export const UsersVerifyRequestSchema = z.object({
+  userId: z.string().min(1, 'User ID is required'),
+  /** Mutates ONLY users.is_verified. Does NOT affect seller_can_sell. */
+  isVerified: z.boolean(),
+});
+export type UsersVerifyRequest = z.infer<typeof UsersVerifyRequestSchema>;
+
+// ── Job 2.6 — Zod Request Schemas ────────────────────────────────────────────
+
+export const AcceptAssignmentRequestSchema = z.object({
+  code: z.string().min(1, 'Assignment code is required').max(100),
+});
+export type AcceptAssignmentRequest = z.infer<typeof AcceptAssignmentRequestSchema>;
+
+// ── Job 2.5 — Renderer-Safe Response Types ───────────────────────────────────
+
+export interface AdminOverviewMetrics {
+  buyers: number;
+  businessSellers: number;
+  admins: number;
+  totalOrders: number;
+  activeOrders: number;
+  openDisputes: number;
+  pendingAccountDeletions: number;
+}
+
+export interface AdminRecentOrder {
+  id: string;
+  status: string;
+  total: number;
+  buyerName: string;
+  itemCount: number;
+  sellerCount: number;
+  createdAt: string;
+}
+
+export interface AdminRecentDispute {
+  id: string;
+  orderId: string;
+  status: string;
+  buyerName: string;
+  createdAt: string;
+}
+
+export interface AdminOverviewData {
+  metrics: AdminOverviewMetrics;
+  recentOrders: AdminRecentOrder[];
+  recentDisputes: AdminRecentDispute[];
+}
+
+export interface AdminOrder {
+  id: string;
+  status: string;
+  total: number;
+  createdAt: string;
+  updatedAt?: string;
+  buyerId: string;
+  buyerName: string;
+  buyerEmail: string;
+  itemCount: number;
+  sellerCount: number;
+  sellerNames: string | null;
+  courierPartner: string | null;
+  courierTrackingId: string | null;
+  courierLabelUrl: string | null;
+  pickupRequestedAt: string | null;
+  estimatedDeliveryDate: string | null;
+}
+
+export interface AdminOrdersData {
+  orders: AdminOrder[];
+}
+
+export interface AdminOrderUpdateResult {
+  success: boolean;
+  status: string;
+}
+
+export interface AdminDispute {
+  id: string;
+  orderId: string;
+  status: string;
+  description: string;
+  resolutionNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+  buyerId: string;
+  buyerName: string;
+  buyerEmail: string;
+  sellerNames: string | null;
+}
+
+export interface AdminDisputesData {
+  disputes: AdminDispute[];
+}
+
+export interface AdminDisputeEvidence {
+  id: string;
+  disputeId?: string;
+  uploadedBy?: string;
+  fileUrl: string;
+  fileType?: string;
+  fileSize?: number;
+  createdAt?: string;
+}
+
+export interface AdminDisputeMessage {
+  id: string;
+  senderId: string;
+  message: string;
+  isInternalNote: boolean;
+  createdAt: string;
+}
+
+export interface AdminDisputeStatusLog {
+  id: string;
+  status: string;
+  changedBy: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface AdminDisputeDetail {
+  dispute: AdminDispute & {
+    category?: string;
+    requestedResolution?: string;
+    sellerId?: string;
+  };
+  evidence: AdminDisputeEvidence[];
+  messages: AdminDisputeMessage[];
+  statusLogs: AdminDisputeStatusLog[];
+  resolutions: unknown[];
+  appeals: unknown[];
+}
+
+export interface AdminDisputeUpdateResult {
+  success: boolean;
+  status: string;
+}
+
+export interface AdminUserRecord {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  adminRole: string | null;
+  sellerType: string | null;
+  isVerified: boolean;
+  sellerCanSell: boolean;
+  sellerOnboardingCompleted: boolean;
+  hasGovernmentId: boolean;
+  hasBusinessRegistration: boolean;
+  onboardingMissing: string[];
+  totalOrders: number;
+  avgRating: number;
+  createdAt: string;
+  deletionScheduledFor: string | null;
+  deletedAt: string | null;
+}
+
+export interface AdminUsersData {
+  users: AdminUserRecord[];
+}
+
+export interface AdminUserVerifyResult {
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    adminRole: string | null;
+    sellerType: string | null;
+    isVerified: boolean;
+  };
+}
+
+// ── Job 2.6 — Assignment Response Types ──────────────────────────────────────
+
+export interface AdminAssignmentRecord {
+  id: string;
+  team: AdminTeam;
+  functionalRole: AdminFunctionalRole;
+  modules: string[];
+  effectivePermissions: string[];
+  status: AssignmentStatus;
+  assignedAt?: string;
+}
+
+export interface AdminAssignmentData {
+  assignment: AdminAssignmentRecord | null;
+  assignmentStatus: AssignmentStatus;
+}
+
+export interface AcceptAssignmentResult {
+  success: boolean;
+  assignmentStatus: AssignmentStatus;
+  assignment: AdminAssignmentRecord;
+}
+
 // ── Boundary Safety Utility ──────────────────────────────────────────────────
+
 
 /** List of properties that must NEVER appear in renderer-facing IPC responses. */
 export const FORBIDDEN_RENDERER_PROPERTIES = [

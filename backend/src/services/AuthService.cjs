@@ -22,6 +22,7 @@ const {
     getRoleDescription,
     getSellerTypeForPortal,
 } = require('../utils/authHelpers.cjs');
+const { getActiveAdminAssignment } = require('../../middleware/auth.cjs');
 
 const OTP_TTL_SECONDS = 5 * 60;
 
@@ -999,6 +1000,32 @@ class AuthService {
                 ? await this._getSellerState(userId, requestedBusinessId)
                 : await this._getOptionalSellerState(userId);
             return { user, sellerContext: state?.publicContext ?? null, onboarding: this._sellerOnboarding(user, state) };
+        }
+        if (String(user.role).toLowerCase() === 'admin') {
+            let adminContext = {
+                assignmentId: null,
+                assignmentStatus: 'UNASSIGNED',
+                team: null,
+                functionalRole: null,
+                modules: [],
+                effectivePermissions: [],
+            };
+            try {
+                const assignment = await getActiveAdminAssignment(userId);
+                if (assignment) {
+                    adminContext = {
+                        assignmentId: assignment.id,
+                        assignmentStatus: assignment.status,
+                        team: assignment.team,
+                        functionalRole: assignment.functionalRole,
+                        modules: assignment.modules || [],
+                        effectivePermissions: assignment.effectivePermissions || [],
+                    };
+                }
+            } catch (err) {
+                console.error('[AuthService.getMe] Failed to get admin assignment:', err);
+            }
+            return { user, adminContext, onboarding: null };
         }
         return { user, onboarding: null };
     }

@@ -2,10 +2,15 @@ import React, { useState, useCallback } from 'react';
 import type { AdminApi } from '../../../preload/index';
 import type { AdminUser } from '../../../shared/ipc-contracts';
 import { AppError } from '../../../shared/ipc-contracts';
+import { DashboardView } from './DashboardView';
+import { OrdersView } from './OrdersView';
+import { DisputesView } from './DisputesView';
+import { UsersView } from './UsersView';
 
 interface AdminShellProps {
   user: AdminUser;
   onLogout: () => void;
+  onAssignmentRequired?: (user: AdminUser) => void;
   connectivityWarning?: boolean;
 }
 
@@ -25,34 +30,49 @@ interface NavModule {
   id: ModuleId;
   label: string;
   icon: string;
+  team: string;
+  active: boolean;
   targetJob: string;
 }
 
-const NAV_MODULES: NavModule[] = [
-  { id: 'dashboard',     label: 'Dashboard',      icon: '⊞',  targetJob: 'Job 2.5' },
-  { id: 'orders',        label: 'Orders',          icon: '🗒',  targetJob: 'Job 2.5' },
-  { id: 'disputes',      label: 'Disputes',        icon: '⚖',  targetJob: 'Job 2.5' },
-  { id: 'users',         label: 'Users',           icon: '👥',  targetJob: 'Job 2.5' },
-  { id: 'sellers',       label: 'Sellers',         icon: '🏪',  targetJob: 'Job 2.6' },
-  { id: 'products',      label: 'Products',        icon: '📦',  targetJob: 'Job 2.6' },
-  { id: 'logistics',     label: 'Logistics',       icon: '🚚',  targetJob: 'Job 2.6' },
-  { id: 'payments',      label: 'Payments',        icon: '💳',  targetJob: 'Job 2.6' },
-  { id: 'buyer-support', label: 'Buyer Support',   icon: '💬',  targetJob: 'Job 2.6' },
-  { id: 'admin-team',    label: 'Admin Team',      icon: '🛡',  targetJob: 'Job 2.7' },
+const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
+  {
+    label: 'Fulfillment & Logistics',
+    modules: [
+      { id: 'orders',        label: 'Orders',        icon: '🗒',  team: '1', active: true,  targetJob: 'Job 2.5' },
+      { id: 'logistics',     label: 'Logistics',     icon: '🚚',  team: '1', active: false, targetJob: 'Job 2.6' },
+    ],
+  },
+  {
+    label: 'Trust, Safety & Resolution',
+    modules: [
+      { id: 'disputes',      label: 'Disputes',      icon: '⚖',   team: '2', active: true,  targetJob: 'Job 2.5' },
+      { id: 'buyer-support', label: 'Buyer Support', icon: '💬',  team: '2', active: false, targetJob: 'Job 2.6' },
+    ],
+  },
+  {
+    label: 'Merchant & Catalog',
+    modules: [
+      { id: 'sellers',       label: 'Sellers',       icon: '🏪',  team: '3', active: false, targetJob: 'Job 2.6' },
+      { id: 'products',      label: 'Products',      icon: '📦',  team: '3', active: false, targetJob: 'Job 2.6' },
+    ],
+  },
+  {
+    label: 'Finance & Escrow Settlement',
+    modules: [
+      { id: 'payments',      label: 'Payments',      icon: '💳',  team: '4', active: false, targetJob: 'Job 2.6' },
+    ],
+  },
+  {
+    label: 'Platform Governance',
+    modules: [
+      { id: 'users',         label: 'Users',         icon: '👥',  team: '5', active: true,  targetJob: 'Job 2.5' },
+      { id: 'admin-team',    label: 'Admin Team',    icon: '🛡',  team: '5', active: false, targetJob: 'Job 2.7' },
+    ],
+  },
 ];
 
-const MODULE_ICONS: Record<ModuleId, string> = {
-  dashboard: '⊞',
-  orders: '🗒',
-  disputes: '⚖',
-  users: '👥',
-  sellers: '🏪',
-  products: '📦',
-  logistics: '🚚',
-  payments: '💳',
-  'buyer-support': '💬',
-  'admin-team': '🛡',
-};
+const ALL_MODULES = NAV_TEAMS.flatMap((t) => t.modules);
 
 function getInitials(name: string): string {
   return name
@@ -66,14 +86,31 @@ function getInitials(name: string): string {
 export const AdminShell: React.FC<AdminShellProps> = ({
   user,
   onLogout,
+  onAssignmentRequired,
   connectivityWarning,
 }) => {
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [forbiddenError, setForbiddenError] = useState<string | null>(null);
 
   const api = (window as unknown as { adminApi?: AdminApi }).adminApi;
+  const userModules = user.assignmentContext?.modules ?? null;
+
+  // Filter NAV_TEAMS: only keep teams that have at least one assigned module
+  const visibleTeams = NAV_TEAMS.map((team) => {
+    if (!userModules) return team;
+    const filteredModules = team.modules.filter((m) =>
+      userModules.includes(m.id.replace(/-/g, '_'))
+    );
+    return { ...team, modules: filteredModules };
+  }).filter((team) => !userModules || team.modules.length > 0);
+
+  const isModuleAllowed = (modId: ModuleId): boolean => {
+    if (modId === 'dashboard') return true;
+    if (!userModules) return true;
+    return userModules.includes(modId.replace(/-/g, '_'));
+  };
 
   const handleSignOut = useCallback(async () => {
     if (!api || isSigningOut) return;
@@ -85,20 +122,37 @@ export const AdminShell: React.FC<AdminShellProps> = ({
     } catch (err) {
       const appErr = err instanceof AppError ? err : null;
       setLogoutError(appErr?.message || 'Sign out encountered an issue, but your local session has been cleared.');
-      // Still trigger logout since local session was cleared server-side regardless
       onLogout();
     }
   }, [api, isSigningOut, onLogout]);
 
-  const handleRefreshAll = useCallback(async () => {
-    if (isRefreshing) return;
-    setIsRefreshing(true);
-    // Placeholder: In Job 2.5+ modules will subscribe to refresh events
-    await new Promise((r) => setTimeout(r, 600));
-    setIsRefreshing(false);
-  }, [isRefreshing]);
+  /** Called by child views when a 401 AUTH_ERROR is received — evicts session */
+  const handleAuthError = useCallback(() => {
+    onLogout();
+  }, [onLogout]);
 
-  const currentModule = NAV_MODULES.find((m) => m.id === activeModule);
+  /** Called by child views when a 403 FORBIDDEN is received — preserves session */
+  const handleForbidden = useCallback(
+    (msg?: string) => {
+      const lower = (msg || '').toLowerCase();
+      if (
+        (lower.includes('assignment_required') ||
+          lower.includes('assignment_revoked') ||
+          lower.includes('assignment_suspended') ||
+          lower.includes('no active administrative assignment')) &&
+        onAssignmentRequired
+      ) {
+        onAssignmentRequired(user);
+        return;
+      }
+      setForbiddenError(msg || 'Access denied for this operation.');
+    },
+    [onAssignmentRequired, user]
+  );
+
+  const currentMod = ALL_MODULES.find((m) => m.id === activeModule);
+  const icon = currentMod?.icon ?? '⊞';
+  const title = activeModule === 'dashboard' ? 'Dashboard' : currentMod?.label ?? 'Dashboard';
 
   return (
     <div className="shell-layout">
@@ -106,24 +160,51 @@ export const AdminShell: React.FC<AdminShellProps> = ({
       <aside className="sidebar" role="navigation" aria-label="Admin navigation">
         <div className="sidebar-brand">
           <div className="sidebar-wordmark">TrustNest</div>
-          <div className="sidebar-admin-badge">Model A · Unified Admin</div>
+          <div className="sidebar-admin-badge">
+            {user.assignmentContext?.team
+              ? `${user.assignmentContext.team.replace(/_/g, ' ')}`
+              : 'Model A · Unified Admin'}
+          </div>
         </div>
 
         <nav className="sidebar-nav">
-          <div className="nav-section-label">Modules</div>
-          {NAV_MODULES.map((mod) => (
-            <button
-              key={mod.id}
-              id={`nav-${mod.id}`}
-              type="button"
-              className={`nav-item${activeModule === mod.id ? ' active' : ''}`}
-              onClick={() => setActiveModule(mod.id)}
-              aria-current={activeModule === mod.id ? 'page' : undefined}
-            >
-              <span className="nav-item-icon" aria-hidden="true">{mod.icon}</span>
-              {mod.label}
-              <span className="nav-item-badge">{mod.targetJob}</span>
-            </button>
+          {/* Dashboard — standalone top item */}
+          <button
+            key="dashboard"
+            id="nav-dashboard"
+            type="button"
+            className={`nav-item${activeModule === 'dashboard' ? ' active' : ''}`}
+            onClick={() => { setActiveModule('dashboard'); setForbiddenError(null); }}
+            aria-current={activeModule === 'dashboard' ? 'page' : undefined}
+          >
+            <span className="nav-item-icon" aria-hidden="true">⊞</span>
+            Dashboard
+            <span className="nav-item-badge nav-item-badge--active">Job 2.5</span>
+          </button>
+
+          {/* Assigned Teams */}
+          {visibleTeams.map((team) => (
+            <div key={team.label} className="nav-team-group">
+              <div className="nav-team-label">{team.label}</div>
+              {team.modules.map((mod) => (
+                <button
+                  key={mod.id}
+                  id={`nav-${mod.id}`}
+                  type="button"
+                  className={`nav-item${activeModule === mod.id ? ' active' : ''}${!mod.active ? ' nav-item--deferred' : ''}`}
+                  onClick={() => { setActiveModule(mod.id); setForbiddenError(null); }}
+                  aria-current={activeModule === mod.id ? 'page' : undefined}
+                  aria-disabled={!mod.active}
+                  title={mod.active ? mod.label : `${mod.label} — Available in ${mod.targetJob}`}
+                >
+                  <span className="nav-item-icon" aria-hidden="true">{mod.icon}</span>
+                  {mod.label}
+                  <span className={`nav-item-badge${mod.active ? ' nav-item-badge--active' : ''}`}>
+                    {mod.targetJob}
+                  </span>
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
 
@@ -161,22 +242,13 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         <header className="shell-topbar">
           <div className="topbar-left">
             <span className="topbar-module-title">
-              {MODULE_ICONS[activeModule]} {currentModule?.label ?? 'Dashboard'}
+              {icon} {title}
             </span>
           </div>
           <div className="topbar-right">
-            <span className="model-a-badge" style={{ fontSize: '0.65rem' }}>ADMIN</span>
-            <button
-              id="refresh-all-btn"
-              type="button"
-              className="btn btn-secondary"
-              style={{ padding: '6px 12px', fontSize: '0.78rem' }}
-              onClick={handleRefreshAll}
-              disabled={isRefreshing}
-              aria-label="Refresh all data"
-            >
-              {isRefreshing ? '↻ Refreshing…' : '↻ Refresh All'}
-            </button>
+            <span className="model-a-badge" style={{ fontSize: '0.65rem' }}>
+              {user.assignmentContext?.functionalRole || 'ADMIN'}
+            </span>
           </div>
         </header>
 
@@ -184,30 +256,64 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         {connectivityWarning && (
           <div className="connectivity-banner" role="status">
             <span>⚠</span>
-            <span>
-              Backend connectivity issue detected. Module data may be unavailable until
-              connectivity is restored.
-            </span>
+            <span>Backend connectivity issue detected. Module data may be unavailable.</span>
+          </div>
+        )}
+
+        {/* Forbidden Banner (403 — session preserved) */}
+        {forbiddenError && (
+          <div className="connectivity-banner connectivity-banner--forbidden" role="alert">
+            <span>🚫</span>
+            <span>{forbiddenError}</span>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ marginLeft: 'auto', padding: '4px 10px', fontSize: '0.75rem' }}
+              onClick={() => setForbiddenError(null)}
+            >
+              Dismiss
+            </button>
           </div>
         )}
 
         {/* Module Content */}
         <main className="shell-content" id="shell-module-content">
-          <div className="module-placeholder">
-            <div className="module-placeholder-icon" aria-hidden="true">
-              {MODULE_ICONS[activeModule]}
+          {!isModuleAllowed(activeModule) ? (
+            <div className="module-placeholder" role="alert">
+              <div className="module-placeholder-icon" aria-hidden="true">🚫</div>
+              <div className="module-placeholder-title">Unauthorized Module Access</div>
+              <div className="module-placeholder-desc">
+                Your administrative assignment does not grant access to the {currentMod?.label || activeModule} module.
+                If you require access, please contact your Team Leader or Platform Administrator.
+              </div>
             </div>
-            <div className="module-placeholder-title">
-              {currentModule?.label} Module
-            </div>
-            <div className="module-placeholder-desc">
-              This module will be implemented in {currentModule?.targetJob}. The navigation
-              shell, authentication, and session management are fully operational.
-            </div>
-            <div className="module-placeholder-job">
-              Scheduled: {currentModule?.targetJob}
-            </div>
-          </div>
+          ) : (
+            <>
+              {activeModule === 'dashboard' && api && (
+                <DashboardView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {activeModule === 'orders' && api && (
+                <OrdersView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {activeModule === 'disputes' && api && (
+                <DisputesView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {activeModule === 'users' && api && (
+                <UsersView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {currentMod && !currentMod.active && (
+                <div className="module-placeholder">
+                  <div className="module-placeholder-icon" aria-hidden="true">{currentMod.icon}</div>
+                  <div className="module-placeholder-title">{currentMod.label}</div>
+                  <div className="module-placeholder-desc">
+                    This module is scheduled for {currentMod.targetJob}. Navigation, authentication,
+                    and session management are fully operational.
+                  </div>
+                  <div className="module-placeholder-job">Scheduled: {currentMod.targetJob}</div>
+                </div>
+              )}
+            </>
+          )}
         </main>
       </div>
     </div>
