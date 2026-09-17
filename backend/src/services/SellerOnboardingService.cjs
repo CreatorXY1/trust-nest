@@ -30,6 +30,12 @@ function text(value, max = 240) {
     return normalized ? normalized.slice(0, max) : null;
 }
 
+function isEmailVerified(user) {
+    if (!user) return false;
+    return Boolean(user.email_verified_at)
+        || String(user.email_verification_status ?? '').toUpperCase() === 'VERIFIED';
+}
+
 function normalizeBusinessType(value) {
     const normalized = String(value ?? '').trim().toUpperCase().replace(/[ /-]+/g, '_');
     if (normalized === 'INDIVIDUAL' || normalized === 'SOLE_PROPRIETORSHIP' || normalized === 'SOLE_PROPRIETOR_INDIVIDUAL') return 'SOLE_PROPRIETOR';
@@ -401,7 +407,7 @@ class SellerOnboardingService {
 
     async requireVerifiedEmail(userId, client) {
         const user = await this.repository.findUser(userId, client);
-        if (!user?.email_verified_at || String(user.email_verification_status ?? '').toUpperCase() !== 'VERIFIED') {
+        if (!isEmailVerified(user)) {
             throw new SellerOnboardingServiceError('Verify your email before continuing with sensitive seller onboarding information.', 403);
         }
     }
@@ -608,7 +614,7 @@ class SellerOnboardingService {
         this.requireSeller(user);
         const userRow = await this.repository.findUser(userId);
         if (!userRow) throw new SellerOnboardingServiceError('User not found.', 404);
-        if (!userRow.email_verified_at) throw new SellerOnboardingServiceError('Verify your email before submitting sensitive seller compliance information.', 403);
+        if (!isEmailVerified(userRow)) throw new SellerOnboardingServiceError('Verify your email before submitting sensitive seller compliance information.', 403);
 
         await this.repository.withTransaction(async (client) => {
             const application = await this.ensureApplication(userId, client);
