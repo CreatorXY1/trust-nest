@@ -185,6 +185,41 @@ describe('SellerOnboardingService security and scope rules', () => {
     })).rejects.toMatchObject({ status: 403 });
   });
 
+  it('accepts a legacy verified seller when the status is VERIFIED even if timestamp is still null', async () => {
+    const updateApplication = vi.fn(async () => ({}));
+    const service = createService({
+      findUser: vi.fn(async () => ({ ...seller, email_verification_status: 'VERIFIED', email_verified_at: null })),
+      findApplicationBySellerId: vi.fn(async () => ({ id: 'app-1', version: 0, overall_status: 'BUSINESS_CREATED', business_status: 'SUBMITTED', ownership_status: 'NOT_STARTED' })),
+      findBusinessBySellerId: vi.fn(async () => ({ id: 'business-1', business_type: 'SOLE_PROPRIETOR' })),
+      findMembership: vi.fn(async () => ({ business_id: 'business-1', business_role: 'OWNER' })),
+      findOwnership: vi.fn(async () => ({ id: 'ownership-1', status: 'SUBMITTED', registrant_role: 'OWNER', owner_id_number_plain: 'ID-123' })),
+      upsertOwnership: vi.fn(async () => ({})),
+      replaceBeneficialOwners: vi.fn(async () => ({})),
+      updateMembershipRole: vi.fn(async () => ({})),
+      updateApplication,
+      writeAudit: vi.fn(async () => { }),
+      withTransaction: async (work) => work({}),
+    });
+
+    await expect(service.saveStep({
+      userId: seller.id,
+      user: seller,
+      step: 3,
+      data: {
+        version: 0,
+        isOwner: true,
+        role: 'OWNER',
+        ownerRepresentativeName: 'Test Seller',
+        ownerIdNumber: 'ID-123',
+        contactNumber: '0917',
+        authorizationType: 'Ownership Declaration',
+        authorizationDocumentId: 'doc-1',
+        beneficialOwners: [{ fullName: 'Test Seller', ownershipPercentage: 100 }],
+      },
+    })).resolves.toBeTruthy();
+    expect(updateApplication).toHaveBeenCalled();
+  });
+
   it('does not let a non-owner attach another seller document as authorization', async () => {
     const service = createService({
       findApplicationBySellerId: vi.fn(async () => ({ id: 'app-1', version: 0, overall_status: 'BUSINESS_CREATED' })),

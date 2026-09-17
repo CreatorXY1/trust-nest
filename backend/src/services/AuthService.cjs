@@ -1295,7 +1295,9 @@ class AuthService {
     async requestEmailVerification(userId) {
         const user = await this.userRepository.findById(userId, this.USER_PUBLIC_SELECT);
         if (!user) throw new AuthServiceError('User not found', 404);
-        if (user.email_verified_at || String(user.email_verification_status ?? '').toUpperCase() === 'VERIFIED') {
+        const emailVerified = Boolean(user.email_verified_at)
+            || String(user.email_verification_status ?? '').toUpperCase() === 'VERIFIED';
+        if (emailVerified) {
             return { verified: true, message: 'Your email address is already verified.' };
         }
         if (!this.redis?.setex || !this.redis?.get || !this.redis?.del) {

@@ -465,8 +465,9 @@ class SellerOnboardingRepository {
         const state = result.rows[0] ?? null;
         if (!state) return null;
         const previouslyActivated = Boolean(state.seller_activated);
-        const eligible = Boolean(state.email_verified_at)
-            && state.email_verification_status === 'VERIFIED'
+        const emailVerified = Boolean(state.email_verified_at)
+            || state.email_verification_status === 'VERIFIED';
+        const eligible = emailVerified
             && state.business_verification_status === 'VERIFIED'
             && state.ownership_verification_status === 'VERIFIED'
             && state.compliance_status === 'VERIFIED'
