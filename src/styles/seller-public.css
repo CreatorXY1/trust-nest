@@ -327,7 +327,7 @@
 .seller-onboarding-step__bar {
   height: 0.5rem;
   border-radius: 9999px;
-  border: 1px solid #64748b;
+  border: 1px solid var(--seller-onboarding-step-border, #ffffff);
   box-sizing: border-box;
   transition: background-color 150ms ease;
 }
@@ -342,6 +342,11 @@
 
 .seller-onboarding-step__bar--future {
   background-color: #94a3b8 !important;
+}
+
+.seller-onboarding-upload-card {
+  border: 1px solid var(--md-border);
+  background-color: var(--md-surface);
 }
 
 .seller-onboarding-choice label,
@@ -706,6 +711,7 @@
   --seller-muted: #a2b1c3;
   --seller-dim: #7d8fa3;
   --seller-border: rgba(55, 71, 90, 0.58);
+  --seller-onboarding-step-border: #0f172a;
   --seller-surface: #1a1a2e;
   --seller-soft: #182331;
   --seller-teal-soft: rgba(0, 113, 133, 0.18);

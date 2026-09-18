@@ -1,9 +1,15 @@
 # TrustNest — Technical Architecture
 
-> **Document Version:** 1.6.0
+**Document Version:** 1.6.0
 > **Created:** 2025-06-12
 > **Last Updated:** 2026-09-16
 > **Companion Document:** `PROJECT_OVERVIEW.md`
+
+**Seller document-upload surface correction (2026-09-18):** Seller onboarding document-upload cards use `--md-surface` for their background and `--md-border` for their border. They therefore render as dark surfaces in dark mode and white surfaces in light mode without fixed Tailwind theme utilities overriding the active website theme.
+
+**Seller document-upload border update (2026-09-18):** Seller onboarding document-upload cards use the shared `--md-border` theme token instead of a hard-coded light border utility, keeping their borders synchronized with light and dark seller portal backgrounds.
+
+**Seller onboarding border theme update (2026-09-18):** Seller onboarding progress bars use the `--seller-onboarding-step-border` token. Light mode defaults to a white border, while the dark seller theme sets a dark slate border so the border changes with the active background theme.
 
 **Location sharing resilience (2026-09-16):** `GET /api/location/reverse-geocode` tries the configured BigDataCloud provider and independently falls back to OpenStreetMap Nominatim with a descriptive user agent. The response normalizes city, region, country, postal code, locality, and street address fields for checkout and profile autofill; profile address forms now apply both street and ZIP values. Checkout preserves geolocation coordinates and the embedded live map even when both geocoders are temporarily unavailable.
 
