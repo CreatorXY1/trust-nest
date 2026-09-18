@@ -1,8 +1,8 @@
 # TrustNest — Project Overview
 
-> **Document Version:** 1.4.8
+> **Document Version:** 1.5.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-08-27
+> **Last Updated:** 2026-09-18
 > **Status:** Active Development
 
 ---
@@ -36,7 +36,7 @@ The platform is composed of:
 |---|---|
 | **Buyer Portal** | React SPA for browsing, purchasing, and tracking orders |
 | **Seller Portal** | React SPA for managing listings, orders, inventory, and analytics |
-| **Admin Desktop App** | Python + Tkinter desktop app for platform operations management |
+| **Admin Desktop App** | Modern Electron + React + TypeScript desktop app (`admin_electron`) with OS-level credential encryption (safeStorage/DPAPI), strict IPC isolation, and Governed Model A assignment and module enforcement |
 | **Dispute Center** | Phase 4 complete: full dispute workflow, evidence, escrow freeze, and resolution engine |
 | **Chatbot** | Python + Flask microservice powered by Google Gemini (with auto-reply fallback) |
 
@@ -95,15 +95,34 @@ The reusable `BuyerSellerTransitionGuard` protects seller authentication and act
 - Views wallet balances (available, held, released, refunded), escrow activity ledger, pending settlements, and monthly financial reports via the **Escrow dashboard** *(Phase 3)*
 
 ### 3.3 Admin (Desktop Application)
-Admin accounts operate under **Model A (Unified ADMIN Authorization)**:
+Admin accounts operate under **Governed Model A (Assignment-Governed Unified Admin Authorization)**:
 
 **Admin Authorization Architecture:**
-- All 9 previous specialized roles and 8 administrative departments have been consolidated into a single unified `ADMIN` role.
-- `users.role = 'admin'` is the sole authority granting full administrative capability across all operations: disputes, escrow release/refund/freeze/adjustment, seller verification, user administration, order monitoring, and admin onboarding.
-- Department assignments and specialized roles (`ACCESS_CONTROL_ADMIN`, `PAYMENT_SETTLEMENT_OFFICER`, `ESCROW_RELEASE_OFFICER`, `DISPUTE_RESOLUTION_SPECIALIST`, `TRUST_AND_SAFETY_ANALYST`, `SELLER_VERIFICATION_SPECIALIST`, `CUSTOMER_SUPPORT_SPECIALIST`, `COMPLIANCE_AUDITOR`, `AUDIT_VIEWER`) are consolidated and deprecated.
-- Audit attribution (`admin_id`, `resolved_by`, `reviewed_by`) and the IT emergency master-password security control are fully preserved.
+- **Unified Identity (`users.role = 'admin'`):** Coarse platform authentication boundary. All administrative accounts share `role = 'admin'`, eliminating fragmented login gates.
+- **Operational Assignment Layer (`admin_assignments`):** Operating authority is not granted by `users.role = 'admin'` alone. Administrative capability requires an active record in `admin_assignments` binding the administrator to a functional team and role. Admins without an active assignment enter `ASSIGNMENT_REQUIRED` and are blocked from invoking operational endpoints or rendering module screens.
+- **Five Functional Teams:**
+  1. `FULFILLMENT_AND_LOGISTICS` — Orders, tracking, and courier logistics.
+  2. `TRUST_SAFETY_AND_RESOLUTION` — Customer disputes, buyer support, and investigations.
+  3. `MERCHANT_AND_CATALOG` — Seller onboarding verification, KYB compliance, and catalog review.
+  4. `FINANCE_AND_ESCROW` — Fiduciary operations: payment oversight, escrow release, refund, and adjustments.
+  5. `PLATFORM_GOVERNANCE` — User accounts, admin team roster, assignment management, and platform oversight.
+- **Three Functional Roles:**
+  - `TEAM_MEMBER` — Operational viewing and task execution within assigned canonical modules. Cannot generate invitations or manage assignments.
+  - `TEAM_LEADER` — Operational authority plus own-team roster visibility (`admin_team.view`) and invitation generation (`admin.invite.generate`) strictly scoped to `TEAM_MEMBER` invites on their own active team.
+  - `PLATFORM_ADMINISTRATOR` — Privileged governance authority within `PLATFORM_GOVERNANCE` holding `admin.assignment.manage` to assign staff, designate administrators, and oversee platform security.
+- **Five-Layer Validation Pipeline:** Every administrative request must satisfy:
+  1. *Authentication* (`users.role = 'admin'` + valid JWT signature)
+  2. *Active Assignment* (`admin_assignments.status = 'ACTIVE'`)
+  3. *Canonical Team Policy* (Team membership in canonical teams)
+  4. *Valid Module Scope* (`moduleId ∈ Assigned Modules ∩ Canonical Team Modules`)
+  5. *Explicit Permission* (`permission ∈ Granted Permissions ∩ Canonical Team/Role Policy`)
+- **Canonical Intersection Invariant:** Stored permissions and modules represent grants, not authority:
+  - `Effective Permissions = Granted Permissions ∩ CanonicalPolicy(team, functional_role)`
+  - `Effective Modules = Assigned Modules ∩ CANONICAL_MODULES[team]`
+- **Delegation and Anti-Escalation:** Team Leaders cannot invite Team Leaders or Platform Administrators. Initial Platform Administrator bootstrap is strictly server-side CLI (`scripts/designate-platform-admin.cjs`).
+- **Audit Attribution:** Actions record full actor context (`admin_id`, `resolved_by`, `reviewed_by`, `assigned_by`), preserving non-repudiation.
 
-In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/admin/escrow`) is available in the React frontend for escrow overview, ledger browsing, settlement tracking, monitoring, audit trail review, and escrow actions.
+In addition to the Electron desktop application, a web-based **Admin Escrow Center** (`/admin/escrow`) is available in the React frontend for escrow overview, ledger browsing, settlement tracking, monitoring, audit trail review, and escrow actions.
 
 ---
 
@@ -122,6 +141,9 @@ In addition to the Tkinter desktop app, a web-based **Admin Escrow Center** (`/a
 - **Role-based access control** — middleware enforces `buyer`, `seller`, `admin` roles and sub-roles
 - **Account deletion** — soft-delete with 30-day recovery window; scheduled background cleanup
 - **Session token stored in** `sessionStorage` via `authSession.js` utility; legacy `localStorage` tokens are migrated and removed on first load
+- **Admin authentication & session engine (Job 2.4)** — Direct administrative login (no OTP requirement, separate from buyer/seller OTP challenge flows); tokens stored encrypted in the Electron main process via `safeStorage` (Windows DPAPI / macOS Keychain); zero raw tokens in the renderer process; server-authoritative session revalidation via `GET /api/auth/me`.
+- **Governed Model A authorization (Jobs 2.5.1, 2.6.1, 2.6)** — `users.role = 'admin'` establishes admin platform identity, but operational rights require an `ACTIVE` assignment in `admin_assignments`. Unassigned admins enter `ASSIGNMENT_REQUIRED` and cannot invoke operational endpoints. Access is validated through 5 concurrent layers: Authentication, Active Assignment, Canonical Team/Role Policy, Valid Module Scope, and Explicit Permission.
+- **Canonical policy & module isolation (Job 2.6)** — Permissions and module access are constrained by canonical intersection (`Effective Permissions = Granted ∩ Canonical Policy(team, role)`; `Effective Modules = Assigned ∩ CANONICAL_MODULES[team]`). Team Leaders are strictly scoped to their own team; cross-team access is blocked with HTTP 403 `FORBIDDEN_TEAM_BOUNDARY`.
 - **Production JWT guardrails** — startup rejects the development JWT secret fallback; optional `JWT_ISSUER` and `JWT_AUDIENCE` are enforced when configured
 - **Registration recovery hardening** — buyer signup now lands on `/buyer/dashboard`, seller signup validates every required onboarding field client-side before submit, backend registration persists `users.verification_status = 'UNVERIFIED'`, and the startup/schema reconciliation resets the `users_verification_status_check` constraint so new buyer/seller rows can be inserted safely
 - **Registration regression coverage** — `src/test/integration/registerFlow.test.jsx` now exercises buyer signup redirect, seller step validation, and the successful seller-to-onboarding handoff so the repaired flow stays covered
@@ -301,15 +323,18 @@ The buyer-facing marketplace homepage is composed from reusable React sections i
 | CORS | Flask-CORS |
 | Production Server | Gunicorn |
 
-### Admin Desktop Application
+### Admin Desktop Application (Electron)
 
 | Layer | Technology |
 |---|---|
-| Language | Python 3 |
-| UI Framework | Tkinter (ttk) |
-| Packaging | PyInstaller (produces `.exe`) |
-| API Client | urllib (no external HTTP libraries) |
-| Session Storage | JSON file at `%APPDATA%/TrustNestAdminSystem/admin_session.json` |
+| Runtime / Shell | Electron 34+ with Context Isolation & Sandboxing |
+| UI Framework | React 18 + TypeScript |
+| Build Tool | Vite 6 + Tailwind CSS |
+| Secure Storage | Electron `safeStorage` (Windows DPAPI, macOS Keychain, Linux Secret Service) |
+| IPC Validation | Zod 4 Schema Validation across all IPC channels |
+| Session Engine | Server-authoritative session via `/api/auth/me` with zero-token renderer exposure |
+| Packaging | Electron Builder / Vite packaging scripts |
+| Historical Note | Legacy Python + Tkinter client (`admin_system/admin_app.py`) is deprecated and archived |
 
 ### DevOps / Infrastructure
 
@@ -399,24 +424,37 @@ trust-nest-main/
 |       |-- utils/                  # Backend utilities (verificationHelpers.cjs for verification/trust logic)
 |       |-- constants/              # Planned constants
 |       `-- errors/                 # Planned error helpers
-├── schema.sql                      # PostgreSQL schema (889 lines, incl. Phase 3 escrow financial tables)
-├── admin_system/
-│   ├── admin_app.py                # Desktop application (5,437 lines, Python + Tkinter)
-│   ├── TrustNestAdminSystem.spec   # PyInstaller build spec
-│   └── build/ / dist/              # PyInstaller build artifacts
+├── schema.sql                      # PostgreSQL schema (incl. escrow, trust, seller onboarding, and admin_assignments)
+├── admin_electron/                 # Modern Admin Desktop Application (Electron + React + TypeScript)
+│   ├── main/                       # Main process (index.ts, window.ts, security.ts, secureStore.ts, apiClient.ts, ipcHandlers.ts)
+│   ├── preload/                    # Preload script (index.ts) with contextBridge and zero-token exposure
+│   ├── renderer/                   # React renderer (src/App.tsx, src/views/, src/styles/admin.css)
+│   │   └── src/views/              # AdminShell, DashboardView, OrdersView, DisputesView, UsersView, AssignmentRequiredView, LoginView, RegisterModal
+│   ├── shared/                     # IPC contract schemas (ipc-contracts.ts with Zod validation)
+│   └── tests/                      # Electron integration, IPC, security, and view tests
+├── admin_system/                   # Deprecated legacy Python Tkinter desktop app (archived reference)
+│   ├── admin_app.py                # Legacy desktop source
+│   └── TrustNestAdminSystem.spec   # Legacy PyInstaller build spec
 ├── trustnest_chatbot/
 │   ├── app.py                      # Flask chatbot microservice
 │   └── requirements.txt            # Python dependencies
 ├── scripts/
+│   ├── designate-platform-admin.cjs # Out-of-band Platform Administrator bootstrap CLI
+│   ├── preflight-assignment-migration.cjs # Preflight verification for admin_assignments DDL
+│   ├── test-assignment-migration.cjs # Automated migration verification test
+│   ├── test-backend-authorization.cjs # Comprehensive backend authorization test suite
 │   ├── financial-http-rbac-smoke.cjs # HTTP financial/RBAC integration smoke test
 │   ├── init-test-db.cjs              # Isolated PostgreSQL schema initializer
 │   ├── production-smoke.cjs          # Mode-aware safe/full smoke checks
 │   ├── check-secret-leaks.cjs        # Tracked-file secret-pattern scan, including Google OAuth client secrets
 │   ├── validate-production-config.cjs # Secret-safe config validation
-│   └── verify-production-build.cjs   # Static artifact and backend syntax checks
+│   ├── verify-production-build.cjs   # Static artifact and backend syntax checks
 │   ├── promote-admin.cjs           # CLI: promote user to admin by email
 │   ├── query_user.cjs              # CLI: query user by email
-│   └── query_user.js               # ESM version
+│   └── migrations/
+│       ├── 20260907_model_a_unified_admin.sql
+│       ├── 20260907_model_a_unified_admin_rollback.sql
+│       └── 20260915_admin_assignments.sql # Governed Model A assignment DDL & constraints
 ├── public/                         # Static frontend assets (images, etc.)
 ├── index.html                      # Vite entry HTML
 ├── package.json                    # Node.js dependencies + scripts
@@ -424,7 +462,7 @@ trust-nest-main/
 ├── vitest.config.js                # Test runner configuration
 ├── eslint.config.js                # ESLint flat config
 ├── Dockerfile                      # Multi-stage Docker build
-├── docker-compose.test.yml          # Disposable PostgreSQL + Redis test services
+├── docker-compose.test.yml          # Disposable PostgreSQL (port 15432) + Redis test services
 ├── render.yaml                     # Render.com blueprint
 ├── .github/workflows/ci.yml         # CI quality gates and deployment gate
 ├── aws.env                         # AWS environment variable template
@@ -605,53 +643,94 @@ The Docker image uses a **multi-stage build**:
 
 ## 10. Admin System (Desktop App)
 
-> **Detailed reference:** [`docs/admin-system.md`](docs/admin-system.md) · [`docs/department-structure.md`](docs/department-structure.md) · [`docs/department-roles-and-responsibilities.md`](docs/department-roles-and-responsibilities.md) · [`docs/production-workflow.md`](docs/production-workflow.md) · [`docs/business-model-and-operational-flow.md`](docs/business-model-and-operational-flow.md)
+> **Detailed reference:** [`docs/Job_2.6.1_Admin_Authorization_Model.md`](docs/Job_2.6.1_Admin_Authorization_Model.md) · [`docs/Job_2.6_Admin_Assignment_and_Module_Access_Enforcement_Implementation_Plan.md`](docs/Job_2.6_Admin_Assignment_and_Module_Access_Enforcement_Implementation_Plan.md) · [`docs/TrustNest_Admin_Auth_Registration_Assignment_Review.md`](docs/TrustNest_Admin_Auth_Registration_Assignment_Review.md) · [`docs/TrustNest_Admin_Module_Role_Architecture.md`](docs/TrustNest_Admin_Module_Role_Architecture.md)
 
 ### Overview
 
-The Admin System is a standalone **Windows desktop application** built with Python + Tkinter, packaged as a `.exe` via PyInstaller. It communicates with the TrustNest backend API over HTTPS.
+The Admin System is a standalone **desktop application** built with **Electron + React 18 + TypeScript + Vite**, located in `admin_electron/`. It replaces the legacy Python/Tkinter application (`admin_system/admin_app.py`) with a modern, high-security multi-process desktop architecture communicating with the TrustNest backend API over HTTPS.
 
-### File Location
+### Directory Structure
 
 ```
-admin_system/
-├── admin_app.py                  # Full application source (5,437 lines)
-├── TrustNestAdminSystem.spec     # PyInstaller spec
-├── TrustNestAdminSystem_latest.spec
-└── dist/TrustNestAdminSystem.exe # Built executable
+admin_electron/
+├── main/
+│   ├── index.ts                  # App lifecycle and window initialization
+│   ├── window.ts                 # BrowserWindow creation with security settings
+│   ├── security.ts               # WebPreferences hardening, CSP, navigation locks
+│   ├── secureStore.ts            # safeStorage DPAPI encrypted token vault
+│   ├── apiClient.ts              # Backend HTTPS client with token injection & error mapping
+│   ├── ipcHandlers.ts            # IPC channel handlers with Zod schema validation
+│   └── challengeStore.ts         # In-memory opaque challenge token store
+├── preload/
+│   └── index.ts                  # ContextBridge exposing window.adminApi (zero-token boundary)
+├── renderer/
+│   ├── src/
+│   │   ├── main.tsx              # React mounting root
+│   │   ├── App.tsx               # View state machine (CHECKING_SESSION, LOGIN, REGISTER, ASSIGNMENT_REQUIRED, ADMIN_SHELL)
+│   │   ├── styles/admin.css      # Dark-theme desktop design system
+│   │   └── views/
+│   │       ├── SplashScreen.tsx  # Startup session validation view
+│   │       ├── LoginView.tsx     # Direct email/password admin login
+│   │       ├── RegisterModal.tsx # Employee registration modal with code validation
+│   │       ├── AssignmentRequiredView.tsx # Assignment code redemption view
+│   │       ├── AdminShell.tsx    # Dynamic module navigation shell
+│   │       ├── DashboardView.tsx # Overview KPIs and system pulse
+│   │       ├── OrdersView.tsx    # Order list & operational status progression
+│   │       ├── DisputesView.tsx  # Dispute investigation & evidence review
+│   │       └── UsersView.tsx     # User directory & verification management
+├── shared/
+│   └── ipc-contracts.ts          # ADMIN_CHANNELS registry, Zod schemas, sanitized renderer types
+└── tests/                        # Vitest test suite for IPC, auth, views, and security controls
 ```
 
-### Admin Onboarding Flow
+### Security Architecture & Zero-Token Boundary
 
-1. **IT Department** generates an emergency break-glass invite code via the desktop app (IT panel requires `IT_MASTER_PASSWORD`)
-2. **Logged-in Administrator (`role = admin`)** creates admin invites via the Admin Team tab
-3. **Employee** registers using company email + invite code
+The Electron application implements strict defense-in-depth isolation:
+1. **Renderer Isolation:** `webPreferences` specifies `contextIsolation: true`, `nodeIntegration: false`, and `sandbox: true`. The renderer process has no direct Node.js access or network sockets.
+2. **Zero-Token Exposure:** JWT tokens are stored exclusively in the main process, encrypted at rest using Electron `safeStorage` (backed by Windows DPAPI, macOS Keychain, or Linux Secret Service). The renderer never receives, handles, or stores JWT tokens.
+3. **Zod-Validated IPC Contracts:** Every IPC communication crossing the preload barrier is validated by strict Zod schemas defined in `shared/ipc-contracts.ts`.
+4. **Navigation Locks & CSP:** Renderer window navigation is permanently locked to local bundle files; external URL requests are blocked or dispatched via `shell.openExternal`.
 
-### Desktop App Modules
+### View State Machine (`App.tsx`)
 
-| Tab | Description |
-|---|---|
-| **Overview** | Platform-wide metrics: buyers, sellers, orders, disputes, deletion queue |
-| **Orders** | Monitor all orders; update status |
-| **Disputes** | Review open disputes; add resolution notes; close disputes |
-| **Users** | Monitor all users; toggle seller verification |
-| **Admin Team** | View members; create admin invites; revoke invites |
-| **Payments & Finance** | Payment/settlement summary dashboard |
-| **Buyer Support** | Customer support summary |
-| **Product & Category** | Product review and category management |
-| **Logistics** | Logistics/fulfillment summary; assign courier |
+The application lifecycle follows a strict Finite State Machine:
+- `CHECKING_SESSION` — Evaluates stored credentials on boot via `GET /api/auth/me` and `GET /api/admin/assignment/me`.
+- `LOGIN` — Direct admin authentication. 401 errors evict stored sessions; 403 errors preserve the session. If the backend is offline, credentials are kept intact and a non-destructive connectivity warning is displayed.
+- `REGISTER` — Admin employee registration requiring an authorized invite/access code, employee ID, age verification, and personal profile details.
+- `ASSIGNMENT_REQUIRED` — Displayed when an administrator possesses valid platform credentials (`users.role = 'admin'`) but has no active record in `admin_assignments`. Provides an activation code redemption UI.
+- `ADMIN_SHELL` — Main operational workspace. Functional teams and module tabs are dynamically filtered to display only modules that match the user's active canonical assignments (`user.assignmentContext.modules`).
 
-### Session Persistence
+### Implemented Core Modules (Wave 1)
 
-Admin sessions are saved as JSON at:
-- Windows: `%APPDATA%\TrustNestAdminSystem\admin_session.json`
-- Linux/macOS: `~/.TrustNestAdminSystem/admin_session.json`
+| View | Module ID | Primary Endpoint | Description & Safety Boundaries |
+|---|---|---|---|
+| **Dashboard** | `dashboard` | `GET /api/admin/overview` | Platform-wide KPIs: buyers, sellers, orders, disputes, account deletion queue, and health pulse. |
+| **Orders** | `orders` | `GET /api/admin/orders`<br>`PATCH /api/admin/orders/:id/status` | Order listing, search, status filters, and operational status progression (`PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`).<br>**Job 2.5 Order-Team Safety Rule:** Fiduciary financial transitions (`COMPLETED` / escrow release, `REFUNDED`) are omitted from ordinary order operations to prevent accidental fund movements. |
+| **Disputes** | `disputes` | `GET /api/admin/disputes`<br>`GET /api/admin/disputes/:id`<br>`PATCH /api/admin/disputes/:id` | Dispute case inspection, evidence file review, dispute status updates (`UNDER_REVIEW`, `INVESTIGATION`, `RESOLUTION_PENDING`). Financial resolution is deferred to authorized dispute/finance specialist flows. |
+| **Users** | `users` | `GET /api/admin/users`<br>`PATCH /api/admin/users/:id/verify` | Comprehensive user directory, filter by role/verification status, and user verification toggling. |
+| **Assignment Required** | N/A | `POST /api/admin/assignment/accept` | Code redemption interface allowing unassigned administrators to enter their 10-digit assignment code to atomically activate their operational role. |
 
-### Building the Executable
+### Governed Model A Authorization Invariants
+
+1. **INV-A (Single Active Assignment):** Each administrator may hold at most one `ACTIVE` assignment row in `admin_assignments`, enforced by partial unique index `idx_one_active_per_admin`.
+2. **INV-M (Single Team Leader):** Each functional team may have at most one active `TEAM_LEADER`, enforced by partial unique index `idx_one_active_team_leader_per_team`.
+3. **INV-N (Canonical Intersection):** Effective capabilities are always computed via canonical intersection:
+   `Effective Permissions = Granted ∩ CanonicalPolicy(team, role)`
+   `Effective Modules = Assigned ∩ CANONICAL_MODULES[team]`
+4. **INV-P / INV-Q (Mandatory Email Binding):** Newly generated invitation codes must be bound to the intended user's email address. Legacy un-bound codes cannot activate `TEAM_LEADER` or `PLATFORM_ADMINISTRATOR` roles.
+5. **INV-T (Platform Administrator Bootstrap):** Initial Platform Administrator designation is executed exclusively through the server-side CLI tool (`node scripts/designate-platform-admin.cjs <email>`). It is not exposed via HTTP or Electron self-service.
+
+### Running & Building the Electron App
 
 ```bash
+# Run in development mode (starts Vite renderer and launches Electron main process)
+npm run admin:dev
+
+# Run tests
+npm run admin:test
+
+# Build production executable
 npm run admin:build
-# Output: admin_system/dist/TrustNestAdminSystem.exe
 ```
 
 ---
@@ -683,7 +762,7 @@ Based on internal `TODO.md` and project files:
 
 - [x] *(Phase 0D)* GitHub Actions CI defines scoped lint, unit/property/frontend tests, service and PostgreSQL financial tests, configuration validation, production build verification, Docker build/runtime/health, security audit, smoke tests, and diagnostic artifact upload. It does not trigger Render deployment automatically; live execution remains a Phase 0D-V release gate.
 - [x] Seller dashboard and analytics pages consume live `GET /api/seller/dashboard` data (mock seller analytics removed)
-- [ ] Admin system produces `.exe` for Windows only; cross-platform packaging not yet set up
+- [x] *(Job 2.4/2.5/2.6)* Admin system migrated from Python/Tkinter to Electron + React + TypeScript with Windows DPAPI/safeStorage credential isolation and Governed Model A assignment enforcement.
 - [x] `SellerDashboardPage.jsx` had syntax/style bugs (resolved per TODO.md)
 - [ ] Redis is using in-memory fallback in development (rate limiting not persistent)
 - [ ] Email is using console fallback in development (no real emails sent)
@@ -702,6 +781,59 @@ Based on internal `TODO.md` and project files:
 ---
 
 ## 13. Changelog / Development History
+
+### Job 2.6 — Admin Assignment & Module Access Enforcement (2026-09-16)
+
+- Implemented database schema migration `scripts/migrations/20260915_admin_assignments.sql` creating the `admin_assignments` table with partial unique indexes `idx_one_active_per_admin` (INV-A) and `idx_one_active_team_leader_per_team` (INV-M). Added `target_team`, `target_functional_role`, `target_modules`, `target_permissions`, `intended_email`, and `created_by_*` provenance columns to `admin_invites` and `admin_codes`.
+- Added preflight script `scripts/preflight-assignment-migration.cjs` and automated migration verification test `scripts/test-assignment-migration.cjs`.
+- Implemented backend authorization engine in `backend/middleware/auth.cjs`: `CANONICAL_MODULES`, `CANONICAL_POLICY`, `computeEffectivePermissions`, `computeEffectiveModules`, `getActiveAdminAssignment`, `requireActiveAssignment`, `requireModuleAccess(moduleId)`, and `requirePermissionCheck(permission, serverRequiredTeam)`.
+- Created route module `backend/src/routes/adminAssignment.routes.cjs` providing `GET /api/admin/assignment/me`, transactional `POST /api/admin/assignment/accept` with row locks and email binding validation, and privileged assignment management endpoints guarded by `admin.assignment.manage`.
+- Protected existing operational routes with assignment and permission checks:
+  - `orders.routes.cjs`: `requireModuleAccess('orders')`, `requirePermissionCheck('orders.update_status', 'FULFILLMENT_AND_LOGISTICS')`.
+  - `dispute.routes.cjs`: `requireModuleAccess('disputes')`, `requirePermissionCheck('disputes.resolve', 'TRUST_SAFETY_AND_RESOLUTION')`, and appeal resolution checks.
+  - `escrow.routes.cjs`: `requireModuleAccess('payments')`, `requirePermissionCheck('escrow.freeze', 'FINANCE_AND_ESCROW')`, release, refund, and adjustment checks.
+  - `analytics.routes.cjs`: `requireModuleAccess('users')`, `requirePermissionCheck('users.verify', 'PLATFORM_GOVERNANCE')`, invite generation/revocation checks, and team-scoped directory enforcement for Team Leaders (HTTP 403 `FORBIDDEN_TEAM_BOUNDARY` on cross-team queries).
+  - `verification.routes.cjs`: `requireModuleAccess('sellers')`, verification review, suspension, and reinstatement checks.
+  - `seller.routes.cjs`: `requireModuleAccess('products')`, product category review checks.
+- Implemented server-side bootstrap script `scripts/designate-platform-admin.cjs` for trusted out-of-band Platform Administrator provisioning (INV-T).
+- Implemented Electron client enforcement: added assignment IPC channels (`ASSIGNMENT_GET`, `ASSIGNMENT_ACCEPT`), `AssignmentRequiredView.tsx` activation gate, and dynamic navigation filtering in `AdminShell.tsx`.
+- Added comprehensive integration test suite `scripts/test-backend-authorization.cjs` (655 lines) verifying end-to-end authorization across all 5 functional teams, 3 roles, negative access cases, and anti-escalation boundaries.
+
+### Job 2.6.1 — Governed Model A Authorization Architecture (2026-09-14)
+
+- Authored comprehensive authorization architecture specification in `docs/Job_2.6.1_Admin_Authorization_Model.md` defining Governed Model A to resolve critical vulnerabilities C-01 (unrestricted admin operational access) and C-02 (unrestricted invitation generation).
+- Defined 5-layer authorization validation pipeline: Authentication → Active Assignment → Canonical Team Policy → Valid Module Scope → Explicit Permission.
+- Established canonical policy mapping across 5 functional teams (`FULFILLMENT_AND_LOGISTICS`, `TRUST_SAFETY_AND_RESOLUTION`, `MERCHANT_AND_CATALOG`, `FINANCE_AND_ESCROW`, `PLATFORM_GOVERNANCE`) and 3 functional roles (`TEAM_MEMBER`, `TEAM_LEADER`, `PLATFORM_ADMINISTRATOR`).
+- Established canonical intersection invariants (INV-N): stored permissions and module lists cannot override canonical boundaries.
+- Formulated anti-escalation rules (INV-O, INV-V), mandatory email binding (INV-P, INV-Q), and out-of-band bootstrap requirements (INV-T).
+
+### Job 2.5.1 — Admin Authentication, Registration & Assignment Architecture Review (2026-09-13)
+
+- Executed exhaustive repository audit of admin authentication, registration, and module boundaries, published in `docs/TrustNest_Admin_Auth_Registration_Assignment_Review.md`.
+- Uncovered critical security vulnerability C-01: unconstrained Model A allowed any user with `role = 'admin'` to access all operational modules and execute financial mutations (escrow release, refund, freeze, dispute resolution).
+- Uncovered critical security vulnerability C-02: `canGenerateAdminInvites()` defaulted to any admin, allowing unconstrained admin invite creation.
+- Discovered absence of an operational assignment layer between admin identity and module execution, establishing the necessity of Governed Model A.
+
+### Job 2.5 — Core Admin Modules (2026-09-13)
+
+- Implemented Wave-1 core operational modules in `admin_electron/renderer/src/views/`:
+  - `DashboardView.tsx`: Real-time KPI cards (buyers, sellers, orders, disputes, deletion queue) and system pulse via `GET /api/admin/overview`.
+  - `OrdersView.tsx`: Order table, search, status filtering, order details drawer, and operational status transitions via `GET /api/admin/orders` and `PATCH /api/admin/orders/:id/status`.
+  - `DisputesView.tsx`: Dispute queue, evidence inspector, dispute messages, and investigation status updates via `GET /api/admin/disputes` and `PATCH /api/admin/disputes/:id`.
+  - `UsersView.tsx`: Platform user directory, search, role filters, and verification toggling via `GET /api/admin/users` and `PATCH /api/admin/users/:id/verify`.
+- Enforced the **Job 2.5 Order-Team Safety Rule (Defense-in-Depth)**: restricted order status updates to operational fulfillment transitions (`PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`), deliberately omitting fiduciary financial transitions (`COMPLETED` / escrow release, `REFUNDED`) from ordinary order operations.
+- Added 8 operational IPC channels in `admin_electron/shared/ipc-contracts.ts` and `admin_electron/main/ipcHandlers.ts` with strict Zod validation.
+- Added unit and view integration test suites: `admin_electron/tests/dashboard.test.ts`, `orders.test.ts`, `disputes.test.ts`, `users.test.ts`, and `apiClient25.test.ts`.
+
+### Job 2.4 — Authentication, Session Engine & Core (2026-09-11)
+
+- Built modern Electron desktop application in `admin_electron/` (Electron, React 18, TypeScript, Vite, Tailwind CSS), superseding the legacy Python/Tkinter client.
+- Implemented secure session engine in `admin_electron/main/secureStore.ts` using Electron `safeStorage` (Windows DPAPI / macOS Keychain) with a zero-token renderer boundary.
+- Implemented direct admin authentication flow (no OTP requirement, separate from buyer/seller OTP sessions).
+- Added finite state machine in `App.tsx`: `CHECKING_SESSION` → `LOGIN` / `OTP_CHALLENGE` / `REGISTER` / `ADMIN_SHELL`.
+- Built employee registration modal (`RegisterModal.tsx`) requiring 10-digit access code, 6-digit employee ID, and personal details.
+- Implemented server-authoritative session revalidation via `GET /api/auth/me` with non-destructive offline warning handling.
+- Added IPC security isolation in `security.ts` (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, CSP headers, navigation locks).
 
 ### Seller Portal Membership Boundary (2026-08-26)
 
@@ -1141,9 +1273,13 @@ Canonical organizational, operational, and business architecture lives in `docs/
 
 | Document | Scope |
 |---|---|
-| [`docs/admin-system.md`](docs/admin-system.md) | Python desktop admin app — IT panel, invite onboarding, tab RBAC, API client, build/distribution |
-| [`docs/department-structure.md`](docs/department-structure.md) | Eight departments, nine admin roles, invite hierarchy, department normalization |
-| [`docs/department-roles-and-responsibilities.md`](docs/department-roles-and-responsibilities.md) | Per-department missions, dashboards, escalation paths, escrow permission matrix |
+| [`docs/Job_2.6.1_Admin_Authorization_Model.md`](docs/Job_2.6.1_Admin_Authorization_Model.md) | **Source of Truth:** Governed Model A authorization specification, canonical policies, 5-layer pipeline, invariants, threat model |
+| [`docs/Job_2.6_Admin_Assignment_and_Module_Access_Enforcement_Implementation_Plan.md`](docs/Job_2.6_Admin_Assignment_and_Module_Access_Enforcement_Implementation_Plan.md) | Implementation blueprint for `admin_assignments`, backend middleware, and Electron module access enforcement |
+| [`docs/TrustNest_Admin_Auth_Registration_Assignment_Review.md`](docs/TrustNest_Admin_Auth_Registration_Assignment_Review.md) | Job 2.5.1 architecture review: identification of vulnerabilities C-01/C-02 and assignment layer necessity |
+| [`docs/TrustNest_Admin_Module_Role_Architecture.md`](docs/TrustNest_Admin_Module_Role_Architecture.md) | Job 2.5 core module architecture, functional team model, and Order-Team Safety Rule |
+| [`docs/admin-system.md`](docs/admin-system.md) | Historical Python desktop admin app — preserved for reference |
+| [`docs/department-structure.md`](docs/department-structure.md) | Historical Phase 1 department structure (consolidated into Model A and Governed Model A) |
+| [`docs/department-roles-and-responsibilities.md`](docs/department-roles-and-responsibilities.md) | Historical Phase 1 roles and responsibilities (superseded by Governed Model A functional teams) |
 | [`docs/production-workflow.md`](docs/production-workflow.md) | Marketplace order/escrow lifecycle and Render/Neon platform deployment workflow |
 | [`docs/business-model-and-operational-flow.md`](docs/business-model-and-operational-flow.md) | B2C marketplace model, revenue flow, buyer/seller/admin operational journeys |
 
@@ -1248,3 +1384,9 @@ See [`docs/p153-infrastructure-operational-evidence-closure-report.md`](docs/p15
 - `TrustBadge.jsx`: removed the fallback path that rendered a gray "Trust" badge with no underlying verification data (`isVerified` false, no `category`, no `score`). The component now returns `null` in that case. Sellers with real verification status, category, or score are unaffected. This is a scope reduction (fewer badges render), not a new data dependency — no API contract change.
 - `index.css`: recolored `.trust-badge` (the per-product "Escrow" pill in `ProductCard.jsx`) from emerald to an info-teal identity (`#007185` light / `#38bdf8` dark), so it no longer shares a color with `TrustBadge.jsx`'s emerald "Verified"/"Excellent" seller badge. The two badges answer different questions (transaction protection vs. seller standing) and previously rendered in the same color with no visual hierarchy between them.
 - Scope of this pass: `HomePage.jsx`, `Navbar.jsx`, `TrustBadge.jsx`, `index.css` only, based on a design review of those files plus `App.jsx`, `Layout.jsx`, `Footer.jsx`, `ProductCard.jsx`, `Button.jsx`, `BrandLogo.jsx`. `Footer.jsx`'s placeholder social-icon links (`href="#"`, single-letter glyphs) were flagged in review but **not changed** — pending a decision on real social URLs vs. removing the row. Not yet verified against a live build or the Render deployment; the live site screenshot reviewed earlier in this workstream did not match the rating-display logic already present in the uploaded `ProductCard.jsx`, suggesting the deployed build may lag the current source — worth confirming as part of the existing CI/Render release blocker.
+
+## Job 2.7 — Admin Team & Administrative Governance (2026-09-18)
+
+- Added the governed Electron Admin Team module for assignment-aware directory visibility, email-bound invitations, invite revocation, and Platform Governance assignment lifecycle actions.
+- Preserved Job 2.6 authorization: backend module and permission gates remain authoritative, canonical permission/module intersections remain enforced, Team Leaders remain own-team scoped, and revoked/suspended assignments preserve authentication while removing operational authority.
+- Implementation and validation evidence is recorded in [`docs/Job_2.7_Admin_Team_and_Administrative_Governance_Implementation_Report.md`](docs/Job_2.7_Admin_Team_and_Administrative_Governance_Implementation_Report.md). Local Electron tests/build pass; disposable PostgreSQL HTTP and manual account verification remain BLOCKED/UNKNOWN because the test runtime was unavailable.

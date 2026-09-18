@@ -1,9 +1,13 @@
 # TrustNest — Technical Architecture
 
-**Document Version:** 1.6.0
+**Document Version:** 1.7.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-09-16
+> **Last Updated:** 2026-09-18
 > **Companion Document:** `PROJECT_OVERVIEW.md`
+
+**Governed Model A Authorization Architecture (2026-09-16):** Fully operationalized Governed Model A via `scripts/migrations/20260915_admin_assignments.sql` and `backend/middleware/auth.cjs`. Administrative identity (`users.role = 'admin'`) is governed by the `admin_assignments` table binding users to one of 5 functional teams (`FULFILLMENT_AND_LOGISTICS`, `TRUST_SAFETY_AND_RESOLUTION`, `MERCHANT_AND_CATALOG`, `FINANCE_AND_ESCROW`, `PLATFORM_GOVERNANCE`) and 3 functional roles (`TEAM_MEMBER`, `TEAM_LEADER`, `PLATFORM_ADMINISTRATOR`). Five concurrent validation layers ensure every operational action satisfies authentication, active assignment, canonical policy, valid module scope, and explicit permission. Database constraints `idx_one_active_per_admin` (INV-A) and `idx_one_active_team_leader_per_team` (INV-M) enforce single active assignment and single Team Leader per team.
+
+**Admin Electron Desktop Client & Wave-1 Modules (2026-09-13 to 2026-09-16):** The legacy Python/Tkinter client is superseded by `admin_electron/` (Electron 34 + React 18 + TypeScript + Vite). Tokens are encrypted in the main process via `safeStorage` (Windows DPAPI / macOS Keychain) with a zero-token renderer boundary. Implemented Wave-1 modules: Dashboard (`DashboardView.tsx`), Orders (`OrdersView.tsx` with the Job 2.5 Order-Team Safety Rule prohibiting financial mutations from operational orders), Disputes (`DisputesView.tsx`), Users (`UsersView.tsx`), and the `AssignmentRequiredView.tsx` activation gate with dynamic navigation filtering in `AdminShell.tsx`.
 
 **Seller document-upload surface correction (2026-09-18):** Seller onboarding document-upload cards use `--md-surface` for their background and `--md-border` for their border. They therefore render as dark surfaces in dark mode and white surfaces in light mode without fixed Tailwind theme utilities overriding the active website theme.
 
@@ -21,7 +25,7 @@
 
 **ERD workflow review (2026-09-14):** Section 3 updated from `schema.sql` plus spec review of all merged changes since 2026-09-13. §3.1 Core marketplace ERD now reflects the full `trusted_devices` column set (`portal`, `last_used_at`) and the complete `notifications` shape. A new §3.4 Auth Session ERD captures the as-built OTP session model across all five purposes (`login_2fa`, `registration`, `google_registration`, `google_login_2fa`, `password_reset`), the trusted-device bypass flow (Google OAuth round-trip via Redis state), and the `POST /api/auth/save-device` endpoint added by the Google save-device spec. §8.2 Google OAuth 2.0 Flow is updated to show the OTP gate for existing users, the trusted-device short-circuit, and the save-device prompt. New §8.4 documents the full OTP Authentication Flow with all purpose variants.
 
-**ERD workflow review (2026-09-13):** Section 3 was rebuilt from `schema.sql` plus the Job 2.5 / Job 2.5.1 admin architecture review. As-built diagrams now include seller business membership, five-step onboarding, dispute-center satellites, trust/KYB, and Model A admin identity. A separate proposed diagram records Governed Model A assignment (`admin_assignments`) without treating those tables as already migrated.
+**ERD workflow review (2026-09-16):** Section 3 updated from `schema.sql` and migration `20260915_admin_assignments.sql`. Governed Model A assignment (`admin_assignments`) is now migrated and fully operational as-built, including partial unique indexes for single active assignment (INV-A) and single Team Leader per team (INV-M), as well as target and provenance columns on `admin_invites` and `admin_codes`.
 
 **Seller onboarding theme correction (2026-09-06):** Ownership radio labels now use the seller material theme's primary text token, keeping Yes and No dark in light mode and readable light in dark mode.
 
@@ -105,8 +109,8 @@ TrustNest is a **modular monolith** — all backend logic is organized into clea
 │                                                                         │
 │   ┌────────────────────────────────────────┐   ┌─────────────────────┐ │
 │   │         React SPA (Vite)               │   │  Admin Desktop App  │ │
-│   │  Buyer / Seller Portals                │   │  Python + Tkinter   │ │
-│   │  Port 5173 (dev) / Static (prod)       │   │  (Windows .exe)     │ │
+│   │  Buyer / Seller Portals                │   │  Electron + React   │ │
+│   │  Port 5173 (dev) / Static (prod)       │   │  (TypeScript/DPAPI) │ │
 │   └───────────────┬───────────────────┬────┘   └──────────┬──────────┘ │
 └───────────────────│───────────────────│──────────────────│─────────────┘
                     │ HTTP/REST         │ WebSocket        │ HTTP/REST
@@ -807,16 +811,20 @@ erDiagram
     }
 ```
 
-### 3.1.4 Admin identity ERD (as-built Model A)
+### 3.1.4 Governed Model A Admin Architecture ERD (as-built)
 
-Team 5 identity gate today: `users.role = 'admin'`. `admin_role` is constrained to `'ADMIN'`. `invite_department` / `code_department` are retired and unused as a security boundary. There is **no** assignment, team, or module table.
+Admin authorization operates under **Governed Model A**: `users.role = 'admin'` establishes identity, while operational capability is governed by `admin_assignments` binding users to a functional team and role. Stored grants are constrained by canonical team/role policies. Database constraints enforce at most one `ACTIVE` assignment per admin (`idx_one_active_per_admin`) and at most one active `TEAM_LEADER` per team (`idx_one_active_team_leader_per_team`).
 
 ```mermaid
 erDiagram
+    users ||--o{ admin_assignments : assigned
+    users ||--o{ admin_assignments : assigned_by
     users ||--o{ admin_codes : created
     users ||--o{ admin_codes : used
     users ||--o{ admin_invites : created
     users ||--o{ admin_invites : used
+    admin_invites ||--o| admin_assignments : creates
+    admin_codes ||--o| admin_assignments : creates
     users ||--o{ admin_seller_actions : performed
     users ||--o{ audit_trail : recorded
 
@@ -829,11 +837,32 @@ erDiagram
         TEXT admin_department
     }
 
+    admin_assignments {
+        UUID id PK
+        UUID user_id FK
+        TEXT team
+        TEXT functional_role
+        TEXT_ARRAY modules
+        JSONB permissions
+        TEXT status
+        UUID assigned_by FK
+        UUID invite_id FK
+        UUID code_id FK
+        TIMESTAMPTZ assigned_at
+        TIMESTAMPTZ suspended_at
+        TIMESTAMPTZ revoked_at
+    }
+
     admin_codes {
         UUID id PK
-        TEXT admin_role
-        TEXT code_department
         TEXT access_code_hash
+        TEXT target_team
+        TEXT target_functional_role
+        TEXT_ARRAY target_modules
+        JSONB target_permissions
+        TEXT intended_email
+        TEXT created_by_team
+        TEXT created_by_role
         UUID created_by FK
         UUID used_by FK
         TIMESTAMPTZ expires_at
@@ -843,9 +872,13 @@ erDiagram
     admin_invites {
         UUID id PK
         TEXT email
-        TEXT admin_role
-        TEXT invite_department
         TEXT invite_code_hash
+        TEXT target_team
+        TEXT target_functional_role
+        TEXT_ARRAY target_modules
+        JSONB target_permissions
+        TEXT created_by_team
+        TEXT created_by_role
         UUID created_by FK
         UUID used_by FK
         TIMESTAMPTZ expires_at
@@ -1231,23 +1264,21 @@ Phase 0A extracted backend slices currently include:
 | `loadAdminEscrowMonitoring()` | Returns large transactions (≥ `ESCROW_LARGE_TRANSACTION_THRESHOLD`), per-seller refund rates, open `seller_risk_flags`, and high-risk/suspended accounts |
 | `loadSellerEscrowReports(sellerId, month)` / `loadAdminEscrowReports(month)` | Monthly financial report aggregates (released funds, refund totals, gross volume, settlement metrics) |
 
-### 4.5 Admin Desktop App — Key Modules
+### 4.5 Admin Desktop App — Key Modules (`admin_electron/`)
 
-| Module / Class | File | Purpose |
+| Module / Component | File | Purpose |
 |---|---|---|
-| `ApiClient` | `admin_app.py` | urllib-based HTTP client; JWT-authenticated; default target is production `SERVER_URL` |
-| `T` (Color Palette) | `admin_app.py` | Deep-slate color constants for Tkinter widgets (BG, ACCENT, SUCCESS, DANGER, etc.) |
-| `AdminApp` (Tkinter root) | `admin_app.py` | Application bootstrap — window setup, DPI, theme apply |
-| `LoginFrame` | `admin_app.py` | Admin login form; auto-loads saved session on startup |
-| `AdminDashboard` | `admin_app.py` | Main window with topbar, tab bar, and dynamic content area |
-| `OverviewTab` | `admin_app.py` | Metrics cards: buyer/seller/order/dispute/deletion counts |
-| `OrdersTab` | `admin_app.py` | Paginated order table + admin status update panel |
-| `DisputesTab` | `admin_app.py` | Dispute list + resolution form with note input |
-| `UsersTab` | `admin_app.py` | User list + seller verify/unverify toggle + action log |
-| `AdminTeamTab` | `admin_app.py` | Team member list + invite creation + revoke actions |
-| `PaymentsFinanceTab` | `admin_app.py` | Payment settlement summary dashboard |
-| `BuyerSupportTab` | `admin_app.py` | Customer support summary dashboard |
-| `ProductCategoryTab` | `admin_app.py` | Product review queue + category metrics |
+| `secureStore` | `admin_electron/main/secureStore.ts` | OS-level token encryption via Electron `safeStorage` (Windows DPAPI, macOS Keychain). Zero raw tokens exposed to renderer. |
+| `apiClient` | `admin_electron/main/apiClient.ts` | Main-process HTTPS client injecting credentials, handling proxy/retries, and mapping errors to sanitized renderer types. |
+| `ipcHandlers` | `admin_electron/main/ipcHandlers.ts` | Main-process IPC dispatch with Zod 4 schema validation across all `ADMIN_CHANNELS`. |
+| `contextBridge` | `admin_electron/preload/index.ts` | Preload bridge exposing `window.adminApi` safely with context isolation and sandboxing. |
+| `App` (State Machine) | `admin_electron/renderer/src/App.tsx` | View state machine managing `CHECKING_SESSION`, `LOGIN`, `REGISTER`, `ASSIGNMENT_REQUIRED`, and `ADMIN_SHELL`. |
+| `AdminShell` | `admin_electron/renderer/src/views/AdminShell.tsx` | Main shell with dynamic navigation filtering: renders only teams/modules matching `user.assignmentContext.modules`. |
+| `DashboardView` | `admin_electron/renderer/src/views/DashboardView.tsx` | Platform pulse, KPI metric cards (buyers, sellers, orders, disputes, deletion queue) via `GET /api/admin/overview`. |
+| `OrdersView` | `admin_electron/renderer/src/views/OrdersView.tsx` | Order list, search, status filters, order detail drawer, and status transitions under the **Job 2.5 Order-Team Safety Rule**. |
+| `DisputesView` | `admin_electron/renderer/src/views/DisputesView.tsx` | Dispute queue, evidence inspector, case notes, and admin investigation status updates. |
+| `UsersView` | `admin_electron/renderer/src/views/UsersView.tsx` | Platform user directory, search, role filters, and verification toggling. |
+| `AssignmentRequiredView` | `admin_electron/renderer/src/views/AssignmentRequiredView.tsx` | Code redemption view for unassigned administrators to enter their invitation/access code and activate their assignment. |
 | `LogisticsTab` | `admin_app.py` | Logistics summary + courier assignment form |
 
 ### 4.6 Chatbot Microservice — Key Modules
@@ -1467,7 +1498,10 @@ Page Components
 | `requireBuyerAccount` | Enforces `role === 'buyer'` |
 | `requireSellerType(...types)` | Enforces `seller_type` (`business`) |
 | `requireQualifiedSeller` | Enforces `req.user.seller_can_sell === true` |
-| `requireAdminRoles(...adminRoles)` | Enforces specific admin sub-roles |
+| `requireAdmin` | Enforces `req.user.role === 'admin'` |
+| `requireActiveAssignment` | Enforces `admin_assignments.status === 'ACTIVE'`; returns 403 `ASSIGNMENT_REQUIRED` if unassigned |
+| `requireModuleAccess(mod)` | Validates module is within assigned modules, canonical team modules, and canonical role modules |
+| `requirePermissionCheck(perm, team)` | Validates specific permission in effective canonical permissions, optionally enforcing team boundary |
 | `multer` variants | File upload parsing (product images, avatars, attachments, dispute evidence) |
 
 ### 6.3 Route Group Organization
@@ -1479,7 +1513,7 @@ server.cjs (10,600 lines)
 ├── Constants & Connection Pools
 ├── CORS Configuration
 ├── App & Server Setup
-├── Auth Middleware
+├── Auth Middleware & Governed Model A Engine
 ├── Helpers & Utilities
 ├── Database Ensure Functions / Migrations
 │   ├── ensureUserProfileColumns()
@@ -1495,6 +1529,7 @@ server.cjs (10,600 lines)
 │   ├── Health
 │   ├── Currency Rates
 │   ├── registerAuthRoutes(app, authDeps)
+│   ├── registerAdminAssignmentRoutes(app)
 │   ├── registerChatRoutes(app, chatDeps)
 │   ├── registerVerificationRoutes(app, verificationDeps)
 │   ├── registerAnalyticsAdminRoutes / registerAnalyticsRiskRoutes
@@ -1559,6 +1594,7 @@ users ────────────────────────�
   │                                                                       │
   ├─< feedback_entries (user_id)                                         │
   ├─< addresses (user_id)                                                │
+  ├─< admin_assignments (user_id, assigned_by, invite_id, code_id)       │
   ├─< admin_codes (created_by, used_by, revoked_by)                      │
   ├─< admin_invites (created_by, used_by, revoked_by)                    │
   ├─< admin_seller_actions (seller_id, admin_id)                        │
@@ -1819,8 +1855,59 @@ Seller account contact verification is tracked separately with `email_verificati
 
 **Indexes:** `(user_id, created_at DESC)`, `(order_id, created_at DESC)`, `(action, created_at DESC)`.
 
-#### `escrow_records` (view) *(Phase 3)*
-A `LEFT JOIN` convenience view combining `escrow_payments` + `orders` + `seller_wallets` for read-only reporting. Not written to directly.
+#### `admin_assignments` *(Job 2.6 — Governed Model A)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID PK | DEFAULT gen_random_uuid() | |
+| `user_id` | UUID FK → users | NOT NULL, ON DELETE CASCADE | |
+| `team` | TEXT | NOT NULL, CHECK IN (`FULFILLMENT_AND_LOGISTICS`, `TRUST_SAFETY_AND_RESOLUTION`, `MERCHANT_AND_CATALOG`, `FINANCE_AND_ESCROW`, `PLATFORM_GOVERNANCE`) | Assigned operational domain |
+| `functional_role` | TEXT | NOT NULL, CHECK IN (`TEAM_MEMBER`, `TEAM_LEADER`, `PLATFORM_ADMINISTRATOR`) | Operational authority tier |
+| `modules` | TEXT[] | NOT NULL DEFAULT '{}' | Granted module capabilities |
+| `permissions` | JSONB | NOT NULL DEFAULT '[]'::JSONB | Granted permission capabilities |
+| `status` | TEXT | NOT NULL DEFAULT 'ACTIVE', CHECK IN (`ACTIVE`, `SUSPENDED`, `REVOKED`) | Assignment lifecycle status |
+| `assigned_by` | UUID FK → users | ON DELETE SET NULL | Creator provenance (NULL = system bootstrap) |
+| `invite_id` | UUID FK → admin_invites | ON DELETE SET NULL | Source invite if redeemed via email invite |
+| `code_id` | UUID FK → admin_codes | ON DELETE SET NULL | Source access code if redeemed via break-glass code |
+| `assigned_at` | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
+| `suspended_at` / `suspended_by` | TIMESTAMPTZ / UUID | ON DELETE SET NULL | Suspension metadata |
+| `revoked_at` / `revoked_by` | TIMESTAMPTZ / UUID | ON DELETE SET NULL | Revocation metadata |
+
+**Indexes & Invariants:**
+- `idx_one_active_per_admin`: UNIQUE partial index on `(user_id) WHERE status = 'ACTIVE'` (enforces **INV-A**: exactly one active assignment per administrator).
+- `idx_one_active_team_leader_per_team`: UNIQUE partial index on `(team, functional_role) WHERE status = 'ACTIVE' AND functional_role = 'TEAM_LEADER'` (enforces **INV-M**: exactly one active Team Leader per functional team).
+- `idx_admin_assignments_user_active`, `idx_admin_assignments_team_active`, `idx_admin_assignments_team_role_active`.
+
+#### `admin_invites` *(Updated Job 2.6)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID PK | DEFAULT gen_random_uuid() | |
+| `email` | TEXT | NOT NULL | Invitee company email |
+| `invite_code_hash` | TEXT | NOT NULL UNIQUE | SHA-256 hash of 10-digit invite code |
+| `admin_role` | TEXT | NOT NULL DEFAULT 'ADMIN' | Canonical Model A identity |
+| `target_team` | TEXT | CHECK IN canonical teams | Destination team assignment |
+| `target_functional_role` | TEXT | CHECK IN canonical roles | Destination functional role |
+| `target_modules` | TEXT[] | DEFAULT '{}' | Pre-assigned module list |
+| `target_permissions` | JSONB | DEFAULT '[]'::JSONB | Pre-assigned permission list |
+| `created_by_team` | TEXT | | Inviter's team provenance |
+| `created_by_role` | TEXT | | Inviter's role provenance |
+| `created_by` / `used_by` | UUID FK → users | ON DELETE SET NULL | Provenance tracking |
+| `expires_at` / `revoked_at` | TIMESTAMPTZ | | Expiry and revocation tracking |
+
+#### `admin_codes` *(Updated Job 2.6)*
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID PK | DEFAULT gen_random_uuid() | |
+| `access_code_hash` | TEXT | NOT NULL UNIQUE | SHA-256 hash of access code |
+| `admin_role` | TEXT | NOT NULL DEFAULT 'ADMIN' | Canonical Model A identity |
+| `target_team` | TEXT | CHECK IN canonical teams | Destination team assignment |
+| `target_functional_role` | TEXT | CHECK IN canonical roles | Destination functional role |
+| `target_modules` | TEXT[] | DEFAULT '{}' | Pre-assigned module list |
+| `target_permissions` | JSONB | DEFAULT '[]'::JSONB | Pre-assigned permission list |
+| `intended_email` | TEXT | Nullable for legacy; required for new | Mandatory email binding (**INV-P**) |
+| `created_by_team` | TEXT | | Creator's team provenance |
+| `created_by_role` | TEXT | | Creator's role provenance |
+| `created_by` / `used_by` | UUID FK → users | ON DELETE SET NULL | Provenance tracking |
+| `expires_at` / `revoked_at` | TIMESTAMPTZ | | Expiry and revocation tracking |
 
 ### 7.3 Runtime Schema Migrations
 
@@ -1880,7 +1967,7 @@ Client                           Server
 }
 ```
 
-**Auth middleware** performs a live DB lookup on every authenticated request to check if account exists and is not deleted. Under **Model A (Unified Admin Authorization)**, `users.role = 'admin'` is the sole canonical authority for administrative access, granting full administrative permissions across all operations.
+**Auth middleware** performs a live DB lookup on every authenticated request to check if account exists and is not deleted. Under **Governed Model A (Assignment-Governed Unified Admin Authorization)**, `users.role = 'admin'` establishes identity, while operational capability is governed by `admin_assignments` binding users to a functional team and role. An unassigned admin enters `ASSIGNMENT_REQUIRED` and is denied operational access.
 
 ### 8.1.1 Seller Portal session flow
 
@@ -2102,6 +2189,92 @@ Client                              Server (AuthService)
 - A new OTP code is generated and the session TTL is reset to 300 s.
 - The 60-second cooldown key (`auth:otp_cooldown:<email>`) is re-set on every send/resend to prevent spam.
 - `session.failedAttempts` increments on each wrong code; the session is deleted after excessive failures, forcing the user to restart.
+
+### 8.5 Governed Model A Admin Authorization & Assignment Engine
+
+#### 8.5.1 Admin Authentication vs Buyer/Seller Flow
+
+Admin authentication operates under dedicated direct credentials:
+- **Direct Login (No OTP):** Admins authenticate directly via email and password (or initial invite registration). OTP is not required for admin sessions, isolating admin access from external email delivery risks.
+- **SafeStorage DPAPI Encryption:** The Electron desktop client receives the authentication token exclusively in the main process, where it is encrypted via Electron `safeStorage` (Windows DPAPI / macOS Keychain). Raw tokens never cross into the renderer.
+- **Server-Authoritative Session Revalidation:** On startup, window focus, or resume, the client queries `GET /api/auth/me` and `GET /api/admin/assignment/me`. 401 unauthenticated errors trigger session clearance; 403 errors preserve the session; backend network failure keeps stored credentials intact while showing a connectivity warning.
+
+#### 8.5.2 Five-Layer Authorization Sequence
+
+Every operational administrative request must traverse five concurrent validation layers:
+
+```
+1. Authentication (valid JWT signature, live DB user check, users.role === 'admin')
+         ↓
+2. Active Assignment (admin_assignments.status === 'ACTIVE')
+         ↓
+3. Canonical Team Policy (team ∈ VALID_TEAMS)
+         ↓
+4. Valid Module Scope (moduleId ∈ Assigned Modules ∩ Canonical Team Modules)
+         ↓
+5. Explicit Permission (permission ∈ Granted Permissions ∩ Canonical Team/Role Policy)
+         ↓
+ALLOW / DENY
+```
+
+#### 8.5.3 Canonical Functional Teams & Modules
+
+| Functional Team | Canonical Modules | Scope Description |
+|---|---|---|
+| `FULFILLMENT_AND_LOGISTICS` | `orders`, `logistics`, `dashboard` | Customer orders, shipment tracking, fulfillment logistics |
+| `TRUST_SAFETY_AND_RESOLUTION` | `disputes`, `buyer_support`, `dashboard` | Dispute case investigation, buyer support, evidence inspection |
+| `MERCHANT_AND_CATALOG` | `sellers`, `products`, `dashboard` | Seller verification review, merchant compliance, catalog reviews |
+| `FINANCE_AND_ESCROW` | `payments`, `dashboard` | Payment monitoring, escrow release, refund, and adjustments |
+| `PLATFORM_GOVERNANCE` | `users`, `admin_team`, `dashboard`, `platform_governance` | User administration, team management, staff assignments, oversight |
+
+#### 8.5.4 Canonical Policy Matrix (`CANONICAL_POLICY`)
+
+```javascript
+const CANONICAL_POLICY = {
+    FULFILLMENT_AND_LOGISTICS: {
+        TEAM_MEMBER: ['dashboard.view', 'orders.view', 'orders.update_status', 'logistics.view', 'logistics.update'],
+        TEAM_LEADER: ['dashboard.view', 'orders.view', 'orders.update_status', 'logistics.view', 'logistics.update', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke'],
+    },
+    TRUST_SAFETY_AND_RESOLUTION: {
+        TEAM_MEMBER: ['dashboard.view', 'disputes.view', 'disputes.update_status', 'buyer_support.view'],
+        TEAM_LEADER: ['dashboard.view', 'disputes.view', 'disputes.update_status', 'buyer_support.view', 'disputes.resolve', 'disputes.resolve_appeal', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke'],
+    },
+    MERCHANT_AND_CATALOG: {
+        TEAM_MEMBER: ['dashboard.view', 'sellers.view', 'sellers.review_verification', 'sellers.record_action', 'products.view', 'products.review'],
+        TEAM_LEADER: ['dashboard.view', 'sellers.view', 'sellers.review_verification', 'sellers.record_action', 'products.view', 'products.review', 'sellers.suspend_verification', 'sellers.reinstate_verification', 'sellers.update_approval', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke'],
+    },
+    FINANCE_AND_ESCROW: {
+        TEAM_MEMBER: ['dashboard.view', 'payments.view', 'escrow.freeze'],
+        TEAM_LEADER: ['dashboard.view', 'payments.view', 'escrow.freeze', 'escrow.release', 'escrow.refund', 'escrow.partial_refund', 'escrow.adjustment', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke'],
+    },
+    PLATFORM_GOVERNANCE: {
+        TEAM_MEMBER: ['dashboard.view', 'users.view', 'users.verify'],
+        TEAM_LEADER: ['dashboard.view', 'users.view', 'users.verify', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke'],
+        PLATFORM_ADMINISTRATOR: ['dashboard.view', 'users.view', 'users.verify', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke', 'admin.assignment.manage'],
+    },
+};
+```
+
+#### 8.5.5 Delegation Authority Matrix
+
+| Role | May Generate Invites? | Target Teams | Target Roles | Required Permission |
+|---|---|---|---|---|
+| `TEAM_MEMBER` | **NO** | None | None | None (attempt → HTTP 403) |
+| `TEAM_LEADER` | **YES** | **Own active team only** | `TEAM_MEMBER` **only** | `admin.invite.generate` (scoped to own team) |
+| `PLATFORM_ADMINISTRATOR` | **YES** | Any approved admin team | `TEAM_MEMBER`, `TEAM_LEADER` | `admin.invite.generate` (broad admin scope) |
+| `PLATFORM_ADMINISTRATOR` | **YES (Privileged)** | `PLATFORM_GOVERNANCE` | `PLATFORM_ADMINISTRATOR` | `admin.assignment.manage` |
+
+#### 8.5.6 Invariants & Security Controls
+
+- **INV-A (Single Active Assignment):** Unique partial index `idx_one_active_per_admin` on `admin_assignments (user_id) WHERE status = 'ACTIVE'`.
+- **INV-M (Single Team Leader):** Unique partial index `idx_one_active_team_leader_per_team` on `admin_assignments (team, functional_role) WHERE status = 'ACTIVE' AND functional_role = 'TEAM_LEADER'`.
+- **INV-N (Canonical Intersection):** Grants stored in database rows represent capabilities, never ultimate authority. Effective permissions and modules are always computed as:
+  `effectivePermissions = grantedPermissions ∩ CanonicalPolicy(assignment.team, assignment.functional_role)`
+  `effectiveModules = assignment.modules ∩ CANONICAL_MODULES[assignment.team]`
+- **INV-O / INV-V (Privilege Escalation Prevention):** Team Leaders cannot create Team Leaders or Platform Administrators. Attempting cross-role or cross-team creation fails closed with HTTP 403.
+- **INV-P / INV-Q (Mandatory Email Binding):** Newly generated invitation codes must specify `intended_email`. Un-bound legacy codes cannot activate `TEAM_LEADER` or `PLATFORM_ADMINISTRATOR` roles.
+- **INV-T (Platform Administrator Bootstrap):** The initial Platform Administrator bootstrap is executed strictly through the server-side CLI tool (`node scripts/designate-platform-admin.cjs <email>`). It is never exposed via HTTP API or renderer IPC.
+- **INV-W (Runtime Module Authorization Contract):** `requireModuleAccess(moduleId)` validates active assignment, module in assigned list, module in canonical team modules, and module in canonical role modules.
 
 ---
 
@@ -2458,40 +2631,45 @@ Finds orders in `DELIVERED` or `HANDOVER_VERIFIED` status whose `updated_at` is 
 
 ### 17.6 Admin Endpoints
 
-| Method | Path | Auth | Description |
+| Method | Path | Auth & Guard | Description |
 |---|---|---|---|
-| POST | `/api/admin/bootstrap-register` | Bootstrap key | First admin (legacy) |
-| POST | `/api/admin/register` | None (invite code required) | Register via invite |
-| GET | `/api/admin/overview` | JWT + admin | Platform metrics |
-| GET | `/api/admin/orders` | JWT + admin | All orders |
-| PATCH | `/api/admin/orders/:id/status` | JWT + admin | Update order status |
-| GET | `/api/admin/disputes` | JWT + admin | All disputes |
-| PATCH | `/api/admin/disputes/:id` | JWT + admin | Update dispute status; resolution/refund paths (Model A: any authenticated admin) |
-| GET | `/api/admin/users` | JWT + admin | All users |
-| PATCH | `/api/admin/users/:id/verify` | JWT + admin | Toggle seller verification |
-| GET | `/api/admin/team/members` | JWT + admin | Admin team list |
-| GET | `/api/admin/team/invites` | JWT + admin | Admin invite list |
-| POST | `/api/admin/team/invites` | JWT + admin | Create invite (Model A: unified ADMIN invite) |
-| PATCH | `/api/admin/team/invites/:id/revoke` | JWT + admin | Revoke invite |
-| POST | `/api/admin/team/generate-code-it` | IT_MASTER_PASSWORD | Generate IT access code (rate-limited, emergency break-glass) |
-| GET | `/api/admin/payments-finance/summary` | JWT + admin | Payment/finance dashboard |
-| GET | `/api/admin/buyer-support/summary` | JWT + admin | Support dashboard |
-| GET | `/api/admin/product-category/summary` | JWT + admin | Product/category dashboard |
-| GET | `/api/admin/product-category/products` | JWT + admin | Paginated product review |
-| PATCH | `/api/admin/product-category/products/:id/review` | JWT + admin | Review product |
-| GET | `/api/admin/logistics/summary` | JWT + admin | Logistics dashboard |
-| POST | `/api/admin/orders/:id/logistics` | JWT + admin | Assign courier |
-| GET | `/api/admin/escrow` | JWT + admin | Escrow overview (total held/available/released/refunded, pending settlements, frozen escrows, seller wallet breakdown) *(Phase 3)* |
-| GET | `/api/admin/escrow/ledger` | JWT + admin | Global escrow ledger, filterable by `orderId`/`sellerId`/`type` *(Phase 3)* |
-| GET | `/api/admin/escrow/settlements` | JWT + admin | All settlement releases *(Phase 3)* |
-| GET | `/api/admin/escrow/monitoring` | JWT + admin | Large transactions, refund-rate outliers, seller risk flags, high-risk accounts *(Phase 3)* |
-| GET | `/api/admin/escrow/audit` | JWT + admin | Global audit trail *(Phase 3)* |
-| POST | `/api/admin/escrow/release` | JWT + admin | Force-release escrow for an order (optionally a single seller) (Model A: any authenticated admin) |
-| POST | `/api/admin/escrow/refund` | JWT + admin | Issue a FULL refund for an order (optionally a single seller) (Model A: any authenticated admin) |
-| POST | `/api/admin/escrow/partial-refund` | JWT + admin | Issue a PARTIAL refund for a specific seller/amount (Model A: any authenticated admin) |
-| POST | `/api/admin/escrow/freeze` | JWT + admin | Freeze escrow for a seller on an order (Model A: any authenticated admin) |
-| POST | `/api/admin/escrow/adjustment` | JWT + admin | CREDIT/DEBIT adjustment to a seller's escrow payment (Model A: any authenticated admin) |
-| GET | `/api/admin/reports/escrow` | JWT + admin | Monthly financial report (gross volume, released/refund totals, settlement metrics) *(Phase 3)* |
+| POST | `/api/admin/bootstrap-register` | Bootstrap key | First admin (legacy bootstrap) |
+| POST | `/api/admin/register` | None (invite code required) | Register via invite/access code |
+| GET | `/api/admin/assignment/me` | JWT + admin | Retrieve authenticated admin assignment context and status |
+| POST | `/api/admin/assignment/accept` | JWT + admin | Transactionally accept assignment code and activate operational role |
+| GET | `/api/admin/assignments` | JWT + admin (`admin.assignment.manage`) | List all admin assignments across teams |
+| POST | `/api/admin/assignments` | JWT + admin (`admin.assignment.manage`) | Explicitly assign administrator to team/role |
+| GET | `/api/admin/overview` | JWT + admin (`dashboard` module) | Platform metrics overview |
+| GET | `/api/admin/orders` | JWT + admin (`orders` module) | All orders with filters |
+| PATCH | `/api/admin/orders/:id/status` | JWT + admin (`orders.update_status`, `FULFILLMENT_AND_LOGISTICS`) | Update order fulfillment status |
+| GET | `/api/admin/disputes` | JWT + admin (`disputes` module) | All disputes |
+| PATCH | `/api/admin/disputes/:id` | JWT + admin (`disputes` module) | Update dispute investigation status |
+| POST | `/api/admin/disputes/:id/resolve` | JWT + admin (`disputes.resolve`, `TRUST_SAFETY_AND_RESOLUTION`) | Formally resolve dispute with escrow release/refund |
+| POST | `/api/admin/disputes/:id/appeal/resolve` | JWT + admin (`disputes.resolve_appeal`, `TRUST_SAFETY_AND_RESOLUTION`) | Formally resolve dispute appeal |
+| GET | `/api/admin/users` | JWT + admin (`users` module) | All platform users |
+| PATCH | `/api/admin/users/:id/verify` | JWT + admin (`users.verify`, `PLATFORM_GOVERNANCE`) | Toggle user verification status |
+| GET | `/api/admin/team/members` | JWT + admin (`admin_team.view`) | Admin team list (Team Leaders scoped strictly to own team) |
+| GET | `/api/admin/team/invites` | JWT + admin (`admin_team.view`) | Admin invite list (Team Leaders scoped strictly to own team) |
+| POST | `/api/admin/team/invites` | JWT + admin (`admin.invite.generate`) | Create admin invite (Team Leaders scoped to own team + TEAM_MEMBER) |
+| PATCH | `/api/admin/team/invites/:id/revoke` | JWT + admin (`admin.invite.revoke`) | Revoke pending admin invite |
+| POST | `/api/admin/team/generate-code-it` | IT_MASTER_PASSWORD | Generate emergency break-glass code |
+| GET | `/api/admin/payments-finance/summary` | JWT + admin (`payments` module) | Payment/finance summary dashboard |
+| GET | `/api/admin/buyer-support/summary` | JWT + admin (`buyer_support` module) | Buyer support summary dashboard |
+| GET | `/api/admin/product-category/products` | JWT + admin (`products` module) | Paginated product review |
+| PATCH | `/api/admin/product-category/products/:id/review` | JWT + admin (`products.review`, `MERCHANT_AND_CATALOG`) | Review and approve/reject product |
+| GET | `/api/admin/logistics/summary` | JWT + admin (`logistics` module) | Logistics summary dashboard |
+| POST | `/api/admin/orders/:id/logistics` | JWT + admin (`logistics.update`, `FULFILLMENT_AND_LOGISTICS`) | Assign courier and update logistics |
+| GET | `/api/admin/escrow` | JWT + admin (`payments` module) | Escrow overview *(Phase 3)* |
+| GET | `/api/admin/escrow/ledger` | JWT + admin (`payments` module) | Global escrow ledger *(Phase 3)* |
+| GET | `/api/admin/escrow/settlements` | JWT + admin (`payments` module) | Settlement releases *(Phase 3)* |
+| GET | `/api/admin/escrow/monitoring` | JWT + admin (`payments` module) | Large transactions and risk flags *(Phase 3)* |
+| GET | `/api/admin/escrow/audit` | JWT + admin (`payments` module) | Global escrow audit trail *(Phase 3)* |
+| POST | `/api/admin/escrow/release` | JWT + admin (`escrow.release`, `FINANCE_AND_ESCROW`) | Force-release escrow for an order |
+| POST | `/api/admin/escrow/refund` | JWT + admin (`escrow.refund`, `FINANCE_AND_ESCROW`) | Issue full refund for an order |
+| POST | `/api/admin/escrow/partial-refund` | JWT + admin (`escrow.partial_refund`, `FINANCE_AND_ESCROW`) | Issue partial refund for an order |
+| POST | `/api/admin/escrow/freeze` | JWT + admin (`escrow.freeze`, `FINANCE_AND_ESCROW`) | Freeze escrow on an order |
+| POST | `/api/admin/escrow/adjustment` | JWT + admin (`escrow.adjustment`, `FINANCE_AND_ESCROW`) | Credit/debit escrow adjustment |
+| GET | `/api/admin/reports/escrow` | JWT + admin (`payments` module) | Monthly escrow report *(Phase 3)* |
 
 ### 17.7 Seller Operations Endpoints
 
@@ -3155,3 +3333,54 @@ The PostgreSQL financial integration teardown now deletes fixture `dispute_resol
 Local evidence is complete for the Docker control plane, disposable PostgreSQL restart persistence, and scheduled maintenance recovery after process restart. Hosted Render behavior/configuration, private S3 target and policy acceptance, external email delivery, hosted Redis durability, and centralized monitoring/alerting/retention remain **NOT VERIFIED** and require separate owner/provider evidence. This section is not a Controlled Alpha readiness decision and does not replace the final P1.5 gate.
 
 See [`docs/p153-infrastructure-operational-evidence-closure-report.md`](docs/p153-infrastructure-operational-evidence-closure-report.md).
+
+## Job 2.4 — Authentication, Session Engine & Core (2026-09-11)
+
+- Superseded the legacy Python Tkinter desktop client by introducing `admin_electron/`, a modern multi-process desktop application built with Electron 34, React 18, TypeScript, and Vite.
+- Implemented secure session engine in `admin_electron/main/secureStore.ts` using Electron `safeStorage` (backed by Windows DPAPI, macOS Keychain, or Linux Secret Service) to ensure raw JWT bearer tokens never leak to the renderer process.
+- Implemented direct administrator login flow without OTP requirements, establishing an isolated authentication lifecycle from buyer/seller OTP sessions.
+- Created `shared/ipc-contracts.ts` defining `ADMIN_CHANNELS`, Zod 4 request validation schemas, and sanitized renderer types (`AdminUser`).
+- Added robust session lifecycle management in `renderer/src/App.tsx`: `CHECKING_SESSION` → `LOGIN` / `OTP_CHALLENGE` / `REGISTER` / `ADMIN_SHELL`. 401 status clears the session; 403 preserves the session; backend connectivity failure maintains stored credentials while displaying a non-destructive offline warning.
+
+## Job 2.5 — Core Admin Modules (2026-09-13)
+
+- Implemented Wave-1 core operational module views in `admin_electron/renderer/src/views/`:
+  - `DashboardView.tsx`: Real-time system pulse, platform overview KPIs (buyers, sellers, orders, disputes, deletion queue) via `GET /api/admin/overview`.
+  - `OrdersView.tsx`: Order listing, pagination, search, status filtering, order detail drawer, and status progression via `GET /api/admin/orders` and `PATCH /api/admin/orders/:id/status`.
+  - `DisputesView.tsx`: Dispute list, detail inspection (evidence, messages, order context), admin investigation status updates via `GET /api/admin/disputes`, `GET /api/admin/disputes/:id`, and `PATCH /api/admin/disputes/:id`.
+  - `UsersView.tsx`: Platform user directory, search by name/email/role, verification toggling via `GET /api/admin/users` and `PATCH /api/admin/users/:id/verify`.
+- Enforced the **Job 2.5 Order-Team Safety Rule (Defense-in-Depth)**: restricted order status updates in the orders view to operational fulfillment steps (`PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`). Fiduciary financial transitions (`COMPLETED` / escrow release, `REFUNDED`) are omitted from ordinary order operations to prevent accidental fund movements.
+- Added 8 operational IPC channels with Zod schema validation in `admin_electron/shared/ipc-contracts.ts` and `admin_electron/main/ipcHandlers.ts`.
+
+## Job 2.5.1 — Admin Authentication, Registration & Assignment Architecture Review (2026-09-13)
+
+- Conducted exhaustive repository audit published in `docs/TrustNest_Admin_Auth_Registration_Assignment_Review.md`.
+- Identified critical security gap **C-01 — Unrestricted Admin Operational Access**: under unconstrained Model A, any user with `role = 'admin'` gained global access to all 5 functional teams and 10 modules, able to trigger sensitive escrow release/refund/freeze and dispute resolution actions without verification.
+- Identified critical security gap **C-02 — Unrestricted Admin Invitation Generation**: `canGenerateAdminInvites()` defaulted to any admin, allowing unconstrained invite creation.
+- Confirmed that `requireAdminRoles()` had become a deprecated no-op and designed the structural requirement for an operational assignment layer.
+
+## Job 2.6.1 — Governed Model A Authorization Architecture (2026-09-14)
+
+- Authored comprehensive authorization architecture specification in `docs/Job_2.6.1_Admin_Authorization_Model.md` defining Governed Model A.
+- Formulated the 5-layer authorization pipeline: Authentication (`users.role === 'admin'`) → Active Assignment (`admin_assignments.status === 'ACTIVE'`) → Canonical Team Policy → Valid Module Scope → Explicit Permission.
+- Defined 5 functional teams (`FULFILLMENT_AND_LOGISTICS`, `TRUST_SAFETY_AND_RESOLUTION`, `MERCHANT_AND_CATALOG`, `FINANCE_AND_ESCROW`, `PLATFORM_GOVERNANCE`) and 3 functional roles (`TEAM_MEMBER`, `TEAM_LEADER`, `PLATFORM_ADMINISTRATOR`).
+- Established the canonical intersection formula: `Effective Permissions = Granted ∩ CanonicalPolicy(team, role)`; `Effective Modules = Assigned ∩ CANONICAL_MODULES[team]`.
+- Defined security invariants: INV-A (single active assignment per admin), INV-M (single active Team Leader per team), INV-N (canonical intersection authority), INV-O/INV-V (anti-escalation boundaries), INV-P/INV-Q (mandatory email binding for new codes), and INV-T (out-of-band CLI bootstrap).
+
+## Job 2.6 — Admin Assignment & Module Access Enforcement (2026-09-16)
+
+- Created database migration `scripts/migrations/20260915_admin_assignments.sql` defining table `admin_assignments` with partial unique indexes `idx_one_active_per_admin` and `idx_one_active_team_leader_per_team`. Added target attributes and email binding to `admin_invites` and `admin_codes`.
+- Built preflight audit script `scripts/preflight-assignment-migration.cjs` and automated migration verification test `scripts/test-assignment-migration.cjs`.
+- Implemented backend authorization engine in `backend/middleware/auth.cjs`: `CANONICAL_MODULES`, `CANONICAL_POLICY`, `computeEffectivePermissions`, `computeEffectiveModules`, `getActiveAdminAssignment`, `requireActiveAssignment`, `requireModuleAccess(moduleId)`, and `requirePermissionCheck(permission, serverRequiredTeam)`.
+- Created route module `backend/src/routes/adminAssignment.routes.cjs` providing `GET /api/admin/assignment/me`, transactional `POST /api/admin/assignment/accept` with row locks and email binding validation, and privileged assignment management endpoints guarded by `admin.assignment.manage`.
+- Protected existing operational routes across Orders, Disputes, Escrow, Users, Verifications, and Seller Products with module access and permission checks. Enforced team-scoped directory queries for Team Leaders with HTTP 403 `FORBIDDEN_TEAM_BOUNDARY` on cross-team queries.
+- Built server-side bootstrap script `scripts/designate-platform-admin.cjs` for trusted out-of-band Platform Administrator provisioning (INV-T).
+- Implemented Electron client enforcement: added IPC channels (`ASSIGNMENT_GET`, `ASSIGNMENT_ACCEPT`), `AssignmentRequiredView.tsx` code redemption UI, and dynamic navigation filtering in `AdminShell.tsx`.
+- Developed comprehensive integration test suite `scripts/test-backend-authorization.cjs` (655 lines) verifying all teams, roles, positive permissions, cross-team denials, unassigned 403s, and anti-escalation boundaries.
+
+## Job 2.7 — Admin Team & Administrative Governance (2026-09-18)
+
+- Extended the existing Governed Model A composition with typed Electron IPC channels and a renderer Admin Team workflow for directory, invitation, revocation, and assignment-state operations.
+- Added `PATCH /api/admin/assignments/:id/status` for Platform Governance lifecycle control with terminal revocation, Team Leader conflict checks, canonical serialization, and existing security-audit attribution.
+- Team roster queries now expose latest assignment state, including suspended/revoked states, while recomputing canonical effective permissions/modules before serialization. No new database migration was required.
+- Full evidence and remaining validation boundaries are recorded in [`docs/Job_2.7_Admin_Team_and_Administrative_Governance_Implementation_Report.md`](docs/Job_2.7_Admin_Team_and_Administrative_Governance_Implementation_Report.md).
