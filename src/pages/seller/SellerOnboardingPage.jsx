@@ -396,7 +396,7 @@ export default function SellerOnboardingPage() {
 
   const uploaded = (type) => documents.find((document) => document.documentType === type && !['REJECTED', 'NEEDS_RESUBMISSION'].includes(document.status));
   const fileField = (type, label, required = false) => (
-    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+    <div className="seller-onboarding-upload-card rounded-xl p-3">
       <label className="text-sm font-medium text-slate-muted" htmlFor={`seller-document-${type}`}>{label}{required && <span className="text-red-400 ml-1">*</span>}</label>
       <input id={`seller-document-${type}`} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="mt-2 block w-full text-sm" onChange={(event) => setFiles((previous) => ({ ...previous, [type]: event.target.files?.[0] ?? null }))} />
       <p className="mt-1 text-xs text-slate-dim">Private upload. PDF, JPEG, PNG, or WebP up to 12 MB.</p>
