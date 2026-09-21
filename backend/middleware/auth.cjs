@@ -3,6 +3,12 @@ const crypto = require('crypto');
 const { db } = require('../db.cjs');
 const utils = require('../utils.cjs');
 const { createSecurityLogger } = require('../src/middleware/security.cjs');
+const {
+    CANONICAL_MODULES,
+    CANONICAL_POLICY,
+    computeEffectivePermissions,
+    computeEffectiveModules,
+} = require('./adminPolicy.cjs');
 
 const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-in-prod';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN ?? '7d';
@@ -231,161 +237,6 @@ const signToken = (user, sellerContext = null) =>
             ...(JWT_AUDIENCE ? { audience: JWT_AUDIENCE } : {}),
         }
     );
-
-// ── Governed Model A: Canonical Authorization Policies & Engine ──────────────
-
-const CANONICAL_MODULES = {
-    FULFILLMENT_AND_LOGISTICS: ['orders', 'logistics', 'dashboard'],
-    TRUST_SAFETY_AND_RESOLUTION: ['disputes', 'buyer_support', 'dashboard'],
-    MERCHANT_AND_CATALOG: ['sellers', 'products', 'dashboard'],
-    FINANCE_AND_ESCROW: ['payments', 'dashboard'],
-    PLATFORM_GOVERNANCE: [
-        'users',
-        'admin_team',
-        'dashboard',
-        'platform_governance',
-        'orders',
-        'logistics',
-        'disputes',
-        'buyer_support',
-        'sellers',
-        'products',
-        'payments',
-        'risk_review',
-    ],
-};
-
-const CANONICAL_POLICY = {
-    FULFILLMENT_AND_LOGISTICS: {
-        TEAM_MEMBER: [
-            'dashboard.view',
-            'orders.view',
-            'orders.update_status',
-            'logistics.view',
-            'logistics.update',
-        ],
-        TEAM_LEADER: [
-            'dashboard.view',
-            'orders.view',
-            'orders.update_status',
-            'logistics.view',
-            'logistics.update',
-            'admin_team.view',
-            'admin.invite.generate',
-            'admin.invite.revoke',
-        ],
-    },
-    TRUST_SAFETY_AND_RESOLUTION: {
-        TEAM_MEMBER: [
-            'dashboard.view',
-            'disputes.view',
-            'disputes.update_status',
-            'buyer_support.view',
-        ],
-        TEAM_LEADER: [
-            'dashboard.view',
-            'disputes.view',
-            'disputes.update_status',
-            'buyer_support.view',
-            'disputes.resolve',
-            'disputes.resolve_appeal',
-            'admin_team.view',
-            'admin.invite.generate',
-            'admin.invite.revoke',
-        ],
-    },
-    MERCHANT_AND_CATALOG: {
-        TEAM_MEMBER: [
-            'dashboard.view',
-            'sellers.view',
-            'sellers.review_verification',
-            'sellers.record_action',
-            'products.view',
-            'products.review',
-        ],
-        TEAM_LEADER: [
-            'dashboard.view',
-            'sellers.view',
-            'sellers.review_verification',
-            'sellers.record_action',
-            'products.view',
-            'products.review',
-            'sellers.suspend_verification',
-            'sellers.reinstate_verification',
-            'sellers.update_approval',
-            'admin_team.view',
-            'admin.invite.generate',
-            'admin.invite.revoke',
-        ],
-    },
-    FINANCE_AND_ESCROW: {
-        TEAM_MEMBER: [
-            'dashboard.view',
-            'payments.view',
-            'escrow.freeze',
-        ],
-        TEAM_LEADER: [
-            'dashboard.view',
-            'payments.view',
-            'escrow.freeze',
-            'escrow.release',
-            'escrow.refund',
-            'escrow.partial_refund',
-            'escrow.adjustment',
-            'admin_team.view',
-            'admin.invite.generate',
-            'admin.invite.revoke',
-        ],
-    },
-    PLATFORM_GOVERNANCE: {
-        TEAM_MEMBER: [
-            'dashboard.view',
-            'users.view',
-            'users.verify',
-        ],
-        TEAM_LEADER: [
-            'dashboard.view',
-            'users.view',
-            'users.verify',
-            'admin_team.view',
-            'admin.invite.generate',
-            'admin.invite.revoke',
-        ],
-        PLATFORM_ADMINISTRATOR: [
-            'dashboard.view',
-            'users.view',
-            'users.verify',
-            'admin_team.view',
-            'admin.invite.generate',
-            'admin.invite.revoke',
-            'admin.assignment.manage',
-        ],
-    },
-};
-
-function computeEffectivePermissions(grantedPermissions = [], team, functionalRole) {
-    const policy = CANONICAL_POLICY[team]?.[functionalRole] || [];
-    let granted = grantedPermissions;
-    if (typeof granted === 'string') {
-        try {
-            granted = JSON.parse(granted);
-        } catch {
-            granted = [];
-        }
-    }
-    if (!Array.isArray(granted)) {
-        granted = [];
-    }
-    const grantedSet = new Set(granted);
-    return policy.filter(p => grantedSet.has(p));
-}
-
-function computeEffectiveModules(assignedModules = [], team, functionalRole) {
-    const canonical = CANONICAL_MODULES[team] || [];
-    const canonicalSet = new Set(canonical);
-    const assigned = Array.isArray(assignedModules) ? assignedModules : [];
-    return assigned.filter(m => canonicalSet.has(m));
-}
 
 async function getActiveAdminAssignment(userId) {
     const res = await db.query(

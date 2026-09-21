@@ -786,7 +786,17 @@ class AnalyticsRepository {
               a.status AS assignment_status,
               a.assigned_at
            FROM users u
-           LEFT JOIN admin_assignments a ON a.user_id = u.id AND a.status = 'ACTIVE'
+           LEFT JOIN LATERAL (
+             SELECT a0.id, a0.team, a0.functional_role, a0.modules,
+                    a0.permissions, a0.status, a0.assigned_at
+               FROM admin_assignments a0
+              WHERE a0.user_id = u.id
+              ORDER BY a0.assigned_at DESC,
+                       CASE WHEN a0.status = 'ACTIVE' THEN 1
+                            WHEN a0.status = 'SUSPENDED' THEN 2
+                            ELSE 3 END
+              LIMIT 1
+           ) a ON TRUE
            WHERE u.role = 'admin'
              AND u.deleted_at IS NULL
         `;

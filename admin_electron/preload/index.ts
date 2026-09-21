@@ -21,6 +21,30 @@ import {
   AdminUserVerifyResult,
   AdminAssignmentData,
   AcceptAssignmentResult,
+  TeamMembersListRequest,
+  TeamInvitesListRequest,
+  TeamInviteCreateRequest,
+  TeamInviteRevokeRequest,
+  AssignmentStatusUpdateRequest,
+  AdminTeamMembersData,
+  AdminTeamInvitesData,
+  AdminTeamInviteCreateResult,
+  AdminTeamInviteRevokeResult,
+  AdminAssignmentStatusUpdateResult,
+  CaseType,
+  CreateGrantIpcRequest,
+  RevokeGrantIpcRequest,
+  CreateRfiIpcRequest,
+  RespondRfiIpcRequest,
+  ResolveRfiIpcRequest,
+  RejectRfiIpcRequest,
+  CancelRfiIpcRequest,
+  UploadRfiAttachmentIpcRequest,
+  CaseDocketDto,
+  RfiDto,
+  CaseGrantDto,
+  RfiAttachmentDto,
+  CollaborationBinaryResult,
   OrdersListRequest,
   OrdersUpdateStatusRequest,
   DisputesListRequest,
@@ -61,6 +85,29 @@ export interface AdminApi {
   verifyUser(req: UsersVerifyRequest): Promise<AdminUserVerifyResult>;
   getAssignment(): Promise<AdminAssignmentData>;
   acceptAssignment(code: string): Promise<AcceptAssignmentResult>;
+  listAdminTeamMembers(query?: TeamMembersListRequest): Promise<AdminTeamMembersData>;
+  listAdminTeamInvites(query?: TeamInvitesListRequest): Promise<AdminTeamInvitesData>;
+  createAdminTeamInvite(request: TeamInviteCreateRequest): Promise<AdminTeamInviteCreateResult>;
+  revokeAdminTeamInvite(request: TeamInviteRevokeRequest): Promise<AdminTeamInviteRevokeResult>;
+  updateAdminAssignmentStatus(request: AssignmentStatusUpdateRequest): Promise<AdminAssignmentStatusUpdateResult>;
+  getCaseDocket?(caseType: CaseType, caseId: string): Promise<CaseDocketDto>;
+  createRfi?(request: CreateRfiIpcRequest): Promise<RfiDto>;
+  listCaseRfis?(caseType: CaseType, caseId: string): Promise<RfiDto[]>;
+  getRfi?(rfiId: string): Promise<RfiDto>;
+  acknowledgeRfi?(rfiId: string): Promise<RfiDto>;
+  respondRfi?(request: RespondRfiIpcRequest): Promise<RfiDto>;
+  resolveRfi?(request: ResolveRfiIpcRequest): Promise<RfiDto>;
+  rejectRfi?(request: RejectRfiIpcRequest): Promise<RfiDto>;
+  cancelRfi?(request: CancelRfiIpcRequest): Promise<RfiDto>;
+  createGrant?(request: CreateGrantIpcRequest): Promise<CaseGrantDto>;
+  revokeGrant?(request: RevokeGrantIpcRequest): Promise<CaseGrantDto>;
+  listCaseGrants?(caseType: CaseType, caseId: string): Promise<CaseGrantDto[]>;
+  downloadRfiAttachment?(rfiId: string, attachmentId: string): Promise<CollaborationBinaryResult>;
+  downloadCaseEvidence?(caseType: CaseType, caseId: string, evidenceId: string): Promise<CollaborationBinaryResult>;
+  uploadRfiRequestAttachment?(request: UploadRfiAttachmentIpcRequest): Promise<RfiAttachmentDto>;
+  uploadRfiResponseAttachment?(request: UploadRfiAttachmentIpcRequest): Promise<RfiAttachmentDto>;
+  downloadCourierLabel?(caseType: CaseType, caseId: string): Promise<CollaborationBinaryResult>;
+  downloadDeliveryProof?(caseType: CaseType, caseId: string): Promise<CollaborationBinaryResult>;
 }
 
 async function invokeChannel<T>(channel: string, payload?: unknown): Promise<T> {
@@ -104,6 +151,43 @@ const adminApi: AdminApi = {
     invokeChannel<AdminAssignmentData>(ADMIN_CHANNELS.ASSIGNMENT_GET),
   acceptAssignment: (code: string) =>
     invokeChannel<AcceptAssignmentResult>(ADMIN_CHANNELS.ASSIGNMENT_ACCEPT, { code }),
+  listAdminTeamMembers: (query?) =>
+    invokeChannel<AdminTeamMembersData>(ADMIN_CHANNELS.ADMIN_TEAM_MEMBERS_LIST, query),
+  listAdminTeamInvites: (query?) =>
+    invokeChannel<AdminTeamInvitesData>(ADMIN_CHANNELS.ADMIN_TEAM_INVITES_LIST, query),
+  createAdminTeamInvite: (request) =>
+    invokeChannel<AdminTeamInviteCreateResult>(ADMIN_CHANNELS.ADMIN_TEAM_INVITE_CREATE, request),
+  revokeAdminTeamInvite: (request) =>
+    invokeChannel<AdminTeamInviteRevokeResult>(ADMIN_CHANNELS.ADMIN_TEAM_INVITE_REVOKE, request),
+  updateAdminAssignmentStatus: (request) =>
+    invokeChannel<AdminAssignmentStatusUpdateResult>(ADMIN_CHANNELS.ADMIN_ASSIGNMENT_STATUS_UPDATE, request),
+  getCaseDocket: (caseType, caseId) =>
+    invokeChannel<CaseDocketDto>(ADMIN_CHANNELS.COLLABORATION_GET_CASE_DOCKET, { caseType, caseId }),
+  createRfi: (request) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_CREATE_RFI, request),
+  listCaseRfis: (caseType, caseId) =>
+    invokeChannel<RfiDto[]>(ADMIN_CHANNELS.COLLABORATION_LIST_CASE_RFIS, { caseType, caseId }),
+  getRfi: (rfiId) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_GET_RFI, { rfiId }),
+  acknowledgeRfi: (rfiId) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_ACKNOWLEDGE_RFI, { rfiId }),
+  respondRfi: (request) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_RESPOND_RFI, request),
+  resolveRfi: (request) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_RESOLVE_RFI, request),
+  rejectRfi: (request) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_REJECT_RFI, request),
+  cancelRfi: (request) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_CANCEL_RFI, request),
+  createGrant: (request) => invokeChannel<CaseGrantDto>(ADMIN_CHANNELS.COLLABORATION_CREATE_GRANT, request),
+  revokeGrant: (request) => invokeChannel<CaseGrantDto>(ADMIN_CHANNELS.COLLABORATION_REVOKE_GRANT, request),
+  listCaseGrants: (caseType, caseId) =>
+    invokeChannel<CaseGrantDto[]>(ADMIN_CHANNELS.COLLABORATION_LIST_CASE_GRANTS, { caseType, caseId }),
+  downloadRfiAttachment: (rfiId, attachmentId) =>
+    invokeChannel<CollaborationBinaryResult>(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_RFI_ATTACHMENT, { rfiId, attachmentId }),
+  downloadCaseEvidence: (caseType, caseId, evidenceId) =>
+    invokeChannel<CollaborationBinaryResult>(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_CASE_EVIDENCE, { caseType, caseId, evidenceId }),
+  uploadRfiRequestAttachment: (request) =>
+    invokeChannel<RfiAttachmentDto>(ADMIN_CHANNELS.COLLABORATION_UPLOAD_RFI_REQUEST_ATTACHMENT, request),
+  uploadRfiResponseAttachment: (request) =>
+    invokeChannel<RfiAttachmentDto>(ADMIN_CHANNELS.COLLABORATION_UPLOAD_RFI_RESPONSE_ATTACHMENT, request),
+  downloadCourierLabel: (caseType, caseId) =>
+    invokeChannel<CollaborationBinaryResult>(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_COURIER_LABEL, { caseType, caseId }),
+  downloadDeliveryProof: (caseType, caseId) =>
+    invokeChannel<CollaborationBinaryResult>(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_DELIVERY_PROOF, { caseType, caseId }),
 };
 
 contextBridge.exposeInMainWorld('adminApi', adminApi);

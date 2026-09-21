@@ -106,6 +106,11 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
           status: 'ACTIVE',
         },
       }),
+      listAdminTeamMembers: vi.fn().mockResolvedValue({ members: [] }),
+      listAdminTeamInvites: vi.fn().mockResolvedValue({ invites: [] }),
+      createAdminTeamInvite: vi.fn(),
+      revokeAdminTeamInvite: vi.fn(),
+      updateAdminAssignmentStatus: vi.fn(),
       ...overrides,
     };
   }

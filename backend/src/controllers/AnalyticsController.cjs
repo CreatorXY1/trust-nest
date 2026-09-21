@@ -291,9 +291,14 @@ class AnalyticsController {
                 return res.status(result.status).json({ message: result.error, error: result.error, code: result.code });
             }
             this.securityLogger?.warn('admin_team_invite_created', req, {
+                result: 'success',
+                actorId: req.user?.id,
+                actorTeam: req.adminAssignment?.team,
+                actorFunctionalRole: req.adminAssignment?.functionalRole,
                 email: result.invite?.email,
                 adminRole: result.invite?.adminRole,
-                department: result.invite?.department,
+                targetTeam: result.invite?.targetTeam,
+                targetFunctionalRole: result.invite?.targetFunctionalRole,
                 expiresAt: result.invite?.expiresAt,
             });
             return res.status(201).json(result);
@@ -316,7 +321,14 @@ class AnalyticsController {
             if (!data) {
                 return res.status(404).json({ message: 'Active invite not found or already consumed' });
             }
-            this.securityLogger?.warn('admin_team_invite_revoked', req, { inviteId: req.params.id });
+            this.securityLogger?.warn('admin_team_invite_revoked', req, {
+                result: 'success',
+                actorId: req.user?.id,
+                actorTeam: req.adminAssignment?.team,
+                actorFunctionalRole: req.adminAssignment?.functionalRole,
+                inviteId: req.params.id,
+                targetEmail: data.invite?.email,
+            });
             return res.json(data);
         } catch (err) {
             console.error('[AdminTeamInviteRevoke]', this.formatError(err));
@@ -329,7 +341,11 @@ class AnalyticsController {
      */
     listTeamMembers = async (req, res) => {
         try {
-            const data = await this.analyticsService.listTeamMembers(req.adminAssignment);
+            const requestedTeam = req.query?.team ? String(req.query.team).trim() : undefined;
+            const data = await this.analyticsService.listTeamMembers(req.adminAssignment, requestedTeam);
+            if (data?.error) {
+                return res.status(data.status || 403).json({ message: data.error, error: data.error, code: data.code });
+            }
             return res.json(data);
         } catch (err) {
             console.error('[AdminTeamMembersList]', this.formatError(err));

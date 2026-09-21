@@ -98,6 +98,7 @@ function registerAnalyticsAdminRoutes(app, deps) {
     app.post(
         '/api/admin/team/generate-code',
         auth,
+        requireModuleAccess('admin_team'),
         requirePermissionCheck('admin.invite.generate'),
         controller.generateAccessCode
     );
@@ -142,24 +143,28 @@ function registerAnalyticsAdminRoutes(app, deps) {
     app.get(
         '/api/admin/team/invites',
         auth,
+        requireModuleAccess('admin_team'),
         requirePermissionCheck('admin_team.view'),
         controller.listTeamInvites
     );
     app.post(
         '/api/admin/team/invites',
         auth,
+        requireModuleAccess('admin_team'),
         requirePermissionCheck('admin.invite.generate'),
         controller.createTeamInvite
     );
     app.patch(
         '/api/admin/team/invites/:id/revoke',
         auth,
+        requireModuleAccess('admin_team'),
         requirePermissionCheck('admin.invite.revoke'),
         controller.revokeTeamInvite
     );
     app.get(
         '/api/admin/team/members',
         auth,
+        requireModuleAccess('admin_team'),
         requirePermissionCheck('admin_team.view'),
         controller.listTeamMembers
     );

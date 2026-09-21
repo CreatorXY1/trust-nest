@@ -18,7 +18,7 @@ function hashAccessCode(code = '') {
     return crypto.createHash('sha256').update(String(code).trim()).digest('hex');
 }
 
-function registerAdminAssignmentRoutes(app) {
+function registerAdminAssignmentRoutes(app, deps = {}) {
     // ── 1. GET /api/admin/assignment/me ─────────────────────────────────────────
     app.get('/api/admin/assignment/me', auth, requireAdmin, async (req, res) => {
         try {
@@ -371,6 +371,126 @@ function registerAdminAssignmentRoutes(app) {
                 }
                 console.error('[adminAssignment.create]', err);
                 return res.status(500).json({ message: 'Failed to create admin assignment' });
+            } finally {
+                client.release();
+            }
+        }
+    );
+
+    // ── 4. PATCH /api/admin/assignments/:id/status ───────────────────────────
+    // Platform Governance lifecycle control. Revocation is terminal; a new
+    // assignment must be created through the governed invitation/assignment
+    // flow. Database constraints remain the final Team Leader race guard.
+    app.patch(
+        '/api/admin/assignments/:id/status',
+        auth,
+        requireModuleAccess('platform_governance'),
+        requirePermissionCheck('admin.assignment.manage', 'PLATFORM_GOVERNANCE'),
+        async (req, res) => {
+            const assignmentId = String(req.params.id || '').trim();
+            const status = String(req.body?.status || '').trim().toUpperCase();
+            if (!assignmentId || !['ACTIVE', 'SUSPENDED', 'REVOKED'].includes(status)) {
+                return res.status(400).json({
+                    error: 'assignment id and status (ACTIVE, SUSPENDED, or REVOKED) are required',
+                    code: 'INVALID_ASSIGNMENT_STATUS',
+                });
+            }
+
+            const client = await db.connect();
+            try {
+                await client.query('BEGIN');
+                const currentRes = await client.query(`
+                    SELECT a.id, a.user_id, a.team, a.functional_role, a.modules,
+                           a.permissions, a.status, a.assigned_at,
+                           u.name AS user_name, u.email AS user_email
+                      FROM admin_assignments a
+                      JOIN users u ON u.id = a.user_id
+                     WHERE a.id = $1
+                     FOR UPDATE
+                `, [assignmentId]);
+
+                const current = currentRes.rows[0];
+                if (!current) {
+                    await client.query('ROLLBACK');
+                    return res.status(404).json({ error: 'Admin assignment not found', code: 'ASSIGNMENT_NOT_FOUND' });
+                }
+
+                if (current.status === 'REVOKED' && status !== 'REVOKED') {
+                    await client.query('ROLLBACK');
+                    return res.status(409).json({
+                        error: 'Revoked assignments are terminal and must be replaced through a new governed invitation',
+                        code: 'REVOKED_ASSIGNMENT_TERMINAL',
+                    });
+                }
+
+                if (status === 'ACTIVE' && current.functional_role === 'TEAM_LEADER') {
+                    const leaderRes = await client.query(`
+                        SELECT id
+                          FROM admin_assignments
+                         WHERE team = $1
+                           AND functional_role = 'TEAM_LEADER'
+                           AND status = 'ACTIVE'
+                           AND id <> $2
+                         FOR UPDATE
+                    `, [current.team, assignmentId]);
+                    if (leaderRes.rows.length > 0) {
+                        await client.query('ROLLBACK');
+                        return res.status(409).json({
+                            error: `Team "${current.team}" already has an active Team Leader`,
+                            code: 'TEAM_LEADER_EXISTS',
+                        });
+                    }
+                }
+
+                const updateRes = await client.query(`
+                    UPDATE admin_assignments
+                       SET status = $2,
+                           suspended_at = CASE WHEN $2 = 'SUSPENDED' THEN NOW() WHEN $2 = 'ACTIVE' THEN NULL ELSE suspended_at END,
+                           suspended_by = CASE WHEN $2 = 'SUSPENDED' THEN $3::uuid WHEN $2 = 'ACTIVE' THEN NULL ELSE suspended_by END,
+                           revoked_at = CASE WHEN $2 = 'REVOKED' THEN NOW() ELSE revoked_at END,
+                           revoked_by = CASE WHEN $2 = 'REVOKED' THEN $3::uuid ELSE revoked_by END
+                     WHERE id = $1
+                 RETURNING id, team, functional_role, modules, permissions, status, assigned_at
+                `, [assignmentId, status, req.user.id]);
+
+                await client.query('COMMIT');
+                const updated = updateRes.rows[0];
+                deps.securityLogger?.info('admin_assignment_status_changed', req, {
+                    result: 'success',
+                    actorId: req.user.id,
+                    actorTeam: req.adminAssignment?.team,
+                    actorFunctionalRole: req.adminAssignment?.functionalRole,
+                    targetUserId: current.user_id,
+                    targetEmail: current.user_email,
+                    assignmentId,
+                    team: current.team,
+                    functionalRole: current.functional_role,
+                    previousStatus: current.status,
+                    status,
+                });
+
+                return res.json({
+                    success: true,
+                    assignment: {
+                        id: updated.id,
+                        team: updated.team,
+                        functionalRole: updated.functional_role,
+                        modules: computeEffectiveModules(updated.modules, updated.team, updated.functional_role),
+                        effectivePermissions: computeEffectivePermissions(updated.permissions, updated.team, updated.functional_role),
+                        status: updated.status,
+                        assignedAt: updated.assigned_at,
+                    },
+                });
+            } catch (err) {
+                await client.query('ROLLBACK').catch(() => {});
+                if (err.code === '23505') {
+                    return res.status(409).json({
+                        error: 'Assignment status change conflicts with an active assignment or Team Leader',
+                        code: 'CONFLICTING_ASSIGNMENT',
+                    });
+                }
+                console.error('[adminAssignment.status]', err);
+                return res.status(500).json({ message: 'Failed to update admin assignment status' });
             } finally {
                 client.release();
             }

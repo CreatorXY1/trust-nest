@@ -16,6 +16,7 @@ const { registerAnalyticsAdminRoutes, registerAnalyticsRiskRoutes } = require('.
 const { registerAdminAssignmentRoutes } = require('../routes/adminAssignment.routes.cjs');
 const { registerNotificationRoutes } = require('../routes/notification.routes.cjs');
 const { registerChatRoutes } = require('../routes/chat.routes.cjs');
+const { registerCollaborationRoutes } = require('../routes/collaboration.routes.cjs');
 const {
     requireActiveAssignment,
     requireModuleAccess,
@@ -72,6 +73,7 @@ function registerModularRoutes(app, deps) {
     registerAnalyticsRiskRoutes(app, routeDeps);
     registerNotificationRoutes(app, routeDeps);
     registerChatRoutes(app, routeDeps);
+    registerCollaborationRoutes(app, routeDeps);
 
     return { escrowService, routeDeps };
 }

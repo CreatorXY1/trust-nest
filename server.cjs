@@ -781,6 +781,12 @@ async function ensureAdminSystemTables() {
   `);
 }
 
+async function ensureCollaborationTables() {
+    const migrationPath = path.resolve(__dirname, 'scripts/migrations/20260921_job28_collaboration.sql');
+    const migrationSql = fs.readFileSync(migrationPath, 'utf8');
+    await db.query(migrationSql);
+}
+
 async function ensureEscrowFinancialTables() {
     await db.query(`
         CREATE TABLE IF NOT EXISTS seller_wallets (
@@ -2990,6 +2996,7 @@ server.listen(PORT, () => {
             await ensureFeedbackTable();
             await ensureTrustSystemTables();
             await ensureAdminSystemTables();
+            await ensureCollaborationTables();
             await ensureEscrowFinancialTables();
             await ensureGoogleOAuthColumns();
             await ensureSellerBusinessTables();

@@ -1,0 +1,185 @@
+'use strict';
+
+class CollaborationRepository {
+    constructor({ db }) {
+        this.db = db;
+    }
+
+    async withTransaction(work) {
+        const client = await this.db.connect();
+        try {
+            await client.query('BEGIN');
+            const result = await work(client);
+            await client.query('COMMIT');
+            return result;
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
+    async resolveCase(caseType, caseId) {
+        if (caseType === 'ORDER_EXCEPTION') {
+            const result = await this.db.query(`
+                SELECT o.id, o.status, o.total, o.buyer_id, o.courier_partner,
+                       o.courier_tracking_id, o.estimated_delivery_date,
+                       o.delivery_proof_url, o.courier_label_url, o.created_at,
+                       o.updated_at,
+                       (o.status IN ('DISPUTED', 'CANCELLED', 'REFUNDED')
+                        OR EXISTS (SELECT 1 FROM disputes d WHERE d.order_id = o.id)
+                        OR EXISTS (
+                            SELECT 1 FROM order_tracking t
+                            WHERE t.order_id = o.id
+                              AND (LOWER(COALESCE(t.status, '')) LIKE '%exception%'
+                                   OR LOWER(COALESCE(t.status, '')) LIKE '%delay%'
+                                   OR LOWER(COALESCE(t.note, '')) LIKE '%exception%'
+                                   OR LOWER(COALESCE(t.note, '')) LIKE '%delay%'
+                                   OR LOWER(COALESCE(t.note, '')) LIKE '%failed%')
+                        )
+                       ) AS qualified
+                  FROM orders o
+                 WHERE o.id = $1`, [caseId]);
+            if (result.rows.length === 0) return null;
+            return { row: result.rows[0], source: 'orders' };
+        }
+
+        if (caseType === 'HANDOVER_FAILURE') {
+            const result = await this.db.query(`
+                SELECT o.id, o.status, o.total, o.buyer_id, o.courier_partner,
+                       o.courier_tracking_id, o.estimated_delivery_date,
+                       o.delivery_proof_url, o.courier_label_url, o.created_at,
+                       o.updated_at,
+                       EXISTS (
+                           SELECT 1 FROM order_handover_tokens t
+                           WHERE t.order_id = o.id
+                             AND t.consumed_at IS NULL
+                             AND t.expires_at < NOW()
+                       )
+                       OR EXISTS (
+                           SELECT 1 FROM order_tracking t
+                           WHERE t.order_id = o.id
+                             AND LOWER(COALESCE(t.note, '')) LIKE '%handover%fail%'
+                       )
+                       OR (o.status = 'OUT_FOR_DELIVERY'
+                           AND o.updated_at < NOW() - INTERVAL '48 hours') AS qualified,
+                       (SELECT CASE
+                           WHEN t.consumed_at IS NOT NULL THEN 'CONSUMED'
+                           WHEN t.expires_at < NOW() THEN 'EXPIRED'
+                           ELSE 'ACTIVE'
+                         END
+                          FROM order_handover_tokens t
+                         WHERE t.order_id = o.id
+                         ORDER BY t.created_at DESC LIMIT 1) AS handover_status,
+                       (SELECT t.expires_at
+                          FROM order_handover_tokens t
+                         WHERE t.order_id = o.id
+                         ORDER BY t.created_at DESC LIMIT 1) AS handover_expires_at
+                  FROM orders o
+                 WHERE o.id = $1`, [caseId]);
+            if (result.rows.length === 0) return null;
+            return { row: result.rows[0], source: 'orders' };
+        }
+
+        if (caseType === 'DISPUTE_INVESTIGATION') {
+            const result = await this.db.query(`
+                SELECT d.id, d.order_id, d.buyer_id, d.seller_id, d.status,
+                       d.category, d.description, d.requested_resolution,
+                       d.created_at, d.updated_at,
+                       d.status IN (
+                         'OPEN', 'UNDER_REVIEW', 'WAITING_FOR_SELLER_RESPONSE',
+                         'INVESTIGATION', 'RESOLUTION_PENDING', 'APPEALED'
+                       ) AS qualified
+                  FROM disputes d
+                 WHERE d.id = $1`, [caseId]);
+            if (result.rows.length === 0) return null;
+            return { row: result.rows[0], source: 'disputes' };
+        }
+
+        if (caseType === 'MERCHANT_CATALOG_INVESTIGATION') {
+            const result = await this.db.query(`
+                SELECT u.id, u.name, u.email, u.is_verified, u.created_at,
+                       sv.status AS verification_status,
+                       EXISTS (
+                           SELECT 1 FROM seller_risk_flags rf
+                            WHERE rf.seller_id = u.id
+                              AND rf.status IN ('OPEN', 'INVESTIGATING')
+                       ) AS has_risk_flags,
+                       EXISTS (
+                           SELECT 1 FROM admin_seller_actions asa
+                            WHERE asa.seller_id = u.id
+                       ) AS has_admin_actions,
+                       EXISTS (
+                           SELECT 1 FROM products p
+                            WHERE p.seller_id = u.id AND p.is_active = FALSE
+                       ) AS has_catalog_evidence
+                  FROM users u
+             LEFT JOIN LATERAL (
+                    SELECT status
+                      FROM seller_verifications
+                     WHERE seller_id = u.id
+                     ORDER BY updated_at DESC NULLS LAST, created_at DESC
+                     LIMIT 1
+                  ) sv ON TRUE
+                 WHERE u.id = $1 AND u.role = 'seller'`, [caseId]);
+            if (result.rows.length === 0) return null;
+            const row = result.rows[0];
+            row.qualified = ['PENDING', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED']
+                .includes(row.verification_status)
+                || row.has_risk_flags || row.has_admin_actions || row.has_catalog_evidence;
+            return { row, source: 'users' };
+        }
+
+        return null;
+    }
+
+    async getOrderItems(orderId, client = this.db) {
+        const result = await client.query(`
+            SELECT oi.product_id, oi.quantity, oi.price, p.name AS product_name
+              FROM order_items oi
+              LEFT JOIN products p ON p.id = oi.product_id
+             WHERE oi.order_id = $1
+             ORDER BY oi.created_at ASC`, [orderId]);
+        return result.rows;
+    }
+
+    async getOrderParties(orderId, client = this.db) {
+        const result = await client.query(`
+            SELECT b.name AS buyer_name, b.email AS buyer_email,
+                   COALESCE(string_agg(DISTINCT s.name, ', '), '') AS seller_names
+              FROM orders o
+              JOIN users b ON b.id = o.buyer_id
+              LEFT JOIN order_items oi ON oi.order_id = o.id
+              LEFT JOIN users s ON s.id = oi.seller_id
+             WHERE o.id = $1
+             GROUP BY b.name, b.email`, [orderId]);
+        return result.rows[0] ?? null;
+    }
+
+    async listRfiAttachments(rfiId, client = this.db) {
+        const result = await client.query(`
+            SELECT id, file_name, mime_type, file_size, phase, uploader_team, created_at
+              FROM case_rfi_attachments
+             WHERE rfi_id = $1
+             ORDER BY created_at ASC`, [rfiId]);
+        return result.rows;
+    }
+
+    async getRfi(id, client = this.db, forUpdate = false) {
+        const result = await client.query(`
+            SELECT * FROM case_rfis WHERE id = $1${forUpdate ? ' FOR UPDATE' : ''}`, [id]);
+        return result.rows[0] ?? null;
+    }
+
+    async getRfiAttachment(rfiId, attachmentId, client = this.db) {
+        const result = await client.query(`
+            SELECT a.*, r.case_type, r.case_id, r.requesting_team, r.target_team
+              FROM case_rfi_attachments a
+              JOIN case_rfis r ON r.id = a.rfi_id
+             WHERE a.rfi_id = $1 AND a.id = $2`, [rfiId, attachmentId]);
+        return result.rows[0] ?? null;
+    }
+}
+
+module.exports = { CollaborationRepository };

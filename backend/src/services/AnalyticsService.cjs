@@ -712,11 +712,33 @@ class AnalyticsService {
         };
     }
 
-    async listTeamMembers(adminAssignment) {
-        const teamFilter = adminAssignment?.functionalRole === 'TEAM_LEADER' ? adminAssignment.team : null;
+    async listTeamMembers(adminAssignment, requestedTeam) {
+        const normalizedRequestedTeam = requestedTeam ? String(requestedTeam).trim() : null;
+        if (
+            adminAssignment?.functionalRole === 'TEAM_LEADER' &&
+            normalizedRequestedTeam &&
+            normalizedRequestedTeam !== adminAssignment.team
+        ) {
+            return {
+                error: 'Team Leader may only view workforce members in their assigned team',
+                code: 'FORBIDDEN_TEAM_BOUNDARY',
+                status: 403,
+            };
+        }
+
+        const teamFilter = adminAssignment?.functionalRole === 'TEAM_LEADER'
+            ? adminAssignment.team
+            : normalizedRequestedTeam;
         const rows = await this.analyticsRepository.getTeamMembers({ team: teamFilter });
         return {
-            members: rows.map((row) => normalizeTeamMember(row, this.ensureAdminRole)),
+            // Never expose stored raw modules/permissions. Recompute the
+            // canonical intersection at serialization time as a second
+            // defense against forged or stale assignment values.
+            members: rows.map((row) => normalizeTeamMember({
+                ...row,
+                modules: computeEffectiveModules(row.modules, row.team, row.functional_role),
+                permissions: computeEffectivePermissions(row.permissions, row.team, row.functional_role),
+            }, this.ensureAdminRole)),
         };
     }
 

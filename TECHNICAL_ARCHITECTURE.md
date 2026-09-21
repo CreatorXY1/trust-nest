@@ -1,8 +1,8 @@
 # TrustNest — Technical Architecture
 
-**Document Version:** 1.7.0
+**Document Version:** 1.8.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-09-18
+> **Last Updated:** 2026-09-21
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 **Governed Model A Authorization Architecture (2026-09-16):** Fully operationalized Governed Model A via `scripts/migrations/20260915_admin_assignments.sql` and `backend/middleware/auth.cjs`. Administrative identity (`users.role = 'admin'`) is governed by the `admin_assignments` table binding users to one of 5 functional teams (`FULFILLMENT_AND_LOGISTICS`, `TRUST_SAFETY_AND_RESOLUTION`, `MERCHANT_AND_CATALOG`, `FINANCE_AND_ESCROW`, `PLATFORM_GOVERNANCE`) and 3 functional roles (`TEAM_MEMBER`, `TEAM_LEADER`, `PLATFORM_ADMINISTRATOR`). Five concurrent validation layers ensure every operational action satisfies authentication, active assignment, canonical policy, valid module scope, and explicit permission. Database constraints `idx_one_active_per_admin` (INV-A) and `idx_one_active_team_leader_per_team` (INV-M) enforce single active assignment and single Team Leader per team.
@@ -20,6 +20,8 @@
 **Legacy email-verification consistency repair (2026-09-17):** The seller onboarding gate and activation sync now treat a persisted `email_verification_status = 'VERIFIED'` as valid verification evidence even when `email_verified_at` is still null from a legacy or partially upgraded row. This prevents a status/timestamp drift from blocking onboarding or seller activation while preserving the strict fail-closed behavior for truly unverified accounts.
 
 **Admin Electron IPC contract update (2026-09-16):** The registration, safe-order-status, and safe-dispute-status enum schemas in `admin_electron/shared/ipc-contracts.ts` use Zod 4's `error` option instead of the removed `errorMap` option. Existing validation messages and the mutation allowlists are unchanged.
+
+**Governed Case Dockets & RFIs (Job 2.8, 2026-09-21):** Added `case_access_grants`, `case_rfis`, and `case_rfi_attachments` through the idempotent `scripts/migrations/20260921_job28_collaboration.sql` migration. `backend/src/routes/collaboration.routes.cjs` registers exactly 18 routes through the established `auth -> requireActiveAssignment -> requireModuleAccess('cases') -> requirePermissionCheck(...)` pipeline. `CollaborationService` performs case qualification, read-only/minimized docket projection, 14-day maximum grant issuance/revocation, participant-scoped RFI transitions, endpoint-derived attachment phases, magic-byte/10 MB/five-file validation, and private storage streaming. Electron exposes only typed collaboration channels; storage keys, signed URLs, JWTs, and generic request capabilities remain outside the renderer boundary. Disposable verification passed 46/46 assertions; external storage/provider behavior is not verified locally.
 
 **Local test infrastructure update (2026-09-16):** The disposable PostgreSQL service in `docker-compose.test.yml` publishes container port `5432` on host port `15432`. The previous host port `55432` falls within a Windows excluded port range on the development machine. Local `TEST_DATABASE_URL` defaults and test helpers use the new port; the test runner also normalizes a stale local `55432` override, while CI continues to connect to PostgreSQL on its service-network port `5432`.
 
@@ -2221,36 +2223,171 @@ ALLOW / DENY
 
 | Functional Team | Canonical Modules | Scope Description |
 |---|---|---|
-| `FULFILLMENT_AND_LOGISTICS` | `orders`, `logistics`, `dashboard` | Customer orders, shipment tracking, fulfillment logistics |
-| `TRUST_SAFETY_AND_RESOLUTION` | `disputes`, `buyer_support`, `dashboard` | Dispute case investigation, buyer support, evidence inspection |
-| `MERCHANT_AND_CATALOG` | `sellers`, `products`, `dashboard` | Seller verification review, merchant compliance, catalog reviews |
-| `FINANCE_AND_ESCROW` | `payments`, `dashboard` | Payment monitoring, escrow release, refund, and adjustments |
-| `PLATFORM_GOVERNANCE` | `users`, `admin_team`, `dashboard`, `platform_governance` | User administration, team management, staff assignments, oversight |
+| `FULFILLMENT_AND_LOGISTICS` | `orders`, `logistics`, `dashboard`, `admin_team`, `cases` | Customer orders, shipment tracking, fulfillment logistics, workforce management, case collaboration |
+| `TRUST_SAFETY_AND_RESOLUTION` | `disputes`, `buyer_support`, `dashboard`, `admin_team`, `cases` | Dispute case investigation, buyer support, evidence inspection, workforce management, case collaboration |
+| `MERCHANT_AND_CATALOG` | `sellers`, `products`, `dashboard`, `admin_team`, `cases` | Seller verification review, merchant compliance, catalog reviews, workforce management, case collaboration |
+| `FINANCE_AND_ESCROW` | `payments`, `dashboard`, `admin_team`, `cases` | Payment monitoring, escrow release, refund, adjustments, workforce management, case collaboration |
+| `PLATFORM_GOVERNANCE` | `users`, `admin_team`, `dashboard`, `platform_governance`, `orders`, `logistics`, `disputes`, `buyer_support`, `sellers`, `products`, `payments`, `risk_review`, `cases` | User administration, team management, staff assignments, cross-domain governance oversight, case collaboration |
 
 #### 8.5.4 Canonical Policy Matrix (`CANONICAL_POLICY`)
 
 ```javascript
 const CANONICAL_POLICY = {
     FULFILLMENT_AND_LOGISTICS: {
-        TEAM_MEMBER: ['dashboard.view', 'orders.view', 'orders.update_status', 'logistics.view', 'logistics.update'],
-        TEAM_LEADER: ['dashboard.view', 'orders.view', 'orders.update_status', 'logistics.view', 'logistics.update', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke'],
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'orders.view',
+            'orders.update_status',
+            'logistics.view',
+            'logistics.update',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'orders.view',
+            'orders.update_status',
+            'logistics.view',
+            'logistics.update',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+            'cases.grant.manage',
+        ],
     },
     TRUST_SAFETY_AND_RESOLUTION: {
-        TEAM_MEMBER: ['dashboard.view', 'disputes.view', 'disputes.update_status', 'buyer_support.view'],
-        TEAM_LEADER: ['dashboard.view', 'disputes.view', 'disputes.update_status', 'buyer_support.view', 'disputes.resolve', 'disputes.resolve_appeal', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke'],
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'disputes.view',
+            'disputes.update_status',
+            'buyer_support.view',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'disputes.view',
+            'disputes.update_status',
+            'buyer_support.view',
+            'disputes.resolve',
+            'disputes.resolve_appeal',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+            'cases.grant.manage',
+        ],
     },
     MERCHANT_AND_CATALOG: {
-        TEAM_MEMBER: ['dashboard.view', 'sellers.view', 'sellers.review_verification', 'sellers.record_action', 'products.view', 'products.review'],
-        TEAM_LEADER: ['dashboard.view', 'sellers.view', 'sellers.review_verification', 'sellers.record_action', 'products.view', 'products.review', 'sellers.suspend_verification', 'sellers.reinstate_verification', 'sellers.update_approval', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke'],
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'sellers.view',
+            'sellers.review_verification',
+            'sellers.record_action',
+            'products.view',
+            'products.review',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'sellers.view',
+            'sellers.review_verification',
+            'sellers.record_action',
+            'products.view',
+            'products.review',
+            'sellers.suspend_verification',
+            'sellers.reinstate_verification',
+            'sellers.update_approval',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+            'cases.grant.manage',
+        ],
     },
     FINANCE_AND_ESCROW: {
-        TEAM_MEMBER: ['dashboard.view', 'payments.view', 'escrow.freeze'],
-        TEAM_LEADER: ['dashboard.view', 'payments.view', 'escrow.freeze', 'escrow.release', 'escrow.refund', 'escrow.partial_refund', 'escrow.adjustment', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke'],
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'payments.view',
+            'escrow.freeze',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'payments.view',
+            'escrow.freeze',
+            'escrow.release',
+            'escrow.refund',
+            'escrow.partial_refund',
+            'escrow.adjustment',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+            'cases.grant.manage',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+        ],
     },
     PLATFORM_GOVERNANCE: {
-        TEAM_MEMBER: ['dashboard.view', 'users.view', 'users.verify'],
-        TEAM_LEADER: ['dashboard.view', 'users.view', 'users.verify', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke'],
-        PLATFORM_ADMINISTRATOR: ['dashboard.view', 'users.view', 'users.verify', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke', 'admin.assignment.manage'],
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'users.view',
+            'users.verify',
+            'cases.docket.view',
+            'cases.rfi.view',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'users.view',
+            'users.verify',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+            'cases.docket.view',
+            'cases.rfi.view',
+        ],
+        PLATFORM_ADMINISTRATOR: [
+            'dashboard.view',
+            'users.view',
+            'users.verify',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+            'admin.assignment.manage',
+            'cases.docket.view',
+            'cases.rfi.view',
+            'cases.grant.manage',
+        ],
     },
 };
 ```
@@ -2275,6 +2412,19 @@ const CANONICAL_POLICY = {
 - **INV-P / INV-Q (Mandatory Email Binding):** Newly generated invitation codes must specify `intended_email`. Un-bound legacy codes cannot activate `TEAM_LEADER` or `PLATFORM_ADMINISTRATOR` roles.
 - **INV-T (Platform Administrator Bootstrap):** The initial Platform Administrator bootstrap is executed strictly through the server-side CLI tool (`node scripts/designate-platform-admin.cjs <email>`). It is never exposed via HTTP API or renderer IPC.
 - **INV-W (Runtime Module Authorization Contract):** `requireModuleAccess(moduleId)` validates active assignment, module in assigned list, module in canonical team modules, and module in canonical role modules.
+
+#### 8.5.7 Governed Case Dockets & Information Requests (Job 2.8 — Closed)
+
+- **Closure Status:** `CLOSED_WITH_EXTERNAL_BOUNDARIES_UNVERIFIED`
+- **Four-Tier Access Precedence:**
+  1. Inherent Ownership (`assignment.team === resolved.owningTeam` → read-only docket)
+  2. Active Contextual Grant (`case_access_grants` active, unexpired, unrevoked → read-only, max 14d TTL)
+  3. Platform Governance Oversight (read-only oversight of docket and RFI metadata/text)
+  4. Deny / Anti-Enumeration (unauthorized and nonexistent cases return identical 404 `CASE_NOT_FOUND`)
+- **RFI Lifecycle & Concurrency:** Team-to-team RFIs (`case_rfis`) follow `OPEN` → `ACKNOWLEDGED` → `RESPONDED` → `RESOLVED` (or `REJECTED` / `CANCELLED`) with PostgreSQL transaction-level compare-and-set (CAS) status validation.
+- **RFI / Grant Decoupling:** RFI participation does not grant docket access; contextual docket grants do not confer RFI participant rights.
+- **Attachment Security:** Enforces magic-byte validation, 10 MB per-file limit, max 5 attachments per RFI, endpoint-derived phase, backend-proxied streaming, private storage cleanup on failure, zero key/signed-URL leakage in DTOs, and prohibition of Platform Governance attachment downloads (`403 PERMISSION_DENIED`).
+- **Electron Desktop IPC:** 18 typed channels (`collaboration:*`) mapped to dedicated preload `adminApi` methods without arbitrary HTTP tunneling.
 
 ---
 

@@ -55,7 +55,9 @@ describe('Orders — Channel Registry', () => {
     expect(ADMIN_CHANNELS.ORDERS_UPDATE_STATUS).toBe('admin:orders:updateStatus');
   });
   it('has no resolve channel (deferred)', () => {
-    const values = Object.values(ADMIN_CHANNELS);
+    const values = Object.entries(ADMIN_CHANNELS)
+      .filter(([key]) => !key.startsWith('COLLABORATION_'))
+      .map(([, value]) => value);
     expect(values.some((v) => v.includes('resolve'))).toBe(false);
   });
 });
