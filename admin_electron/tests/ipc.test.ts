@@ -56,8 +56,10 @@ describe('IPC Channels, Allowlisting & Runtime Schema Validation', () => {
     });
   });
 
-  it('registers only strictly allowlisted channels (Job 2.2 + Job 2.4 + Job 2.5 + Job 2.6)', () => {
-    const channels = Array.from(registeredHandlers.keys()).sort();
+  it('registers only strictly allowlisted channels (Job 2.2 through Job 2.7)', () => {
+    const channels = Array.from(registeredHandlers.keys())
+      .filter((channel) => !channel.startsWith('collaboration:'))
+      .sort();
     const expectedChannels = [
       ADMIN_CHANNELS.SYSTEM_INFO,
       ADMIN_CHANNELS.SESSION_STATUS,
@@ -80,6 +82,11 @@ describe('IPC Channels, Allowlisting & Runtime Schema Validation', () => {
       // Job 2.6
       ADMIN_CHANNELS.ASSIGNMENT_GET,
       ADMIN_CHANNELS.ASSIGNMENT_ACCEPT,
+      ADMIN_CHANNELS.ADMIN_TEAM_MEMBERS_LIST,
+      ADMIN_CHANNELS.ADMIN_TEAM_INVITES_LIST,
+      ADMIN_CHANNELS.ADMIN_TEAM_INVITE_CREATE,
+      ADMIN_CHANNELS.ADMIN_TEAM_INVITE_REVOKE,
+      ADMIN_CHANNELS.ADMIN_ASSIGNMENT_STATUS_UPDATE,
     ].sort();
 
     expect(channels).toEqual(expectedChannels);

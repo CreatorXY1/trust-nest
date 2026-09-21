@@ -1,0 +1,231 @@
+'use strict';
+
+// Canonical administrative policy is intentionally database-independent. The
+// request middleware remains responsible for resolving assignment state; this
+// module only bounds stored/granted values to the governed policy.
+const CANONICAL_MODULES = {
+    // Admin Team is a governed workforce surface available only to roles that
+    // also carry the explicit admin_team.* permission in CANONICAL_POLICY.
+    FULFILLMENT_AND_LOGISTICS: ['orders', 'logistics', 'dashboard', 'admin_team', 'cases'],
+    TRUST_SAFETY_AND_RESOLUTION: ['disputes', 'buyer_support', 'dashboard', 'admin_team', 'cases'],
+    MERCHANT_AND_CATALOG: ['sellers', 'products', 'dashboard', 'admin_team', 'cases'],
+    FINANCE_AND_ESCROW: ['payments', 'dashboard', 'admin_team', 'cases'],
+    PLATFORM_GOVERNANCE: [
+        'users',
+        'admin_team',
+        'dashboard',
+        'platform_governance',
+        'orders',
+        'logistics',
+        'disputes',
+        'buyer_support',
+        'sellers',
+        'products',
+        'payments',
+        'risk_review',
+        'cases',
+    ],
+};
+
+const CANONICAL_POLICY = {
+    FULFILLMENT_AND_LOGISTICS: {
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'orders.view',
+            'orders.update_status',
+            'logistics.view',
+            'logistics.update',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'orders.view',
+            'orders.update_status',
+            'logistics.view',
+            'logistics.update',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+            'cases.grant.manage',
+        ],
+    },
+    TRUST_SAFETY_AND_RESOLUTION: {
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'disputes.view',
+            'disputes.update_status',
+            'buyer_support.view',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'disputes.view',
+            'disputes.update_status',
+            'buyer_support.view',
+            'disputes.resolve',
+            'disputes.resolve_appeal',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+            'cases.grant.manage',
+        ],
+    },
+    MERCHANT_AND_CATALOG: {
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'sellers.view',
+            'sellers.review_verification',
+            'sellers.record_action',
+            'products.view',
+            'products.review',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'sellers.view',
+            'sellers.review_verification',
+            'sellers.record_action',
+            'products.view',
+            'products.review',
+            'sellers.suspend_verification',
+            'sellers.reinstate_verification',
+            'sellers.update_approval',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+            'cases.grant.manage',
+        ],
+    },
+    FINANCE_AND_ESCROW: {
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'payments.view',
+            'escrow.freeze',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'payments.view',
+            'escrow.freeze',
+            'escrow.release',
+            'escrow.refund',
+            'escrow.partial_refund',
+            'escrow.adjustment',
+            'cases.docket.view',
+            'cases.rfi.create',
+            'cases.rfi.view',
+            'cases.rfi.respond',
+            'cases.rfi.resolve',
+            'cases.grant.manage',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+        ],
+    },
+    PLATFORM_GOVERNANCE: {
+        TEAM_MEMBER: [
+            'dashboard.view',
+            'users.view',
+            'users.verify',
+            'cases.docket.view',
+            'cases.rfi.view',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view',
+            'users.view',
+            'users.verify',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+            'cases.docket.view',
+            'cases.rfi.view',
+        ],
+        PLATFORM_ADMINISTRATOR: [
+            'dashboard.view',
+            'users.view',
+            'users.verify',
+            'admin_team.view',
+            'admin.invite.generate',
+            'admin.invite.revoke',
+            'admin.assignment.manage',
+            'cases.docket.view',
+            'cases.rfi.view',
+            'cases.grant.manage',
+        ],
+    },
+};
+
+function computeEffectivePermissions(grantedPermissions = [], team, functionalRole) {
+    const policy = CANONICAL_POLICY[team]?.[functionalRole] || [];
+    let granted = grantedPermissions;
+    if (typeof granted === 'string') {
+        try {
+            granted = JSON.parse(granted);
+        } catch {
+            granted = [];
+        }
+    }
+    if (!Array.isArray(granted)) {
+        granted = [];
+    }
+    const grantedSet = new Set(granted);
+    return policy.filter((permission) => grantedSet.has(permission));
+}
+
+function computeEffectiveModules(assignedModules = [], team, functionalRole) {
+    const canonical = CANONICAL_MODULES[team] || [];
+    const canonicalSet = new Set(canonical);
+    const assigned = Array.isArray(assignedModules) ? assignedModules : [];
+    const effective = assigned.filter((moduleId) => canonicalSet.has(moduleId));
+
+    // Existing Job 2.6 assignments may store admin_team.view without the
+    // derived module value. Preserve that governed capability while keeping
+    // TEAM_MEMBER denied by the permission gate.
+    if (
+        canonicalSet.has('admin_team') &&
+        CANONICAL_POLICY[team]?.[functionalRole]?.includes('admin_team.view') &&
+        !effective.includes('admin_team')
+    ) {
+        effective.push('admin_team');
+    }
+
+    return effective;
+}
+
+module.exports = {
+    CANONICAL_MODULES,
+    CANONICAL_POLICY,
+    computeEffectivePermissions,
+    computeEffectiveModules,
+};

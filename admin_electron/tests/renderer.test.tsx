@@ -48,6 +48,11 @@ describe('React Admin Shell Component (Renderer Process)', () => {
       verifyOtp: vi.fn().mockResolvedValue({ user: MOCK_ADMIN_USER }),
       logout: vi.fn().mockResolvedValue({ success: true }),
       register: vi.fn().mockResolvedValue({ user: MOCK_ADMIN_USER }),
+      listAdminTeamMembers: vi.fn().mockResolvedValue({ members: [] }),
+      listAdminTeamInvites: vi.fn().mockResolvedValue({ invites: [] }),
+      createAdminTeamInvite: vi.fn(),
+      revokeAdminTeamInvite: vi.fn(),
+      updateAdminAssignmentStatus: vi.fn(),
       ...overrides,
     };
   }

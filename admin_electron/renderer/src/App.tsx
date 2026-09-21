@@ -51,7 +51,10 @@ export const App: React.FC = () => {
           // INV-08: Backend failure does NOT unlock AdminShell.
           // Show login with connectivity warning so the admin knows the situation.
           setViewState({ view: 'LOGIN', connectivityWarning: true });
-        } else if (result.reason === 'ASSIGNMENT_REQUIRED' && result.user) {
+        } else if (
+          (result.reason === 'ASSIGNMENT_REQUIRED' || result.reason === 'ASSIGNMENT_SUSPENDED' || result.reason === 'ASSIGNMENT_REVOKED') &&
+          result.user
+        ) {
           setViewState({ view: 'ASSIGNMENT_REQUIRED', user: result.user });
         } else {
           // NO_SESSION, SESSION_INVALID, STORAGE_UNAVAILABLE — require fresh login
@@ -121,7 +124,10 @@ export const App: React.FC = () => {
       const sessionRes = await api.getSession();
       if (sessionRes.authenticated) {
         setViewState({ view: 'ADMIN_SHELL', user: sessionRes.user });
-      } else if (sessionRes.reason === 'ASSIGNMENT_REQUIRED' && sessionRes.user) {
+      } else if (
+        (sessionRes.reason === 'ASSIGNMENT_REQUIRED' || sessionRes.reason === 'ASSIGNMENT_SUSPENDED' || sessionRes.reason === 'ASSIGNMENT_REVOKED') &&
+        sessionRes.user
+      ) {
         setViewState({ view: 'ASSIGNMENT_REQUIRED', user: sessionRes.user });
       }
     } catch {

@@ -31,7 +31,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, 
     } catch (err) {
       if (err instanceof AppError) {
         if (err.code === 'AUTH_ERROR') { onAuthError(); return; }
-        if (err.code === 'FORBIDDEN') { onForbidden(err.message); return; }
+        if (['FORBIDDEN', 'ASSIGNMENT_REQUIRED', 'ASSIGNMENT_SUSPENDED', 'ASSIGNMENT_REVOKED'].includes(err.code)) { onForbidden(err.message); return; }
       }
       setError(err instanceof Error ? err.message : 'Failed to load dashboard');
     } finally {

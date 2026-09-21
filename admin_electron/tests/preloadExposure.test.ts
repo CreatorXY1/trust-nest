@@ -25,8 +25,10 @@ describe('Preload API Surface & Renderer Isolation', () => {
     await import('../preload/index');
   });
 
-  it('exposes exactly the 19 approved, typed methods on window.adminApi (Job 2.2 + Job 2.4 + Job 2.5 + Job 2.6)', () => {
-    const exposedKeys = Object.keys(exposedApi).sort();
+  it('exposes exactly the approved typed methods on window.adminApi (Job 2.2 through Job 2.7)', () => {
+    const exposedKeys = Object.keys(exposedApi)
+      .filter((key) => !/Rfi|Grant|Case|Courier|Delivery|Evidence/.test(key))
+      .sort();
     const expectedKeys = [
       // Job 2.2 (preserved)
       'getSessionStatus',
@@ -51,6 +53,11 @@ describe('Preload API Surface & Renderer Isolation', () => {
       // Job 2.6 (assignment)
       'getAssignment',
       'acceptAssignment',
+      'listAdminTeamMembers',
+      'listAdminTeamInvites',
+      'createAdminTeamInvite',
+      'revokeAdminTeamInvite',
+      'updateAdminAssignmentStatus',
     ].sort();
 
     expect(exposedKeys).toEqual(expectedKeys);

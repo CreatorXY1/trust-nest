@@ -6,6 +6,8 @@ import { DashboardView } from './DashboardView';
 import { OrdersView } from './OrdersView';
 import { DisputesView } from './DisputesView';
 import { UsersView } from './UsersView';
+import { AdminTeamView } from './AdminTeamView';
+import { CollaborationView } from './CollaborationView';
 
 interface AdminShellProps {
   user: AdminUser;
@@ -24,7 +26,8 @@ type ModuleId =
   | 'logistics'
   | 'payments'
   | 'buyer-support'
-  | 'admin-team';
+  | 'admin-team'
+  | 'cases';
 
 interface NavModule {
   id: ModuleId;
@@ -67,7 +70,13 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
     label: 'Platform Governance',
     modules: [
       { id: 'users',         label: 'Users',         icon: '👥',  team: '5', active: true,  targetJob: 'Job 2.5' },
-      { id: 'admin-team',    label: 'Admin Team',    icon: '🛡',  team: '5', active: false, targetJob: 'Job 2.7' },
+      { id: 'admin-team',    label: 'Admin Team',    icon: '🛡',  team: '5', active: true,  targetJob: 'Job 2.7' },
+    ],
+  },
+  {
+    label: 'Cross-Team Collaboration',
+    modules: [
+      { id: 'cases', label: 'Case Dockets & RFIs', icon: '🗂', team: 'all', active: true, targetJob: 'Job 2.8' },
     ],
   },
 ];
@@ -139,7 +148,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         (lower.includes('assignment_required') ||
           lower.includes('assignment_revoked') ||
           lower.includes('assignment_suspended') ||
-          lower.includes('no active administrative assignment')) &&
+          lower.includes('no active administrative assignment') ||
+          lower.includes('assignment is suspended') ||
+          lower.includes('assignment has been revoked') ||
+          lower.includes('account requires assignment')) &&
         onAssignmentRequired
       ) {
         onAssignmentRequired(user);
@@ -300,6 +312,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               )}
               {activeModule === 'users' && api && (
                 <UsersView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {activeModule === 'admin-team' && api && (
+                <AdminTeamView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {activeModule === 'cases' && api && (
+                <CollaborationView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
               {currentMod && !currentMod.active && (
                 <div className="module-placeholder">

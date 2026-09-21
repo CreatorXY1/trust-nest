@@ -61,7 +61,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ api, onAuthError, onForb
     } catch (err) {
       if (err instanceof AppError) {
         if (err.code === 'AUTH_ERROR') { onAuthError(); return; }
-        if (err.code === 'FORBIDDEN') { onForbidden(err.message); return; }
+        if (['FORBIDDEN', 'ASSIGNMENT_REQUIRED', 'ASSIGNMENT_SUSPENDED', 'ASSIGNMENT_REVOKED'].includes(err.code)) { onForbidden(err.message); return; }
       }
       setError(err instanceof Error ? err.message : 'Failed to load orders');
     } finally {
@@ -93,7 +93,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ api, onAuthError, onForb
     } catch (err) {
       const msg = err instanceof AppError ? err.message : 'Update failed';
       if (err instanceof AppError && err.code === 'AUTH_ERROR') { onAuthError(); return; }
-      if (err instanceof AppError && err.code === 'FORBIDDEN') { onForbidden(msg); setModal(null); return; }
+      if (err instanceof AppError && ['FORBIDDEN', 'ASSIGNMENT_REQUIRED', 'ASSIGNMENT_SUSPENDED', 'ASSIGNMENT_REVOKED'].includes(err.code)) { onForbidden(msg); setModal(null); return; }
       setModal((m) => m ? { ...m, submitting: false, error: msg } : m);
     }
   };

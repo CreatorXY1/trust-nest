@@ -6,6 +6,7 @@ const MAX_PRODUCT_IMAGES = 15;
 const PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB each
 const MESSAGE_ATTACHMENT_MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 const PROFILE_AVATAR_MAX_FILE_SIZE_BYTES = 6 * 1024 * 1024; // 6 MB
+const RFI_ATTACHMENT_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -74,6 +75,16 @@ const disputeEvidenceUpload = multer({
     },
 });
 
+const rfiAttachmentUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: RFI_ATTACHMENT_MAX_FILE_SIZE_BYTES, files: 1 },
+    fileFilter: (_, file, cb) => {
+        const allowed = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp']);
+        if (allowed.has(String(file.mimetype || '').toLowerCase())) cb(null, true);
+        else cb(new Error('Only PDF, PNG, JPEG, and WEBP RFI attachments are allowed'));
+    },
+});
+
 module.exports = {
     MAX_PRODUCT_IMAGES,
     PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES,
@@ -84,4 +95,5 @@ module.exports = {
     messageAttachmentUpload,
     profileAvatarUpload,
     disputeEvidenceUpload,
+    rfiAttachmentUpload,
 };

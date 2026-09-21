@@ -1,0 +1,123 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import type {
+  AdminApi,
+} from '../../../preload/index';
+import type { AdminUser, CaseDocketDto, CaseType, RfiDto, RfiPriority } from '../../../shared/ipc-contracts';
+import { AppError } from '../../../shared/ipc-contracts';
+
+interface CollaborationViewProps {
+  api: AdminApi;
+  user: AdminUser;
+  onAuthError: () => void;
+  onForbidden: (message?: string) => void;
+}
+
+const CASE_TYPES: CaseType[] = ['ORDER_EXCEPTION', 'HANDOVER_FAILURE', 'DISPUTE_INVESTIGATION', 'MERCHANT_CATALOG_INVESTIGATION'];
+const PRIORITIES: RfiPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+
+function displayDate(value: string | null | undefined): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+}
+
+export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user, onAuthError, onForbidden }) => {
+  const [caseType, setCaseType] = useState<CaseType>('ORDER_EXCEPTION');
+  const [caseId, setCaseId] = useState('');
+  const [docket, setDocket] = useState<CaseDocketDto | null>(null);
+  const [rfis, setRfis] = useState<RfiDto[]>([]);
+  const [selectedRfi, setSelectedRfi] = useState<RfiDto | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [rfiForm, setRfiForm] = useState({ targetTeam: 'TRUST_SAFETY_AND_RESOLUTION' as RfiDto['targetTeam'], subject: '', question: '', priority: 'MEDIUM' as RfiPriority, dueHours: 168 });
+  const [responseText, setResponseText] = useState('');
+  const [resolutionNotes, setResolutionNotes] = useState('');
+  const [reason, setReason] = useState('');
+
+  const permissions = useMemo(() => new Set(user.assignmentContext?.effectivePermissions ?? []), [user.assignmentContext?.effectivePermissions]);
+  const can = useCallback((permission: string) => permissions.has(permission), [permissions]);
+
+  const handleError = useCallback((err: unknown) => {
+    if (err instanceof AppError) {
+      if (err.code === 'AUTH_ERROR') { onAuthError(); return; }
+      if (['FORBIDDEN', 'PERMISSION_DENIED', 'MODULE_ACCESS_DENIED', 'ASSIGNMENT_REQUIRED', 'ASSIGNMENT_SUSPENDED', 'ASSIGNMENT_REVOKED'].includes(err.code)) { onForbidden(err.message); return; }
+      setError(err.message);
+      return;
+    }
+    setError(err instanceof Error ? err.message : 'Collaboration request failed');
+  }, [onAuthError, onForbidden]);
+
+  const loadCase = useCallback(async () => {
+    if (!caseId.trim()) { setError('Enter a case identifier first.'); return; }
+    setLoading(true); setError(null); setNotice(null);
+    try {
+      const [nextDocket, nextRfis] = await Promise.all([
+        can('cases.docket.view') && api.getCaseDocket ? api.getCaseDocket(caseType, caseId.trim()) : Promise.resolve(null),
+        can('cases.rfi.view') && api.listCaseRfis ? api.listCaseRfis(caseType, caseId.trim()) : Promise.resolve([]),
+      ]);
+      setDocket(nextDocket);
+      setRfis(nextRfis);
+      setSelectedRfi(nextRfis[0] ?? null);
+    } catch (err) { handleError(err); }
+    finally { setLoading(false); }
+  }, [api, can, caseId, caseType, handleError]);
+
+  useEffect(() => { setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); }, [caseType]);
+
+  const refreshRfi = async (rfiId: string) => {
+    try {
+      if (!api.getRfi) return;
+      const updated = await api.getRfi(rfiId);
+      setSelectedRfi(updated);
+      setRfis((items) => items.map((item) => item.id === updated.id ? updated : item));
+    } catch (err) { handleError(err); }
+  };
+
+  const createRfi = async () => {
+    try {
+      if (!api.createRfi) return;
+      const created = await api.createRfi({ caseType, caseId: caseId.trim(), ...rfiForm });
+      setRfis((items) => [created, ...items]); setSelectedRfi(created); setNotice('RFI created.');
+      setRfiForm((current) => ({ ...current, subject: '', question: '' }));
+    } catch (err) { handleError(err); }
+  };
+
+  const transition = async (action: 'acknowledge' | 'respond' | 'resolve' | 'reject' | 'cancel') => {
+    if (!selectedRfi) return;
+    try {
+      let updated: RfiDto;
+      if (action === 'acknowledge') { if (!api.acknowledgeRfi) return; updated = await api.acknowledgeRfi(selectedRfi.id); }
+      else if (action === 'respond') { if (!api.respondRfi) return; updated = await api.respondRfi({ rfiId: selectedRfi.id, responseText }); }
+      else if (action === 'resolve') { if (!api.resolveRfi) return; updated = await api.resolveRfi({ rfiId: selectedRfi.id, resolutionNotes }); }
+      else if (action === 'reject') { if (!api.rejectRfi) return; updated = await api.rejectRfi({ rfiId: selectedRfi.id, reason }); }
+      else { if (!api.cancelRfi) return; updated = await api.cancelRfi({ rfiId: selectedRfi.id, reason }); }
+      setSelectedRfi(updated); setRfis((items) => items.map((item) => item.id === updated.id ? updated : item)); setNotice(`RFI ${action}d.`);
+      setResponseText(''); setResolutionNotes(''); setReason('');
+    } catch (err) { handleError(err); }
+  };
+
+  const download = async (promise: Promise<{ bytes: ArrayBuffer; contentType: string; fileName?: string }>, fallback: string) => {
+    try {
+      const file = await promise;
+      const url = URL.createObjectURL(new Blob([file.bytes], { type: file.contentType }));
+      const anchor = document.createElement('a'); anchor.href = url; anchor.download = file.fileName || fallback; anchor.click(); URL.revokeObjectURL(url);
+    } catch (err) { handleError(err); }
+  };
+
+  return (
+    <div className="view-container collaboration-view">
+      <div className="view-header"><div><h1 className="view-title">Case Collaboration</h1><p className="view-subtitle">Read-only dockets and governed cross-team information requests.</p></div><button className="btn btn-secondary" type="button" onClick={loadCase} disabled={loading}>{loading ? 'Loading…' : 'Load case'}</button></div>
+      <div className="filter-bar collaboration-case-picker">
+        <label className="form-field"><span className="form-label">Case type</span><select className="filter-select" value={caseType} onChange={(event) => setCaseType(event.target.value as CaseType)}>{CASE_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
+        <label className="form-field"><span className="form-label">Case identifier</span><input className="filter-input" value={caseId} onChange={(event) => setCaseId(event.target.value)} placeholder="Order, dispute, or seller UUID" /></label>
+      </div>
+      {notice && <div className="alert alert-success" role="status">{notice}</div>}
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
+      {docket && <section className="collaboration-card" aria-labelledby="docket-title"><div className="collaboration-card-header"><div><h2 id="docket-title" className="section-title">Case docket</h2><p className="text-muted">{docket.owningTeam.replaceAll('_', ' ')} · {docket.accessBasis.replaceAll('_', ' ')}</p></div><span className="badge badge-info">Read only</span></div><div className="detail-row"><span className="detail-label">Access expires</span><span>{docket.accessExpiresAt ? displayDate(docket.accessExpiresAt) : 'No contextual expiry'}</span></div><pre className="collaboration-json">{JSON.stringify(docket.sections, null, 2)}</pre></section>}
+      {can('cases.rfi.create') && caseId.trim() && <section className="collaboration-card" aria-labelledby="create-rfi-title"><h2 id="create-rfi-title" className="section-title">Request information</h2><div className="collaboration-form-grid"><label className="form-field"><span className="form-label">Target team</span><select className="filter-select" value={rfiForm.targetTeam} onChange={(event) => setRfiForm({ ...rfiForm, targetTeam: event.target.value as RfiDto['targetTeam'] })}>{['FULFILLMENT_AND_LOGISTICS', 'TRUST_SAFETY_AND_RESOLUTION', 'MERCHANT_AND_CATALOG', 'FINANCE_AND_ESCROW'].filter((team) => team !== user.assignmentContext?.team).map((team) => <option key={team} value={team}>{team.replaceAll('_', ' ')}</option>)}</select></label><label className="form-field"><span className="form-label">Priority</span><select className="filter-select" value={rfiForm.priority} onChange={(event) => setRfiForm({ ...rfiForm, priority: event.target.value as RfiPriority })}>{PRIORITIES.map((priority) => <option key={priority}>{priority}</option>)}</select></label></div><label className="form-field"><span className="form-label">Subject</span><input className="filter-input" value={rfiForm.subject} maxLength={120} onChange={(event) => setRfiForm({ ...rfiForm, subject: event.target.value })} /></label><label className="form-field"><span className="form-label">Question</span><textarea className="filter-input" rows={4} maxLength={2000} value={rfiForm.question} onChange={(event) => setRfiForm({ ...rfiForm, question: event.target.value })} /></label><button className="btn btn-primary" type="button" onClick={createRfi}>Create RFI</button></section>}
+      {can('cases.rfi.view') && <section className="collaboration-card" aria-labelledby="rfi-list-title"><div className="collaboration-card-header"><h2 id="rfi-list-title" className="section-title">Information requests</h2><span className="text-muted">{rfis.length} request{rfis.length === 1 ? '' : 's'}</span></div>{rfis.length === 0 ? <p className="empty-cell">No participating RFIs loaded.</p> : <div className="collaboration-rfi-list">{rfis.map((rfi) => <button type="button" className={`collaboration-rfi-item${selectedRfi?.id === rfi.id ? ' is-selected' : ''}`} key={rfi.id} onClick={() => refreshRfi(rfi.id)}><span>{rfi.subject}</span><span className="badge badge-neutral">{rfi.status}</span><small>{rfi.requestingTeam.replaceAll('_', ' ')} → {rfi.targetTeam.replaceAll('_', ' ')}</small></button>)}</div>}</section>}
+      {selectedRfi && <section className="collaboration-card" aria-labelledby="rfi-detail-title"><div className="collaboration-card-header"><div><h2 id="rfi-detail-title" className="section-title">{selectedRfi.subject}</h2><p className="text-muted">{selectedRfi.status} · due {displayDate(selectedRfi.dueAt)}</p></div><span className="badge badge-info">{selectedRfi.priority}</span></div><p>{selectedRfi.question}</p>{selectedRfi.responseText && <div className="collaboration-note"><strong>Response</strong><p>{selectedRfi.responseText}</p></div>}{selectedRfi.attachments.map((attachment) => <button className="btn btn-secondary btn-sm" type="button" key={attachment.id} disabled={!api.downloadRfiAttachment} onClick={() => api.downloadRfiAttachment && download(api.downloadRfiAttachment(selectedRfi.id, attachment.id), attachment.fileName)}>Download {attachment.fileName}</button>)}<div className="collaboration-actions">{selectedRfi.status === 'OPEN' && can('cases.rfi.respond') && selectedRfi.targetTeam === user.assignmentContext?.team && <button className="btn btn-primary" type="button" onClick={() => transition('acknowledge')}>Acknowledge</button>}{selectedRfi.status === 'ACKNOWLEDGED' && can('cases.rfi.respond') && selectedRfi.targetTeam === user.assignmentContext?.team && <><textarea className="filter-input" value={responseText} onChange={(event) => setResponseText(event.target.value)} placeholder="Response" /><button className="btn btn-primary" type="button" onClick={() => transition('respond')}>Respond</button></>}{selectedRfi.status === 'RESPONDED' && can('cases.rfi.resolve') && selectedRfi.requestingTeam === user.assignmentContext?.team && <><textarea className="filter-input" value={resolutionNotes} onChange={(event) => setResolutionNotes(event.target.value)} placeholder="Resolution notes" /><button className="btn btn-primary" type="button" onClick={() => transition('resolve')}>Resolve</button></>}{['OPEN', 'ACKNOWLEDGED'].includes(selectedRfi.status) && selectedRfi.targetTeam === user.assignmentContext?.team && can('cases.rfi.respond') && <><input className="filter-input" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason for rejection" /><button className="btn btn-secondary" type="button" onClick={() => transition('reject')}>Reject</button></>}{['OPEN', 'ACKNOWLEDGED'].includes(selectedRfi.status) && selectedRfi.requestingTeam === user.assignmentContext?.team && can('cases.rfi.resolve') && <><input className="filter-input" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason for cancellation" /><button className="btn btn-secondary" type="button" onClick={() => transition('cancel')}>Cancel</button></>}</div></section>}
+    </div>
+  );
+};

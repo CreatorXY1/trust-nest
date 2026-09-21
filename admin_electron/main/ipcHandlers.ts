@@ -14,6 +14,11 @@ import {
   UsersListRequestSchema,
   UsersVerifyRequestSchema,
   AcceptAssignmentRequestSchema,
+  TeamMembersListRequestSchema,
+  TeamInvitesListRequestSchema,
+  TeamInviteCreateRequestSchema,
+  TeamInviteRevokeRequestSchema,
+  AssignmentStatusUpdateRequestSchema,
   LoginResult,
   VerifyOtpResult,
   SessionResult,
@@ -32,11 +37,36 @@ import {
   AdminUserVerifyResult,
   AdminAssignmentData,
   AcceptAssignmentResult,
+  AdminTeamMembersData,
+  AdminTeamInvitesData,
+  AdminTeamInviteCreateResult,
+  AdminTeamInviteRevokeResult,
+  AdminAssignmentStatusUpdateResult,
   SanitizedError,
   sanitizeError,
   ApiError,
   OtpError,
   AuthError,
+  GetCaseDocketIpcSchema,
+  CreateRfiIpcSchema,
+  ListCaseRfisIpcSchema,
+  GetRfiIpcSchema,
+  RespondRfiIpcSchema,
+  ResolveRfiIpcSchema,
+  RejectRfiIpcSchema,
+  CancelRfiIpcSchema,
+  CreateGrantIpcSchema,
+  RevokeGrantIpcSchema,
+  ListCaseGrantsIpcSchema,
+  DownloadRfiAttachmentIpcSchema,
+  DownloadCaseEvidenceIpcSchema,
+  DownloadCaseDocumentIpcSchema,
+  UploadRfiAttachmentIpcSchema,
+  CaseDocketDto,
+  RfiDto,
+  CaseGrantDto,
+  RfiAttachmentDto,
+  CollaborationBinaryResult,
 } from '../shared/ipc-contracts';
 import { SecureSessionStore } from './secureStore';
 import { AdminApiClient, extractAdminUser } from './apiClient';
@@ -70,6 +100,12 @@ export function registerIpcHandlers({
 }: IpcHandlerDependencies): OtpChallengeStore {
   // The challenge store is created here and never exposed outside main process
   const challengeStore = injectedChallengeStore ?? new OtpChallengeStore();
+
+  function assignmentSessionReason(status: string): 'ASSIGNMENT_REQUIRED' | 'ASSIGNMENT_SUSPENDED' | 'ASSIGNMENT_REVOKED' {
+    if (status === 'SUSPENDED') return 'ASSIGNMENT_SUSPENDED';
+    if (status === 'REVOKED') return 'ASSIGNMENT_REVOKED';
+    return 'ASSIGNMENT_REQUIRED';
+  }
 
   // ── Job 2.2 Handlers (preserved exactly) ──────────────────────────────────
 
@@ -348,7 +384,7 @@ export function registerIpcHandlers({
             success: true,
             data: {
               authenticated: false,
-              reason: 'ASSIGNMENT_REQUIRED',
+              reason: assignmentSessionReason(adminUser.assignmentContext.assignmentStatus),
               user: adminUser,
             },
           };
@@ -586,6 +622,96 @@ export function registerIpcHandlers({
         (token, req) => apiClient.acceptAssignment(token, req.code)
       )
   );
+
+  // ── Job 2.7 Handlers ──────────────────────────────────────────────────────
+
+  ipcMain.handle(
+    ADMIN_CHANNELS.ADMIN_TEAM_MEMBERS_LIST,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminTeamMembersData>> =>
+      handleAuthenticated(
+        rawPayload,
+        TeamMembersListRequestSchema,
+        (token, query) => apiClient.listAdminTeamMembers(token, query ?? undefined)
+      )
+  );
+
+  ipcMain.handle(
+    ADMIN_CHANNELS.ADMIN_TEAM_INVITES_LIST,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminTeamInvitesData>> =>
+      handleAuthenticated(
+        rawPayload,
+        TeamInvitesListRequestSchema,
+        (token, query) => apiClient.listAdminTeamInvites(token, query ?? undefined)
+      )
+  );
+
+  ipcMain.handle(
+    ADMIN_CHANNELS.ADMIN_TEAM_INVITE_CREATE,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminTeamInviteCreateResult>> =>
+      handleAuthenticated(
+        rawPayload,
+        TeamInviteCreateRequestSchema,
+        (token, request) => apiClient.createAdminTeamInvite(token, request)
+      )
+  );
+
+  ipcMain.handle(
+    ADMIN_CHANNELS.ADMIN_TEAM_INVITE_REVOKE,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminTeamInviteRevokeResult>> =>
+      handleAuthenticated(
+        rawPayload,
+        TeamInviteRevokeRequestSchema,
+        (token, request) => apiClient.revokeAdminTeamInvite(token, request)
+      )
+  );
+
+  ipcMain.handle(
+    ADMIN_CHANNELS.ADMIN_ASSIGNMENT_STATUS_UPDATE,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminAssignmentStatusUpdateResult>> =>
+      handleAuthenticated(
+        rawPayload,
+        AssignmentStatusUpdateRequestSchema,
+        (token, request) => apiClient.updateAdminAssignmentStatus(token, request)
+      )
+  );
+
+  // ── Job 2.8 Collaboration Handlers ──────────────────────────────────────
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_GET_CASE_DOCKET, (_, rawPayload: unknown): Promise<IpcResult<CaseDocketDto>> =>
+    handleAuthenticated(rawPayload, GetCaseDocketIpcSchema, (token, req) => apiClient.getCaseDocket(token, req.caseType, req.caseId)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_CREATE_RFI, (_, rawPayload: unknown): Promise<IpcResult<RfiDto>> =>
+    handleAuthenticated(rawPayload, CreateRfiIpcSchema, (token, req) => apiClient.createRfi(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_LIST_CASE_RFIS, (_, rawPayload: unknown): Promise<IpcResult<RfiDto[]>> =>
+    handleAuthenticated(rawPayload, ListCaseRfisIpcSchema, (token, req) => apiClient.listCaseRfis(token, req.caseType, req.caseId)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_GET_RFI, (_, rawPayload: unknown): Promise<IpcResult<RfiDto>> =>
+    handleAuthenticated(rawPayload, GetRfiIpcSchema, (token, req) => apiClient.getRfi(token, req.rfiId)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_ACKNOWLEDGE_RFI, (_, rawPayload: unknown): Promise<IpcResult<RfiDto>> =>
+    handleAuthenticated(rawPayload, GetRfiIpcSchema, (token, req) => apiClient.acknowledgeRfi(token, req.rfiId)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_RESPOND_RFI, (_, rawPayload: unknown): Promise<IpcResult<RfiDto>> =>
+    handleAuthenticated(rawPayload, RespondRfiIpcSchema, (token, req) => apiClient.respondRfi(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_RESOLVE_RFI, (_, rawPayload: unknown): Promise<IpcResult<RfiDto>> =>
+    handleAuthenticated(rawPayload, ResolveRfiIpcSchema, (token, req) => apiClient.resolveRfi(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_REJECT_RFI, (_, rawPayload: unknown): Promise<IpcResult<RfiDto>> =>
+    handleAuthenticated(rawPayload, RejectRfiIpcSchema, (token, req) => apiClient.rejectRfi(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_CANCEL_RFI, (_, rawPayload: unknown): Promise<IpcResult<RfiDto>> =>
+    handleAuthenticated(rawPayload, CancelRfiIpcSchema, (token, req) => apiClient.cancelRfi(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_CREATE_GRANT, (_, rawPayload: unknown): Promise<IpcResult<CaseGrantDto>> =>
+    handleAuthenticated(rawPayload, CreateGrantIpcSchema, (token, req) => apiClient.createGrant(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_REVOKE_GRANT, (_, rawPayload: unknown): Promise<IpcResult<CaseGrantDto>> =>
+    handleAuthenticated(rawPayload, RevokeGrantIpcSchema, (token, req) => apiClient.revokeGrant(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_LIST_CASE_GRANTS, (_, rawPayload: unknown): Promise<IpcResult<CaseGrantDto[]>> =>
+    handleAuthenticated(rawPayload, ListCaseGrantsIpcSchema, (token, req) => apiClient.listCaseGrants(token, req.caseType, req.caseId)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_RFI_ATTACHMENT, (_, rawPayload: unknown): Promise<IpcResult<CollaborationBinaryResult>> =>
+    handleAuthenticated(rawPayload, DownloadRfiAttachmentIpcSchema, (token, req) => apiClient.downloadRfiAttachment(token, req.rfiId, req.attachmentId)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_CASE_EVIDENCE, (_, rawPayload: unknown): Promise<IpcResult<CollaborationBinaryResult>> =>
+    handleAuthenticated(rawPayload, DownloadCaseEvidenceIpcSchema, (token, req) => apiClient.downloadCaseEvidence(token, req.caseType, req.caseId, req.evidenceId)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_UPLOAD_RFI_REQUEST_ATTACHMENT, (_, rawPayload: unknown): Promise<IpcResult<RfiAttachmentDto>> =>
+    handleAuthenticated(rawPayload, UploadRfiAttachmentIpcSchema, (token, req) => apiClient.uploadRfiRequestAttachment(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_UPLOAD_RFI_RESPONSE_ATTACHMENT, (_, rawPayload: unknown): Promise<IpcResult<RfiAttachmentDto>> =>
+    handleAuthenticated(rawPayload, UploadRfiAttachmentIpcSchema, (token, req) => apiClient.uploadRfiResponseAttachment(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_COURIER_LABEL, (_, rawPayload: unknown): Promise<IpcResult<CollaborationBinaryResult>> =>
+    handleAuthenticated(rawPayload, DownloadCaseDocumentIpcSchema, (token, req) => apiClient.downloadCourierLabel(token, req.caseType, req.caseId)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_DELIVERY_PROOF, (_, rawPayload: unknown): Promise<IpcResult<CollaborationBinaryResult>> =>
+    handleAuthenticated(rawPayload, DownloadCaseDocumentIpcSchema, (token, req) => apiClient.downloadDeliveryProof(token, req.caseType, req.caseId)));
 
   return challengeStore;
 }

@@ -1,8 +1,8 @@
 # TrustNest — Project Overview
 
-> **Document Version:** 1.5.0
+> **Document Version:** 1.6.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-09-18
+> **Last Updated:** 2026-09-21
 > **Status:** Active Development
 
 ---
@@ -777,6 +777,7 @@ Based on internal `TODO.md` and project files:
 - [ ] *(Update 86)* Stripe Elements requires `VITE_STRIPE_PUBLISHABLE_KEY` in the frontend/build environment; hosted payment configuration still requires direct deployment verification.
 - [x] *(2026-08-25 homepage redesign)* Removed the placeholder social-icon row from `Footer.jsx`; public footer links now point to supported marketplace, seller, support, and account routes.
 - [x] *(2026-08-27 seller portal UX remediation)* Added the public `/seller/register-guide`, distinct seller footer destinations, buyer-to-seller logout confirmation using the existing logout flow, accessible dialog semantics, and TrustNest-consistent seller authentication/registration surfaces. Existing seller membership, company-email Google OAuth, onboarding, verification, and buyer authentication contracts remain unchanged.
+- [x] *(Job 2.8, 2026-09-21)* Added Governed Case Dockets & RFIs: four qualified case types, six `cases.*` permissions, 18 explicitly guarded backend routes, read-only minimized docket projections, time-bounded/revocable contextual grants, participant-scoped RFI lifecycle, private attachment validation/storage, and typed Electron IPC/UI integration. Local disposable verification passed all 46 frozen assertions; hosted provider behavior remains unverified.
 
 ---
 

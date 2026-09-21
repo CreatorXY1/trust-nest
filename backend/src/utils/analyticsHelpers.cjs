@@ -355,6 +355,7 @@ function normalizeTeamInvite(row) {
 function normalizeTeamMember(row, ensureAdminRole) {
     return {
         id: row.id,
+        assignmentId: row.assignment_id || null,
         name: row.name,
         email: row.email,
         adminRole: ensureAdminRole(row),
@@ -364,7 +365,7 @@ function normalizeTeamMember(row, ensureAdminRole) {
         functionalRole: row.functional_role || null,
         assignmentStatus: row.assignment_status || 'UNASSIGNED',
         modules: row.modules || [],
-        permissions: row.permissions || [],
+        effectivePermissions: row.permissions || [],
         createdAt: row.created_at,
         assignedAt: row.assigned_at || null,
     };

@@ -18,10 +18,40 @@ import {
   AdminDisputeUpdateResult,
   AdminUsersData,
   AdminUserVerifyResult,
+  TeamMembersListRequest,
+  TeamInvitesListRequest,
+  TeamInviteCreateRequest,
+  TeamInviteRevokeRequest,
+  AssignmentStatusUpdateRequest,
+  AdminTeamMembersData,
+  AdminTeamInvitesData,
+  AdminTeamInviteCreateResult,
+  AdminTeamInviteRevokeResult,
+  AdminAssignmentStatusUpdateResult,
+  CaseType,
+  CreateGrantIpcRequest,
+  RevokeGrantIpcRequest,
+  CreateRfiIpcRequest,
+  RespondRfiIpcRequest,
+  ResolveRfiIpcRequest,
+  RejectRfiIpcRequest,
+  CancelRfiIpcRequest,
+  UploadRfiAttachmentIpcRequest,
+  CaseDocketDto,
+  RfiDto,
+  CaseGrantDto,
+  RfiAttachmentDto,
+  CollaborationBinaryResult,
 } from '../shared/ipc-contracts';
 
 export const DEFAULT_BACKEND_URL = 'https://trustnest-589r.onrender.com/api';
 export const REQUEST_TIMEOUT_MS = 25000;
+
+type BackendErrorBody = { message?: string; error?: string; code?: string };
+
+function backendError(body: BackendErrorBody, fallback: string, status: number): ApiError {
+  return new ApiError(body.message || body.error || fallback, status, body.code);
+}
 
 /**
  * Sensitive log masking utility. Ensures JWTs, passwords, and tokens
@@ -124,6 +154,45 @@ export class AdminApiClient {
     } finally {
       clearTimeout(timeoutId);
     }
+  }
+
+  private async collaborationJson<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+        ...(init.headers || {}),
+      },
+    });
+    let body: unknown;
+    try { body = await response.json(); }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body as BackendErrorBody, 'Collaboration request failed', response.status);
+    return body as T;
+  }
+
+  private async collaborationBinary(token: string, path: string, init: RequestInit = {}): Promise<CollaborationBinaryResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: '*/*',
+        'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+        ...(init.headers || {}),
+      },
+    });
+    if (!response.ok) {
+      let body: BackendErrorBody = {};
+      try { body = await response.json() as BackendErrorBody; } catch { /* binary error response */ }
+      throw backendError(body, 'Collaboration download failed', response.status);
+    }
+    return {
+      bytes: await response.arrayBuffer(),
+      contentType: response.headers.get('content-type') || 'application/octet-stream',
+      fileName: response.headers.get('content-disposition')?.match(/filename="?([^";]+)"?/)?.[1],
+    };
   }
 
   /**
@@ -559,12 +628,7 @@ export class AdminApiClient {
     let body: AdminUsersData;
     try { body = (await response.json()) as AdminUsersData; }
     catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) {
-      throw new ApiError(
-        (body as unknown as { message?: string }).message || 'Failed to fetch users',
-        response.status
-      );
-    }
+    if (!response.ok) throw backendError(body as unknown as BackendErrorBody, 'Failed to fetch users', response.status);
     return body;
   }
 
@@ -594,12 +658,7 @@ export class AdminApiClient {
     let body: AdminUserVerifyResult;
     try { body = (await response.json()) as AdminUserVerifyResult; }
     catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) {
-      throw new ApiError(
-        (body as unknown as { message?: string }).message || 'Failed to update user verification',
-        response.status
-      );
-    }
+    if (!response.ok) throw backendError(body as unknown as BackendErrorBody, 'Failed to update user verification', response.status);
     return body;
   }
 
@@ -664,12 +723,7 @@ export class AdminApiClient {
     } catch {
       throw new ApiError('Server returned an invalid response', response.status);
     }
-    if (!response.ok) {
-      throw new ApiError(
-        body.error || body.message || 'Failed to accept assignment code',
-        response.status
-      );
-    }
+    if (!response.ok) throw backendError(body, 'Failed to accept assignment code', response.status);
 
     const rawAssignment = body.assignment;
     return {
@@ -687,6 +741,206 @@ export class AdminApiClient {
         assignedAt: rawAssignment.assigned_at || rawAssignment.assignedAt,
       },
     };
+  }
+
+  // ── Job 2.7 — Admin Team & Governance Methods ────────────────────────────
+
+  /** GET /api/admin/team/members — assignment-aware, server-scoped roster. */
+  public async listAdminTeamMembers(
+    token: string,
+    query?: TeamMembersListRequest
+  ): Promise<AdminTeamMembersData> {
+    const params = new URLSearchParams();
+    if (query?.team) params.set('team', query.team);
+    const qs = params.toString();
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/team/members${qs ? `?${qs}` : ''}`,
+      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' } }
+    );
+    let body: AdminTeamMembersData | BackendErrorBody;
+    try { body = await response.json() as AdminTeamMembersData | BackendErrorBody; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body as BackendErrorBody, 'Failed to fetch admin team members', response.status);
+    return body as AdminTeamMembersData;
+  }
+
+  /** GET /api/admin/team/invites — invite metadata only; codes are never listed. */
+  public async listAdminTeamInvites(
+    token: string,
+    query?: TeamInvitesListRequest
+  ): Promise<AdminTeamInvitesData> {
+    const params = new URLSearchParams();
+    if (query?.status) params.set('status', query.status);
+    if (query?.limit != null) params.set('limit', String(query.limit));
+    const qs = params.toString();
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/team/invites${qs ? `?${qs}` : ''}`,
+      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' } }
+    );
+    let body: AdminTeamInvitesData | BackendErrorBody;
+    try { body = await response.json() as AdminTeamInvitesData | BackendErrorBody; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body as BackendErrorBody, 'Failed to fetch admin invites', response.status);
+    return body as AdminTeamInvitesData;
+  }
+
+  /** POST /api/admin/team/invites — governed, email-bound invite creation. */
+  public async createAdminTeamInvite(
+    token: string,
+    request: TeamInviteCreateRequest
+  ): Promise<AdminTeamInviteCreateResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/team/invites`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify(request),
+    });
+    let body: AdminTeamInviteCreateResult | BackendErrorBody;
+    try { body = await response.json() as AdminTeamInviteCreateResult | BackendErrorBody; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body as BackendErrorBody, 'Failed to create admin invite', response.status);
+    const created = body as AdminTeamInviteCreateResult & { accessCode?: string };
+    return {
+      invite: created.invite,
+      inviteCode: created.inviteCode || created.accessCode || '',
+      assignedEmployeeId: created.assignedEmployeeId ?? null,
+      message: created.message,
+    };
+  }
+
+  /** PATCH /api/admin/team/invites/:id/revoke — revokes an unused invite. */
+  public async revokeAdminTeamInvite(
+    token: string,
+    request: TeamInviteRevokeRequest
+  ): Promise<AdminTeamInviteRevokeResult> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/team/invites/${encodeURIComponent(request.inviteId)}/revoke`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      }
+    );
+    let body: AdminTeamInviteRevokeResult | BackendErrorBody;
+    try { body = await response.json() as AdminTeamInviteRevokeResult | BackendErrorBody; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body as BackendErrorBody, 'Failed to revoke admin invite', response.status);
+    return body as AdminTeamInviteRevokeResult;
+  }
+
+  /** PATCH /api/admin/assignments/:id/status — Platform Governance lifecycle action. */
+  public async updateAdminAssignmentStatus(
+    token: string,
+    request: AssignmentStatusUpdateRequest
+  ): Promise<AdminAssignmentStatusUpdateResult> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/assignments/${encodeURIComponent(request.assignmentId)}/status`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+        body: JSON.stringify({ status: request.status }),
+      }
+    );
+    let body: AdminAssignmentStatusUpdateResult | BackendErrorBody;
+    try { body = await response.json() as AdminAssignmentStatusUpdateResult | BackendErrorBody; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body as BackendErrorBody, 'Failed to update admin assignment status', response.status);
+    return body as AdminAssignmentStatusUpdateResult;
+  }
+
+  // ── Job 2.8 — Governed Case Dockets & RFIs ───────────────────────────────
+
+  public async getCaseDocket(token: string, caseType: CaseType, caseId: string): Promise<CaseDocketDto> {
+    const body = await this.collaborationJson<{ docket: CaseDocketDto }>(token, `/admin/cases/${encodeURIComponent(caseType)}/${encodeURIComponent(caseId)}/docket`);
+    return body.docket;
+  }
+
+  public async createRfi(token: string, request: CreateRfiIpcRequest): Promise<RfiDto> {
+    const body = await this.collaborationJson<{ rfi: RfiDto }>(token, `/admin/cases/${encodeURIComponent(request.caseType)}/${encodeURIComponent(request.caseId)}/rfis`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        targetTeam: request.targetTeam, subject: request.subject, question: request.question, priority: request.priority, dueHours: request.dueHours,
+      }),
+    });
+    return body.rfi;
+  }
+
+  public async listCaseRfis(token: string, caseType: CaseType, caseId: string): Promise<RfiDto[]> {
+    const body = await this.collaborationJson<{ rfis: RfiDto[] }>(token, `/admin/cases/${encodeURIComponent(caseType)}/${encodeURIComponent(caseId)}/rfis`);
+    return body.rfis;
+  }
+
+  public async getRfi(token: string, rfiId: string): Promise<RfiDto> {
+    const body = await this.collaborationJson<{ rfi: RfiDto }>(token, `/admin/rfis/${encodeURIComponent(rfiId)}`);
+    return body.rfi;
+  }
+
+  public async acknowledgeRfi(token: string, rfiId: string): Promise<RfiDto> {
+    const body = await this.collaborationJson<{ rfi: RfiDto }>(token, `/admin/rfis/${encodeURIComponent(rfiId)}/acknowledge`, { method: 'POST' });
+    return body.rfi;
+  }
+
+  public async respondRfi(token: string, request: RespondRfiIpcRequest): Promise<RfiDto> {
+    const body = await this.collaborationJson<{ rfi: RfiDto }>(token, `/admin/rfis/${encodeURIComponent(request.rfiId)}/respond`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ responseText: request.responseText }) });
+    return body.rfi;
+  }
+
+  public async resolveRfi(token: string, request: ResolveRfiIpcRequest): Promise<RfiDto> {
+    const body = await this.collaborationJson<{ rfi: RfiDto }>(token, `/admin/rfis/${encodeURIComponent(request.rfiId)}/resolve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ resolutionNotes: request.resolutionNotes }) });
+    return body.rfi;
+  }
+
+  public async rejectRfi(token: string, request: RejectRfiIpcRequest): Promise<RfiDto> {
+    const body = await this.collaborationJson<{ rfi: RfiDto }>(token, `/admin/rfis/${encodeURIComponent(request.rfiId)}/reject`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: request.reason }) });
+    return body.rfi;
+  }
+
+  public async cancelRfi(token: string, request: CancelRfiIpcRequest): Promise<RfiDto> {
+    const body = await this.collaborationJson<{ rfi: RfiDto }>(token, `/admin/rfis/${encodeURIComponent(request.rfiId)}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: request.reason }) });
+    return body.rfi;
+  }
+
+  public async createGrant(token: string, request: CreateGrantIpcRequest): Promise<CaseGrantDto> {
+    const body = await this.collaborationJson<{ grant: CaseGrantDto }>(token, '/admin/cases/grants', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) });
+    return body.grant;
+  }
+
+  public async revokeGrant(token: string, request: RevokeGrantIpcRequest): Promise<CaseGrantDto> {
+    const body = await this.collaborationJson<{ grant: CaseGrantDto }>(token, `/admin/cases/grants/${encodeURIComponent(request.grantId)}/revoke`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: request.revocationReason }) });
+    return body.grant;
+  }
+
+  public async listCaseGrants(token: string, caseType: CaseType, caseId: string): Promise<CaseGrantDto[]> {
+    const body = await this.collaborationJson<{ grants: CaseGrantDto[] }>(token, `/admin/cases/${encodeURIComponent(caseType)}/${encodeURIComponent(caseId)}/grants`);
+    return body.grants;
+  }
+
+  public async downloadRfiAttachment(token: string, rfiId: string, attachmentId: string): Promise<CollaborationBinaryResult> {
+    return this.collaborationBinary(token, `/admin/rfis/${encodeURIComponent(rfiId)}/attachments/${encodeURIComponent(attachmentId)}`);
+  }
+
+  public async downloadCaseEvidence(token: string, caseType: CaseType, caseId: string, evidenceId: string): Promise<CollaborationBinaryResult> {
+    return this.collaborationBinary(token, `/admin/cases/${encodeURIComponent(caseType)}/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}`);
+  }
+
+  public async uploadRfiRequestAttachment(token: string, request: UploadRfiAttachmentIpcRequest): Promise<RfiAttachmentDto> {
+    return this.uploadRfiAttachment(token, request, 'request');
+  }
+
+  public async uploadRfiResponseAttachment(token: string, request: UploadRfiAttachmentIpcRequest): Promise<RfiAttachmentDto> {
+    return this.uploadRfiAttachment(token, request, 'response');
+  }
+
+  private async uploadRfiAttachment(token: string, request: UploadRfiAttachmentIpcRequest, phase: 'request' | 'response'): Promise<RfiAttachmentDto> {
+    const form = new FormData();
+    form.append('file', new Blob([request.fileBuffer], { type: request.mimeType }), request.fileName);
+    const body = await this.collaborationJson<{ attachment: RfiAttachmentDto }>(token, `/admin/rfis/${encodeURIComponent(request.rfiId)}/attachments/${phase}`, { method: 'POST', body: form });
+    return body.attachment;
+  }
+
+  public async downloadCourierLabel(token: string, caseType: CaseType, caseId: string): Promise<CollaborationBinaryResult> {
+    return this.collaborationBinary(token, `/admin/cases/${encodeURIComponent(caseType)}/${encodeURIComponent(caseId)}/documents/courier-label`);
+  }
+
+  public async downloadDeliveryProof(token: string, caseType: CaseType, caseId: string): Promise<CollaborationBinaryResult> {
+    return this.collaborationBinary(token, `/admin/cases/${encodeURIComponent(caseType)}/${encodeURIComponent(caseId)}/documents/delivery-proof`);
   }
 }
 

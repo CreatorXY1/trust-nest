@@ -31,6 +31,33 @@ export const ADMIN_CHANNELS = {
   // Job 2.6 — Admin assignment & module access enforcement channels
   ASSIGNMENT_GET: 'admin:assignment:get',
   ASSIGNMENT_ACCEPT: 'admin:assignment:accept',
+
+  // Job 2.7 — Admin Team & administrative governance channels
+  ADMIN_TEAM_MEMBERS_LIST: 'admin:team:members:list',
+  ADMIN_TEAM_INVITES_LIST: 'admin:team:invites:list',
+  ADMIN_TEAM_INVITE_CREATE: 'admin:team:invite:create',
+  ADMIN_TEAM_INVITE_REVOKE: 'admin:team:invite:revoke',
+  ADMIN_ASSIGNMENT_STATUS_UPDATE: 'admin:assignment:status:update',
+
+  // Job 2.8 — Governed Case Dockets & RFIs
+  COLLABORATION_GET_CASE_DOCKET: 'collaboration:getCaseDocket',
+  COLLABORATION_CREATE_RFI: 'collaboration:createRfi',
+  COLLABORATION_LIST_CASE_RFIS: 'collaboration:listCaseRfis',
+  COLLABORATION_GET_RFI: 'collaboration:getRfi',
+  COLLABORATION_ACKNOWLEDGE_RFI: 'collaboration:acknowledgeRfi',
+  COLLABORATION_RESPOND_RFI: 'collaboration:respondRfi',
+  COLLABORATION_RESOLVE_RFI: 'collaboration:resolveRfi',
+  COLLABORATION_REJECT_RFI: 'collaboration:rejectRfi',
+  COLLABORATION_CANCEL_RFI: 'collaboration:cancelRfi',
+  COLLABORATION_CREATE_GRANT: 'collaboration:createGrant',
+  COLLABORATION_REVOKE_GRANT: 'collaboration:revokeGrant',
+  COLLABORATION_LIST_CASE_GRANTS: 'collaboration:listCaseGrants',
+  COLLABORATION_DOWNLOAD_RFI_ATTACHMENT: 'collaboration:downloadRfiAttachment',
+  COLLABORATION_DOWNLOAD_CASE_EVIDENCE: 'collaboration:downloadCaseEvidence',
+  COLLABORATION_UPLOAD_RFI_REQUEST_ATTACHMENT: 'collaboration:uploadRfiRequestAttachment',
+  COLLABORATION_UPLOAD_RFI_RESPONSE_ATTACHMENT: 'collaboration:uploadRfiResponseAttachment',
+  COLLABORATION_DOWNLOAD_COURIER_LABEL: 'collaboration:downloadCourierLabel',
+  COLLABORATION_DOWNLOAD_DELIVERY_PROOF: 'collaboration:downloadDeliveryProof',
 } as const;
 
 export type AdminChannel = (typeof ADMIN_CHANNELS)[keyof typeof ADMIN_CHANNELS];
@@ -123,6 +150,141 @@ export interface AdminAssignmentContext {
   assignmentStatus: AssignmentStatus;
 }
 
+// ── Job 2.8 Collaboration Contracts ─────────────────────────────────────────
+
+export const CASE_TYPES = [
+  'ORDER_EXCEPTION',
+  'HANDOVER_FAILURE',
+  'DISPUTE_INVESTIGATION',
+  'MERCHANT_CATALOG_INVESTIGATION',
+] as const;
+export type CaseType = (typeof CASE_TYPES)[number];
+
+export const OPERATIONAL_TEAMS = [
+  'FULFILLMENT_AND_LOGISTICS',
+  'TRUST_SAFETY_AND_RESOLUTION',
+  'MERCHANT_AND_CATALOG',
+  'FINANCE_AND_ESCROW',
+] as const;
+export type OperationalTeam = (typeof OPERATIONAL_TEAMS)[number];
+
+export const RFI_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
+export type RfiPriority = (typeof RFI_PRIORITIES)[number];
+export const RFI_STATUSES = ['OPEN', 'ACKNOWLEDGED', 'RESPONDED', 'RESOLVED', 'REJECTED', 'CANCELLED'] as const;
+export type RfiStatus = (typeof RFI_STATUSES)[number];
+export type AttachmentPhase = 'REQUEST' | 'RESPONSE';
+export type GrantAccessLevel = 'READ_ONLY_DOCKET';
+
+export interface RfiAttachmentDto {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  phase: AttachmentPhase;
+  uploaderTeam: AdminTeam;
+  uploadedAt: string;
+}
+
+export interface CaseDocketDto {
+  caseType: CaseType;
+  caseId: string;
+  owningTeam: OperationalTeam;
+  accessBasis: 'OWNERSHIP' | 'CONTEXTUAL_GRANT' | 'PLATFORM_GOVERNANCE';
+  accessExpiresAt: string | null;
+  generatedAt: string;
+  freshness: { generatedAt: string; sourceTimestamps: Record<string, string | null> };
+  readOnly: true;
+  sections: Record<string, unknown>;
+}
+
+export interface RfiDto {
+  id: string;
+  caseType: CaseType;
+  caseId: string;
+  requestingTeam: OperationalTeam;
+  targetTeam: OperationalTeam;
+  subject: string;
+  question: string;
+  priority: RfiPriority;
+  status: RfiStatus;
+  createdBy: string;
+  responseText?: string | null;
+  resolutionNotes?: string | null;
+  rejectionReason?: string | null;
+  acknowledgedAt: string | null;
+  respondedAt: string | null;
+  resolvedAt: string | null;
+  dueAt: string;
+  createdAt: string;
+  updatedAt: string;
+  attachments: RfiAttachmentDto[];
+}
+
+export interface CaseGrantDto {
+  id: string;
+  caseType: CaseType;
+  caseId: string;
+  adminId: string;
+  grantedBy: string;
+  accessLevel: GrantAccessLevel;
+  reason: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  revokedBy: string | null;
+  revocationReason: string | null;
+  createdAt: string;
+}
+
+export interface CollaborationBinaryResult {
+  bytes: ArrayBuffer;
+  contentType: string;
+  fileName?: string;
+}
+
+const CaseTypeSchema = z.enum(CASE_TYPES);
+const OperationalTeamSchema = z.enum(OPERATIONAL_TEAMS);
+const RfiPrioritySchema = z.enum(RFI_PRIORITIES);
+const CaseReferenceSchema = z.object({ caseType: CaseTypeSchema, caseId: z.string().min(1) });
+const RfiIdSchema = z.object({ rfiId: z.string().uuid() });
+
+export const GetCaseDocketIpcSchema = CaseReferenceSchema;
+export const ListCaseRfisIpcSchema = CaseReferenceSchema;
+export const CreateGrantIpcSchema = z.object({
+  adminId: z.string().uuid(), caseType: CaseTypeSchema, caseId: z.string().min(1),
+  reason: z.string().min(10).max(500), ttlHours: z.number().int().min(1).max(336).default(168),
+});
+export const RevokeGrantIpcSchema = z.object({ grantId: z.string().uuid(), revocationReason: z.string().min(1).max(120) });
+export const ListCaseGrantsIpcSchema = CaseReferenceSchema;
+export const CreateRfiIpcSchema = CaseReferenceSchema.extend({
+  targetTeam: OperationalTeamSchema,
+  subject: z.string().min(5).max(120),
+  question: z.string().min(10).max(2000),
+  priority: RfiPrioritySchema.default('MEDIUM'),
+  dueHours: z.number().int().min(24).max(336).default(168),
+});
+export const GetRfiIpcSchema = RfiIdSchema;
+export const RespondRfiIpcSchema = RfiIdSchema.extend({ responseText: z.string().min(1).max(4000) });
+export const ResolveRfiIpcSchema = RfiIdSchema.extend({ resolutionNotes: z.string().min(1).max(2000) });
+export const RejectRfiIpcSchema = RfiIdSchema.extend({ reason: z.string().min(1).max(2000) });
+export const CancelRfiIpcSchema = RfiIdSchema.extend({ reason: z.string().min(1).max(2000) });
+export const DownloadRfiAttachmentIpcSchema = z.object({ rfiId: z.string().uuid(), attachmentId: z.string().uuid() });
+export const DownloadCaseEvidenceIpcSchema = CaseReferenceSchema.extend({ evidenceId: z.string().uuid() });
+export const DownloadCaseDocumentIpcSchema = CaseReferenceSchema;
+export const UploadRfiAttachmentIpcSchema = z.object({
+  rfiId: z.string().uuid(),
+  fileName: z.string().min(1).max(180),
+  mimeType: z.enum(['application/pdf', 'image/png', 'image/jpeg', 'image/webp']),
+  fileBuffer: z.instanceof(ArrayBuffer),
+}).strict();
+export type CreateGrantIpcRequest = z.infer<typeof CreateGrantIpcSchema>;
+export type RevokeGrantIpcRequest = z.infer<typeof RevokeGrantIpcSchema>;
+export type CreateRfiIpcRequest = z.infer<typeof CreateRfiIpcSchema>;
+export type RespondRfiIpcRequest = z.infer<typeof RespondRfiIpcSchema>;
+export type ResolveRfiIpcRequest = z.infer<typeof ResolveRfiIpcSchema>;
+export type RejectRfiIpcRequest = z.infer<typeof RejectRfiIpcSchema>;
+export type CancelRfiIpcRequest = z.infer<typeof CancelRfiIpcSchema>;
+export type UploadRfiAttachmentIpcRequest = z.infer<typeof UploadRfiAttachmentIpcSchema>;
+
 // ── Renderer-Safe Response Types (no JWTs cross this boundary) ───────────────
 
 /**
@@ -189,7 +351,9 @@ export type SessionResult =
     | 'SESSION_INVALID'
     | 'STORAGE_UNAVAILABLE'
     | 'BACKEND_UNAVAILABLE'
-    | 'ASSIGNMENT_REQUIRED';
+    | 'ASSIGNMENT_REQUIRED'
+    | 'ASSIGNMENT_SUSPENDED'
+    | 'ASSIGNMENT_REVOKED';
     user?: AdminUser;
   };
 
@@ -297,8 +461,9 @@ export class StorageError extends AppError {
 
 export class ApiError extends AppError {
   readonly httpStatus?: number;
+  readonly backendCode?: string;
 
-  constructor(message: string, httpStatus?: number) {
+  constructor(message: string, httpStatus?: number, backendCode?: string) {
     // Map HTTP status codes to typed error codes.
     // CRITICAL: 401 (invalid/expired token) → AUTH_ERROR (clears session).
     //           403 (authenticated but forbidden) → FORBIDDEN (preserves session).
@@ -307,9 +472,13 @@ export class ApiError extends AppError {
     else if (httpStatus === 403) code = 'FORBIDDEN';
     else if (httpStatus === 429) code = 'RATE_LIMITED';
     else if (httpStatus !== undefined && httpStatus >= 500) code = 'BACKEND_UNAVAILABLE';
+    if (backendCode === 'ASSIGNMENT_REQUIRED') code = 'ASSIGNMENT_REQUIRED';
+    else if (backendCode === 'ASSIGNMENT_SUSPENDED') code = 'ASSIGNMENT_SUSPENDED';
+    else if (backendCode === 'ASSIGNMENT_REVOKED') code = 'ASSIGNMENT_REVOKED';
     super(code, message);
     this.name = 'ApiError';
     this.httpStatus = httpStatus;
+    this.backendCode = backendCode;
   }
 }
 
@@ -449,6 +618,41 @@ export const AcceptAssignmentRequestSchema = z.object({
   code: z.string().min(1, 'Assignment code is required').max(100),
 });
 export type AcceptAssignmentRequest = z.infer<typeof AcceptAssignmentRequestSchema>;
+
+// ── Job 2.7 — Admin Team & Governance Request Schemas ─────────────────────
+
+export const TeamMembersListRequestSchema = z.object({
+  team: z.enum(ADMIN_TEAMS).optional(),
+}).optional();
+export type TeamMembersListRequest = z.infer<typeof TeamMembersListRequestSchema>;
+
+export const TeamInvitesListRequestSchema = z.object({
+  status: z.enum(['active', 'used', 'expired', 'revoked']).optional(),
+  limit: z.number().int().min(1).max(300).optional(),
+}).optional();
+export type TeamInvitesListRequest = z.infer<typeof TeamInvitesListRequestSchema>;
+
+export const TeamInviteCreateRequestSchema = z.object({
+  email: z.string().email('A valid employee email is required'),
+  targetTeam: z.enum(ADMIN_TEAMS).optional(),
+  targetFunctionalRole: z.enum(ADMIN_FUNCTIONAL_ROLES).optional(),
+  targetModules: z.array(z.string().min(1)).max(30).optional(),
+  targetPermissions: z.array(z.string().min(1)).max(100).optional(),
+  expiresHours: z.number().int().min(1).max(720).optional(),
+  generateEmployeeId: z.boolean().optional(),
+});
+export type TeamInviteCreateRequest = z.infer<typeof TeamInviteCreateRequestSchema>;
+
+export const TeamInviteRevokeRequestSchema = z.object({
+  inviteId: z.string().uuid('Invite ID must be a UUID'),
+});
+export type TeamInviteRevokeRequest = z.infer<typeof TeamInviteRevokeRequestSchema>;
+
+export const AssignmentStatusUpdateRequestSchema = z.object({
+  assignmentId: z.string().uuid('Assignment ID must be a UUID'),
+  status: z.enum(['ACTIVE', 'SUSPENDED', 'REVOKED']),
+});
+export type AssignmentStatusUpdateRequest = z.infer<typeof AssignmentStatusUpdateRequestSchema>;
 
 // ── Job 2.5 — Renderer-Safe Response Types ───────────────────────────────────
 
@@ -632,6 +836,85 @@ export interface AdminAssignmentData {
 export interface AcceptAssignmentResult {
   success: boolean;
   assignmentStatus: AssignmentStatus;
+  assignment: AdminAssignmentRecord;
+}
+
+export interface AdminTeamMemberRecord {
+  id: string;
+  assignmentId: string | null;
+  name: string;
+  email: string;
+  adminRole: 'ADMIN';
+  employeeId: string | null;
+  department: string | null;
+  team: AdminTeam | null;
+  functionalRole: AdminFunctionalRole | null;
+  assignmentStatus: AssignmentStatus;
+  modules: string[];
+  effectivePermissions: string[];
+  createdAt: string;
+  assignedAt: string | null;
+}
+
+export interface AdminTeamMembersData {
+  members: AdminTeamMemberRecord[];
+}
+
+export interface AdminTeamInviteRecord {
+  id: string;
+  email: string;
+  adminRole: 'ADMIN';
+  department: string | null;
+  targetTeam: AdminTeam | null;
+  targetFunctionalRole: AdminFunctionalRole | null;
+  targetModules: string[];
+  targetPermissions: string[];
+  createdAt: string;
+  expiresAt: string;
+  usedAt: string | null;
+  revokedAt: string | null;
+  createdBy: { id: string; name: string };
+  usedBy: { id: string; name: string } | null;
+  revokedBy: { id: string; name: string } | null;
+}
+
+export interface AdminTeamInvitesData {
+  invites: AdminTeamInviteRecord[];
+}
+
+export interface AdminTeamInviteCreateResult {
+  invite: {
+    id: string;
+    email: string;
+    adminRole: 'ADMIN';
+    department: string | null;
+    targetTeam: AdminTeam | null;
+    targetFunctionalRole: AdminFunctionalRole | null;
+    targetModules: string[];
+    targetPermissions: string[];
+    assignedEmployeeId?: string | null;
+    createdAt: string;
+    expiresAt: string;
+  };
+  /** Returned once so the intended workflow can securely share the code. */
+  inviteCode: string;
+  assignedEmployeeId: string | null;
+  message: string;
+}
+
+export interface AdminTeamInviteRevokeResult {
+  invite: {
+    id: string;
+    email: string;
+    adminRole: 'ADMIN';
+    createdAt: string;
+    expiresAt: string;
+    revokedAt: string;
+  };
+}
+
+export interface AdminAssignmentStatusUpdateResult {
+  success: boolean;
   assignment: AdminAssignmentRecord;
 }
 

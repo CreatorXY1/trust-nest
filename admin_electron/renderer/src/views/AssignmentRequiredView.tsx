@@ -22,11 +22,12 @@ export const AssignmentRequiredView: React.FC<AssignmentRequiredViewProps> = ({
   const api = (window as unknown as { adminApi?: AdminApi }).adminApi;
   const status = user.assignmentContext?.assignmentStatus || 'UNASSIGNED';
   const isSuspended = status === 'SUSPENDED';
+  const isRevoked = status === 'REVOKED';
 
   const handleActivate = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!api || isSuspended) return;
+      if (!api || isSuspended || isRevoked) return;
 
       const trimmedCode = code.trim();
       if (!trimmedCode) {
@@ -51,7 +52,7 @@ export const AssignmentRequiredView: React.FC<AssignmentRequiredViewProps> = ({
         setIsLoading(false);
       }
     },
-    [api, code, isSuspended, onAssigned]
+    [api, code, isRevoked, isSuspended, onAssigned]
   );
 
   const handleSignOut = useCallback(async () => {
@@ -132,15 +133,16 @@ export const AssignmentRequiredView: React.FC<AssignmentRequiredViewProps> = ({
         </div>
 
         {/* Suspended Notice */}
-        {isSuspended ? (
+        {isSuspended || isRevoked ? (
           <div
-            className="alert alert-danger"
+            className={isRevoked ? 'alert alert-warning' : 'alert alert-danger'}
             role="alert"
             style={{ marginBottom: '20px', fontSize: '0.85rem', lineHeight: '1.4' }}
           >
-            <strong>Assignment Suspended:</strong> Your administrative operational assignment
-            is currently suspended. You cannot access operational modules. Please contact
-            your Platform Administrator for assistance.
+            <strong>{isRevoked ? 'Assignment Revoked:' : 'Assignment Suspended:'}</strong>{' '}
+            {isRevoked
+              ? 'Your administrative operational assignment has been revoked. A new governed invitation is required; please contact a Platform Administrator.'
+              : 'Your administrative operational assignment is currently suspended. You cannot access operational modules. Please contact your Platform Administrator for assistance.'}
           </div>
         ) : (
           <>
