@@ -4,7 +4,7 @@
 
 **Date:** 2026-09-22  
 **Author:** GitHub Copilot  
-**Status:** Final documentation-only reconciliation for Job 2.11 Completion Verification.  
+**Status:** Final documentation-only reconciliation for Independent Re-Examination #2; implementation remains unauthorized and runtime gates remain closed.  
 **Implementation status:** No source code, schema, migration, route, service, middleware, UI, test, order, QR, escrow, or admin implementation was changed.
 
 ## 1. Executive Summary
@@ -181,7 +181,7 @@ External infrastructure before `EXTERNAL_PROVIDER_AUTHENTICATION` opens is limit
 
 ### 9.1 `delivery_tasks`
 
-Fields: UUID `id`; `business_id` FK; `order_id` FK; `obligation_key`; persisted status; version; lifecycle timestamps; terminal reason; creator; timestamps. Unique `(business_id, obligation_key)` and `(business_id, order_id)` for the default one-task model.
+Fields: UUID `id`; `business_id` FK; `order_id` FK; `obligation_key`; persisted status; version; lifecycle timestamps; terminal reason; creator; timestamps. Unique `(order_id, obligation_key)` and `(business_id, order_id)` for the default one-task model.
 
 Persisted task statuses:
 
@@ -344,8 +344,8 @@ No public task-creation endpoint exists. Order State Service remains the global 
 Neither domain service starts or commits a nested transaction for this workflow. The application transition boundary owns `BEGIN`, `COMMIT`, and rollback; both services participate through the shared transaction context. A service failure rolls back the entire order transition, delivery-obligation validation, task insertion, and task-created audit together.
 Before insertion, that authoritative transaction must verify: (1) an approved delivery obligation exists; (2) the order exists; (3) the order is locked by the invoking transaction; (4) seller/business identity is server-derived; (5) the business is supported for delivery; (6) the multi-seller policy permits task creation; (7) a server-derived obligation key exists; and (8) no existing task satisfies the obligation.
 Prerequisites: approved transition identifies a delivery obligation; order exists and is locked; order has one supported seller business; order is not already assigned a task; `MULTI_SELLER_DELIVERY_POLICY` is open or the order is single-business; obligation key is derived server-side.
-The task uniqueness invariant is `(business_id, obligation_key)`, enforced by a database unique constraint/index. An existing task for that business and obligation key is returned when the server-derived obligation data is identical. Conflicting obligation data fails closed; it never creates a second task or silently changes the existing task. Task-creation fingerprint inputs are the canonical server-derived business ID, order ID, obligation key, approved transition type/version, and delivery-obligation data. Client-controlled actor identity, business ID, order ID, and obligation key are excluded and cannot manufacture or alter the obligation. This internal path is delivery-obligation uniqueness, not actor idempotency: it does not create a third actor subject type or a row in the actor-subject idempotency schema.
-Delivery Service validates business/order ownership, supported order condition, uniqueness, and gate status; inserts one task and task-created audit in the same authoritative fulfillment transaction. Concurrent attempts for the same `(business_id, obligation_key)` serialize on the unique constraint: the first inserts, the loser reloads and returns the existing task only if all server-derived obligation fields match; conflicting data fails closed. No task is created per assignment, actor, retry, or attempt.
+The task uniqueness invariant is `(order_id, obligation_key)`, enforced by a database unique constraint/index. An existing task for that business and obligation key is returned when the server-derived obligation data is identical. Conflicting obligation data fails closed; it never creates a second task or silently changes the existing task. Task-creation fingerprint inputs are the canonical server-derived business ID, order ID, obligation key, approved transition type/version, and delivery-obligation data. Client-controlled actor identity, business ID, order ID, and obligation key are excluded and cannot manufacture or alter the obligation. This internal path is delivery-obligation uniqueness, not actor idempotency: it does not create a third actor subject type or a row in the actor-subject idempotency schema.
+Delivery Service validates business/order ownership, supported order condition, uniqueness, and gate status; inserts one task and task-created audit in the same authoritative fulfillment transaction. Concurrent attempts for the same `(order_id, obligation_key)` serialize on the unique constraint: the first inserts, the loser reloads and returns the existing task only if all server-derived obligation fields match; conflicting data fails closed. No task is created per assignment, actor, retry, or attempt.
 `createTaskForObligation()` is the sole application-level creation entry point. There is no `POST /api/delivery/tasks`; no client-supplied arbitrary `business_id`, `order_id`, or obligation key is accepted. Assignment creation, retry, attempt creation, seller management, admin intervention, external-provider APIs, and the delivery execution surface cannot create tasks. Seller management may manage an existing task but is not a task factory. No task is created per assignment, actor, retry, or attempt.
 
 This directly implements Job 2.10’s one-task-per-delivery-obligation invariant.
@@ -475,8 +475,8 @@ Retry is `FAILED -> IN_PROGRESS` on an existing task. It does not create a task 
 | `GET` | `/api/delivery/tasks/:id` | Assigned actor | Task/order projection | Task Execution Predicate | N/A |
 | `POST` | `/api/delivery/tasks/:id/start` | Assigned actor | Start | Task Execution Predicate | Delivery record |
 | `POST` | `/api/delivery/tasks/:id/outcome` | Assigned actor | Execution outcome: `IN_PROGRESS -> FAILED`, `RETURNED`, or `CANCELLED` | Task Execution Predicate | Delivery record |
-| `POST` | `/api/delivery/tasks/:id/retry` | Assigned actor | Retry existing `FAILED` task | Task Execution Predicate | Delivery record |
-| `POST` | `/api/seller/delivery/tasks/:id/retry` | Owner/authorized Manager | Retry existing `FAILED` task | Seller capability-management policy | Delivery record |
+| `POST` | `RetryFailedDeliveryTask` (internal application-boundary command only) | Assigned actor | Retry existing `FAILED` task | Task Execution Predicate | Delivery record |
+| `POST` | `RetryFailedDeliveryTask` (internal application-boundary command only) | Owner/authorized Manager | Retry existing `FAILED` task | Seller capability-management policy | Delivery record |
 | `POST` | `/api/seller/delivery/tasks/:id/return` | Owner/authorized Manager | Management disposition: `FAILED -> RETURNED` | Seller capability-management policy | Delivery record |
 | `POST` | `/api/seller/delivery/tasks/:id/cancel` | Owner/authorized Manager | Cancel permitted task state | Seller capability-management policy | Delivery record |
 | `POST` | `/api/delivery/tasks/:id/complete` | Assigned actor only | Successful completion | Task Execution Predicate + completion gate | Delivery record |
@@ -710,3 +710,49 @@ Job 2.11 Blocker and Unknown-State Reconciliation
 ```
 
 `Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design_Final_Reconciled.md` is documentation-only. Delivery functionality has not been implemented.
+
+## POST-RE-EXAMINATION #2 CORRECTION ADDENDUM
+
+This addendum is authoritative over any earlier contradictory sentence in this document.
+
+### 1. Business identity
+
+Use `Job_2.11_Delivery_Actor_Business_Identity_Architecture_Decision.md` as the authoritative business-identity artifact.
+
+The server derives business identity from the locked product's `seller_id` through `businesses.seller_account_id`, requires exactly one candidate, and persists the resulting business identity into the future immutable order-item binding. OWNER membership is not historical truth.
+
+### 2. Historical identity
+
+A current membership query is never historical proof. Existing orders lacking immutable/temporally authoritative business evidence remain unresolved and cannot create a Job 2.11 delivery task.
+
+### 3. Retry
+
+The canonical retry contract is `RetryFailedDeliveryTask`, internal-only. No public HTTP retry endpoint exists or is authorized by Job 2.11. Retry returns the same task to execution according to the canonical task state machine and never creates another task.
+
+### 4. Evidence
+
+Canonical kinds are exactly `PHOTO`, `SIGNATURE_REFERENCE`, and `NOTE`. Canonical bounds are 10 items/attempt, 10 MiB/object, 1,024-character NOTE, JPEG/PNG/PDF, and 25 MiB aggregate. These are design requirements, not current runtime enforcement.
+
+### 5. Task uniqueness
+
+The canonical primary task uniqueness invariant is `UNIQUE(order_id, obligation_key)` with `standard_delivery` as the obligation key. `business_id` is a comparison/identity attribute only.
+
+### 6. Pickup binding
+
+The only delivery-task trigger is `POST /api/admin/orders/:id/logistics` with `action = pickup_request`. Eligible current source states are PENDING, PAYMENT_HELD, CONFIRMED, and PROCESSING; the transition is evaluated atomically with business derivation and task creation. `shipping_label` never creates a task.
+
+### 7. Transaction and lock contract
+
+The Application Transition Boundary owns the transaction lifecycle. Order State Service owns the actual Order `FOR UPDATE` lock. The shared sequence is lock Order -> reread Order -> derive/validate business -> reread task -> mutate -> commit. A/B/C legacy corrections must serialize through the same Order-first boundary before task-existence checks.
+
+### 8. Runtime gates
+
+The future authoritative persistence location is a server-side database-backed gate registry. It does not exist yet. All five canonical gates remain closed; documentation is not gate state.
+
+### 9. Writer model
+
+Current repository writers remain A/B/C. Future Job 2.11 Writer D makes the target four-writer model A/B/C/D. No fifth writer is authorized.
+
+### 10. Implementation boundary
+
+This document is a design specification, not implementation evidence. Any future schema, trigger, route, service, transaction adapter, runtime gate registry, or test remains IMPLEMENTATION REQUIRED / VERIFICATION REQUIRED until separately evidenced.
