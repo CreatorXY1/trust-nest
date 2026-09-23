@@ -1,3 +1,5 @@
+> **SUPERSEDED — Job 2.11 Post-Re-Examination Correction (2026-09-24).** This historical artifact remains for traceability only. It is not governing authority where it conflicts with the Business Identity Architecture Decision, canonical I-01–I-32 ledger, corrected Implementation Plan, or Final Reconciled Specification.
+
 # Job 2.11 - Delivery Actor Blocker and Unknown-State Reconciliation
 
 **Date:** 2026-09-23  
