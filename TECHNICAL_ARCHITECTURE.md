@@ -2,8 +2,10 @@
 
 **Document Version:** 1.8.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-09-21
+> **Last Updated:** 2026-09-24
 > **Companion Document:** `PROJECT_OVERVIEW.md`
+
+**Merge conflict resolution (2026-09-24):** The five Job 2.11 implementation-plan and specification documents were reconciled from the merge state using their existing working-tree content; all conflict markers were absent and all five paths are staged as resolved. No runtime architecture or implementation behavior was changed.
 
 **Job 2.9 architecture audit (2026-09-22):** The repository’s current live implementation includes order fulfillment metadata, buyer QR-based handover verification, and escrow release logic, but it does not include a seller-owned delivery workforce identity, assignment model, authorization boundary, or dedicated portal. The new audit report captures the repo-grounded distinction between implemented logistics infrastructure and the missing delivery-actor architecture.
 

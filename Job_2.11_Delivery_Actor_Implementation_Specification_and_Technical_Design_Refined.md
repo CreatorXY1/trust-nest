@@ -1,4 +1,6 @@
-> **Superseded draft:** The active Job 2.11 contract is in `Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design_Final_Reconciled.md` and the implementation plan. This file is retained for history; use the active contract for implementation.\r\n\r\n# Job 2.11 — Delivery Actor Implementation Specification and Technical Design
+> **SUPERSEDED — Job 2.11 Post-Re-Examination Correction (2026-09-24).** This historical artifact remains for traceability only. It is not governing authority where it conflicts with the Business Identity Architecture Decision, canonical I-01–I-32 ledger, corrected Implementation Plan, or Final Reconciled Specification.
+
+# Job 2.11 — Delivery Actor Implementation Specification and Technical Design
 
 ## Correction / Final Reconciliation Pass
 
@@ -45,7 +47,7 @@ The following decisions are now canonical:
 - Multi-seller delivery is an explicit implementation gate, not an established business rule. The initial implementation must reject it with `DELIVERY_TASK_NOT_SUPPORTED_FOR_MULTI_SELLER_ORDER` until policy is decided.
 - No `accept-on-behalf` authority is assumed. Acceptance is performed by the assigned actor only unless a future repository-backed policy explicitly adds another operation.
 
-Infrastructure can be implemented against this document. Delivery-originated `DELIVERED` must remain disabled until `DELIVERY_COMPLETION` is decided, encoded, and tested.
+Infrastructure can be implemented against this document. Delivery-originated `DELIVERED` must remain disabled until `DELIVERY_COMPLETION_POLICY` is decided, encoded, and tested.
 
 ## 2. Source and Evidence Hierarchy
 
@@ -337,7 +339,7 @@ completeDelivery({
 })
 ```
 
-Authenticated actor identity is session-derived. Business and order are task-derived. The command is rejected while `DELIVERY_COMPLETION = IMPLEMENTATION GATE`.
+Authenticated actor identity is session-derived. Business and order are task-derived. The command is rejected while `DELIVERY_COMPLETION_POLICY = IMPLEMENTATION GATE`.
 
 When enabled, the transaction locks Task, active/current Assignment(s), Order, then idempotency/attempt/audit records. It verifies authorization, assignment ownership, task state, versions, evidence, and the exact eligibility policy. It atomically finalizes a `SUCCEEDED` attempt, completes the task, calls Order State Service for eligible `DELIVERED`, records audit/tracking, and commits.
 
@@ -348,7 +350,7 @@ Duplicate exact commands return the original result. Reused keys with different 
 Repository inspection establishes order states and current admin/buyer transitions but does not establish a dedicated delivery-originated completion policy. Therefore:
 
 ```text
-DELIVERY_COMPLETION = IMPLEMENTATION GATE
+DELIVERY_COMPLETION_POLICY = IMPLEMENTATION GATE
 ```
 
 Until the gate is decided and tested:
@@ -432,7 +434,7 @@ All routes authenticate first. Request actor IDs and authoritative business IDs 
 | `GET` | `/api/delivery/tasks/:id` | Assigned actor; seller management for business projection | Task projection | Scope-specific predicate | Read | N/A |
 | `POST` | `/api/delivery/tasks/:id/start` | Assigned actor | Start task | Accepted active assignment | Yes | Required |
 | `POST` | `/api/delivery/tasks/:id/outcome` | Assigned actor | Finalize immutable success/failure/return/cancel attempt | Active assignment; completion gate for success | Yes | Required |
-| `POST` | `RetryFailedDeliveryTask (internal-only; no HTTP route)` | Assigned actor only, or seller management only if existing policy grants it | Retry same task | `FAILED` + valid assignment | Yes | Required |
+| `POST` | `/api/delivery/tasks/:id/retry` | Assigned actor only, or seller management only if existing policy grants it | Retry same task | `FAILED` + valid assignment | Yes | Required |
 | `POST` | `/api/delivery/tasks/:id/complete` | Assigned actor | Completion command | Gate open + active assignment | Yes | Required |
 | `GET` | `/api/seller/delivery/history` | Owner/Manager per existing policy | Business history | Seller management scope | Read | N/A |
 | `POST` | `/api/admin/delivery/interventions` | Governed admin | Exceptional intervention | Model A team/module/permission/reason | Yes | Required |
@@ -604,11 +606,11 @@ Delivery capability/profile/provider/task/assignment/attempt/idempotency/audit r
 
 ### Formal implementation gates
 
-- `CAPABILITY_MANAGEMENT`: exact Owner/Manager mapping.
-- `DELIVERY_COMPLETION`: exact eligible source states and conditions for `DELIVERED`.
-- `MULTI_SELLER_DELIVERY`: whether and how multi-seller obligations are supported.
+- `SELLER_CAPABILITY_MANAGEMENT_POLICY`: exact Owner/Manager mapping.
+- `DELIVERY_COMPLETION_POLICY`: exact eligible source states and conditions for `DELIVERED`.
+- `MULTI_SELLER_DELIVERY_POLICY`: whether and how multi-seller obligations are supported.
 - `EXTERNAL_PROVIDER_AUTHENTICATION`: provider execution prerequisite.
-- `EVIDENCE_RETENTION`: bounded evidence and retention decision.
+- `DELIVERY_EVIDENCE_RETENTION`: bounded evidence and retention decision.
 
 ## 34. Explicit Non-Goals
 
@@ -625,8 +627,8 @@ No delivery role, delivery department, courier-admin role, multi-leg delivery, c
 | Attempts | Immutable finalized outcomes; start audit only | Existing audit/transaction patterns | CLOSED |
 | Lock order | Task -> Assignment -> Order -> attempt/idempotency/audit -> effects | Existing `FOR UPDATE` patterns | CLOSED |
 | Seller/admin API | Seller routes for seller authorities; admin intervention route only | Seller guards and Model A | CLOSED |
-| Completion | Fail-closed until `DELIVERY_COMPLETION` | No current delivery policy | IMPLEMENTATION GATE |
-| Multi-seller | Fail-closed until `MULTI_SELLER_DELIVERY` | Existing order items can identify multiple sellers; no delivery policy | IMPLEMENTATION GATE |
+| Completion | Fail-closed until `DELIVERY_COMPLETION_POLICY` | No current delivery policy | IMPLEMENTATION GATE |
+| Multi-seller | Fail-closed until `MULTI_SELLER_DELIVERY_POLICY` | Existing order items can identify multiple sellers; no delivery policy | IMPLEMENTATION GATE |
 | Retry | Same task, new immutable attempt | Job 2.10 | CLOSED |
 | QR | Buyer-only unchanged | `BuyerService`, `qrToken.cjs` | CLOSED |
 | Escrow | Separate downstream finance authority | `EscrowService` | CLOSED |
@@ -642,7 +644,7 @@ The following are closed and implementation-ready: canonical lock hierarchy; imm
 
 ### Full delivery completion specification
 
-`DELIVERY_COMPLETION` remains an **IMPLEMENTATION GATE** because the repository does not define a dedicated delivery-originated `DELIVERED` policy. `MULTI_SELLER_DELIVERY` also remains an **IMPLEMENTATION GATE** because repository evidence identifies multi-seller order structure but does not establish the delivery business rule.
+`DELIVERY_COMPLETION_POLICY` remains an **IMPLEMENTATION GATE** because the repository does not define a dedicated delivery-originated `DELIVERED` policy. `MULTI_SELLER_DELIVERY_POLICY` also remains an **IMPLEMENTATION GATE** because repository evidence identifies multi-seller order structure but does not establish the delivery business rule.
 
 Until both gates are decided and tested, completion remains fail-closed and multi-seller task creation is rejected with `DELIVERY_TASK_NOT_SUPPORTED_FOR_MULTI_SELLER_ORDER`.
 
@@ -652,8 +654,8 @@ This is not a Job 2.10 architecture failure. It is an explicit implementation bo
 
 ## 37. Findings Requiring Follow-Up
 
-1. Decide and test `DELIVERY_COMPLETION` before enabling any delivery-originated `DELIVERED` transition.
-2. Decide and test `MULTI_SELLER_DELIVERY`; retain fail-closed rejection until then.
+1. Decide and test `DELIVERY_COMPLETION_POLICY` before enabling any delivery-originated `DELIVERED` transition.
+2. Decide and test `MULTI_SELLER_DELIVERY_POLICY`; retain fail-closed rejection until then.
 3. Map Owner/Manager capability and seller-management operations to existing seller authorization without adding authority.
 4. Implement external provider authentication before provider execution.
 5. Define bounded completion evidence and retention.
