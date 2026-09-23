@@ -1,13 +1,13 @@
 # Job 2.11 - Delivery Actor Implementation Plan
 
-**Status:** Plan correction complete; implementation remains unauthorized and runtime-gated.
+**Status:** POST-RE-EXAMINATION CORRECTED; implementation remains unauthorized and all runtime gates remain closed.
 **Date:** 2026-09-23
 **Scope:** Execution planning only. This document does not implement Job 2.11 and must not be used as evidence that any runtime gate is open.
-**Authority documents:** `Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design_Final_Reconciled.md` and `Job_2.11_Delivery_Actor_Blocker_and_Unknown_State_Reconciliation.md`.
+**Authority documents:** `Job_2.11_Delivery_Actor_Business_Identity_Architecture_Decision.md`, `Job_2.11_Delivery_Actor_32_Item_Issue_Ledger.md`, `Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design_Final_Reconciled.md`, and `Job_2.11_Delivery_Actor_Post_ReExamination_Correction_Report.md`.
 
 ## 1. Objective
 
-Implement Job 2.11 only after the repository, database, authorization, transaction, concurrency, security, and regression evidence required by this plan exists. Preserve Governed Model A, existing buyer QR and escrow authorities, seller membership rules, and the reconciled model of three existing legacy/correction writers (A, B, C) plus one explicitly authorized Job 2.11 delivery-originated writer (D).
+Implement Job 2.11 only after the repository, database, authorization, transaction, concurrency, security, and regression evidence required by this plan exists. Preserve Governed Model A, existing buyer QR and escrow authorities, seller membership rules, and the reconciled model of three pre-existing legacy/correction writers (A, B, C) plus one future Job 2.11 delivery-originated writer (D); target total = four, while current repository total = three.
 
 The only delivery-originated successful completion path is:
 
@@ -21,7 +21,7 @@ No public task-create endpoint, generic delivery mutation endpoint, delivery-own
 
 The reconciled repository evidence states that seller users, businesses, active memberships, Governed Model A administration, order/escrow repositories, buyer-bound QR handover, order tracking, notifications, seller web, and the admin Electron client exist. Delivery capabilities, profiles, provider authorization, tasks, assignments, attempts, delivery audit, Delivery Service, Order State Service, and delivery APIs are not currently implemented. Existing idempotency evidence is checkout/payment-specific; no generic delivery command-idempotency entity exists.
 
-The repository evidence also establishes three existing production `DELIVERED` writers. That documented inventory is a baseline claim to be rerun in Phase 0, not permission to skip source inspection.
+The repository evidence establishes three current production `DELIVERED` writers (A/B/C). Writer D is future Job 2.11 delivery authority. The target is exactly four writers A/B/C/D; the source scan must be repeated before any implementation authorization.
 
 Repository facts that remain UNKNOWN until implementation verification include exact index expressions, token/session library configuration, private object-store configuration, concrete admin permission names, and the available disposable PostgreSQL environment. Unknown mechanics must be verified or recorded as blockers; they must not be invented.
 
@@ -584,3 +584,142 @@ The implementation agent must state which evidence supports each claim and ident
 ## Final Status
 
 PLAN CORRECTIONS COMPLETE — READY FOR RE-EXAMINATION
+
+## POST-RE-EXAMINATION CORRECTION — AUTHORITATIVE BINDINGS
+
+**Planning state:** ARCHITECTURE RESOLVED / PLAN CORRECTED / IMPLEMENTATION REQUIRED / VERIFICATION REQUIRED. No statement in this section constitutes implementation evidence.
+
+### A. Canonical business identity
+
+The authoritative seller-to-business derivation is defined by `Job_2.11_Delivery_Actor_Business_Identity_Architecture_Decision.md`.
+
+```
+locked product
+  -> product.seller_id
+  -> businesses.seller_account_id
+  -> require exactly one business
+  -> bind immutable order-item business_id
+```
+
+The current repository does not enforce exact-one `businesses.seller_account_id` cardinality. Therefore the future implementation must fail closed on zero or multiple business candidates. Current membership role is authorization context only; it is not historical identity. No client-supplied `business_id` or `seller_id` is authoritative.
+
+### B. Historical orders
+
+Current membership, current OWNER role, current product ownership, profile metadata, and onboarding metadata cannot prove historical business identity. Orders without immutable historical business evidence remain `UNRESOLVED`; delivery-task creation and the `pickup_request` transition fail closed for them.
+
+### C. Exact pickup trigger
+
+The sole Job 2.11 task-creation trigger is the existing:
+
+`POST /api/admin/orders/:id/logistics` with `action = pickup_request`.
+
+The existing `shipping_label` action is not a delivery-task trigger. The authoritative flow is:
+
+```
+pickup_request
+  -> lock Order
+  -> reread Order state/version
+  -> eligible source state: PENDING | PAYMENT_HELD | CONFIRMED | PROCESSING
+  -> derive/validate exactly one business
+  -> transition to SHIPPED
+  -> evaluate standard_delivery
+  -> create/compare one task
+  -> commit atomically
+```
+
+There is no generic task factory, client task creation, secondary task route, or `shipping_label` task.
+
+### D. Canonical task uniqueness
+
+The primary uniqueness key is exactly:
+
+`UNIQUE(order_id, obligation_key)`
+
+Canonical obligation key: `standard_delivery`.
+
+`business_id` is an identity/comparison attribute and never replaces `order_id` in the primary uniqueness key. Duplicate comparison uses `order_id`, `obligation_key`, `business_id`, triggering transition/version, and bounded obligation identity.
+
+### E. Canonical retry contract
+
+`RetryFailedDeliveryTask` is an **internal application-boundary command only**.
+
+There is no public retry route. The following are explicitly forbidden and must not appear in active governing Job 2.11 documentation:
+
+- `/api/delivery/tasks/:id/retry`
+- `/api/seller/delivery/tasks/:id/retry`
+
+Retry operates on the same task and never creates a new task. The exact task transition is `FAILED -> IN_PROGRESS` under the canonical retry authorization and transaction protocol. This is an implementation contract, not runtime evidence.
+
+### F. Canonical evidence vocabulary and bounds
+
+Exactly three evidence kinds exist:
+
+```
+PHOTO
+SIGNATURE_REFERENCE
+NOTE
+```
+
+Canonical bounds:
+
+- maximum 10 evidence items per attempt;
+- maximum 10 MiB per object;
+- maximum 1,024-character NOTE;
+- allowed object types: JPEG / PNG / PDF;
+- maximum aggregate evidence size: 25 MiB.
+
+These are design requirements only. Runtime enforcement remains implementation/verification work.
+
+### G. Transaction ownership and lock ordering
+
+The Application Transition Boundary owns `BEGIN`, `COMMIT`, `ROLLBACK`, and client release. Participating repositories/services receive one shared transaction context. Nested transaction wrappers are prohibited for Job 2.11 cross-domain transitions.
+
+Canonical order serialization:
+
+```
+Application Transition Boundary
+  -> Order State Service acquires Order FOR UPDATE
+  -> reread Order state/version
+  -> derive/validate business identity
+  -> reread task existence
+  -> permitted mutation
+  -> commit
+```
+
+Legacy Writers A/B/C must use the same canonical Order serialization before task-existence checks. Writer-specific dispute locks must not invert the Order-first rule; any existing dispute-first behavior must be refactored behind the shared transition contract before delivery-task coexistence is enabled.
+
+### H. I-27 concurrency model
+
+- Race A: legacy correction locks Order first -> task creation waits -> task creation rereads Order/task state and fails closed if the legacy correction committed `DELIVERED`.
+- Race B: task creation locks Order first -> legacy correction waits -> legacy correction rereads Order/task state and rejects because the task/transition is now authoritative.
+- Race C: membership/business changes after immutable order binding -> they do not alter `order_items.business_id`.
+- Race D: two task-creation requests -> Order serialization plus `UNIQUE(order_id, obligation_key)` yields one authoritative task; the loser reloads and compares server-derived obligation identity.
+
+### I. Runtime gate authority
+
+The future authoritative gate registry is server-side and database-backed, with one row per canonical gate identifier, version, state, owner, change reason, evidence reference, and audit reference. Command boundaries read the registry and fail closed unless the required state is explicitly enabled. Configuration/documentation alone is not gate state. No registry exists yet and no gate is activated by this plan.
+
+Canonical gates:
+
+`CAPABILITY_MANAGEMENT`, `DELIVERY_COMPLETION`, `MULTI_SELLER_DELIVERY`, `EXTERNAL_PROVIDER_AUTHENTICATION`, `EVIDENCE_RETENTION`.
+
+### J. Documentation hierarchy
+
+The governing hierarchy for this correction cycle is:
+
+1. Job 2.10 Architecture.
+2. `Job_2.11_Delivery_Actor_Business_Identity_Architecture_Decision.md`.
+3. `Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design_Final_Reconciled.md`.
+4. `Job_2.11_Delivery_Actor_Implementation_Plan.md`.
+5. `Job_2.11_Delivery_Actor_32_Item_Issue_Ledger.md`.
+6. `Job_2.11_Delivery_Actor_Post_ReExamination_Correction_Report.md`.
+7. Historical/superseded Job 2.11 documents.
+
+Where an older Job 2.11 document conflicts with these active contracts, it is superseded and must not be used as implementation authority.
+
+### K. Status semantics
+
+Use only the required planning status vocabulary:
+`ARCHITECTURE RESOLVED`, `PLAN CORRECTED`, `REPOSITORY COMPATIBLE`, `IMPLEMENTATION REQUIRED`, `VERIFICATION REQUIRED`, `UNKNOWN`, `BLOCKED`, `SUPERSEDED`.
+
+No documentation change is evidence of implementation, runtime verification, gate activation, or production readiness.
