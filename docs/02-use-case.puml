@@ -1,0 +1,233 @@
+@startuml TrustNest_UseCaseDiagram
+skinparam defaultFontSize 11
+skinparam actorStyle awesome
+skinparam usecaseBackgroundColor #F8F9FA
+skinparam usecaseBorderColor #6C757D
+skinparam actorBorderColor #2C3E50
+skinparam actorBackgroundColor #D6EAF8
+skinparam packageBackgroundColor #FDFEFE
+skinparam packageBorderColor #AEB6BF
+skinparam arrowColor #555555
+skinparam roundcorner 10
+skinparam padding 5
+
+title TrustNest — Use Case Diagram
+
+' ══════════════════════════════════════════
+'  ACTORS
+' ══════════════════════════════════════════
+actor Buyer      as B #D6EAF8
+actor Seller     as S #D5F5E3
+actor Admin      as A #FADBD8
+actor "Google\nOAuth" as G #FDEBD0
+actor "Stripe\nPayment" as ST #F9EBEA
+actor "Socket.IO\nServer" as SK #EAF2FF
+
+' ══════════════════════════════════════════
+'  AUTHENTICATION SUBSYSTEM
+' ══════════════════════════════════════════
+rectangle "Authentication" #EBF5FB {
+  usecase "Register Account\n(Email + Password)" as UC_REG
+  usecase "Login with\nEmail & Password" as UC_LOGIN
+  usecase "Verify OTP" as UC_OTP
+  usecase "Trust Device\n(Remember Me)" as UC_TRUST
+  usecase "Login with Google" as UC_GOOGLE
+  usecase "Forgot / Reset Password" as UC_RESET
+  usecase "Verify Email Address" as UC_VERIFY_EMAIL
+  usecase "Logout" as UC_LOGOUT
+  usecase "Logout All Devices" as UC_LOGOUT_ALL
+  usecase "Manage Profile\n(Photo, Details, Password)" as UC_PROFILE
+  usecase "Request Account Deletion\n(30-day grace)" as UC_DELETE
+}
+
+B --> UC_REG
+B --> UC_LOGIN
+B --> UC_OTP
+B --> UC_TRUST
+B --> UC_GOOGLE
+B --> UC_RESET
+B --> UC_VERIFY_EMAIL
+B --> UC_LOGOUT
+B --> UC_LOGOUT_ALL
+B --> UC_PROFILE
+B --> UC_DELETE
+
+S --> UC_REG
+S --> UC_LOGIN
+S --> UC_OTP
+S --> UC_TRUST
+S --> UC_GOOGLE
+S --> UC_RESET
+S --> UC_LOGOUT
+S --> UC_LOGOUT_ALL
+S --> UC_PROFILE
+S --> UC_DELETE
+
+UC_GOOGLE ..> G : <<include>>
+UC_LOGIN ..> UC_OTP : <<extend>>\n[device not trusted]
+UC_OTP ..> UC_TRUST : <<extend>>\n[rememberMe=true]
+
+' ══════════════════════════════════════════
+'  BUYER — SHOPPING
+' ══════════════════════════════════════════
+rectangle "Shopping (Buyer)" #EAF4FB {
+  usecase "Browse & Search Products" as UC_BROWSE
+  usecase "View Product Detail" as UC_PRODUCT
+  usecase "Add to Cart" as UC_CART
+  usecase "Checkout" as UC_CHECKOUT
+  usecase "Manage Shipping Addresses" as UC_ADDR
+  usecase "Pay via Escrow\n(Stripe)" as UC_PAY
+  usecase "View Order History" as UC_ORDERS
+  usecase "Track Order (GPS + Timeline)" as UC_TRACK
+  usecase "Confirm Delivery Receipt" as UC_CONFIRM
+  usecase "Scan QR at Handover" as UC_QR
+  usecase "Upload Order Evidence" as UC_EVIDENCE
+  usecase "Write Product Review" as UC_REVIEW
+  usecase "Message Seller" as UC_MSG_B
+  usecase "Browse Stores" as UC_STORES
+}
+
+B --> UC_BROWSE
+B --> UC_PRODUCT
+B --> UC_CART
+B --> UC_CHECKOUT
+B --> UC_ADDR
+B --> UC_PAY
+B --> UC_ORDERS
+B --> UC_TRACK
+B --> UC_CONFIRM
+B --> UC_QR
+B --> UC_EVIDENCE
+B --> UC_REVIEW
+B --> UC_MSG_B
+B --> UC_STORES
+
+UC_CHECKOUT ..> UC_ADDR : <<include>>
+UC_CHECKOUT ..> UC_PAY : <<include>>
+UC_PAY ..> ST : <<include>>
+UC_CONFIRM ..> UC_QR : <<extend>>\n[delivery handover]
+
+' ══════════════════════════════════════════
+'  BUYER — DISPUTES
+' ══════════════════════════════════════════
+rectangle "Disputes (Buyer)" #FDECEA {
+  usecase "Open a Dispute" as UC_DISP_OPEN
+  usecase "Upload Dispute Evidence" as UC_DISP_EV
+  usecase "Send Dispute Message" as UC_DISP_MSG
+  usecase "Submit Appeal" as UC_APPEAL
+}
+
+B --> UC_DISP_OPEN
+B --> UC_DISP_EV
+B --> UC_DISP_MSG
+B --> UC_APPEAL
+
+' ══════════════════════════════════════════
+'  SELLER — PORTAL
+' ══════════════════════════════════════════
+rectangle "Seller Portal" #EAFAF1 {
+  usecase "Complete Onboarding\n(5-step wizard)" as UC_ONBOARD
+  usecase "Manage Products\n(Create / Edit / Archive)" as UC_PRODUCTS
+  usecase "Upload Product Images" as UC_IMG
+  usecase "View Dashboard & Analytics" as UC_DASH
+  usecase "Manage Orders\n(Confirm / Ship / Deliver)" as UC_ORD_MGT
+  usecase "View Escrow Wallet\n& Settlements" as UC_WALLET
+  usecase "Message Buyers" as UC_MSG_S
+  usecase "Respond to Dispute" as UC_DISP_RESP
+  usecase "Upload Dispute Evidence" as UC_DISP_EV_S
+  usecase "View Customer List" as UC_CUSTOMERS
+  usecase "View Product Reviews" as UC_REVIEWS_S
+  usecase "Invite Team Members" as UC_INVITE
+  usecase "Select Active Business\nContext" as UC_BIZ
+  usecase "Submit Seller Feedback" as UC_FEED_S
+}
+
+S --> UC_ONBOARD
+S --> UC_PRODUCTS
+S --> UC_IMG
+S --> UC_DASH
+S --> UC_ORD_MGT
+S --> UC_WALLET
+S --> UC_MSG_S
+S --> UC_DISP_RESP
+S --> UC_DISP_EV_S
+S --> UC_CUSTOMERS
+S --> UC_REVIEWS_S
+S --> UC_INVITE
+S --> UC_BIZ
+S --> UC_FEED_S
+
+UC_PRODUCTS ..> UC_IMG : <<include>>
+UC_ONBOARD ..> UC_VERIFY_EMAIL : <<include>>
+
+' ══════════════════════════════════════════
+'  ADMIN — PORTAL
+' ══════════════════════════════════════════
+rectangle "Admin Portal" #FDEDEC {
+  usecase "View Admin Dashboard\nOverview" as UC_ADM_DASH
+  usecase "Manage Users\n(View / Verify / Suspend)" as UC_ADM_USERS
+  usecase "Review Seller Onboarding\nApplications" as UC_ADM_VER
+  usecase "Approve / Reject\nSeller Account" as UC_ADM_APPROVE
+  usecase "Manage Escrow\n(Release / Refund / Freeze)" as UC_ADM_ESCROW
+  usecase "View Escrow Ledger\n& Audit Trail" as UC_ADM_LEDGER
+  usecase "Resolve Disputes" as UC_ADM_DISP
+  usecase "Resolve Appeals" as UC_ADM_APPEAL
+  usecase "Manage Admin Team\n(Invite / Revoke)" as UC_ADM_TEAM
+  usecase "Generate Admin\nAccess Codes" as UC_ADM_CODE
+  usecase "Manage Orders\n(Status / Logistics)" as UC_ADM_ORD
+  usecase "Monitor Risk Flags\n& Trust Scores" as UC_ADM_RISK
+  usecase "Review Seller\nPayout Accounts" as UC_ADM_PAYOUT
+  usecase "Manage Product\nCategories & Listings" as UC_ADM_PROD
+  usecase "View Dispute Analytics" as UC_ADM_ANALYTICS
+}
+
+A --> UC_ADM_DASH
+A --> UC_ADM_USERS
+A --> UC_ADM_VER
+A --> UC_ADM_APPROVE
+A --> UC_ADM_ESCROW
+A --> UC_ADM_LEDGER
+A --> UC_ADM_DISP
+A --> UC_ADM_APPEAL
+A --> UC_ADM_TEAM
+A --> UC_ADM_CODE
+A --> UC_ADM_ORD
+A --> UC_ADM_RISK
+A --> UC_ADM_PAYOUT
+A --> UC_ADM_PROD
+A --> UC_ADM_ANALYTICS
+
+UC_ADM_DISP ..> UC_ADM_ESCROW : <<extend>>\n[refund / release on resolution]
+UC_ADM_APPEAL ..> UC_ADM_DISP : <<include>>
+UC_ADM_APPROVE ..> UC_ADM_VER : <<include>>
+
+' ══════════════════════════════════════════
+'  SHARED / REAL-TIME
+' ══════════════════════════════════════════
+rectangle "Shared & Real-time" #F4ECF7 {
+  usecase "Receive Real-time\nNotifications" as UC_NOTIF
+  usecase "Receive Real-time\nMessages" as UC_RT_MSG
+  usecase "Send Typing Indicator" as UC_TYPING
+  usecase "Submit Feedback" as UC_FEED
+  usecase "View Exchange Rates" as UC_CURRENCY
+  usecase "Talk to Kiana Chatbot" as UC_CHATBOT
+}
+
+B --> UC_NOTIF
+S --> UC_NOTIF
+A --> UC_NOTIF
+B --> UC_RT_MSG
+S --> UC_RT_MSG
+B --> UC_TYPING
+S --> UC_TYPING
+B --> UC_FEED
+S --> UC_FEED
+B --> UC_CURRENCY
+B --> UC_CHATBOT
+S --> UC_CHATBOT
+
+UC_NOTIF ..> SK : <<include>>
+UC_RT_MSG ..> SK : <<include>>
+UC_TYPING ..> SK : <<include>>
+
+@enduml

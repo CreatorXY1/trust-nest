@@ -1,0 +1,771 @@
+@startuml TrustNest_ERD
+skinparam linetype ortho
+skinparam defaultFontSize 11
+skinparam classFontSize 11
+skinparam classAttributeFontSize 10
+skinparam padding 4
+skinparam roundcorner 8
+skinparam classBackgroundColor #F8F9FA
+skinparam classBorderColor #6C757D
+skinparam classBorderThickness 1.2
+skinparam arrowColor #495057
+skinparam arrowThickness 1.2
+
+title TrustNest — Entity Relationship Diagram
+
+' ─── USERS & AUTH ───────────────────────────────────────────────
+package "Users & Auth" #EBF5FB {
+
+  entity users {
+    * id : UUID <<PK>>
+    --
+    name : TEXT
+    email : TEXT <<UNIQUE>>
+    password_hash : TEXT
+    phone : TEXT
+    role : TEXT <<buyer|seller|admin>>
+    admin_role : TEXT <<ADMIN|NULL>>
+    admin_department : TEXT
+    google_id : TEXT <<UNIQUE>>
+    email_verification_status : TEXT
+    phone_verification_status : TEXT
+    seller_can_sell : BOOLEAN
+    seller_onboarding_step : INT (1–5)
+    seller_onboarding_completed : BOOLEAN
+    trust_score : INT (0–100)
+    trust_category : TEXT
+    verification_status : TEXT
+    deletion_requested_at : TIMESTAMPTZ
+    deletion_scheduled_for : TIMESTAMPTZ
+    deleted_at : TIMESTAMPTZ
+    avg_rating : NUMERIC(3,2)
+    total_orders : INT
+    created_at : TIMESTAMPTZ
+    updated_at : TIMESTAMPTZ
+  }
+
+  entity trusted_devices {
+    * id : UUID <<PK>>
+    --
+    * user_id : UUID <<FK>>
+    portal : TEXT <<buyer|seller>>
+    device_token_hash : TEXT
+    expires_at : TIMESTAMPTZ
+    last_used_at : TIMESTAMPTZ
+    created_at : TIMESTAMPTZ
+  }
+
+  entity admin_codes {
+    * id : UUID <<PK>>
+    --
+    admin_role : TEXT
+    code_department : TEXT
+    access_code_hash : TEXT
+    assigned_employee_id : TEXT
+    created_by : UUID <<FK>>
+    used_by : UUID <<FK>>
+    expires_at : TIMESTAMPTZ
+    used_at : TIMESTAMPTZ
+    revoked_at : TIMESTAMPTZ
+  }
+
+  entity admin_invites {
+    * id : UUID <<PK>>
+    --
+    email : TEXT
+    admin_role : TEXT
+    invite_department : TEXT
+    invite_code_hash : TEXT
+    assigned_employee_id : TEXT
+    * created_by : UUID <<FK>>
+    used_by : UUID <<FK>>
+    expires_at : TIMESTAMPTZ
+    used_at : TIMESTAMPTZ
+  }
+}
+
+' ─── SELLER BUSINESS ────────────────────────────────────────────
+package "Seller Business" #EAFAF1 {
+
+  entity businesses {
+    * id : UUID <<PK>>
+    --
+    seller_account_id : UUID <<FK>>
+    legacy_source_user_id : UUID <<FK, UNIQUE>>
+    display_name : TEXT
+    legal_name : TEXT
+    business_type : TEXT
+    business_address : TEXT
+    business_city : TEXT
+    business_country : TEXT
+    verification_status : TEXT
+    status : TEXT <<ACTIVE|SUSPENDED|INACTIVE>>
+    migration_status : TEXT
+    created_at : TIMESTAMPTZ
+    updated_at : TIMESTAMPTZ
+  }
+
+  entity business_memberships {
+    * id : UUID <<PK>>
+    --
+    * business_id : UUID <<FK>>
+    * user_id : UUID <<FK>>
+    company_email : TEXT
+    business_role : TEXT <<OWNER|MANAGER|STAFF>>
+    status : TEXT <<INVITED|ACTIVE|SUSPENDED|REVOKED>>
+    invited_by : UUID <<FK>>
+    joined_at : TIMESTAMPTZ
+    created_at : TIMESTAMPTZ
+  }
+
+  entity seller_invitations {
+    * id : UUID <<PK>>
+    --
+    * business_id : UUID <<FK>>
+    email : TEXT
+    token_hash : TEXT <<UNIQUE>>
+    business_role : TEXT <<MANAGER|STAFF>>
+    status : TEXT <<PENDING|ACCEPTED|EXPIRED|REVOKED>>
+    invited_by : UUID <<FK>>
+    expires_at : TIMESTAMPTZ
+    accepted_at : TIMESTAMPTZ
+  }
+
+  entity seller_onboarding_applications {
+    * id : UUID <<PK>>
+    --
+    * seller_id : UUID <<FK, UNIQUE>>
+    business_id : UUID <<FK>>
+    current_step : INT (2–5)
+    account_status : TEXT
+    business_status : TEXT
+    ownership_status : TEXT
+    compliance_status : TEXT
+    payout_status : TEXT
+    overall_status : TEXT
+    government_id_number_encrypted : TEXT
+    registration_number_encrypted : TEXT
+    tax_identification_number_encrypted : TEXT
+    seller_activated : BOOLEAN
+    version : INT
+    created_at : TIMESTAMPTZ
+    updated_at : TIMESTAMPTZ
+  }
+
+  entity business_ownership {
+    * id : UUID <<PK>>
+    --
+    * business_id : UUID <<FK, UNIQUE>>
+    * registrant_id : UUID <<FK>>
+    is_owner : BOOLEAN
+    registrant_role : TEXT
+    owner_representative_name : TEXT
+    owner_id_number_encrypted : TEXT
+    contact_number : TEXT
+    authorization_type : TEXT
+    authorization_document_id : UUID <<FK>>
+    status : TEXT
+  }
+
+  entity beneficial_owners {
+    * id : UUID <<PK>>
+    --
+    * business_id : UUID <<FK>>
+    full_name : TEXT
+    ownership_percentage : NUMERIC(5,2)
+    status : TEXT
+  }
+
+  entity seller_payout_accounts {
+    * id : UUID <<PK>>
+    --
+    * seller_id : UUID <<FK>>
+    * business_id : UUID <<FK>>
+    method : TEXT <<BANK_ACCOUNT>>
+    account_holder_name : TEXT
+    provider : TEXT
+    account_identifier_encrypted : TEXT
+    account_identifier_last4 : TEXT
+    currency : TEXT <<PHP>>
+    verification_status : TEXT
+    is_active : BOOLEAN
+  }
+}
+
+' ─── PRODUCTS ───────────────────────────────────────────────────
+package "Products" #FEF9E7 {
+
+  entity products {
+    * id : UUID <<PK>>
+    --
+    * seller_id : UUID <<FK>>
+    name : TEXT
+    description : TEXT
+    category : TEXT
+    condition : TEXT <<NEW|USED>>
+    price : NUMERIC(12,2)
+    original_price : NUMERIC(12,2)
+    seller_currency : TEXT <<PHP>>
+    discount : INT
+    stock : INT
+    images : TEXT[]
+    specs : JSONB
+    variants : JSONB
+    escrow_fee : NUMERIC(12,2)
+    is_active : BOOLEAN
+    archived_at : TIMESTAMPTZ
+    avg_rating : NUMERIC(3,2)
+    review_count : INT
+    sales_count : INT
+    created_at : TIMESTAMPTZ
+    updated_at : TIMESTAMPTZ
+  }
+}
+
+' ─── ORDERS ─────────────────────────────────────────────────────
+package "Orders" #FDF2F8 {
+
+  entity orders {
+    * id : TEXT <<PK>>
+    --
+    * buyer_id : UUID <<FK>>
+    status : TEXT
+    subtotal : NUMERIC(12,2)
+    shipping : NUMERIC(12,2)
+    escrow_fee : NUMERIC(12,2)
+    total : NUMERIC(12,2)
+    shipping_address : JSONB
+    payment_method : TEXT
+    payment_intent_id : TEXT
+    checkout_key : TEXT
+    courier_partner : TEXT
+    courier_tracking_id : TEXT
+    estimated_delivery_date : TIMESTAMPTZ
+    delivery_proof_url : TEXT
+    created_at : TIMESTAMPTZ
+    updated_at : TIMESTAMPTZ
+  }
+
+  entity order_items {
+    * id : UUID <<PK>>
+    --
+    * order_id : TEXT <<FK>>
+    * product_id : UUID <<FK>>
+    * seller_id : UUID <<FK>>
+    quantity : INT
+    price : NUMERIC(12,2)
+  }
+
+  entity order_tracking {
+    * id : UUID <<PK>>
+    --
+    * order_id : TEXT <<FK>>
+    status : TEXT
+    note : TEXT
+    created_at : TIMESTAMPTZ
+  }
+
+  entity order_tracking_locations {
+    * id : UUID <<PK>>
+    --
+    * order_id : TEXT <<FK>>
+    status : TEXT
+    label : TEXT
+    latitude : NUMERIC(10,6)
+    longitude : NUMERIC(10,6)
+    created_at : TIMESTAMPTZ
+  }
+
+  entity order_handover_tokens {
+    * id : UUID <<PK>>
+    --
+    * order_id : TEXT <<FK>>
+    * buyer_id : UUID <<FK>>
+    token_hash : TEXT <<UNIQUE>>
+    expires_at : TIMESTAMPTZ
+    consumed_at : TIMESTAMPTZ
+  }
+
+  entity addresses {
+    * id : UUID <<PK>>
+    --
+    * user_id : UUID <<FK>>
+    full_name : TEXT
+    phone : TEXT
+    line1 : TEXT
+    city : TEXT
+    province : TEXT
+    zip : TEXT
+    country : TEXT
+    is_default : BOOLEAN
+  }
+
+  entity reviews {
+    * id : UUID <<PK>>
+    --
+    * product_id : UUID <<FK>>
+    * order_id : TEXT <<FK>>
+    * buyer_id : UUID <<FK>>
+    rating : SMALLINT (1–5)
+    body : TEXT
+    created_at : TIMESTAMPTZ
+  }
+
+  entity evidence_files {
+    * id : UUID <<PK>>
+    --
+    * order_id : TEXT <<FK>>
+    * uploader_id : UUID <<FK>>
+    file_url : TEXT
+    file_type : TEXT <<image|video>>
+    s3_key : TEXT
+  }
+}
+
+' ─── ESCROW & FINANCE ───────────────────────────────────────────
+package "Escrow & Finance" #EBF5FB {
+
+  entity seller_wallets {
+    * id : UUID <<PK>>
+    --
+    * seller_id : UUID <<FK, UNIQUE>>
+    available_balance : NUMERIC(14,2)
+    held_balance : NUMERIC(14,2)
+    released_balance : NUMERIC(14,2)
+    refunded_balance : NUMERIC(14,2)
+    created_at : TIMESTAMPTZ
+    updated_at : TIMESTAMPTZ
+  }
+
+  entity escrow_payments {
+    * id : UUID <<PK>>
+    --
+    * order_id : TEXT <<FK>>
+    * seller_id : UUID <<FK>>
+    * buyer_id : UUID <<FK>>
+    amount : NUMERIC(14,2)
+    refunded_amount : NUMERIC(14,2)
+    financial_state : TEXT <<HELD|PENDING_RELEASE|RELEASED|REFUNDED|PARTIALLY_REFUNDED|FROZEN>>
+    created_at : TIMESTAMPTZ
+    updated_at : TIMESTAMPTZ
+  }
+
+  entity escrow_ledger {
+    * id : UUID <<PK>>
+    --
+    order_id : TEXT <<FK>>
+    seller_id : UUID <<FK>>
+    buyer_id : UUID <<FK>>
+    performed_by : UUID <<FK>>
+    transaction_type : TEXT <<PAYMENT_HELD|RELEASE|REFUND|PARTIAL_REFUND|ADJUSTMENT|REVERSAL>>
+    amount : NUMERIC(14,2)
+    balance_before : NUMERIC(14,2)
+    balance_after : NUMERIC(14,2)
+    reference_id : TEXT
+    notes : TEXT
+    ip_address : INET
+    created_at : TIMESTAMPTZ
+  }
+
+  entity settlement_releases {
+    * id : UUID <<PK>>
+    --
+    * order_id : TEXT <<FK>>
+    * seller_id : UUID <<FK>>
+    amount : NUMERIC(14,2)
+    release_method : TEXT <<AUTO|MANUAL|ADMIN_OVERRIDE>>
+    status : TEXT <<PENDING|PROCESSING|COMPLETED|FAILED>>
+    released_at : TIMESTAMPTZ
+  }
+
+  entity escrow_refunds {
+    * id : UUID <<PK>>
+    --
+    * order_id : TEXT <<FK>>
+    * seller_id : UUID <<FK>>
+    performed_by : UUID <<FK>>
+    amount : NUMERIC(14,2)
+    refund_type : TEXT <<FULL|PARTIAL>>
+    status : TEXT
+    reason : TEXT
+  }
+
+  entity escrow_freezes {
+    * id : UUID <<PK>>
+    --
+    * order_id : TEXT <<FK>>
+    * seller_id : UUID <<FK>>
+    performed_by : UUID <<FK>>
+    status : TEXT <<FROZEN|UNFROZEN|RESOLVED>>
+    reason : TEXT
+    resolved_at : TIMESTAMPTZ
+  }
+
+  entity escrow_adjustments {
+    * id : UUID <<PK>>
+    --
+    * order_id : TEXT <<FK>>
+    * seller_id : UUID <<FK>>
+    performed_by : UUID <<FK>>
+    amount : NUMERIC(14,2)
+    direction : TEXT <<CREDIT|DEBIT>>
+    reason : TEXT
+  }
+
+  entity audit_trail {
+    * id : UUID <<PK>>
+    --
+    user_id : UUID <<FK>>
+    order_id : TEXT <<FK>>
+    action : TEXT
+    amount : NUMERIC(14,2)
+    ip_address : INET
+    metadata : JSONB
+    created_at : TIMESTAMPTZ
+  }
+}
+
+' ─── DISPUTES ───────────────────────────────────────────────────
+package "Disputes" #FDEDEC {
+
+  entity disputes {
+    * id : UUID <<PK>>
+    --
+    * order_id : TEXT <<FK>>
+    * buyer_id : UUID <<FK>>
+    * seller_id : UUID <<FK>>
+    admin_id : UUID <<FK>>
+    status : TEXT
+    category : TEXT
+    description : TEXT
+    requested_resolution : TEXT
+    seller_response : TEXT
+    seller_response_note : TEXT
+    seller_response_deadline : TIMESTAMPTZ
+    resolution_note : TEXT
+    resolved_by : UUID <<FK>>
+    created_at : TIMESTAMPTZ
+    updated_at : TIMESTAMPTZ
+  }
+
+  entity dispute_evidence {
+    * id : UUID <<PK>>
+    --
+    * dispute_id : UUID <<FK>>
+    * uploaded_by : UUID <<FK>>
+    file_url : TEXT
+    file_type : TEXT
+    file_size : INT
+    s3_key : TEXT
+  }
+
+  entity dispute_messages {
+    * id : UUID <<PK>>
+    --
+    * dispute_id : UUID <<FK>>
+    * sender_id : UUID <<FK>>
+    message : TEXT
+    is_internal_note : BOOLEAN
+    created_at : TIMESTAMPTZ
+  }
+
+  entity dispute_resolutions {
+    * id : UUID <<PK>>
+    --
+    * dispute_id : UUID <<FK, UNIQUE>>
+    * resolved_by : UUID <<FK>>
+    resolution_type : TEXT <<BUYER_WINS|SELLER_WINS|PARTIAL_SETTLEMENT|...>>
+    decision_summary : TEXT
+    refund_amount : NUMERIC(14,2)
+    created_at : TIMESTAMPTZ
+  }
+
+  entity dispute_appeals {
+    * id : UUID <<PK>>
+    --
+    * dispute_id : UUID <<FK>>
+    * submitted_by : UUID <<FK>>
+    reviewed_by : UUID <<FK>>
+    appeal_reason : TEXT
+    written_justification : TEXT
+    status : TEXT <<SUBMITTED|IN_REVIEW|APPROVED|REJECTED|CLOSED>>
+    final_decision_note : TEXT
+    created_at : TIMESTAMPTZ
+  }
+
+  entity dispute_status_logs {
+    * id : UUID <<PK>>
+    --
+    * dispute_id : UUID <<FK>>
+    changed_by : UUID <<FK>>
+    old_status : TEXT
+    new_status : TEXT
+    note : TEXT
+    created_at : TIMESTAMPTZ
+  }
+}
+
+' ─── MESSAGING ──────────────────────────────────────────────────
+package "Messaging" #F4ECF7 {
+
+  entity conversations {
+    * id : UUID <<PK>>
+    --
+    * buyer_id : UUID <<FK>>
+    * seller_id : UUID <<FK>>
+    product_id : UUID <<FK>>
+    created_at : TIMESTAMPTZ
+    updated_at : TIMESTAMPTZ
+  }
+
+  entity messages {
+    * id : UUID <<PK>>
+    --
+    * conversation_id : UUID <<FK>>
+    * sender_id : UUID <<FK>>
+    content : TEXT
+    attachment_url : TEXT
+    is_read : BOOLEAN
+    edited_at : TIMESTAMPTZ
+    deleted_at : TIMESTAMPTZ
+    created_at : TIMESTAMPTZ
+  }
+}
+
+' ─── TRUST & VERIFICATION ───────────────────────────────────────
+package "Trust & Verification" #F0F4F8 {
+
+  entity seller_verifications {
+    * id : UUID <<PK>>
+    --
+    * seller_id : UUID <<FK>>
+    reviewed_by : UUID <<FK>>
+    status : TEXT
+    government_id_url : TEXT
+    selfie_url : TEXT
+    business_permit_url : TEXT
+    store_name : TEXT
+    bank_name : TEXT
+    submission_date : TIMESTAMPTZ
+    review_date : TIMESTAMPTZ
+    rejection_reason : TEXT
+  }
+
+  entity verification_documents {
+    * id : UUID <<PK>>
+    --
+    * verification_id : UUID <<FK>>
+    document_type : TEXT
+    file_url : TEXT
+    s3_key : TEXT
+    file_name : TEXT
+    file_size : INT
+    mime_type : TEXT
+    status : TEXT
+    rejection_note : TEXT
+  }
+
+  entity verification_logs {
+    * id : UUID <<PK>>
+    --
+    * verification_id : UUID <<FK>>
+    performed_by : UUID <<FK>>
+    action : TEXT
+    previous_status : TEXT
+    new_status : TEXT
+    note : TEXT
+    created_at : TIMESTAMPTZ
+  }
+
+  entity trust_scores {
+    * id : UUID <<PK>>
+    --
+    * seller_id : UUID <<FK, UNIQUE>>
+    score : INT (0–100)
+    category : TEXT
+    verification_score : INT
+    account_age_score : INT
+    order_completion_score : INT
+    delivery_success_score : INT
+    customer_rating_score : INT
+    dispute_history_score : INT
+    refund_frequency_score : INT
+    response_time_score : INT
+    cancellation_rate_score : INT
+    last_calculated_at : TIMESTAMPTZ
+  }
+
+  entity trust_score_history {
+    * id : UUID <<PK>>
+    --
+    * seller_id : UUID <<FK>>
+    previous_score : INT
+    new_score : INT
+    previous_category : TEXT
+    new_category : TEXT
+    change_reason : TEXT
+    created_at : TIMESTAMPTZ
+  }
+
+  entity seller_badges {
+    * id : UUID <<PK>>
+    --
+    * seller_id : UUID <<FK>>
+    badge_type : TEXT <<VERIFIED_SELLER|TOP_SELLER|TRUSTED_SELLER|FAST_RESPONDER|HIGH_VOLUME|RISING_STAR>>
+    awarded_at : TIMESTAMPTZ
+    expires_at : TIMESTAMPTZ
+    is_active : BOOLEAN
+  }
+
+  entity seller_risk_flags {
+    * id : UUID <<PK>>
+    --
+    * seller_id : UUID <<FK>>
+    flag_type : TEXT
+    severity : TEXT <<LOW|MEDIUM|HIGH|CRITICAL>>
+    description : TEXT
+    status : TEXT <<OPEN|INVESTIGATING|RESOLVED|DISMISSED>>
+    resolved_by : UUID <<FK>>
+    created_at : TIMESTAMPTZ
+  }
+
+  entity buyer_risk_flags {
+    * id : UUID <<PK>>
+    --
+    * buyer_id : UUID <<FK>>
+    flag_type : TEXT
+    severity : TEXT
+    description : TEXT
+    status : TEXT
+    resolved_by : UUID <<FK>>
+    created_at : TIMESTAMPTZ
+  }
+
+  entity notifications {
+    * id : UUID <<PK>>
+    --
+    * user_id : UUID <<FK>>
+    type : TEXT
+    title : TEXT
+    message : TEXT
+    data : JSONB
+    is_read : BOOLEAN
+    read_at : TIMESTAMPTZ
+    created_at : TIMESTAMPTZ
+  }
+
+  entity admin_seller_actions {
+    * id : UUID <<PK>>
+    --
+    * seller_id : UUID <<FK>>
+    admin_id : UUID <<FK>>
+    action_type : TEXT <<TRAINING_PROVIDED|SUPPORT_NOTE|WARNING_ISSUED|PENALTY_APPLIED|APPROVED_FOR_LISTING|SENT_BACK_FOR_REVIEW>>
+    note : TEXT
+    created_at : TIMESTAMPTZ
+  }
+
+  entity feedback_entries {
+    * id : UUID <<PK>>
+    --
+    * user_id : UUID <<FK>>
+    role : TEXT
+    title : TEXT
+    category : TEXT
+    message : TEXT
+    status : TEXT
+    created_at : TIMESTAMPTZ
+  }
+}
+
+' ─── RELATIONSHIPS ───────────────────────────────────────────────
+
+' Users → Auth
+users ||--o{ trusted_devices : "has trusted\ndevices"
+users ||--o{ admin_codes : "created_by / used_by"
+users ||--o{ admin_invites : "created_by / used_by"
+
+' Users → Business
+users ||--o{ businesses : "seller_account_id"
+users ||--o{ business_memberships : "is member of"
+businesses ||--o{ business_memberships : "has members"
+businesses ||--o{ seller_invitations : "sends invitations"
+users ||--o{ seller_invitations : "invited_by"
+users ||--o| seller_onboarding_applications : "has onboarding"
+businesses ||--o{ seller_onboarding_applications : "linked to"
+businesses ||--o| business_ownership : "has ownership record"
+users ||--o{ business_ownership : "registrant_id"
+businesses ||--o{ beneficial_owners : "has beneficial owners"
+users ||--o{ seller_payout_accounts : "has payout accounts"
+businesses ||--o{ seller_payout_accounts : "linked to"
+
+' Products
+users ||--o{ products : "seller lists"
+
+' Orders
+users ||--o{ orders : "buyer places"
+orders ||--o{ order_items : "contains"
+products ||--o{ order_items : "included in"
+users ||--o{ order_items : "seller_id"
+orders ||--o{ order_tracking : "has tracking events"
+orders ||--o{ order_tracking_locations : "has GPS points"
+orders ||--o{ order_handover_tokens : "has QR tokens"
+users ||--o{ order_handover_tokens : "buyer_id"
+users ||--o{ addresses : "has addresses"
+orders ||--o{ reviews : "generates"
+products ||--o{ reviews : "receives"
+users ||--o{ reviews : "buyer writes"
+orders ||--o{ evidence_files : "has evidence"
+users ||--o{ evidence_files : "uploader_id"
+
+' Escrow
+users ||--o| seller_wallets : "seller has wallet"
+orders ||--o{ escrow_payments : "has escrow"
+users ||--o{ escrow_payments : "seller_id / buyer_id"
+orders ||--o{ escrow_ledger : "logged in"
+users ||--o{ escrow_ledger : "seller/buyer/performed_by"
+orders ||--o{ settlement_releases : "has settlements"
+users ||--o{ settlement_releases : "seller_id"
+orders ||--o{ escrow_refunds : "has refunds"
+users ||--o{ escrow_refunds : "seller_id / performed_by"
+orders ||--o{ escrow_freezes : "has freezes"
+users ||--o{ escrow_freezes : "seller_id / performed_by"
+orders ||--o{ escrow_adjustments : "has adjustments"
+users ||--o{ escrow_adjustments : "seller_id / performed_by"
+users ||--o{ audit_trail : "user_id"
+orders ||--o{ audit_trail : "order_id"
+
+' Disputes
+orders ||--o{ disputes : "can be disputed"
+users ||--o{ disputes : "buyer / seller / admin"
+disputes ||--o{ dispute_evidence : "has evidence"
+users ||--o{ dispute_evidence : "uploaded_by"
+disputes ||--o{ dispute_messages : "has messages"
+users ||--o{ dispute_messages : "sender_id"
+disputes ||--o| dispute_resolutions : "has resolution"
+users ||--o{ dispute_resolutions : "resolved_by"
+disputes ||--o{ dispute_appeals : "can be appealed"
+users ||--o{ dispute_appeals : "submitted_by / reviewed_by"
+disputes ||--o{ dispute_status_logs : "status history"
+
+' Messaging
+users ||--o{ conversations : "buyer / seller"
+products ||--o{ conversations : "about product"
+conversations ||--o{ messages : "contains messages"
+users ||--o{ messages : "sender_id"
+
+' Trust & Verification
+users ||--o{ seller_verifications : "seller has verification"
+users ||--o{ verification_logs : "performed_by"
+seller_verifications ||--o{ verification_documents : "has documents"
+seller_verifications ||--o{ verification_logs : "has log"
+verification_documents ||--o| business_ownership : "authorization_document_id"
+users ||--o| trust_scores : "seller has score"
+users ||--o{ trust_score_history : "seller history"
+users ||--o{ seller_badges : "seller earns badges"
+users ||--o{ seller_risk_flags : "seller_id"
+users ||--o{ buyer_risk_flags : "buyer_id"
+users ||--o{ notifications : "receives"
+users ||--o{ admin_seller_actions : "seller_id / admin_id"
+users ||--o{ feedback_entries : "submits"
+
+@enduml

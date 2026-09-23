@@ -2,6 +2,14 @@
 
 This document records only the reconciliation changes made to the Job 2.11 authority and documentation set. It does not describe any runtime implementation work.
 
+## Correction / reconciliation cycle — 2026-09-23
+
+The historical entries below describe the earlier three-writer source inventory. They mean three current legacy/correction writers A/B/C; they do not define the final target inventory. The corrected target is A/B/C plus future delivery-originated Writer D (four target writers).
+
+This cycle reconciled the user-supplied I-01–I-32 ledger in `Job_2.11_Delivery_Actor_Implementation_Plan.md` and `Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design_Final_Reconciled.md`, and replaced the stale ledger-missing status in `Job_2.11_Correction_and_Reconciliation_Report.md`. Older technical-design drafts are marked superseded; public retry entries and conflicting evidence/gate vocabulary were normalized. `Job_2.11_Delivery_Actor_Implementation_Report.md` remains an unmodified historical implementation report.
+
+The exact logistics task trigger is `POST /api/admin/orders/:id/logistics` with `action=pickup_request`, successfully transitioning an eligible order to `SHIPPED`. The current repository still cannot establish immutable order-item-to-business identity. The task-creation path and pickup transition therefore remain fail-closed pending that architectural prerequisite. Overall correction status is **BLOCKED**, independent re-examination remains required, and implementation authorization remains closed. No source, schema, migration, runtime gate, or test was changed or activated.
+
 ## Files updated
 
 ### 1) Job_2.11_Delivery_Actor_Blocker_and_Unknown_State_Reconciliation.md
