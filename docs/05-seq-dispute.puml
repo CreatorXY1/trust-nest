@@ -1,0 +1,131 @@
+@startuml TrustNest_Sequence_Dispute
+skinparam defaultFontSize 11
+skinparam sequenceParticipantBorderColor #2C3E50
+skinparam sequenceParticipantBackgroundColor #FDF2F8
+skinparam sequenceActorBorderColor #2C3E50
+skinparam sequenceActorBackgroundColor #D6EAF8
+skinparam sequenceArrowColor #555555
+skinparam sequenceLifeLineBorderColor #AEB6BF
+skinparam sequenceGroupBackgroundColor #FDFEFE
+skinparam sequenceGroupBorderColor #85929E
+skinparam noteBorderColor #F0B27A
+skinparam noteBackgroundColor #FEF9E7
+skinparam roundcorner 8
+
+title TrustNest — Dispute & Resolution Flow
+
+actor      "Buyer"                              as B
+actor      "Seller"                             as S
+actor      "Admin\n(Payments & Finance)"        as A
+participant "POST /api/disputes"                 as DISP_CREATE
+participant "EscrowService"                      as ESC
+participant "POST /api/disputes/:id/evidence"    as EV_EP
+participant "POST /api/disputes/:id/messages"    as MSG_EP
+participant "POST /api/disputes/:id/response"    as RESP_EP
+participant "PATCH /api/admin/disputes/:id"      as ADM_UPD
+participant "POST /api/admin/disputes/:id/resolve" as ADM_RES
+participant "Socket.IO"                          as SOCK
+database   "disputes"                            as DISP_DB
+database   "escrow_payments\n& escrow_freezes"  as ESC_DB
+database   "dispute_evidence"                    as EV_DB
+database   "dispute_messages"                    as MSG_DB
+database   "dispute_resolutions"                 as RES_DB
+database   "dispute_status_logs\n(auto-trigger)" as LOG_DB
+
+== 1. Buyer Opens Dispute ==
+
+B -> DISP_CREATE : POST /api/disputes\n{ orderId, category,\n  description,\n  requestedResolution }
+note right B : Order must be\nin eligible status\n(DELIVERED, etc.)
+DISP_CREATE -> DISP_DB : INSERT disputes\n(status=OPEN,\n seller_response_deadline=NOW()+3days)
+DISP_CREATE -> ESC : freezeOrderEscrow(orderId)
+ESC -> ESC_DB : UPDATE escrow_payments\nSET financial_state=FROZEN
+ESC -> ESC_DB : INSERT escrow_freezes\n(status=FROZEN)
+DISP_CREATE -> DISP_DB : UPDATE orders\nSET status=DISPUTED
+DISP_CREATE -> SOCK : emit notification\nto seller (user:{sellerId})
+DISP_CREATE --> B : { disputeId }
+LOG_DB -> LOG_DB : Trigger auto-inserts\ndispute_status_logs row
+
+== 2. Evidence Submission ==
+
+B -> EV_EP : POST /api/disputes/:id/evidence\n(multipart file)
+EV_EP -> EV_DB : INSERT dispute_evidence\n(uploaded_by=buyerId, s3_key)
+EV_EP --> B : { evidenceId }
+
+S -> EV_EP : POST /api/disputes/:id/evidence\n(multipart file)
+EV_EP -> EV_DB : INSERT dispute_evidence\n(uploaded_by=sellerId, s3_key)
+EV_EP --> S : { evidenceId }
+
+== 3. Dispute Messaging ==
+
+B -> MSG_EP : POST /api/disputes/:id/messages\n{ message: "..." }
+MSG_EP -> MSG_DB : INSERT dispute_messages\n(sender_id=buyerId,\n is_internal_note=false)
+MSG_EP -> SOCK : emit notification to seller
+MSG_EP --> B : ok
+
+S -> MSG_EP : POST /api/disputes/:id/messages\n{ message: "..." }
+MSG_EP -> MSG_DB : INSERT dispute_messages\n(sender_id=sellerId)
+MSG_EP -> SOCK : emit notification to buyer
+MSG_EP --> S : ok
+
+== 4. Seller Responds ==
+
+S -> RESP_EP : POST /api/disputes/:id/response\n{ sellerResponse: "REJECT_CLAIM",\n  sellerResponseNote: "..." }
+RESP_EP -> DISP_DB : UPDATE disputes\nSET seller_response=REJECT_CLAIM,\nseller_response_note=...,\nstatus=UNDER_REVIEW
+RESP_EP -> SOCK : notify buyer & admin
+RESP_EP --> S : ok
+LOG_DB -> LOG_DB : Auto-log status change\nOPEN → UNDER_REVIEW
+
+== 5. Admin Review ==
+
+A -> ADM_UPD : PATCH /api/admin/disputes/:id\n{ status: 'INVESTIGATION' }
+ADM_UPD -> DISP_DB : UPDATE disputes\nSET status=INVESTIGATION,\nadmin_id=adminId
+ADM_UPD -> SOCK : notify buyer & seller
+ADM_UPD --> A : ok
+LOG_DB -> LOG_DB : Auto-log status change
+
+A -> ADM_UPD : PATCH → status: RESOLUTION_PENDING
+ADM_UPD -> DISP_DB : UPDATE disputes\nSET status=RESOLUTION_PENDING
+LOG_DB -> LOG_DB : Auto-log
+
+== 6a. Resolution — Buyer Wins (Refund) ==
+
+group Buyer Wins
+  A -> ADM_RES : POST /api/admin/disputes/:id/resolve\n{ resolutionType: 'BUYER_WINS',\n  decisionSummary: "...",\n  refundAmount: 500.00 }
+  ADM_RES -> RES_DB : INSERT dispute_resolutions\n(resolution_type=BUYER_WINS,\n refund_amount=500.00)
+  ADM_RES -> ESC : refundOrderPayments(\n  orderId, refundAmount)
+  ESC -> ESC_DB : UPDATE escrow_payments\nSET financial_state=REFUNDED\n(or PARTIALLY_REFUNDED)
+  ESC -> ESC_DB : UPDATE seller_wallets\nheld_balance -= amount
+  ESC -> ESC_DB : INSERT escrow_refunds (FULL or PARTIAL)
+  ADM_RES -> DISP_DB : UPDATE disputes SET status=RESOLVED,\nresolved_by=adminId
+  ADM_RES -> DISP_DB : UPDATE orders SET status=REFUNDED
+  ADM_RES -> SOCK : notify buyer & seller
+  ADM_RES --> A : { resolved: true }
+end
+
+== 6b. Resolution — Seller Wins (Release Escrow) ==
+
+group Seller Wins
+  A -> ADM_RES : POST /api/admin/disputes/:id/resolve\n{ resolutionType: 'SELLER_WINS',\n  decisionSummary: "..." }
+  ADM_RES -> RES_DB : INSERT dispute_resolutions\n(resolution_type=SELLER_WINS)
+  ADM_RES -> ESC : releaseOrderEscrow(orderId)
+  ESC -> ESC_DB : UPDATE escrow_payments\nSET financial_state=RELEASED
+  ESC -> ESC_DB : UPDATE seller_wallets\navailable_balance += amount\nheld_balance -= amount
+  ESC -> ESC_DB : INSERT settlement_releases (ADMIN_OVERRIDE)
+  ADM_RES -> DISP_DB : UPDATE disputes SET status=RESOLVED
+  ADM_RES -> DISP_DB : UPDATE orders SET status=COMPLETED
+  ADM_RES -> SOCK : notify buyer & seller
+  ADM_RES --> A : { resolved: true }
+end
+
+== 7. Appeal (optional) ==
+
+B -> DISP_DB : POST /api/disputes/:id/appeal\n{ appealReason, writtenJustification }
+DISP_DB -> DISP_DB : INSERT dispute_appeals\n(status=SUBMITTED)
+DISP_DB -> DISP_DB : UPDATE disputes SET status=APPEALED
+LOG_DB -> LOG_DB : Auto-log RESOLVED → APPEALED
+
+A -> DISP_DB : POST /api/admin/disputes/:id/appeal/resolve\n{ status: 'APPROVED',\n  finalDecisionNote: "..." }
+DISP_DB -> DISP_DB : UPDATE dispute_appeals\nSET status=APPROVED,\nreviewed_by=adminId
+DISP_DB -> DISP_DB : UPDATE disputes SET status=CLOSED
+
+@enduml

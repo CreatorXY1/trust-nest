@@ -1,0 +1,8 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "indexing": {
+    "enabled": true,
+    "provider": "kilo",
+    "model": "qwen/qwen3-embedding-8b"
+  }
+}

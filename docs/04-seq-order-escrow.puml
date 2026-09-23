@@ -1,0 +1,122 @@
+@startuml TrustNest_Sequence_OrderEscrow
+skinparam defaultFontSize 11
+skinparam sequenceParticipantBorderColor #2C3E50
+skinparam sequenceParticipantBackgroundColor #EBF5FB
+skinparam sequenceActorBorderColor #2C3E50
+skinparam sequenceActorBackgroundColor #D6EAF8
+skinparam sequenceArrowColor #555555
+skinparam sequenceLifeLineBorderColor #AEB6BF
+skinparam sequenceGroupBackgroundColor #FDFEFE
+skinparam sequenceGroupBorderColor #85929E
+skinparam noteBorderColor #F0B27A
+skinparam noteBackgroundColor #FEF9E7
+skinparam roundcorner 8
+
+title TrustNest — Order Lifecycle & Escrow Flow
+
+actor      "Buyer"                       as B
+actor      "Seller"                      as S
+participant "POST /api/orders"            as CREATE_ORD
+participant "POST /api/payments/intent"   as PAY_INT
+participant "Stripe API"                  as STRIPE
+participant "POST /api/payments/confirm"  as PAY_CONF
+participant "EscrowService"               as ESC
+database   "orders"                       as ORD_DB
+database   "escrow_payments"              as ESC_DB
+database   "seller_wallets"               as WALLET
+database   "escrow_ledger"                as LEDGER
+participant "PATCH /api/seller/orders/:id/status" as SELLER_STATUS
+participant "Socket.IO"                   as SOCK
+participant "GET /api/orders/:id/qr"      as QR_EP
+participant "POST /api/orders/verify-qr"  as QR_VERIFY
+participant "POST /api/orders/:id/confirm-receipt" as CONFIRM_EP
+participant "Auto-Release Job\n(cron)"    as CRON
+
+== 1. Cart & Checkout ==
+
+B -> CREATE_ORD : POST /api/orders\n{ items, shippingAddressId }
+CREATE_ORD -> ORD_DB : INSERT orders (status=PENDING)\nINSERT order_items\nINSERT order_tracking (PENDING)
+ORD_DB --> CREATE_ORD : order record
+CREATE_ORD --> B : { orderId, total, checkoutKey }
+
+== 2. Payment & Escrow Hold ==
+
+B -> PAY_INT : POST /api/payments/intent\n{ orderId }
+PAY_INT -> STRIPE : createPaymentIntent\n(amount, currency, metadata)
+STRIPE --> PAY_INT : { clientSecret, paymentIntentId }
+PAY_INT --> B : { clientSecret }
+
+B -> STRIPE : Stripe.js confirmCardPayment\n(clientSecret)
+STRIPE --> B : { status: 'succeeded' }
+
+B -> PAY_CONF : POST /api/payments/confirm\n{ orderId, paymentIntentId }
+PAY_CONF -> STRIPE : retrievePaymentIntent(id)
+STRIPE --> PAY_CONF : { status: 'succeeded' }
+
+PAY_CONF -> ESC : recordPaymentHeld(\n  orderId, sellerId, buyerId, amount)
+ESC -> ESC_DB : INSERT escrow_payments\n(financial_state=HELD)
+ESC -> WALLET : INSERT or UPDATE seller_wallets\nheld_balance += amount
+ESC -> LEDGER : INSERT escrow_ledger\n(PAYMENT_HELD, balance_before,\n balance_after)
+ESC --> PAY_CONF : done
+
+PAY_CONF -> ORD_DB : UPDATE orders\nSET status=PAYMENT_HELD,\npayment_intent_id=...
+PAY_CONF -> SOCK : emit to order:{id}\n{ event: 'order:status', status: 'PAYMENT_HELD' }
+PAY_CONF --> B : { success: true }
+SOCK --> S : order status notification
+
+== 3. Seller Fulfillment ==
+
+S -> SELLER_STATUS : PATCH /api/seller/orders/:id/status\n{ status: 'CONFIRMED' }
+SELLER_STATUS -> ORD_DB : UPDATE orders SET status=CONFIRMED
+SELLER_STATUS -> ORD_DB : INSERT order_tracking (CONFIRMED)
+SELLER_STATUS -> SOCK : emit order:status update
+SELLER_STATUS --> S : ok
+SOCK --> B : "Your order is confirmed"
+
+S -> SELLER_STATUS : PATCH → status: PROCESSING
+S -> SELLER_STATUS : PATCH → status: SHIPPED\n{ courierPartner, courierTrackingId }
+S -> SELLER_STATUS : PATCH → status: OUT_FOR_DELIVERY
+note right S : Each step adds a row\nto order_tracking and\nemits a Socket event
+
+== 4. QR Handover Verification ==
+
+B -> QR_EP : GET /api/orders/:id/qr
+QR_EP -> QR_EP : Generate signed JWT payload\n{ orderId, buyerId, exp }
+QR_EP -> ORD_DB : INSERT order_handover_tokens\n(token_hash=SHA256(payload),\n expires_at=+30min)
+QR_EP --> B : { qrPayload, expiresAt }
+note over B : Buyer shows QR\nto courier/seller
+
+S -> QR_VERIFY : POST /api/orders/verify-qr\n{ qrPayload }
+QR_VERIFY -> QR_VERIFY : Verify JWT signature
+QR_VERIFY -> ORD_DB : SELECT order_handover_tokens\nWHERE token_hash=SHA256(qrPayload)\nAND consumed_at IS NULL\nAND expires_at > NOW()
+ORD_DB --> QR_VERIFY : token row
+QR_VERIFY -> ORD_DB : UPDATE token SET consumed_at=NOW()
+QR_VERIFY -> ORD_DB : UPDATE orders SET status=HANDOVER_VERIFIED
+QR_VERIFY -> SOCK : emit order:status
+QR_VERIFY --> S : { verified: true }
+SOCK --> B : "Delivery verified via QR"
+
+== 5a. Buyer Confirms Receipt (manual) ==
+
+B -> CONFIRM_EP : POST /api/orders/:id/confirm-receipt
+CONFIRM_EP -> ESC : releaseOrderEscrow(orderId)
+ESC -> ESC_DB : UPDATE escrow_payments\nSET financial_state=RELEASED
+ESC -> WALLET : UPDATE seller_wallets\navailable_balance += amount\nheld_balance -= amount
+ESC -> LEDGER : INSERT escrow_ledger (RELEASE)
+ESC -> ORD_DB : INSERT settlement_releases
+ESC --> CONFIRM_EP : done
+CONFIRM_EP -> ORD_DB : UPDATE orders SET status=COMPLETED
+CONFIRM_EP -> SOCK : emit order:status COMPLETED
+CONFIRM_EP --> B : { success: true }
+
+== 5b. Auto-Release (if buyer doesn't confirm) ==
+
+CRON -> ORD_DB : SELECT orders WHERE status\nIN (DELIVERED, HANDOVER_VERIFIED)\nAND updated_at < NOW()-interval\n  ESCROW_AUTO_RELEASE_HOURS
+ORD_DB --> CRON : eligible orders
+CRON -> ESC : releaseOrderEscrow(orderId)\n[release_method=AUTO]
+ESC -> WALLET : available_balance += amount\nheld_balance -= amount
+ESC -> LEDGER : INSERT (RELEASE, AUTO)
+CRON -> ORD_DB : UPDATE orders SET status=COMPLETED
+note over CRON : Scheduled via setInterval\ndefault: 72 hours after delivery
+
+@enduml

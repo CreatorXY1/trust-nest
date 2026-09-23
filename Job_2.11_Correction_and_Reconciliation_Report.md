@@ -1,200 +1,86 @@
-# Job 2.11 Correction / Reconciliation Report
+# Job 2.11 — 32-Item Correction / Reconciliation Report
 
-**Date:** 2026-09-23  
-**Scope:** Planning and repository reconciliation only. No Job 2.11 implementation, migration, runtime-gate activation, source edit, database mutation, or test execution was performed.
+**Date:** 2026-09-23
+**Decision:** BLOCKED
+**Scope:** Documentation and repository-fact reconciliation only. No implementation, migration execution, database mutation, test execution, or runtime-gate activation was performed.
 
-## 1. Decision and stopping condition
+## Decision and evidence boundary
 
-The authoritative 32-item issue ledger was not found in the repository. Repository-wide search covered Job 2.11 documents and searched the requested numbering and ledger phrases (`Issue 1` through `Issue 32`, `32-item`, `32 item`, issue/correction/reconciliation/blocker ledger). No candidate ledger or exact 32-item baseline was located. Per the correction request, item-level reconciliation stops here. No issue wording or issue numbers have been reconstructed.
+The user-supplied `Job 2.11 — 32-Item Correction / Reconciliation Plan` is the exact ledger source. It defines I-01 through I-32 and requires individual dispositions. The corrected implementation plan and Final Reconciled specification now express the reconciled target contracts. A fresh source review confirms the existing logistics trigger and confirms that current order data cannot establish an immutable order-obligation-to-business relationship. That unresolved relationship is a necessary source fact; therefore overall reconciliation is **BLOCKED**, and task creation remains fail-closed. A corrected plan is not implementation or runtime verification.
 
-This report records independently verifiable plan contradictions and repository compatibility findings, but they cannot be assigned to original issue numbers without the source ledger. The matrix is therefore not fabricated, and no item is declared closed.
+Pre-edit checkout record: branch `main`, commit `fcfd08a3334bd682ec6cc5b319b0019fc349bcd9`. The fresh status contained only the eight pre-existing untracked `docs/*.puml` files; they were preserved. During this correction, only Job 2.11 planning/specification documents and this report were edited. No source, schema, migration, test, architecture overview, or implementation report was edited.
 
-## 2. Worktree protection record
+## 32-item reconciliation matrix
 
-Pre-inspection status was captured before repository inspection. The checkout was on branch `main`, commit `3b077fb6d78abfcbfa5ff1cfa8e89003ef9b2287`. Existing modified and untracked paths at that point were:
+Statuses describe plan-level correction, not feature implementation. `PARTIALLY CORRECTED` means a deterministic target contract is recorded but repository compatibility still depends on an explicit prerequisite. `BLOCKED` marks the unresolved business-identity fact.
 
-```text
- M PROJECT_REVIEW.md
- M TECHNICAL_ARCHITECTURE.md
- M schema.sql
-?? Job_2.10_Delivery_Actor_Architecture_Completion_Verification.md
-?? Job_2.10_Delivery_Actor_Architecture_and_Decision_Record.md
-?? Job_2.10_Delivery_Actor_Architecture_and_Decision_Record_Corrected.md
-?? Job_2.10_Delivery_Actor_Architecture_and_Decision_Record_Refined.md
-?? Job_2.11_Delivery_Actor_Blocker_and_Unknown_State_Reconciliation.md
-?? Job_2.11_Delivery_Actor_Implementation_Plan.md
-?? Job_2.11_Delivery_Actor_Implementation_Report.md
-?? Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design.md
-?? Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design_Final.md
-?? Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design_Final_Reconciled.md
-?? Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design_Refined.md
-?? Job_2.11_Delivery_Actor_Reconciliation_Change_Log.md
-?? Job_2.7.1_Backend_Runtime_Adversarial_Authorization_and_Manual_Governance_Verification_Report.md
-?? Job_2.8.1_Case_Docket_and_RFI_Architecture_Integration_Review.md
-?? Job_2.8.2_Case_Docket_and_RFI_Verification_Report.md
-?? Job_2.8.3_Correction_and_Reconciliation_Report.md
-?? Job_2.8.4_Completion_Verification_Report.md
-?? Job_2.8_Case_Docket_and_RFI_Implementation_Report.md
-?? Job_2.8_Final_Closure_Report.md
-?? Job_2.8_Final_Closure_Route_Reconciliation_Report.md
-?? Job_2.9.1_Delivery_Actor_Architecture_and_Boundary_Investigation.md
-?? Job_2.9_Seller_Owned_Delivery_and_Fulfillment_Architecture_Audit.md
-?? docs/01-erd.puml
-?? docs/02-use-case.puml
-?? docs/03-seq-auth.puml
-?? docs/04-seq-order-escrow.puml
-?? docs/05-seq-dispute.puml
-?? docs/06-seq-onboarding.puml
-?? docs/07-component.puml
-?? docs/08-state-diagrams.puml
-?? researcher-voice-manuscript-editor.SKILL.md
-```
+| Item | Root Cause | Correction Applied | Plan Sections Changed | Cross-Document Check | Repository Compatibility | Status | Remaining Action |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| I-01 | Current and target writer counts conflated. | State A/B/C as three current legacy writers and D as future; target is four. | Plan §§1, 3-4; reconciled spec §§1, 3. | Matches blocker report and current-source inventory. | A/B/C present; D absent. | CORRECTED | Re-scan before implementation. |
+| I-02 | Historical worktree state embedded in execution instructions. | Replaced with a reusable timestamp/branch/commit/tracked/untracked/target-file capture procedure. | Plan safety and baseline sections. | Report retains historical evidence only. | Fresh baseline is recorded in this report; diagrams preserved. | CORRECTED | Capture again immediately before implementation. |
+| I-03 | Phase 0 mixed initial gate with post-protection evidence. | Split into pre-implementation Phase 0A and post-protection Phase 0B. | Plan §§6-7 and phase dependencies. | Phase 0B precedes Phase 10 task creation. | Consistent with absent current delivery implementation. | CORRECTED | Produce each checkpoint's evidence when authorized. |
+| I-04 | Migration recovery and history preservation underspecified. | Added lock, immutable version/checksum, preflight, transactional application where supported, sanitized failure record, closed gates, forward repair, and non-destructive deactivation. | Plan Phase 1. | Final Reconciled schema remains additive and gates closed. | No Job 2.11 migration exists. | CORRECTED | Implement and verify only after separate authorization. |
+| I-05 | Capability mutations lacked full command contracts. | Defined owner-only grant/suspend/restore/revoke surface, DTOs, expected versions, bounded reason, predicates, outcomes, errors, audit, and transaction ownership. | Plan capability/API sections; reconciled spec §5 and gate table. | Canonical gate is `CAPABILITY_MANAGEMENT`. | Capability service/API absent; target is additive. | CORRECTED | Implement and verify after authorization. |
+| I-06 | Suspension/revocation effects were left implicit. | Added state-by-assignment effects; restore does not restore assignments; revoked history is terminal. | Plan capability lifecycle; reconciled spec §12. | Consistent with assignment execution predicates. | No capability records currently exist. | CORRECTED | Encode and test before opening gate. |
+| I-07 | Order State Service was conceptual only. | Specified lock, validation, transition, tracking, result, context, version, and error contract. | Plan Phase 6/API; reconciled spec §§13-16. | Service ownership aligns in both documents. | Service does not exist; current writers are distributed. | CORRECTED | Establish transaction-aware service under implementation authorization. |
+| I-08 | Boundary and service both appeared to own locking. | Order State Service owns actual Order lock; boundary owns shared transaction lifecycle and invokes the service. | Plan §§7, 13, 20; reconciled spec §§13-16. | Wording now assigns a single lock owner. | No shared lock protocol currently exists. | CORRECTED | Implement one shared serialization mechanism. |
+| I-09 | Phase dependency pointed at wrong task-creation phase. | Changed task-creation prerequisite reference to Phase 10 and audited phase sequence. | Plan Phase 0B/dependency references. | No remaining “before Phase 9 task creation” claim. | Phase 10 is task creation. | CORRECTED | None at plan level. |
+| I-10 | System-triggered task creation lacked actor provenance. | Defined `SYSTEM_ACTOR`, stable application identifier, correlation/request provenance, and no human impersonation. | Plan audit/task creation; reconciled spec audit contract. | Same system provenance model across task creation and audit. | No task/audit implementation exists. | CORRECTED | Implement stable identifier and audit fields. |
+| I-11 | Task factory trigger was unspecified. | Named existing `POST /api/admin/orders/:id/logistics`, `action=pickup_request`, eligible source states, and successful transition to `SHIPPED`; excluded other actions/no-ops. | Plan Phase 10/task API; reconciled spec §§1, 18. | Trigger matches both documents. | Route/service and source states exist; task integration does not. | PARTIALLY CORRECTED | Keep creation fail-closed until immutable business identity is established. |
+| I-12 | Concurrent duplicate result was undefined. | Order serialization plus unique `(order_id, obligation_key)`; loser reloads canonical task and compares identity, returning canonical result or explicit conflict. | Plan task creation; reconciled spec §19. | No raw database uniqueness error is a domain response. | Task table/lock protocol absent; business identity prerequisite blocks use. | PARTIALLY CORRECTED | Implement and test after identity and lock prerequisites. |
+| I-13 | Obligation vocabulary and derivation were open-ended. | Closed lowercase `standard_delivery`, derived only from successful pickup request to `SHIPPED`; immutable and server-generated. | Plan task creation/API; reconciled spec §§18-19. | Same vocabulary and unique key across docs. | Trigger exists; authoritative business binding does not. | PARTIALLY CORRECTED | Do not create tasks until business provenance is resolved. |
+| I-14 | Assignment management commands had no complete surface. | Defined propose/assign/reassign/revoke/cancel/close/successor commands with actors, DTOs, locks, versions, audit, errors, and idempotency. | Plan assignment/API sections; reconciled spec §§20, 26. | Management commands remain separate from execution. | No assignment service/API exists. | CORRECTED | Implement only after authorization. |
+| I-15 | Assignment transitions lacked actor/predicate matrix. | Added transition table for proposal, assignment, accept/decline, revoke, cancel, reassignment, successor, and close. | Plan assignment lifecycle; reconciled spec §§20-21. | Same active-assignment and successor constraints. | No assignment persistence exists. | CORRECTED | Verify state constraints and authorization in implementation. |
+| I-16 | Failed-task retry transition missing. | Added same-task `FAILED -> IN_PROGRESS`; retry writes audit and allocates no attempt until subsequent attempt finalization. | Plan lifecycle/API; reconciled spec §§21-22. | State table and retry command agree. | No task state machine exists. | CORRECTED | Implement with immutable attempt semantics. |
+| I-17 | Public retry routes contradicted internal-only policy. | Standardized `RetryFailedDeliveryTask` as internal application-boundary command; removed public retry route entries across planning/spec documents. | Plan API; reconciled spec; older specs supersession cleanup. | Search found no `/retry` public contract remaining. | No delivery retry route exists in source. | CORRECTED | Preserve internal-only boundary in future API review. |
+| I-18 | Provider session lifecycle lacked control operations. | Defined issue/revoke/expire/replace/rotate/invalidate, trusted subject binding, expiry, replay protection, revalidation, and error/response contract. | Plan provider section/API; reconciled spec provider sections. | No client-selected provider subject. | Provider sessions/auth adapter absent. | CORRECTED | Implement only after provider gate prerequisites. |
+| I-19 | Database rollback was treated as object-store rollback. | Added private staging, manifest validation, DB reference transaction, finalize, and bounded orphan reconciliation; referenced objects protected. | Plan evidence/storage sections; reconciled spec evidence sections. | Same staged/non-committed compensation model. | No delivery storage adapter is present. | CORRECTED | Establish actual private storage and reconciliation worker. |
+| I-20 | Evidence retrieval/access rules were underspecified. | Defined actor-scoped seller/provider/admin/buyer projections, short-lived one-use proxy, access audit, privacy filtering, and denial behavior. | Plan read/evidence sections; reconciled spec evidence/API sections. | No public object URL contract. | No evidence retrieval service/storage exists. | CORRECTED | Implement and verify authorization before enabling reads. |
+| I-21 | Actors lacked minimum discovery and read contracts. | Defined scoped offer, task-list/detail, assignment detail, execution projection, seller reads, and governed admin reads. | Plan minimum read model; reconciled spec read/API sections. | Projection scopes exclude unrelated buyer/finance/dispute data. | Read APIs and task persistence absent. | CORRECTED | Implement after identity and authorization prerequisites. |
+| I-22 | Retention policy lacked executable lifecycle. | Specified retained/pending/disposed/failed state, 180-day selection, legal hold, scheduled `SKIP LOCKED` work, verification, audit, and bounded retry. | Plan retention; reconciled spec retention sections. | Retention remains separate from completion gate. | No retention metadata/worker exists. | CORRECTED | Implement and verify disposition lifecycle. |
+| I-23 | Admin delivery intervention risked becoming a generic mutation tunnel. | Bounded governed Model A intervention matrix for reassignment/cancel/return/recovery with scope, preconditions, effects, transaction, audit, idempotency, and prohibited actions. | Plan admin/API sections; reconciled spec §26. | Delivery intervention does not bypass Order State Service. | Existing Model A governance exists; delivery surface absent. | CORRECTED | Map exact permissions when implementing. |
+| I-24 | Intervention rule could be read to prohibit legacy A/B/C. | Explicitly separated task administration from taskless legacy correction authorities; A/B/C retain guards, reason, attribution, audit. | Plan writer boundary; reconciled spec §§1, 24. | Matches four-writer target and blocker report. | Existing correction writers need new protection/audit. | CORRECTED | Implement legacy protection before enabling D. |
+| I-25 | Idempotency reservation/mutation transaction sequence conflicted. | Standardized committed reservation in T1, domain locks/mutation/finalization in T2, ownership fencing, replay precedence, and explicit 409 outcomes. | Plan idempotency; reconciled spec §§9, 16, 24-31. | Two-transaction protocol is canonical. | No delivery idempotency implementation exists. | CORRECTED | Implement safe reservation/fencing/replay tests. |
+| I-26 | API and DTO contracts omitted validation and response details. | Expanded command contracts with exposure, DTO bounds, versions, idempotency, errors, status mapping, replay/correlation, and rejection of authority IDs/unknown fields. | Plan API sections; reconciled spec API matrix. | Internal retry/task creation excluded from public routes. | No delivery API exists. | CORRECTED | Recheck DTO parity during implementation. |
+| I-27 | Legacy correction/task creation could race without a shared lock. | Required same Order State Service lock, reread after lock, documented both winner orderings, and dispute-before-order rule without reacquisition. | Plan Phase 4/10; reconciled spec §§11, 24. | Both orderings resolve deterministically on paper. | Existing A/B/C do not share this lock; shared transaction context absent. | PARTIALLY CORRECTED | Implement common lock and transaction boundary before task creation. |
+| I-28 | Deterministic race tests were missing. | Added A/B/C versus task creation tests for both acquisition orders, rollback, audit, and no bypass/task creation. | Plan Phase 4 and verification matrix. | Matches I-27 serialization contract. | Tests cannot run until infrastructure is implemented and authorized. | CORRECTED | Add/run tests only during authorized implementation. |
+| I-29 | Runtime gate storage and enforcement source were vague. | Defined PostgreSQL `delivery_runtime_gates`, five canonical IDs, state/version/owner/reason/evidence/audit fields, startup validation, command reread, fail-closed behavior. | Plan §32; reconciled spec gate registry/table. | Same IDs: `CAPABILITY_MANAGEMENT`, `DELIVERY_COMPLETION`, `MULTI_SELLER_DELIVERY`, `EXTERNAL_PROVIDER_AUTHENTICATION`, `EVIDENCE_RETENTION`. | Registry absent; all gates remain closed. | CORRECTED | Add closed rows and enforcement only after authorization. |
+| I-30 | Phase completion could rely on code presence alone. | Required implementation evidence, verification evidence, acceptance criteria, blocked criteria, and exit condition for every phase. | Plan phase template and phases 0A through final verification. | Evidence and acceptance govern every phase exit. | No phase is implemented or verified by this correction. | CORRECTED | Populate evidence during authorized phases. |
+| I-31 | Writer C `reason` and `resolutionNote` semantics were conflated. | Made `reason` canonical correction audit value and `resolutionNote` independent dispute rationale; both caller-supplied where required. | Plan Phase 3-4; reconciled spec §11. | Same mapping in both documents. | Current C path lacks required dedicated correction audit. | CORRECTED | Add both validations and same-transaction audit. |
+| I-32 | Evidence kinds and size limits conflicted. | Canonicalized 10 items, 10 MiB/object, 1,024-character note, JPEG/PNG/PDF, 25 MiB aggregate, and `PHOTO`/`SIGNATURE_REFERENCE`/`NOTE`. | Plan evidence/DTO; reconciled spec evidence manifest. | Older design docs marked superseded and vocabulary normalized. | No evidence schema/storage enforces bounds today. | CORRECTED | Enforce at request, service, persistence, and storage layers. |
 
-The existing modified files and untracked Job 2.11 documents were not edited or overwritten. This report is a new file.
+## Required reconciliation summary
 
-## 3. Deliverable 1 — 32-item reconciliation matrix
+**32-ITEM LEDGER SOURCE:** User-supplied `Job 2.11 — 32-Item Correction / Reconciliation Plan` attachment.
+**EXACT ISSUE COUNT:** 32 (I-01 through I-32).
+**I-01 STATUS:** CORRECTED; **I-02 STATUS:** CORRECTED; **I-03 STATUS:** CORRECTED; **I-04 STATUS:** CORRECTED; **I-05 STATUS:** CORRECTED; **I-06 STATUS:** CORRECTED; **I-07 STATUS:** CORRECTED; **I-08 STATUS:** CORRECTED.
+**I-09 STATUS:** CORRECTED; **I-10 STATUS:** CORRECTED; **I-11 STATUS:** PARTIALLY CORRECTED; **I-12 STATUS:** PARTIALLY CORRECTED; **I-13 STATUS:** PARTIALLY CORRECTED; **I-14 STATUS:** CORRECTED; **I-15 STATUS:** CORRECTED; **I-16 STATUS:** CORRECTED.
+**I-17 STATUS:** CORRECTED; **I-18 STATUS:** CORRECTED; **I-19 STATUS:** CORRECTED; **I-20 STATUS:** CORRECTED; **I-21 STATUS:** CORRECTED; **I-22 STATUS:** CORRECTED; **I-23 STATUS:** CORRECTED; **I-24 STATUS:** CORRECTED.
+**I-25 STATUS:** CORRECTED; **I-26 STATUS:** CORRECTED; **I-27 STATUS:** PARTIALLY CORRECTED; **I-28 STATUS:** CORRECTED; **I-29 STATUS:** CORRECTED; **I-30 STATUS:** CORRECTED; **I-31 STATUS:** CORRECTED; **I-32 STATUS:** CORRECTED.
+**CORRECTED PLAN DOCUMENT:** `Job_2.11_Delivery_Actor_Implementation_Plan.md`.
+**CROSS-DOCUMENT CONSISTENCY:** Active plan and Final Reconciled specification aligned for the corrected contracts; older design drafts are labeled superseded and their conflicting retry/evidence/gate names were normalized. `Job_2.11_Delivery_Actor_Implementation_Report.md` remains historical and unmodified.
+**FOUR-WRITER MODEL:** A/B/C are current legacy writers; D is the future delivery writer; target count four.
+**RETRY CONTRACT:** Internal-only `RetryFailedDeliveryTask`; no public retry route.
+**EVIDENCE CONTRACT:** `PHOTO`, `SIGNATURE_REFERENCE`, `NOTE`; 10 items, 10 MiB each, 1,024-character notes, JPEG/PNG/PDF, 25 MiB aggregate.
+**BUSINESS IDENTITY:** BLOCKED; current order data does not prove immutable order-obligation-to-business identity. Task creation fails closed.
+**ORDER-LOCK OWNERSHIP:** Order State Service owns actual Order lock.
+**TRANSACTION OWNERSHIP:** Application Transition Boundary owns cross-domain transaction lifecycle and passes the shared context.
+**TASK-CREATION TRIGGER:** Successful existing `pickup_request` transition to `SHIPPED` on `POST /api/admin/orders/:id/logistics`, subject to identity prerequisite.
+**ASSIGNMENT MODEL:** Explicit management commands and actor/predicate transition matrix; execution separate.
+**PROVIDER SESSION MODEL:** Issued against trusted provider subject; revoke/expire/replace/rotate/invalidate are explicit.
+**EVIDENCE STORAGE / COMPENSATION:** Private staged objects, transactional references, finalize after commit, bounded orphan reconciliation.
+**RETENTION MODEL:** Separate 180-day/legal-hold disposition state machine with audited bounded retries.
+**ADMIN INTERVENTION:** Governed Model A task administration; no generic order mutation; A/B/C remain separate taskless legacy paths.
+**IDEMPOTENCY PROTOCOL:** T1 committed reservation; T2 revalidates, locks, mutates, fences/finalizes, commits.
+**RUNTIME GATE MODEL:** PostgreSQL `delivery_runtime_gates`, five canonical IDs, all closed until implementation and verification.
+**PHASE ACCEPTANCE MODEL:** Evidence + verification + acceptance + no blocker + phase exit condition.
 
-**Status: BLOCKED — authoritative ledger unavailable.** The requested table must contain exactly the canonical ledger issue numbers and wording. Neither the 32 rows nor substitute issue labels are provided here. No item statuses are assigned; aggregate item counts remain zero because reconciliation could not start, not because issues were closed.
+**REMAINING OPEN ITEMS:** Independent re-examination of the corrected plan; all implementation, storage-provider, transaction/lock, and test evidence.
+**REMAINING BLOCKERS:** Establish authoritative immutable business binding for each order obligation; current seller user IDs and current memberships do not establish it.
+**REMAINING UNKNOWNs:** How the domain will persist the historical business association and derive distinct business count for an order.
+**FINAL CORRECTION / RECONCILIATION DECISION:** BLOCKED.
+**IMPLEMENTATION AUTHORIZATION:** CLOSED.
 
-The next action is to provide or restore the authoritative ledger and establish which version supersedes any competing copy. Only then can each issue be mapped through required correction, authoritative plan/spec location, repository compatibility, remaining risk, and disposition.
+## Handoff
 
-## 4. Architecture correction register
-
-| Topic | Current authoritative-plan evidence | Repository compatibility | Correction decision / remaining work |
-| --- | --- | --- | --- |
-| Retry exposure | The implementation plan describes an internal application-boundary retry at line 377, but line 417 includes retry among public execution API commands. The Final Reconciled specification exposes `/api/delivery/tasks/:id/retry` and `/api/seller/delivery/tasks/:id/retry` at lines 478–479. Earlier Final, Refined, and base design documents also contain public retry routes. The plan says retry creates the next attempt, while the Final Reconciled state table says a new attempt is created later (line 324). | **CONFLICT.** A repository-wide search found no implemented delivery retry route or delivery task service; this is a documentation contract conflict. | Retain the requested canonical contract: `RetryFailedDeliveryTask` is an internal-only application-boundary command. Remove every public retry route and public DTO/API classification from all Job 2.11 documents. Define it as authorized for the assigned actor or the explicitly governed owner/manager/admin policy; require `FAILED`, a non-terminal task, valid active assignment, live capability/provider revalidation, expected task and assignment versions, and command idempotency. Retry keeps the same task and transitions it to `IN_PROGRESS`; it writes `TASK_RETRIED` in the owning transaction but does not create an attempt row. Allocate the next positive attempt number transactionally when that subsequent attempt is recorded/finalized, matching the Final Reconciled state table. Return canonical task/assignment state, committed versions, correlation ID, and replay indicator. Stale versions, invalid state/assignment, authorization revocation, and idempotency conflicts must produce explicit safe conflicts. |
-| Evidence vocabulary | The implementation plan line 399 accepts `PHOTO`, `DOCUMENT`, `SIGNATURE`. The reconciled specification and blocker reconciliation use `PHOTO`, `SIGNATURE_REFERENCE`, `NOTE` (Final Reconciled lines 626 and blocker reconciliation line 173). | **CONFLICT.** No delivery evidence schema, DTO, or evidence service exists to resolve this in runtime behavior. | Use the higher-authority Final Reconciled specification vocabulary as the canonical target: `PHOTO`, `SIGNATURE_REFERENCE`, `NOTE`. Propagate it through plan, DTO, schema, manifest, validation, API docs, tests, and read projections. There is no implemented Job 2.11 value requiring aliases or migration. Keep private object references and structured notes distinct from public URLs or unrestricted uploads. |
-| Business identity | The plan requires server-derived seller/business identity and rejects client authority identifiers (lines 98, 381–385). | **UNKNOWN / ARCHITECTURAL BLOCKER.** `order_items` stores `seller_id`; products also key seller ownership by user. `business_memberships` is many-to-many. There is no `order_items.business_id` or immutable business snapshot/obligation link. `seller_onboarding_applications` stores a nullable business ID keyed by seller, but that does not prove which business fulfilled a particular historical order item or prevent later reassignment. | Record `BUSINESS IDENTITY = ARCHITECTURAL BLOCKER`. Do not accept a client `business_id`, and do not infer a historical order relationship from current membership or nullable onboarding data. Establish from authoritative domain evidence how each order obligation binds to a business at order/task creation, whether that binding is immutable, how mixed seller/business orders are counted, and which rows are locked. Until that source relationship exists, task creation must fail closed; the 1-business predicate and multi-seller error are not repository-proven. |
-| Administrative/dispute correction audit | The plan Phase 3 requires actor, writer, order/dispute, bounded reason, request metadata, and same-transaction rollback (lines 148–152). It separately requires Writer C `reason` and `resolutionNote` (Phase 4). | **PARTIAL.** `audit_trail` can hold user, order, IP, user-agent, and metadata, but inspected Writers A/B/C do not write a dedicated correction audit. Dispute status trigger/history does not supply the required reason and authenticated attribution. Existing transaction wrappers can carry an audit insert on their current client. | Keep a dedicated correction audit contract for all A/B/C. Writer C must require independently supplied canonical audit `reason` and dispute `resolutionNote`; never derive one from the other. The audit insert must share the order/dispute mutation transaction and roll back with it. Decide whether the existing `audit_trail` can meet the dedicated contract with a stable bounded metadata schema or an additive dedicated table is needed; the current plan calls for an audit foundation but does not specify the concrete storage record/schema. |
-| Legacy/task creation serialization | Plan Phase 4 requires both paths to acquire the same order lock before task check/uniqueness and mutation (lines 162–177). | **CONFLICT / NOT IMPLEMENTED.** Writer A’s admin transaction reads the order without `FOR UPDATE` before updating. Writers B/C lock a dispute row first; their order reads are not `FOR UPDATE`. Task creation does not exist. The logistics-specific order `FOR UPDATE` is used on a separate path and is not the shared correction/task rule. | Required serialized outcomes: **Case A, legacy correction locks first:** it checks no task and applies only an otherwise-valid taskless correction, then commits; task creation waits, rereads the committed order under the same lock, and fails if the obligation is no longer eligible. **Case B, task creation locks first:** it validates and creates the task under the order lock, then commits; legacy correction waits, checks task existence under that same lock, and rejects. Both paths must re-read state after acquiring the lock. Define a global lock order covering dispute and order rows, and ensure existing Writer B/C dispute-first behavior cannot invert a future order-first path. |
-| Shared transaction ownership | Plan Phase 7 says the Application Transition Boundary owns begin/commit/rollback and passes one context to both services. | **CONFLICT / PREREQUISITE.** Current `OrderRepository.withTransaction` and `DisputeRepository.withTransaction` independently connect, begin, commit/rollback, and release a client. No shared cross-domain transaction boundary exists. | Implement only after design is corrected: boundary receives one pool client, owns lifecycle, passes that client to repositories/services, and repositories expose client-taking operations without nested `withTransaction` commits. Specify error propagation and prohibit services from owning nested transaction lifecycle. Prove compatibility with Writer A/B/C before using the boundary for task creation or completion. |
-| Order state ownership | Plan assigns order lock/version/eligibility/DELIVERED/tracking to Order State Service, with task lifecycle and delivery idempotency in Delivery Service. | **PARTIAL.** Existing order status writers are spread across OrderService and DisputeService; no Order State Service exists. Buyer QR and escrow are separate existing authorities. | Preserve the planned ownership boundary as a target, not a current fact. Order State Service must not absorb QR, escrow, or dispute authority. The application boundary coordinates services; Delivery Service must not become a global order-state writer. Reconcile actual callers and transaction participation before implementation. |
-| Four-writer model | Existing reconciliations identify A admin order correction, B seller-wins dispute resolution, C admin dispute correction; D is the future delivery completion writer. | **PARTIAL.** Source scan confirms the three existing legacy `DELIVERED` write paths; no delivery task completion writer exists. Readers, allowlists, and analytics are not writers. | Preserve exactly A/B/C plus the explicitly authorized D when implemented. Do not reinterpret A/B/C as delivery writers or add another writer. Repeat the complete production writer scan after the plan is corrected and before any implementation gate. |
-| Idempotency, recovery, fencing | Plan specifies subject + command + key scope and two transactions, reservation ownership/version, CAS recovery, and stale-owner fencing (Phases 8 and 25). | **PARTIAL / NOT REUSABLE AS-IS.** Current checkout uniqueness is `(buyer_id, checkout_key)` and payment idempotency is payment-intent/provider scoped. No generic delivery command idempotency table or recovery/fencing mechanism exists. | Keep the delivery protocol as new domain functionality. Do not claim checkout/payment idempotency proves compatibility. Future schema and executable tests must verify subject XOR, command/key uniqueness, safe replay data, lease, reservation version, token hash, CAS transfer, stale-owner rejection, and atomic mutation/finalization. |
-| Evidence, storage, retention | The Final Reconciled spec defines private bounded evidence and 180-day retention; the plan separates capture/completion from later retention (line 539). | **PARTIAL / IMPLEMENTATION PREREQUISITE.** No Job 2.11 evidence manifest/storage adapter exists; actual private object-store configuration is not established by this inspection. | Preserve the order `private evidence foundation -> completion -> retention/disposition`. Completion requires authorized private storage, bounded immutable manifest, evidence references, access audit, legal-hold and retention metadata, fail-closed storage, and staged/orphan reconciliation. A database rollback cannot undo an external object write; staged objects require explicit finalize/reconcile/cleanup states. Retention worker remains a later operation, not a completion prerequisite. |
-| Runtime gate architecture | Plan line 543 says a server-side persisted/configured registry is authoritative and defines version, owner, reason, evidence, startup validation, command-boundary enforcement, and fail-closed behavior. | **PARTIAL / PLAN UNKNOWN.** No runtime gate registry exists. “Persisted/configured” leaves the authoritative location and precedence between database and configuration unspecified. | Before a corrected plan is submitted, select one server-authoritative persistence location and define gate identifier, state, version, owner, change reason, evidence references, audit record, startup validation, and per-command-boundary enforcement. A database-backed registry is compatible with the plan’s durable/audited requirements, subject to an explicit migration and fail-closed read design. Documentation cannot be gate state. No gate was activated. |
-| Database verification | Plan enumerates FK, XOR, composite-reference, uniqueness, immutable attempt, bounded-field, idempotency, attempt-number, assignment, and successor constraints (Phase 1 / verification sections). | **VERIFICATION PREREQUISITE.** No Job 2.11 tables, migrations, or constraint suite exist. The pasted request’s `TEST_DATABASE_URL` and Docker availability are claims, not Job 2.11 verification evidence. | Mark no Job 2.11 database invariant verified. After authorized schema implementation, execute PostgreSQL tests for every listed constraint against a disposable test database and report infra availability separately from feature verification. |
-| Phase dependency order | Current plan orders delivery persistence/data access, correction audit, legacy guards, capability/identity, Order State Service, application boundary, idempotency, delivery audit, task creation, assignment, lifecycle, attempts, provider/evidence, completion, operations, verification. | **PARTIAL.** The high-level order largely matches the required dependency chain; current artifacts are not implemented. The shared order lock, identity provenance, and transaction mechanism remain unresolved prerequisites to task creation. | Retain the dependency order, but do not treat headings/phases as proof. Gate task creation on proven business identity and one shared order serialization/transaction boundary. Gate completion on evidence capture/private storage and database verification; keep retention later. |
-
-## 5. Deliverable 3 — Repository compatibility register
-
-| Correction | Current repository fact | Target requirement | Compatibility | Action |
-| --- | --- | --- | --- | --- |
-| Retry | No delivery route exists; documents expose two public retry routes and also claim internal-only retry. | Internal-only application command. | **CONFLICT** | Reconcile all Job 2.11 retry mentions; remove public retry routes and define one internal command contract. |
-| Evidence enum | No delivery evidence schema; plan and reconciled spec disagree. | One canonical enum. | **CONFLICT** | Adopt `PHOTO`, `SIGNATURE_REFERENCE`, `NOTE` from Final Reconciled spec and propagate. |
-| Business derivation | Order item/product seller identity is user ID; membership is many-to-many; order item lacks business link/snapshot. | Server-derived stable business for the specific obligation. | **UNKNOWN / BLOCKED** | Establish authoritative immutable relationship before planning task creation. |
-| Correction audit | Generic audit table exists; A/B/C do not establish required correction records. | Attributed, reasoned, same-transaction correction audit. | **PARTIAL** | Specify record/schema and transaction participation for each writer. |
-| Serialization | Current writers use inconsistent/no order locking; no task creation. | Shared Order lock for legacy corrections and task creation. | **CONFLICT** | Establish and implement a common lock protocol after transaction/lock-order design. |
-| Transaction owner | Repository wrappers own their own client and commit. | One cross-domain boundary owns transaction lifecycle. | **CONFLICT** | Introduce one client/context path and make participants transaction-aware. |
-| Four writers | A/B/C exist; D absent. | Three legacy writers plus one planned delivery completion writer. | **PARTIAL** | Preserve A/B/C; introduce D only through the approved boundary; repeat writer scan after plan reconciliation. |
-| Idempotency | Checkout/payment idempotency only. | Delivery subject/command/key state machine with fencing/recovery. | **PARTIAL** | Design and verify as a new delivery-domain protocol. |
-| Runtime gate | No registry. Plan allows “persisted/configured.” | One authoritative server-side location and command enforcement. | **UNKNOWN** | Select location and specify lifecycle before corrected-plan review. |
-| Database constraints | No Job 2.11 persistence or constraint suite. | Executable PostgreSQL verification. | **VERIFICATION PREREQUISITE** | Verify only after authorized schema/test implementation against `TEST_DATABASE_URL` explicitly set to disposable infrastructure. |
-
-## 6. Deliverable 4 — Unknown and blocker register
-
-### Plan blockers
-
-- Authoritative 32-item ledger and supersession history are missing; item-level reconciliation cannot proceed.
-- Retry/API exposure remains directly contradictory across the plan and specifications.
-- Business identity for an order obligation cannot be derived from the current stable order-item relationship.
-- Shared order serialization and transaction ownership are not reconciled to current repository transaction/lock semantics.
-- Runtime gate persistence location and source-of-truth precedence are unspecified.
-- The administrative correction audit storage contract is not concrete enough to verify.
-
-### Implementation prerequisites
-
-- Delivery persistence, repositories, command transaction context, Order State Service, Application Transition Boundary, and delivery audit do not exist.
-- Writers A/B/C need task-state protection, reason enforcement, dedicated attributed audit, and a common order lock before delivery completion can be enabled.
-- An authoritative business-to-order-obligation binding and multi-business counting rule are required before task creation.
-- Private evidence storage and staged/orphan reconciliation are required before completion.
-- Runtime gate registry and command-boundary enforcement must be implemented before any gate can open.
-
-### Verification prerequisites
-
-- PostgreSQL schema/migrations and executable constraints for FKs, XOR, composite-reference integrity, uniqueness, partial uniqueness, immutable attempts, bounded fields, idempotency, attempt numbers, active assignment, and successor integrity.
-- Concurrency evidence for both legacy-correction/task-creation lock orderings, completion, assignment races, idempotency recovery/fencing, and audit rollback.
-- Authorization, security, evidence access, storage failure, and A/B/C/D regression evidence.
-- Disposable database/runtime availability must be checked at implementation time. Infrastructure availability alone is not feature verification.
-
-### Non-blocking unknowns
-
-- Exact object-storage provider/configuration and cleanup worker mechanics can remain implementation choices after the private storage contract is fixed.
-- Retention/disposition worker details are later operational work, provided legal hold and retention metadata exist before completion and the completion gate does not depend on the worker.
-- Specific indexes and constraint expressions are implementation details until schema is authored, but must then be executable and verified.
-
-## 7. Corrected implementation plan status
-
-No revised implementation plan is issued in this cycle. The source ledger prerequisite failed, and the request requires the item-level reconciliation before revising the plan. The architecture register above records decisions and corrections for the independently confirmed conflicts, but it does not claim the underlying ledger issues are closed. The current implementation plan remains an uncorrected, dirty/untracked input artifact pending restoration of the ledger and another reconciliation pass.
-
-No tests were run, consistent with the planning-only scope. No migrations, runtime gates, source files, or database state were changed.
-
-## 8. Root-cause dependencies (not item-number assignments)
-
-The missing issue ledger prevents mapping these causes to original item numbers. The source-grounded dependency relationships are:
-
-```text
-No stable order-obligation-to-business relation
-    -> business identity cannot be derived safely
-    -> seller-business count and task ownership are unproven
-    -> task creation must fail closed
-
-No shared transaction owner/client propagation
-    -> correction audit cannot be proven atomic with legacy mutation
-    -> task creation/completion cannot be cross-domain atomic
-
-No common Order serialization lock
-    -> legacy correction/task creation race remains open
-    -> task existence and uniqueness cannot jointly guard authority
-
-Cross-document contract drift
-    -> public/internal retry conflict
-    -> evidence DTO/schema vocabulary conflict
-
-No delivery idempotency registry
-    -> recovery ownership and fencing are target-only
-    -> checkout/payment behavior cannot establish delivery replay guarantees
-```
-
-These are shared architectural causes; symptom-level item counts must wait for the canonical ledger.
-
-## 9. Re-examination handoff
-
-After the authoritative ledger is restored:
-
-1. Reconcile exactly its 32 numbered items and original wording.
-2. Map each item to the correction evidence, compatibility findings, root cause, status, and remaining action.
-3. Resolve the remaining architecture decisions, especially business identity, retry exposure, transaction/lock design, correction-audit storage, and runtime gate persistence.
-4. Update the implementation plan only after the matrix and architecture register are complete.
-5. Submit the corrected plan for independent re-examination. Implementation authorization remains a separate later decision.
-
-# JOB 2.11 CORRECTION / RECONCILIATION REPORT
-
-32-ITEM LEDGER SOURCE: NOT FOUND IN REPOSITORY; AUTHORITATIVE SOURCE NOT ESTABLISHED
-32-ITEMS RECONCILED: 0 — STOPPED BEFORE ITEM-LEVEL RECONCILIATION
-CLOSED: 0
-PARTIALLY CLOSED: 0
-OPEN: 0
-CONTRADICTED: 0
-UNKNOWN: 0 — NO ISSUE-LEVEL STATUS ASSIGNED WITHOUT THE LEDGER
-
-RETRY/API CONTRACT: CONTRADICTED — PUBLIC RETRY ROUTES IN SPECIFICATION CONFLICT WITH INTERNAL-ONLY PLAN TEXT; CORRECT TO INTERNAL-ONLY
-EVIDENCE VOCABULARY: CONTRADICTED — PLAN ENUM CONFLICTS WITH FINAL RECONCILED SPECIFICATION; CANONICAL TARGET IS PHOTO, SIGNATURE_REFERENCE, NOTE
-BUSINESS IDENTITY: ARCHITECTURAL BLOCKER — NO STABLE ORDER-OBLIGATION-TO-BUSINESS RELATIONSHIP ESTABLISHED
-CORRECTION AUDIT: PARTIAL — REQUIRED FIELDS/TX CONTRACT PLANNED; CURRENT WRITERS DO NOT WRITE THE DEDICATED RECORD AND STORAGE SHAPE IS UNSPECIFIED
-TRANSACTION OWNERSHIP: CONFLICT — CURRENT REPOSITORY WRAPPERS OWN LOCAL TRANSACTIONS; NO SHARED CROSS-DOMAIN OWNER EXISTS
-ORDER SERIALIZATION: CONFLICT — CURRENT WRITERS DO NOT SHARE THE REQUIRED ORDER LOCK / TASK-CHECK RULE
-FOUR-WRITER MODEL: PARTIAL — A/B/C EXIST; D IS TARGET-ONLY; NO FOURTH PRODUCTION DELIVERY WRITER FOUND
-IDEMPOTENCY / FENCING: PARTIAL — TARGET PROTOCOL SPECIFIED; CURRENT CHECKOUT/PAYMENT MECHANISMS ARE NOT A COMPATIBILITY PROOF
-EVIDENCE / STORAGE: PARTIAL — TARGET POLICY SPECIFIED; PRIVATE JOB 2.11 CAPTURE FOUNDATION IS ABSENT
-RUNTIME GATE ARCHITECTURE: PARTIAL — TARGET REGISTRY BEHAVIOR IS DESCRIBED; AUTHORITATIVE PERSISTENCE LOCATION IS UNRESOLVED
-DATABASE VERIFICATION PREREQUISITE: OPEN — NO JOB 2.11 SCHEMA/MIGRATION OR EXECUTABLE CONSTRAINT SUITE EXISTS
-
-REMAINING PLAN BLOCKERS: AUTHORITATIVE LEDGER; RETRY EXPOSURE; BUSINESS IDENTITY; SHARED TRANSACTION/ORDER LOCK DESIGN; AUDIT STORAGE CONTRACT; RUNTIME GATE SOURCE OF TRUTH
-IMPLEMENTATION PREREQUISITES: DELIVERY PERSISTENCE; TRANSACTION-AWARE REPOSITORIES; CORRECTION AUDIT; LEGACY GUARDS; BUSINESS IDENTITY; ORDER STATE SERVICE; APPLICATION BOUNDARY; IDEMPOTENCY; PRIVATE EVIDENCE FOUNDATION
-VERIFICATION PREREQUISITES: EXECUTABLE POSTGRESQL CONSTRAINT SUITE; CONCURRENCY/LOCK ORDERING; WRITER A/B/C/D REGRESSION; AUTHORIZATION/SECURITY; AUDIT ROLLBACK; STORAGE FAILURE/ACCESS; RUNTIME-GATE ENFORCEMENT
-
-FINAL CORRECTION / RECONCILIATION DECISION:
-CORRECTION / RECONCILIATION = BLOCKED
-
-IMPLEMENTATION AUTHORIZATION = CLOSED
+The plan is ready for independent re-examination only after the business-identity blocker is addressed at the architecture/source-of-truth level. This report does not authorize implementation, gate activation, or a claim of Job 2.11 completion.

@@ -1,0 +1,165 @@
+@startuml TrustNest_Sequence_Auth
+skinparam defaultFontSize 11
+skinparam sequenceParticipantBorderColor #2C3E50
+skinparam sequenceParticipantBackgroundColor #EBF5FB
+skinparam sequenceActorBorderColor #2C3E50
+skinparam sequenceActorBackgroundColor #D6EAF8
+skinparam sequenceArrowColor #555555
+skinparam sequenceLifeLineBorderColor #AEB6BF
+skinparam sequenceGroupBackgroundColor #FDFEFE
+skinparam sequenceGroupBorderColor #85929E
+skinparam noteBorderColor #F0B27A
+skinparam noteBackgroundColor #FEF9E7
+skinparam roundcorner 8
+skinparam padding 4
+
+title TrustNest — Authentication Sequence Diagrams
+
+' ══════════════════════════════════════════════════════
+'  FLOW A: EMAIL + PASSWORD + OTP (no trusted device)
+' ══════════════════════════════════════════════════════
+== Flow A: Email / Password Login + OTP ==
+
+actor       "Browser\n(Client)"      as C
+participant "AuthContext\n(React)"   as AC
+participant "POST /api/auth/login"   as LOGIN
+participant "Redis (OTP store)"      as REDIS
+participant "Email Service"          as EMAIL
+participant "POST /api/auth/verify-otp" as OTP_EP
+database    "PostgreSQL"             as DB
+
+C -> AC : login({ email, password, portal })
+AC -> LOGIN : POST /api/auth/login\n{ email, password, portal }
+note right LOGIN : No deviceToken in localStorage\n→ OTP path taken
+LOGIN -> DB : SELECT user WHERE email = $1
+DB --> LOGIN : user row
+LOGIN -> LOGIN : bcrypt.compare(password, hash)
+LOGIN -> REDIS : SET otp:{userId} → 6-digit code\nwith TTL (e.g. 10 min)
+LOGIN -> EMAIL : Send OTP email to user
+LOGIN --> AC : { otpRequired: true, userId }
+AC --> C : Show OTP modal
+
+C -> AC : verifyOtp({ userId, code, rememberMe: false })
+AC -> OTP_EP : POST /api/auth/verify-otp\n{ userId, code, rememberMe: false }
+OTP_EP -> REDIS : GET otp:{userId}
+REDIS --> OTP_EP : stored code
+OTP_EP -> OTP_EP : Compare submitted vs stored code
+OTP_EP -> REDIS : DEL otp:{userId}
+OTP_EP -> DB : Generate JWT (sign with JWT_SECRET)
+OTP_EP --> AC : { token, user, sellerContext }
+AC -> AC : setAuthToken(token,\npersistent=false)\n→ sessionStorage only
+AC -> AC : setUser(user)\ninitSocket(token)
+AC --> C : Redirect to portal
+
+' ══════════════════════════════════════════════════════
+'  FLOW B: TRUSTED DEVICE (OTP bypass)
+' ══════════════════════════════════════════════════════
+== Flow B: Trusted Device — OTP Bypass ==
+
+actor       "Browser\n(Client)"           as C2
+participant "AuthContext\n(React)"         as AC2
+participant "POST /api/auth/login"         as LOGIN2
+database    "trusted_devices\n(PostgreSQL)" as TD
+
+C2 -> AC2 : login({ email, password, portal })
+AC2 -> AC2 : getDeviceToken(emailKey, portal)\n→ reads localStorage
+AC2 -> LOGIN2 : POST /api/auth/login\n{ email, password, portal,\n  deviceToken: "<stored token>" }
+LOGIN2 -> LOGIN2 : bcrypt.compare(password, hash)
+LOGIN2 -> TD : SELECT WHERE\nuser_id=$1 AND portal=$2\nAND token_hash=SHA256(deviceToken)\nAND expires_at > NOW()
+TD --> LOGIN2 : row found
+LOGIN2 -> TD : UPDATE last_used_at = NOW()
+LOGIN2 -> DB : Sign JWT
+LOGIN2 --> AC2 : { token, user, sellerContext,\n  trustedDevice: true }
+AC2 -> AC2 : setAuthToken(token, persistent=true)\n→ localStorage (survives restart)
+AC2 -> AC2 : setUser(user)\ninitSocket(token)
+AC2 --> C2 : Redirect to portal (no OTP shown)
+
+' ══════════════════════════════════════════════════════
+'  FLOW C: REMEMBER ME — saving a trusted device
+' ══════════════════════════════════════════════════════
+== Flow C: Saving a Trusted Device (Remember Me) ==
+
+actor       "Browser\n(Client)"         as C3
+participant "AuthContext\n(React)"       as AC3
+participant "POST /api/auth/verify-otp" as OTP3
+database    "trusted_devices"           as TD3
+
+note over C3 : User checked "Remember Me"\nbefore submitting OTP
+C3 -> AC3 : verifyOtp({ userId, code, rememberMe: true })
+AC3 -> OTP3 : POST /api/auth/verify-otp\n{ userId, code, rememberMe: true }
+OTP3 -> OTP3 : Validate OTP (Redis)
+OTP3 -> OTP3 : Generate random deviceToken (32 bytes)
+OTP3 -> OTP3 : SHA-256 hash → store hash only
+OTP3 -> TD3 : INSERT trusted_devices\n(user_id, portal, device_token_hash,\n expires_at = NOW()+30days)
+OTP3 --> AC3 : { token, user, deviceToken, sellerContext }
+AC3 -> AC3 : setDeviceToken(emailKey, portal, deviceToken)\n→ localStorage
+AC3 -> AC3 : setAuthToken(token, persistent=true)\n→ localStorage
+AC3 --> C3 : Redirect (session survives restarts)
+
+' ══════════════════════════════════════════════════════
+'  FLOW D: GOOGLE OAUTH
+' ══════════════════════════════════════════════════════
+== Flow D: Google OAuth ==
+
+actor       "Browser\n(Client)"              as C4
+participant "GET /api/auth/google"            as GS
+participant "Google OAuth 2.0"                as GOA
+participant "GET /api/auth/google/callback"   as GCB
+participant "Redis (ticket store)"            as RD4
+database    "PostgreSQL"                      as DB4
+participant "AuthContext\n(React)"            as AC4
+participant "OAuthCallbackPage"               as OCP
+
+C4 -> GS : GET /api/auth/google?portal=buyer
+GS --> C4 : 302 Redirect to Google consent URL
+
+C4 -> GOA : User grants permission
+
+alt Existing TrustNest user (google_id matches)
+  GOA --> GCB : GET /api/auth/google/callback?code=...&state=...
+  GCB -> GCB : Exchange code → ID token\nVerify signature, extract profile
+  GCB -> DB4 : UPDATE users SET last_active_at=NOW()\nWHERE google_id=$1
+  GCB -> DB4 : Sign JWT
+  GCB --> C4 : 302 Redirect to /auth/callback?token=JWT
+  C4 -> OCP : Render OAuthCallbackPage
+  OCP -> AC4 : handleGoogleCallback(token)
+  AC4 -> AC4 : setAuthToken(token)\nGET /api/auth/me
+  AC4 --> C4 : Redirect to portal
+
+else New user (no google_id match)
+  GOA --> GCB : GET /api/auth/google/callback?code=...
+  GCB -> GCB : Extract name, email, avatar from ID token
+  GCB -> RD4 : SET ticket:{uuid} → {name, email,\n  google_id, avatar_url}\n  TTL = 10 minutes
+  GCB --> C4 : 302 Redirect to /auth/callback?ticket=uuid
+  C4 -> OCP : Render OAuthCallbackPage (ticket mode)
+  OCP --> C4 : Show registration completion form\n(pre-filled from Google)
+  C4 -> DB4 : POST /api/auth/register\n{ ticket, phone, role, ... }
+  DB4 -> RD4 : GET ticket:{uuid}
+  RD4 --> DB4 : Google profile data
+  DB4 -> DB4 : INSERT user with google_id
+  DB4 --> C4 : { token, user }
+  C4 -> AC4 : setAuthToken(token)\nsetUser(user)
+end
+
+' ══════════════════════════════════════════════════════
+'  FLOW E: SELLER BUSINESS CONTEXT SELECTION
+' ══════════════════════════════════════════════════════
+== Flow E: Seller with Multiple Businesses — Context Selection ==
+
+actor       "Seller Browser"                      as SB
+participant "AuthContext\n(React)"                 as SAC
+participant "POST /api/auth/seller/context"        as CTX
+database    "business_memberships"                 as BM
+
+note over SB : Seller has 2+ businesses;\nJWT has no businessId yet
+SB -> SAC : selectSellerBusiness(businessId)
+SAC -> CTX : POST /api/auth/seller/context\n{ businessId }
+CTX -> BM : SELECT WHERE user_id=$1\nAND business_id=$2\nAND status='ACTIVE'
+BM --> CTX : membership row
+CTX -> CTX : Re-sign JWT with\n{ businessId, membershipId,\n  membershipRole, sellerAccountId }
+CTX --> SAC : { token, user, sellerContext }
+SAC -> SAC : setAuthToken(newToken)\nsetSellerContext(...)
+SAC -> SAC : initSocket(newToken)
+SAC --> SB : Seller portal loads for selected business
+
+@enduml

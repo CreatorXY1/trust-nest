@@ -1,0 +1,132 @@
+@startuml TrustNest_Sequence_SellerOnboarding
+skinparam defaultFontSize 11
+skinparam sequenceParticipantBorderColor #2C3E50
+skinparam sequenceParticipantBackgroundColor #EAFAF1
+skinparam sequenceActorBorderColor #2C3E50
+skinparam sequenceActorBackgroundColor #D5F5E3
+skinparam sequenceArrowColor #555555
+skinparam sequenceLifeLineBorderColor #AEB6BF
+skinparam sequenceGroupBackgroundColor #FDFEFE
+skinparam sequenceGroupBorderColor #85929E
+skinparam noteBorderColor #F0B27A
+skinparam noteBackgroundColor #FEF9E7
+skinparam roundcorner 8
+
+title TrustNest — Seller Onboarding (5-Step Wizard)
+
+actor      "Seller"                                  as S
+actor      "Admin\n(Seller Management)"              as A
+participant "POST /api/auth/register"                 as REG
+participant "POST /api/auth/email-verification/*"     as EMAIL_VER
+participant "PUT /api/seller/onboarding"              as ONBOARD
+participant "POST /api/seller/onboarding/documents"   as DOCS
+participant "POST /api/seller/onboarding/submit"      as SUBMIT
+participant "PATCH /api/admin/verifications/:id/review" as ADM_VER
+participant "PATCH /api/admin/sellers/:id/approval"   as ADM_APPROVE
+participant "AWS S3 / Local Storage"                  as S3
+database   "users"                                    as USERS_DB
+database   "businesses"                               as BIZ_DB
+database   "seller_onboarding_applications"           as OA_DB
+database   "verification_documents"                   as VD_DB
+database   "seller_verifications"                     as SV_DB
+
+== Step 1: Account Creation ==
+
+S -> REG : POST /api/auth/register\n{ name, email, password,\n  role: 'seller', portal: 'seller' }
+REG -> USERS_DB : INSERT users\n(role=seller, seller_onboarding_step=1,\n seller_can_sell=false,\n email_verification_status=PENDING)
+REG --> S : { token, user }
+
+S -> EMAIL_VER : POST /api/auth/email-verification/request
+EMAIL_VER --> S : Verification email sent
+
+S -> EMAIL_VER : POST /api/auth/email-verification/verify\n{ token: "<link token>" }
+EMAIL_VER -> USERS_DB : UPDATE users\nSET email_verification_status=VERIFIED,\n  email_verified_at=NOW()
+EMAIL_VER --> S : { verified: true }
+
+note over S : Step 1 complete — account verified\nSeller is redirected to /seller/onboarding
+
+== Step 2: Business Details ==
+
+S -> ONBOARD : PUT /api/seller/onboarding\n{ step: 2, displayName,\n  businessType, address,\n  city, country, ... }
+ONBOARD -> OA_DB : UPSERT seller_onboarding_applications\n(current_step=2,\n business_status=INCOMPLETE → SUBMITTED)
+ONBOARD -> BIZ_DB : INSERT or UPDATE businesses\n(display_name, legal_name,\n address, verification_status=UNVERIFIED)
+ONBOARD --> S : { currentStep: 2, businessStatus: 'SUBMITTED' }
+
+== Step 3: Ownership Verification ==
+
+S -> DOCS : POST /api/seller/onboarding/documents\n{ documentType: 'GOVERNMENT_ID',\n  file: <binary> }
+DOCS -> S3 : uploadSensitiveFile(buffer, key)
+S3 --> DOCS : s3_key, file_url
+DOCS -> VD_DB : INSERT verification_documents\n(document_type=GOVERNMENT_ID,\n file_url, s3_key, status=PENDING)
+DOCS --> S : { documentId }
+
+S -> DOCS : POST → documentType: SELFIE
+S -> DOCS : POST → documentType: AUTHORIZATION_DOCUMENT\n  (if not owner)
+
+S -> ONBOARD : PUT /api/seller/onboarding\n{ step: 3, isOwner: true,\n  registrantRole, ownerRepresentativeName,\n  ownerIdNumber, contactNumber }
+ONBOARD -> OA_DB : UPDATE ownership_status=SUBMITTED\nstore ownerIdNumber encrypted
+ONBOARD -> BIZ_DB : UPSERT business_ownership row
+ONBOARD --> S : { currentStep: 3, ownershipStatus: 'SUBMITTED' }
+
+== Step 4: Compliance Documents ==
+
+S -> DOCS : POST → documentType: BUSINESS_PERMIT
+S -> DOCS : POST → documentType: TAX_DOCUMENT
+S -> DOCS : POST → documentType: PROOF_OF_ADDRESS
+
+S -> ONBOARD : PUT /api/seller/onboarding\n{ step: 4, registrationType,\n  registrationNumber,\n  taxIdentificationNumber }
+ONBOARD -> OA_DB : UPDATE compliance_status=SUBMITTED\nstore numbers encrypted
+ONBOARD --> S : { currentStep: 4, complianceStatus: 'SUBMITTED' }
+
+== Step 5: Payout Setup ==
+
+S -> ONBOARD : PUT /api/seller/onboarding\n{ step: 5, method: 'BANK_ACCOUNT',\n  accountHolderName,\n  bankName, accountNumber }
+ONBOARD -> OA_DB : UPDATE payout_status=SUBMITTED\nINSERT seller_payout_accounts\n(account_identifier_encrypted,\n  account_identifier_last4,\n  verification_status=SUBMITTED)
+ONBOARD --> S : { currentStep: 5, payoutStatus: 'SUBMITTED' }
+
+== Submit Application ==
+
+S -> SUBMIT : POST /api/seller/onboarding/submit
+SUBMIT -> OA_DB : UPDATE overall_status=UNDER_REVIEW\n(or PAYOUT_SUBMITTED if payout pending)
+SUBMIT -> SV_DB : INSERT seller_verifications\n(status=SUBMITTED, submission_date=NOW())
+SUBMIT --> S : { submitted: true, overallStatus: 'UNDER_REVIEW' }
+
+note over S : Seller sees "Application\nUnder Review" screen\nand waits for admin decision
+
+== Admin Reviews Application ==
+
+A -> ADM_VER : PATCH /api/admin/verifications/:id/review\n{ action: 'UNDER_REVIEW' }
+ADM_VER -> SV_DB : UPDATE seller_verifications\nSET status=UNDER_REVIEW,\n  reviewed_by=adminId
+
+A -> ADM_VER : PATCH → action: 'APPROVED'
+ADM_VER -> SV_DB : UPDATE status=VERIFIED,\n  review_date=NOW()
+ADM_VER -> OA_DB : UPDATE overall_status=SELLER_ACTIVATED\n  seller_activated=true
+ADM_VER -> USERS_DB : UPDATE users\nSET seller_can_sell=true,\n  seller_onboarding_completed=true
+ADM_VER --> A : { approved: true }
+
+note over S : Seller receives notification:\n"Your store is now active!"
+
+== Rejection Path ==
+
+alt Admin requests more info
+  A -> ADM_VER : PATCH → action: 'REQUEST_INFO'\n{ additionalInfoRequest: "..." }
+  ADM_VER -> SV_DB : UPDATE status=NEEDS_RESUBMISSION,\n  additional_info_request=...
+  ADM_VER --> A : ok
+  S -> SUBMIT : Re-upload documents & resubmit\n(POST /api/verification/:id/resubmit)
+else Admin rejects
+  A -> ADM_VER : PATCH → action: 'REJECTED'\n{ rejectionReason: "..." }
+  ADM_VER -> SV_DB : UPDATE status=REJECTED
+  ADM_VER -> OA_DB : UPDATE overall_status=REJECTED,\n  rejection_reason=...
+  ADM_VER --> A : ok
+  note over S : Seller can appeal or\nrestart onboarding
+end
+
+== Team Invitation (OWNER/MANAGER) ==
+
+S -> USERS_DB : POST /api/auth/seller/invitations\n{ email, businessRole: 'STAFF' }
+USERS_DB -> USERS_DB : INSERT seller_invitations\n(token_hash, expires_at=+7days,\n status=PENDING)
+USERS_DB --> S : Invitation email sent to employee
+
+note over S : Employee registers and\naccepts invite token to\njoin the business team
+
+@enduml

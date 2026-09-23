@@ -1,0 +1,254 @@
+@startuml TrustNest_StateDiagrams
+skinparam defaultFontSize 11
+skinparam stateBorderColor #2C3E50
+skinparam stateBackgroundColor #F8F9FA
+skinparam stateArrowColor #555555
+skinparam stateArrowThickness 1.3
+skinparam stateFontSize 11
+skinparam noteBackgroundColor #FEF9E7
+skinparam noteBorderColor #F0B27A
+skinparam roundcorner 8
+
+' ══════════════════════════════════════════════════════
+'  STATE DIAGRAM 1: ORDER LIFECYCLE
+' ══════════════════════════════════════════════════════
+title State Diagram 1 — Order Lifecycle
+
+[*] --> PENDING : Buyer creates order\n(POST /api/orders)
+
+PENDING --> PAYMENT_HELD : Payment confirmed\n(Stripe succeeded)\nEscrow funds held
+
+PAYMENT_HELD --> CONFIRMED : Seller confirms order\n(PATCH seller/orders/:id/status)
+
+PAYMENT_HELD --> CANCELLED : Seller rejects or\npayment void\n→ escrow refunded
+
+CONFIRMED --> PROCESSING : Seller begins\nfulfillment
+
+PROCESSING --> SHIPPED : Seller marks shipped,\nprovides courier tracking
+
+SHIPPED --> OUT_FOR_DELIVERY : Out for delivery\n(courier update)
+
+OUT_FOR_DELIVERY --> DELIVERED : Courier marks delivered
+
+DELIVERED --> HANDOVER_VERIFIED : QR code scanned\nat physical handover\n(POST /api/orders/verify-qr)
+
+DELIVERED --> COMPLETED : Auto-release after\nEscROW_AUTO_RELEASE_HOURS\n(background job)
+
+HANDOVER_VERIFIED --> COMPLETED : Buyer confirms receipt\n(POST /api/orders/:id/confirm-receipt)\nor auto-release job fires\n→ escrow released to seller
+
+COMPLETED --> DISPUTED : Buyer opens dispute\nwithin review window\n(POST /api/disputes)
+
+DELIVERED --> DISPUTED : Buyer opens dispute\nbefore auto-release
+
+HANDOVER_VERIFIED --> DISPUTED : Buyer opens dispute\nbefore confirming receipt
+
+DISPUTED --> COMPLETED : Admin resolves\n(SELLER_WINS)\n→ escrow released
+
+DISPUTED --> REFUNDED : Admin resolves\n(BUYER_WINS)\n→ escrow refunded
+
+COMPLETED --> [*] : Terminal state
+REFUNDED --> [*] : Terminal state
+CANCELLED --> [*] : Terminal state
+
+note right of PAYMENT_HELD
+  escrow_payments.financial_state = HELD
+  seller_wallets.held_balance += amount
+  escrow_ledger: PAYMENT_HELD entry
+end note
+
+note right of COMPLETED
+  escrow_payments.financial_state = RELEASED
+  seller_wallets.available_balance += amount
+  settlement_releases row created
+end note
+
+note right of REFUNDED
+  escrow_payments.financial_state = REFUNDED
+  escrow_refunds row created
+  seller_wallets.refunded_balance += amount
+end note
+
+note right of DISPUTED
+  escrow_payments.financial_state = FROZEN
+  escrow_freezes row created
+end note
+
+@enduml
+
+
+@startuml TrustNest_StateDiagrams_Dispute
+skinparam defaultFontSize 11
+skinparam stateBorderColor #8E44AD
+skinparam stateBackgroundColor #FDF2F8
+skinparam stateArrowColor #555555
+skinparam stateArrowThickness 1.3
+skinparam noteBackgroundColor #FEF9E7
+skinparam noteBorderColor #F0B27A
+skinparam roundcorner 8
+
+' ══════════════════════════════════════════════════════
+'  STATE DIAGRAM 2: DISPUTE LIFECYCLE
+' ══════════════════════════════════════════════════════
+title State Diagram 2 — Dispute Lifecycle
+
+[*] --> OPEN : Buyer submits dispute\nEscrow frozen\n(POST /api/disputes)
+
+OPEN --> WAITING_FOR_SELLER_RESPONSE : System sets deadline\n(seller_response_deadline)
+
+WAITING_FOR_SELLER_RESPONSE --> UNDER_REVIEW : Seller submits response\n(POST /api/disputes/:id/response)
+
+WAITING_FOR_SELLER_RESPONSE --> UNDER_REVIEW : Deadline passed;\nadmin takes over
+
+UNDER_REVIEW --> INVESTIGATION : Admin escalates\n(PATCH admin/disputes/:id)
+
+UNDER_REVIEW --> RESOLUTION_PENDING : Admin ready\nto decide
+
+INVESTIGATION --> RESOLUTION_PENDING : Investigation complete
+
+RESOLUTION_PENDING --> RESOLVED : Admin resolves\n(POST admin/disputes/:id/resolve)\nwith BUYER_WINS / SELLER_WINS /\nPARTIAL_SETTLEMENT / etc.
+
+RESOLVED --> APPEALED : Buyer or Seller\nsubmits appeal\n(POST /api/disputes/:id/appeal)
+
+APPEALED --> RESOLVED : Admin resolves appeal\nstatus stays RESOLVED
+
+APPEALED --> CLOSED : Appeal decision final\n(POST admin/disputes/:id/appeal/resolve\nstatus=APPROVED or REJECTED)
+
+RESOLVED --> CLOSED : No appeal filed\nor appeal withdrawn
+
+CLOSED --> [*] : Terminal state
+
+note right of OPEN
+  disputes.status = OPEN
+  order.status = DISPUTED
+  escrow_payments.financial_state = FROZEN
+  dispute_status_logs row auto-inserted (trigger)
+end note
+
+note right of RESOLVED
+  dispute_resolutions row created
+  If BUYER_WINS: order → REFUNDED
+  If SELLER_WINS: order → COMPLETED
+  Escrow frozen → released or refunded
+end note
+
+note right of APPEALED
+  dispute_appeals row (status=SUBMITTED)
+  dispute_status_logs: RESOLVED→APPEALED
+end note
+
+@enduml
+
+
+@startuml TrustNest_StateDiagrams_Onboarding
+skinparam defaultFontSize 11
+skinparam stateBorderColor #27AE60
+skinparam stateBackgroundColor #EAFAF1
+skinparam stateArrowColor #555555
+skinparam stateArrowThickness 1.3
+skinparam noteBackgroundColor #FEF9E7
+skinparam noteBorderColor #F0B27A
+skinparam roundcorner 8
+
+' ══════════════════════════════════════════════════════
+'  STATE DIAGRAM 3: SELLER ONBOARDING & VERIFICATION
+' ══════════════════════════════════════════════════════
+title State Diagram 3 — Seller Onboarding (overall_status)
+
+[*] --> ACCOUNT_CREATED : Seller registers\n(POST /api/auth/register,\nrole=seller)
+
+ACCOUNT_CREATED --> BUSINESS_CREATED : Step 2 saved\n(PUT /seller/onboarding, step=2)\nbusinesses row created
+
+BUSINESS_CREATED --> OWNERSHIP_SUBMITTED : Step 3 complete\nGovernment ID + selfie uploaded
+
+OWNERSHIP_SUBMITTED --> COMPLIANCE_INCOMPLETE : Step 4 started\nbut not all docs uploaded
+
+COMPLIANCE_INCOMPLETE --> COMPLIANCE_SUBMITTED : Step 4 complete\nAll compliance docs uploaded
+
+COMPLIANCE_SUBMITTED --> PAYOUT_SUBMITTED : Step 5 complete\nBank account details saved
+
+PAYOUT_SUBMITTED --> UNDER_REVIEW : POST /seller/onboarding/submit\nseller_verifications row inserted
+
+UNDER_REVIEW --> NEEDS_RESUBMISSION : Admin requests\nmore information\n→ seller notified
+
+UNDER_REVIEW --> REJECTED : Admin rejects\napplication
+
+UNDER_REVIEW --> SELLER_ACTIVATED : Admin approves all steps\n→ seller_can_sell = true
+
+NEEDS_RESUBMISSION --> UNDER_REVIEW : Seller resubmits\nPOST /verification/:id/resubmit
+
+REJECTED --> ACCOUNT_CREATED : Seller restarts\nonboarding wizard
+
+SELLER_ACTIVATED --> [*] : Terminal — seller\ncan list products
+
+note right of ACCOUNT_CREATED
+  users.seller_onboarding_step = 1
+  users.seller_can_sell = false
+  seller_onboarding_applications created
+  on first PUT to /seller/onboarding
+end note
+
+note right of SELLER_ACTIVATED
+  users.seller_can_sell = true
+  users.seller_onboarding_completed = true
+  seller_onboarding_applications\n  .seller_activated = true
+  seller_verifications.status = VERIFIED
+end note
+
+@enduml
+
+
+@startuml TrustNest_StateDiagrams_EscrowPayment
+skinparam defaultFontSize 11
+skinparam stateBorderColor #2471A3
+skinparam stateBackgroundColor #EBF5FB
+skinparam stateArrowColor #555555
+skinparam stateArrowThickness 1.3
+skinparam noteBackgroundColor #FEF9E7
+skinparam noteBorderColor #F0B27A
+skinparam roundcorner 8
+
+' ══════════════════════════════════════════════════════
+'  STATE DIAGRAM 4: ESCROW PAYMENT FINANCIAL STATE
+' ══════════════════════════════════════════════════════
+title State Diagram 4 — escrow_payments.financial_state
+
+[*] --> HELD : Stripe payment confirmed\nEscrowService.recordPaymentHeld()\nseller_wallets.held_balance += amount
+
+HELD --> PENDING_RELEASE : System marks\npending release\n(intermediate)
+
+HELD --> FROZEN : Dispute opened\nEscrowService.freezeOrderEscrow()
+
+PENDING_RELEASE --> RELEASED : EscrowService\n.releaseOrderEscrow()\nAuto or manual
+
+HELD --> RELEASED : Buyer confirms receipt\nor auto-release job fires
+
+FROZEN --> RELEASED : Admin resolves dispute\n(SELLER_WINS)\n→ ADMIN_OVERRIDE release
+
+FROZEN --> REFUNDED : Admin resolves dispute\n(BUYER_WINS, full refund)
+
+FROZEN --> PARTIALLY_REFUNDED : Admin resolves dispute\n(PARTIAL_SETTLEMENT)
+
+RELEASED --> [*] : seller_wallets.available_balance += amount\nsettlement_releases row created
+
+REFUNDED --> [*] : escrow_refunds row (FULL)\norder.status = REFUNDED
+
+PARTIALLY_REFUNDED --> [*] : escrow_refunds row (PARTIAL)\nremaining held amount released
+
+note right of HELD
+  escrow_ledger: PAYMENT_HELD entry
+  seller_wallets.held_balance += amount
+end note
+
+note right of RELEASED
+  escrow_ledger: RELEASE entry
+  seller_wallets.available_balance += amount
+  seller_wallets.held_balance -= amount
+  seller_wallets.released_balance += amount
+end note
+
+note right of FROZEN
+  escrow_freezes row (status=FROZEN)
+  Admin can unfreeze, release, or refund
+end note
+
+@enduml
