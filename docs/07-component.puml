@@ -1,0 +1,238 @@
+@startuml TrustNest_ComponentDiagram
+skinparam defaultFontSize 11
+skinparam componentStyle rectangle
+skinparam componentBackgroundColor #F8F9FA
+skinparam componentBorderColor #6C757D
+skinparam componentBorderThickness 1.2
+skinparam packageBackgroundColor #FDFEFE
+skinparam packageBorderColor #AEB6BF
+skinparam arrowColor #555555
+skinparam arrowThickness 1.2
+skinparam interfaceBackgroundColor #EBF5FB
+skinparam interfaceBorderColor #2980B9
+skinparam roundcorner 8
+skinparam padding 6
+skinparam nodeBackgroundColor #FDFEFE
+skinparam nodeBorderColor #7F8C8D
+
+title TrustNest — System Component Diagram
+
+' ══════════════════════════════════════════════════════
+'  CLIENT TIER
+' ══════════════════════════════════════════════════════
+package "Browser — React SPA (Vite 7, port 5173)" #EBF5FB {
+
+  package "Context Layer" {
+    [AuthContext]       as AC
+    [CartContext]       as CC
+    [CurrencyContext]   as CRC
+    [SocketContext]     as SC
+    [NotificationContext] as NC
+    [ThemeContext]      as TC
+  }
+
+  package "Routing & Pages" {
+    [App.jsx\n(React Router v7)]   as ROUTER
+    [Buyer Pages\n(/products, /cart, /orders,\n/checkout, /disputes)]  as BP
+    [Seller Pages\n(/seller/dashboard,\n/seller/products,\n/seller/orders,\n/seller/escrow, ...)] as SP
+    [Admin Pages\n(/admin/escrow,\n/admin/disputes)]   as AP
+    [Auth Pages\n(/login, /register,\n/verify-email, ...)]  as AUTH_P
+  }
+
+  package "Shared Components" {
+    [Layout / ProtectedLayouts] as LAYOUT
+    [UI Primitives\n(Button, Input, Modal,\nBadge, Spinner)]      as UI
+    [TusUploader\n(resumable uploads)] as TUS
+    [Chatbot (Kiana)]   as CHATBOT
+  }
+
+  package "Services & Utils" {
+    [api.js\n(all API calls)]        as API_SVC
+    [socket.js\n(Socket.IO client)]  as SOCK_SVC
+    [authSession.js\n(token storage)] as SESSION
+    [formatters.js]                   as FMT
+    [tus-js-client]                   as TUS_LIB
+  }
+}
+
+' ══════════════════════════════════════════════════════
+'  GATEWAY / PROXY
+' ══════════════════════════════════════════════════════
+node "Vite Dev Proxy / Nginx (prod)" as PROXY {
+  [/api  →  :4000]   as PROXY_API
+  [/socket.io → :4000] as PROXY_SOCK
+}
+
+' ══════════════════════════════════════════════════════
+'  BACKEND TIER
+' ══════════════════════════════════════════════════════
+package "Node.js / Express 5 Backend (port 4000)" #EAFAF1 {
+
+  package "Entry Point" {
+    [server.cjs\n(app bootstrap)] as SERVER
+  }
+
+  package "Middleware" {
+    [JWT auth\n(jsonwebtoken)]     as JWT
+    [requireRoles guards]          as ROLES
+    [Rate Limiters\n(express-rate-limit)] as RL
+    [CORS / Helmet / Morgan]       as SEC
+    [Multer\n(file uploads)]       as MULTER
+  }
+
+  package "Route Modules" {
+    [auth.routes.cjs]          as R_AUTH
+    [product.routes.cjs]       as R_PROD
+    [buyer.routes.cjs]         as R_BUYER
+    [order.routes.cjs]         as R_ORD
+    [seller.routes.cjs]        as R_SELL
+    [escrow.routes.cjs]        as R_ESC
+    [wallet.routes.cjs]        as R_WAL
+    [dispute.routes.cjs]       as R_DISP
+    [verification.routes.cjs]  as R_VER
+    [analytics.routes.cjs]     as R_ANA
+    [notification.routes.cjs]  as R_NOTIF
+    [chat.routes.cjs]          as R_CHAT
+    [system.routes.cjs]        as R_SYS
+  }
+
+  package "Services" {
+    [EscrowService]            as ESC_SVC
+    [BusinessRepository]       as BIZ_REPO
+    [EscrowRepository]         as ESC_REPO
+    [OrderService /\nOrderController] as ORD_SVC
+    [TrustScoreService]        as TRUST_SVC
+    [NotificationService]      as NOTIF_SVC
+    [StorageAdapter\n(S3 / local)]  as STORAGE
+    [EmailService\n(SendGrid/Resend/console)] as EMAIL_SVC
+  }
+
+  package "Real-time" {
+    [Socket.IO Server v4]      as SOCK_SRV
+    [sockets/index.cjs\n(auth + event handlers)] as SOCK_IMPL
+  }
+
+  package "Background Jobs" {
+    [Escrow Auto-Release\n(setInterval)] as JOB_ESC
+    [Account Deletion\nChecker (setInterval)] as JOB_DEL
+    [Archive Cleanup\n(setInterval)] as JOB_ARCH
+  }
+}
+
+' ══════════════════════════════════════════════════════
+'  EXTERNAL SERVICES
+' ══════════════════════════════════════════════════════
+package "External Services" #FEF9E7 {
+  [Stripe API\n(escrow payments)]  as STRIPE
+  [Google OAuth 2.0]               as GOOGLE
+  [AWS S3\n(file storage)]         as S3
+  [AWS S3 fallback:\nLocal /uploads] as LOCAL_FS
+  [SendGrid / Resend\n(email delivery)] as SENDGRID
+}
+
+' ══════════════════════════════════════════════════════
+'  DATA TIER
+' ══════════════════════════════════════════════════════
+package "Data Tier" #F0F4F8 {
+  database "PostgreSQL\n(Neon / self-hosted)" as PG
+  database "Redis\n(OTP, rate limit,\nReset tokens, OAuth tickets)" as REDIS
+  [pg Pool\n(db.query())]  as PG_POOL
+}
+
+' ══════════════════════════════════════════════════════
+'  ADMIN DESKTOP APP
+' ══════════════════════════════════════════════════════
+package "Admin Desktop App" #FDEDEC {
+  [Python + Tkinter\nadmin_app.py]         as ADMIN_APP
+  [PyInstaller .exe\n(Windows)]            as EXE
+}
+
+' ══════════════════════════════════════════════════════
+'  CONNECTIONS
+' ══════════════════════════════════════════════════════
+
+' Client internal
+ROUTER --> LAYOUT
+ROUTER --> BP
+ROUTER --> SP
+ROUTER --> AP
+ROUTER --> AUTH_P
+BP --> API_SVC
+SP --> API_SVC
+AP --> API_SVC
+AUTH_P --> API_SVC
+AC --> API_SVC
+AC --> SOCK_SVC
+SC --> SOCK_SVC
+NC --> AC
+API_SVC --> SESSION
+SOCK_SVC --> SOCK_SRV : "WebSocket\n(Socket.IO)"
+TUS --> TUS_LIB
+
+' Client to proxy
+API_SVC --> PROXY_API : HTTP/HTTPS REST
+SOCK_SVC --> PROXY_SOCK : WebSocket
+
+' Proxy to backend
+PROXY_API --> SERVER : "/api/**"
+PROXY_SOCK --> SOCK_SRV : "/socket.io/**"
+
+' Backend internal
+SERVER --> JWT
+SERVER --> RL
+SERVER --> SEC
+SERVER --> MULTER
+SERVER --> R_AUTH
+SERVER --> R_PROD
+SERVER --> R_BUYER
+SERVER --> R_ORD
+SERVER --> R_SELL
+SERVER --> R_ESC
+SERVER --> R_WAL
+SERVER --> R_DISP
+SERVER --> R_VER
+SERVER --> R_ANA
+SERVER --> R_NOTIF
+SERVER --> R_CHAT
+SERVER --> R_SYS
+SERVER --> SOCK_SRV
+
+R_AUTH --> EMAIL_SVC
+R_AUTH --> GOOGLE : "OAuth redirect\n& token exchange"
+R_BUYER --> ESC_SVC
+R_ORD --> ESC_SVC
+R_ESC --> ESC_SVC
+R_DISP --> ESC_SVC
+R_SELL --> STORAGE
+R_VER --> STORAGE
+R_AUTH --> STORAGE
+
+ESC_SVC --> ESC_REPO
+ESC_REPO --> PG_POOL
+BIZ_REPO --> PG_POOL
+TRUST_SVC --> PG_POOL
+NOTIF_SVC --> PG_POOL
+NOTIF_SVC --> SOCK_SRV
+
+SOCK_SRV --> SOCK_IMPL
+SOCK_IMPL --> PG_POOL
+
+JOB_ESC --> ESC_SVC
+JOB_DEL --> PG_POOL
+JOB_ARCH --> PG_POOL
+
+' Data tier
+PG_POOL --> PG
+R_AUTH ..> REDIS : "OTP / reset\ntokens / tickets"
+
+' External
+STORAGE --> S3 : "Primary\n(if AWS configured)"
+STORAGE --> LOCAL_FS : "Fallback\n(dev / no AWS)"
+R_BUYER --> STRIPE : "Payment Intent\n& confirmation"
+EMAIL_SVC --> SENDGRID
+
+' Admin app
+ADMIN_APP --> SERVER : "REST API\n(admin endpoints)"
+EXE ..> ADMIN_APP : "packages"
+
+@enduml

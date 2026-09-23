@@ -1,10 +1,10 @@
+> **SUPERSEDED — Job 2.11 Post-Re-Examination Correction (2026-09-24).** This historical artifact remains for traceability only. It is not governing authority where it conflicts with the Business Identity Architecture Decision, canonical I-01–I-32 ledger, corrected Implementation Plan, or Final Reconciled Specification.
+
 # Job 2.11 - Delivery Actor Blocker and Unknown-State Reconciliation
 
 **Date:** 2026-09-23  
 **Role:** Senior software architect and repository auditor  
 **Scope:** Specification and architecture reconciliation only. No delivery implementation, migration, route, service, UI, test, or production code was added.
-
-> **2026-09-23 correction-cycle addendum:** This document's historical sections describe the three current legacy writers A/B/C. The target inventory is four writers after future Writer D is implemented. The current repository does not prove immutable order-item-to-business identity; task creation and the associated `pickup_request -> SHIPPED` transition must fail closed until that prerequisite exists. Writer C's correction-audit `reason` is separate from its dispute `resolutionNote`. See `Job_2.11_Correction_and_Reconciliation_Report.md` for the I-01–I-32 ledger and current **BLOCKED** decision. This addendum supersedes any older readiness or completion wording below. Implementation authorization remains closed.
 
 ## 1. Scope
 
@@ -89,11 +89,11 @@ They must reject any order with a Job 2.11 task in `NOT_STARTED`, `IN_PROGRESS`,
 |---|---|---|---|---|---|---|---|
 | A | `PATCH /api/admin/orders/:id/status` -> `OrderService.updateAdminOrderStatus` | `OrderRepository.updateOrderStatus` | Governed Model A fulfillment/admin legacy correction | `OrderRepository.withTransaction` | Mandatory bounded correction reason; authenticated admin attribution and administrative audit | No task may exist | Missing reason, unauthorized caller, missing order, or any task |
 | B | Seller-wins `POST /api/admin/disputes/:id/resolve` -> `DisputeService.resolveDispute` | `DisputeRepository.updateOrderStatus(..., 'DELIVERED')` | Governed dispute-resolution legacy correction | `DisputeRepository.withTransaction` | Resolution decision reason plus dispute actor and existing audit context | No task may exist | Unauthorized caller, missing dispute/order, already resolved dispute, or any task |
-| C | `PATCH /api/admin/disputes/:id` -> `DisputeController.updateDisputeAdminStatus` -> `DisputeService.updateDisputeAdminStatus` | `DisputeRepository.updateOrderStatus` | Governed Model A dispute/administrative legacy correction; not delivery-originated | `DisputeRepository.withTransaction` | Independently supplied bounded correction-audit `reason` and dispute `resolutionNote`; authenticated admin/dispute permission, actor ID, request metadata, and same-transaction dedicated audit | No task may exist; reject every Job 2.11 task state | Missing reason/note, unauthorized caller, missing dispute/order, unsupported status, or any task |
+| C | `PATCH /api/admin/disputes/:id` -> `DisputeController.updateDisputeAdminStatus` -> `DisputeService.updateDisputeAdminStatus` | `DisputeRepository.updateOrderStatus` | Governed Model A dispute/administrative legacy correction; not delivery-originated | `DisputeRepository.withTransaction` | Mandatory non-blank `resolutionNote`; authenticated admin/dispute permission, actor ID, request metadata, and dedicated audit | No task may exist; reject every Job 2.11 task state | Blank reason, unauthorized caller, missing dispute/order, unsupported status, or any task |
 
 Repository search also found generic repository helpers and non-`DELIVERED` callers, but no fourth production path assigning `DELIVERED`. Readers, status allowlists, analytics, escrow eligibility queries, schema fixtures, and documentation are not writers.
 
-Thus there are three current legacy writers, with one future delivery-originated success writer planned: four in the target inventory. Existing Model A correction authority remains explicit and non-overlapping.
+Thus there is exactly one delivery-originated success authority, while existing Model A correction authority remains explicit and non-overlapping.
 
 ## 5. Delivery State Transition Matrix
 
@@ -138,9 +138,9 @@ Capability restoration never restores an assignment. Profile existence never gra
 
 ## 7. Multi-Seller Delivery Policy
 
-The target supports one delivery task per order only when authoritative immutable order-item-to-business bindings prove that all order items belong to one distinct seller business. Current `order_items.seller_id` values identify seller users, current memberships are mutable/many-to-many, and no immutable historical business binding is established. Therefore business identity and distinct-business count are unresolved source facts; task creation and the pickup-request order transition roll back until the authoritative relationship is established. Client `business_id`, current-membership inference, nullable onboarding data, and later product ownership are not valid substitutes.
+Job 2.11 supports one delivery task per order only when all order items belong to one distinct seller business.
 
-After identity is established, for an order containing more than one distinct seller business:
+For an order containing more than one distinct seller business:
 
 - no Job 2.11 task is created;
 - no seller receives another seller's delivery obligation;

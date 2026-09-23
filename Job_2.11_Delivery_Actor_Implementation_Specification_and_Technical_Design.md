@@ -1,4 +1,6 @@
-> **Superseded draft:** The active Job 2.11 contract is in `Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design_Final_Reconciled.md` and the implementation plan. This file is retained for history; use the active contract for implementation.\r\n\r\n# Job 2.11 — Delivery Actor Implementation Specification and Technical Design
+> **SUPERSEDED — Job 2.11 Post-Re-Examination Correction (2026-09-24).** This historical artifact remains for traceability only. It is not governing authority where it conflicts with the Business Identity Architecture Decision, canonical I-01–I-32 ledger, corrected Implementation Plan, or Final Reconciled Specification.
+
+# Job 2.11 — Delivery Actor Implementation Specification and Technical Design
 
 **Date:** 2026-09-22  
 **Author:** GitHub Copilot  
@@ -555,7 +557,7 @@ All routes use `auth` first. Delivery routes use a dedicated controller/service 
 | `POST` | `/api/delivery/tasks/:id/start` | Assigned actor | Start task | Accepted active assignment | Yes | Required |
 | `POST` | `/api/delivery/tasks/:id/attempts` | Assigned actor | Record attempt | Active assignment/task | Yes | Required |
 | `POST` | `/api/delivery/tasks/:id/fail` | Assigned actor/authorized manager | Record failed attempt | Attempt + reason | Yes | Required |
-| `POST` | `RetryFailedDeliveryTask (internal-only; no HTTP route)` | Assigned actor/manager | Retry same task | `FAILED`, valid assignment | Yes | Required |
+| `POST` | `/api/delivery/tasks/:id/retry` | Assigned actor/manager | Retry same task | `FAILED`, valid assignment | Yes | Required |
 | `POST` | `/api/delivery/tasks/:id/return` | Assigned actor/manager/admin | Record return | Policy + evidence | Yes | Required |
 | `POST` | `/api/delivery/tasks/:id/complete` | Assigned actor | Complete delivery | Active assignment + eligibility | Yes | Required |
 | `GET` | `/api/seller/delivery/history` | Owner/Manager | Business history | Business management | Read | N/A |

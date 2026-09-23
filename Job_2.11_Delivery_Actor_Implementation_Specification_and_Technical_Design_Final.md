@@ -1,4 +1,6 @@
-> **Superseded draft:** The active Job 2.11 contract is in `Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design_Final_Reconciled.md` and the implementation plan. This file is retained for history; use the active contract for implementation.\r\n\r\n# Job 2.11 — Delivery Actor Implementation Specification and Technical Design
+> **SUPERSEDED — Job 2.11 Post-Re-Examination Correction (2026-09-24).** This historical artifact remains for traceability only. It is not governing authority where it conflicts with the Business Identity Architecture Decision, canonical I-01–I-32 ledger, corrected Implementation Plan, or Final Reconciled Specification.
+
+# Job 2.11 — Delivery Actor Implementation Specification and Technical Design
 
 ## Final Implementation Specification Reconciliation
 
@@ -43,7 +45,7 @@ Canonical decisions:
 - `delivery_tasks` has no `current_assignment_id`; active assignment is derived from `delivery_assignments`. Assignment history uses `predecessor_assignment_id` only.
 - Capability `ACTIVE <-> SUSPENDED`; `REVOKED` is terminal. A revoked worker receives a new capability record, never restoration of the old record or assignment reopening.
 - Seller APIs are for seller authorities only. Admin uses only `/api/admin/delivery/interventions` under Governed Model A.
-- `DELIVERY_COMPLETION` and `MULTI_SELLER_DELIVERY` remain explicit fail-closed implementation gates because repository evidence does not establish either policy.
+- `DELIVERY_COMPLETION_POLICY` and `MULTI_SELLER_DELIVERY_POLICY` remain explicit fail-closed implementation gates because repository evidence does not establish either policy.
 
 ## 2. Source and Evidence Hierarchy
 
@@ -68,11 +70,11 @@ The current admin status route is broad and may invoke financial side effects. I
 
 Repository-backed gates are:
 
-- `CAPABILITY_MANAGEMENT`: exact Owner/Manager mapping.
-- `DELIVERY_COMPLETION`: exact source states and conditions for delivery-originated `DELIVERED`.
-- `MULTI_SELLER_DELIVERY`: treatment of orders with multiple seller IDs.
+- `SELLER_CAPABILITY_MANAGEMENT_POLICY`: exact Owner/Manager mapping.
+- `DELIVERY_COMPLETION_POLICY`: exact source states and conditions for delivery-originated `DELIVERED`.
+- `MULTI_SELLER_DELIVERY_POLICY`: treatment of orders with multiple seller IDs.
 - `EXTERNAL_PROVIDER_AUTHENTICATION`: provider execution prerequisite.
-- `EVIDENCE_RETENTION`: bounded evidence and retention policy.
+- `DELIVERY_EVIDENCE_RETENTION`: bounded evidence and retention policy.
 
 ## 4. Job 2.10 Architecture Traceability
 
@@ -125,7 +127,7 @@ SUSPENDED -> REVOKED
 
 Use one non-revoked current capability per `(business_id, user_id)` with a partial unique index. A new record is permitted only after the previous record is terminally revoked. Capability suspension/revocation requires a reason and audit event. User, membership, business, seller-owner, or verification suspension fails delivery authorization immediately.
 
-Owner authority and any Manager authority must be mapped to existing seller authorization under `CAPABILITY_MANAGEMENT`. Staff receives no management power by default. Admin uses governed intervention only.
+Owner authority and any Manager authority must be mapped to existing seller authorization under `SELLER_CAPABILITY_MANAGEMENT_POLICY`. Staff receives no management power by default. Admin uses governed intervention only.
 
 ## 7. Delivery Profile Design
 
@@ -286,7 +288,7 @@ Order State Service owns:
 
 - order row locking;
 - order version validation;
-- eligible source-state and condition policy once `DELIVERY_COMPLETION` opens;
+- eligible source-state and condition policy once `DELIVERY_COMPLETION_POLICY` opens;
 - the global order transition;
 - the committed order transition result;
 - the approved `order_tracking` effect for that transition;
@@ -313,7 +315,7 @@ POST /api/delivery/tasks/:id/complete
 
 The exact transaction order is Task -> Assignment -> Order -> idempotency/attempt/audit. Delivery Service owns the idempotency record; Order State Service owns the order transition result.
 
-While `DELIVERY_COMPLETION = IMPLEMENTATION GATE`, `/complete` returns `409 DELIVERY_COMPLETION_NOT_ENABLED` without changing task, attempt, order, tracking, escrow, or idempotency result state except a bounded rejected-command record if policy requires telemetry.
+While `DELIVERY_COMPLETION_POLICY = IMPLEMENTATION GATE`, `/complete` returns `409 DELIVERY_COMPLETION_NOT_ENABLED` without changing task, attempt, order, tracking, escrow, or idempotency result state except a bounded rejected-command record if policy requires telemetry.
 
 Exact duplicate success returns the Delivery Service idempotent result. A different fingerprint under the same key returns `409 IDEMPOTENCY_KEY_REUSED`. A stale/reassigned command returns `409 STALE_ASSIGNMENT` or `403 ASSIGNMENT_NOT_ACTIVE`. No other endpoint may initiate `DELIVERED`.
 
@@ -366,7 +368,7 @@ The route requires authenticated admin identity, active `admin_assignments`, `FU
 | `GET` | `/api/delivery/tasks/:id` | Assigned actor | Own task/order projection | `ACCEPTED` assignment | N/A |
 | `POST` | `/api/delivery/tasks/:id/start` | Assigned actor | Start task | `ACCEPTED` assignment | Delivery command record |
 | `POST` | `/api/delivery/tasks/:id/outcome` | Assigned actor | Finalize `FAILED`, `RETURNED`, or `CANCELLED` | `ACCEPTED` assignment; state valid | Delivery command record |
-| `POST` | `RetryFailedDeliveryTask (internal-only; no HTTP route)` | Assigned actor; seller/admin only through their surfaces if policy permits | `FAILED` to `IN_PROGRESS` | State + existing authority | Delivery command record |
+| `POST` | `/api/delivery/tasks/:id/retry` | Assigned actor; seller/admin only through their surfaces if policy permits | `FAILED` to `IN_PROGRESS` | State + existing authority | Delivery command record |
 | `POST` | `/api/delivery/tasks/:id/complete` | Assigned actor only | Successful delivery | Gate open; `ACCEPTED` assignment | Delivery command record |
 | `GET` | `/api/seller/delivery/history` | Owner/Manager policy | Business history | Seller management | N/A |
 | `POST` | `/api/admin/delivery/interventions` | Governed admin | Exceptional disposition/intervention | Model A | Delivery command record |
@@ -469,7 +471,7 @@ Cross-business access is blocked by live membership/provider, capability, assign
 
 Additive delivery tables include tasks, assignments, capabilities, profiles, attempts, provider authorization, delivery audit, and `delivery_command_idempotency`. No existing order, QR, escrow, or admin table is altered by this specification.
 
-Infrastructure may be deployed before gates open: schema, repositories, authorization predicates, assignment/task lifecycle, immutable attempts, audit, command idempotency, fail-closed completion, and multi-seller rejection. Completion opens only after `DELIVERY_COMPLETION` is decided, encoded, and tested. Multi-seller creation opens only after `MULTI_SELLER_DELIVERY` is decided and tested. External execution opens only after provider authentication. Capability management opens only after its seller-policy gate.
+Infrastructure may be deployed before gates open: schema, repositories, authorization predicates, assignment/task lifecycle, immutable attempts, audit, command idempotency, fail-closed completion, and multi-seller rejection. Completion opens only after `DELIVERY_COMPLETION_POLICY` is decided, encoded, and tested. Multi-seller creation opens only after `MULTI_SELLER_DELIVERY_POLICY` is decided and tested. External execution opens only after provider authentication. Capability management opens only after its seller-policy gate.
 
 Existing orders with courier metadata remain unchanged. In-flight orders remain under existing admin handling until a reviewed backfill policy exists. Rollback disables delivery commands without deleting immutable history.
 
@@ -489,11 +491,11 @@ Formal gates:
 
 | Gate | Infrastructure before opening | Disabled until opening | Opening condition and tests |
 |---|---|---|---|
-| `CAPABILITY_MANAGEMENT` | Tables/repositories/predicates | Capability mutations | Existing Owner/Manager policy mapped and authorization tests pass |
-| `DELIVERY_COMPLETION` | Task/attempt/audit/idempotency and fail-closed `/complete` | Any delivery `DELIVERED`, approved tracking, downstream completion | Source states/conditions encoded; eligibility, concurrency, tracking, escrow regressions pass |
-| `MULTI_SELLER_DELIVERY` | Single-business tasks and explicit rejection | Multi-seller task creation | Business/product rule encoded and tests pass |
+| `SELLER_CAPABILITY_MANAGEMENT_POLICY` | Tables/repositories/predicates | Capability mutations | Existing Owner/Manager policy mapped and authorization tests pass |
+| `DELIVERY_COMPLETION_POLICY` | Task/attempt/audit/idempotency and fail-closed `/complete` | Any delivery `DELIVERED`, approved tracking, downstream completion | Source states/conditions encoded; eligibility, concurrency, tracking, escrow regressions pass |
+| `MULTI_SELLER_DELIVERY_POLICY` | Single-business tasks and explicit rejection | Multi-seller task creation | Business/product rule encoded and tests pass |
 | `EXTERNAL_PROVIDER_AUTHENTICATION` | Provider records and disabled execution | Provider task commands | Auth, binding, replay, projection, audit tests pass |
-| `EVIDENCE_RETENTION` | Bounded metadata validation | Unapproved evidence storage/retention | Privacy, size, retention, access tests pass |
+| `DELIVERY_EVIDENCE_RETENTION` | Bounded metadata validation | Unapproved evidence storage/retention | Privacy, size, retention, access tests pass |
 
 ## 32. Explicit Non-Goals
 

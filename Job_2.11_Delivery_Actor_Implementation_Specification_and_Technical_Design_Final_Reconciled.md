@@ -2,8 +2,9 @@
 
 ## Final Specification Reconciliation
 
-**Date:** 2026-09-23
-**Status:** Specification updated for the I-01–I-32 correction set; independent re-examination required. Implementation remains unauthorized.
+**Date:** 2026-09-22  
+**Author:** GitHub Copilot  
+**Status:** Final documentation-only reconciliation for Independent Re-Examination #2; implementation remains unauthorized and runtime gates remain closed.  
 **Implementation status:** No source code, schema, migration, route, service, middleware, UI, test, order, QR, escrow, or admin implementation was changed.
 
 ## 1. Executive Summary
@@ -37,18 +38,16 @@ Canonical corrections:
 - The authoritative idempotency uniqueness invariant is `(actor_subject_type, actor_user_id/provider_subject_id, command_type, idempotency_key_hash)`, enforced by a database unique constraint/index over the subject-type discriminator, the subject reference, command type, and key hash. The internal-user and external-provider subject types are mutually exclusive and therefore cannot collide on the same textual key.
 - Delivery Service alone owns delivery-command idempotency. Order State Service owns order locking, order version, eligibility, transition, and committed transition result.
 - Order State Service alone writes approved `order_tracking`. Delivery Service writes delivery operational audit and never duplicates the order milestone.
-- Target production inventory is four writers: existing legacy A/B/C plus future delivery-originated Writer D; only A/B/C exist in current source. `/api/delivery/tasks/:id/complete` is the only delivery-originated successful completion path. `/outcome` accepts only `FAILED`, `RETURNED`, or `CANCELLED`. A/B/C remain separate legacy correction authorities only for orders with no Job 2.11 task.
+- `/api/delivery/tasks/:id/complete` is the only delivery-originated successful completion path. `/outcome` accepts only `FAILED`, `RETURNED`, or `CANCELLED`. The three existing administrative writers (`PATCH /api/admin/orders/:id/status`, seller-wins dispute resolution, and `PATCH /api/admin/disputes/:id`) are separate legacy administrative/dispute correction authorities only for orders with no Job 2.11 Delivery Task; none is a delivery-task completion mechanism.
 - `PROPOSED` is allocation only. `ASSIGNED` permits accept/decline only. `ACCEPTED` permits task execution.
-- Task creation has one internal-only entry point invoked only from the existing `POST /api/admin/orders/:id/logistics` `pickup_request -> SHIPPED` transition through the Application Transition Boundary. Current source does not establish immutable order-item-to-business identity; task creation is fail-closed until this architectural prerequisite is resolved.
-- `RetryFailedDeliveryTask` is an internal-only application-boundary command; no actor, seller, or admin HTTP retry route exists. Retry is `FAILED -> IN_PROGRESS` on the same task; the next attempt number is allocated only when that subsequent attempt is recorded/finalized.
+- Task creation has one internal-only entry point invoked by an approved fulfillment/order transition through Delivery Service.
 - Job 2.10 `DELIVERY_ATTEMPTED` remains a closed lifecycle concept; Job 2.11 represents it as a transactional intermediate followed by an immutable finalized attempt and persisted resulting task state.
 - Capability `ACTIVE <-> SUSPENDED`; `REVOKED` is terminal. Re-enabling a revoked worker creates a new capability record.
 - Provider and profile records use concrete nullable foreign-key columns with subject-type XOR checks; no unrestricted polymorphic subject ID is used.
-- `DELIVERY_COMPLETION` governs `IN_PROGRESS` task completion from order state `SHIPPED` or `OUT_FOR_DELIVERY`, with no QR requirement and no direct escrow mutation. The `MULTI_SELLER_DELIVERY` gate remains closed: no multi-business task is permitted unless a later architecture explicitly establishes one.
+- `DELIVERY_COMPLETION_POLICY` is resolved to `IN_PROGRESS` task completion from order state `SHIPPED` or `OUT_FOR_DELIVERY`, with no QR requirement and no direct escrow mutation. `MULTI_SELLER_DELIVERY_POLICY` is resolved fail-closed: Job 2.11 creates no task for an order containing more than one distinct seller business.
 - Capability management is owner-only until a narrower existing seller permission is encoded; managers and staff cannot grant, suspend, revoke, or restore delivery capability.
 - External execution uses a TrustNest-issued, short-lived provider session bound to a concrete provider subject; provider execution remains disabled until that authentication gate is implemented and tested.
 - Successful completion requires a bounded evidence manifest persisted with the immutable attempt; evidence is private, access-audited, and retained for 180 days after terminal delivery-task disposition unless a legal hold applies.
-- Canonical evidence kinds are exactly `PHOTO`, `SIGNATURE_REFERENCE`, and `NOTE`; completion remains blocked until private storage, manifest persistence, access controls, and gate prerequisites are implemented and verified.
 
 ## 2. Source and Evidence Hierarchy
 
@@ -61,11 +60,11 @@ Canonical corrections:
 
 ## 3. Repository Baseline
 
-The repository provides seller users, businesses, active business memberships, Governed Model A admin assignments, transactional order/escrow repositories, buyer-bound QR handover, order tracking, Socket.IO notifications, seller web, and admin Electron clients. Current order items retain seller user IDs, but the repository does not establish an immutable order-item-to-business association. Business-count and task-business derivation therefore remain fail-closed prerequisites.
+The repository provides seller users, businesses, active business memberships, Governed Model A admin assignments, transactional order/escrow repositories, buyer-bound QR handover, order tracking, Socket.IO notifications, seller web, and admin Electron clients.
 
 It does not provide delivery capabilities, provider authorization, profiles, tasks, assignments, attempts, delivery audit, Delivery Service, Order State Service, or delivery APIs. Existing idempotency evidence consists of checkout-key uniqueness and payment-intent reuse; no generic command-idempotency entity exists.
 
-`order_items.seller_id` identifies seller users, not seller businesses. It is insufficient to derive a stable business identity for each order obligation or count distinct businesses. Until that repository relationship is established, task creation fails closed with `409 DELIVERY_BUSINESS_IDENTITY_UNRESOLVED`; once established, orders with more than one distinct business fail closed under the closed `MULTI_SELLER_DELIVERY` gate. Completion and multi-seller enforcement still require implementation and verification.
+`orders` has `order_items.seller_id`, so multi-seller orders can be identified. Job 2.11 resolves them fail-closed: no delivery task is created for an order containing more than one distinct seller business. The completion and multi-seller rules remain runtime implementation gates until encoded and tested, not architecture alternatives.
 
 ## 4. Job 2.10 Architecture Traceability
 
@@ -120,7 +119,7 @@ AND task state permits the operation
 
 ### 5.3 Management and admin authority
 
-Owner has seller-management authority. For delivery capability specifically, the canonical `CAPABILITY_MANAGEMENT` gate is owner-only: an active business owner may grant, suspend, revoke, or restore a suspended capability for that business. Manager and Staff cannot change capability state. Managers may receive separately encoded assignment/profile/disposition permissions later, but no unspecified role inference grants capability management. Admin uses only the dedicated Governed Model A intervention API.
+Owner has seller-management authority. For delivery capability specifically, `SELLER_CAPABILITY_MANAGEMENT_POLICY` is resolved to owner-only management: an active business owner may grant, suspend, revoke, or restore a suspended capability for that business. Manager and Staff cannot change capability state. Managers may receive separately encoded assignment/profile/disposition permissions later, but no unspecified role inference grants capability management. Admin uses only the dedicated Governed Model A intervention API.
 
 ## 6. Delivery Capability Design
 
@@ -182,7 +181,7 @@ External infrastructure before `EXTERNAL_PROVIDER_AUTHENTICATION` opens is limit
 
 ### 9.1 `delivery_tasks`
 
-Fields: UUID `id`; `business_id` FK; `order_id` FK; `obligation_key`; persisted status; version; lifecycle timestamps; terminal reason; creator; timestamps. The closed initial `obligation_key` vocabulary is the single lowercase value `standard_delivery`, derived only from the successful existing `pickup_request -> SHIPPED` transition. Enforce unique `(order_id, obligation_key)` so one order can have one task per obligation and one business can fulfill many orders. `business_id` is an immutable server-derived identity attribute checked during duplicate comparison, not a uniqueness partition. Do not create tasks while business provenance is unresolved.
+Fields: UUID `id`; `business_id` FK; `order_id` FK; `obligation_key`; persisted status; version; lifecycle timestamps; terminal reason; creator; timestamps. Unique `(order_id, obligation_key)` and `(business_id, order_id)` for the default one-task model.
 
 Persisted task statuses:
 
@@ -264,7 +263,7 @@ The request fingerprint is a canonical hash of every authoritative replay input:
 
 The authoritative phases are, in order:
 
-1. **Command and non-mutation gate validation:** authenticate the subject, validate DTO shape and bounds, derive the canonical command scope and target references, and evaluate only safety gates that must precede reservation. For `/complete`, a closed `DELIVERY_COMPLETION` returns `409 DELIVERY_COMPLETION_NOT_ENABLED` before an idempotency row is created and performs no mutation. Volatile task, assignment, order state, version, and execution-authorization predicates are deliberately deferred.
+1. **Command and non-mutation gate validation:** authenticate the subject, validate DTO shape and bounds, derive the canonical command scope and target references, and evaluate only safety gates that must precede reservation. For `/complete`, a closed `DELIVERY_COMPLETION_POLICY` returns `409 DELIVERY_COMPLETION_NOT_ENABLED` before an idempotency row is created and performs no mutation. Volatile task, assignment, order state, version, and execution-authorization predicates are deliberately deferred.
 2. **Idempotency resolution and reservation:** resolve the subject-scoped record using the canonical fingerprint. `SUCCEEDED` replays the stored original safe result; `FAILED_FINAL` replays the stored terminal error; `PROCESSING` returns `409 IDEMPOTENCY_REQUEST_IN_PROGRESS`; and an existing key with a different fingerprint returns `409 IDEMPOTENCY_KEY_REUSED`. Only when no record exists does the request perform current authorization/state/version validation and insert the row as `PROCESSING` in a short reservation transaction, including the canonical fingerprint, authoritative target references, bounded `replay_command_data`, an owner-token hash, `reservation_version`, `lease_expires_at`, and `updated_at`. The unique constraint makes this insert-or-observe atomic. This is deliberately before the domain lock hierarchy.
 3. **Reservation commit and visibility:** commit the reservation transaction. Only after this commit may the reservation owner execute. Concurrent requests can now observe the committed row; matching `PROCESSING` requests return `409 IDEMPOTENCY_REQUEST_IN_PROGRESS` and do not acquire mutation authority. A finalized replay does not perform current volatile state/version validation and does not reserve or mutate again; its stored result is authoritative for that idempotency scope.
 4. **Domain mutation transaction:** for a new reservation, reacquire and validate the normal domain locks, execute the command, and finalize the idempotency row in the same transaction as the delivery mutation. For completion, this includes the Order State Service order transition and tracking effect. A mutation transaction never trusts a client-supplied actor identity or an unverified reservation.
@@ -322,7 +321,7 @@ It is not persisted as a task status, not client-visible, and not queryable as a
 | `IN_PROGRESS` | failure | Assigned actor `/outcome` | `FAILED` | Immutable `FAILED` |
 | `IN_PROGRESS` | return | Assigned actor `/outcome` | `RETURNED` | Immutable `RETURNED` |
 | `IN_PROGRESS` | cancel outcome | Assigned actor `/outcome` | `CANCELLED` | Immutable `CANCELLED` |
-| `FAILED` | `RetryFailedDeliveryTask` internal-only application-boundary command | Assigned actor or separately authorized owner/manager/admin context; valid active assignment and live capability/provider | Same task becomes `IN_PROGRESS`; no task, assignment, or attempt created | Next positive attempt number is allocated on the subsequent finalized attempt; `TASK_RETRIED` audit |
+| `FAILED` | retry | Assigned actor API or authorized seller-management/admin surface | `IN_PROGRESS` | New attempt later; `TASK_RETRIED` audit |
 | `FAILED` | return disposition | Authorized seller-management/admin surface | `RETURNED` | Prior attempts immutable; `TASK_RETURNED` audit |
 | `FAILED` | cancel disposition | Authorized seller-management/admin surface | `CANCELLED` | Prior attempts immutable; `TASK_CANCELLED` audit |
 | `NOT_STARTED`/`IN_PROGRESS`/`FAILED` | task cancellation | Seller management API or admin intervention API | `CANCELLED` | Task audit; attempt only when finalizing an outcome |
@@ -331,23 +330,22 @@ The `/outcome` endpoint rejects `SUCCEEDED`; `/complete` is the sole success pat
 
 ## 13. Authoritative Task Creation Entry Point
 
-The exact task-creation trigger is the existing `POST /api/admin/orders/:id/logistics` command with `action = pickup_request`, protected by the existing logistics-module guard and `logistics.update` permission. The trigger occurs only when an eligible source state (`PENDING`, `PAYMENT_HELD`, `CONFIRMED`, or `PROCESSING`) successfully transitions to `SHIPPED`. `shipping_label`, generic admin status changes, seller confirmation, and no-op repeated requests do not create an obligation. The existing route/service delegates this authorized operation to the Application Transition Boundary so order transition, logistics fields, task, and audit share one transaction.
-
 There is exactly one application transition boundary for both approved fulfillment task creation and delivery completion:
 
 ```text
 Approved application transition boundary
   -> begin one database transaction
-  -> Order State Service acquires the Order lock and approves/applies the order transition
+  -> Order State Service approves/locks the order transition
   -> Delivery Service.createTaskForObligation()
   -> one Delivery Task and task-created audit
 ```
-The Application Transition Boundary is the sole orchestrator and transaction owner for this cross-domain flow. Order State Service owns the actual Order lock operation, eligibility, approved fulfillment/order transition, and `order_tracking`; the boundary requests that operation through the shared transaction context and does not implement a competing lock. It then invokes Delivery Service for the delivery task operation. Order State Service and Delivery Service do not call each other; there is no literal service dependency cycle. No other application path may create a delivery task.
+The application transition boundary is the sole orchestrator and transaction owner for this cross-domain flow. It invokes Order State Service for order locking, eligibility, approved fulfillment/order transition, and `order_tracking`, then invokes Delivery Service for the delivery task operation. Order State Service and Delivery Service do not call each other; there is no literal service dependency cycle. No other application path may create a delivery task.
 No public task-creation endpoint exists. Order State Service remains the global order-state owner; Delivery Service remains the delivery task/assignment/attempt and delivery-idempotency owner. The same boundary coordinates completion: it invokes Delivery Service for delivery authorization/task mutation and Order State Service for the approved global order transition and tracking effect within the same transaction.
 Neither domain service starts or commits a nested transaction for this workflow. The application transition boundary owns `BEGIN`, `COMMIT`, and rollback; both services participate through the shared transaction context. A service failure rolls back the entire order transition, delivery-obligation validation, task insertion, and task-created audit together.
-Before insertion, the authoritative transaction verifies the approved `pickup_request -> SHIPPED` transition, order existence and lock, supported obligation, stable server-derived business identity for every order item, single-business policy, and task uniqueness. The initial closed obligation vocabulary is lowercase `standard_delivery`, derived only from that successful logistics transition; no client-supplied key is accepted. The current repository does not provide an immutable order-item-to-business relationship. Until such a domain relationship is established, return `409 DELIVERY_BUSINESS_IDENTITY_UNRESOLVED` and roll back the logistics transition, tracking, task, and audit together. Do not infer business from current membership, nullable onboarding data, or client input. Once the authoritative relationship exists, count distinct businesses from immutable order-item bindings; more than one fails closed with `409 DELIVERY_TASK_NOT_SUPPORTED_FOR_MULTI_SELLER_ORDER`.
-
-The unique task key is `(order_id, obligation_key)`, enforced by a database unique constraint/index. `business_id` is immutable server-derived identity and part of duplicate comparison, not part of the uniqueness partition. The loser of a concurrent duplicate reloads the committed task and compares order, obligation key, authoritative business ID, triggering transition/version, and canonical obligation data. A complete match returns the canonical task; a mismatch fails with `409 DELIVERY_TASK_IDENTITY_CONFLICT`, never a raw PostgreSQL uniqueness error. Task-creation fingerprint inputs include the same server-derived values. This internal path is delivery-obligation uniqueness, not actor idempotency; it does not create a third actor subject type or a delivery command idempotency row.
+Before insertion, that authoritative transaction must verify: (1) an approved delivery obligation exists; (2) the order exists; (3) the order is locked by the invoking transaction; (4) seller/business identity is server-derived; (5) the business is supported for delivery; (6) the multi-seller policy permits task creation; (7) a server-derived obligation key exists; and (8) no existing task satisfies the obligation.
+Prerequisites: approved transition identifies a delivery obligation; order exists and is locked; order has one supported seller business; order is not already assigned a task; `MULTI_SELLER_DELIVERY_POLICY` is open or the order is single-business; obligation key is derived server-side.
+The task uniqueness invariant is `(order_id, obligation_key)`, enforced by a database unique constraint/index. An existing task for that business and obligation key is returned when the server-derived obligation data is identical. Conflicting obligation data fails closed; it never creates a second task or silently changes the existing task. Task-creation fingerprint inputs are the canonical server-derived business ID, order ID, obligation key, approved transition type/version, and delivery-obligation data. Client-controlled actor identity, business ID, order ID, and obligation key are excluded and cannot manufacture or alter the obligation. This internal path is delivery-obligation uniqueness, not actor idempotency: it does not create a third actor subject type or a row in the actor-subject idempotency schema.
+Delivery Service validates business/order ownership, supported order condition, uniqueness, and gate status; inserts one task and task-created audit in the same authoritative fulfillment transaction. Concurrent attempts for the same `(order_id, obligation_key)` serialize on the unique constraint: the first inserts, the loser reloads and returns the existing task only if all server-derived obligation fields match; conflicting data fails closed. No task is created per assignment, actor, retry, or attempt.
 `createTaskForObligation()` is the sole application-level creation entry point. There is no `POST /api/delivery/tasks`; no client-supplied arbitrary `business_id`, `order_id`, or obligation key is accepted. Assignment creation, retry, attempt creation, seller management, admin intervention, external-provider APIs, and the delivery execution surface cannot create tasks. Seller management may manage an existing task but is not a task factory. No task is created per assignment, actor, retry, or attempt.
 
 This directly implements Job 2.10’s one-task-per-delivery-obligation invariant.
@@ -362,7 +360,7 @@ Order State Service owns order locking, order version, eligibility, approved ful
 
 ## 15. Order State Service Design
 
-Order State Service owns the actual order row-lock operation, order version validation, `DELIVERY_COMPLETION` eligibility predicate, global order transition, committed transition result, approved `order_tracking`, and post-commit notifications. It accepts the Application Transition Boundary's single transaction context; the boundary owns begin/commit/rollback. It does not read/write `delivery_command_idempotency` and does not own delivery command replay behavior.
+Order State Service owns order row locking, order version validation, `DELIVERY_COMPLETION_POLICY`, global order transition, committed transition result, approved `order_tracking`, and post-commit notifications. It does not read/write `delivery_command_idempotency` and does not own delivery command replay behavior.
 
 ## 16. Completion and API Authority
 
@@ -405,7 +403,7 @@ The application transition boundary coordinates these sibling calls; Delivery Se
 
 Same subject/command/key while `PROCESSING` returns `409 IDEMPOTENCY_REQUEST_IN_PROGRESS`. A matching `SUCCEEDED` or `FAILED_FINAL` record is resolved and replayed before current task, assignment, order, or version validation; the stored result/error is authoritative and no mutation reruns. Different fingerprint returns `409 IDEMPOTENCY_KEY_REUSED`. No other API can initiate delivery-originated `DELIVERED`; the narrowly bounded legacy admin correction described above is not a delivery completion and cannot operate on a Job 2.11 task.
 
-Until `DELIVERY_COMPLETION` opens, `/complete` returns `409 DELIVERY_COMPLETION_NOT_ENABLED` and does not mutate task, attempt, order, tracking, escrow, or a successful idempotency result.
+Until `DELIVERY_COMPLETION_POLICY` opens, `/complete` returns `409 DELIVERY_COMPLETION_NOT_ENABLED` and does not mutate task, attempt, order, tracking, escrow, or a successful idempotency result.
 
 ## 17. Tracking Integration
 
@@ -439,7 +437,7 @@ POST /api/admin/delivery/interventions
 
 It requires active admin identity, active `admin_assignments`, `FULFILLMENT_AND_LOGISTICS`, required module/permission, reason, and audit attribution. Admin does not use seller APIs or execute as a worker.
 
-Seller management is limited to the existing seller capability-management policy and business scope. Owner may perform capability mutation; Manager and Staff may not grant, suspend, revoke, or restore capability. Manager assignment/profile/disposition authority must be separately encoded per operation; no role inference grants it. Staff may execute accepted work but has no management authority merely from that access. Seller-management HTTP operations are authoritative for assignment creation/proposal, activation, revocation, reassignment, task cancellation, and failed-task return disposition only where the applicable policy grants the operation. Retry is internal-only and has no seller or assigned-actor HTTP route.
+Seller management is limited to the existing seller capability-management policy and business scope. Owner may perform capability mutation; Manager and Staff may not grant, suspend, revoke, or restore capability. Manager assignment/profile/disposition authority must be separately encoded per operation; no role inference grants it. Staff may execute accepted work but has no management authority merely from that access. The seller-management HTTP surface is authoritative for assignment creation/proposal, activation, revocation, reassignment, task cancellation, failed-task retry, and failed-task return disposition only where the applicable policy grants the operation.
 
 | Operation | Required state and authority | Result | Authoritative surface and audit |
 |---|---|---|---|
@@ -447,7 +445,7 @@ Seller management is limited to the existing seller capability-management policy
 | Assignment activation | `PROPOSED`; Owner/authorized Manager | `ASSIGNED` | Seller management HTTP; `ASSIGNMENT_ACTIVATED` |
 | Assignment revocation | `ASSIGNED` or `ACCEPTED`, reason required; Owner/authorized Manager | `REVOKED` | Seller management HTTP; `ASSIGNMENT_REVOKED` |
 | Reassignment | Active assignment, authorized successor, reason required; Owner/authorized Manager | predecessor history plus new assignment | Seller management HTTP; `ASSIGNMENT_REASSIGNED` |
-| Failed-task retry | `FAILED`; assigned actor through the application boundary, or Owner/authorized Manager only when policy grants the operation | `IN_PROGRESS`, same task and obligation; no attempt allocated until next attempt finalization | Internal-only `RetryFailedDeliveryTask`; no HTTP route; `TASK_RETRIED` |
+| Failed-task retry | `FAILED`; Owner/authorized Manager only when policy grants it | `IN_PROGRESS`, same task and obligation | Seller management HTTP or internal Delivery Service domain command; `TASK_RETRIED` |
 | Failed-task return disposition | `FAILED`, reason required; Owner/authorized Manager only when policy grants it | `RETURNED` | Seller management HTTP or internal Delivery Service domain command; `TASK_RETURNED` |
 | Task cancellation | `NOT_STARTED`, `IN_PROGRESS`, or `FAILED`, reason required; Owner/authorized Manager only when policy grants it | `CANCELLED` | Seller management HTTP or internal Delivery Service domain command; `TASK_CANCELLED` |
 
@@ -459,31 +457,27 @@ Retry is `FAILED -> IN_PROGRESS` on an existing task. It does not create a task 
 
 | Method | Route | Actor | Purpose | Authorization | Idempotency |
 |---|---|---|---|---|---|
-| `GET` | `/api/seller/delivery/capabilities` | Owner | List capabilities | Active owner, server-derived business scope | N/A |
-| `POST` | `/api/seller/delivery/capabilities` | Owner only | Grant capability | Active owner; target active member; expected version `0`; bounded reason | Delivery record |
-| `POST` | `/api/seller/delivery/capabilities/:id/suspend` | Owner only | `ACTIVE -> SUSPENDED` | Active owner; expected capability version; bounded reason | Delivery record |
-| `POST` | `/api/seller/delivery/capabilities/:id/restore` | Owner only | `SUSPENDED -> ACTIVE` | Active owner; expected version; live member/business revalidation; no assignment restoration | Delivery record |
-| `POST` | `/api/seller/delivery/capabilities/:id/revoke` | Owner only | `ACTIVE/SUSPENDED -> REVOKED` | Active owner; expected version; bounded reason; terminal | Delivery record |
+| `GET` | `/api/seller/delivery/capabilities` | Owner/Manager policy | List capabilities | Seller management | N/A |
+| `POST` | `/api/seller/delivery/capabilities` | Owner only | Create capability | Owner-only capability policy | Delivery record |
+| `PATCH` | `/api/seller/delivery/capabilities/:id` | Owner only | Suspend/revoke/restore suspended | Revoked cannot restore; owner-only policy | Delivery record |
 | `GET` | `/api/seller/delivery/profiles` | Owner/Manager policy | List business delivery profiles | Seller management | N/A |
 | `POST` | `/api/seller/delivery/profiles` | Owner/Manager policy | Create delivery profile metadata | Seller management; profile never grants authorization | Delivery record |
 | `PATCH` | `/api/seller/delivery/profiles/:id` | Owner/Manager policy | Update delivery profile metadata | Seller management; profile never grants authorization | Delivery record |
-| `POST` | `/api/seller/delivery/tasks/:taskId/assignments` | Owner/authorized existing-policy Manager | Propose assignment | Active business scope; target revalidated in task business | Delivery record |
-| `POST` | `/api/seller/delivery/assignments/:id/activate` | Owner/authorized existing-policy Manager | `PROPOSED -> ASSIGNED` | Seller management policy, expected versions | Delivery record |
+| `POST` | `/api/seller/delivery/assignments` | Owner/Manager policy | Create/propose assignment | Seller management | Delivery record |
 | `GET` | `/api/delivery/assignments` | Assigned actor | Discover own assignment offers | Authenticated subject; response metadata only | N/A |
 | `GET` | `/api/delivery/assignments/:id` | Assigned actor | Read own assignment offer | Authenticated subject; response metadata only | N/A |
 | `POST` | `/api/delivery/assignments/:id/accept` | Assigned actor | Accept | Assignment Response Predicate | Delivery record |
 | `POST` | `/api/delivery/assignments/:id/decline` | Assigned actor | Decline | Assignment Response Predicate | Delivery record |
 | `POST` | `/api/seller/delivery/assignments/:id/revoke` | Seller management | Revoke | Seller policy only | Delivery record |
-| `POST` | `/api/seller/delivery/tasks/:taskId/reassign` | Owner/authorized existing-policy Manager or governed admin | Reassign and create one successor atomically | Seller policy or Model A; expected versions; reason | Delivery record |
-| Internal command | `CreateSuccessorAssignment` (part of reassign only) | Application Transition Boundary | Create one successor | Predecessor lock and unique successor invariant | Parent command record |
-| `POST` | `/api/seller/delivery/tasks/:taskId/cancel` | Owner/authorized existing-policy Manager or governed admin | Cancel permitted task state | Seller policy or Model A; expected versions; reason | Delivery record |
-| Internal command | `CloseAssignment` (terminal task transition only) | Delivery Service/system | Close assignment on terminal task | Same transaction as task terminal transition | Parent command record |
+| `POST` | `/api/seller/delivery/assignments/:id/reassign` | Seller management | Reassign | Seller policy only | Delivery record |
+| `POST` | `/api/seller/delivery/assignments/:id/cancel` | Seller management | Cancel assignment | Seller policy only | Delivery record |
 | `GET` | `/api/delivery/tasks` | Assigned actor | List accepted tasks | Task Execution Predicate | N/A |
 | `GET` | `/api/delivery/tasks/:id` | Assigned actor | Task/order projection | Task Execution Predicate | N/A |
 | `POST` | `/api/delivery/tasks/:id/start` | Assigned actor | Start | Task Execution Predicate | Delivery record |
 | `POST` | `/api/delivery/tasks/:id/outcome` | Assigned actor | Execution outcome: `IN_PROGRESS -> FAILED`, `RETURNED`, or `CANCELLED` | Task Execution Predicate | Delivery record |
-| Internal command | `RetryFailedDeliveryTask` (no HTTP route) | Assigned actor context or separately authorized owner/manager/admin context | Retry existing `FAILED` task to `IN_PROGRESS`, same task | Task Execution Predicate or explicit existing management policy | Delivery command record |
-| `POST` | `/api/seller/delivery/tasks/:id/return` | Owner/authorized existing-policy Manager | Management disposition: `FAILED -> RETURNED` | Seller disposition policy; expected versions; reason | Delivery record |
+| `POST` | `RetryFailedDeliveryTask` (internal application-boundary command only) | Assigned actor | Retry existing `FAILED` task | Task Execution Predicate | Delivery record |
+| `POST` | `RetryFailedDeliveryTask` (internal application-boundary command only) | Owner/authorized Manager | Retry existing `FAILED` task | Seller capability-management policy | Delivery record |
+| `POST` | `/api/seller/delivery/tasks/:id/return` | Owner/authorized Manager | Management disposition: `FAILED -> RETURNED` | Seller capability-management policy | Delivery record |
 | `POST` | `/api/seller/delivery/tasks/:id/cancel` | Owner/authorized Manager | Cancel permitted task state | Seller capability-management policy | Delivery record |
 | `POST` | `/api/delivery/tasks/:id/complete` | Assigned actor only | Successful completion | Task Execution Predicate + completion gate | Delivery record |
 | `GET` | `/api/seller/delivery/history` | Owner/Manager policy | Business history | Seller management | N/A |
@@ -611,7 +605,7 @@ Cross-business access uses live membership/provider, capability, assignment, tas
 
 Additive persistence includes capabilities, profiles, provider records, tasks, assignments, attempts, delivery audit, and `delivery_command_idempotency`. Existing order, QR, escrow, and admin records are not altered by this specification.
 
-Infrastructure may be deployed before gates: internal task creation, assignment/task lifecycle, immutable attempts, audit, scoped idempotency, fail-closed completion, and multi-seller rejection. Completion opens only after `DELIVERY_COMPLETION` is decided/encoded/tested. Multi-seller creation opens only after `MULTI_SELLER_DELIVERY` is decided/tested. External execution opens only after authentication. Capability mutations open only after seller-policy mapping.
+Infrastructure may be deployed before gates: internal task creation, assignment/task lifecycle, immutable attempts, audit, scoped idempotency, fail-closed completion, and multi-seller rejection. Completion opens only after `DELIVERY_COMPLETION_POLICY` is decided/encoded/tested. Multi-seller creation opens only after `MULTI_SELLER_DELIVERY_POLICY` is decided/tested. External execution opens only after authentication. Capability mutations open only after seller-policy mapping.
 
 Existing courier metadata is not converted into worker identity. In-flight orders remain under existing admin handling until a reviewed backfill policy exists. Rollback disables delivery commands without deleting immutable history.
 
@@ -639,11 +633,11 @@ New: concrete delivery capability/profile/provider/task/assignment/attempt/audit
 
 | Gate | Before opening | Disabled until opening | Opening tests |
 |---|---|---|---|
-| `CAPABILITY_MANAGEMENT` | Owner-only capability mutation and audited predicates | Manager/staff capability mutation | Owner authorization and revocation tests |
-| `DELIVERY_COMPLETION` | `IN_PROGRESS` task, `SHIPPED`/`OUT_FOR_DELIVERY` order, evidence, and atomic transition | Ineligible completion and direct finance mutation | Eligibility/concurrency/tracking/escrow regression tests |
-| `MULTI_SELLER_DELIVERY` | Single-business task only and explicit rejection | Any Job 2.11 multi-seller task | Business isolation and rejection tests |
+| `SELLER_CAPABILITY_MANAGEMENT_POLICY` | Owner-only capability mutation and audited predicates | Manager/staff capability mutation | Owner authorization and revocation tests |
+| `DELIVERY_COMPLETION_POLICY` | `IN_PROGRESS` task, `SHIPPED`/`OUT_FOR_DELIVERY` order, evidence, and atomic transition | Ineligible completion and direct finance mutation | Eligibility/concurrency/tracking/escrow regression tests |
+| `MULTI_SELLER_DELIVERY_POLICY` | Single-business task only and explicit rejection | Any Job 2.11 multi-seller task | Business isolation and rejection tests |
 | `EXTERNAL_PROVIDER_AUTHENTICATION` | TrustNest-issued subject-bound provider session | All provider execution | Auth/binding/replay/revocation/projection tests |
-| `EVIDENCE_RETENTION` | Bounded private manifest, atomic persistence, 180-day retention | Unbounded or unavailable evidence | Privacy, size, retention, access, and failure tests |
+| `DELIVERY_EVIDENCE_RETENTION` | Bounded private manifest, atomic persistence, 180-day retention | Unbounded or unavailable evidence | Privacy, size, retention, access, and failure tests |
 
 ## 32. Explicit Non-Goals
 
@@ -716,3 +710,49 @@ Job 2.11 Blocker and Unknown-State Reconciliation
 ```
 
 `Job_2.11_Delivery_Actor_Implementation_Specification_and_Technical_Design_Final_Reconciled.md` is documentation-only. Delivery functionality has not been implemented.
+
+## POST-RE-EXAMINATION #2 CORRECTION ADDENDUM
+
+This addendum is authoritative over any earlier contradictory sentence in this document.
+
+### 1. Business identity
+
+Use `Job_2.11_Delivery_Actor_Business_Identity_Architecture_Decision.md` as the authoritative business-identity artifact.
+
+The server derives business identity from the locked product's `seller_id` through `businesses.seller_account_id`, requires exactly one candidate, and persists the resulting business identity into the future immutable order-item binding. OWNER membership is not historical truth.
+
+### 2. Historical identity
+
+A current membership query is never historical proof. Existing orders lacking immutable/temporally authoritative business evidence remain unresolved and cannot create a Job 2.11 delivery task.
+
+### 3. Retry
+
+The canonical retry contract is `RetryFailedDeliveryTask`, internal-only. No public HTTP retry endpoint exists or is authorized by Job 2.11. Retry returns the same task to execution according to the canonical task state machine and never creates another task.
+
+### 4. Evidence
+
+Canonical kinds are exactly `PHOTO`, `SIGNATURE_REFERENCE`, and `NOTE`. Canonical bounds are 10 items/attempt, 10 MiB/object, 1,024-character NOTE, JPEG/PNG/PDF, and 25 MiB aggregate. These are design requirements, not current runtime enforcement.
+
+### 5. Task uniqueness
+
+The canonical primary task uniqueness invariant is `UNIQUE(order_id, obligation_key)` with `standard_delivery` as the obligation key. `business_id` is a comparison/identity attribute only.
+
+### 6. Pickup binding
+
+The only delivery-task trigger is `POST /api/admin/orders/:id/logistics` with `action = pickup_request`. Eligible current source states are PENDING, PAYMENT_HELD, CONFIRMED, and PROCESSING; the transition is evaluated atomically with business derivation and task creation. `shipping_label` never creates a task.
+
+### 7. Transaction and lock contract
+
+The Application Transition Boundary owns the transaction lifecycle. Order State Service owns the actual Order `FOR UPDATE` lock. The shared sequence is lock Order -> reread Order -> derive/validate business -> reread task -> mutate -> commit. A/B/C legacy corrections must serialize through the same Order-first boundary before task-existence checks.
+
+### 8. Runtime gates
+
+The future authoritative persistence location is a server-side database-backed gate registry. It does not exist yet. All five canonical gates remain closed; documentation is not gate state.
+
+### 9. Writer model
+
+Current repository writers remain A/B/C. Future Job 2.11 Writer D makes the target four-writer model A/B/C/D. No fifth writer is authorized.
+
+### 10. Implementation boundary
+
+This document is a design specification, not implementation evidence. Any future schema, trigger, route, service, transaction adapter, runtime gate registry, or test remains IMPLEMENTATION REQUIRED / VERIFICATION REQUIRED until separately evidenced.
