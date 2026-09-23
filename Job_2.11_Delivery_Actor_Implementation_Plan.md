@@ -263,7 +263,7 @@ Order
         -> task insert and creation audit
 ```
 
-The boundary locks and approves the order transition, validates the supported obligation, derives `(business_id, obligation_key)`, verifies no existing task, and invokes Delivery Service through the shared transaction context. A concurrent duplicate is resolved by database uniqueness and server-derived-field comparison. Count distinct seller businesses from trusted order-item/business relationships; never trust client-supplied seller or business IDs. More than one distinct seller business fails closed at this boundary with `409 DELIVERY_TASK_NOT_SUPPORTED_FOR_MULTI_SELLER_ORDER` and creates no task.
+The boundary locks and approves the order transition, validates the supported obligation, derives `(order_id, obligation_key)` with `business_id` as a comparison attribute, verifies no existing task, and invokes Delivery Service through the shared transaction context. A concurrent duplicate is resolved by database uniqueness and server-derived-field comparison. Count distinct seller businesses from trusted order-item/business relationships; never trust client-supplied seller or business IDs. More than one distinct seller business fails closed at this boundary with `409 DELIVERY_TASK_NOT_SUPPORTED_FOR_MULTI_SELLER_ORDER` and creates no task.
 
 ## 17. Phase 11 - Assignment Lifecycle
 
@@ -396,7 +396,7 @@ Evidence reads expose provider own-assignment/task evidence, seller-owner author
 
 Evidence is staged as a private object -> manifest is validated -> references participate in the domain transaction -> the domain transaction commits -> object visibility is finalized. Database rollback never claims to roll back an external object. Staged/orphaned objects are marked and reconciled by a bounded cleanup process after a failed database transaction; cleanup never deletes a committed referenced object. Completion fails closed if storage finalization cannot be reconciled.
 
-Enforce at DTO, service, database where practical, and private storage boundaries: maximum 10 evidence items per attempt; maximum 10 MiB per object; maximum 1,024 characters per note; permitted media types `image/jpeg`, `image/png`, `application/pdf`; maximum 25 MiB total manifest/object size; allowed evidence kinds `PHOTO`, `DOCUMENT`, and `SIGNATURE`; permitted metadata fields are bounded `kind`, `contentType`, `sizeBytes`, `sha256`, `objectKey`, and `capturedAt`, with no credentials, QR payload, GPS, payment, or raw secret. Values outside these bounds fail closed.
+Enforce at DTO, service, database where practical, and private storage boundaries: maximum 10 evidence items per attempt; maximum 10 MiB per object; maximum 1,024 characters per note; permitted media types `image/jpeg`, `image/png`, `application/pdf`; maximum 25 MiB total manifest/object size; allowed evidence kinds `PHOTO`, `SIGNATURE_REFERENCE`, and `NOTE`; permitted metadata fields are bounded `kind`, `contentType`, `sizeBytes`, `sha256`, `objectKey`, and `capturedAt`, with no credentials, QR payload, GPS, payment, or raw secret. Values outside these bounds fail closed.
 
 Retention is separate from completion. The operational sequence is eligible evidence selection -> legal-hold check -> 180-day retention expiration -> disposition action -> verification -> disposition audit -> retry/failure handling. Legal hold takes precedence and prevents disposition. Terminal disposition states are `RETAINED`, `DISPOSITION_PENDING`, `DISPOSED`, and `DISPOSITION_FAILED`; failures are retryable with bounded attempts and audit.
 
@@ -643,11 +643,7 @@ Canonical obligation key: `standard_delivery`.
 
 `RetryFailedDeliveryTask` is an **internal application-boundary command only**.
 
-There is no public retry route. The following are explicitly forbidden and must not appear in active governing Job 2.11 documentation:
-
-- `/api/delivery/tasks/:id/retry`
-- `/api/seller/delivery/tasks/:id/retry`
-
+There is no public retry route. 
 Retry operates on the same task and never creates a new task. The exact task transition is `FAILED -> IN_PROGRESS` under the canonical retry authorization and transaction protocol. This is an implementation contract, not runtime evidence.
 
 ### F. Canonical evidence vocabulary and bounds
@@ -723,3 +719,101 @@ Use only the required planning status vocabulary:
 `ARCHITECTURE RESOLVED`, `PLAN CORRECTED`, `REPOSITORY COMPATIBLE`, `IMPLEMENTATION REQUIRED`, `VERIFICATION REQUIRED`, `UNKNOWN`, `BLOCKED`, `SUPERSEDED`.
 
 No documentation change is evidence of implementation, runtime verification, gate activation, or production readiness.
+
+## POST-RE-EXAMINATION #2 CORRECTION — IMPLEMENTATION CONTRACT DETAIL
+
+This section resolves the remaining I-01–I-32 planning ambiguities. It is subordinate only to Job 2.10 and the Business Identity Architecture Decision, and it does not authorize implementation.
+
+### 1. Capability-management surface
+
+The future seller management surface is server-authorized and business-scoped. The planned operations are:
+
+| Operation | Authority | Core result |
+|---|---|---|
+| Grant capability | business OWNER only | create ACTIVE capability or deterministic conflict |
+| Suspend capability | business OWNER only | SUSPENDED capability; execution becomes fail-closed |
+| Revoke capability | business OWNER only | terminal REVOKED capability |
+| Restore capability | business OWNER only, SUSPENDED only | ACTIVE capability |
+| Re-enable revoked worker | OWNER | create a new capability record; never mutate REVOKED back to ACTIVE |
+
+All commands require server-derived business context, bounded reason, audit attribution, and the shared transaction context. Exact HTTP exposure remains implementation detail; no public execution route may bypass these predicates.
+
+### 2. Capability effects on assignments
+
+`SUSPENDED` or `REVOKED` capability cannot execute an accepted assignment. Existing `IN_PROGRESS` work is dispositioned fail-closed and requires a governed reassignment/recovery path. Revocation is terminal for the capability record; a new capability record is required for later enablement.
+
+### 3. Order State Service contract
+
+Internal contract:
+
+`transitionDeliveryCompletion(tx, { orderId, expectedVersion, taskId, triggeringTransitionVersion }) -> committed transition result`
+
+The service owns Order `FOR UPDATE`, rereads status/version after locking, validates `DELIVERY_COMPLETION_POLICY`, performs the approved `DELIVERED` transition, writes approved `order_tracking`, and returns the committed order version/result. It does not own delivery idempotency.
+
+### 4. System actor attribution
+
+Task creation initiated by an application transition uses a fixed server-owned system subject, not a human delivery actor. The audit record must distinguish `subject_type = SYSTEM`, a stable application actor identifier, source transition, correlation ID, and initiating authenticated administrator when one exists. Client identity is never accepted as system attribution.
+
+### 5. Assignment command surface
+
+The future seller/admin management commands are internal domain operations for propose, assign, reassign, revoke, cancel, close, and successor creation. Actor execution commands are accept, decline, start, complete, and outcome. Each command has server-derived scope, explicit authorization, expected-version checks, bounded reason fields where applicable, and audit participation. No assignment command creates a task.
+
+### 6. Retry contract
+
+Only `RetryFailedDeliveryTask` exists. It is internal-only, authorized for the governed execution/management actor defined by the task policy, requires the task to be `FAILED`, and transitions the same task to `IN_PROGRESS` with a new attempt lifecycle. It is idempotent under the command-idempotency contract and never inserts another task.
+
+### 7. Provider session lifecycle
+
+Future provider authentication uses TrustNest-issued short-lived sessions bound to one provider subject. Internal operations are issue, revoke, expire, rotate, and invalidate. Provider execution remains closed until authentication is implemented and verified. No client-supplied provider subject establishes authority.
+
+### 8. Evidence retrieval
+
+Evidence reads use private server-authorized projections or short-lived server-issued retrieval references. Buyer, seller owner, admin, and provider visibility is separately evaluated. Every retrieval is access-audited. Public object URLs are prohibited.
+
+### 9. Task/query surfaces
+
+The minimum future read model includes actor-scoped task list, task detail, assignment projection, and execution-context projection. Every query is server-filtered by business/assignment authority and excludes unauthorized buyer/payment data. These are read surfaces only; they cannot create or mutate tasks.
+
+### 10. Retention/disposition
+
+Retention execution is a separate operational process. It selects eligible terminal evidence by retention expiry, checks legal hold, moves the disposition state through `DISPOSITION_PENDING` to `DISPOSED` on success or `DISPOSITION_FAILED` on bounded failure, records an audit event, and retries bounded failures. Retention does not open delivery completion.
+
+### 11. Admin intervention vs legacy writers
+
+Job 2.11 administrative intervention means task/assignment intervention only. Writers A/B/C are pre-existing legacy correction authorities and are the explicit exception for legacy `DELIVERED` corrections. They are not delivery completion and must reject any order with a Job 2.11 task.
+
+### 12. Idempotency protocol
+
+One authoritative protocol applies:
+1. Reserve a command-idempotency row in a reservation transaction.
+2. Commit the reservation before domain locks.
+3. Execute the command in a new transaction with canonical domain lock ordering.
+4. Finalize the idempotency row conditionally with the same domain mutation transaction.
+5. Replay stored results for completed terminal idempotency records.
+6. Recover stale reservations only through compare-and-set ownership transfer and fencing.
+
+The reservation transaction never performs the domain mutation. The mutation transaction never creates a second reservation for the same scope/key.
+
+### 13. DTO/error contract
+
+Every command must define server-derived identity, required/optional fields, bounds, allowed enumerations, expected-version semantics, idempotency requirements, and canonical domain errors. Unknown fields and client-supplied authoritative identity fields fail validation.
+
+### 14. Phase acceptance template
+
+Every implementation phase must publish:
+- implementation evidence required;
+- verification evidence required;
+- acceptance condition;
+- blocker condition;
+- phase completion criterion;
+- status using the approved vocabulary.
+
+No phase is considered closed merely because its files exist.
+
+### 15. Migration safety
+
+Future Job 2.11 migrations are additive and ordered by dependency. Preflight validates required extensions/constraints and detects conflicting existing objects. A failed migration stops deployment before dependent gates open. Rollback means disabling the dependent gate and reverting only uncommitted/non-required artifacts; historical records and immutable evidence are never destructively removed as an emergency rollback technique. Exact migration files and commands remain implementation prerequisites.
+
+### 16. Writer re-scan gate
+
+The initial writer inventory establishes current A/B/C. After legacy protections and before any delivery gate opens, a fresh repository-wide source scan must prove exactly A/B/C plus future D, with no fifth `DELIVERED` writer.
