@@ -244,6 +244,33 @@ export const sellerAPI = {
   listReviews: () => request('/seller/reviews', { auth: true }),
 };
 
+export const deliveryAPI = {
+  listActorTasks: () => request('/delivery/tasks', { auth: true }),
+  listSellerTasks: () => request('/seller/delivery/tasks', { auth: true }),
+  listCapabilities: () => request('/seller/delivery/capabilities', { auth: true }),
+  proposeAssignment: (taskId, body) => request(`/seller/delivery/tasks/${taskId}/assignments`, {
+    method: 'POST', body, auth: true,
+  }),
+  activateAssignment: (assignmentId, body) => request(`/seller/delivery/assignments/${assignmentId}/activate`, {
+    method: 'POST', body, auth: true,
+  }),
+  acceptAssignment: (taskId, body) => request(`/delivery/tasks/${taskId}/accept`, {
+    method: 'POST', body, auth: true,
+  }),
+  declineAssignment: (taskId, body) => request(`/delivery/tasks/${taskId}/decline`, {
+    method: 'POST', body, auth: true,
+  }),
+  startTask: (taskId, body) => request(`/delivery/tasks/${taskId}/start`, {
+    method: 'POST', body, auth: true,
+  }),
+  recordOutcome: (taskId, body) => request(`/delivery/tasks/${taskId}/outcome`, {
+    method: 'POST', body, auth: true,
+  }),
+  completeTask: (taskId, body) => request(`/delivery/tasks/${taskId}/complete`, {
+    method: 'POST', body, auth: true,
+  }),
+};
+
 export const addressesAPI = {
   list: () => request('/addresses', { auth: true }),
   create: (data) => request('/addresses', { method: 'POST', body: data, auth: true }),
