@@ -102,7 +102,8 @@ class DisputeController {
                 requestedResolution,
                 userId: req.user.id,
                 ip: req.ip,
-                userAgent: req.headers['user-agent']
+                userAgent: req.headers['user-agent'],
+                requestId: req.id,
             });
             return res.status(201).json(result);
         } catch (err) {
@@ -191,17 +192,19 @@ class DisputeController {
     }
 
     async resolveDispute(req, res) {
-        const { resolutionType, decisionSummary, refundAmount } = req.body;
+        const { resolutionType, decisionSummary, correctionReason, refundAmount } = req.body;
         try {
             await this.disputeService.resolveDispute({
                 disputeId: req.params.id,
                 resolutionType,
                 decisionSummary,
+                correctionReason,
                 refundAmount,
                 adminId: req.user.id,
                 adminRole: req.user.admin_role,
                 ip: req.ip,
-                userAgent: req.headers['user-agent']
+                userAgent: req.headers['user-agent'],
+                requestId: req.id,
             });
             return res.json({ message: 'Dispute resolved' });
         } catch (err) {
@@ -259,6 +262,7 @@ class DisputeController {
     async updateDisputeAdminStatus(req, res) {
         const status = String(req.body?.status ?? '').trim().toUpperCase();
         const resolutionNote = String(req.body?.resolutionNote ?? '').trim();
+        const reason = String(req.body?.reason ?? '').trim();
         const orderStatus = String(req.body?.orderStatus ?? '').trim().toUpperCase();
 
         const ADMIN_DISPUTE_STATUSES = new Set(['OPEN', 'IN_REVIEW', 'RESOLVED', 'CLOSED']);
@@ -289,11 +293,13 @@ class DisputeController {
                 disputeId: req.params.id,
                 status,
                 resolutionNote,
+                reason,
                 orderStatus,
                 adminId: req.user.id,
                 adminRole: req.user.admin_role,
                 ip: req.ip,
-                userAgent: req.get('user-agent')
+                userAgent: req.get('user-agent'),
+                requestId: req.id,
             });
             return res.json(result);
         } catch (err) {

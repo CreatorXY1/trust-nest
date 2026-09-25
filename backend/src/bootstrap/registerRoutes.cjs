@@ -17,6 +17,20 @@ const { registerAdminAssignmentRoutes } = require('../routes/adminAssignment.rou
 const { registerNotificationRoutes } = require('../routes/notification.routes.cjs');
 const { registerChatRoutes } = require('../routes/chat.routes.cjs');
 const { registerCollaborationRoutes } = require('../routes/collaboration.routes.cjs');
+const { registerDeliveryCapabilityRoutes } = require('../routes/deliveryCapability.routes.cjs');
+const { registerDeliveryTaskRoutes } = require('../routes/deliveryTask.routes.cjs');
+const { registerDeliveryEvidenceRoutes } = require('../routes/deliveryEvidence.routes.cjs');
+const { DeliveryCapabilityRepository } = require('../repositories/DeliveryCapabilityRepository.cjs');
+const { DeliveryTaskRepository } = require('../repositories/DeliveryTaskRepository.cjs');
+const { DeliveryFoundationRepository } = require('../repositories/DeliveryFoundationRepository.cjs');
+const { DeliveryIdempotencyRepository } = require('../repositories/DeliveryIdempotencyRepository.cjs');
+const { ApplicationTransitionBoundary } = require('../services/ApplicationTransitionBoundary.cjs');
+const { DeliveryAuthorizationService } = require('../services/DeliveryAuthorizationService.cjs');
+const { DeliveryIdempotencyService } = require('../services/DeliveryIdempotencyService.cjs');
+const { DeliveryTaskService } = require('../services/DeliveryTaskService.cjs');
+const { DeliveryEvidenceService } = require('../services/DeliveryEvidenceService.cjs');
+const { OrderStateRepository } = require('../repositories/OrderStateRepository.cjs');
+const { OrderStateService } = require('../services/OrderStateService.cjs');
 const {
     requireActiveAssignment,
     requireModuleAccess,
@@ -43,8 +57,34 @@ function createEscrowService(deps) {
  */
 function registerModularRoutes(app, deps) {
     const escrowService = createEscrowService(deps);
+    const applicationTransitionBoundary = new ApplicationTransitionBoundary({ db: deps.db });
+    const deliveryAuditRepository = new DeliveryFoundationRepository();
+    const deliveryIdempotencyService = new DeliveryIdempotencyService({
+        boundary: applicationTransitionBoundary,
+        repository: new DeliveryIdempotencyRepository(),
+        auditRepository: deliveryAuditRepository,
+    });
+    const deliveryCapabilityRepository = new DeliveryCapabilityRepository();
+    const deliveryAuthorizationService = new DeliveryAuthorizationService();
+    const deliveryTaskRepository = new DeliveryTaskRepository();
+    const deliveryEvidenceService = new DeliveryEvidenceService({
+        boundary: applicationTransitionBoundary,
+        repository: deliveryAuditRepository,
+        authorizationService: deliveryAuthorizationService,
+        storage: deps.privateEvidenceStorage,
+        redis: deps.redis,
+    });
+    const orderStateService = new OrderStateService({ repository: new OrderStateRepository() });
     const routeDeps = {
         ...deps,
+        applicationTransitionBoundary,
+        deliveryAuditRepository,
+        deliveryIdempotencyService,
+        deliveryCapabilityRepository,
+        deliveryTaskRepository,
+        orderStateService,
+        deliveryAuthorizationService,
+        deliveryEvidenceService,
         escrowService,
         recordPaymentHeld: escrowService.recordPaymentHeld.bind(escrowService),
         releaseOrderEscrow: escrowService.releaseOrderEscrow.bind(escrowService),
@@ -55,6 +95,17 @@ function registerModularRoutes(app, deps) {
         requirePermissionCheck: deps.requirePermissionCheck || requirePermissionCheck,
         getActiveAdminAssignment: deps.getActiveAdminAssignment || getActiveAdminAssignment,
     };
+    const deliveryTaskService = new DeliveryTaskService({
+        db: deps.db,
+        boundary: applicationTransitionBoundary,
+        repository: deliveryTaskRepository,
+        authorizationService: deliveryAuthorizationService,
+        idempotencyService: deliveryIdempotencyService,
+        auditRepository: deliveryAuditRepository,
+        evidenceService: deliveryEvidenceService,
+        orderStateService,
+    });
+    routeDeps.deliveryTaskService = deliveryTaskService;
 
     registerSystemRoutes(app, routeDeps);
     registerAuthRoutes(app, routeDeps);
@@ -74,8 +125,20 @@ function registerModularRoutes(app, deps) {
     registerNotificationRoutes(app, routeDeps);
     registerChatRoutes(app, routeDeps);
     registerCollaborationRoutes(app, routeDeps);
+    const deliveryCapabilityRuntime = registerDeliveryCapabilityRoutes(app, routeDeps);
+    const deliveryTaskRuntime = registerDeliveryTaskRoutes(app, routeDeps);
+    const deliveryEvidenceRuntime = registerDeliveryEvidenceRoutes(app, routeDeps);
 
-    return { escrowService, routeDeps };
+    return {
+        escrowService,
+        routeDeps,
+        deliveryCapabilityRuntime,
+        deliveryTaskRuntime,
+        deliveryEvidenceRuntime,
+        applicationTransitionBoundary,
+        deliveryIdempotencyService,
+        deliveryAuthorizationService,
+    };
 }
 
 module.exports = { createEscrowService, registerModularRoutes };

@@ -42,7 +42,10 @@ class DisputeService {
             throw error;
         },
         uuid,
-        io
+        io,
+        orderStateService,
+        deliveryTaskRepository,
+        deliveryCorrectionAuditRepository,
     }) {
         this.disputeRepository = disputeRepository;
         this.escrowService = escrowService;
@@ -51,6 +54,9 @@ class DisputeService {
         this.downloadSensitiveFile = downloadSensitiveFile;
         this.uuid = uuid;
         this.io = io;
+        this.orderStateService = orderStateService;
+        this.deliveryTaskRepository = deliveryTaskRepository;
+        this.deliveryCorrectionAuditRepository = deliveryCorrectionAuditRepository;
     }
 
     async getDisputeAnalytics() {
@@ -273,7 +279,7 @@ class DisputeService {
         return { success: true };
     }
 
-    async resolveDispute({ disputeId, resolutionType, decisionSummary, refundAmount, adminId, adminRole, ip, userAgent }) {
+    async resolveDispute({ disputeId, resolutionType, decisionSummary, correctionReason, refundAmount, adminId, adminRole, ip, userAgent, requestId }) {
         if (!isAdminRoleAllowed(adminRole, DISPUTE_RESOLUTION_ADMIN_ROLES)) {
             throw authorizationError();
         }
@@ -291,11 +297,37 @@ class DisputeService {
                 throw error;
             }
 
-            const order = await this.disputeRepository.getOrderById(client, dispute.order_id);
+            const order = resolutionType === 'SELLER_WINS'
+                ? await this.orderStateService.lockOrder(client, dispute.order_id)
+                : await this.disputeRepository.getOrderById(client, dispute.order_id);
             if (!order) {
                 const error = new Error('Order not found');
                 error.status = 404;
                 throw error;
+            }
+
+            if (resolutionType === 'SELLER_WINS') {
+                const reason = String(correctionReason ?? '').trim();
+                if (!this.isBoundedCorrectionReason(reason)) {
+                    const error = new Error('A correction reason between 1 and 1024 characters is required.');
+                    error.status = 422;
+                    throw error;
+                }
+                if (await this.deliveryTaskRepository.hasTaskForOrder(client, dispute.order_id)) {
+                    const error = new Error('Seller-wins DELIVERED correction is unavailable after a delivery task exists.');
+                    error.status = 409;
+                    throw error;
+                }
+                await this.deliveryCorrectionAuditRepository.insertCorrection(client, {
+                    actorId: adminId,
+                    orderId: dispute.order_id,
+                    ip,
+                    userAgent,
+                    writer: 'B',
+                    reason,
+                    disputeId,
+                    requestId,
+                });
             }
 
             const resolutionId = this.uuid();
@@ -433,7 +465,7 @@ class DisputeService {
         return { success: true };
     }
 
-    async updateDisputeAdminStatus({ disputeId, status, resolutionNote, orderStatus, adminId, adminRole, ip, userAgent }) {
+    async updateDisputeAdminStatus({ disputeId, status, resolutionNote, reason, orderStatus, adminId, adminRole, ip, userAgent, requestId }) {
         const normalizedOrderStatus = String(orderStatus ?? '').trim().toUpperCase();
         const normalizedStatus = String(status ?? '').trim().toUpperCase();
         if (
@@ -455,6 +487,43 @@ class DisputeService {
                 throw error;
             }
 
+            const isDeliveredCorrection = normalizedOrderStatus === 'DELIVERED';
+            const order = isDeliveredCorrection
+                ? await this.orderStateService.lockOrder(client, dispute.order_id)
+                : await this.disputeRepository.getOrderById(client, dispute.order_id);
+            if (isDeliveredCorrection) {
+                if (!order) {
+                    const error = new Error('Order not found');
+                    error.status = 404;
+                    throw error;
+                }
+                if (!this.isBoundedCorrectionReason(reason)) {
+                    const error = new Error('A correction reason between 1 and 1024 characters is required.');
+                    error.status = 422;
+                    throw error;
+                }
+                if (!String(resolutionNote ?? '').trim()) {
+                    const error = new Error('A non-blank resolutionNote is required for DELIVERED dispute correction.');
+                    error.status = 422;
+                    throw error;
+                }
+                if (await this.deliveryTaskRepository.hasTaskForOrder(client, dispute.order_id)) {
+                    const error = new Error('Dispute DELIVERED correction is unavailable after a delivery task exists.');
+                    error.status = 409;
+                    throw error;
+                }
+                await this.deliveryCorrectionAuditRepository.insertCorrection(client, {
+                    actorId: adminId,
+                    orderId: dispute.order_id,
+                    ip,
+                    userAgent,
+                    writer: 'C',
+                    reason: String(reason).trim(),
+                    disputeId,
+                    requestId,
+                });
+            }
+
             const resolvedBy = ['RESOLVED', 'CLOSED'].includes(status) ? adminId : null;
             await this.disputeRepository.updateDisputeAdminFields(client, disputeId, {
                 status,
@@ -462,7 +531,6 @@ class DisputeService {
                 resolvedBy
             });
 
-            const order = await this.disputeRepository.getOrderById(client, dispute.order_id);
             const currentOrderStatus = order?.status ?? 'DISPUTED';
             const nextOrderStatus = orderStatus || currentOrderStatus;
 
@@ -501,6 +569,12 @@ class DisputeService {
 
             return { success: true, status, orderStatus: nextOrderStatus };
         });
+    }
+
+    isBoundedCorrectionReason(value) {
+        const normalized = String(value ?? '').trim();
+        const length = Array.from(normalized).length;
+        return length >= 1 && length <= 1024;
     }
 
     async listAdminDisputes(status, limit) {

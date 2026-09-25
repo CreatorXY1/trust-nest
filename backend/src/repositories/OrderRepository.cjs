@@ -82,7 +82,7 @@ class OrderRepository {
     }
 
     async updateOrderStatus(client, orderId, status) {
-        await client.query('UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2', [status, orderId]);
+        await client.query('UPDATE orders SET status = $1, version = version + 1, updated_at = NOW() WHERE id = $2', [status, orderId]);
     }
 
     async getLogisticsSummary() {
@@ -145,7 +145,7 @@ class OrderRepository {
             }
         }
 
-        updates.push('updated_at = NOW()');
+        updates.push('version = version + 1', 'updated_at = NOW()');
         params.push(orderId);
         await client.query(`UPDATE orders SET ${updates.join(', ')} WHERE id = $${idx}`, params);
     }

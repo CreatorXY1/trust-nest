@@ -1747,7 +1747,13 @@ class AuthService {
             if (payload.role === 'seller' && this.businessRepository) {
                 const memberships = await this.businessRepository.findActiveMembershipsForUser(userId, client);
                 if (!memberships.length) {
-                    const business = await this.businessRepository.createBusiness({
+                    const candidates = await this.businessRepository.findBusinessCandidatesForSeller(userId, client, true);
+                    if (candidates.length > 1) {
+                        const error = new Error('Seller business identity is ambiguous and requires governed resolution.');
+                        error.status = 409;
+                        throw error;
+                    }
+                    const business = candidates[0] ?? await this.businessRepository.createBusiness({
                         id: this.uuid(),
                         sellerAccountId: userId,
                         displayName: payload.store_name || `${updatedUser.name}'s business`,

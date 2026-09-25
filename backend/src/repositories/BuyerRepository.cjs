@@ -184,8 +184,32 @@ class BuyerRepository {
 
     async findActiveProductsForOrder(client, productIds) {
         const result = await client.query(
-            'SELECT * FROM products WHERE id = ANY($1) AND is_active = true AND archived_at IS NULL AND purged_at IS NULL FOR UPDATE',
+            'SELECT * FROM products WHERE id = ANY($1) AND is_active = true AND archived_at IS NULL AND purged_at IS NULL ORDER BY id FOR UPDATE',
             [productIds]
+        );
+        return result.rows;
+    }
+
+    async lockSellerAccountsForBusinessIdentity(client, sellerIds) {
+        const result = await client.query(
+            `SELECT id, role, seller_can_sell, verification_status, deleted_at
+               FROM users
+              WHERE id = ANY($1::uuid[])
+              ORDER BY id
+              FOR UPDATE`,
+            [sellerIds]
+        );
+        return result.rows;
+    }
+
+    async findBusinessCandidatesForSeller(client, sellerId) {
+        const result = await client.query(
+            `SELECT id, seller_account_id, status, verification_status, migration_status
+               FROM businesses
+              WHERE seller_account_id = $1
+              ORDER BY id
+              FOR UPDATE`,
+            [sellerId]
         );
         return result.rows;
     }
@@ -198,10 +222,10 @@ class BuyerRepository {
         );
     }
 
-    async createOrderItem(client, { id, orderId, productId, sellerId, quantity, price }) {
+    async createOrderItem(client, { id, orderId, productId, sellerId, businessId, quantity, price }) {
         await client.query(
-            'INSERT INTO order_items (id,order_id,product_id,seller_id,quantity,price) VALUES ($1,$2,$3,$4,$5,$6)',
-            [id, orderId, productId, sellerId, quantity, price]
+            'INSERT INTO order_items (id,order_id,product_id,seller_id,business_id,quantity,price) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+            [id, orderId, productId, sellerId, businessId, quantity, price]
         );
     }
 
@@ -214,16 +238,16 @@ class BuyerRepository {
     }
 
     async updateOrderStatus(client, orderId, status) {
-        await client.query('UPDATE orders SET status=$1, updated_at=NOW() WHERE id=$2', [status, orderId]);
+        await client.query('UPDATE orders SET status=$1, version=version+1, updated_at=NOW() WHERE id=$2', [status, orderId]);
     }
 
     async updateOrderPaymentIntent(orderId, paymentIntentId) {
-        await this.db.query('UPDATE orders SET payment_intent_id=$1, updated_at=NOW() WHERE id=$2', [paymentIntentId, orderId]);
+        await this.db.query('UPDATE orders SET payment_intent_id=$1, version=version+1, updated_at=NOW() WHERE id=$2', [paymentIntentId, orderId]);
     }
 
     async markPaymentHeld(client, { orderId, buyerId, paymentIntentId }) {
         const result = await client.query(
-            "UPDATE orders SET status='PAYMENT_HELD', payment_intent_id=$1, updated_at=NOW() WHERE id=$2 AND buyer_id=$3 AND status='PENDING' RETURNING *",
+            "UPDATE orders SET status='PAYMENT_HELD', payment_intent_id=$1, version=version+1, updated_at=NOW() WHERE id=$2 AND buyer_id=$3 AND status='PENDING' RETURNING *",
             [paymentIntentId, orderId, buyerId]
         );
         return result.rows[0] ?? null;
@@ -236,7 +260,7 @@ class BuyerRepository {
 
     async markPendingOrderPaymentHeld(client, { orderId, paymentIntentId }) {
         const result = await client.query(
-            "UPDATE orders SET status='PAYMENT_HELD', payment_intent_id=$2, updated_at=NOW() WHERE id=$1 AND status='PENDING' AND (payment_intent_id IS NULL OR payment_intent_id=$2) RETURNING *",
+            "UPDATE orders SET status='PAYMENT_HELD', payment_intent_id=$2, version=version+1, updated_at=NOW() WHERE id=$1 AND status='PENDING' AND (payment_intent_id IS NULL OR payment_intent_id=$2) RETURNING *",
             [orderId, paymentIntentId]
         );
         return result.rows[0] ?? null;
@@ -248,7 +272,7 @@ class BuyerRepository {
             await this.incrementProductStock(client, item.product_id, item.quantity);
         }
         const result = await client.query(
-            "UPDATE orders SET status='CANCELLED', updated_at=NOW() WHERE id=$1 AND status='PENDING' RETURNING *",
+            "UPDATE orders SET status='CANCELLED', version=version+1, updated_at=NOW() WHERE id=$1 AND status='PENDING' RETURNING *",
             [orderId]
         );
         return result.rows[0] ?? null;

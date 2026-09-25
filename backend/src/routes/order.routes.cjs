@@ -3,6 +3,10 @@
 const { OrderController } = require('../controllers/OrderController.cjs');
 const { OrderRepository } = require('../repositories/OrderRepository.cjs');
 const { OrderService } = require('../services/OrderService.cjs');
+const { OrderStateService } = require('../services/OrderStateService.cjs');
+const { OrderStateRepository } = require('../repositories/OrderStateRepository.cjs');
+const { DeliveryTaskRepository } = require('../repositories/DeliveryTaskRepository.cjs');
+const { DeliveryCorrectionAuditRepository } = require('../repositories/DeliveryCorrectionAuditRepository.cjs');
 
 function createOrderController(deps) {
     const orderRepository = new OrderRepository({ db: deps.db });
@@ -13,6 +17,11 @@ function createOrderController(deps) {
         freezeOrderEscrow: deps.freezeOrderEscrow,
         refundOrderPayments: deps.refundOrderPayments,
         ensureAdminRole: deps.ensureAdminRole,
+        orderStateService: deps.orderStateService || new OrderStateService({ repository: new OrderStateRepository() }),
+        applicationTransitionBoundary: deps.applicationTransitionBoundary,
+        deliveryTaskService: deps.deliveryTaskService,
+        deliveryTaskRepository: deps.deliveryTaskRepository || new DeliveryTaskRepository(),
+        deliveryCorrectionAuditRepository: new DeliveryCorrectionAuditRepository(),
         uuid: deps.uuid,
     });
     return new OrderController({

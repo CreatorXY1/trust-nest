@@ -6,6 +6,10 @@ const {
     DISPUTE_RESOLUTION_ADMIN_ROLES,
 } = require('../services/DisputeService.cjs');
 const { DisputeController } = require('../controllers/DisputeController.cjs');
+const { OrderStateService } = require('../services/OrderStateService.cjs');
+const { OrderStateRepository } = require('../repositories/OrderStateRepository.cjs');
+const { DeliveryTaskRepository } = require('../repositories/DeliveryTaskRepository.cjs');
+const { DeliveryCorrectionAuditRepository } = require('../repositories/DeliveryCorrectionAuditRepository.cjs');
 
 function createDisputeController(deps) {
     const disputeRepository = new DisputeRepository({ db: deps.db });
@@ -17,7 +21,10 @@ function createDisputeController(deps) {
         uploadSensitiveFile: deps.uploadSensitiveFile,
         downloadSensitiveFile: deps.downloadSensitiveFile,
         uuid: deps.uuid,
-        io: deps.io
+        io: deps.io,
+        orderStateService: new OrderStateService({ repository: new OrderStateRepository() }),
+        deliveryTaskRepository: new DeliveryTaskRepository(),
+        deliveryCorrectionAuditRepository: new DeliveryCorrectionAuditRepository()
     });
     return new DisputeController({
         disputeService,

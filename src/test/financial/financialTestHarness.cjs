@@ -649,6 +649,28 @@ function createFinancialHarness() {
         appendOrderTrackingEvent,
         uploadFile: async () => 'https://example.test/evidence',
         uuid: () => harness.uuid('dispute'),
+        orderStateService: {
+            lockOrder: async (_client, orderId) => disputeRepository.getOrderById(null, orderId),
+        },
+        deliveryTaskRepository: { hasTaskForOrder: async () => false },
+        deliveryCorrectionAuditRepository: {
+            insertCorrection: async (_client, entry) => {
+                harness.state.audit.push({
+                    action: 'ORDER_DELIVERED_CORRECTION',
+                    user_id: entry.actorId,
+                    order_id: entry.orderId,
+                    ip_address: entry.ip ?? null,
+                    user_agent: entry.userAgent ?? null,
+                    metadata: {
+                        schema_version: 1,
+                        writer: entry.writer,
+                        reason: entry.reason,
+                        ...(entry.disputeId ? { dispute_id: entry.disputeId } : {}),
+                        request_id: entry.requestId ?? null,
+                    },
+                });
+            },
+        },
         io: {
             to: (room) => ({
                 emit: (event, payload) => harness.state.emittedEvents.push({ room, event, payload }),
