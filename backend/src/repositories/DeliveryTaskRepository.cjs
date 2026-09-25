@@ -312,6 +312,47 @@ class DeliveryTaskRepository {
         return result.rows;
     }
 
+    async listActorTasks(client, actorUserId) {
+        if (!client) throw new TypeError('A caller transaction client is required.');
+        const result = await client.query(
+            `SELECT d.id AS task_id, d.order_id, d.business_id, d.obligation_key,
+                    d.status AS task_status, d.version AS task_version,
+                    d.started_at, d.created_at AS task_created_at,
+                    a.id AS assignment_id, a.status AS assignment_status,
+                    a.version AS assignment_version, a.assigned_at, a.accepted_at,
+                    o.status AS order_status, o.version AS order_version,
+                    o.shipping_address->>'fullName' AS recipient_name,
+                    o.shipping_address->>'line1' AS address_line1,
+                    o.shipping_address->>'line2' AS address_line2,
+                    o.shipping_address->>'city' AS address_city,
+                    o.shipping_address->>'province' AS address_province,
+                    o.shipping_address->>'zip' AS address_postal_code,
+                    o.shipping_address->>'country' AS address_country,
+                    b.name AS business_name,
+                    COALESCE(
+                        jsonb_agg(jsonb_build_object('name', p.name, 'quantity', oi.quantity)
+                            ORDER BY oi.id) FILTER (WHERE oi.id IS NOT NULL),
+                        '[]'::jsonb
+                    ) AS items
+               FROM delivery_assignments a
+               JOIN delivery_tasks d ON d.id = a.task_id AND d.business_id = a.business_id
+               JOIN orders o ON o.id = d.order_id
+               JOIN businesses b ON b.id = d.business_id
+               LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.business_id = d.business_id
+               LEFT JOIN products p ON p.id = oi.product_id
+              WHERE a.actor_subject_type = 'INTERNAL_USER' AND a.actor_user_id = $1
+                AND (
+                    (a.status = 'ASSIGNED' AND d.status IN ('NOT_STARTED', 'IN_PROGRESS'))
+                    OR (a.status = 'ACCEPTED' AND d.status IN ('NOT_STARTED', 'IN_PROGRESS', 'FAILED'))
+                )
+              GROUP BY d.id, a.id, o.id, b.id
+              ORDER BY a.assigned_at NULLS LAST, d.created_at DESC, d.id
+              LIMIT 100`,
+            [actorUserId]
+        );
+        return result.rows;
+    }
+
     async findOfferForActor(client, assignmentId, actorUserId) {
         const result = await client.query(
             `SELECT a.id, a.task_id, a.business_id, a.actor_subject_type,

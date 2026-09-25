@@ -689,6 +689,80 @@ class DeliveryTaskService {
         });
     }
 
+    async listActorTasks({ actorUserId }) {
+        if (!actorUserId) throw taskError('AUTHORIZATION_DENIED', 403);
+        return this.boundary.execute(async (tx) => {
+            const rows = await this.repository.listActorTasks(tx, actorUserId);
+            const tasks = [];
+            for (const row of rows) {
+                const task = { id: row.task_id, order_id: row.order_id,
+                    business_id: row.business_id, status: row.task_status };
+                const assignment = { id: row.assignment_id, task_id: row.task_id,
+                    business_id: row.business_id, status: row.assignment_status,
+                    version: row.assignment_version, actor_subject_type: 'INTERNAL_USER',
+                    actor_user_id: actorUserId };
+                let canExecute = true;
+                if (row.assignment_status === 'ASSIGNED') {
+                    try {
+                        await this.authorizationService.assignmentOfferResponse(tx, {
+                            task, assignment, actorUserId, action: 'ACCEPT',
+                        });
+                    } catch (error) {
+                        if (error?.code !== 'AUTHORIZATION_REVOKED') throw error;
+                        await this.authorizationService.assignmentOfferResponse(tx, {
+                            task, assignment, actorUserId, action: 'DECLINE',
+                        });
+                        canExecute = false;
+                    }
+                } else {
+                    await this.authorizationService.assignedActorTaskExecution(tx, {
+                        task, assignment, actor: { type: 'INTERNAL_USER', userId: actorUserId },
+                        allowFailedTask: true,
+                    });
+                }
+                await this.writeAudit(tx, {
+                    eventType: 'ASSIGNED_TASK_VIEWED', actorUserId,
+                    businessId: row.business_id, taskId: row.task_id,
+                    assignmentId: row.assignment_id, orderId: row.order_id,
+                    commandType: 'LIST_ASSIGNED_DELIVERY_TASKS',
+                    resultingState: row.task_status,
+                });
+                const address = {
+                    line1: row.address_line1,
+                    line2: row.address_line2,
+                    city: row.address_city,
+                    province: row.address_province,
+                    postalCode: row.address_postal_code,
+                    country: row.address_country,
+                };
+                tasks.push({
+                    taskId: row.task_id,
+                    obligationKey: row.obligation_key,
+                    taskState: row.task_status,
+                    taskVersion: Number(row.task_version),
+                    assignmentId: row.assignment_id,
+                    assignmentState: row.assignment_status,
+                    assignmentVersion: Number(row.assignment_version),
+                    canExecute,
+                    ...(canExecute ? {
+                        orderId: row.order_id,
+                        orderVersion: Number(row.order_version),
+                        orderState: row.order_status,
+                        recipientName: row.recipient_name ?? null,
+                        address: Object.fromEntries(Object.entries(address).filter(([, value]) => value != null && value !== '')),
+                        businessName: row.business_name,
+                        items: Array.isArray(row.items) ? row.items : [],
+                    } : {}),
+                    assignedAt: row.assigned_at,
+                    acceptedAt: row.accepted_at,
+                    startedAt: row.started_at,
+                    createdAt: row.task_created_at,
+                });
+            }
+            return tasks;
+        });
+    }
+
     async getAssignmentOffer({ assignmentId, actorUserId }) {
         if (!actorUserId || !assignmentId) throw taskError('AUTHORIZATION_DENIED', 403);
         if (!UUID_PATTERN.test(String(assignmentId))) throw taskError('NOT_FOUND', 404);

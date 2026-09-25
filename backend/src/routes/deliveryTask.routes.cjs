@@ -59,6 +59,11 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
+    app.get('/api/delivery/tasks', auth, async (req, res) => {
+        try { return res.json({ tasks: await service.listActorTasks({ actorUserId: actorUserId(req) }) }); }
+        catch (error) { return respond(res, error); }
+    });
+
     app.get('/api/seller/delivery/tasks', auth, sellerBusiness, async (req, res) => {
         try {
             const tasks = await service.listSellerTasks({
