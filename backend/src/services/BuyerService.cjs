@@ -203,6 +203,40 @@ class BuyerService {
             const products = await this.buyerRepository.findActiveProductsForOrder(client, productIds);
             const productsMap = Object.fromEntries(products.map((p) => [p.id, p]));
 
+            const sellerIds = [...new Set(products.map((product) => product.seller_id))].sort();
+            const lockedSellers = await this.buyerRepository.lockSellerAccountsForBusinessIdentity(client, sellerIds);
+            const sellerMap = new Map(lockedSellers.map((seller) => [seller.id, seller]));
+            if (sellerMap.size !== sellerIds.length) {
+                throw new BuyerServiceError('Seller business identity is unresolved; order cannot be placed.', 409);
+            }
+
+            const businessBySeller = new Map();
+            for (const sellerId of sellerIds) {
+                const seller = sellerMap.get(sellerId);
+                if (
+                    seller.role !== 'seller'
+                    || seller.seller_can_sell !== true
+                    || seller.deleted_at !== null
+                    || String(seller.verification_status ?? '').toUpperCase() !== 'VERIFIED'
+                ) {
+                    throw new BuyerServiceError('Seller is not currently eligible for a new order.', 409);
+                }
+
+                const candidates = await this.buyerRepository.findBusinessCandidatesForSeller(client, sellerId);
+                if (candidates.length !== 1) {
+                    throw new BuyerServiceError('Seller business identity is unresolved; order cannot be placed.', 409);
+                }
+                const business = candidates[0];
+                if (
+                    business.seller_account_id !== sellerId
+                    || business.status !== 'ACTIVE'
+                    || business.verification_status !== 'VERIFIED'
+                ) {
+                    throw new BuyerServiceError('Seller business is not currently eligible for a new order.', 409);
+                }
+                businessBySeller.set(sellerId, business.id);
+            }
+
             let subtotal = 0, escrowFee = 0;
             for (const item of items) {
                 const p = productsMap[item.productId];
@@ -242,6 +276,7 @@ class BuyerService {
                     orderId,
                     productId: item.productId,
                     sellerId: p.seller_id,
+                    businessId: businessBySeller.get(p.seller_id),
                     quantity: item.quantity,
                     price: p.seller_price ?? p.price,
                 });

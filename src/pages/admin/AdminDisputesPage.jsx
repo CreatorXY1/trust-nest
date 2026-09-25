@@ -40,7 +40,7 @@ export default function AdminDisputesPage() {
   const [success, setSuccess] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
-  const [resolveForm, setResolveForm] = useState({ id: '', resolutionType: 'BUYER_WINS', decisionSummary: '', refundAmount: '' });
+  const [resolveForm, setResolveForm] = useState({ id: '', resolutionType: 'BUYER_WINS', decisionSummary: '', correctionReason: '', refundAmount: '' });
 
   const loadData = useCallback(async () => {
     try {
@@ -73,10 +73,11 @@ export default function AdminDisputesPage() {
       await adminDisputesAPI.resolve(resolveForm.id, {
         resolutionType: resolveForm.resolutionType,
         decisionSummary: resolveForm.decisionSummary,
+        correctionReason: resolveForm.correctionReason,
         refundAmount: parseFloat(resolveForm.refundAmount) || 0
       });
       setSuccess(`Dispute ${resolveForm.id} resolved successfully.`);
-      setResolveForm({ id: '', resolutionType: 'BUYER_WINS', decisionSummary: '', refundAmount: '' });
+      setResolveForm({ id: '', resolutionType: 'BUYER_WINS', decisionSummary: '', correctionReason: '', refundAmount: '' });
       await loadData();
     } catch (err) {
       setError(err.message || 'Failed to resolve dispute.');
@@ -216,9 +217,21 @@ export default function AdminDisputesPage() {
                       className="min-h-[80px] w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gold-400 focus:ring-2 focus:ring-gold-400/20"
                     />
                   </label>
+                  {resolveForm.resolutionType === 'SELLER_WINS' && (
+                    <label className="block text-sm">
+                      <span className="mb-1 block font-semibold text-navy-950">DELIVERED Correction Reason</span>
+                      <textarea
+                        required
+                        maxLength={1024}
+                        value={resolveForm.correctionReason}
+                        onChange={(e) => setResolveForm({ ...resolveForm, correctionReason: e.target.value })}
+                        className="min-h-[80px] w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gold-400 focus:ring-2 focus:ring-gold-400/20"
+                      />
+                    </label>
+                  )}
                   <button
                     type="submit"
-                    disabled={actionLoading || !resolveForm.id || !resolveForm.decisionSummary}
+                    disabled={actionLoading || !resolveForm.id || !resolveForm.decisionSummary || (resolveForm.resolutionType === 'SELLER_WINS' && !resolveForm.correctionReason.trim())}
                     className="w-full rounded-xl bg-navy-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-navy-800 disabled:opacity-50"
                   >
                     {actionLoading ? 'Processing...' : 'Finalize Resolution'}

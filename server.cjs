@@ -20,6 +20,8 @@ const path = require('path');
 const fs = require('fs');
 const helmet = require('helmet');
 const { createPrivateEvidenceStorage } = require('./backend/src/storage/privateEvidenceStorage.cjs');
+const { applyDeliveryFoundationMigration } = require('./backend/src/database/applyDeliveryFoundationMigration.cjs');
+const { applyDeliveryDomainMigration } = require('./backend/src/database/applyDeliveryDomainMigration.cjs');
 
 // ── Optional integrations (graceful fallback if not configured) ──
 let stripe, AWS, redis;
@@ -126,6 +128,54 @@ const PRODUCT_IMAGE_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB each
 const MESSAGE_ATTACHMENT_MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 const PROFILE_AVATAR_MAX_FILE_SIZE_BYTES = 6 * 1024 * 1024; // 6 MB
 const SELLER_ONBOARDING_DOCUMENT_MAX_FILE_SIZE_BYTES = 12 * 1024 * 1024;
+const DELIVERY_EVIDENCE_MAX_AGGREGATE_BYTES = 25 * 1024 * 1024;
+const deliveryEvidenceMemoryStorage = {
+    _handleFile(req, file, callback) {
+        const requestState = req._deliveryEvidenceUpload ??= { bytes: 0 };
+        const chunks = [];
+        let fileBytes = 0;
+        let settled = false;
+        file.stream.on('data', (chunk) => {
+            fileBytes += chunk.length;
+            requestState.bytes += chunk.length;
+            if (requestState.bytes > DELIVERY_EVIDENCE_MAX_AGGREGATE_BYTES) {
+                if (!settled) {
+                    settled = true;
+                    const error = new Error('Delivery evidence aggregate limit exceeded.');
+                    error.code = 'LIMIT_EVIDENCE_AGGREGATE';
+                    callback(error);
+                }
+                chunks.length = 0;
+                file.stream.resume();
+                return;
+            }
+            if (!settled) chunks.push(chunk);
+        });
+        file.stream.on('error', (error) => {
+            if (!settled) { settled = true; callback(error); }
+        });
+        file.stream.on('end', () => {
+            if (!settled) {
+                settled = true;
+                callback(null, { buffer: Buffer.concat(chunks, fileBytes), size: fileBytes });
+            }
+        });
+    },
+    _removeFile(_req, file, callback) { delete file.buffer; callback(null); },
+};
+const deliveryEvidenceUpload = multer({
+    storage: deliveryEvidenceMemoryStorage,
+    limits: { fileSize: 10 * 1024 * 1024, files: 10, fields: 6, fieldSize: 32 * 1024, parts: 16 },
+    fileFilter: (_req, file, callback) => {
+        if (['image/jpeg', 'image/png', 'application/pdf'].includes(String(file.mimetype || '').toLowerCase())) {
+            return callback(null, true);
+        }
+        const error = new Error('Evidence media type is not allowed.');
+        error.code = 'EVIDENCE_INVALID';
+        error.status = 422;
+        return callback(error);
+    },
+});
 
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -787,6 +837,12 @@ async function ensureCollaborationTables() {
     await db.query(migrationSql);
 }
 
+async function ensureDeliveryFoundationTables() {
+    const foundation = await applyDeliveryFoundationMigration(db);
+    const domain = await applyDeliveryDomainMigration(db);
+    return { foundation, domain };
+}
+
 async function ensureEscrowFinancialTables() {
     await db.query(`
         CREATE TABLE IF NOT EXISTS seller_wallets (
@@ -1163,6 +1219,11 @@ async function ensureSellerBusinessTables() {
         LEFT JOIN businesses existing ON existing.legacy_source_user_id = u.id
         WHERE u.role = 'seller'
           AND existing.id IS NULL
+          AND NOT EXISTS (
+              SELECT 1
+              FROM businesses owned
+              WHERE owned.seller_account_id = u.id
+          )
     `);
     await db.query(`
         INSERT INTO business_memberships (
@@ -2866,6 +2927,8 @@ const modularRuntime = registerModularRoutes(app, {
     uploadSensitiveFile,
     downloadSensitiveFile,
     deleteSensitiveFile,
+    privateEvidenceStorage,
+    deliveryEvidenceUpload,
     sellerOnboardingDocumentUpload,
     sensitiveDataKey: process.env.SENSITIVE_DATA_ENCRYPTION_KEY ?? JWT_SECRET,
     upload,
@@ -3000,6 +3063,7 @@ server.listen(PORT, () => {
             await ensureEscrowFinancialTables();
             await ensureGoogleOAuthColumns();
             await ensureSellerBusinessTables();
+            await ensureDeliveryFoundationTables();
             await ensureSellerOnboardingTables();
             await ensureTrustedDevicesTable();
             const releaseEscrowFundsJob = createReleaseEscrowJob({

@@ -33,6 +33,11 @@ class OrderService {
         freezeOrderEscrow,
         refundOrderPayments,
         ensureAdminRole,
+        orderStateService,
+        applicationTransitionBoundary,
+        deliveryTaskService,
+        deliveryTaskRepository,
+        deliveryCorrectionAuditRepository,
         uuid,
     }) {
         this.orderRepository = orderRepository;
@@ -41,6 +46,11 @@ class OrderService {
         this.freezeOrderEscrow = freezeOrderEscrow;
         this.refundOrderPayments = refundOrderPayments;
         this.ensureAdminRole = ensureAdminRole;
+        this.orderStateService = orderStateService;
+        this.applicationTransitionBoundary = applicationTransitionBoundary;
+        this.deliveryTaskService = deliveryTaskService;
+        this.deliveryTaskRepository = deliveryTaskRepository;
+        this.deliveryCorrectionAuditRepository = deliveryCorrectionAuditRepository;
         this.uuid = uuid;
     }
 
@@ -73,19 +83,39 @@ class OrderService {
         };
     }
 
-    async updateAdminOrderStatus({ orderId, status, note, user, ip, userAgent }) {
+    async updateAdminOrderStatus({ orderId, status, note, user, ip, userAgent, requestId }) {
         const normalizedStatus = String(status ?? '').trim().toUpperCase();
         const normalizedNote = String(note ?? '').trim();
 
         if (!ADMIN_ORDER_STATUSES.has(normalizedStatus)) {
             throw new OrderServiceError('Unsupported order status for admin update', 400);
         }
+        if (normalizedStatus === 'DELIVERED' && !this.isBoundedReason(normalizedNote)) {
+            throw new OrderServiceError('A correction reason between 1 and 1024 characters is required.', 422);
+        }
 
         // Model A: All authenticated administrators have full capability across all approved admin order statuses.
 
         return this.orderRepository.withTransaction(async (client) => {
-            const order = await this.orderRepository.findOrderById(client, orderId);
+            const order = normalizedStatus === 'DELIVERED'
+                ? await this.orderStateService.lockOrder(client, orderId)
+                : await this.orderRepository.findOrderById(client, orderId);
             if (!order) throw new OrderServiceError('Order not found', 404);
+
+            if (normalizedStatus === 'DELIVERED') {
+                if (await this.deliveryTaskRepository.hasTaskForOrder(client, orderId)) {
+                    throw new OrderServiceError('Administrative DELIVERED correction is unavailable after a delivery task exists.', 409);
+                }
+                await this.deliveryCorrectionAuditRepository.insertCorrection(client, {
+                    actorId: user.id,
+                    orderId,
+                    ip,
+                    userAgent,
+                    writer: 'A',
+                    reason: normalizedNote,
+                    requestId,
+                });
+            }
 
             await this.orderRepository.updateOrderStatus(client, orderId, normalizedStatus);
             if ((normalizedStatus === 'HANDOVER_VERIFIED' || normalizedStatus === 'COMPLETED') && order.payment_method !== 'COD') {
@@ -121,6 +151,11 @@ class OrderService {
         });
     }
 
+    isBoundedReason(value) {
+        const length = Array.from(String(value ?? '')).length;
+        return length >= 1 && length <= 1024 && String(value).trim().length > 0;
+    }
+
     async getLogisticsSummary() {
         const { counts, lowStock, recent } = await this.orderRepository.getLogisticsSummary();
         return {
@@ -144,7 +179,7 @@ class OrderService {
         };
     }
 
-    async updateOrderLogistics({ orderId, action, courierPartner, trackingId }) {
+    async updateOrderLogistics({ orderId, action, courierPartner, trackingId, actorUserId, correlationId }) {
         const normalizedAction = String(action ?? '').trim().toLowerCase();
         const normalizedCourierPartner = String(courierPartner ?? 'TrustNest Logistics').trim();
         const requestedTrackingId = String(trackingId ?? '').trim() || null;
@@ -153,57 +188,72 @@ class OrderService {
             throw new OrderServiceError('Unsupported logistics action', 400);
         }
 
-        return this.orderRepository.withTransaction(async (client) => {
-            const order = await this.orderRepository.findOrderLogisticsForUpdate(client, orderId);
-            if (!order) throw new OrderServiceError('Order not found', 404);
-
-            const currentStatus = String(order.status ?? '').trim().toUpperCase();
-            const generatedTrackingId = requestedTrackingId || order.courier_tracking_id || `TN-${this.uuid().slice(0, 8).toUpperCase()}`;
-            const labelUrl = `https://trustnest-589r.onrender.com/labels/${orderId}.pdf`;
+        if (normalizedAction === 'pickup_request') {
+            if (!this.applicationTransitionBoundary || !this.deliveryTaskService || !this.orderStateService) {
+                const error = new Error('DELIVERY_PICKUP_NOT_CONFIGURED');
+                error.code = 'DELIVERY_PICKUP_NOT_CONFIGURED';
+                error.status = 503;
+                throw error;
+            }
+            const generatedTrackingId = requestedTrackingId || `TN-${this.uuid().slice(0, 8).toUpperCase()}`;
             const estimatedDeliveryDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
-
-            let newStatus = currentStatus;
-            let note = '';
-            const fields = [];
-
-            if (normalizedAction === 'pickup_request') {
-                if (['PENDING', 'PAYMENT_HELD', 'CONFIRMED', 'PROCESSING'].includes(currentStatus)) {
-                    newStatus = 'SHIPPED';
-                }
-                note = `Pickup requested with ${normalizedCourierPartner}. Tracking: ${generatedTrackingId}`;
-                fields.push(['courier_partner', normalizedCourierPartner]);
-                fields.push(['courier_tracking_id', generatedTrackingId]);
-                fields.push(['pickup_requested_at', '__NOW__']);
-                fields.push(['estimated_delivery_date', '__THREE_DAYS__']);
-            } else if (normalizedAction === 'shipping_label') {
-                if (['PENDING', 'PAYMENT_HELD', 'CONFIRMED', 'PROCESSING', 'SHIPPED'].includes(currentStatus)) {
-                    newStatus = 'OUT_FOR_DELIVERY';
-                }
-                note = `Shipping label created. Label URL assigned. Tracking: ${generatedTrackingId}`;
-                fields.push(['courier_partner', normalizedCourierPartner]);
-                fields.push(['courier_tracking_id', generatedTrackingId]);
-                fields.push(['courier_label_url', labelUrl]);
-                fields.push(['estimated_delivery_date', '__THREE_DAYS__']);
-            }
-
-            if (newStatus !== currentStatus) {
-                fields.push(['status', newStatus]);
-            }
-
-            await this.orderRepository.updateOrderLogistics(client, { orderId, fields });
-            await this.appendOrderTrackingEvent(client, { orderId, status: newStatus, note });
-
+            const result = await this.applicationTransitionBoundary.requestPickup({
+                orderStateService: this.orderStateService,
+                deliveryTaskService: this.deliveryTaskService,
+                orderId,
+                pickupInput: {
+                    courierPartner: normalizedCourierPartner,
+                    trackingId: requestedTrackingId,
+                    generatedTrackingId,
+                    labelUrl: null,
+                    estimatedDeliveryDate,
+                },
+                actorUserId,
+                correlationId,
+            });
             return {
                 success: true,
                 logistics: {
-                    courierPartner: normalizedCourierPartner,
-                    courierTrackingId: generatedTrackingId,
-                    courierLabelUrl: normalizedAction === 'shipping_label' ? labelUrl : null,
-                    estimatedDeliveryDate,
+                    courierPartner: result.transition.courierPartner ?? normalizedCourierPartner,
+                    courierTrackingId: result.transition.trackingId ?? generatedTrackingId,
+                    courierLabelUrl: null,
+                    estimatedDeliveryDate: result.transition.estimatedDeliveryDate ?? estimatedDeliveryDate,
                 },
-                status: newStatus,
+                status: 'SHIPPED',
+                deliveryTask: result.task,
+                replayed: result.replayed,
             };
+        }
+        if (!this.applicationTransitionBoundary || !this.orderStateService) {
+            const error = new Error('ORDER_STATE_SERVICE_NOT_CONFIGURED');
+            error.code = 'ORDER_STATE_SERVICE_NOT_CONFIGURED';
+            error.status = 503;
+            throw error;
+        }
+        const generatedTrackingId = requestedTrackingId || `TN-${this.uuid().slice(0, 8).toUpperCase()}`;
+        const labelUrl = `https://trustnest-589r.onrender.com/labels/${orderId}.pdf`;
+        const estimatedDeliveryDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+        const result = await this.applicationTransitionBoundary.updateShippingLabel({
+            orderStateService: this.orderStateService,
+            orderId,
+            labelInput: {
+                courierPartner: normalizedCourierPartner,
+                trackingId: requestedTrackingId,
+                generatedTrackingId,
+                labelUrl,
+                estimatedDeliveryDate,
+            },
         });
+        return {
+            success: true,
+            logistics: {
+                courierPartner: result.courierPartner,
+                courierTrackingId: result.trackingId,
+                courierLabelUrl: result.labelUrl,
+                estimatedDeliveryDate: result.estimatedDeliveryDate,
+            },
+            status: result.status,
+        };
     }
 
     async listSellerOrders({ sellerId, status }) {

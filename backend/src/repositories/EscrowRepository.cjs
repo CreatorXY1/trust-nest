@@ -297,7 +297,7 @@ class EscrowRepository {
     }
 
     async updateOrderStatus(client, orderId, status) {
-        await client.query('UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2', [status, orderId]);
+        await client.query('UPDATE orders SET status = $1, version = version + 1, updated_at = NOW() WHERE id = $2', [status, orderId]);
     }
 
     async findOrderById(client, orderId) {

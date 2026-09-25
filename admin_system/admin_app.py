@@ -285,12 +285,15 @@ class ApiClient:
         return self._call("GET", f"/admin/disputes{suffix}")
 
     def update_dispute(
-        self, dispute_id: str, status: str, resolution_note: str, order_status: str = ""
+        self, dispute_id: str, status: str, resolution_note: str, order_status: str = "",
+        reason: str = "",
     ) -> dict:
         payload: dict[str, str] = {"status": status,
                                    "resolutionNote": resolution_note}
         if order_status:
             payload["orderStatus"] = order_status
+        if reason:
+            payload["reason"] = reason
         return self._call("PATCH", f"/admin/disputes/{dispute_id}", payload)
 
     def list_users(
@@ -1132,6 +1135,7 @@ class AdminSystemApp(tk.Tk):
         self.dispute_update_status = tk.StringVar(value="IN_REVIEW")
         self.dispute_update_order_status = tk.StringVar(value="")
         self.dispute_update_note = tk.StringVar()
+        self.dispute_update_reason = tk.StringVar()
         self.users_filter_role = tk.StringVar(value="ALL")
         self.users_filter_seller_type = tk.StringVar(value="ALL")
         self.users_filter_query = tk.StringVar(value="")
@@ -4821,6 +4825,12 @@ class AdminSystemApp(tk.Tk):
             side="left", padx=6, fill="x", expand=True)
         _btn(row, "Apply", self.update_selected_dispute, accent=True, small=True
              ).pack(side="left", padx=(8, 0))
+        reason_row = tk.Frame(inner, bg=T.BG3)
+        reason_row.pack(fill="x", pady=(8, 0))
+        tk.Label(reason_row, text="Correction Reason (required for DELIVERED)",
+                 bg=T.BG3, fg=T.TEXT2, font=T.F_UI).pack(side="left")
+        _entry(reason_row, self.dispute_update_reason, width=72).pack(
+            side="left", padx=6, fill="x", expand=True)
 
     # ── USERS TAB ───────────────────────────────────────────────────────────
     def _build_users_tab(self) -> None:
@@ -5490,9 +5500,10 @@ class AdminSystemApp(tk.Tk):
         status = self.dispute_update_status.get().strip()
         resolution = self.dispute_update_note.get().strip()
         order_status = self.dispute_update_order_status.get().strip()
+        reason = self.dispute_update_reason.get().strip()
 
         def _task():
-            return self.api.update_dispute(dispute_id, status, resolution, order_status)
+            return self.api.update_dispute(dispute_id, status, resolution, order_status, reason)
 
         def _done(_):
             self._set_status(f"Dispute {dispute_id} updated to {status}")

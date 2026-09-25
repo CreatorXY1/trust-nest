@@ -5,12 +5,14 @@ function makeRepository() {
   const repo = {
     orders: new Map(),
     products: [{ id: 'product-1', seller_id: 'seller-1', stock: 3, price: '100.00', escrow_fee: '2.5', is_active: true }],
+    lockSellerAccountsForBusinessIdentity: async () => [{ id: 'seller-1', role: 'seller', seller_can_sell: true, verification_status: 'VERIFIED', deleted_at: null }],
+    findBusinessCandidatesForSeller: async () => [{ id: 'business-1', seller_account_id: 'seller-1', status: 'ACTIVE', verification_status: 'VERIFIED' }],
     orderItems: new Map(),
     withTransaction: (work) => work(repo),
     findOrderByCheckoutKey: async (_client, buyerId, checkoutKey) => [...repo.orders.values()].find((order) => order.buyer_id === buyerId && order.checkout_key === checkoutKey) ?? null,
     findActiveProductsForOrder: async () => repo.products,
     createOrder: async (_client, data) => repo.orders.set(data.orderId, { id: data.orderId, buyer_id: data.buyerId, total: String(data.total), status: data.status ?? 'PENDING', payment_method: data.paymentMethod, payment_intent_id: null, checkout_key: data.checkoutKey }),
-    createOrderItem: async (_client, data) => repo.orderItems.set(data.orderId, [{ product_id: data.productId, quantity: data.quantity, seller_id: data.sellerId }]),
+    createOrderItem: async (_client, data) => repo.orderItems.set(data.orderId, [{ product_id: data.productId, quantity: data.quantity, seller_id: data.sellerId, business_id: data.businessId }]),
     decrementProductStock: async (_client, productId, quantity) => { repo.products.find((product) => product.id === productId).stock -= quantity; },
     findBuyerOrder: async (orderId, buyerId) => { const order = repo.orders.get(orderId); return order?.buyer_id === buyerId ? { ...order } : null; },
     findBuyerOrderOnClient: async (_client, orderId, buyerId) => { const order = repo.orders.get(orderId); return order?.buyer_id === buyerId ? { ...order } : null; },
@@ -77,7 +79,20 @@ describe('buyer payment/order boundary', () => {
     expect(first).toMatchObject({ status: 'PENDING' });
     expect(second).toMatchObject({ orderId: first.orderId, existing: true });
     expect(buyerRepository.orders.get(first.orderId).status).toBe('PENDING');
+    expect(buyerRepository.orderItems.get(first.orderId)[0].business_id).toBe('business-1');
     expect(buyerRepository.products[0].stock).toBe(2);
+  });
+
+  it('fails closed when seller-to-business identity is ambiguous before creating an order or decrementing stock', async () => {
+    const { service, buyerRepository } = makeService();
+    buyerRepository.findBusinessCandidatesForSeller = async () => [
+      { id: 'business-1', seller_account_id: 'seller-1', status: 'ACTIVE', verification_status: 'VERIFIED' },
+      { id: 'business-2', seller_account_id: 'seller-1', status: 'ACTIVE', verification_status: 'VERIFIED' },
+    ];
+
+    await expect(createPending(service)).rejects.toMatchObject({ status: 409 });
+    expect(buyerRepository.orders.size).toBe(0);
+    expect(buyerRepository.products[0].stock).toBe(3);
   });
 
   it('confirms cash-on-delivery orders without creating a payment intent', async () => {

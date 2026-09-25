@@ -27,6 +27,7 @@ class OrderController {
                 user: req.user,
                 ip: req.ip,
                 userAgent: req.get('user-agent'),
+                requestId: req.id,
             });
             this.io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status: payload.status });
             return res.json(payload);
@@ -53,11 +54,16 @@ class OrderController {
                 action: req.body?.action,
                 courierPartner: req.body?.courierPartner,
                 trackingId: req.body?.trackingId,
+                actorUserId: req.user?.id,
+                correlationId: req.id,
             });
             this.io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status: payload.status });
             return res.json(payload);
         } catch (err) {
             if (err instanceof OrderServiceError) return res.status(err.status).json({ message: err.message });
+            if (Number.isInteger(Number(err?.status)) && err.status >= 400 && err.status < 600) {
+                return res.status(err.status).json({ code: err.code ?? 'ORDER_LOGISTICS_FAILED', message: err.message });
+            }
             console.error('[AdminOrderLogistics]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to update logistics metadata' });
         }

@@ -88,6 +88,19 @@ class BusinessRepository {
         return result.rows;
     }
 
+    async findBusinessCandidatesForSeller(sellerAccountId, client, forUpdate = false) {
+        if (!client) throw new TypeError('A caller transaction client is required.');
+        const result = await client.query(
+            `SELECT *
+               FROM businesses
+              WHERE seller_account_id = $1
+              ORDER BY id
+              ${forUpdate ? 'FOR UPDATE' : ''}`,
+            [sellerAccountId]
+        );
+        return result.rows;
+    }
+
     async findActiveMembershipForUserAndBusiness(userId, businessId, client) {
         const rows = await this.findActiveMembershipsForUser(userId, client);
         return rows.find((row) => String(row.business_id) === String(businessId)) ?? null;
@@ -220,7 +233,11 @@ class BusinessRepository {
         status = 'ACTIVE',
         migrationStatus = 'READY',
     }, client) {
+        if (!client) {
+            throw new TypeError('createBusiness requires the caller transaction client.');
+        }
         const q = this.executor(client);
+        await q.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [sellerAccountId]);
         const result = await q.query(
             `INSERT INTO businesses (
                 id,

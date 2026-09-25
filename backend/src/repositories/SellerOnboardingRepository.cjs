@@ -53,11 +53,15 @@ class SellerOnboardingRepository {
             `SELECT b.*
                FROM businesses b
               WHERE b.seller_account_id = $1
-              ORDER BY b.created_at ASC
-              LIMIT 1
+              ORDER BY b.id
               ${forUpdate ? 'FOR UPDATE' : ''}`,
             [sellerId]
         );
+        if (result.rows.length > 1) {
+            const error = new Error('Seller business identity is ambiguous and requires governed resolution.');
+            error.status = 409;
+            throw error;
+        }
         return result.rows[0] ?? null;
     }
 
@@ -96,7 +100,12 @@ class SellerOnboardingRepository {
     }
 
     async createBusiness(data, client) {
-        const result = await this.executor(client).query(
+        if (!client) {
+            throw new TypeError('createBusiness requires the caller transaction client.');
+        }
+        const executor = this.executor(client);
+        await executor.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [data.sellerId]);
+        const result = await executor.query(
             `INSERT INTO businesses (
                 id, seller_account_id, display_name, legal_name, business_type,
                 business_address, barangay, business_city, business_region,

@@ -65,7 +65,8 @@ class BuyerController {
             return res.status(201).json(payload);
         } catch (err) {
             console.error('[CreateOrder]', err.message);
-            return res.status(400).json({ message: err.message ?? 'Failed to create order' });
+            const status = err instanceof BuyerServiceError && err.status === 409 ? 409 : 400;
+            return res.status(status).json({ message: err.message ?? 'Failed to create order' });
         }
     };
 
