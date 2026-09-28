@@ -83,10 +83,6 @@ export default function OAuthCallbackPage() {
                 }
 
                 const authData = await handleGoogleCallback(token);
-                if (portalParam === 'seller' && authData?.sellerContext?.requiresBusinessSelection) {
-                    navigate('/seller/login?select=1', { replace: true });
-                    return;
-                }
                 const user = authData?.user ?? authData;
                 const redirectPath = getPortalDashboard(portalParam, user);
                 navigate(redirectPath, { replace: true });
@@ -103,9 +99,7 @@ export default function OAuthCallbackPage() {
     async function handleOtpVerify({ otpSessionId, code }) {
         const data = await verifyOtp({ otpSessionId, code });
         setOtpState((prev) => ({ ...prev, isOpen: false }));
-        const redirectPath = (portal === 'seller' && data?.sellerContext?.requiresBusinessSelection)
-            ? '/seller/login?select=1'
-            : getPortalDashboard(portal, data?.user);
+        const redirectPath = getPortalDashboard(portal, data?.user);
         setSaveDeviceState({ user: data?.user ?? data, portal, redirectPath });
         // DO NOT call navigate here — wait for modal response
     }

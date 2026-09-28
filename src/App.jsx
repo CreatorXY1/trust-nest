@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { SocketProvider } from './context/SocketContext';
@@ -9,6 +10,8 @@ import { ThemeProvider } from './context/ThemeContext';
 import Layout, { BuyerProtectedLayout, ProtectedLayout } from './components/layout/Layout';
 import { SellerLayout, SellerProtectedLayout } from './components/layout/SellerLayout';
 import SellerAuthLayout from './components/layout/SellerAuthLayout';
+import { DeliveryPortalProtectedLayout } from './components/layout/DeliveryPortalLayout';
+import { ManagerPortalPage, StoreHubAuthenticatedLayout, StoreHubRoleLayout, StoreHubStatusPage } from './components/layout/StoreHubRoleLayout';
 import Chatbot from './components/Chatbot';
 
 import HomePage from './pages/HomePage';
@@ -19,8 +22,6 @@ import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 import VerifyEmailPage from './pages/auth/VerifyEmailPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import OAuthCallbackPage from './pages/auth/OAuthCallbackPage';
-import SellerLoginPage from './pages/seller/SellerLoginPage';
-import SellerRegistrationPage from './pages/seller/SellerRegistrationPage';
 import SellerRegistrationGuidePage from './pages/seller/SellerRegistrationGuidePage';
 import ProductListPage from './pages/products/ProductListPage';
 import ProductDetailPage from './pages/products/ProductDetailPage';
@@ -44,6 +45,12 @@ import SellerFeedbackPage from './pages/seller/SellerFeedbackPage';
 import SellerEscrowPage from './pages/seller/SellerEscrowPage';
 import SellerDisputesPage from './pages/seller/SellerDisputesPage';
 import DeliveryWorkspacePage from './pages/seller/DeliveryWorkspacePage';
+import StoreHubLoginPage from './pages/auth/StoreHubLoginPage';
+import StoreHubBusinessRegistrationPage from './pages/storeHub/StoreHubBusinessRegistrationPage';
+import StoreHubOwnerEmailConfirmationPage from './pages/storeHub/StoreHubOwnerEmailConfirmationPage';
+import StoreHubManagerRecoveryPage from './pages/storeHub/StoreHubManagerRecoveryPage';
+import StoreHubSetupAccountPage from './pages/storeHub/StoreHubSetupAccountPage';
+import DeliveryWorkerPortalPage from './pages/delivery/DeliveryWorkerPortalPage';
 import AdminEscrowCenterPage from './pages/admin/AdminEscrowCenterPage';
 import AdminDisputesPage from './pages/admin/AdminDisputesPage';
 
@@ -65,7 +72,21 @@ function NotFound() {
   );
 }
 
+function PortalAwareChrome({ isDeliveryHost }) {
+  const location = useLocation();
+  const isDeliveryPortal = isDeliveryHost || location.pathname.startsWith('/delivery');
+
+  useEffect(() => {
+    document.title = isDeliveryPortal ? 'TrustNest Store Hub' : 'TrustNest — Shop with Confidence';
+  }, [isDeliveryPortal]);
+
+  return isDeliveryPortal ? null : <Chatbot />;
+}
+
 export default function App() {
+  const isDeliveryHost = typeof window !== 'undefined'
+    && ['delivery.trustnest.me', 'delivery.localhost'].includes(window.location.hostname.toLowerCase());
+
   return (
     <BrowserRouter>
       <AuthProvider>
@@ -77,13 +98,16 @@ export default function App() {
                   <Routes>
                     {/* ── Public routes ── */}
                     <Route element={<Layout />}>
-                      <Route path="/" element={<HomePage />} />
+                      <Route path="/" element={isDeliveryHost ? <Navigate to="/delivery" replace /> : <HomePage />} />
                       <Route path="/about" element={<AboutPage />} />
                       <Route path="/products" element={<ProductListPage />} />
                       <Route path="/products/:id" element={<ProductDetailPage />} />
                       <Route path="/stores" element={<StoreSearchPage />} />
                       <Route path="/cart" element={<CartPage />} />
-                      <Route path="/login" element={<LoginPage />} />
+                      <Route path="/login" element={isDeliveryHost ? <StoreHubLoginPage /> : <LoginPage />} />
+                      <Route path="/store-hub/login" element={<StoreHubLoginPage />} />
+                      <Route path="/seller/login" element={<StoreHubLoginPage />} />
+                      <Route path="/delivery/login" element={<StoreHubLoginPage />} />
                       <Route path="/register" element={<RegisterPage />} />
                       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                       <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -94,8 +118,7 @@ export default function App() {
 
                     {/* ── Dedicated Seller Portal authentication ── */}
                     <Route element={<SellerAuthLayout />}>
-                      <Route path="/seller/login" element={<SellerLoginPage />} />
-                      <Route path="/seller/register" element={<SellerRegistrationPage />} />
+                      <Route path="/seller/register" element={<Navigate to="/store-hub/register-business" replace />} />
                       <Route path="/seller/forgot-password" element={<ForgotPasswordPage portal="seller" />} />
                       <Route path="/seller/reset-password" element={<ResetPasswordPage portal="seller" />} />
                       <Route path="/seller/auth/callback" element={<OAuthCallbackPage />} />
@@ -105,6 +128,9 @@ export default function App() {
                       available to buyers without changing account context. */}
                     <Route element={<Layout />}>
                       <Route path="/seller/register-guide" element={<SellerRegistrationGuidePage />} />
+                      <Route path="/store-hub/verify-owner" element={<StoreHubOwnerEmailConfirmationPage />} />
+                      <Route path="/store-hub/manager-recovery" element={<StoreHubManagerRecoveryPage />} />
+                      <Route path="/store-hub/setup-account" element={<StoreHubSetupAccountPage />} />
                     </Route>
 
                     {/* ── Buyer-only routes ── */}
@@ -124,6 +150,7 @@ export default function App() {
                       <Route path="/admin/disputes" element={<AdminDisputesPage />} />
                       <Route path="/profile" element={<ProfilePage />} />
                       <Route path="/feedback" element={<FeedbackPage />} />
+                      <Route path="/store-hub/register-business" element={<StoreHubBusinessRegistrationPage />} />
                     </Route>
 
                     {/* ── Seller onboarding (seller portal only) ── */}
@@ -151,9 +178,18 @@ export default function App() {
                       <Route path="/seller/appearance" element={<Navigate to="/seller/settings?tab=appearance" replace />} />
                       <Route path="/seller/profile" element={<Navigate to="/seller/settings?tab=profile" replace />} />
                     </Route>
+                    <Route element={<DeliveryPortalProtectedLayout />}>
+                      <Route path="/delivery" element={<DeliveryWorkerPortalPage />} />
+                    </Route>
+                    <Route element={<StoreHubRoleLayout role="manager" />}>
+                      <Route path="/manager" element={<ManagerPortalPage />} />
+                    </Route>
+                    <Route element={<StoreHubAuthenticatedLayout />}>
+                      <Route path="/store-hub/status" element={<StoreHubStatusPage />} />
+                    </Route>
                   </Routes>
 
-                  <Chatbot />
+                  <PortalAwareChrome isDeliveryHost={isDeliveryHost} />
                 </NotificationProvider>
               </SocketProvider>
             </CartProvider>

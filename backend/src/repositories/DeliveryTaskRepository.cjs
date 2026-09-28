@@ -322,6 +322,11 @@ class DeliveryTaskRepository {
                     a.version AS assignment_version, a.assigned_at, a.accepted_at,
                     o.status AS order_status, o.version AS order_version,
                     o.shipping_address->>'fullName' AS recipient_name,
+                    CASE
+                        WHEN length(regexp_replace(COALESCE(o.shipping_address->>'phone', ''), '[^0-9]', '', 'g')) >= 7
+                        THEN right(regexp_replace(COALESCE(o.shipping_address->>'phone', ''), '[^0-9]', '', 'g'), 4)
+                        ELSE NULL
+                    END AS recipient_phone_last_four,
                     o.shipping_address->>'line1' AS address_line1,
                     o.shipping_address->>'line2' AS address_line2,
                     o.shipping_address->>'city' AS address_city,

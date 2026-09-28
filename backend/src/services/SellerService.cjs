@@ -90,11 +90,11 @@ class SellerService {
         return { token: this.signToken(user), user, onboarding: this.evaluateSellerQualification(user) };
     }
 
-    async getDashboard(sellerId, query) {
+    async getDashboard(scope, query) {
         const rangeCandidate = parseInt(query?.range ?? '14', 10);
         const rangeDays = [7, 14, 30, 365].includes(rangeCandidate) ? rangeCandidate : 14;
         const monthsBack = rangeDays >= 365 ? 11 : 5;
-        const data = await this.sellerRepository.loadDashboard(sellerId, { rangeDays, monthsBack });
+        const data = await this.sellerRepository.loadDashboard(scope, { rangeDays, monthsBack });
         const metrics = data.metrics;
         const numericRows = (rows) => rows.map((row) => ({
             label: row.label,
@@ -131,8 +131,8 @@ class SellerService {
         };
     }
 
-    async listProducts(sellerId) {
-        const rows = await this.sellerRepository.listProducts(sellerId);
+    async listProducts(scope) {
+        const rows = await this.sellerRepository.listProducts(scope);
         return { products: rows.map((row) => this.normalizeProduct(row)) };
     }
 
@@ -241,43 +241,50 @@ class SellerService {
         return { price, originalPrice };
     }
 
-    async createProduct({ sellerId, user, body }) {
+    async createProduct({ sellerId, businessId = null, actorId, requestId, user, body }) {
         const input = this.normalizeProductInput(body, user);
         this.validateProductInput(input);
         const prices = await this.convertProductPrices(input);
         const row = await this.sellerRepository.createProduct({
             id: this.uuid(),
             sellerId,
+            businessId,
+            actorId,
+            requestId,
             ...input,
             ...prices,
         });
         return { product: this.normalizeProduct(row) };
     }
 
-    async updateProduct({ productId, sellerId, user, body }) {
-        const existing = await this.sellerRepository.findEditableProduct(productId, sellerId);
+    async updateProduct({ productId, sellerId, actorId, requestId, user, body }) {
+        const scope = typeof sellerId === 'object' && sellerId !== null ? sellerId : { sellerId };
+        const existing = await this.sellerRepository.findEditableProduct(productId, scope);
         if (!existing) throw new SellerServiceError('Product not found', 404);
         const input = this.normalizeProductInput(body, user, existing);
         this.validateProductInput(input);
         const prices = await this.convertProductPrices(input);
         const row = await this.sellerRepository.updateProduct({
             productId,
-            sellerId,
+            sellerId: scope.sellerId,
+            businessId: scope.businessId ?? null,
+            actorId,
+            requestId,
             ...input,
             ...prices,
         });
         return { product: this.normalizeProduct(row) };
     }
 
-    async updateProductActive({ productId, sellerId, isActive }) {
-        const row = await this.sellerRepository.updateProductActive(productId, sellerId, this.toBoolean(isActive, true));
+    async updateProductActive({ productId, sellerId, isActive, actorId, requestId }) {
+        const row = await this.sellerRepository.updateProductActive(productId, sellerId, this.toBoolean(isActive, true), actorId, requestId);
         if (!row) throw new SellerServiceError('Product not found', 404);
         return { product: this.normalizeProduct(row) };
     }
 
-    async archiveProduct({ productId, sellerId }) {
+    async archiveProduct({ productId, sellerId, actorId, requestId }) {
         const archiveExpiresAt = getProductArchiveExpiryDate(this.productArchiveGraceDays);
-        const row = await this.sellerRepository.archiveProduct(productId, sellerId, archiveExpiresAt);
+        const row = await this.sellerRepository.archiveProduct(productId, sellerId, archiveExpiresAt, actorId, requestId);
         if (!row) throw new SellerServiceError('Product not found or already archived', 404);
         return {
             product: this.normalizeProduct(row),
@@ -285,8 +292,8 @@ class SellerService {
         };
     }
 
-    async restoreProduct({ productId, sellerId }) {
-        const row = await this.sellerRepository.restoreProduct(productId, sellerId);
+    async restoreProduct({ productId, sellerId, actorId, requestId }) {
+        const row = await this.sellerRepository.restoreProduct(productId, sellerId, actorId, requestId);
         if (!row) throw new SellerServiceError('Archived product not found or restore window expired', 404);
         return {
             product: this.normalizeProduct(row),
@@ -294,8 +301,8 @@ class SellerService {
         };
     }
 
-    async listCustomers(sellerId) {
-        const rows = await this.sellerRepository.listCustomers(sellerId);
+    async listCustomers(scope) {
+        const rows = await this.sellerRepository.listCustomers(scope);
         return {
             customers: rows.map((row) => ({
                 id: row.id,
@@ -310,8 +317,8 @@ class SellerService {
         };
     }
 
-    async listReviews(sellerId) {
-        const rows = await this.sellerRepository.listReviews(sellerId);
+    async listReviews(scope) {
+        const rows = await this.sellerRepository.listReviews(scope);
         return {
             reviews: rows.map((row) => ({
                 id: row.id,

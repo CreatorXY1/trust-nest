@@ -3,8 +3,9 @@
 function registerDeliveryEvidenceRoutes(app, deps) {
     const service = deps.deliveryEvidenceService;
     if (!service) return { service: null };
-    const { auth, requireSellerType, requireBuyerAccount } = deps;
+    const { auth, requireSellerType, requireBuyerAccount, requireStoreHubRole } = deps;
     const sellerBusiness = requireSellerType('business');
+    const deliveryWorker = requireStoreHubRole('DELIVERY_WORKER');
     const requireActiveAssignment = deps.requireActiveAssignment;
     const requireModuleAccess = deps.requireModuleAccess;
     const requirePermissionCheck = deps.requirePermissionCheck;
@@ -28,7 +29,7 @@ function registerDeliveryEvidenceRoutes(app, deps) {
         return res.status(200).send(evidence.buffer);
     };
 
-    app.get('/api/delivery/evidence/:evidenceId', auth, async (req, res) => {
+    app.get('/api/delivery/evidence/:evidenceId', auth, deliveryWorker, async (req, res) => {
         try {
             const evidence = await service.getActorEvidence({
                 evidenceId: req.params.evidenceId, actorUserId: actorUserId(req), auditContext: context(req),
@@ -63,7 +64,7 @@ function registerDeliveryEvidenceRoutes(app, deps) {
         });
     }
 
-    app.post('/api/delivery/evidence/retrieve', auth, async (req, res) => {
+    app.post('/api/delivery/evidence/retrieve', auth, deliveryWorker, async (req, res) => {
         if (!req.body || Object.keys(req.body).some((key) => key !== 'retrievalToken')
             || typeof req.body.retrievalToken !== 'string') {
             return respond(res, Object.assign(new Error('Request fields are invalid.'), {

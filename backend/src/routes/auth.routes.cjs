@@ -207,7 +207,9 @@ function registerAuthRoutes(app, deps) {
     app.post('/api/auth/logout', auth, authController.logout);
     app.post('/api/auth/email-verification/request', auth, emailVerificationLimiter, authController.requestEmailVerification);
     app.post('/api/auth/email-verification/verify', emailVerificationLimiter, authController.verifyEmail);
-    app.post('/api/auth/seller/context', auth, authController.selectSellerBusiness);
+    app.post('/api/auth/seller/context', auth, (_req, res) => res.status(410).json({
+        message: 'Business selection is no longer available. Sign in through Store Hub to open your assigned business workspace.',
+    }));
     app.post('/api/auth/seller/invitations/accept', auth, authController.acceptSellerInvitation);
     app.post(
         '/api/auth/seller/invitations',
@@ -218,7 +220,13 @@ function registerAuthRoutes(app, deps) {
     );
 
     // Admin Registration
-    app.post('/api/admin/bootstrap-register', adminRegistrationLimiter, authController.bootstrapAdmin);
+    // DEPRECATED (Job 2.9 decommission): /api/admin/bootstrap-register is superseded by the
+    // out-of-band CLI bootstrap script (scripts/designate-platform-admin.cjs) per INV-T.
+    // Any existing integrations or legacy clients pointing here will receive 410 Gone.
+    app.post('/api/admin/bootstrap-register', (_req, res) => res.status(410).json({
+        code: 'ENDPOINT_DECOMMISSIONED',
+        message: 'This endpoint has been decommissioned. Platform Administrator provisioning is performed exclusively via the out-of-band CLI bootstrap script (designate-platform-admin.cjs). Contact your Platform Administrator.',
+    }));
     app.post('/api/admin/register', adminRegistrationLimiter, authController.registerAdmin);
 
     // Password Reset
@@ -227,6 +235,7 @@ function registerAuthRoutes(app, deps) {
 
     // Authenticated Profile
     app.get('/api/auth/me', auth, authController.getMe);
+    app.get('/api/auth/store-hub/context', auth, authController.getStoreHubContext);
     app.put('/api/auth/profile', auth, authController.updateProfile);
     app.post('/api/auth/profile-photo', auth, authController.uploadProfilePhoto);
     app.delete('/api/auth/profile-photo', auth, authController.deleteProfilePhoto);
@@ -247,6 +256,7 @@ function registerAuthRoutes(app, deps) {
     app.post('/api/auth/account-deletion/request', auth, authController.requestAccountDeletion);
     app.post('/api/auth/account-deletion/cancel', auth, authController.cancelAccountDeletion);
     app.post('/api/auth/account-deletion/delete-now', auth, authController.deleteAccountNow);
+    return { authService };
 }
 
 module.exports = { registerAuthRoutes };

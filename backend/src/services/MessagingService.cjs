@@ -93,11 +93,11 @@ class MessagingService {
         return normalizedMessage;
     }
 
-    async uploadAttachment({ conversationId, userId, user, buyerId, file, uploadFile }) {
+    async uploadAttachment({ conversationId, userId, user, buyerId, scope, file, uploadFile }) {
         const senderId = userId ?? buyerId;
         const senderRole = user ? this.resolveSenderRole(user) : 'buyer';
         const conversation = senderRole === 'seller'
-            ? await this.chatRepository.findSellerConversation(conversationId, senderId)
+            ? await this.chatRepository.findSellerConversation(conversationId, scope ?? senderId)
             : await this.chatRepository.findBuyerConversation(conversationId, senderId);
         if (!conversation) {
             const err = new Error('Conversation not found');
@@ -171,24 +171,26 @@ class MessagingService {
         return { success: true };
     }
 
-    async listSellerConversations(sellerId) {
-        const rows = await this.chatRepository.listSellerConversations(sellerId);
+    async listSellerConversations(scope) {
+        const rows = await this.chatRepository.listSellerConversations(scope);
         return { conversations: rows.map(this.normalizeConversation) };
     }
 
-    async getSellerMessages({ conversationId, sellerId }) {
+    async getSellerMessages({ conversationId, sellerId, actorId }) {
+        const actor = actorId ?? sellerId?.sellerId ?? sellerId;
         const conversation = await this.chatRepository.findSellerConversation(conversationId, sellerId);
         if (!conversation) {
             const err = new Error('Conversation not found');
             err.status = 404;
             throw err;
         }
-        const messages = await this.chatRepository.listSellerConversationMessages(conversationId, sellerId);
-        await this.chatRepository.markSellerMessagesRead(conversationId, sellerId);
+        const messages = await this.chatRepository.listSellerConversationMessages(conversationId, actor);
+        await this.chatRepository.markSellerMessagesRead(conversationId, actor);
         return { messages: messages.map(this.normalizeMessage) };
     }
 
-    async sendSellerMessage({ conversationId, sellerId, content, user }) {
+    async sendSellerMessage({ conversationId, sellerId, actorId, content, user }) {
+        const actor = actorId ?? sellerId?.sellerId ?? sellerId;
         const trimmedContent = String(content ?? '').trim();
         if (!trimmedContent) {
             const err = new Error('Message cannot be empty');
@@ -203,7 +205,7 @@ class MessagingService {
         }
         const senderName = getAuthenticatedSenderName(user);
         const id = this.uuid();
-        const message = await this.chatRepository.createMessage({ id, conversationId, senderId: sellerId, content: trimmedContent });
+        const message = await this.chatRepository.createMessage({ id, conversationId, senderId: actor, content: trimmedContent });
         await this.chatRepository.touchConversation(conversationId);
         const normalizedMessage = this.normalizeMessage({
             ...message,

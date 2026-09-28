@@ -10,13 +10,10 @@ const OTP_EXPIRES_IN_SECONDS = 5 * 60;
 
 const ACCOUNT_TYPES = [
   { value: 'buyer', label: 'Buyer' },
-  { value: 'business_seller', label: 'Business Seller' },
 ];
 
-function normalizeAccountType(value) {
-  return ['seller', 'business', 'business_seller', 'business-seller'].includes(String(value ?? '').trim().toLowerCase())
-    ? 'business_seller'
-    : 'buyer';
+function normalizeAccountType() {
+  return 'buyer';
 }
 
 function fieldValue(value) {
@@ -32,7 +29,7 @@ export default function RegisterPage({ sellerPortal = false }) {
   const googleTicket = searchParams.get('googleTicket') ?? '';
 
   const [form, setForm] = useState({
-    accountType: sellerPortal ? 'business_seller' : normalizeAccountType(searchParams.get('type')),
+    accountType: sellerPortal ? 'business_seller' : normalizeAccountType(),
     firstName: '',
     middleName: '',
     lastName: '',
@@ -183,7 +180,7 @@ export default function RegisterPage({ sellerPortal = false }) {
   }
 
   async function handleOtpVerify({ otpSessionId, code }) {
-    const data = await verifyOtp({ otpSessionId, code });
+    await verifyOtp({ otpSessionId, code });
     setOtpState((prev) => ({ ...prev, isOpen: false }));
 
     if (isSeller) {
@@ -287,7 +284,7 @@ export default function RegisterPage({ sellerPortal = false }) {
               value={form.email}
               disabled={Boolean(googleTicket)}
               onChange={(event) => update('email', event.target.value)}
-              helper={Boolean(googleTicket) ? 'Email is locked to the verified Google account.' : undefined}
+              helper={googleTicket ? 'Email is locked to the verified Google account.' : undefined}
             />
             <Input label="Phone Number" required={isSeller} autoComplete="tel" value={form.phone} onChange={(event) => update('phone', event.target.value)} helper={isSeller ? 'Verification status is tracked separately until the phone is verified.' : undefined} />
 

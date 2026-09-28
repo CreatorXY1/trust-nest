@@ -214,6 +214,19 @@ class BuyerRepository {
         return result.rows;
     }
 
+    async lockBusinessesForOrderIdentity(client, { sellerIds = [], businessIds = [] }) {
+        const result = await client.query(
+            `SELECT id, seller_account_id, status, verification_status, migration_status
+               FROM businesses
+              WHERE (cardinality($1::uuid[]) > 0 AND seller_account_id = ANY($1::uuid[]))
+                 OR (cardinality($2::uuid[]) > 0 AND id = ANY($2::uuid[]))
+              ORDER BY id
+              FOR UPDATE`,
+            [sellerIds, businessIds]
+        );
+        return result.rows;
+    }
+
     async createOrder(client, { orderId, buyerId, checkoutKey, subtotal, shipping, escrowFee, total, shippingAddress, paymentMethod, status = 'PENDING' }) {
         await client.query(
             `INSERT INTO orders (id, buyer_id, status, subtotal, shipping, escrow_fee, total, shipping_address, payment_method, checkout_key)

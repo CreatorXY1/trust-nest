@@ -20,6 +20,20 @@ class SellerRepository {
         }
     }
 
+    async withBusinessProductAudit({ businessId, actorId, action, targetId, requestId }, work) {
+        if (!businessId) return work(this.db);
+        return this.withTransaction(async (client) => {
+            const row = await work(client);
+            if (row) {
+                await client.query(`INSERT INTO store_hub_audit_events
+                    (business_id,actor_user_id,action,target_type,target_id,request_id,metadata)
+                    VALUES ($1,$2,$3,'PRODUCT',$4,$5,$6::jsonb)`,
+                [businessId,actorId,action,targetId ?? row.id,requestId ?? null,JSON.stringify({ productOrigin: 'STORE_HUB_BUSINESS' })]);
+            }
+            return row;
+        });
+    }
+
 
     async getUserById(userId, userPublicSelect) {
         const result = await this.db.query(
@@ -46,7 +60,13 @@ class SellerRepository {
         return result.rows[0] ?? null;
     }
 
-    async loadDashboard(sellerId, { rangeDays, monthsBack }) {
+    async loadDashboard(scope, { rangeDays, monthsBack }) {
+        const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
+        const ownerId = businessId || sellerId;
+        const productScope = businessId
+            ? "business_id = $1 AND product_origin = 'STORE_HUB_BUSINESS'"
+            : "seller_id = $1 AND product_origin IN ('LEGACY_SELLER','UNRESOLVED')";
+        const itemScope = businessId ? 'oi.business_id = $1' : 'oi.seller_id = $1';
         const [
             metricsRes,
             ordersRes,
@@ -59,25 +79,25 @@ class SellerRepository {
         ] = await Promise.all([
             this.db.query(
                 `SELECT
-          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND purged_at IS NULL AND archived_at IS NULL) AS total_products,
-          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true AND purged_at IS NULL AND archived_at IS NULL) AS active_products,
-          (SELECT COUNT(*)::int FROM products WHERE seller_id=$1 AND is_active=true AND stock <= 5 AND purged_at IS NULL AND archived_at IS NULL) AS low_stock_products,
+          (SELECT COUNT(*)::int FROM products WHERE ${productScope} AND purged_at IS NULL AND archived_at IS NULL) AS total_products,
+          (SELECT COUNT(*)::int FROM products WHERE ${productScope} AND is_active=true AND purged_at IS NULL AND archived_at IS NULL) AS active_products,
+          (SELECT COUNT(*)::int FROM products WHERE ${productScope} AND is_active=true AND stock <= 5 AND purged_at IS NULL AND archived_at IS NULL) AS low_stock_products,
           (SELECT COUNT(DISTINCT o.id)::int
              FROM orders o
              JOIN order_items oi ON oi.order_id = o.id
-            WHERE oi.seller_id=$1
+            WHERE ${itemScope}
               AND o.status IN ('PAYMENT_HELD','CONFIRMED','PROCESSING','SHIPPED','OUT_FOR_DELIVERY')) AS active_orders,
           (SELECT COUNT(DISTINCT o.id)::int
              FROM orders o
              JOIN order_items oi ON oi.order_id = o.id
-            WHERE oi.seller_id=$1
+            WHERE ${itemScope}
               AND o.status='COMPLETED') AS completed_orders,
           (SELECT COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2)
              FROM orders o
              JOIN order_items oi ON oi.order_id = o.id
-            WHERE oi.seller_id=$1
+            WHERE ${itemScope}
               AND o.status='COMPLETED') AS gross_revenue`,
-                [sellerId]
+                [ownerId]
             ),
             this.db.query(
                 `SELECT o.id, o.status, o.total, o.created_at,
@@ -87,24 +107,24 @@ class SellerRepository {
            FROM orders o
            JOIN order_items oi ON oi.order_id = o.id
            JOIN users b ON b.id = o.buyer_id
-          WHERE oi.seller_id = $1
+          WHERE ${itemScope}
           GROUP BY o.id, b.name
           ORDER BY o.created_at DESC
           LIMIT 8`,
-                [sellerId]
+                [ownerId]
             ),
             this.db.query(
                 `SELECT
                   COALESCE(NULLIF(TRIM(category), ''), 'Uncategorized') AS label,
                   COUNT(*)::int AS value
              FROM products
-            WHERE seller_id = $1
+            WHERE ${productScope}
               AND purged_at IS NULL
               AND archived_at IS NULL
             GROUP BY COALESCE(NULLIF(TRIM(category), ''), 'Uncategorized')
             ORDER BY value DESC, label ASC
             LIMIT 8`,
-                [sellerId]
+                [ownerId]
             ),
             this.db.query(
                 `SELECT
@@ -112,10 +132,10 @@ class SellerRepository {
                   COUNT(DISTINCT CASE WHEN oi.id IS NOT NULL THEN o.id END)::int AS value
              FROM generate_series(CURRENT_DATE - ($2::int - 1) * INTERVAL '1 day', CURRENT_DATE, INTERVAL '1 day') AS day
              LEFT JOIN orders o ON o.created_at >= day AND o.created_at < day + INTERVAL '1 day'
-             LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.seller_id = $1
+             LEFT JOIN order_items oi ON oi.order_id = o.id AND ${itemScope}
             GROUP BY day
             ORDER BY day`,
-                [sellerId, rangeDays]
+                [ownerId, rangeDays]
             ),
             this.db.query(
                 `SELECT
@@ -123,10 +143,10 @@ class SellerRepository {
                   COUNT(DISTINCT o.id)::int AS value
              FROM orders o
              JOIN order_items oi ON oi.order_id = o.id
-            WHERE oi.seller_id = $1
+            WHERE ${itemScope}
             GROUP BY o.status
             ORDER BY value DESC, label ASC`,
-                [sellerId]
+                [ownerId]
             ),
             this.db.query(
                 `SELECT
@@ -134,14 +154,14 @@ class SellerRepository {
                   category,
                   stock::int AS value
              FROM products
-            WHERE seller_id = $1
+            WHERE ${productScope}
               AND is_active = true
               AND stock <= 5
               AND purged_at IS NULL
               AND archived_at IS NULL
             ORDER BY stock ASC, name ASC
             LIMIT 8`,
-                [sellerId]
+                [ownerId]
             ),
             this.db.query(
                 `SELECT
@@ -149,10 +169,10 @@ class SellerRepository {
                   COALESCE(SUM(CASE WHEN oi.id IS NOT NULL AND o.status = 'COMPLETED' THEN oi.quantity * oi.price ELSE 0 END), 0)::numeric(14,2) AS value
              FROM generate_series(CURRENT_DATE - ($2::int - 1) * INTERVAL '1 day', CURRENT_DATE, INTERVAL '1 day') AS day
              LEFT JOIN orders o ON o.created_at >= day AND o.created_at < day + INTERVAL '1 day'
-             LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.seller_id = $1
+             LEFT JOIN order_items oi ON oi.order_id = o.id AND ${itemScope}
             GROUP BY day
             ORDER BY day`,
-                [sellerId, rangeDays]
+                [ownerId, rangeDays]
             ),
             this.db.query(
                 `SELECT
@@ -163,10 +183,10 @@ class SellerRepository {
                ON o.created_at >= month
               AND o.created_at < month + INTERVAL '1 month'
               AND o.status = 'COMPLETED'
-             LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.seller_id = $1
+             LEFT JOIN order_items oi ON oi.order_id = o.id AND ${itemScope}
             GROUP BY month
             ORDER BY month`,
-                [sellerId, monthsBack]
+                [ownerId, monthsBack]
             ),
         ]);
 
@@ -182,40 +202,46 @@ class SellerRepository {
         };
     }
 
-    async listProducts(sellerId) {
+    async listProducts(scope) {
+        const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
         const result = await this.db.query(
             `SELECT *
                FROM products
-              WHERE seller_id = $1
+              WHERE ${businessId ? "business_id = $1 AND product_origin = 'STORE_HUB_BUSINESS'" : "seller_id = $1 AND product_origin IN ('LEGACY_SELLER','UNRESOLVED')"}
                 AND purged_at IS NULL
               ORDER BY
                 CASE WHEN archived_at IS NULL THEN 0 ELSE 1 END,
                 updated_at DESC,
                 created_at DESC`,
-            [sellerId]
+            [businessId || sellerId]
         );
         return result.rows;
     }
 
-    async findEditableProduct(productId, sellerId) {
+    async findEditableProduct(productId, scope) {
+        const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
         const result = await this.db.query(
-            'SELECT * FROM products WHERE id=$1 AND seller_id=$2 AND archived_at IS NULL AND purged_at IS NULL',
-            [productId, sellerId]
+            `SELECT * FROM products WHERE id=$1 AND ${businessId ? "business_id=$2 AND product_origin='STORE_HUB_BUSINESS'" : "seller_id=$2 AND product_origin IN ('LEGACY_SELLER','UNRESOLVED')"} AND archived_at IS NULL AND purged_at IS NULL`,
+            [productId, businessId || sellerId]
         );
         return result.rows[0] ?? null;
     }
 
     async createProduct(product) {
-        const result = await this.db.query(
+        return this.withBusinessProductAudit({ businessId: product.businessId, actorId: product.actorId,
+            action: 'SELLER_PRODUCT_CREATED', targetId: product.id, requestId: product.requestId }, async (executor) => {
+        const result = await executor.query(
             `INSERT INTO products (
-          id, seller_id, name, description, category, condition, condition_note,
+          id, seller_id, business_id, product_origin, name, description, category, condition, condition_note,
           price, original_price, seller_currency, seller_price, seller_original_price, discount,
           stock, images, specs, variants, escrow_fee, is_active
-       ) VALUES ($1,$2,$3,$4,$5,'NEW',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17,$18)
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,'NEW',$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,$19,$20)
        RETURNING *`,
             [
                 product.id,
                 product.sellerId,
+                product.businessId ?? null,
+                product.businessId ? 'STORE_HUB_BUSINESS' : 'LEGACY_SELLER',
                 product.name,
                 product.description,
                 product.category,
@@ -235,10 +261,13 @@ class SellerRepository {
             ]
         );
         return result.rows[0];
+        });
     }
 
     async updateProduct(product) {
-        const result = await this.db.query(
+        return this.withBusinessProductAudit({ businessId: product.businessId, actorId: product.actorId,
+            action: 'SELLER_PRODUCT_UPDATED', targetId: product.productId, requestId: product.requestId }, async (executor) => {
+        const result = await executor.query(
             `UPDATE products
                 SET name=$1,
                     description=$2,
@@ -258,7 +287,7 @@ class SellerRepository {
                     escrow_fee=$15,
                     is_active=$16
               WHERE id=$17
-                AND seller_id=$18
+                AND ${product.businessId ? "business_id=$18 AND product_origin='STORE_HUB_BUSINESS'" : "seller_id=$18 AND product_origin IN ('LEGACY_SELLER','UNRESOLVED')"}
                 AND archived_at IS NULL
                 AND purged_at IS NULL
               RETURNING *`,
@@ -280,54 +309,68 @@ class SellerRepository {
                 product.escrowFee,
                 product.isActive,
                 product.productId,
-                product.sellerId,
+                product.businessId || product.sellerId,
             ]
         );
         return result.rows[0] ?? null;
+        });
     }
 
-    async updateProductActive(productId, sellerId, isActive) {
-        const result = await this.db.query(
-            'UPDATE products SET is_active=$1 WHERE id=$2 AND seller_id=$3 AND archived_at IS NULL AND purged_at IS NULL RETURNING *',
-            [isActive, productId, sellerId]
+    async updateProductActive(productId, scope, isActive, actorId, requestId) {
+        const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
+        return this.withBusinessProductAudit({ businessId, actorId, action: 'SELLER_PRODUCT_VISIBILITY_CHANGED',
+            targetId: productId, requestId }, async (executor) => {
+        const result = await executor.query(
+            `UPDATE products SET is_active=$1 WHERE id=$2 AND ${businessId ? "business_id=$3 AND product_origin='STORE_HUB_BUSINESS'" : "seller_id=$3 AND product_origin IN ('LEGACY_SELLER','UNRESOLVED')"} AND archived_at IS NULL AND purged_at IS NULL RETURNING *`,
+            [isActive, productId, businessId || sellerId]
         );
         return result.rows[0] ?? null;
+        });
     }
 
-    async archiveProduct(productId, sellerId, archiveExpiresAt) {
-        const result = await this.db.query(
+    async archiveProduct(productId, scope, archiveExpiresAt, actorId, requestId) {
+        const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
+        return this.withBusinessProductAudit({ businessId, actorId, action: 'SELLER_PRODUCT_ARCHIVED',
+            targetId: productId, requestId }, async (executor) => {
+        const result = await executor.query(
             `UPDATE products
                 SET archived_at = NOW(),
                     archive_expires_at = $1,
                     is_active = FALSE
               WHERE id = $2
-                AND seller_id = $3
+                AND ${businessId ? "business_id = $3 AND product_origin = 'STORE_HUB_BUSINESS'" : "seller_id = $3 AND product_origin IN ('LEGACY_SELLER','UNRESOLVED')"}
                 AND archived_at IS NULL
                 AND purged_at IS NULL
               RETURNING *`,
-            [archiveExpiresAt, productId, sellerId]
+            [archiveExpiresAt, productId, businessId || sellerId]
         );
         return result.rows[0] ?? null;
+        });
     }
 
-    async restoreProduct(productId, sellerId) {
-        const result = await this.db.query(
+    async restoreProduct(productId, scope, actorId, requestId) {
+        const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
+        return this.withBusinessProductAudit({ businessId, actorId, action: 'SELLER_PRODUCT_RESTORED',
+            targetId: productId, requestId }, async (executor) => {
+        const result = await executor.query(
             `UPDATE products
                 SET archived_at = NULL,
                     archive_expires_at = NULL,
                     is_active = TRUE
               WHERE id = $1
-                AND seller_id = $2
+                AND ${businessId ? "business_id = $2 AND product_origin = 'STORE_HUB_BUSINESS'" : "seller_id = $2 AND product_origin IN ('LEGACY_SELLER','UNRESOLVED')"}
                 AND archived_at IS NOT NULL
                 AND purged_at IS NULL
                 AND archive_expires_at > NOW()
               RETURNING *`,
-            [productId, sellerId]
+            [productId, businessId || sellerId]
         );
         return result.rows[0] ?? null;
+        });
     }
 
-    async listCustomers(sellerId) {
+    async listCustomers(scope) {
+        const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
         const result = await this.db.query(
             `SELECT 
                 u.id, 
@@ -341,15 +384,16 @@ class SellerRepository {
             FROM orders o
             JOIN order_items oi ON oi.order_id = o.id
             JOIN users u ON u.id = o.buyer_id
-            WHERE oi.seller_id = $1
+            WHERE ${businessId ? 'oi.business_id = $1' : 'oi.seller_id = $1'}
             GROUP BY u.id, u.name, u.email, u.phone, u.avatar_url
             ORDER BY last_order_date DESC`,
-            [sellerId]
+            [businessId || sellerId]
         );
         return result.rows;
     }
 
-    async listReviews(sellerId) {
+    async listReviews(scope) {
+        const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
         const result = await this.db.query(
             `SELECT 
                 r.id, 
@@ -363,9 +407,9 @@ class SellerRepository {
             FROM reviews r
             JOIN products p ON p.id = r.product_id
             JOIN users u ON u.id = r.buyer_id
-            WHERE p.seller_id = $1
+            WHERE ${businessId ? "p.business_id = $1 AND p.product_origin = 'STORE_HUB_BUSINESS'" : "p.seller_id = $1 AND p.product_origin IN ('LEGACY_SELLER','UNRESOLVED')"}
             ORDER BY r.created_at DESC`,
-            [sellerId]
+            [businessId || sellerId]
         );
         return result.rows;
     }

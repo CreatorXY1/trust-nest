@@ -15,6 +15,7 @@ function createDeliveryCapabilityService({ db, boundary, capabilityRepository, a
 
 function registerDeliveryCapabilityRoutes(app, deps) {
     const { db, auth, requireSellerType } = deps;
+    const requireLegacySellerOnly = deps.requireLegacySellerOnly || ((_req, _res, next) => next());
     const repository = deps.deliveryCapabilityRepository || new DeliveryCapabilityRepository();
     const auditRepository = deps.deliveryAuditRepository;
     const boundary = deps.applicationTransitionBoundary;
@@ -30,14 +31,14 @@ function registerDeliveryCapabilityRoutes(app, deps) {
         ...(error?.payload ?? {}),
     });
 
-    app.get('/api/seller/delivery/capabilities', auth, sellerBusiness, async (req, res) => {
+    app.get('/api/seller/delivery/capabilities', auth, sellerBusiness, requireLegacySellerOnly, async (req, res) => {
         try {
             const capabilities = await service.list({ businessId: businessId(req), userId: actorUserId(req) });
             return res.json({ capabilities });
         } catch (error) { return respondError(res, error); }
     });
 
-    app.post('/api/seller/delivery/capabilities', auth, sellerBusiness, async (req, res) => {
+    app.post('/api/seller/delivery/capabilities', auth, sellerBusiness, requireLegacySellerOnly, async (req, res) => {
         try {
             const result = await service.grant({
                 businessId: businessId(req), actorUserId: actorUserId(req), targetUserId: req.body?.targetUserId,
@@ -49,7 +50,7 @@ function registerDeliveryCapabilityRoutes(app, deps) {
     });
 
     for (const [action, method] of [['suspend', 'suspend'], ['restore', 'restore'], ['revoke', 'revoke']]) {
-        app.post(`/api/seller/delivery/capabilities/:id/${action}`, auth, sellerBusiness, async (req, res) => {
+        app.post(`/api/seller/delivery/capabilities/:id/${action}`, auth, sellerBusiness, requireLegacySellerOnly, async (req, res) => {
             try {
                 const result = await service[method]({
                     businessId: businessId(req), actorUserId: actorUserId(req), capabilityId: req.params.id,

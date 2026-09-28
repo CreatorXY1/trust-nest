@@ -105,7 +105,7 @@ export function ProtectedLayout() {
 }
 
 export function BuyerProtectedLayout() {
-  const { loading, isAuthenticated, user } = useAuth();
+  const { loading, isAuthenticated, user, storeHubContext } = useAuth();
   const location = useLocation();
 
   if (loading) return <PageLoader />;
@@ -117,6 +117,10 @@ export function BuyerProtectedLayout() {
         state={{ from: `${location.pathname}${location.search}` }}
       />
     );
+  }
+  if (storeHubContext) {
+    const homes = { manager: '/manager', seller: '/seller/dashboard', delivery: '/delivery' };
+    return <Navigate to={homes[storeHubContext.interface] ?? '/store-hub/status'} replace />;
   }
   if (!isBuyerUser(user)) {
     return <Navigate to={getPortalHome(user)} replace />;

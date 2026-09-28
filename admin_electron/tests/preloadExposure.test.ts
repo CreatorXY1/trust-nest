@@ -58,6 +58,27 @@ describe('Preload API Surface & Renderer Isolation', () => {
       'createAdminTeamInvite',
       'revokeAdminTeamInvite',
       'updateAdminAssignmentStatus',
+      // Wave-2 methods
+      'listSellers',
+      'updateSellerApproval',
+      'recordSellerAction',
+      'getProductsSummary',
+      'listProducts',
+      'reviewProduct',
+      'getLogisticsSummary',
+      'updateLogistics',
+      'getBuyerSupportSummary',
+      'getPaymentsOverview',
+      'getPaymentsLedger',
+      'getPaymentsSettlements',
+      'getPaymentsMonitoring',
+      'getPaymentsAudit',
+      'getPaymentsReports',
+      'releaseEscrow',
+      'refundEscrow',
+      'partialRefundEscrow',
+      'freezeEscrow',
+      'adjustEscrow',
     ].sort();
 
     expect(exposedKeys).toEqual(expectedKeys);

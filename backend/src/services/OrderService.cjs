@@ -256,8 +256,8 @@ class OrderService {
         };
     }
 
-    async listSellerOrders({ sellerId, status }) {
-        const rows = await this.orderRepository.listSellerOrders({ sellerId, status });
+    async listSellerOrders({ sellerId, businessId, status }) {
+        const rows = await this.orderRepository.listSellerOrders({ sellerId, businessId, status });
         return {
             orders: rows.map((row) => ({
                 id: row.id,
@@ -276,7 +276,7 @@ class OrderService {
         };
     }
 
-    async updateSellerOrderStatus({ orderId, sellerId, status, note }) {
+    async updateSellerOrderStatus({ orderId, sellerId, businessId, status, note }) {
         const normalizedStatus = String(status ?? '').trim().toUpperCase();
         const normalizedNote = String(note ?? '').trim();
 
@@ -288,7 +288,7 @@ class OrderService {
         }
 
         return this.orderRepository.withTransaction(async (client) => {
-            const ownership = await this.orderRepository.getSellerOrderOwnership(client, { orderId, sellerId });
+            const ownership = await this.orderRepository.getSellerOrderOwnership(client, { orderId, sellerId, businessId });
 
             if (!ownership?.item_count) throw new OrderServiceError('Order not found', 404);
             if (!ownership.has_access) throw new OrderServiceError('You do not have access to this order', 403);

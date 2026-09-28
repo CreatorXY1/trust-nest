@@ -22,6 +22,8 @@ const helmet = require('helmet');
 const { createPrivateEvidenceStorage } = require('./backend/src/storage/privateEvidenceStorage.cjs');
 const { applyDeliveryFoundationMigration } = require('./backend/src/database/applyDeliveryFoundationMigration.cjs');
 const { applyDeliveryDomainMigration } = require('./backend/src/database/applyDeliveryDomainMigration.cjs');
+const { createRequireLegacySellerOnly, createRequireStoreHubRole } = require('./backend/src/middleware/storeHubAccess.cjs');
+const { createRequireBuyerAccount, createRequireSellerType } = require('./backend/src/middleware/storeHubBusinessAccess.cjs');
 
 // ── Optional integrations (graceful fallback if not configured) ──
 let stripe, AWS, redis;
@@ -376,7 +378,6 @@ if (process.env.NODE_ENV === 'production' && !process.env.IT_MASTER_PASSWORD) {
 const { db } = require('./backend/db.cjs');
 const { BusinessRepository } = require('./backend/src/repositories/BusinessRepository.cjs');
 const businessRepository = new BusinessRepository({ db });
-const { publicMembership } = require('./backend/src/services/SellerMembershipService.cjs');
 
 // Utilities and middleware extracted to backend modules
 const utils = require('./backend/utils.cjs');
@@ -386,8 +387,8 @@ const {
     isTokenRevoked,
     revokeToken,
     requireRoles,
-    requireBuyerAccount,
-    requireSellerAccount,
+    requireBuyerAccount: requireBuyerAccountBase,
+    requireSellerAccount: requireSellerAccountBase,
     requireAdminRoles,
     requireAdmin,
     requireActiveAssignment,
@@ -545,6 +546,13 @@ const signToken = (user, sellerContext = null) =>
             adminRole: user.admin_role ?? null,
             sellerType: user.seller_type ?? null,
             sellerCanSell: Boolean(user.seller_can_sell),
+            tokenVersion: Number(user.auth_token_version ?? user.token_version ?? 0),
+            ...(sellerContext?.storeHub === true ? {
+                storeHub: true,
+                storeHubRelationshipId: sellerContext.storeHubRelationshipId,
+                storeHubBusinessId: sellerContext.storeHubBusinessId,
+                storeHubRelationshipType: sellerContext.storeHubRelationshipType,
+            } : {}),
             businessId: sellerContext?.businessId ?? null,
             membershipId: sellerContext?.membershipId ?? null,
             membershipRole: sellerContext?.membershipRole ?? null,
@@ -1245,6 +1253,12 @@ async function ensureSellerBusinessTables() {
         WHERE u.role = 'seller'
           AND existing.id IS NULL
     `);
+}
+
+async function ensureStoreHubBusinessDataStage4() {
+    const migrationPath = path.resolve(__dirname, 'scripts/migrations/20260928_store_hub_business_data_stage4.sql');
+    const migrationSql = fs.readFileSync(migrationPath, 'utf8');
+    await db.query(migrationSql);
 }
 
 async function ensureProductColumns() {
@@ -2514,57 +2528,122 @@ function isAdminRole(user) {
     return hasPermission(user?.role, PERMISSIONS.ACCESS_ADMIN);
 }
 
-function requireSellerType(...allowedTypes) {
-    const allowed = allowedTypes.map((type) => String(type).toLowerCase());
-    return async (req, res, next) => {
-        try {
-            if (isAdminRole(req.user)) return next();
-
-            const user = await getUserById(req.user.id);
-            if (!user) return res.status(404).json({ message: 'User not found' });
-
-            if (!hasPermission(user.role, PERMISSIONS.ACCESS_SELLER)) {
-                return res.status(403).json({ message: 'Seller access required' });
-            }
-
-            const type = String(user.seller_type ?? '').toLowerCase();
-            if (!allowed.includes(type)) {
-                return res.status(403).json({ message: 'You do not have access to this seller portal' });
-            }
-
-            req.currentUser = user;
-            const memberships = await businessRepository.findActiveMembershipsForUser(user.id);
-            if (!memberships.length) {
-                return res.status(403).json({
-                    message: 'Your account is not associated with an active TrustNest business seller.',
-                });
-            }
-
-            const requestedBusinessId = req.authTokenPayload?.businessId ?? null;
-            let selectedBusiness = requestedBusinessId
-                ? memberships.find((membership) => String(membership.business_id) === String(requestedBusinessId))
-                : null;
-
-            if (requestedBusinessId && !selectedBusiness) {
-                return res.status(403).json({ message: 'The requested business is not authorized for this account.' });
-            }
-
-            if (!selectedBusiness && memberships.length > 1) {
-                return res.status(409).json({
-                    message: 'Select a business before continuing.',
-                    memberships: memberships.map(publicMembership),
-                });
-            }
-
-            selectedBusiness ??= memberships[0];
-            req.currentBusiness = selectedBusiness;
-            req.sellerResourceOwnerId = selectedBusiness.seller_account_id;
-            return next();
-        } catch (err) {
-            console.error('[RequireSellerType]', formatError(err));
-            return res.status(500).json({ message: 'Failed to validate seller access' });
+async function resolveStoreHubRelationship(userId, expectedClaims = null) {
+    let relationships;
+    try {
+        relationships = await businessRepository.findActiveStoreHubRelationshipsForUser(userId);
+    } catch (err) {
+        if (['42P01', '42703'].includes(err?.code)) {
+            const unavailable = new Error('Store Hub account relationships are not available yet.');
+            unavailable.status = 503;
+            throw unavailable;
         }
+        throw err;
+    }
+    if (!relationships.length) {
+        const missing = new Error('No active Store Hub business relationship is assigned to this account.');
+        missing.status = 403;
+        throw missing;
+    }
+    if (relationships.length !== 1) {
+        const conflict = new Error('This account has conflicting Store Hub relationships and requires account resolution.');
+        conflict.status = 409;
+        throw conflict;
+    }
+
+    const relationship = relationships[0];
+    const relationshipType = String(relationship.relationship_type ?? '').toUpperCase();
+    const interfaces = { MANAGER: 'manager', SELLER: 'seller', DELIVERY_WORKER: 'delivery' };
+    const portal = interfaces[relationshipType];
+    if (!portal) {
+        const invalid = new Error('The assigned Store Hub relationship is invalid.');
+        invalid.status = 403;
+        throw invalid;
+    }
+    if (expectedClaims?.storeHub === true
+        && (String(expectedClaims.storeHubRelationshipId ?? '') !== String(relationship.relationship_id)
+            || String(expectedClaims.storeHubBusinessId ?? '') !== String(relationship.business_id)
+            || String(expectedClaims.storeHubRelationshipType ?? '').toUpperCase() !== relationshipType)) {
+        const stale = new Error('Your Store Hub access changed. Sign in again to continue.');
+        stale.status = 403;
+        throw stale;
+    }
+
+    const verificationStatus = String(relationship.business_verification_status ?? 'UNVERIFIED').toUpperCase();
+    let accessMode = 'BLOCKED';
+    if (relationship.business_status === 'ACTIVE' && verificationStatus === 'VERIFIED') {
+        accessMode = 'OPERATIONAL';
+    } else if (relationship.business_status === 'ACTIVE' && relationshipType === 'MANAGER'
+        && ['PENDING', 'UNVERIFIED'].includes(verificationStatus)) {
+        accessMode = 'SETUP_ONLY';
+    } else if (relationship.business_status === 'ACTIVE'
+        && ['PENDING', 'UNVERIFIED'].includes(verificationStatus)) {
+        accessMode = 'BUSINESS_REVIEW_REQUIRED';
+    }
+
+    return {
+        relationshipId: relationship.relationship_id,
+        businessId: relationship.business_id,
+        businessName: relationship.business_display_name,
+        relationshipType,
+        interface: portal,
+        businessStatus: relationship.business_status,
+        businessVerificationStatus: verificationStatus,
+        accessMode,
+        sellerAccountId: relationship.seller_account_id,
     };
+}
+
+const requireStoreHubRole = createRequireStoreHubRole({ resolveStoreHubRelationship, getUserById, formatError });
+const requireBuyerAccount = createRequireBuyerAccount({
+    businessRepository,
+    requireBuyerAccountBase,
+    formatError,
+});
+const requireSellerType = createRequireSellerType({
+    isAdminRole,
+    getUserById,
+    hasPermission,
+    sellerPermission: PERMISSIONS.ACCESS_SELLER,
+    businessRepository,
+    requireStoreHubRole,
+    formatError,
+});
+
+function requireStoreHubManagerSetup(req, res, next) {
+    (async () => {
+        if (!req.authTokenPayload?.storeHub) return res.status(403).json({ message: 'A Store Hub account is required.' });
+        const context = await resolveStoreHubRelationship(req.user.id, req.authTokenPayload);
+        if (context.relationshipType !== 'MANAGER') return res.status(403).json({ message: 'Only this business Manager can manage its registration.' });
+        if (!['SETUP_ONLY','OPERATIONAL'].includes(context.accessMode)) return res.status(403).json({ message: 'This business cannot update its verification registration in the current state.' });
+        const currentUser = await getUserById(req.user.id);
+        if (!currentUser || currentUser.deleted_at) return res.status(403).json({ message: 'This account is not active.' });
+        req.currentUser = currentUser;
+        req.storeHubContext = context;
+        req.currentBusiness = { business_id:context.businessId,business_display_name:context.businessName,business_status:context.businessStatus,stored_business_verification_status:context.businessVerificationStatus,membership_role:context.relationshipType,seller_account_id:context.sellerAccountId };
+        return next();
+    })().catch((err) => {
+        if (err?.status) return res.status(err.status).json({ message:err.message });
+        console.error('[RequireStoreHubManagerSetup]', formatError(err));
+        return res.status(500).json({ message:'Failed to validate Store Hub Manager access.' });
+    });
+}
+
+const requireLegacySellerOnly = createRequireLegacySellerOnly({ businessRepository, formatError });
+
+async function requireSellerAccount(req, res, next) {
+    try {
+        if (req.authTokenPayload?.storeHub === true
+            || await businessRepository.hasStoreHubRelationshipForUser(req.user.id)) {
+            return res.status(403).json({ message: 'Store Hub accounts do not use legacy Seller onboarding.' });
+        }
+    } catch (err) {
+        if (!['42P01', '42703'].includes(err?.code)) {
+            console.error('[RequireSellerAccount]', formatError(err));
+            return res.status(500).json({ message: 'Failed to validate account access.' });
+        }
+    }
+    return requireSellerAccountBase(req, res, next);
 }
 
 // Some legacy shared endpoints serve both buyers and sellers. Resolve the
@@ -2589,6 +2668,13 @@ function requireSellerMembershipRole(...allowedRoles) {
 
 async function requireQualifiedSeller(req, res, next) {
     if (isAdminRole(req.user)) return next();
+    if (req.storeHubContext) {
+        if (req.storeHubContext.relationshipType !== 'SELLER'
+            || req.storeHubContext.accessMode !== 'OPERATIONAL') {
+            return res.status(403).json({ message: 'Verified Seller access is required for this operation.' });
+        }
+        return next();
+    }
     try {
         const ownerId = req.currentBusiness?.seller_account_id ?? req.currentUser?.id ?? req.user?.id;
         const owner = ownerId === req.currentUser?.id ? req.currentUser : await getUserById(ownerId);
@@ -2898,6 +2984,9 @@ const modularRuntime = registerModularRoutes(app, {
     requireBuyerAccount,
     requireSellerAccount,
     requireSellerType,
+    requireStoreHubRole,
+    requireStoreHubManagerSetup,
+    requireLegacySellerOnly,
     requireSellerContextIfSeller,
     requireSellerMembershipRole,
     requireQualifiedSeller,
@@ -3063,6 +3152,7 @@ server.listen(PORT, () => {
             await ensureEscrowFinancialTables();
             await ensureGoogleOAuthColumns();
             await ensureSellerBusinessTables();
+            await ensureStoreHubBusinessDataStage4();
             await ensureDeliveryFoundationTables();
             await ensureSellerOnboardingTables();
             await ensureTrustedDevicesTable();

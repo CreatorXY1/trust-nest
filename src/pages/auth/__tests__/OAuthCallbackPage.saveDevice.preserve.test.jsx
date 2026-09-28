@@ -315,11 +315,11 @@ describe('Preservation (property): Non-otpRequired param combinations never show
 });
 
 // ---------------------------------------------------------------------------
-// 5. Seller business selection path — no SaveDeviceModal
+// 5. Legacy seller callback never revives the retired selection screen
 // ---------------------------------------------------------------------------
 
-describe('Preservation: Seller business-selection branch', () => {
-  it('seller direct token with requiresBusinessSelection — redirects to /seller/login?select=1 without modal', async () => {
+describe('Store Hub migration: retired Seller business-selection branch', () => {
+  it('does not redirect to the retired seller picker when an old context marker is present', async () => {
     mockHandleGoogleCallback.mockResolvedValue({
       user: { id: 'u3', email: 'biz@seller.com', role: 'seller' },
       sellerContext: { requiresBusinessSelection: true },
@@ -329,7 +329,7 @@ describe('Preservation: Seller business-selection branch', () => {
     renderWithSearch('?token=mock-jwt&portal=seller');
 
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/seller/login?select=1', { replace: true });
+      expect(mockNavigate).toHaveBeenCalledWith('/seller/dashboard', { replace: true });
     }, { timeout: 3000 });
 
     assertNoSaveDeviceModal();

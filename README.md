@@ -3,7 +3,7 @@
 TrustNest includes:
 - Buyer web portal (React + Vite) with Google Sign-in support
 - Dedicated Seller Portal (React + Vite) with company-membership authorization and Google Sign-in support
-- **Admin System desktop application** (Python + Tkinter)
+- **Governed Admin Desktop Client** (Electron + React + TypeScript)
 
 ## 1. Run Buyer/Seller Web + API
 
@@ -23,12 +23,9 @@ Import `schema.sql` into PostgreSQL, then configure `.env`:
 - `JWT_SECRET=...`
 - `CLIENT_ORIGIN=http://localhost:5173` (buyer web origin)
 - `SELLER_CLIENT_ORIGIN=http://localhost:5173` (seller origin; use a separate configured origin when deployed separately)
-- `ADMIN_COMPANY_EMAIL_DOMAIN=jeffreyautentico7@gmail` (recommended to restrict admin email domain)
-- `ADMIN_INVITE_TTL_HOURS=168` (optional invite expiration window)
-- `ADMIN_BOOTSTRAP_KEY=...` (legacy/optional bootstrap route only)
-- `IT_MASTER_PASSWORD=...` (IT Department master password — used by the desktop app to unlock the IT panel; defaults to a built-in value if not set)
-- `IT_SERVICE_EMAIL=...` (optional — IT service account email; when set alongside `IT_SERVICE_PASSWORD`, the desktop app silently auto-logs in when the IT panel is unlocked so access code generation works without a separate manual login)
-- `IT_SERVICE_PASSWORD=...` (optional — IT service account password; must be an active administrator account with `role = admin`)
+- `ADMIN_COMPANY_EMAIL_DOMAIN=trustnest.com` (optional — restricts admin invitations and registrations to authorized company email domains)
+- `ADMIN_INVITE_TTL_HOURS=168` (optional — invitation and access code expiration window in hours; defaults to 168 / 7 days)
+- *(Note: Legacy environment variables `ADMIN_BOOTSTRAP_KEY`, `IT_MASTER_PASSWORD`, `IT_SERVICE_EMAIL`, and `IT_SERVICE_PASSWORD` are completely decommissioned. Initial platform administrators are provisioned via out-of-band CLI commands, and team governance is handled inside the Governed Electron Desktop Application).*
 
 ### Google OAuth (Optional)
 
@@ -82,68 +79,174 @@ All trusted devices for a user are also automatically revoked server-side when t
 | `logout()` | Clears the session JWT; preserves device tokens |
 | `logoutAll()` | Clears the session JWT **and** all device tokens in this browser |
 
-## 3. Register Admin from Desktop App (Recommended)
+## 3. Governed Admin Desktop Application (Electron)
 
-### A) Run Electron Admin App (Recommended - Modern)
+The TrustNest administrative client is built in **Electron 34 + React 18 + TypeScript + Vite + Tailwind CSS**, permanently superseding the legacy Python/Tkinter client. It enforces strict multi-process isolation, OS-level credential encryption via native secure storage vaults, zero raw JWT token exposure in the UI renderer, and **Governed Model A** role-based access control.
 
-**For Development (with hot reload):**
-
-```bash
-npm run admin:electron:dev
 ```
-
-This runs the Electron app with live reloading for development and debugging.
-
-**To Build & Run Production Electron App:**
-
-```bash
-npm run admin:electron:build
-npm run admin:electron
-```
-
-### B) Legacy Python Admin App
-
-Run Admin app:
-
-```bash
-npm run admin:app
+┌────────────────────────────────────────────────────────────────────────┐
+│                        MAIN PROCESS (Node.js)                         │
+│  - Window Lifecycle & Single Instance Lock                             │
+│  - OS Secret Vault (safeStorage / DPAPI / Keychain)                   │
+│  - Authenticated HTTPS API Client (Bearer Token Injection)             │
+│  - Typed IPC Dispatcher & Runtime Zod Schema Validation                │
+└───────────────────────────────────┬────────────────────────────────────┘
+                                    │ IPC (contextBridge)
+┌───────────────────────────────────▼────────────────────────────────────┐
+│                    PRELOAD SCRIPT (Sandboxed Bridge)                   │
+│  - Context Isolation: contextBridge.exposeInMainWorld('adminApi', ...) │
+│  - Zero Raw Token / File System / Process Access in Renderer           │
+└───────────────────────────────────┬────────────────────────────────────┘
+                                    │ window.adminApi
+┌───────────────────────────────────▼────────────────────────────────────┐
+│                    RENDERER PROCESS (React 18 + Vite)                  │
+│  - Reactive Session State Machine (Auto-recovery & 401 Eviction)       │
+│  - Dynamic Role-Scoped Module Routing & Navigation Sidebar             │
+│  - 10 Operational Department Module Views & Confirmation Modals       │
+└────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-### Admin Onboarding
+### Running & Developing the Desktop App
 
-Admin onboarding is invite-based:
+| Action | Command | Description |
+|---|---|---|
+| **Development Server** | `npm run admin:electron:dev` | Launches Vite renderer on port `5174` with hot module replacement (HMR) and spawns the Electron shell with automatic reload. |
+| **Compile Desktop Bundle** | `npm run admin:electron:build` | Compiles main and preload TypeScript via `esbuild` and bundles the React renderer SPA via `vite build` into `admin_electron/dist/`. |
+| **Run Production Binary** | `npm run admin:electron` | Launches the compiled production desktop application from `admin_electron/dist/`. |
+| **Run Desktop Test Suite** | `npm run admin:electron:test` | Executes all 19 Vitest test suites (220 tests), covering process security, allowlisted IPC channels, OS vault storage, view rendering, and operational team boundaries. |
+| **Adversarial Governance Tests** | `npm run test:admin:governance` | Verifies Model A security invariants (`INV-A`, `INV-M`, `INV-N`, `INV-O`, `INV-P`, `INV-Q`, `INV-T`) against PostgreSQL. |
 
-- Any authenticated administrator can generate an invite code in **Admin Team > Create Admin Invite** (or generate an IT break-glass code with `IT_MASTER_PASSWORD`).
-- Under **Model A (Unified Admin)**, all administrators hold the unified `ADMIN` role with full administrative capability. Department gating and specialized roles have been consolidated.
-- Employee uses **Register Admin (Invite)** in the desktop app (Electron or Python):
-  - Company email
-  - Password & Employee ID
-  - Invite code
-- Every authenticated admin user has full access across all operational tabs (Dashboard, Orders, Disputes, Users, Seller Management, Finance & Payments, Logistics, Products & Categories, Buyer Support, Admin Team).
+---
 
-## 4. Optional: Promote Existing Account to Admin (Legacy Utility)
+### Governed Model A RBAC Architecture
 
-If you need emergency/manual promotion:
-
-```bash
-npm run admin:promote -- admin@email.com
+Administrative authority is strictly governed by a 5-layer authorization pipeline:
+```text
+Authentication ➔ requireActiveAssignment ➔ requireModuleAccess(moduleId) ➔ requirePermissionCheck(permission, team)
 ```
 
-## 5. Build Windows Admin Executable (.exe) (Legacy Python)
+Authority is determined by canonical mathematical intersection — even if a database record contains unauthorized permissions or modules, the backend ignores them:
+$$\text{Effective Permissions} = \text{Granted} \cap \text{CanonicalPolicy}(\text{team}, \text{role})$$
+$$\text{Effective Modules} = \text{Assigned} \cap \text{CANONICAL\_MODULES}[\text{team}]$$
 
-Build:
+#### 1. Five Operational Teams
+Administrative personnel belong to exactly one functional operational team:
+1. **Fulfillment & Logistics (`FULFILLMENT_AND_LOGISTICS`):** Order status tracking, courier dispatch, handover exception reviews, and shipping manifest KPIs.
+2. **Trust, Safety & Resolution (`TRUST_SAFETY_AND_RESOLUTION`):** Dispute triage, buyer/seller evidence review, inquiry management, and account security enforcement.
+3. **Merchant & Catalog (`MERCHANT_AND_CATALOG`):** Seller KYC document inspection (business permits, SEC/DTI registration, government IDs), seller approvals/suspensions, and catalog moderation.
+4. **Finance & Escrow Settlement (`FINANCE_AND_ESCROW`):** Escrow management (manual release, dispute freeze, refund, partial refund, adjustment), ledger auditing, and seller payout settlements.
+5. **Platform Governance (`PLATFORM_GOVERNANCE`):** Operator roster, assignment lifecycle management, invitation issuance, and code revocation.
+
+#### 2. Three Functional Roles
+- `TEAM_MEMBER`: Base operational actions within assigned department.
+- `TEAM_LEADER`: Elevated departmental management, team roster access, department invites generation, and fiduciary approvals. Exactly one active Team Leader is permitted per team (`INV-M`).
+- `PLATFORM_ADMINISTRATOR`: Super-administrator with global platform governance and cross-team oversight.
+
+#### 3. Core Security Invariants
+- **INV-A (Single Active Assignment):** An admin user may have at most one active assignment in `admin_assignments` (enforced via partial unique index `idx_one_active_per_admin`).
+- **INV-M (Single Active Team Leader):** An operational team may have at most one active Team Leader (enforced via partial unique index `idx_one_active_team_leader_per_team`).
+- **INV-N (Canonical Intersection Authority):** Rights are bounded strictly by canonical team and role definitions.
+- **INV-O / INV-V (Anti-Escalation Boundaries):** Team Leaders can only manage and invite members within their own team; members cannot invite leaders or switch teams.
+- **INV-P / INV-Q (Mandatory Email Binding):** Access codes and invitations must be cryptographically bound to specific company emails; generic or wild-card codes are rejected.
+- **INV-T (Out-of-Band Initial Bootstrap):** The initial root Platform Administrator must be provisioned via the CLI out-of-band; unauthenticated web registration is decommissioned.
+
+---
+
+### Complete Operational Modules (10 Departments)
+
+The Electron desktop application dynamically mounts and renders 10 operational modules based on effective canonical permissions:
+
+1. **Platform Pulse & Dashboard (`dashboard`):** Real-time KPI metrics covering registered buyers, approved sellers, orders, active disputes, and account deletion queues via `GET /api/admin/overview`.
+2. **Order Operations (`orders`):** Order listing, pagination, courier/handover tracking, and status progression (`PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`).
+   > [!IMPORTANT]
+   > **Job 2.5 Order-Team Safety Rule:** Ordinary order management strictly prohibits fiduciary financial transitions (`COMPLETED` / escrow release, `REFUNDED`). Escrow releases and refunds are exclusively handled through `PaymentsView.tsx` under `FINANCE_AND_ESCROW` boundaries.
+3. **Dispute Resolution (`disputes`):** Dispute queue, evidence review, investigation case notes, and resolution actions (`RESOLVED_REFUND`, `RESOLVED_SELLER`, `CANCELLED`).
+4. **User Directory (`users`):** Directory search, user roles, account verification toggle (`is_verified`), and profile auditing.
+5. **Merchant Vetting & KYC (`sellers`):** Seller onboarding document inspection (business permits, SEC/DTI registration, government IDs), and seller approval/suspension/reinstatement (`can_sell = true` toggle).
+6. **Product Catalog Moderation (`products`):** Product listing audit, category filters, approval, and flagging of prohibited/counterfeit listings.
+7. **Logistics Operations (`logistics`):** Shipping manifest audits, delivery tracking updates, courier dispatch KPIs, and handover issue inspection.
+8. **Buyer Support (`buyer-support`):** Customer inquiries review, ticket metrics, inquiry triage, and satisfaction resolution.
+9. **Finance & Escrow Settlement (`payments`):** Full escrow financial center (manual release, dispute freeze, refund, partial refund, adjustment, ledger auditing, and seller settlement payout batches). Bound strictly to `FINANCE_AND_ESCROW` + `TEAM_LEADER` permissions.
+10. **Admin Team Governance (`admin-team`):** Operator roster, team invites creation, access code activation, and assignment status management (`ACTIVE`, `SUSPENDED`, `REVOKED`). Bound to `PLATFORM_GOVERNANCE` or scoped to Team Leaders for their own team.
+
+---
+
+### Governed Cross-Team Collaboration (Case Dockets & RFIs)
+
+Operators collaborate securely across department boundaries without ambient permission expansion via the `cases` module:
+- **Case Dockets (`cases`):** Time-bounded contextual grants (1 to 14 days) allowing read-only access to specific order or dispute records. Includes anti-enumeration protection (uniform HTTP 404 for missing or unauthorized dockets).
+- **RFIs (Requests for Information):** Formal inter-team inquiries with priority levels, compare-and-swap (CAS) concurrency control, and structured lifecycle states (`OPEN` ➔ `ACKNOWLEDGED` ➔ `RESPONDED` ➔ `RESOLVED`).
+- **Private Attachment Streaming:** Magic-byte validated private file attachments (PDF, PNG, JPEG, WEBP), max 10MB, strictly isolated from public storage buckets and streamed securely through authenticated backend proxy endpoints.
+
+---
+
+### Administrative Onboarding & Operator Workflow
+
+1. **Initial Bootstrap (INV-T):** Provision the first Platform Administrator out-of-band via CLI:
+   ```bash
+   node scripts/designate-platform-admin.cjs admin@trustnest.com
+   ```
+   *(Note: The legacy unauthenticated endpoint `/api/admin/bootstrap-register` is decommissioned and returns HTTP 410 Gone).*
+2. **Invitation Issuance:** A Team Leader or Platform Administrator generates a governed invitation in **Admin Team > Create Admin Invite**, binding the invite to a specific team, functional role (`TEAM_MEMBER` or `TEAM_LEADER`), and mandatory email.
+3. **Desktop Registration:** The operator launches the Electron client, navigates to **Register**, and completes registration using their assigned company email and invite code.
+4. **Assignment Activation:** If an administrator account exists without an active assignment, the client routes to **Assignment Required** (`AssignmentRequiredView.tsx`) to redeem an access code.
+5. **OS Secret Vault Storage:** Session tokens are stored exclusively in the main process using Electron's `safeStorage` API (Windows DPAPI, macOS Keychain, Linux Secret Service). The UI renderer process never accesses or stores raw JWT credentials.
+6. **Session Resiliency:** Background polling detects assignment changes (suspensions, revocations) every 5 minutes. Sessions are preserved on HTTP 403 authorization failures and cleared only on HTTP 401 unauthenticated responses.
+
+---
+
+## 4. Platform Administrator Designation & Promotion (CLI)
+
+To designate or update Platform Administrator privileges out-of-band fulfilling Invariant **INV-T**:
 
 ```bash
-npm run admin:build
+# Authoritative Platform Administrator designation (with canonical modules & permissions)
+node scripts/designate-platform-admin.cjs <user-email> [--force-reassign]
+
+# Promotion shortcut (sets user role in database)
+npm run admin:promote -- <user-email>
 ```
 
-Output executable:
+### Operations Performed:
+- Validates user identity and email verification status (`is_verified = true`).
+- Sets `users.role = 'admin'` and `users.admin_role = 'ADMIN'`.
+- Atomically provisions or updates an assignment in `admin_assignments`:
+  - `team = 'PLATFORM_GOVERNANCE'`
+  - `functional_role = 'PLATFORM_ADMINISTRATOR'`
+  - Full canonical governance modules (`['platform_governance', 'users', 'disputes', 'orders', 'payments', 'products', 'sellers', 'logistics', 'buyer_support', 'risk_review']`) and permissions.
+  - `status = 'ACTIVE'`.
+- Enforces single active assignment constraints (`idx_one_active_per_admin`), safely retiring prior assignments when `--force-reassign` is specified.
+- Records full audit trail entry in PostgreSQL.
 
-- `admin_system/dist/TrustNestAdminSystem.exe`
+> [!CAUTION]
+> The legacy unauthenticated web route `POST /api/admin/bootstrap-register` is permanently decommissioned and returns `HTTP 410 Gone` (`ENDPOINT_DECOMMISSIONED`). All initial administrator provisioning must occur through this CLI tool.
 
-You can run the generated `.exe` directly on Windows.
+---
+
+## 5. Build Production Admin Installers (Windows NSIS & Portable)
+
+To generate standalone, production-ready Windows installers:
+
+```bash
+npm run admin:electron:package
+```
+
+### Build Pipeline:
+1. **Application Compilation:** Executes `admin_electron/scripts/build.cjs` to produce freshly compiled main process (`dist/main/index.cjs`), preload script (`dist/preload/index.cjs`), and React renderer SPA (`dist/renderer/`).
+2. **Icon Processing:** Validates high-resolution application icons and converts `admin_electron/assets/icon.png` (1024x1024) into standard multi-plane `icon.ico` (256x256) via PowerShell `.NET System.Drawing`.
+3. **Packaging:** Runs `electron-builder` (`admin_electron/scripts/package.cjs`) with ASAR compression and Windows targets (`nsis` and `portable`).
+
+### Output Artifacts (`admin_electron/release/`):
+- `TrustNest Admin Setup 1.0.0.exe` (~149.6 MB) — Full Windows NSIS installer wizard with start menu and desktop shortcuts, custom directory selection, and clean uninstaller.
+- `TrustNest Admin 1.0.0.exe` (~149.3 MB) — Standalone portable executable requiring zero installation.
+- `TrustNest Admin Setup 1.0.0.exe.blockmap` — Differential blockmap for auto-updater bandwidth optimization.
+
+### Security & Runtime Environment:
+- **Target OS:** Windows 10/11 x64 (macOS `.dmg` and Linux `.AppImage` configurations available).
+- **Storage:** Stores encrypted credentials in OS vault under `%APPDATA%/TrustNest Admin/`.
+- **Code Signing:** Defaults to self-contained unsigned execution (Option A). For enterprise production distribution, code-signing certificates can be configured via environment variables `CSC_LINK` (path to `.pfx`/`.p12`) and `CSC_KEY_PASSWORD`.
 
 ## 6. Free Deployment (Render + Neon)
 
@@ -225,26 +328,70 @@ For Google Sign-in functionality:
 - Render free web services use an ephemeral filesystem.
 - Neon free plan is persistent and free (with plan limits), so use Neon for your production database.
 
-## Admin API Endpoints (used by Python app)
+### Hosted Cloud Infrastructure Verification
 
-- `POST /api/admin/bootstrap-register`
-- `POST /api/admin/register`
-- `GET /api/admin/overview`
-- `GET /api/admin/orders`
-- `PATCH /api/admin/orders/:id/status`
-- `GET /api/admin/disputes`
-- `PATCH /api/admin/disputes/:id`
-- `GET /api/admin/users`
-- `PATCH /api/admin/users/:id/verify`
-- `GET /api/admin/team/members`
-- `GET /api/admin/team/invites`
-- `POST /api/admin/team/invites`
-- `PATCH /api/admin/team/invites/:id/revoke`
+To non-destructively verify the live cloud deployment (Neon PostgreSQL 17, Render Web Service, AWS S3, and Upstash Redis) without mutating any production data:
 
-All require:
-- Admin JWT token (`role = admin`) for team/admin operations under Model A unified administration (departments and specialized admin roles are deprecated and no longer authorization boundaries).
+```bash
+npm run verify:hosted:cloud
+```
 
-## Auth API Endpoints
+This automated verification suite (`scripts/verify-hosted-cloud-infrastructure.cjs`) tests 26 checkpoints:
+- **Neon Serverless PostgreSQL 17:** TLS connection, schema integrity, Model A tables (`admin_assignments`, `case_rfis`, `case_access_grants`, `businesses`), and partial unique indexes (`idx_one_active_per_admin`, `idx_one_active_team_leader_per_team`).
+- **Render Web Service:** Live HTTPS endpoint health (`/api/health`), cold-start handling, and unauthenticated boundary protection (HTTP 401 on protected admin routes).
+- **Upstash Redis:** Secure TLS PING/PONG, session caching latency, and OAuth state token handling.
+- **AWS S3 Cloud Storage:** IAM least-privilege scoping (`TrustNestIAM`), SigV4 cryptographic signature generation, and presigned upload/download URL generation.
+
+## 7. Governed Admin API & IPC Architecture (Electron Desktop Client)
+
+Administrative operations are exposed to the desktop application via context-isolated IPC channels in the preload bridge (`window.adminApi`), which map to authenticated backend endpoints guarded by the Governed Model A authorization pipeline (`requireActiveAssignment`, `requireModuleAccess`, `requirePermissionCheck`).
+
+### Authentication & Session Management
+- `POST /api/admin/login` — Administrator authentication; session JWT encrypted in OS vault (`safeStorage`).
+- `POST /api/admin/register` — Invitee registration with cryptographically bound invite code.
+- `GET /api/admin/assignment/me` — Fetches current operator assignment, team, role, and canonical modules.
+- `POST /api/admin/assignment/accept` — Redeems an access code to activate an administrative assignment.
+- `POST /api/admin/bootstrap-register` — **DECOMMISSIONED (HTTP 410 Gone)**; superseded by CLI out-of-band bootstrap `scripts/designate-platform-admin.cjs` (INV-T).
+
+### Platform Operations & Departments (10 Modules)
+- **Overview:** `GET /api/admin/overview` — Platform KPIs (buyers, sellers, orders, disputes, deletion queue).
+- **Orders:** `GET /api/admin/orders` (filtering & search), `PATCH /api/admin/orders/:id/status` (operational statuses: `PROCESSING`, `SHIPPED`, `DELIVERED`, `CANCELLED`; financial transitions prohibited by Job 2.5 Safety Rule).
+- **Disputes:** `GET /api/admin/disputes`, `PATCH /api/admin/disputes/:id` (evidence review, investigation notes, resolution: `RESOLVED_REFUND`, `RESOLVED_SELLER`, `CANCELLED`).
+- **Users:** `GET /api/admin/users`, `PATCH /api/admin/users/:id/verify` (user search, role filtering, verification status toggle).
+- **Sellers (KYC):** `GET /api/admin/sellers`, `PATCH /api/admin/sellers/:id/approval` (business permit & ID verification, seller approval `can_sell`, suspension, reinstatement).
+- **Products:** `GET /api/admin/products`, `PATCH /api/admin/products/:id/flag` (listing audit, counterfeit/prohibited moderation).
+- **Logistics:** `GET /api/admin/logistics/overview`, `PATCH /api/admin/logistics/orders/:id/courier` (courier dispatch KPIs, tracking number & carrier updates).
+- **Buyer Support:** `GET /api/admin/buyer-support/overview`, `GET /api/admin/buyer-support/inquiries` (support ticket queue, inquiry metrics, customer triage).
+- **Finance & Escrow:** `GET /api/admin/escrow/overview`, `GET /api/admin/escrow/transactions`, `POST /api/admin/escrow/release`, `POST /api/admin/escrow/freeze`, `POST /api/admin/escrow/refund`, `POST /api/admin/escrow/adjust` (restricted to `FINANCE_AND_ESCROW` + `TEAM_LEADER`).
+- **Admin Team Governance:** `GET /api/admin/team/members`, `GET /api/admin/team/invites`, `POST /api/admin/team/invites`, `PATCH /api/admin/team/invites/:id/revoke`, `PATCH /api/admin/assignments/:id/status` (restricted to `PLATFORM_GOVERNANCE` or scoped to Team Leaders for their own team).
+
+### Cross-Team Collaboration (Case Dockets & RFIs)
+- `GET /api/admin/cases` — Cross-team docket query with contextual grant projection.
+- `GET /api/admin/cases/:id` — Docket detail inspection (Tier 1 ownership, Tier 2 active grant, Tier 3 governance; returns uniform HTTP 404 on unauthorized access to prevent enumeration).
+- `POST /api/admin/cases/:id/grants` — Issues time-bounded (1–14 days) read-only docket grant.
+- `GET /api/admin/cases/:id/rfis` — Lists structured inter-team RFIs.
+- `POST /api/admin/cases/:id/rfis` — Creates new RFI between distinct operational teams.
+- `PATCH /api/admin/cases/:id/rfis/:rfiId/status` — Transitions RFI status with CAS optimistic locking (`OPEN` ➔ `ACKNOWLEDGED` ➔ `RESPONDED` ➔ `RESOLVED`).
+- `POST /api/admin/cases/:id/rfis/:rfiId/attachments` — Uploads magic-byte validated private attachments (PDF, PNG, JPEG, WEBP <= 10MB).
+- `GET /api/admin/cases/:id/rfis/:rfiId/attachments/:attId/download` — Proxied private attachment download.
+
+### Sandboxed Preload API Bridge (`window.adminApi`)
+All desktop interactions communicate across Electron's `contextBridge` with zero raw token exposure in the renderer:
+- `auth`: `login()`, `logout()`, `register()`, `getSessionStatus()`
+- `assignments`: `getMyAssignment()`, `acceptCode()`
+- `dashboard`: `getOverview()`
+- `orders`: `getOrders()`, `updateOrderStatus()`
+- `disputes`: `getDisputes()`, `updateDispute()`
+- `users`: `getUsers()`, `toggleUserVerification()`
+- `sellers`: `getSellers()`, `updateSellerApproval()`
+- `products`: `getProducts()`, `flagProduct()`
+- `logistics`: `getLogisticsOverview()`, `updateCourierInfo()`
+- `buyerSupport`: `getBuyerSupportOverview()`, `getInquiries()`
+- `escrow`: `getEscrowOverview()`, `getTransactions()`, `releaseEscrow()`, `freezeDispute()`, `refundEscrow()`, `adjustEscrow()`
+- `team`: `getTeamMembers()`, `getInvites()`, `createInvite()`, `revokeInvite()`, `updateAssignmentStatus()`
+- `collaboration`: `getCases()`, `getCaseDetails()`, `createGrant()`, `getRFIs()`, `createRFI()`, `updateRFIStatus()`, `uploadAttachment()`, `downloadAttachment()`
+
+## 8. Auth API Endpoints
 
 - `POST /api/auth/login` - Log in with email + password
 - `POST /api/auth/verify-otp` - Verify the OTP challenge after login
@@ -254,7 +401,7 @@ All require:
 - `POST /api/auth/email-verification/request` *(auth required)* - Request an email verification link
 - `POST /api/auth/email-verification/verify` - Verify the email verification token
 
-## Google OAuth API Endpoints
+## 9. Google OAuth API Endpoints
 
 - `GET /api/auth/google?portal={buyer|seller}` - Initiate Google OAuth flow
 - `GET /api/auth/google/callback` - Handle Google OAuth callback
@@ -263,4 +410,3 @@ All require:
 - `POST /api/auth/seller/invitations/accept` - Accept an invitation for the authenticated account
 
 **Seller OAuth rule:** a seller may not create a business merely by typing a company name or selecting a frontend company. The backend requires an active membership or verified-business invitation and an exact match between the entered company email and Google's verified identity.
-# trust-nest

@@ -8,6 +8,7 @@ const { registerProductRoutes } = require('../routes/product.routes.cjs');
 const { registerBuyerRoutes } = require('../routes/buyer.routes.cjs');
 const { registerOrderRoutes } = require('../routes/order.routes.cjs');
 const { registerSellerRoutes } = require('../routes/seller.routes.cjs');
+const { registerStoreHubRoutes } = require('../routes/storeHub.routes.cjs');
 const { registerSellerEscrowRoutes, registerAdminEscrowRoutes } = require('../routes/escrow.routes.cjs');
 const { registerWalletRoutes } = require('../routes/wallet.routes.cjs');
 const { registerAdminDisputeRoutes, registerUserDisputeRoutes } = require('../routes/dispute.routes.cjs');
@@ -108,7 +109,9 @@ function registerModularRoutes(app, deps) {
     routeDeps.deliveryTaskService = deliveryTaskService;
 
     registerSystemRoutes(app, routeDeps);
-    registerAuthRoutes(app, routeDeps);
+    const authRuntime = registerAuthRoutes(app, routeDeps);
+    routeDeps.authService = authRuntime.authService;
+    registerStoreHubRoutes(app, routeDeps);
     registerAdminAssignmentRoutes(app, routeDeps);
     registerAnalyticsAdminRoutes(app, routeDeps);
     registerProductRoutes(app, routeDeps);

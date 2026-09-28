@@ -145,7 +145,11 @@ class AuthController {
 
     getMe = async (req, res) => {
         try {
-            const result = await this.authService.getMe(req.user.id, req.authTokenPayload?.businessId ?? null);
+            const result = await this.authService.getMe(
+                req.user.id,
+                req.authTokenPayload?.businessId ?? null,
+                req.authTokenPayload?.storeHub === true ? req.authTokenPayload : null
+            );
             return res.json(result);
         } catch (err) {
             if (err instanceof AuthServiceError) {
@@ -155,16 +159,16 @@ class AuthController {
         }
     };
 
-    selectSellerBusiness = async (req, res) => {
+    getStoreHubContext = async (req, res) => {
         try {
-            const result = await this.authService.selectSellerBusiness(req.user.id, req.body?.businessId);
-            return res.json(result);
+            const context = await this.authService.getStoreHubContext(req.user.id, req.authTokenPayload);
+            return res.json({ context });
         } catch (err) {
             if (err instanceof AuthServiceError) {
-                return res.status(err.status).json({ message: err.message, ...(err.details ? { details: err.details } : {}) });
+                return res.status(err.status).json({ message: err.message });
             }
-            const mapped = this.mapDbError(err, 'Failed to select business');
-            return res.status(mapped.status).json({ message: mapped.message });
+            console.error('[StoreHubContext]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to resolve Store Hub account relationship.' });
         }
     };
 

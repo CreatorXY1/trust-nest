@@ -28,7 +28,8 @@ class UserRepository {
     async findByEmailWithPassword(email, userPublicSelect, client) {
         const q = client || this.db;
         const result = await q.query(
-            `SELECT password_hash, ${userPublicSelect}
+            `SELECT password_hash, ${userPublicSelect},
+                    COALESCE((to_jsonb(users)->>'auth_token_version')::INTEGER,0) AS auth_token_version
                FROM users
               WHERE LOWER(email) = LOWER($1)`,
             [email]
@@ -44,7 +45,8 @@ class UserRepository {
     async findById(userId, userPublicSelect, client) {
         const q = client || this.db;
         const result = await q.query(
-            `SELECT ${userPublicSelect}
+            `SELECT ${userPublicSelect},
+                    COALESCE((to_jsonb(users)->>'auth_token_version')::INTEGER,0) AS auth_token_version
                FROM users
               WHERE id = $1`,
             [userId]
@@ -507,7 +509,8 @@ class UserRepository {
         const result = await q.query(
             `SELECT id, email, role, seller_type, google_id, avatar_url, name, 
                     seller_can_sell, seller_onboarding_completed, is_verified,
-                    deletion_scheduled_for, deleted_at
+                    deletion_scheduled_for, deleted_at,
+                    COALESCE((to_jsonb(users)->>'auth_token_version')::INTEGER,0) AS auth_token_version
              FROM users 
              WHERE LOWER(email) = LOWER($1)`,
             [email]

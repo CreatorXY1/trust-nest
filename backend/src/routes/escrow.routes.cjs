@@ -21,11 +21,12 @@ function createEscrowController(deps) {
 function registerSellerEscrowRoutes(app, deps) {
     const controller = createEscrowController(deps);
     const { auth, requireSellerType } = deps;
+    const requireLegacySellerOnly = deps.requireLegacySellerOnly || ((_req, _res, next) => next());
 
-    app.get('/api/seller/escrow', auth, requireSellerType('business'), controller.getSellerEscrow);
-    app.get('/api/seller/escrow/transactions', auth, requireSellerType('business'), controller.getSellerEscrowTransactions);
-    app.get('/api/seller/escrow/settlements', auth, requireSellerType('business'), controller.getSellerEscrowSettlements);
-    app.get('/api/seller/reports/escrow', auth, requireSellerType('business'), controller.getSellerEscrowReports);
+    app.get('/api/seller/escrow', auth, requireSellerType('business'), requireLegacySellerOnly, controller.getSellerEscrow);
+    app.get('/api/seller/escrow/transactions', auth, requireSellerType('business'), requireLegacySellerOnly, controller.getSellerEscrowTransactions);
+    app.get('/api/seller/escrow/settlements', auth, requireSellerType('business'), requireLegacySellerOnly, controller.getSellerEscrowSettlements);
+    app.get('/api/seller/reports/escrow', auth, requireSellerType('business'), requireLegacySellerOnly, controller.getSellerEscrowReports);
 }
 
 function registerAdminEscrowRoutes(app, deps) {

@@ -383,7 +383,11 @@ const sellerNav = [
    ============================================================ */
 function SellerNav({ onNavigate, collapsed }) {
   const navigate = useNavigate();
+  const { storeHubContext } = useAuth();
   const [resumeStep, setResumeStep] = useState(null); // null = fully approved / unknown
+  const visibleSections = storeHubContext
+    ? sellerNav.map((section) => ({ ...section, links: section.links.filter((link) => link.to !== '/seller/escrow') }))
+    : sellerNav;
 
   useEffect(() => {
     let mounted = true;
@@ -434,7 +438,7 @@ function SellerNav({ onNavigate, collapsed }) {
         </div>
       )}
 
-      {sellerNav.map((section, idx) => (
+      {visibleSections.map((section, idx) => (
         <div key={section.title}>
           <p className={`md-sidebar__section-title${idx > 0 ? ' md-sidebar__section-title--spaced' : ''}`}>
             {section.title}
@@ -509,7 +513,7 @@ function ThemeSwitchRow({ isDark, onToggle }) {
    ============================================================ */
 function SellerShell({ children }) {
   const navigate = useNavigate();
-  const { user, sellerContext, logout } = useAuth();
+  const { user, sellerContext, storeHubContext, logout } = useAuth();
   const { theme, toggle: toggleTheme, isDark } = useSellerTheme();
   const { collapsed, toggle: toggleCollapsed } = useSidebarCollapse();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -524,12 +528,15 @@ function SellerShell({ children }) {
   }
 
   const sellerName = user?.name ?? user?.email ?? 'Seller';
-  const companyName = sellerContext?.business?.displayName
+  const companyName = storeHubContext?.businessName
+    ?? sellerContext?.business?.displayName
     ?? user?.store_name
     ?? user?.business_name
     ?? user?.company_name
     ?? 'TrustNest Seller';
-  const roleLabel = user?.seller_type === 'business' ? 'Business Seller' : 'Seller';
+  const roleLabel = storeHubContext?.relationshipType === 'SELLER'
+    ? 'Seller'
+    : user?.seller_type === 'business' ? 'Business Seller' : 'Seller';
 
   /* Close dropdown on outside click */
   useEffect(() => {
@@ -759,7 +766,7 @@ export function SellerLayout() {
 }
 
 export function SellerProtectedLayout() {
-  const { loading, isAuthenticated, user, sellerContext } = useAuth();
+  const { loading, isAuthenticated, user, storeHubContext } = useAuth();
   const location = useLocation();
 
   if (loading) return <PageLoader />;
@@ -776,6 +783,16 @@ export function SellerProtectedLayout() {
   const role = String(user?.role ?? '').toLowerCase();
   const sellerType = String(user?.seller_type ?? '').toLowerCase();
 
+  if (storeHubContext) {
+    if (storeHubContext.interface !== 'seller') {
+      const homes = { manager: '/manager', delivery: '/delivery' };
+      return <Navigate to={homes[storeHubContext.interface] ?? '/store-hub/status'} replace />;
+    }
+    if (storeHubContext.accessMode !== 'OPERATIONAL') return <Navigate to="/store-hub/status" replace />;
+    if (location.pathname.startsWith('/seller/escrow')) return <Navigate to="/seller/dashboard" replace />;
+    return <SellerShell><Outlet /></SellerShell>;
+  }
+
   if (role === 'admin') {
     return (
       <SellerShell>
@@ -786,8 +803,6 @@ export function SellerProtectedLayout() {
 
   if (role !== 'seller') return <Navigate to="/seller/login" replace />;
   if (sellerType !== 'business') return <Navigate to="/seller/login" replace />;
-  if (sellerContext?.requiresBusinessSelection) return <Navigate to="/seller/login?select=1" replace />;
-
   return (
     <SellerShell>
       <Outlet />

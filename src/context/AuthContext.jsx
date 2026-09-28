@@ -13,17 +13,14 @@ import {
 
 const AuthContext = createContext(null);
 
-function syncSessionSocket(token, data) {
-  if (data?.sellerContext?.requiresBusinessSelection) {
-    disconnectSocket();
-    return;
-  }
+function syncSessionSocket(token) {
   initSocket(token);
 }
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [sellerContext, setSellerContext] = useState(null);
+  const [storeHubContext, setStoreHubContext] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -41,10 +38,12 @@ export function AuthProvider({ children }) {
           disconnectSocket();
           setUser(null);
           setSellerContext(null);
+          setStoreHubContext(null);
           return;
         }
         setUser(data.user);
         setSellerContext(data.sellerContext ?? null);
+        setStoreHubContext(data.storeHubContext ?? null);
         syncSessionSocket(token, data);
       })
       .catch(() => {
@@ -52,6 +51,7 @@ export function AuthProvider({ children }) {
         disconnectSocket();
         setUser(null);
         setSellerContext(null);
+        setStoreHubContext(null);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -96,6 +96,7 @@ export function AuthProvider({ children }) {
     setAuthToken(data.token, persistent);
     setUser(data.user);
     setSellerContext(data.sellerContext ?? null);
+    setStoreHubContext(data.storeHubContext ?? null);
     syncSessionSocket(data.token, data);
     return data;
   }, []);
@@ -109,6 +110,7 @@ export function AuthProvider({ children }) {
     setAuthToken(data.token);
     setUser(data.user);
     setSellerContext(data.sellerContext ?? null);
+    setStoreHubContext(data.storeHubContext ?? null);
     syncSessionSocket(data.token, data);
     return data;
   }, []);
@@ -133,7 +135,7 @@ export function AuthProvider({ children }) {
     if (data.token) {
       // Persist the device token if the backend issued one (rememberMe was true).
       if (data.deviceToken && data.user) {
-        const portal = getUserPortal(data.user);
+        const portal = data.storeHubContext ? 'store_hub' : getUserPortal(data.user);
         const emailKey = String(data.user.email ?? '').trim().toLowerCase();
         setDeviceToken(emailKey, portal, data.deviceToken);
         // Also persist the JWT in localStorage so a browser restart restores
@@ -145,6 +147,7 @@ export function AuthProvider({ children }) {
       }
       setUser(data.user);
       setSellerContext(data.sellerContext ?? null);
+      setStoreHubContext(data.storeHubContext ?? null);
       syncSessionSocket(data.token, data);
     }
     return data;
@@ -184,6 +187,7 @@ export function AuthProvider({ children }) {
       disconnectSocket();
       setUser(null);
       setSellerContext(null);
+      setStoreHubContext(null);
     }
   }, []);
 
@@ -203,6 +207,7 @@ export function AuthProvider({ children }) {
       disconnectSocket();
       setUser(null);
       setSellerContext(null);
+      setStoreHubContext(null);
     }
   }, []);
 
@@ -216,6 +221,7 @@ export function AuthProvider({ children }) {
     const data = await authAPI.me();
     setUser(data.user);
     setSellerContext(data.sellerContext ?? null);
+    setStoreHubContext(data.storeHubContext ?? null);
     return data.user;
   }, []);
 
@@ -230,6 +236,7 @@ export function AuthProvider({ children }) {
     const data = await authAPI.me();
     setUser(data.user);
     setSellerContext(data.sellerContext ?? null);
+    setStoreHubContext(data.storeHubContext ?? null);
 
     // Initialize Socket.IO connection
     syncSessionSocket(token, data);
@@ -237,20 +244,11 @@ export function AuthProvider({ children }) {
     return { ...data, token };
   }, []);
 
-  const selectSellerBusiness = useCallback(async (businessId) => {
-    setError(null);
-    const data = await authAPI.selectSellerBusiness(businessId);
-    setAuthToken(data.token);
-    setUser(data.user);
-    setSellerContext(data.sellerContext ?? null);
-    syncSessionSocket(data.token, data);
-    return data;
-  }, []);
-
   return (
     <AuthContext.Provider value={{
       user,
       sellerContext,
+      storeHubContext,
       loading,
       error,
       login,
@@ -262,7 +260,6 @@ export function AuthProvider({ children }) {
       updateUser,
       refreshUser,
       handleGoogleCallback,
-      selectSellerBusiness,
       isAuthenticated: !!user
     }}>
       {children}
