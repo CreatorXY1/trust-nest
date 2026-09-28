@@ -4,9 +4,13 @@ import { BuyerService, BuyerServiceError } from '../../../backend/src/services/B
 function makeRepository() {
   const repo = {
     orders: new Map(),
-    products: [{ id: 'product-1', seller_id: 'seller-1', stock: 3, price: '100.00', escrow_fee: '2.5', is_active: true }],
+    products: [{ id: 'product-1', seller_id: 'seller-1', product_origin: 'LEGACY_SELLER', business_id: null, stock: 3, price: '100.00', escrow_fee: '2.5', is_active: true }],
     lockSellerAccountsForBusinessIdentity: async () => [{ id: 'seller-1', role: 'seller', seller_can_sell: true, verification_status: 'VERIFIED', deleted_at: null }],
     findBusinessCandidatesForSeller: async () => [{ id: 'business-1', seller_account_id: 'seller-1', status: 'ACTIVE', verification_status: 'VERIFIED' }],
+    lockBusinessesForOrderIdentity: async (_client, { sellerIds, businessIds }) => [
+      ...(sellerIds.includes('seller-1') ? [{ id: 'business-1', seller_account_id: 'seller-1', status: 'ACTIVE', verification_status: 'VERIFIED' }] : []),
+      ...(businessIds.includes('business-1') ? [{ id: 'business-1', seller_account_id: null, status: 'ACTIVE', verification_status: 'VERIFIED' }] : []),
+    ],
     orderItems: new Map(),
     withTransaction: (work) => work(repo),
     findOrderByCheckoutKey: async (_client, buyerId, checkoutKey) => [...repo.orders.values()].find((order) => order.buyer_id === buyerId && order.checkout_key === checkoutKey) ?? null,
@@ -85,12 +89,57 @@ describe('buyer payment/order boundary', () => {
 
   it('fails closed when seller-to-business identity is ambiguous before creating an order or decrementing stock', async () => {
     const { service, buyerRepository } = makeService();
-    buyerRepository.findBusinessCandidatesForSeller = async () => [
+    buyerRepository.lockBusinessesForOrderIdentity = async () => [
       { id: 'business-1', seller_account_id: 'seller-1', status: 'ACTIVE', verification_status: 'VERIFIED' },
       { id: 'business-2', seller_account_id: 'seller-1', status: 'ACTIVE', verification_status: 'VERIFIED' },
     ];
 
     await expect(createPending(service)).rejects.toMatchObject({ status: 409 });
+    expect(buyerRepository.orders.size).toBe(0);
+    expect(buyerRepository.products[0].stock).toBe(3);
+  });
+
+  it('snapshots Store Hub product business identity without using the acting Seller as the legacy owner', async () => {
+    const { service, buyerRepository } = makeService();
+    buyerRepository.products[0] = {
+      ...buyerRepository.products[0],
+      seller_id: 'store-hub-employee',
+      product_origin: 'STORE_HUB_BUSINESS',
+      business_id: 'business-1',
+    };
+    buyerRepository.lockSellerAccountsForBusinessIdentity = vi.fn(async () => []);
+
+    const order = await createPending(service, 'store-hub-checkout-123456');
+
+    expect(order.status).toBe('PENDING');
+    expect(buyerRepository.lockSellerAccountsForBusinessIdentity).toHaveBeenCalledWith(expect.anything(), []);
+    expect(buyerRepository.orderItems.get(order.orderId)[0]).toMatchObject({
+      seller_id: 'store-hub-employee',
+      business_id: 'business-1',
+    });
+  });
+
+  it('fails closed on unresolved product origin before order creation or stock decrement', async () => {
+    const { service, buyerRepository } = makeService();
+    buyerRepository.products[0].product_origin = 'UNRESOLVED';
+
+    await expect(createPending(service, 'unresolved-origin-123456')).rejects.toMatchObject({ status: 409 });
+    expect(buyerRepository.orders.size).toBe(0);
+    expect(buyerRepository.products[0].stock).toBe(3);
+  });
+
+  it('fails closed when a Store Hub business is not eligible for checkout', async () => {
+    const { service, buyerRepository } = makeService();
+    buyerRepository.products[0] = {
+      ...buyerRepository.products[0],
+      product_origin: 'STORE_HUB_BUSINESS',
+      business_id: 'business-1',
+    };
+    buyerRepository.lockBusinessesForOrderIdentity = async () => [
+      { id: 'business-1', seller_account_id: null, status: 'ACTIVE', verification_status: 'PENDING' },
+    ];
+
+    await expect(createPending(service, 'ineligible-hub-123456')).rejects.toMatchObject({ status: 409 });
     expect(buyerRepository.orders.size).toBe(0);
     expect(buyerRepository.products[0].stock).toBe(3);
   });

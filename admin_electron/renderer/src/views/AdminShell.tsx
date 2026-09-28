@@ -8,6 +8,11 @@ import { DisputesView } from './DisputesView';
 import { UsersView } from './UsersView';
 import { AdminTeamView } from './AdminTeamView';
 import { CollaborationView } from './CollaborationView';
+import { SellersView } from './SellersView';
+import { ProductsView } from './ProductsView';
+import { LogisticsView } from './LogisticsView';
+import { BuyerSupportView } from './BuyerSupportView';
+import { PaymentsView } from './PaymentsView';
 
 interface AdminShellProps {
   user: AdminUser;
@@ -42,35 +47,35 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
   {
     label: 'Fulfillment & Logistics',
     modules: [
-      { id: 'orders',        label: 'Orders',        icon: '🗒',  team: '1', active: true,  targetJob: 'Job 2.5' },
-      { id: 'logistics',     label: 'Logistics',     icon: '🚚',  team: '1', active: false, targetJob: 'Job 2.6' },
+      { id: 'orders',        label: 'Orders',        icon: '🗒',  team: '1', active: true, targetJob: 'Job 2.5' },
+      { id: 'logistics',     label: 'Logistics',     icon: '🚚',  team: '1', active: true, targetJob: 'Job 2.9' },
     ],
   },
   {
     label: 'Trust, Safety & Resolution',
     modules: [
-      { id: 'disputes',      label: 'Disputes',      icon: '⚖',   team: '2', active: true,  targetJob: 'Job 2.5' },
-      { id: 'buyer-support', label: 'Buyer Support', icon: '💬',  team: '2', active: false, targetJob: 'Job 2.6' },
+      { id: 'disputes',      label: 'Disputes',      icon: '⚖',   team: '2', active: true, targetJob: 'Job 2.5' },
+      { id: 'buyer-support', label: 'Buyer Support', icon: '💬',  team: '2', active: true, targetJob: 'Job 2.9' },
     ],
   },
   {
     label: 'Merchant & Catalog',
     modules: [
-      { id: 'sellers',       label: 'Sellers',       icon: '🏪',  team: '3', active: false, targetJob: 'Job 2.6' },
-      { id: 'products',      label: 'Products',      icon: '📦',  team: '3', active: false, targetJob: 'Job 2.6' },
+      { id: 'sellers',       label: 'Sellers',       icon: '🏪',  team: '3', active: true, targetJob: 'Job 2.9' },
+      { id: 'products',      label: 'Products',      icon: '📦',  team: '3', active: true, targetJob: 'Job 2.9' },
     ],
   },
   {
     label: 'Finance & Escrow Settlement',
     modules: [
-      { id: 'payments',      label: 'Payments',      icon: '💳',  team: '4', active: false, targetJob: 'Job 2.6' },
+      { id: 'payments',      label: 'Payments',      icon: '💳',  team: '4', active: true, targetJob: 'Job 2.9' },
     ],
   },
   {
     label: 'Platform Governance',
     modules: [
-      { id: 'users',         label: 'Users',         icon: '👥',  team: '5', active: true,  targetJob: 'Job 2.5' },
-      { id: 'admin-team',    label: 'Admin Team',    icon: '🛡',  team: '5', active: true,  targetJob: 'Job 2.7' },
+      { id: 'users',         label: 'Users',         icon: '👥',  team: '5', active: true, targetJob: 'Job 2.5' },
+      { id: 'admin-team',    label: 'Admin Team',    icon: '🛡',  team: '5', active: true, targetJob: 'Job 2.7' },
     ],
   },
   {
@@ -318,6 +323,21 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               )}
               {activeModule === 'cases' && api && (
                 <CollaborationView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {activeModule === 'sellers' && api && (
+                <SellersView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {activeModule === 'products' && api && (
+                <ProductsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {activeModule === 'logistics' && api && (
+                <LogisticsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {activeModule === 'buyer-support' && api && (
+                <BuyerSupportView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {activeModule === 'payments' && api && (
+                <PaymentsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
               {currentMod && !currentMod.active && (
                 <div className="module-placeholder">

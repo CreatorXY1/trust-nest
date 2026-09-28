@@ -332,6 +332,19 @@ class AuthService {
         };
     }
 
+    _storeHubSession(user, context) {
+        return {
+            token: this.signToken(user, {
+                storeHub: true,
+                storeHubRelationshipId: context.relationshipId,
+                storeHubBusinessId: context.businessId,
+                storeHubRelationshipType: context.relationshipType,
+            }),
+            user,
+            storeHubContext: context,
+        };
+    }
+
     _hashIdentifier(str) {
         return this.crypto.createHash('sha256').update(String(str ?? 'unknown')).digest('hex').slice(0, 32);
     }
@@ -352,21 +365,29 @@ class AuthService {
         return `${maskedUser}@${domain}`;
     }
 
-    async _sendOtpEmail({ email, code, purpose }) {
+    async _sendOtpEmail({ email, code, purpose, businessName }) {
         const normalizedEmail = String(email ?? '').trim().toLowerCase();
         const isRegistration = purpose?.includes('registration');
-        const subject = isRegistration
+        const isStoreHubRecoveryCode = purpose === 'store_hub_recovery_code';
+        const safeBusinessName = String(businessName ?? '').slice(0,180).replace(/[&<>"']/g,(character)=>({
+            '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;',
+        })[character]);
+        const subject = isStoreHubRecoveryCode
+            ? 'TrustNest business recovery code'
+            : isRegistration
             ? 'TrustNest Verification Code for Registration'
             : 'TrustNest Login Verification Code';
-        const text = `Your TrustNest verification code is: ${code}\n\nThis code expires in 5 minutes. Do not share this code with anyone.`;
+        const text = isStoreHubRecoveryCode
+            ? `Your verified business Owner recovery code${businessName?` for ${businessName}`:''} is: ${code}\n\nKeep it private. It can only open a TrustNest Admin recovery case and cannot sign in or transfer Manager access by itself. It expires in 365 days.`
+            : `Your TrustNest verification code is: ${code}\n\nThis code expires in 5 minutes. Do not share this code with anyone.`;
         const html = `
             <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
-                <h2 style="color: #0f172a; margin-bottom: 8px;">TrustNest Verification</h2>
-                <p style="color: #475569; font-size: 14px;">Enter the following verification code to complete your ${isRegistration ? 'registration' : 'sign in'}:</p>
+                <h2 style="color: #0f172a; margin-bottom: 8px;">${isStoreHubRecoveryCode ? 'Business recovery code' : 'TrustNest Verification'}</h2>
+                <p style="color: #475569; font-size: 14px;">${isStoreHubRecoveryCode ? `Business: ${safeBusinessName}. Keep this private Owner recovery code. It can only open a TrustNest Admin recovery case and cannot sign in or transfer Manager access by itself.` : `Enter the following verification code to complete your ${isRegistration ? 'registration' : 'sign in'}:`}</p>
                 <div style="background: #f1f5f9; padding: 16px; text-align: center; border-radius: 6px; margin: 20px 0;">
-                    <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #0284c7;">${code}</span>
+                    <span style="font-size: ${isStoreHubRecoveryCode ? '18px' : '32px'}; font-weight: bold; letter-spacing: 3px; color: #0284c7;">${code}</span>
                 </div>
-                <p style="color: #dc2626; font-size: 13px; font-weight: bold;">This code expires in 5 minutes.</p>
+                <p style="color: #dc2626; font-size: 13px; font-weight: bold;">${isStoreHubRecoveryCode ? 'This code expires in 365 days.' : 'This code expires in 5 minutes.'}</p>
                 <p style="color: #94a3b8; font-size: 12px; margin-top: 24px;">If you did not request this code, please ignore this email.</p>
             </div>
         `;
@@ -519,6 +540,10 @@ class AuthService {
         const invitationToken = String(sellerInvitationToken ?? '').trim();
         const isInvitationRegistration = accountRole === 'seller' && Boolean(invitationToken);
 
+        if (accountRole === 'seller') {
+            throw new AuthServiceError('Seller and Delivery Worker accounts are created by the business Manager. Register the business through Store Hub or accept a Manager-issued setup code.',410);
+        }
+
         if (accountRole === 'seller' && String(portal ?? '').trim().toLowerCase() !== 'seller') {
             throw new AuthServiceError('Seller registration is available through the Seller Portal.', 400);
         }
@@ -610,7 +635,7 @@ class AuthService {
         }
 
         const normalizedPortal = String(portal ?? 'buyer').trim().toLowerCase();
-        if (!['buyer', 'seller'].includes(normalizedPortal)) {
+        if (!['buyer', 'seller', 'store_hub'].includes(normalizedPortal)) {
             throw new AuthServiceError('Invalid portal specified.', 400);
         }
 
@@ -642,6 +667,19 @@ class AuthService {
 
         const { password_hash: _, ...safe } = user;
         const role = String(safe.role ?? '').toLowerCase();
+        if (normalizedPortal === 'store_hub' && role === 'admin') {
+            throw new AuthServiceError('Administrator accounts use the TrustNest Admin sign-in.', 403);
+        }
+        if (normalizedPortal !== 'store_hub' && this.businessRepository?.hasStoreHubRelationshipForUser) {
+            try {
+                if (await this.businessRepository.hasStoreHubRelationshipForUser(safe.id)) {
+                    throw new AuthServiceError('This account must sign in through Store Hub.', 403);
+                }
+            } catch (err) {
+                if (err instanceof AuthServiceError) throw err;
+                if (!['42P01', '42703'].includes(err?.code)) throw err;
+            }
+        }
         if (normalizedPortal === 'seller' && role !== 'seller') {
             throw new AuthServiceError('This account belongs to the buyer portal. Please sign in there instead.', 403);
         }
@@ -674,6 +712,12 @@ class AuthService {
         if (deviceToken) {
             const isTrusted = await this._verifyTrustedDevice(safe.id, normalizedPortal, deviceToken);
             if (isTrusted) {
+                if (normalizedPortal === 'store_hub') {
+                    return {
+                        ...this._storeHubSession(safe, await this.getStoreHubContext(safe.id)),
+                        trustedDevice: true,
+                    };
+                }
                 if (normalizedPortal === 'seller') {
                     return {
                         ...this._sellerSession(safe, await this._getOptionalSellerState(safe.id)),
@@ -780,6 +824,13 @@ class AuthService {
             let newDeviceToken = null;
             if (session.rememberMe) {
                 newDeviceToken = await this._createTrustedDevice(user.id, session.portal);
+            }
+
+            if (session.portal === 'store_hub') {
+                return {
+                    ...this._storeHubSession(user, await this.getStoreHubContext(user.id)),
+                    ...(newDeviceToken ? { deviceToken: newDeviceToken } : {}),
+                };
             }
 
             if (session.portal === 'seller') {
@@ -990,10 +1041,24 @@ class AuthService {
 
     // ── Get Me ───────────────────────────────────────────
 
-    async getMe(userId, requestedBusinessId = null) {
+    async getMe(userId, requestedBusinessId = null, storeHubClaims = null) {
         const user = await this.userRepository.findById(userId, this.USER_PUBLIC_SELECT);
         if (!user) {
             throw new AuthServiceError('User not found', 404);
+        }
+        if (storeHubClaims?.storeHub === true) {
+            const storeHubContext = await this.getStoreHubContext(userId, storeHubClaims);
+            return { user, storeHubContext, onboarding: null };
+        }
+        if (this.businessRepository?.hasStoreHubRelationshipForUser) {
+            try {
+                if (await this.businessRepository.hasStoreHubRelationshipForUser(userId)) {
+                    throw new AuthServiceError('This account must sign in through Store Hub.', 403);
+                }
+            } catch (err) {
+                if (err instanceof AuthServiceError) throw err;
+                if (!['42P01', '42703'].includes(err?.code)) throw err;
+            }
         }
         if (String(user.role).toLowerCase() === 'seller') {
             const state = requestedBusinessId
@@ -1030,16 +1095,70 @@ class AuthService {
         return { user, onboarding: null };
     }
 
-    async selectSellerBusiness(userId, businessId) {
-        if (!businessId || typeof businessId !== 'string') {
-            throw new AuthServiceError('A business ID is required.', 400);
-        }
+    async getStoreHubContext(userId, expectedClaims = null) {
         const user = await this.userRepository.findById(userId, this.USER_PUBLIC_SELECT);
-        if (!user) throw new AuthServiceError('User not found', 404);
-        if (String(user.role).toLowerCase() !== 'seller') {
-            throw new AuthServiceError('Seller access required.', 403);
+        if (!user || user.deleted_at) {
+            throw new AuthServiceError('User not found', 404);
         }
-        return this._sellerSession(user, await this._getSellerState(userId, businessId));
+
+        let relationships;
+        try {
+            relationships = await this.businessRepository.findActiveStoreHubRelationshipsForUser(userId);
+        } catch (err) {
+            // A missing Store Hub migration is unavailable authority, never a
+            // reason to fall back to legacy Seller roles or memberships.
+            if (['42P01', '42703'].includes(err?.code)) {
+                throw new AuthServiceError('Store Hub account relationships are not available yet.', 503);
+            }
+            throw err;
+        }
+
+        if (relationships.length === 0) {
+            throw new AuthServiceError('No active Store Hub business relationship is assigned to this account.', 403);
+        }
+        if (relationships.length !== 1) {
+            throw new AuthServiceError('This account has conflicting Store Hub relationships and requires account resolution.', 409);
+        }
+
+        const relationship = relationships[0];
+        const relationshipType = String(relationship.relationship_type ?? '').toUpperCase();
+        const interfaceByRelationship = {
+            MANAGER: 'manager',
+            SELLER: 'seller',
+            DELIVERY_WORKER: 'delivery',
+        };
+        const portal = interfaceByRelationship[relationshipType];
+        if (!portal) {
+            throw new AuthServiceError('The assigned Store Hub relationship is invalid.', 403);
+        }
+        if (expectedClaims?.storeHub === true
+            && (String(expectedClaims.storeHubRelationshipId ?? '') !== String(relationship.relationship_id)
+                || String(expectedClaims.storeHubBusinessId ?? '') !== String(relationship.business_id)
+                || String(expectedClaims.storeHubRelationshipType ?? '').toUpperCase() !== relationshipType)) {
+            throw new AuthServiceError('Your Store Hub access changed. Sign in again to continue.', 403);
+        }
+
+        const businessStatus = String(relationship.business_verification_status ?? 'UNVERIFIED').toUpperCase();
+        let accessMode = 'BLOCKED';
+        if (businessStatus === 'VERIFIED') {
+            accessMode = 'OPERATIONAL';
+        } else if (relationshipType === 'MANAGER'
+            && ['PENDING', 'UNVERIFIED'].includes(businessStatus)) {
+            accessMode = 'SETUP_ONLY';
+        } else if (['PENDING', 'UNVERIFIED'].includes(businessStatus)) {
+            accessMode = 'BUSINESS_REVIEW_REQUIRED';
+        }
+
+        return {
+            relationshipId: relationship.relationship_id,
+            businessId: relationship.business_id,
+            businessName: relationship.business_display_name,
+            relationshipType,
+            interface: portal,
+            businessStatus: relationship.business_status,
+            businessVerificationStatus: businessStatus,
+            accessMode,
+        };
     }
 
     async inviteSellerEmployee(userId, businessId, data = {}) {
@@ -2516,8 +2635,8 @@ class AuthService {
 
         const expiresHours = Math.max(1, Math.ceil(expiresSeconds / 3600));
         const subject = 'Verify your TrustNest email address';
-        const text = `Verify your TrustNest email address using this link: ${verificationUrl}\n\nThis link expires in ${expiresHours} hour(s). If you did not create this account, you can ignore this message.`;
-        const html = `<p>Verify your TrustNest email address to continue seller onboarding.</p><p><a href="${verificationUrl}">Verify email address</a></p><p>This link expires in ${expiresHours} hour(s). If you did not create this account, you can ignore this message.</p>`;
+        const text = `Verify your recorded TrustNest contact using this link: ${verificationUrl}\n\nThis link expires in ${expiresHours} hour(s). If you did not request this verification, you can ignore this message.`;
+        const html = `<p>Verify your recorded TrustNest contact to continue the requested account or business verification.</p><p><a href="${verificationUrl}">Verify email address</a></p><p>This link expires in ${expiresHours} hour(s). If you did not request this verification, you can ignore this message.</p>`;
 
         const isSendGridProvider = ['sendgrid', 'twilio', 'twilio-sendgrid', 'twilio_sendgrid'].includes(this.PASSWORD_RESET_EMAIL_PROVIDER);
         if (isSendGridProvider) {
@@ -2551,6 +2670,21 @@ class AuthService {
             return { provider: 'resend', messageId: data?.id ?? null };
         }
         return { provider: 'console' };
+    }
+
+    async sendStoreHubOwnerVerificationLink({ email, token, businessName }) {
+        const verificationUrl = new URL('/store-hub/verify-owner', this.CLIENT_ORIGIN);
+        verificationUrl.searchParams.set('token', String(token));
+        verificationUrl.searchParams.set('business', String(businessName ?? ''));
+        return this._sendEmailVerificationEmail({
+            email,
+            verificationUrl: verificationUrl.toString(),
+            expiresSeconds: 24 * 60 * 60,
+        });
+    }
+
+    async sendStoreHubOwnerRecoveryCode({ email, code, businessName }) {
+        return this._sendOtpEmail({ email, code, purpose: 'store_hub_recovery_code', businessName });
     }
 
     async _sendPasswordResetEmail({ email, resetUrl, expiresSeconds }) {

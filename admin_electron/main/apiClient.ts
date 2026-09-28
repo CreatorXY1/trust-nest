@@ -42,6 +42,37 @@ import {
   CaseGrantDto,
   RfiAttachmentDto,
   CollaborationBinaryResult,
+  // Wave-2 types
+  SellersListRequest,
+  SellersUpdateApprovalRequest,
+  SellersRecordActionRequest,
+  AdminSellersData,
+  AdminSellerApprovalResult,
+  AdminSellerActionResult,
+  ProductsListRequest,
+  ProductsReviewRequest,
+  AdminProductsSummary,
+  AdminProductsData,
+  AdminProductReviewResult,
+  LogisticsUpdateRequest,
+  AdminLogisticsSummary,
+  AdminLogisticsUpdateResult,
+  AdminBuyerSupportSummary,
+  PaymentsLedgerRequest,
+  PaymentsSettlementsRequest,
+  PaymentsAuditRequest,
+  PaymentsReleaseRequest,
+  PaymentsRefundRequest,
+  PaymentsPartialRefundRequest,
+  PaymentsFreezeRequest,
+  PaymentsAdjustmentRequest,
+  AdminPaymentsOverview,
+  AdminPaymentsLedgerData,
+  AdminPaymentsSettlementsData,
+  AdminPaymentsMonitoringData,
+  AdminPaymentsAuditData,
+  AdminPaymentsReportsData,
+  AdminPaymentsActionResult,
 } from '../shared/ipc-contracts';
 
 export const DEFAULT_BACKEND_URL = 'https://trustnest-589r.onrender.com/api';
@@ -941,6 +972,253 @@ export class AdminApiClient {
 
   public async downloadDeliveryProof(token: string, caseType: CaseType, caseId: string): Promise<CollaborationBinaryResult> {
     return this.collaborationBinary(token, `/admin/cases/${encodeURIComponent(caseType)}/${encodeURIComponent(caseId)}/documents/delivery-proof`);
+  }
+
+  // ── Wave-2 — Sellers (Merchant & Catalog) ──────────────────────────────────
+
+  /** GET /api/admin/users?role=seller — List sellers with optional filters. */
+  public async listAdminSellers(token: string, query?: SellersListRequest): Promise<AdminSellersData> {
+    const params = new URLSearchParams();
+    params.set('role', 'seller');
+    if (query?.q) params.set('q', query.q);
+    if (query?.status) params.set('sellerType', query.status);
+    if (query?.limit != null) params.set('limit', String(query.limit));
+    const qs = params.toString();
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/users${qs ? `?${qs}` : ''}`,
+      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' } }
+    );
+    let body: any;
+    try { body = await response.json(); }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch sellers', response.status);
+    const users = Array.isArray(body.users) ? body.users : [];
+    return {
+      sellers: users.map((u: any) => ({
+        id: String(u.id),
+        name: String(u.name || ''),
+        email: String(u.email || ''),
+        sellerType: u.sellerType || null,
+        canSell: Boolean(u.sellerCanSell),
+        isVerified: Boolean(u.isVerified),
+        onboardingCompleted: Boolean(u.sellerOnboardingCompleted),
+        hasGovernmentId: Boolean(u.hasGovernmentId),
+        hasBusinessRegistration: Boolean(u.hasBusinessRegistration),
+        totalProducts: Number(u.totalProducts || 0),
+        totalOrders: Number(u.totalOrders || 0),
+        avgRating: Number(u.avgRating || 0),
+        createdAt: String(u.createdAt || ''),
+        suspendedAt: u.suspendedAt || null,
+      })),
+    };
+  }
+
+  /** PATCH /api/admin/sellers/:id/approval — Update seller approval status. */
+  public async updateSellerApproval(token: string, req: SellersUpdateApprovalRequest): Promise<AdminSellerApprovalResult> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/sellers/${encodeURIComponent(req.sellerId)}/approval`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+        body: JSON.stringify({ canSell: req.canSell, reason: req.reason }),
+      }
+    );
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to update seller approval', response.status);
+    return { success: true, sellerId: req.sellerId, canSell: req.canSell };
+  }
+
+  /** POST /api/admin/sellers/:id/actions — Record administrative action on seller. */
+  public async recordSellerAction(token: string, req: SellersRecordActionRequest): Promise<AdminSellerActionResult> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/sellers/${encodeURIComponent(req.sellerId)}/actions`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+        body: JSON.stringify({ action: req.action, reason: req.reason }),
+      }
+    );
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to record seller action', response.status);
+    return { success: true, sellerId: req.sellerId, action: req.action };
+  }
+
+  // ── Wave-2 — Products (Merchant & Catalog) ─────────────────────────────────
+
+  /** GET /api/admin/product-category/summary — Product catalog summary. */
+  public async getProductsSummary(token: string): Promise<AdminProductsSummary> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/product-category/summary`,
+      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' } }
+    );
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch products summary', response.status);
+    return body as AdminProductsSummary;
+  }
+
+  /** GET /api/admin/product-category/products — List products for moderation. */
+  public async listAdminProducts(token: string, query?: ProductsListRequest): Promise<AdminProductsData> {
+    const params = new URLSearchParams();
+    if (query?.q) params.set('q', query.q);
+    if (query?.status) params.set('status', query.status);
+    if (query?.categoryId) params.set('categoryId', query.categoryId);
+    if (query?.limit != null) params.set('limit', String(query.limit));
+    const qs = params.toString();
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/product-category/products${qs ? `?${qs}` : ''}`,
+      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' } }
+    );
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch products', response.status);
+    return body as AdminProductsData;
+  }
+
+  /** PATCH /api/admin/product-category/products/:id/review — Review/moderate product. */
+  public async reviewProduct(token: string, req: ProductsReviewRequest): Promise<AdminProductReviewResult> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/product-category/products/${encodeURIComponent(req.productId)}/review`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+        body: JSON.stringify({ action: req.action, reason: req.reason }),
+      }
+    );
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to review product', response.status);
+    return { success: true, productId: req.productId, action: req.action };
+  }
+
+  // ── Wave-2 — Logistics (Fulfillment & Logistics) ──────────────────────────
+
+  /** GET /api/admin/logistics/summary — Logistics overview metrics. */
+  public async getLogisticsSummary(token: string): Promise<AdminLogisticsSummary> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/logistics/summary`,
+      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' } }
+    );
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch logistics summary', response.status);
+    return body as AdminLogisticsSummary;
+  }
+
+  /** POST /api/admin/orders/:id/logistics — Update order logistics details. */
+  public async updateOrderLogistics(token: string, req: LogisticsUpdateRequest): Promise<AdminLogisticsUpdateResult> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/orders/${encodeURIComponent(req.orderId)}/logistics`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+        body: JSON.stringify({ courierPartner: req.courierPartner, trackingId: req.trackingId, note: req.note }),
+      }
+    );
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to update logistics', response.status);
+    return { success: true, orderId: req.orderId };
+  }
+
+  // ── Wave-2 — Buyer Support (Trust, Safety & Resolution) ───────────────────
+
+  /** GET /api/admin/buyer-support/summary — Buyer support overview. */
+  public async getBuyerSupportSummary(token: string): Promise<AdminBuyerSupportSummary> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/buyer-support/summary`,
+      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' } }
+    );
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch buyer support summary', response.status);
+    return body as AdminBuyerSupportSummary;
+  }
+
+  // ── Wave-2 — Payments & Escrow (Finance & Escrow) ─────────────────────────
+
+  private async escrowGet<T>(token: string, path: string): Promise<T> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}${path}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Escrow request failed', response.status);
+    return body as T;
+  }
+
+  private async escrowPost<T>(token: string, path: string, payload: Record<string, unknown>): Promise<T> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify(payload),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Escrow action failed', response.status);
+    return body as T;
+  }
+
+  public async getPaymentsOverview(token: string): Promise<AdminPaymentsOverview> {
+    return this.escrowGet<AdminPaymentsOverview>(token, '/admin/escrow');
+  }
+
+  public async getPaymentsLedger(token: string, query?: PaymentsLedgerRequest): Promise<AdminPaymentsLedgerData> {
+    const params = new URLSearchParams();
+    if (query?.q) params.set('q', query.q);
+    if (query?.status) params.set('status', query.status);
+    if (query?.limit != null) params.set('limit', String(query.limit));
+    const qs = params.toString();
+    return this.escrowGet<AdminPaymentsLedgerData>(token, `/admin/escrow/ledger${qs ? `?${qs}` : ''}`);
+  }
+
+  public async getPaymentsSettlements(token: string, query?: PaymentsSettlementsRequest): Promise<AdminPaymentsSettlementsData> {
+    const params = new URLSearchParams();
+    if (query?.limit != null) params.set('limit', String(query.limit));
+    const qs = params.toString();
+    return this.escrowGet<AdminPaymentsSettlementsData>(token, `/admin/escrow/settlements${qs ? `?${qs}` : ''}`);
+  }
+
+  public async getPaymentsMonitoring(token: string): Promise<AdminPaymentsMonitoringData> {
+    return this.escrowGet<AdminPaymentsMonitoringData>(token, '/admin/escrow/monitoring');
+  }
+
+  public async getPaymentsAudit(token: string, query?: PaymentsAuditRequest): Promise<AdminPaymentsAuditData> {
+    const params = new URLSearchParams();
+    if (query?.limit != null) params.set('limit', String(query.limit));
+    const qs = params.toString();
+    return this.escrowGet<AdminPaymentsAuditData>(token, `/admin/escrow/audit${qs ? `?${qs}` : ''}`);
+  }
+
+  public async getPaymentsReports(token: string): Promise<AdminPaymentsReportsData> {
+    return this.escrowGet<AdminPaymentsReportsData>(token, '/admin/reports/escrow');
+  }
+
+  public async releaseEscrow(token: string, req: PaymentsReleaseRequest): Promise<AdminPaymentsActionResult> {
+    await this.escrowPost(token, '/admin/escrow/release', { orderId: req.orderId, note: req.note });
+    return { success: true, orderId: req.orderId, action: 'RELEASE' };
+  }
+
+  public async refundEscrow(token: string, req: PaymentsRefundRequest): Promise<AdminPaymentsActionResult> {
+    await this.escrowPost(token, '/admin/escrow/refund', { orderId: req.orderId, reason: req.reason });
+    return { success: true, orderId: req.orderId, action: 'REFUND' };
+  }
+
+  public async partialRefundEscrow(token: string, req: PaymentsPartialRefundRequest): Promise<AdminPaymentsActionResult> {
+    await this.escrowPost(token, '/admin/escrow/partial-refund', { orderId: req.orderId, amount: req.amount, reason: req.reason });
+    return { success: true, orderId: req.orderId, action: 'PARTIAL_REFUND' };
+  }
+
+  public async freezeEscrow(token: string, req: PaymentsFreezeRequest): Promise<AdminPaymentsActionResult> {
+    await this.escrowPost(token, '/admin/escrow/freeze', { orderId: req.orderId, reason: req.reason });
+    return { success: true, orderId: req.orderId, action: 'FREEZE' };
+  }
+
+  public async adjustEscrow(token: string, req: PaymentsAdjustmentRequest): Promise<AdminPaymentsActionResult> {
+    await this.escrowPost(token, '/admin/escrow/adjustment', { orderId: req.orderId, amount: req.amount, reason: req.reason });
+    return { success: true, orderId: req.orderId, action: 'ADJUSTMENT' };
   }
 }
 

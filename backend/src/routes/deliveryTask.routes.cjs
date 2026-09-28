@@ -20,9 +20,10 @@ function createDeliveryTaskService(deps) {
 }
 
 function registerDeliveryTaskRoutes(app, deps) {
-    const { auth, requireSellerType } = deps;
+    const { auth, requireSellerType, requireStoreHubRole } = deps;
     const service = deps.deliveryTaskService || createDeliveryTaskService(deps);
     const sellerBusiness = requireSellerType('business');
+    const deliveryWorker = requireStoreHubRole('DELIVERY_WORKER');
     const adminCompletionScope = deps.requireActiveAssignment && deps.requireModuleAccess
         && deps.requirePermissionCheck ? [auth, deps.requireActiveAssignment,
             deps.requireModuleAccess('logistics'),
@@ -45,12 +46,12 @@ function registerDeliveryTaskRoutes(app, deps) {
         return value;
     };
 
-    app.get('/api/delivery/assignments', auth, async (req, res) => {
+    app.get('/api/delivery/assignments', auth, deliveryWorker, async (req, res) => {
         try { return res.json({ assignments: await service.listAssignmentOffers({ actorUserId: actorUserId(req) }) }); }
         catch (error) { return respond(res, error); }
     });
 
-    app.get('/api/delivery/assignments/:assignmentId', auth, async (req, res) => {
+    app.get('/api/delivery/assignments/:assignmentId', auth, deliveryWorker, async (req, res) => {
         try {
             const assignment = await service.getAssignmentOffer({
                 assignmentId: req.params.assignmentId, actorUserId: actorUserId(req),
@@ -59,7 +60,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.get('/api/delivery/tasks', auth, async (req, res) => {
+    app.get('/api/delivery/tasks', auth, deliveryWorker, async (req, res) => {
         try { return res.json({ tasks: await service.listActorTasks({ actorUserId: actorUserId(req) }) }); }
         catch (error) { return respond(res, error); }
     });
@@ -153,7 +154,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/delivery/tasks/:taskId/accept', auth, async (req, res) => {
+    app.post('/api/delivery/tasks/:taskId/accept', auth, deliveryWorker, async (req, res) => {
         const input = body(req, res, VERSIONED_FIELDS);
         if (!input) return undefined;
         try {
@@ -166,7 +167,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/delivery/tasks/:taskId/decline', auth, async (req, res) => {
+    app.post('/api/delivery/tasks/:taskId/decline', auth, deliveryWorker, async (req, res) => {
         const input = body(req, res, [...VERSIONED_FIELDS, 'reason']);
         if (!input) return undefined;
         try {
@@ -179,7 +180,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/delivery/tasks/:taskId/start', auth, async (req, res) => {
+    app.post('/api/delivery/tasks/:taskId/start', auth, deliveryWorker, async (req, res) => {
         const input = body(req, res, VERSIONED_FIELDS);
         if (!input) return undefined;
         try {
@@ -207,7 +208,7 @@ function registerDeliveryTaskRoutes(app, deps) {
             return respond(res, error);
         });
     };
-    app.post('/api/delivery/tasks/:taskId/outcome', auth, maybeUploadEvidence, async (req, res) => {
+    app.post('/api/delivery/tasks/:taskId/outcome', auth, deliveryWorker, maybeUploadEvidence, async (req, res) => {
         const allowed = [...VERSIONED_FIELDS, 'outcome', 'reason', 'evidence'];
         if (!req.body || Object.keys(req.body).some((key) => !allowed.includes(key))) {
             return respond(res, Object.assign(new Error('Request fields are invalid.'), {
@@ -234,7 +235,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/delivery/tasks/:taskId/complete', auth, maybeUploadEvidence, async (req, res) => {
+    app.post('/api/delivery/tasks/:taskId/complete', auth, deliveryWorker, maybeUploadEvidence, async (req, res) => {
         const allowed = [...VERSIONED_FIELDS, 'expectedOrderVersion', 'evidence'];
         if (!req.body || Object.keys(req.body).some((key) => !allowed.includes(key))) {
             return respond(res, Object.assign(new Error('Request fields are invalid.'), {

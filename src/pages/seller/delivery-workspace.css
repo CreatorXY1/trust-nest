@@ -166,6 +166,11 @@
 .delivery-assignment-history { display: flex; flex-direction: column; gap: 7px; margin: 13px 0; }
 .delivery-assignment-entry { justify-content: flex-start; flex-wrap: wrap; padding: 9px 10px; background: var(--sv-surface-soft, #f8fafc); border-radius: 8px; font-size: 12px; }
 .delivery-assignment-entry > span:first-child { margin-right: auto; color: var(--delivery-text); }
+.delivery-assignment-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.delivery-assignment-action-form { flex: 1 1 100%; display: grid; grid-template-columns: minmax(180px, 1fr) auto auto; align-items: end; gap: 8px; }
+.delivery-assignment-action-form label { display: grid; gap: 5px; color: var(--delivery-muted); font-size: 12px; font-weight: 600; }
+.delivery-assignment-action-form textarea, .delivery-assignment-action-form select { min-height: 38px; padding: 8px 10px; border: 1px solid var(--sv-input-border, var(--delivery-border)); border-radius: 8px; background: var(--sv-input-bg, var(--delivery-surface)); color: var(--sv-input-text, var(--delivery-text)); font: 500 13px var(--md-font-body, Inter, sans-serif); }
+.delivery-assignment-action-form textarea { min-height: 64px; resize: vertical; }
 .delivery-assign-form { display: grid; grid-template-columns: minmax(170px, 1fr) auto; align-items: end; gap: 9px; }
 .delivery-assign-form label { grid-column: 1 / -1; }
 .seller-btn-primary--small { min-height: 30px !important; padding: 5px 9px !important; }
@@ -187,5 +192,6 @@
   .delivery-detail__facts { grid-template-columns: 1fr; gap: 15px; }
   .delivery-assign-form { grid-template-columns: 1fr; }
   .delivery-assign-form label { grid-column: auto; }
+  .delivery-assignment-action-form { grid-template-columns: 1fr; }
   .delivery-task-row__meta, .delivery-task-row__bottom { flex-wrap: wrap; }
 }

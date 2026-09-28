@@ -38,7 +38,8 @@ class ChatRepository {
         return result.rows;
     }
 
-    async listSellerConversations(sellerId) {
+    async listSellerConversations(scope) {
+        const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
         const result = await this.db.query(
             `SELECT
                 c.id,
@@ -56,9 +57,9 @@ class ChatRepository {
             FROM conversations c
             JOIN users u ON u.id = c.buyer_id
             JOIN products p ON p.id = c.product_id
-            WHERE c.seller_id = $1
+            WHERE ${businessId ? "p.business_id = $1 AND p.product_origin = 'STORE_HUB_BUSINESS'" : 'c.seller_id = $1'}
             ORDER BY c.updated_at DESC`,
-            [sellerId]
+            [businessId || sellerId]
         );
         return result.rows;
     }
@@ -83,11 +84,12 @@ class ChatRepository {
         return result.rows[0] ?? null;
     }
 
-    async findSellerConversation(conversationId, sellerId) {
-        const result = await this.db.query(
-            'SELECT * FROM conversations WHERE id = $1 AND seller_id = $2',
-            [conversationId, sellerId]
-        );
+    async findSellerConversation(conversationId, scope) {
+        const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
+        const result = businessId
+            ? await this.db.query(`SELECT c.* FROM conversations c JOIN products p ON p.id=c.product_id
+                WHERE c.id=$1 AND p.business_id=$2 AND p.product_origin='STORE_HUB_BUSINESS'`,[conversationId,businessId])
+            : await this.db.query('SELECT * FROM conversations WHERE id = $1 AND seller_id = $2',[conversationId,sellerId]);
         return result.rows[0] ?? null;
     }
 
@@ -122,7 +124,7 @@ class ChatRepository {
         return result.rows;
     }
 
-    async listSellerConversationMessages(conversationId, sellerId) {
+    async listSellerConversationMessages(conversationId, actorId) {
         const result = await this.db.query(
             `SELECT
                 m.id,
@@ -141,7 +143,7 @@ class ChatRepository {
             WHERE m.conversation_id = $1
             ORDER BY m.created_at ASC
             LIMIT 200`,
-            [conversationId, sellerId]
+            [conversationId, actorId]
         );
         return result.rows;
     }
@@ -153,10 +155,10 @@ class ChatRepository {
         );
     }
 
-    async markSellerMessagesRead(conversationId, sellerId) {
+    async markSellerMessagesRead(conversationId, actorId) {
         await this.db.query(
             'UPDATE messages SET is_read = true WHERE conversation_id = $1 AND sender_id != $2 AND is_read = false',
-            [conversationId, sellerId]
+            [conversationId, actorId]
         );
     }
 

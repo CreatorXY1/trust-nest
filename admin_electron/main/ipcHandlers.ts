@@ -19,6 +19,21 @@ import {
   TeamInviteCreateRequestSchema,
   TeamInviteRevokeRequestSchema,
   AssignmentStatusUpdateRequestSchema,
+  // Wave-2 schemas (payload-bearing only)
+  SellersListRequestSchema,
+  SellersUpdateApprovalRequestSchema,
+  SellersRecordActionRequestSchema,
+  ProductsListRequestSchema,
+  ProductsReviewRequestSchema,
+  LogisticsUpdateRequestSchema,
+  PaymentsLedgerRequestSchema,
+  PaymentsSettlementsRequestSchema,
+  PaymentsAuditRequestSchema,
+  PaymentsReleaseRequestSchema,
+  PaymentsRefundRequestSchema,
+  PaymentsPartialRefundRequestSchema,
+  PaymentsFreezeRequestSchema,
+  PaymentsAdjustmentRequestSchema,
   LoginResult,
   VerifyOtpResult,
   SessionResult,
@@ -42,7 +57,23 @@ import {
   AdminTeamInviteCreateResult,
   AdminTeamInviteRevokeResult,
   AdminAssignmentStatusUpdateResult,
-  SanitizedError,
+  // Wave-2 response types
+  AdminSellersData,
+  AdminSellerApprovalResult,
+  AdminSellerActionResult,
+  AdminProductsSummary,
+  AdminProductsData,
+  AdminProductReviewResult,
+  AdminLogisticsSummary,
+  AdminLogisticsUpdateResult,
+  AdminBuyerSupportSummary,
+  AdminPaymentsOverview,
+  AdminPaymentsLedgerData,
+  AdminPaymentsSettlementsData,
+  AdminPaymentsMonitoringData,
+  AdminPaymentsAuditData,
+  AdminPaymentsReportsData,
+  AdminPaymentsActionResult,
   sanitizeError,
   ApiError,
   OtpError,
@@ -712,6 +743,56 @@ export function registerIpcHandlers({
     handleAuthenticated(rawPayload, DownloadCaseDocumentIpcSchema, (token, req) => apiClient.downloadCourierLabel(token, req.caseType, req.caseId)));
   ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_DELIVERY_PROOF, (_, rawPayload: unknown): Promise<IpcResult<CollaborationBinaryResult>> =>
     handleAuthenticated(rawPayload, DownloadCaseDocumentIpcSchema, (token, req) => apiClient.downloadDeliveryProof(token, req.caseType, req.caseId)));
+
+  // ── Wave-2 Sellers Handlers ─────────────────────────────────────────────────
+  ipcMain.handle(ADMIN_CHANNELS.SELLERS_LIST, (_, rawPayload: unknown): Promise<IpcResult<AdminSellersData>> =>
+    handleAuthenticated(rawPayload, SellersListRequestSchema, (token, query) => apiClient.listAdminSellers(token, query ?? undefined)));
+  ipcMain.handle(ADMIN_CHANNELS.SELLERS_UPDATE_APPROVAL, (_, rawPayload: unknown): Promise<IpcResult<AdminSellerApprovalResult>> =>
+    handleAuthenticated(rawPayload, SellersUpdateApprovalRequestSchema, (token, req) => apiClient.updateSellerApproval(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.SELLERS_RECORD_ACTION, (_, rawPayload: unknown): Promise<IpcResult<AdminSellerActionResult>> =>
+    handleAuthenticated(rawPayload, SellersRecordActionRequestSchema, (token, req) => apiClient.recordSellerAction(token, req)));
+
+  // ── Wave-2 Products Handlers ────────────────────────────────────────────────
+  ipcMain.handle(ADMIN_CHANNELS.PRODUCTS_SUMMARY, (_, rawPayload: unknown): Promise<IpcResult<AdminProductsSummary>> =>
+    handleAuthenticated(rawPayload, null, (token) => apiClient.getProductsSummary(token)));
+  ipcMain.handle(ADMIN_CHANNELS.PRODUCTS_LIST, (_, rawPayload: unknown): Promise<IpcResult<AdminProductsData>> =>
+    handleAuthenticated(rawPayload, ProductsListRequestSchema, (token, query) => apiClient.listAdminProducts(token, query ?? undefined)));
+  ipcMain.handle(ADMIN_CHANNELS.PRODUCTS_REVIEW, (_, rawPayload: unknown): Promise<IpcResult<AdminProductReviewResult>> =>
+    handleAuthenticated(rawPayload, ProductsReviewRequestSchema, (token, req) => apiClient.reviewProduct(token, req)));
+
+  // ── Wave-2 Logistics Handlers ───────────────────────────────────────────────
+  ipcMain.handle(ADMIN_CHANNELS.LOGISTICS_SUMMARY, (_, rawPayload: unknown): Promise<IpcResult<AdminLogisticsSummary>> =>
+    handleAuthenticated(rawPayload, null, (token) => apiClient.getLogisticsSummary(token)));
+  ipcMain.handle(ADMIN_CHANNELS.LOGISTICS_UPDATE, (_, rawPayload: unknown): Promise<IpcResult<AdminLogisticsUpdateResult>> =>
+    handleAuthenticated(rawPayload, LogisticsUpdateRequestSchema, (token, req) => apiClient.updateOrderLogistics(token, req)));
+
+  // ── Wave-2 Buyer Support Handlers ───────────────────────────────────────────
+  ipcMain.handle(ADMIN_CHANNELS.BUYER_SUPPORT_SUMMARY, (_, rawPayload: unknown): Promise<IpcResult<AdminBuyerSupportSummary>> =>
+    handleAuthenticated(rawPayload, null, (token) => apiClient.getBuyerSupportSummary(token)));
+
+  // ── Wave-2 Payments & Escrow Handlers ───────────────────────────────────────
+  ipcMain.handle(ADMIN_CHANNELS.PAYMENTS_OVERVIEW, (_, rawPayload: unknown): Promise<IpcResult<AdminPaymentsOverview>> =>
+    handleAuthenticated(rawPayload, null, (token) => apiClient.getPaymentsOverview(token)));
+  ipcMain.handle(ADMIN_CHANNELS.PAYMENTS_LEDGER, (_, rawPayload: unknown): Promise<IpcResult<AdminPaymentsLedgerData>> =>
+    handleAuthenticated(rawPayload, PaymentsLedgerRequestSchema, (token, query) => apiClient.getPaymentsLedger(token, query ?? undefined)));
+  ipcMain.handle(ADMIN_CHANNELS.PAYMENTS_SETTLEMENTS, (_, rawPayload: unknown): Promise<IpcResult<AdminPaymentsSettlementsData>> =>
+    handleAuthenticated(rawPayload, PaymentsSettlementsRequestSchema, (token, query) => apiClient.getPaymentsSettlements(token, query ?? undefined)));
+  ipcMain.handle(ADMIN_CHANNELS.PAYMENTS_MONITORING, (_, rawPayload: unknown): Promise<IpcResult<AdminPaymentsMonitoringData>> =>
+    handleAuthenticated(rawPayload, null, (token) => apiClient.getPaymentsMonitoring(token)));
+  ipcMain.handle(ADMIN_CHANNELS.PAYMENTS_AUDIT, (_, rawPayload: unknown): Promise<IpcResult<AdminPaymentsAuditData>> =>
+    handleAuthenticated(rawPayload, PaymentsAuditRequestSchema, (token, query) => apiClient.getPaymentsAudit(token, query ?? undefined)));
+  ipcMain.handle(ADMIN_CHANNELS.PAYMENTS_REPORTS, (_, rawPayload: unknown): Promise<IpcResult<AdminPaymentsReportsData>> =>
+    handleAuthenticated(rawPayload, null, (token) => apiClient.getPaymentsReports(token)));
+  ipcMain.handle(ADMIN_CHANNELS.PAYMENTS_RELEASE, (_, rawPayload: unknown): Promise<IpcResult<AdminPaymentsActionResult>> =>
+    handleAuthenticated(rawPayload, PaymentsReleaseRequestSchema, (token, req) => apiClient.releaseEscrow(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.PAYMENTS_REFUND, (_, rawPayload: unknown): Promise<IpcResult<AdminPaymentsActionResult>> =>
+    handleAuthenticated(rawPayload, PaymentsRefundRequestSchema, (token, req) => apiClient.refundEscrow(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.PAYMENTS_PARTIAL_REFUND, (_, rawPayload: unknown): Promise<IpcResult<AdminPaymentsActionResult>> =>
+    handleAuthenticated(rawPayload, PaymentsPartialRefundRequestSchema, (token, req) => apiClient.partialRefundEscrow(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.PAYMENTS_FREEZE, (_, rawPayload: unknown): Promise<IpcResult<AdminPaymentsActionResult>> =>
+    handleAuthenticated(rawPayload, PaymentsFreezeRequestSchema, (token, req) => apiClient.freezeEscrow(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.PAYMENTS_ADJUSTMENT, (_, rawPayload: unknown): Promise<IpcResult<AdminPaymentsActionResult>> =>
+    handleAuthenticated(rawPayload, PaymentsAdjustmentRequestSchema, (token, req) => apiClient.adjustEscrow(token, req)));
 
   return challengeStore;
 }

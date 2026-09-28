@@ -1,0 +1,193 @@
+import { useState } from 'react';
+
+function dateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+}
+
+function addressLines(address = {}) {
+  return [address.line1, address.line2, address.city, address.province,
+    address.postalCode, address.country].filter(Boolean);
+}
+
+export function StateLabel({ value }) {
+  const text = String(value || 'UNKNOWN').replaceAll('_', ' ').toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return <span className={`delivery-state delivery-state--${String(value || '').toLowerCase()}`}>{text}</span>;
+}
+
+export function AssignmentCard({ task, selected, onSelect }) {
+  return (
+    <button type="button" className={`delivery-task-row${selected ? ' is-selected' : ''}`}
+      onClick={onSelect} aria-pressed={selected}>
+      <span className="delivery-task-row__top">
+        <span className="delivery-order-ref">{task.orderId ? `Order ${task.orderId}` : `Task ${task.taskId}`}</span>
+        <StateLabel value={task.taskState} />
+      </span>
+      <span className="delivery-task-row__meta">
+        <span>{task.canExecute ? (task.recipientName || task.businessName || 'Delivery task') : 'Assignment needs your response'}</span>
+        <span>{task.assignmentState === 'ASSIGNED' ? 'Needs your response' : 'Assigned to you'}</span>
+      </span>
+      <span className="delivery-task-row__bottom">
+        <span>{task.canExecute ? (task.address?.city || task.address?.province || 'Address unavailable') : 'Details hidden'}</span>
+        <span>{task.canExecute ? `${task.items?.length || 0} ${task.items?.length === 1 ? 'item' : 'items'}` : 'Details hidden'}</span>
+      </span>
+    </button>
+  );
+}
+
+export function ActorTaskDetail({ task, onAction, busy }) {
+  const [declineReason, setDeclineReason] = useState('');
+  const [outcome, setOutcome] = useState('FAILED');
+  const [outcomeReason, setOutcomeReason] = useState('');
+  const [evidenceNote, setEvidenceNote] = useState('');
+  const [evidenceKind, setEvidenceKind] = useState('PHOTO');
+  const [evidenceFiles, setEvidenceFiles] = useState([]);
+  const [evidenceError, setEvidenceError] = useState('');
+  const address = addressLines(task.address);
+
+  return (
+    <section className="delivery-detail" aria-labelledby="delivery-detail-title">
+      <div className="delivery-detail__header">
+        <div>
+          <p className="delivery-detail__eyebrow">Assigned delivery</p>
+          <h2 id="delivery-detail-title">{task.orderId ? `Order ${task.orderId}` : 'Assignment details unavailable'}</h2>
+          <p className="delivery-muted">Task {task.taskId}</p>
+        </div>
+        <div className="delivery-detail__states">
+          <StateLabel value={task.taskState} />
+          <StateLabel value={task.assignmentState} />
+        </div>
+      </div>
+
+      <div className="delivery-detail__facts">
+        <div className="delivery-fact">
+          <span className="delivery-fact__label">Deliver to</span>
+          <strong>{task.recipientName || 'Recipient name unavailable'}</strong>
+          {address.length ? <address>{address.map((line) => <span key={line}>{line}</span>)}</address>
+            : <span className="delivery-muted">Address unavailable. Contact the business owner before starting.</span>}
+        </div>
+        <div className="delivery-fact">
+          <span className="delivery-fact__label">Business</span>
+          <strong>{task.canExecute ? (task.businessName || 'TrustNest seller') : 'Business details hidden'}</strong>
+          <span className="delivery-muted">Assigned {dateTime(task.assignedAt)}</span>
+        </div>
+        {task.maskedContact?.display && <div className="delivery-fact">
+          <span className="delivery-fact__label">Customer phone (masked)</span>
+          <strong>{task.maskedContact.display}</strong>
+          <span className="delivery-muted">Calling or messaging through a private relay is not available here.</span>
+        </div>}
+      </div>
+
+      <div className="delivery-items">
+        <h3>Order items</h3>
+        {task.items?.length ? <ul>{task.items.map((item, index) => (
+          <li key={`${item.name}-${index}`}><span>{item.name || 'Item'}</span><span>Qty {item.quantity}</span></li>
+        ))}</ul> : <p className="delivery-muted">Item summary unavailable.</p>}
+      </div>
+
+      <div className="delivery-detail__meta">
+        <span>Started {dateTime(task.startedAt)}</span>
+      </div>
+
+      {task.assignmentState === 'ASSIGNED' && (
+        <div className="delivery-actions">
+          <p className="delivery-callout">Review the address and item summary before responding to this assignment.</p>
+          <div className="delivery-action-buttons">
+            <button className="seller-btn-primary" type="button" disabled={busy || !task.canExecute || !address.length}
+              onClick={() => onAction(task, 'accept')}>Accept assignment</button>
+            <button className="seller-btn-secondary" type="button" disabled={busy}
+              onClick={() => setDeclineReason((value) => value ? '' : ' ') }>
+              {declineReason ? 'Cancel decline' : 'Decline'}
+            </button>
+          </div>
+          {task.canExecute && !address.length && <p className="delivery-muted">Accept is unavailable because this task has no delivery address.</p>}
+          {!task.canExecute && <p className="delivery-callout">Your Delivery Actor capability is inactive. The order address is hidden; you may decline this offer or contact the business owner.</p>}
+          {declineReason && <form className="delivery-inline-form" onSubmit={(event) => {
+            event.preventDefault(); onAction(task, 'decline', declineReason.trim());
+          }}>
+            <label htmlFor={`decline-${task.assignmentId}`}>Reason for declining</label>
+            <textarea id={`decline-${task.assignmentId}`} value={declineReason.trim()}
+              onChange={(event) => setDeclineReason(event.target.value)} maxLength={1024} required />
+            <button className="seller-btn-primary" type="submit" disabled={busy || !declineReason.trim()}>Submit decline</button>
+          </form>}
+        </div>
+      )}
+
+      {task.assignmentState === 'ACCEPTED' && task.taskState === 'NOT_STARTED' && (
+        <div className="delivery-actions">
+          <p className="delivery-callout">Starting records this delivery attempt. Confirm the task details before continuing.</p>
+          <button className="seller-btn-primary" type="button" disabled={busy || !task.canExecute || !address.length}
+            onClick={() => onAction(task, 'start')}>Start delivery</button>
+        </div>
+      )}
+
+      {task.assignmentState === 'ACCEPTED' && task.taskState === 'IN_PROGRESS' && (
+        <div className="delivery-actions">
+          <h3>Record an outcome</h3>
+          <form className="delivery-inline-form" onSubmit={(event) => {
+            event.preventDefault();
+            const evidenceCount = evidenceFiles.length + (evidenceNote.trim() ? 1 : 0);
+            if (evidenceCount > 10) {
+              setEvidenceError('Add no more than 10 evidence items, including the note.');
+              return;
+            }
+            onAction(task, 'outcome', { outcome, reason: outcomeReason.trim(),
+              evidenceNote: evidenceNote.trim(), evidenceKind, evidenceFiles });
+          }}>
+            <label htmlFor={`outcome-${task.taskId}`}>Outcome</label>
+            <select id={`outcome-${task.taskId}`} value={outcome} onChange={(event) => setOutcome(event.target.value)}>
+              <option value="FAILED">Delivery failed</option>
+              <option value="RETURNED">Return to seller</option>
+              <option value="CANCELLED">Cancel task</option>
+            </select>
+            <label htmlFor={`outcome-reason-${task.taskId}`}>Reason</label>
+            <textarea id={`outcome-reason-${task.taskId}`} value={outcomeReason}
+              onChange={(event) => setOutcomeReason(event.target.value)} maxLength={1024} required />
+            <label htmlFor={`outcome-evidence-note-${task.taskId}`}>Evidence note (optional)</label>
+            <textarea id={`outcome-evidence-note-${task.taskId}`} value={evidenceNote}
+              onChange={(event) => { setEvidenceNote(event.target.value); setEvidenceError(''); }}
+              maxLength={1024} placeholder="Add a brief delivery note" />
+            <label htmlFor={`outcome-evidence-kind-${task.taskId}`}>File evidence type</label>
+            <select id={`outcome-evidence-kind-${task.taskId}`} value={evidenceKind}
+              onChange={(event) => setEvidenceKind(event.target.value)}>
+              <option value="PHOTO">Photo</option>
+              <option value="SIGNATURE_REFERENCE">Signature reference</option>
+            </select>
+            <label htmlFor={`outcome-evidence-files-${task.taskId}`}>Files (JPEG, PNG, or PDF; up to 10 MiB each)</label>
+            <input id={`outcome-evidence-files-${task.taskId}`} type="file" multiple
+              accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf"
+              onChange={(event) => {
+                const selected = Array.from(event.target.files ?? []);
+                const accepted = new Set(['image/jpeg', 'image/png', 'application/pdf']);
+                const total = selected.reduce((sum, file) => sum + file.size, 0);
+                const hasInvalidType = selected.some((file) => !accepted.has(file.type));
+                const tooLarge = selected.some((file) => file.size > 10 * 1024 * 1024) || total > 25 * 1024 * 1024;
+                if (selected.length > 10 || hasInvalidType || tooLarge) {
+                  setEvidenceError('Use up to 10 JPEG, PNG, or PDF files. Each file must be 10 MiB or less; total file size must be 25 MiB or less.');
+                  setEvidenceFiles([]);
+                  event.target.value = '';
+                  return;
+                }
+                setEvidenceFiles(selected);
+                setEvidenceError('');
+              }} />
+            {evidenceFiles.length > 0 && <span className="delivery-muted">{evidenceFiles.length} file{evidenceFiles.length === 1 ? '' : 's'} selected</span>}
+            {evidenceError && <span className="delivery-form-error" role="alert">{evidenceError}</span>}
+            <button className="seller-btn-secondary" type="submit" disabled={busy || !outcomeReason.trim()}>
+              {busy ? 'Saving outcome…' : 'Save outcome'}
+            </button>
+          </form>
+          <p className="delivery-callout" role="status">
+            Successful delivery confirmation is unavailable while the Delivery Completion gate is closed.
+          </p>
+        </div>
+      )}
+
+      {task.taskState === 'FAILED' && (
+        <p className="delivery-callout">This task has failed. A retry route is not currently available in the portal; keep this task identity for any governed retry.</p>
+      )}
+    </section>
+  );
+}

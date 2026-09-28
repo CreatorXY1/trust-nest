@@ -112,18 +112,18 @@ describe('Seller Portal public authentication UI', () => {
     authState.sellerContext = null;
   });
 
-  it('renders the TrustNest seller sign-in contract and Google option', () => {
+  it('renders common Store Hub sign-in for seller portal entry', () => {
     render(
       <MemoryRouter initialEntries={['/seller/login']}>
         <SellerLoginPage />
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('heading', { name: 'Company Seller Sign In' })).toBeInTheDocument();
-    expect(screen.getByText('Use the company email assigned to you by your business administrator.')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Company Email' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sign in to Store Hub' })).toBeInTheDocument();
+    expect(screen.getByText('Use the account created for you by your business Manager.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Email' })).toBeInTheDocument();
     expect(document.querySelector('input[type="password"]')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Register my business shop' })).toHaveAttribute('href', '/seller/register');
+    expect(screen.queryByRole('button', { name: 'Sign in with Google' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /register/i })).not.toBeInTheDocument();
   });
 });

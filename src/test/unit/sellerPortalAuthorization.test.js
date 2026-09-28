@@ -145,7 +145,7 @@ function createAuthService(overrides = {}) {
 }
 
 describe('Seller business membership authorization', () => {
-  it('selects the only active membership without requiring a business picker', async () => {
+  it('resolves the only active legacy membership without a business picker', async () => {
     const row = membershipRow({ membership_role: 'OWNER' });
     const businessRepository = {
       findActiveMembershipsForUser: vi.fn(async () => [row]),
@@ -154,7 +154,6 @@ describe('Seller business membership authorization', () => {
 
     const state = await service.getState('owner-1');
 
-    expect(state.requiresBusinessSelection).toBe(false);
     expect(state.context.business_id).toBe('business-1');
     expect(state.publicContext).toMatchObject({
       businessId: 'business-1',
@@ -163,7 +162,7 @@ describe('Seller business membership authorization', () => {
     });
   });
 
-  it('returns only authorized memberships for multi-business selection', async () => {
+  it('blocks multiple legacy memberships instead of exposing a business picker', async () => {
     const first = membershipRow({ business_id: 'business-1', business_display_name: 'ABC Hardware' });
     const second = membershipRow({
       membership_id: 'membership-2',
@@ -176,17 +175,10 @@ describe('Seller business membership authorization', () => {
       businessRepository: { findActiveMembershipsForUser: vi.fn(async () => [first, second]) },
     });
 
-    const state = await service.getState('employee-1');
-
-    expect(state.requiresBusinessSelection).toBe(true);
-    expect(state.publicContext.memberships.map((item) => item.businessId)).toEqual([
-      'business-1',
-      'business-2',
-    ]);
-    await expect(service.getState('employee-1', 'business-not-authorized')).rejects.toMatchObject({
-      status: 403,
+    await expect(service.getState('employee-1')).rejects.toMatchObject({
+      status: 409,
     });
-    await expect(service.getState('employee-1', 'business-not-authorized')).rejects.toBeInstanceOf(SellerMembershipError);
+    await expect(service.getState('employee-1')).rejects.toBeInstanceOf(SellerMembershipError);
   });
 
   it('denies users with no active membership', async () => {
@@ -218,6 +210,93 @@ describe('Seller business membership authorization', () => {
     expect(service._sellerOnboarding(completeSeller).canSell).toBe(true);
     expect(service._sellerOnboarding({ ...completeSeller, seller_can_sell: false }).canSell).toBe(false);
     expect(service._sellerOnboarding({ ...completeSeller, verification_status: 'PENDING' }).canSell).toBe(false);
+  });
+});
+
+describe('Store Hub server-owned relationship resolution', () => {
+  const relationship = (overrides = {}) => ({
+    relationship_id: 'relationship-1',
+    business_id: 'business-1',
+    relationship_type: 'SELLER',
+    relationship_source: 'BUSINESS_MEMBERSHIP',
+    business_display_name: 'ABC Hardware',
+    business_status: 'ACTIVE',
+    business_verification_status: 'VERIFIED',
+    seller_account_id: 'seller-account-1',
+    ...overrides,
+  });
+
+  function serviceFor(rows) {
+    return createAuthService({
+      businessRepository: {
+        findActiveStoreHubRelationshipsForUser: vi.fn(async () => rows),
+      },
+      userRepository: {
+        findById: vi.fn(async () => ({ id: 'employee-1', deleted_at: null })),
+      },
+    }).service;
+  }
+
+  it('derives the assigned role and business from the server relationship', async () => {
+    const context = await serviceFor([relationship()]).getStoreHubContext('employee-1');
+
+    expect(context).toMatchObject({
+      relationshipId: 'relationship-1',
+      businessId: 'business-1',
+      relationshipType: 'SELLER',
+      interface: 'seller',
+      accessMode: 'OPERATIONAL',
+    });
+  });
+
+  it('blocks accounts with no active Store Hub relationship', async () => {
+    await expect(serviceFor([]).getStoreHubContext('employee-1')).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+
+  it('blocks conflicting relationships instead of asking the user to choose', async () => {
+    await expect(serviceFor([
+      relationship(),
+      relationship({ relationship_id: 'relationship-2', business_id: 'business-2' }),
+    ]).getStoreHubContext('employee-1')).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('rejects a session whose signed relationship no longer matches the database', async () => {
+    await expect(serviceFor([relationship()]).getStoreHubContext('employee-1', {
+      storeHub: true,
+      storeHubRelationshipId: 'old-relationship',
+      storeHubBusinessId: 'business-1',
+      storeHubRelationshipType: 'SELLER',
+    })).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('allows setup-only access only to a Manager while verification is pending', async () => {
+    const manager = await serviceFor([relationship({
+      relationship_type: 'MANAGER',
+      business_verification_status: 'PENDING',
+    })]).getStoreHubContext('manager-1');
+    expect(manager.accessMode).toBe('SETUP_ONLY');
+
+    const seller = await serviceFor([relationship({
+      relationship_type: 'SELLER',
+      business_verification_status: 'PENDING',
+    })]).getStoreHubContext('seller-1');
+    expect(seller.accessMode).toBe('BUSINESS_REVIEW_REQUIRED');
+  });
+
+  it('fails closed when the Store Hub schema is unavailable', async () => {
+    const schemaError = Object.assign(new Error('column is missing'), { code: '42703' });
+    const service = createAuthService({
+      businessRepository: {
+        findActiveStoreHubRelationshipsForUser: vi.fn(async () => { throw schemaError; }),
+      },
+      userRepository: {
+        findById: vi.fn(async () => ({ id: 'employee-1', deleted_at: null })),
+      },
+    }).service;
+
+    await expect(service.getStoreHubContext('employee-1')).rejects.toMatchObject({ status: 503 });
   });
 });
 

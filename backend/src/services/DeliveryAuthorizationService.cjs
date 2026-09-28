@@ -18,20 +18,21 @@ class DeliveryAuthorizationService {
             || !['ACCEPT', 'DECLINE'].includes(action)) throw denied('INVALID_ASSIGNMENT_STATE', 409);
 
         const result = await tx.query(
-            `SELECT bm.status AS membership_status, b.status AS business_status,
+            `SELECT dwm.status AS membership_status, b.status AS business_status,
                     b.verification_status, u.role, u.deleted_at
-               FROM business_memberships bm
-               JOIN businesses b ON b.id = bm.business_id
-               JOIN users u ON u.id = bm.user_id
-              WHERE bm.business_id = $1 AND bm.user_id = $2
-              FOR SHARE OF bm, b, u`,
+               FROM delivery_worker_memberships dwm
+               JOIN businesses b ON b.id = dwm.business_id
+               JOIN users u ON u.id = dwm.user_id
+              WHERE dwm.business_id = $1 AND dwm.user_id = $2
+                AND LOWER(dwm.email) = LOWER(u.email)
+              FOR SHARE OF dwm, b, u`,
             [task.business_id, actorUserId]
         );
         const authority = result.rows[0];
         const identityIsLive = authority?.membership_status === 'ACTIVE'
             && authority.business_status === 'ACTIVE'
             && authority.verification_status === 'VERIFIED'
-            && authority.role === 'seller' && authority.deleted_at == null;
+            && authority.deleted_at == null;
         if (!identityIsLive) throw denied();
         // A revoked/suspended capability blocks acceptance immediately, while
         // decline remains available to release an outstanding offer.
@@ -61,20 +62,20 @@ class DeliveryAuthorizationService {
                 `SELECT 1
                    FROM delivery_tasks d
                    JOIN delivery_assignments a ON a.task_id = d.id AND a.business_id = d.business_id
-                   JOIN business_memberships bm ON bm.business_id = d.business_id AND bm.user_id = $4
-                   JOIN businesses b ON b.id = bm.business_id
-                   JOIN users u ON u.id = bm.user_id
-                   JOIN delivery_capabilities c ON c.business_id = bm.business_id AND c.user_id = bm.user_id
+                   JOIN delivery_worker_memberships dwm ON dwm.business_id = d.business_id AND dwm.user_id = $4
+                   JOIN businesses b ON b.id = dwm.business_id
+                   JOIN users u ON u.id = dwm.user_id
+                   JOIN delivery_capabilities c ON c.business_id = dwm.business_id AND c.user_id = dwm.user_id
                   WHERE a.id = $1 AND d.id = $2 AND d.business_id = $3
                     AND a.actor_subject_type = 'INTERNAL_USER' AND a.actor_user_id = $4
                     AND a.status = 'ACCEPTED'
                     AND (d.status IN ('NOT_STARTED', 'IN_PROGRESS') OR ($5::boolean AND d.status = 'FAILED'))
-                    AND bm.status = 'ACTIVE' AND b.status = 'ACTIVE'
+                    AND dwm.status = 'ACTIVE' AND b.status = 'ACTIVE'
                     AND COALESCE(b.verification_status, 'UNVERIFIED') = 'VERIFIED'
-                    AND u.role = 'seller' AND u.deleted_at IS NULL
-                    AND LOWER(u.email) = LOWER(bm.company_email)
+                    AND u.deleted_at IS NULL
+                    AND LOWER(u.email) = LOWER(dwm.email)
                     AND c.status = 'ACTIVE'
-                  FOR SHARE OF bm, b, u, c`,
+                  FOR SHARE OF dwm, b, u, c`,
                 [assignment.id, task.id, task.business_id, actor.userId, allowFailedTask]
             );
             if (!result.rows[0]) throw denied();
@@ -156,21 +157,27 @@ class DeliveryAuthorizationService {
     async sellerBusinessManagement(tx, { businessId, userId, allowedRoles = ['OWNER', 'MANAGER'] }) {
         if (!businessId || !userId) throw denied();
         const membership = await tx.query(
-            `SELECT bm.business_role
+            `SELECT bm.business_role, bm.authority_model
                FROM business_memberships bm
                JOIN businesses b ON b.id = bm.business_id
                JOIN users u ON u.id = bm.user_id
               WHERE bm.business_id = $1 AND bm.user_id = $2
                 AND bm.status = 'ACTIVE' AND b.status = 'ACTIVE'
-                AND u.role = 'seller' AND u.deleted_at IS NULL
+                AND u.deleted_at IS NULL
                 AND LOWER(u.email) = LOWER(bm.company_email)
-                AND (bm.business_role = 'OWNER' OR COALESCE(b.verification_status, 'UNVERIFIED') = 'VERIFIED')
+                AND COALESCE(b.verification_status, 'UNVERIFIED') = 'VERIFIED'
+                AND (
+                    (bm.authority_model = 'STORE_HUB' AND bm.business_role = 'SELLER'
+                     AND 'SELLER' = ANY($3::text[]))
+                    OR (bm.authority_model = 'LEGACY' AND bm.business_role = ANY($3::text[])
+                        AND u.role = 'seller')
+                )
               FOR SHARE OF bm, b, u`,
-            [businessId, userId]
+            [businessId, userId, allowedRoles]
         );
         const role = membership.rows[0]?.business_role;
-        if (!role || !allowedRoles.includes(role)) return null;
-        return { businessId, business_role: role };
+        if (!role) return null;
+        return { businessId, business_role: role, authority_model: membership.rows[0].authority_model };
     }
 }
 

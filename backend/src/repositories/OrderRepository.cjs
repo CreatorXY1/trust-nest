@@ -150,9 +150,10 @@ class OrderRepository {
         await client.query(`UPDATE orders SET ${updates.join(', ')} WHERE id = $${idx}`, params);
     }
 
-    async listSellerOrders({ sellerId, status }) {
-        const where = ['oi.seller_id = $1'];
-        const params = [sellerId];
+    async listSellerOrders({ sellerId, businessId, status }) {
+        const where = [businessId ? 'oi.business_id = $1' : 'oi.seller_id = $1'];
+        const params = [businessId || sellerId];
+        if (businessId) where.push("p.product_origin = 'STORE_HUB_BUSINESS'");
         if (status) {
             where.push('o.status = $2');
             params.push(String(status));
@@ -194,16 +195,16 @@ class OrderRepository {
         return result.rows;
     }
 
-    async getSellerOrderOwnership(client, { orderId, sellerId }) {
-        const result = await client.query(
-            `SELECT
-          COUNT(*)::int AS item_count,
-          COUNT(DISTINCT seller_id)::int AS seller_count,
-          BOOL_OR(seller_id = $2) AS has_access
-       FROM order_items
-       WHERE order_id = $1`,
-            [orderId, sellerId]
-        );
+    async getSellerOrderOwnership(client, { orderId, sellerId, businessId }) {
+        const result = businessId
+            ? await client.query(`SELECT COUNT(*)::int AS item_count,
+                    COUNT(DISTINCT business_id)::int AS seller_count,
+                    BOOL_OR(business_id = $2) AND BOOL_AND(business_id IS NOT NULL) AS has_access
+                FROM order_items WHERE order_id=$1`, [orderId,businessId])
+            : await client.query(`SELECT COUNT(*)::int AS item_count,
+                    COUNT(DISTINCT seller_id)::int AS seller_count,
+                    BOOL_OR(seller_id = $2) AS has_access
+                FROM order_items WHERE order_id=$1`, [orderId,sellerId]);
         return result.rows[0] ?? null;
     }
 

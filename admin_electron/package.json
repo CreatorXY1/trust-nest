@@ -1,0 +1,11 @@
+{
+  "name": "trustnest-admin",
+  "version": "1.0.0",
+  "description": "TrustNest Governed Admin Desktop Client",
+  "main": "dist/main/index.cjs",
+  "author": {
+    "name": "TrustNest",
+    "email": "admin@trustnest.com"
+  },
+  "private": true
+}

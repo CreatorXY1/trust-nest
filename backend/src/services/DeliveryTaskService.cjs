@@ -737,6 +737,7 @@ class DeliveryTaskService {
                 };
                 tasks.push({
                     taskId: row.task_id,
+                    businessId: row.business_id,
                     obligationKey: row.obligation_key,
                     taskState: row.task_status,
                     taskVersion: Number(row.task_version),
@@ -744,13 +745,18 @@ class DeliveryTaskService {
                     assignmentState: row.assignment_status,
                     assignmentVersion: Number(row.assignment_version),
                     canExecute,
+                    businessName: row.business_name,
                     ...(canExecute ? {
                         orderId: row.order_id,
                         orderVersion: Number(row.order_version),
                         orderState: row.order_status,
                         recipientName: row.recipient_name ?? null,
+                        maskedContact: row.recipient_phone_last_four ? {
+                            kind: 'MASKED_PHONE',
+                            display: `•••• ${row.recipient_phone_last_four}`,
+                            relayAvailable: false,
+                        } : null,
                         address: Object.fromEntries(Object.entries(address).filter(([, value]) => value != null && value !== '')),
-                        businessName: row.business_name,
                         items: Array.isArray(row.items) ? row.items : [],
                     } : {}),
                     assignedAt: row.assigned_at,
@@ -782,7 +788,7 @@ class DeliveryTaskService {
         if (!businessId || !actorUserId) throw taskError('SELLER_SCOPE_REQUIRED', 403);
         return this.boundary.execute(async (tx) => {
             const membership = await this.authorizationService.sellerBusinessManagement(tx, {
-                businessId, userId: actorUserId, allowedRoles: ['OWNER'],
+                businessId, userId: actorUserId, allowedRoles: ['SELLER', 'OWNER', 'MANAGER'],
             });
             if (!membership) throw taskError('SELLER_MANAGEMENT_DENIED', 403);
             const tasks = await this.repository.listTasksByBusiness(tx, businessId);
@@ -813,7 +819,7 @@ class DeliveryTaskService {
             const task = await this.repository.findTask(tx, taskId);
             if (!task || task.business_id !== businessId) throw taskError('NOT_FOUND', 404);
             const membership = await this.authorizationService.sellerManagementIntervention(tx, {
-                businessId, userId: actorUserId, task, allowedRoles: ['OWNER'],
+                businessId, userId: actorUserId, task, allowedRoles: ['SELLER', 'OWNER', 'MANAGER'],
             });
             await this.writeAudit(tx, {
                 eventType: 'SELLER_TASK_VIEWED', actorUserId, businessId,
@@ -852,16 +858,16 @@ class DeliveryTaskService {
 
     async assertEligibleInternalActor(tx, businessId, targetUserId) {
         const result = await tx.query(
-            `SELECT bm.user_id
-               FROM business_memberships bm
-               JOIN businesses b ON b.id = bm.business_id
-               JOIN users u ON u.id = bm.user_id
-               JOIN delivery_capabilities c ON c.business_id = bm.business_id AND c.user_id = bm.user_id
-              WHERE bm.business_id = $1 AND bm.user_id = $2 AND bm.status = 'ACTIVE'
+            `SELECT dwm.user_id
+               FROM delivery_worker_memberships dwm
+               JOIN businesses b ON b.id = dwm.business_id
+               JOIN users u ON u.id = dwm.user_id
+               JOIN delivery_capabilities c ON c.business_id = dwm.business_id AND c.user_id = dwm.user_id
+              WHERE dwm.business_id = $1 AND dwm.user_id = $2 AND dwm.status = 'ACTIVE'
                 AND b.status = 'ACTIVE' AND b.verification_status = 'VERIFIED'
-                AND u.role = 'seller' AND u.deleted_at IS NULL
-                AND LOWER(u.email) = LOWER(bm.company_email) AND c.status = 'ACTIVE'
-              FOR SHARE OF bm, b, u, c`,
+                AND u.deleted_at IS NULL
+                AND LOWER(u.email) = LOWER(dwm.email) AND c.status = 'ACTIVE'
+              FOR SHARE OF dwm, b, u, c`,
             [businessId, targetUserId]
         );
         if (!result.rows[0]) throw taskError('ASSIGNMENT_TARGET_NOT_AUTHORIZED', 403);
@@ -869,7 +875,7 @@ class DeliveryTaskService {
 
     async assertSellerManager(tx, businessId, actorUserId, task) {
         return this.authorizationService.sellerManagementIntervention(tx, {
-            businessId, userId: actorUserId, task, allowedRoles: ['OWNER'],
+            businessId, userId: actorUserId, task, allowedRoles: ['SELLER', 'OWNER', 'MANAGER'],
         });
     }
 

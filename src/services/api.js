@@ -95,8 +95,30 @@ export const authAPI = {
   saveDevice: (data) =>
     request('/auth/save-device', { method: 'POST', body: data, auth: true }),
   getGoogleRegistrationContext: (ticket) => request(`/auth/google-registration-context?ticket=${encodeURIComponent(ticket)}`),
-  selectSellerBusiness: (businessId) =>
-    request('/auth/seller/context', { method: 'POST', body: { businessId }, auth: true }),
+  storeHubContext: () => request('/auth/store-hub/context', { auth: true }),
+  registerBusiness: (data, idempotencyKey) => request('/store-hub/business-registration', {
+    method: 'POST', body: data, auth: true,
+    headers: { 'Idempotency-Key': idempotencyKey },
+  }),
+  storeHubManagerRegistration: (businessId) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration`, { auth: true }),
+  saveStoreHubLegalDetails: (businessId, data) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration/legal-details`, { method: 'PUT', body: data, auth: true }),
+  sendStoreHubOwnerVerification: (businessId) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration/owner-verification`, { method: 'POST', auth: true }),
+  confirmStoreHubOwnerEmail: (token) => request('/store-hub/owner-email/confirm', { method: 'POST', body: { token } }),
+  requestStoreHubManagerRecovery: (businessId, requestedManagerEmail, code) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/manager-recovery`, {
+    method: 'POST', body: { requestedManagerEmail, code },
+  }),
+  uploadStoreHubVerificationDocument: (businessId, file, documentType) => {
+    const body = new FormData();
+    body.append('documentType', documentType);
+    body.append('file', file);
+    return request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration/documents`, { method: 'POST', body, auth: true });
+  },
+  submitStoreHubRegistration: (businessId) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration/submit`, { method: 'POST', auth: true }),
+  storeHubWorkforce: () => request('/store-hub/workforce', { auth: true }),
+  inviteStoreHubWorker: (data) => request('/store-hub/workforce/invitations', { method: 'POST', body: data, auth: true }),
+  revokeStoreHubWorkforce: (relationshipId) => request(`/store-hub/workforce/${encodeURIComponent(relationshipId)}`, { method: 'DELETE', auth: true }),
+  redeemStoreHubSetupCode: (data) => request('/store-hub/setup/redeem', { method: 'POST', body: data }),
+  redeemStoreHubSetupCodeExisting: (setupCode) => request('/store-hub/setup/redeem-existing', { method: 'POST', body: { setupCode }, auth: true }),
   inviteSellerEmployee: (data) =>
     request('/auth/seller/invitations', { method: 'POST', body: data, auth: true }),
   acceptSellerInvitation: (token) =>
@@ -252,6 +274,15 @@ export const deliveryAPI = {
     method: 'POST', body, auth: true,
   }),
   activateAssignment: (assignmentId, body) => request(`/seller/delivery/assignments/${assignmentId}/activate`, {
+    method: 'POST', body, auth: true,
+  }),
+  revokeAssignment: (assignmentId, body) => request(`/seller/delivery/assignments/${assignmentId}/revoke`, {
+    method: 'POST', body, auth: true,
+  }),
+  cancelAssignment: (assignmentId, body) => request(`/seller/delivery/assignments/${assignmentId}/cancel`, {
+    method: 'POST', body, auth: true,
+  }),
+  reassignTask: (taskId, body) => request(`/seller/delivery/tasks/${taskId}/reassign`, {
     method: 'POST', body, auth: true,
   }),
   acceptAssignment: (taskId, body) => request(`/delivery/tasks/${taskId}/accept`, {

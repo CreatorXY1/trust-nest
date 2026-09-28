@@ -72,7 +72,8 @@ class OrderController {
     listSellerOrders = async (req, res) => {
         try {
             return res.json(await this.orderService.listSellerOrders({
-                sellerId: req.sellerResourceOwnerId ?? req.user.id,
+                sellerId: req.storeHubContext ? req.user.id : (req.sellerResourceOwnerId ?? req.user.id),
+                businessId: req.storeHubContext?.businessId ?? null,
                 status: req.query?.status,
             }));
         } catch (err) {
@@ -85,7 +86,8 @@ class OrderController {
         try {
             const payload = await this.orderService.updateSellerOrderStatus({
                 orderId: req.params.id,
-                sellerId: req.sellerResourceOwnerId ?? req.user.id,
+                sellerId: req.storeHubContext ? req.user.id : (req.sellerResourceOwnerId ?? req.user.id),
+                businessId: req.storeHubContext?.businessId ?? null,
                 status: req.body?.status,
                 note: req.body?.note,
             });

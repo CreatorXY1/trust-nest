@@ -55,6 +55,13 @@ class SellerMembershipService {
             );
         }
 
+        if (rows.length > 1) {
+            throw new SellerMembershipError(
+                'This account has multiple legacy business relationships and requires account resolution.',
+                409
+            );
+        }
+
         let selected = null;
         if (requestedBusinessId) {
             selected = rows.find((row) => String(row.business_id) === String(requestedBusinessId)) ?? null;
@@ -68,11 +75,8 @@ class SellerMembershipService {
         return {
             rows,
             context: selected,
-            requiresBusinessSelection: !selected,
             memberships: rows.map(publicMembership),
-            publicContext: selected
-                ? publicContext(selected)
-                : { requiresBusinessSelection: true, memberships: rows.map(publicMembership) },
+            publicContext: publicContext(selected),
         };
     }
 

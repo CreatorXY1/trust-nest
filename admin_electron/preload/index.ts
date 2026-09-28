@@ -52,6 +52,37 @@ import {
   UsersListRequest,
   UsersVerifyRequest,
   AppError,
+  // Wave-2 types
+  SellersListRequest,
+  SellersUpdateApprovalRequest,
+  SellersRecordActionRequest,
+  AdminSellersData,
+  AdminSellerApprovalResult,
+  AdminSellerActionResult,
+  ProductsListRequest,
+  ProductsReviewRequest,
+  AdminProductsSummary,
+  AdminProductsData,
+  AdminProductReviewResult,
+  LogisticsUpdateRequest,
+  AdminLogisticsSummary,
+  AdminLogisticsUpdateResult,
+  AdminBuyerSupportSummary,
+  PaymentsLedgerRequest,
+  PaymentsSettlementsRequest,
+  PaymentsAuditRequest,
+  PaymentsReleaseRequest,
+  PaymentsRefundRequest,
+  PaymentsPartialRefundRequest,
+  PaymentsFreezeRequest,
+  PaymentsAdjustmentRequest,
+  AdminPaymentsOverview,
+  AdminPaymentsLedgerData,
+  AdminPaymentsSettlementsData,
+  AdminPaymentsMonitoringData,
+  AdminPaymentsAuditData,
+  AdminPaymentsReportsData,
+  AdminPaymentsActionResult,
 } from '../shared/ipc-contracts';
 
 export interface AdminApi {
@@ -108,6 +139,31 @@ export interface AdminApi {
   uploadRfiResponseAttachment?(request: UploadRfiAttachmentIpcRequest): Promise<RfiAttachmentDto>;
   downloadCourierLabel?(caseType: CaseType, caseId: string): Promise<CollaborationBinaryResult>;
   downloadDeliveryProof?(caseType: CaseType, caseId: string): Promise<CollaborationBinaryResult>;
+  // Wave-2 — Sellers
+  listSellers(query?: SellersListRequest): Promise<AdminSellersData>;
+  updateSellerApproval(req: SellersUpdateApprovalRequest): Promise<AdminSellerApprovalResult>;
+  recordSellerAction(req: SellersRecordActionRequest): Promise<AdminSellerActionResult>;
+  // Wave-2 — Products
+  getProductsSummary(): Promise<AdminProductsSummary>;
+  listProducts(query?: ProductsListRequest): Promise<AdminProductsData>;
+  reviewProduct(req: ProductsReviewRequest): Promise<AdminProductReviewResult>;
+  // Wave-2 — Logistics
+  getLogisticsSummary(): Promise<AdminLogisticsSummary>;
+  updateLogistics(req: LogisticsUpdateRequest): Promise<AdminLogisticsUpdateResult>;
+  // Wave-2 — Buyer Support
+  getBuyerSupportSummary(): Promise<AdminBuyerSupportSummary>;
+  // Wave-2 — Payments & Escrow
+  getPaymentsOverview(): Promise<AdminPaymentsOverview>;
+  getPaymentsLedger(query?: PaymentsLedgerRequest): Promise<AdminPaymentsLedgerData>;
+  getPaymentsSettlements(query?: PaymentsSettlementsRequest): Promise<AdminPaymentsSettlementsData>;
+  getPaymentsMonitoring(): Promise<AdminPaymentsMonitoringData>;
+  getPaymentsAudit(query?: PaymentsAuditRequest): Promise<AdminPaymentsAuditData>;
+  getPaymentsReports(): Promise<AdminPaymentsReportsData>;
+  releaseEscrow(req: PaymentsReleaseRequest): Promise<AdminPaymentsActionResult>;
+  refundEscrow(req: PaymentsRefundRequest): Promise<AdminPaymentsActionResult>;
+  partialRefundEscrow(req: PaymentsPartialRefundRequest): Promise<AdminPaymentsActionResult>;
+  freezeEscrow(req: PaymentsFreezeRequest): Promise<AdminPaymentsActionResult>;
+  adjustEscrow(req: PaymentsAdjustmentRequest): Promise<AdminPaymentsActionResult>;
 }
 
 async function invokeChannel<T>(channel: string, payload?: unknown): Promise<T> {
@@ -188,6 +244,31 @@ const adminApi: AdminApi = {
     invokeChannel<CollaborationBinaryResult>(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_COURIER_LABEL, { caseType, caseId }),
   downloadDeliveryProof: (caseType, caseId) =>
     invokeChannel<CollaborationBinaryResult>(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_DELIVERY_PROOF, { caseType, caseId }),
+  // Wave-2 — Sellers
+  listSellers: (query?) => invokeChannel<AdminSellersData>(ADMIN_CHANNELS.SELLERS_LIST, query),
+  updateSellerApproval: (req) => invokeChannel<AdminSellerApprovalResult>(ADMIN_CHANNELS.SELLERS_UPDATE_APPROVAL, req),
+  recordSellerAction: (req) => invokeChannel<AdminSellerActionResult>(ADMIN_CHANNELS.SELLERS_RECORD_ACTION, req),
+  // Wave-2 — Products
+  getProductsSummary: () => invokeChannel<AdminProductsSummary>(ADMIN_CHANNELS.PRODUCTS_SUMMARY),
+  listProducts: (query?) => invokeChannel<AdminProductsData>(ADMIN_CHANNELS.PRODUCTS_LIST, query),
+  reviewProduct: (req) => invokeChannel<AdminProductReviewResult>(ADMIN_CHANNELS.PRODUCTS_REVIEW, req),
+  // Wave-2 — Logistics
+  getLogisticsSummary: () => invokeChannel<AdminLogisticsSummary>(ADMIN_CHANNELS.LOGISTICS_SUMMARY),
+  updateLogistics: (req) => invokeChannel<AdminLogisticsUpdateResult>(ADMIN_CHANNELS.LOGISTICS_UPDATE, req),
+  // Wave-2 — Buyer Support
+  getBuyerSupportSummary: () => invokeChannel<AdminBuyerSupportSummary>(ADMIN_CHANNELS.BUYER_SUPPORT_SUMMARY),
+  // Wave-2 — Payments & Escrow
+  getPaymentsOverview: () => invokeChannel<AdminPaymentsOverview>(ADMIN_CHANNELS.PAYMENTS_OVERVIEW),
+  getPaymentsLedger: (query?) => invokeChannel<AdminPaymentsLedgerData>(ADMIN_CHANNELS.PAYMENTS_LEDGER, query),
+  getPaymentsSettlements: (query?) => invokeChannel<AdminPaymentsSettlementsData>(ADMIN_CHANNELS.PAYMENTS_SETTLEMENTS, query),
+  getPaymentsMonitoring: () => invokeChannel<AdminPaymentsMonitoringData>(ADMIN_CHANNELS.PAYMENTS_MONITORING),
+  getPaymentsAudit: (query?) => invokeChannel<AdminPaymentsAuditData>(ADMIN_CHANNELS.PAYMENTS_AUDIT, query),
+  getPaymentsReports: () => invokeChannel<AdminPaymentsReportsData>(ADMIN_CHANNELS.PAYMENTS_REPORTS),
+  releaseEscrow: (req) => invokeChannel<AdminPaymentsActionResult>(ADMIN_CHANNELS.PAYMENTS_RELEASE, req),
+  refundEscrow: (req) => invokeChannel<AdminPaymentsActionResult>(ADMIN_CHANNELS.PAYMENTS_REFUND, req),
+  partialRefundEscrow: (req) => invokeChannel<AdminPaymentsActionResult>(ADMIN_CHANNELS.PAYMENTS_PARTIAL_REFUND, req),
+  freezeEscrow: (req) => invokeChannel<AdminPaymentsActionResult>(ADMIN_CHANNELS.PAYMENTS_FREEZE, req),
+  adjustEscrow: (req) => invokeChannel<AdminPaymentsActionResult>(ADMIN_CHANNELS.PAYMENTS_ADJUSTMENT, req),
 };
 
 contextBridge.exposeInMainWorld('adminApi', adminApi);

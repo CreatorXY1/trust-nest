@@ -58,6 +58,36 @@ export const ADMIN_CHANNELS = {
   COLLABORATION_UPLOAD_RFI_RESPONSE_ATTACHMENT: 'collaboration:uploadRfiResponseAttachment',
   COLLABORATION_DOWNLOAD_COURIER_LABEL: 'collaboration:downloadCourierLabel',
   COLLABORATION_DOWNLOAD_DELIVERY_PROOF: 'collaboration:downloadDeliveryProof',
+
+  // Wave-2 — Sellers (Merchant & Catalog Team)
+  SELLERS_LIST: 'admin:sellers:list',
+  SELLERS_UPDATE_APPROVAL: 'admin:sellers:updateApproval',
+  SELLERS_RECORD_ACTION: 'admin:sellers:recordAction',
+
+  // Wave-2 — Products (Merchant & Catalog Team)
+  PRODUCTS_SUMMARY: 'admin:products:summary',
+  PRODUCTS_LIST: 'admin:products:list',
+  PRODUCTS_REVIEW: 'admin:products:review',
+
+  // Wave-2 — Logistics (Fulfillment & Logistics Team)
+  LOGISTICS_SUMMARY: 'admin:logistics:summary',
+  LOGISTICS_UPDATE: 'admin:logistics:update',
+
+  // Wave-2 — Buyer Support (Trust, Safety & Resolution Team)
+  BUYER_SUPPORT_SUMMARY: 'admin:buyerSupport:summary',
+
+  // Wave-2 — Payments & Escrow (Finance & Escrow Team)
+  PAYMENTS_OVERVIEW: 'admin:payments:overview',
+  PAYMENTS_LEDGER: 'admin:payments:ledger',
+  PAYMENTS_SETTLEMENTS: 'admin:payments:settlements',
+  PAYMENTS_MONITORING: 'admin:payments:monitoring',
+  PAYMENTS_AUDIT: 'admin:payments:audit',
+  PAYMENTS_REPORTS: 'admin:payments:reports',
+  PAYMENTS_RELEASE: 'admin:payments:release',
+  PAYMENTS_REFUND: 'admin:payments:refund',
+  PAYMENTS_PARTIAL_REFUND: 'admin:payments:partialRefund',
+  PAYMENTS_FREEZE: 'admin:payments:freeze',
+  PAYMENTS_ADJUSTMENT: 'admin:payments:adjustment',
 } as const;
 
 export type AdminChannel = (typeof ADMIN_CHANNELS)[keyof typeof ADMIN_CHANNELS];
@@ -916,6 +946,293 @@ export interface AdminTeamInviteRevokeResult {
 export interface AdminAssignmentStatusUpdateResult {
   success: boolean;
   assignment: AdminAssignmentRecord;
+}
+
+// ── Wave-2 — Sellers IPC Schemas & Types ─────────────────────────────────────
+
+export const SellersListRequestSchema = z.object({
+  q: z.string().optional(),
+  status: z.string().optional(),
+  limit: z.number().int().min(1).max(300).optional(),
+}).optional();
+export type SellersListRequest = z.infer<typeof SellersListRequestSchema>;
+
+export const SellersUpdateApprovalRequestSchema = z.object({
+  sellerId: z.string().min(1, 'Seller ID is required'),
+  canSell: z.boolean(),
+  reason: z.string().max(500).optional(),
+});
+export type SellersUpdateApprovalRequest = z.infer<typeof SellersUpdateApprovalRequestSchema>;
+
+export const SellersRecordActionRequestSchema = z.object({
+  sellerId: z.string().min(1, 'Seller ID is required'),
+  action: z.enum(['SUSPEND', 'REINSTATE', 'FLAG_REVIEW']),
+  reason: z.string().min(1).max(500),
+});
+export type SellersRecordActionRequest = z.infer<typeof SellersRecordActionRequestSchema>;
+
+export interface AdminSellerRecord {
+  id: string;
+  name: string;
+  email: string;
+  sellerType: string | null;
+  canSell: boolean;
+  isVerified: boolean;
+  onboardingCompleted: boolean;
+  hasGovernmentId: boolean;
+  hasBusinessRegistration: boolean;
+  totalProducts: number;
+  totalOrders: number;
+  avgRating: number;
+  createdAt: string;
+  suspendedAt: string | null;
+}
+
+export interface AdminSellersData {
+  sellers: AdminSellerRecord[];
+}
+
+export interface AdminSellerApprovalResult {
+  success: boolean;
+  sellerId: string;
+  canSell: boolean;
+}
+
+export interface AdminSellerActionResult {
+  success: boolean;
+  sellerId: string;
+  action: string;
+}
+
+// ── Wave-2 — Products IPC Schemas & Types ────────────────────────────────────
+
+export const ProductsSummaryRequestSchema = z.object({}).optional();
+
+export const ProductsListRequestSchema = z.object({
+  q: z.string().optional(),
+  status: z.string().optional(),
+  categoryId: z.string().optional(),
+  limit: z.number().int().min(1).max(300).optional(),
+}).optional();
+export type ProductsListRequest = z.infer<typeof ProductsListRequestSchema>;
+
+export const ProductsReviewRequestSchema = z.object({
+  productId: z.string().min(1, 'Product ID is required'),
+  action: z.enum(['APPROVE', 'REJECT', 'FLAG']),
+  reason: z.string().max(500).optional(),
+});
+export type ProductsReviewRequest = z.infer<typeof ProductsReviewRequestSchema>;
+
+export interface AdminProductsSummary {
+  totalProducts: number;
+  activeProducts: number;
+  flaggedProducts: number;
+  pendingReview: number;
+  categories: { id: string; name: string; productCount: number }[];
+}
+
+export interface AdminProductRecord {
+  id: string;
+  name: string;
+  price: number;
+  currency: string;
+  status: string;
+  sellerId: string;
+  sellerName: string;
+  category: string;
+  imageUrl: string | null;
+  stockQuantity: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminProductsData {
+  products: AdminProductRecord[];
+}
+
+export interface AdminProductReviewResult {
+  success: boolean;
+  productId: string;
+  action: string;
+}
+
+// ── Wave-2 — Logistics IPC Schemas & Types ───────────────────────────────────
+
+export const LogisticsSummaryRequestSchema = z.object({}).optional();
+
+export const LogisticsUpdateRequestSchema = z.object({
+  orderId: z.string().min(1, 'Order ID is required'),
+  courierPartner: z.string().max(100).optional(),
+  trackingId: z.string().max(200).optional(),
+  note: z.string().max(500).optional(),
+});
+export type LogisticsUpdateRequest = z.infer<typeof LogisticsUpdateRequestSchema>;
+
+export interface AdminLogisticsSummary {
+  totalShipments: number;
+  inTransit: number;
+  delivered: number;
+  pendingPickup: number;
+  handoverFailures: number;
+  avgDeliveryDays: number;
+}
+
+export interface AdminLogisticsUpdateResult {
+  success: boolean;
+  orderId: string;
+}
+
+// ── Wave-2 — Buyer Support IPC Schemas & Types ───────────────────────────────
+
+export const BuyerSupportSummaryRequestSchema = z.object({}).optional();
+
+export interface AdminBuyerSupportSummary {
+  totalBuyers: number;
+  activeBuyers: number;
+  pendingInquiries: number;
+  resolvedInquiries: number;
+  accountDeletionQueue: number;
+  recentInquiries: {
+    id: string;
+    buyerName: string;
+    subject: string;
+    status: string;
+    createdAt: string;
+  }[];
+}
+
+// ── Wave-2 — Payments & Escrow IPC Schemas & Types ───────────────────────────
+
+export const PaymentsOverviewRequestSchema = z.object({}).optional();
+export const PaymentsLedgerRequestSchema = z.object({
+  q: z.string().optional(),
+  status: z.string().optional(),
+  limit: z.number().int().min(1).max(300).optional(),
+}).optional();
+export type PaymentsLedgerRequest = z.infer<typeof PaymentsLedgerRequestSchema>;
+
+export const PaymentsSettlementsRequestSchema = z.object({
+  limit: z.number().int().min(1).max(300).optional(),
+}).optional();
+export type PaymentsSettlementsRequest = z.infer<typeof PaymentsSettlementsRequestSchema>;
+
+export const PaymentsMonitoringRequestSchema = z.object({}).optional();
+export const PaymentsAuditRequestSchema = z.object({
+  limit: z.number().int().min(1).max(300).optional(),
+}).optional();
+export type PaymentsAuditRequest = z.infer<typeof PaymentsAuditRequestSchema>;
+
+export const PaymentsReportsRequestSchema = z.object({}).optional();
+
+export const PaymentsReleaseRequestSchema = z.object({
+  orderId: z.string().min(1, 'Order ID is required'),
+  note: z.string().max(500).optional(),
+});
+export type PaymentsReleaseRequest = z.infer<typeof PaymentsReleaseRequestSchema>;
+
+export const PaymentsRefundRequestSchema = z.object({
+  orderId: z.string().min(1, 'Order ID is required'),
+  reason: z.string().min(1).max(500),
+});
+export type PaymentsRefundRequest = z.infer<typeof PaymentsRefundRequestSchema>;
+
+export const PaymentsPartialRefundRequestSchema = z.object({
+  orderId: z.string().min(1, 'Order ID is required'),
+  amount: z.number().positive('Refund amount must be positive'),
+  reason: z.string().min(1).max(500),
+});
+export type PaymentsPartialRefundRequest = z.infer<typeof PaymentsPartialRefundRequestSchema>;
+
+export const PaymentsFreezeRequestSchema = z.object({
+  orderId: z.string().min(1, 'Order ID is required'),
+  reason: z.string().min(1).max(500),
+});
+export type PaymentsFreezeRequest = z.infer<typeof PaymentsFreezeRequestSchema>;
+
+export const PaymentsAdjustmentRequestSchema = z.object({
+  orderId: z.string().min(1, 'Order ID is required'),
+  amount: z.number(),
+  reason: z.string().min(1).max(500),
+});
+export type PaymentsAdjustmentRequest = z.infer<typeof PaymentsAdjustmentRequestSchema>;
+
+export interface AdminPaymentsOverview {
+  totalEscrowHeld: number;
+  totalReleased: number;
+  totalRefunded: number;
+  totalFrozen: number;
+  pendingSettlements: number;
+  currency: string;
+}
+
+export interface AdminEscrowLedgerEntry {
+  id: string;
+  orderId: string;
+  buyerName: string;
+  sellerName: string;
+  amount: number;
+  currency: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminPaymentsLedgerData {
+  entries: AdminEscrowLedgerEntry[];
+}
+
+export interface AdminSettlementRecord {
+  id: string;
+  sellerId: string;
+  sellerName: string;
+  amount: number;
+  currency: string;
+  status: string;
+  settledAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminPaymentsSettlementsData {
+  settlements: AdminSettlementRecord[];
+}
+
+export interface AdminPaymentsMonitoringData {
+  alerts: {
+    id: string;
+    type: string;
+    severity: string;
+    message: string;
+    orderId: string | null;
+    createdAt: string;
+  }[];
+}
+
+export interface AdminPaymentsAuditData {
+  entries: {
+    id: string;
+    action: string;
+    performedBy: string;
+    orderId: string | null;
+    amount: number | null;
+    note: string | null;
+    createdAt: string;
+  }[];
+}
+
+export interface AdminPaymentsReportsData {
+  summary: {
+    period: string;
+    totalVolume: number;
+    totalFees: number;
+    netPayouts: number;
+    refundRate: number;
+  };
+}
+
+export interface AdminPaymentsActionResult {
+  success: boolean;
+  orderId: string;
+  action: string;
 }
 
 // ── Boundary Safety Utility ──────────────────────────────────────────────────

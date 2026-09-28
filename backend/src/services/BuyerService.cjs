@@ -203,14 +203,33 @@ class BuyerService {
             const products = await this.buyerRepository.findActiveProductsForOrder(client, productIds);
             const productsMap = Object.fromEntries(products.map((p) => [p.id, p]));
 
-            const sellerIds = [...new Set(products.map((product) => product.seller_id))].sort();
+            const productBusinessIds = new Map();
+            const legacySellerIds = new Set();
+            const storeHubBusinessIds = new Set();
+            for (const product of products) {
+                const origin = String(product.product_origin ?? '').toUpperCase();
+                if (origin === 'STORE_HUB_BUSINESS') {
+                    if (!product.business_id) {
+                        throw new BuyerServiceError('Store Hub product business identity is unresolved; order cannot be placed.', 409);
+                    }
+                    storeHubBusinessIds.add(product.business_id);
+                } else if (origin === 'LEGACY_SELLER') {
+                    if (product.business_id) {
+                        throw new BuyerServiceError('Legacy product business identity is inconsistent; order cannot be placed.', 409);
+                    }
+                    legacySellerIds.add(product.seller_id);
+                } else {
+                    throw new BuyerServiceError('Product business identity is unresolved; order cannot be placed.', 409);
+                }
+            }
+
+            const sellerIds = [...legacySellerIds].sort();
             const lockedSellers = await this.buyerRepository.lockSellerAccountsForBusinessIdentity(client, sellerIds);
             const sellerMap = new Map(lockedSellers.map((seller) => [seller.id, seller]));
             if (sellerMap.size !== sellerIds.length) {
                 throw new BuyerServiceError('Seller business identity is unresolved; order cannot be placed.', 409);
             }
 
-            const businessBySeller = new Map();
             for (const sellerId of sellerIds) {
                 const seller = sellerMap.get(sellerId);
                 if (
@@ -221,8 +240,15 @@ class BuyerService {
                 ) {
                     throw new BuyerServiceError('Seller is not currently eligible for a new order.', 409);
                 }
+            }
 
-                const candidates = await this.buyerRepository.findBusinessCandidatesForSeller(client, sellerId);
+            const lockedBusinesses = await this.buyerRepository.lockBusinessesForOrderIdentity(client, {
+                sellerIds,
+                businessIds: [...storeHubBusinessIds].sort(),
+            });
+            const businessesById = new Map(lockedBusinesses.map((business) => [business.id, business]));
+            for (const sellerId of sellerIds) {
+                const candidates = lockedBusinesses.filter((business) => business.seller_account_id === sellerId);
                 if (candidates.length !== 1) {
                     throw new BuyerServiceError('Seller business identity is unresolved; order cannot be placed.', 409);
                 }
@@ -234,7 +260,23 @@ class BuyerService {
                 ) {
                     throw new BuyerServiceError('Seller business is not currently eligible for a new order.', 409);
                 }
-                businessBySeller.set(sellerId, business.id);
+                for (const product of products) {
+                    if (product.product_origin === 'LEGACY_SELLER' && product.seller_id === sellerId) {
+                        productBusinessIds.set(product.id, business.id);
+                    }
+                }
+            }
+
+            for (const businessId of storeHubBusinessIds) {
+                const business = businessesById.get(businessId);
+                if (!business || business.status !== 'ACTIVE' || business.verification_status !== 'VERIFIED') {
+                    throw new BuyerServiceError('Store Hub business is not currently eligible for a new order.', 409);
+                }
+                for (const product of products) {
+                    if (product.product_origin === 'STORE_HUB_BUSINESS' && product.business_id === businessId) {
+                        productBusinessIds.set(product.id, business.id);
+                    }
+                }
             }
 
             let subtotal = 0, escrowFee = 0;
@@ -276,7 +318,7 @@ class BuyerService {
                     orderId,
                     productId: item.productId,
                     sellerId: p.seller_id,
-                    businessId: businessBySeller.get(p.seller_id),
+                    businessId: productBusinessIds.get(p.id),
                     quantity: item.quantity,
                     price: p.seller_price ?? p.price,
                 });

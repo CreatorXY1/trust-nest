@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
 import { deliveryAPI } from '../../services/api';
 import './delivery-workspace.css';
+import { StateLabel } from '../../components/delivery/DeliveryTaskViews';
 
 const newIdempotencyKey = () => globalThis.crypto?.randomUUID?.()
   ?? `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
@@ -14,162 +16,77 @@ function messageFor(error) {
   return error?.message || 'The request could not be completed. Refresh the task and try again.';
 }
 
-function dateTime(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
-}
+function AssignmentManagementActions({ task, assignment, activeCapabilities, actorUserId, busy,
+  onActivate, onRevoke, onCancel, onReassign }) {
+  const [action, setAction] = useState('');
+  const [reason, setReason] = useState('');
+  const [targetUserId, setTargetUserId] = useState('');
+  const reassignTargets = activeCapabilities.filter((item) =>
+    String(item.user_id).toLowerCase() !== String(assignment.actorUserId).toLowerCase()
+    && String(item.user_id).toLowerCase() !== String(actorUserId).toLowerCase());
+  const canMutateAssignment = ['ASSIGNED', 'ACCEPTED'].includes(assignment.status);
+  const canReassign = canMutateAssignment && reassignTargets.length > 0
+    && ['NOT_STARTED', 'IN_PROGRESS'].includes(task.taskState);
 
-function addressLines(address = {}) {
-  return [address.line1, address.line2, address.city, address.province,
-    address.postalCode, address.country].filter(Boolean);
-}
+  const submit = (event) => {
+    event.preventDefault();
+    const normalizedReason = reason.trim();
+    if (!normalizedReason) return;
+    if (action === 'REVOKE') onRevoke(task, assignment, normalizedReason);
+    if (action === 'CANCEL') onCancel(task, assignment, normalizedReason);
+    if (action === 'REASSIGN' && targetUserId) onReassign(task, assignment, targetUserId, normalizedReason);
+    setAction('');
+    setReason('');
+    setTargetUserId('');
+  };
 
-function StateLabel({ value }) {
-  const text = String(value || 'UNKNOWN').replaceAll('_', ' ').toLowerCase()
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
-  return <span className={`delivery-state delivery-state--${String(value || '').toLowerCase()}`}>{text}</span>;
-}
-
-function AssignmentCard({ task, selected, onSelect }) {
   return (
-    <button type="button" className={`delivery-task-row${selected ? ' is-selected' : ''}`}
-      onClick={onSelect} aria-pressed={selected}>
-      <span className="delivery-task-row__top">
-        <span className="delivery-order-ref">{task.orderId ? `Order ${task.orderId}` : `Task ${task.taskId}`}</span>
-        <StateLabel value={task.taskState} />
-      </span>
-      <span className="delivery-task-row__meta">
-        <span>{task.canExecute ? (task.recipientName || task.businessName || 'Delivery task') : 'Assignment needs your response'}</span>
-        <span>{task.assignmentState === 'ASSIGNED' ? 'Needs your response' : 'Assigned to you'}</span>
-      </span>
-      <span className="delivery-task-row__bottom">
-        <span>{task.canExecute ? (task.address?.city || task.address?.province || 'Address unavailable') : 'Details hidden'}</span>
-        <span>{task.canExecute ? `${task.items?.length || 0} ${task.items?.length === 1 ? 'item' : 'items'}` : 'Details hidden'}</span>
-      </span>
-    </button>
+    <div className="delivery-assignment-controls">
+      {assignment.status === 'PROPOSED' && <button className="seller-btn-primary seller-btn-primary--small"
+        type="button" disabled={busy} onClick={() => onActivate(task, assignment)}>Activate assignment</button>}
+      {canMutateAssignment && <>
+        <button className="seller-btn-secondary seller-btn-primary--small" type="button" disabled={busy}
+          onClick={() => { setAction(action === 'REVOKE' ? '' : 'REVOKE'); setReason(''); }}>
+          Revoke assignment
+        </button>
+        <button className="seller-btn-secondary seller-btn-primary--small" type="button" disabled={busy}
+          onClick={() => { setAction(action === 'CANCEL' ? '' : 'CANCEL'); setReason(''); }}>
+          Cancel assignment
+        </button>
+      </>}
+      {canReassign && <button className="seller-btn-secondary seller-btn-primary--small" type="button" disabled={busy}
+        onClick={() => { setAction(action === 'REASSIGN' ? '' : 'REASSIGN'); setReason(''); }}>
+        Reassign
+      </button>}
+      {action && <form className="delivery-assignment-action-form" onSubmit={submit}>
+        {action === 'REASSIGN' && <label>
+          New Delivery Actor
+          <select value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)} required>
+            <option value="">Choose an active Delivery Actor</option>
+            {reassignTargets.map((item) => (
+              <option key={item.id} value={item.user_id}>Actor …{String(item.user_id).slice(-6)}</option>
+            ))}
+          </select>
+        </label>}
+        <label>
+          Reason
+          <textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1024} required />
+        </label>
+        <button className="seller-btn-primary seller-btn-primary--small" type="submit"
+          disabled={busy || !reason.trim() || (action === 'REASSIGN' && !targetUserId)}>
+          Confirm {action === 'REVOKE' ? 'revocation' : action === 'CANCEL' ? 'cancellation' : 'reassignment'}
+        </button>
+        <button className="seller-btn-secondary seller-btn-primary--small" type="button"
+          onClick={() => setAction('')}>Keep assignment</button>
+      </form>}
+    </div>
   );
 }
 
-function ActorTaskDetail({ task, onAction, busy }) {
-  const [declineReason, setDeclineReason] = useState('');
-  const [outcome, setOutcome] = useState('FAILED');
-  const [outcomeReason, setOutcomeReason] = useState('');
-  const [completionNote, setCompletionNote] = useState('');
-  const address = addressLines(task.address);
-
-  return (
-    <section className="delivery-detail" aria-labelledby="delivery-detail-title">
-      <div className="delivery-detail__header">
-        <div>
-          <p className="delivery-detail__eyebrow">Assigned delivery</p>
-          <h2 id="delivery-detail-title">{task.orderId ? `Order ${task.orderId}` : 'Assignment details unavailable'}</h2>
-          <p className="delivery-muted">Task {task.taskId}</p>
-        </div>
-        <div className="delivery-detail__states">
-          <StateLabel value={task.taskState} />
-          <StateLabel value={task.assignmentState} />
-        </div>
-      </div>
-
-      <div className="delivery-detail__facts">
-        <div className="delivery-fact">
-          <span className="delivery-fact__label">Deliver to</span>
-          <strong>{task.recipientName || 'Recipient name unavailable'}</strong>
-          {address.length ? <address>{address.map((line) => <span key={line}>{line}</span>)}</address>
-            : <span className="delivery-muted">Address unavailable. Contact the business owner before starting.</span>}
-        </div>
-        <div className="delivery-fact">
-          <span className="delivery-fact__label">Business</span>
-          <strong>{task.canExecute ? (task.businessName || 'TrustNest seller') : 'Business details hidden'}</strong>
-          <span className="delivery-muted">Assigned {dateTime(task.assignedAt)}</span>
-        </div>
-      </div>
-
-      <div className="delivery-items">
-        <h3>Order items</h3>
-        {task.items?.length ? <ul>{task.items.map((item, index) => (
-          <li key={`${item.name}-${index}`}><span>{item.name || 'Item'}</span><span>Qty {item.quantity}</span></li>
-        ))}</ul> : <p className="delivery-muted">Item summary unavailable.</p>}
-      </div>
-
-      <div className="delivery-detail__meta">
-        <span>Started {dateTime(task.startedAt)}</span>
-        <span>{task.canExecute ? <>Order status <StateLabel value={task.orderState} /></> : 'Order details hidden'}</span>
-      </div>
-
-      {task.assignmentState === 'ASSIGNED' && (
-        <div className="delivery-actions">
-          <p className="delivery-callout">Review the address and item summary before responding to this assignment.</p>
-          <div className="delivery-action-buttons">
-            <button className="seller-btn-primary" type="button" disabled={busy || !task.canExecute || !address.length}
-              onClick={() => onAction(task, 'accept')}>Accept assignment</button>
-            <button className="seller-btn-secondary" type="button" disabled={busy}
-              onClick={() => setDeclineReason((value) => value ? '' : ' ') }>
-              {declineReason ? 'Cancel decline' : 'Decline'}
-            </button>
-          </div>
-          {task.canExecute && !address.length && <p className="delivery-muted">Accept is unavailable because this task has no delivery address.</p>}
-          {!task.canExecute && <p className="delivery-callout">Your Delivery Actor capability is inactive. The order address is hidden; you may decline this offer or contact the business owner.</p>}
-          {declineReason && <form className="delivery-inline-form" onSubmit={(event) => {
-            event.preventDefault(); onAction(task, 'decline', declineReason.trim());
-          }}>
-            <label htmlFor={`decline-${task.assignmentId}`}>Reason for declining</label>
-            <textarea id={`decline-${task.assignmentId}`} value={declineReason.trim()}
-              onChange={(event) => setDeclineReason(event.target.value)} maxLength={1024} required />
-            <button className="seller-btn-primary" type="submit" disabled={busy || !declineReason.trim()}>Submit decline</button>
-          </form>}
-        </div>
-      )}
-
-      {task.assignmentState === 'ACCEPTED' && task.taskState === 'NOT_STARTED' && (
-        <div className="delivery-actions">
-          <p className="delivery-callout">Starting records this delivery attempt. Confirm the task details before continuing.</p>
-          <button className="seller-btn-primary" type="button" disabled={busy || !task.canExecute || !address.length}
-            onClick={() => onAction(task, 'start')}>Start delivery</button>
-        </div>
-      )}
-
-      {task.assignmentState === 'ACCEPTED' && task.taskState === 'IN_PROGRESS' && (
-        <div className="delivery-actions">
-          <h3>Record an outcome</h3>
-          <form className="delivery-inline-form" onSubmit={(event) => {
-            event.preventDefault(); onAction(task, 'outcome', { outcome, reason: outcomeReason.trim() });
-          }}>
-            <label htmlFor={`outcome-${task.taskId}`}>Outcome</label>
-            <select id={`outcome-${task.taskId}`} value={outcome} onChange={(event) => setOutcome(event.target.value)}>
-              <option value="FAILED">Delivery failed</option>
-              <option value="RETURNED">Return to seller</option>
-              <option value="CANCELLED">Cancel task</option>
-            </select>
-            <label htmlFor={`outcome-reason-${task.taskId}`}>Reason</label>
-            <textarea id={`outcome-reason-${task.taskId}`} value={outcomeReason}
-              onChange={(event) => setOutcomeReason(event.target.value)} maxLength={1024} required />
-            <button className="seller-btn-secondary" type="submit" disabled={busy || !outcomeReason.trim()}>
-              Save outcome
-            </button>
-          </form>
-          <div className="delivery-inline-form delivery-complete-form">
-            <label htmlFor={`completion-note-${task.taskId}`}>Completion note</label>
-            <textarea id={`completion-note-${task.taskId}`} value={completionNote}
-              onChange={(event) => setCompletionNote(event.target.value)} maxLength={1024}
-              placeholder="Add a short delivery handoff note" />
-            <button className="seller-btn-primary" type="button" disabled={busy || !completionNote.trim()}
-              onClick={() => onAction(task, 'complete', completionNote.trim())}>Complete delivery</button>
-            <p className="delivery-muted">The server checks the completion gate and order version before any state change.</p>
-          </div>
-        </div>
-      )}
-
-      {task.taskState === 'FAILED' && (
-        <p className="delivery-callout">This task has failed. A retry route is not currently available in the portal; keep this task identity for any governed retry.</p>
-      )}
-    </section>
-  );
-}
-
-function SellerTaskManagement({ tasks, capabilities, loading, error, onRefresh, onPropose, onActivate, busy }) {
-  const activeCapabilities = capabilities.filter((item) => item.status === 'ACTIVE');
+function SellerTaskManagement({ tasks, capabilities, actorUserId, loading, error, onRefresh, onPropose,
+  onActivate, onRevoke, onCancel, onReassign, busy }) {
+  const activeCapabilities = capabilities.filter((item) => item.status === 'ACTIVE'
+    && String(item.user_id).toLowerCase() !== String(actorUserId).toLowerCase());
   const [targets, setTargets] = useState({});
   const predecessorStatuses = new Set(['DECLINED', 'REVOKED', 'CANCELLED', 'CLOSED']);
 
@@ -185,7 +102,7 @@ function SellerTaskManagement({ tasks, capabilities, loading, error, onRefresh, 
         <button className="seller-btn-secondary" type="button" onClick={onRefresh} disabled={loading}>Refresh</button>
       </div>
       {activeCapabilities.length === 0 && <p className="delivery-callout">
-        No active Delivery Actor capability is available for assignment. Capability changes remain controlled by the server gate.
+        No other active Delivery Actor capability is available for assignment. Capability changes remain controlled by the server gate.
       </p>}
       {loading ? <p className="delivery-empty">Loading business tasks…</p> : tasks.length === 0
         ? <p className="delivery-empty">No delivery tasks are available for this business yet.</p>
@@ -212,8 +129,9 @@ function SellerTaskManagement({ tasks, capabilities, loading, error, onRefresh, 
                 <div className="delivery-assignment-entry" key={assignment.assignmentId}>
                   <span>{assignment.actorSubjectType === 'INTERNAL_USER' ? `Actor …${String(assignment.actorUserId || '').slice(-6)}` : 'External provider'}</span>
                   <StateLabel value={assignment.status} />
-                  {assignment.status === 'PROPOSED' && <button className="seller-btn-primary seller-btn-primary--small"
-                    type="button" disabled={busy} onClick={() => onActivate(task, assignment)}>Activate assignment</button>}
+                  <AssignmentManagementActions task={task} assignment={assignment}
+                    activeCapabilities={activeCapabilities} actorUserId={actorUserId} busy={busy} onActivate={onActivate}
+                    onRevoke={onRevoke} onCancel={onCancel} onReassign={onReassign} />
                 </div>
               )) : <span className="delivery-muted">No assignment history</span>}
             </div>
@@ -245,32 +163,14 @@ function SellerTaskManagement({ tasks, capabilities, loading, error, onRefresh, 
 }
 
 export default function DeliveryWorkspacePage() {
-  const [view, setView] = useState('actor');
-  const [actorTasks, setActorTasks] = useState([]);
+  const { user } = useAuth();
+  const actorUserId = user?.id ?? '';
   const [sellerTasks, setSellerTasks] = useState([]);
   const [capabilities, setCapabilities] = useState([]);
-  const [selectedTaskId, setSelectedTaskId] = useState(null);
-  const [actorLoading, setActorLoading] = useState(true);
   const [managementLoading, setManagementLoading] = useState(false);
   const [managementError, setManagementError] = useState('');
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
-  const selectedTask = useMemo(() => actorTasks.find((task) => task.taskId === selectedTaskId)
-    ?? actorTasks[0] ?? null, [actorTasks, selectedTaskId]);
-
-  const refreshActor = useCallback(async () => {
-    setActorLoading(true);
-    try {
-      const result = await deliveryAPI.listActorTasks();
-      setActorTasks(result?.tasks ?? []);
-      setSelectedTaskId((current) => current && result?.tasks?.some((task) => task.taskId === current)
-        ? current : result?.tasks?.[0]?.taskId ?? null);
-    } catch (error) {
-      setActorTasks([]);
-      setSelectedTaskId(null);
-      setNotice({ kind: 'error', text: messageFor(error) });
-    } finally { setActorLoading(false); }
-  }, []);
 
   const refreshManagement = useCallback(async () => {
     setManagementLoading(true);
@@ -282,7 +182,7 @@ export default function DeliveryWorkspacePage() {
     if (taskResult.status === 'fulfilled') setSellerTasks(taskResult.value?.tasks ?? []);
     else nextError = taskResult.reason?.payload?.code === 'SELLER_MANAGEMENT_DENIED'
       || taskResult.reason?.status === 403
-      ? 'Business task management is available to authorized business Owners.'
+      ? 'Business task management is available to authorized business Owners and Managers.'
       : messageFor(taskResult.reason);
     if (capabilityResult.status === 'fulfilled') setCapabilities(capabilityResult.value?.capabilities ?? []);
     else if (!nextError) nextError = messageFor(capabilityResult.reason);
@@ -290,30 +190,7 @@ export default function DeliveryWorkspacePage() {
     setManagementLoading(false);
   }, []);
 
-  const refreshCurrentView = useCallback(() => view === 'actor' ? refreshActor() : refreshManagement(),
-    [view, refreshActor, refreshManagement]);
-
-  useEffect(() => { refreshActor(); }, [refreshActor]);
-
-  const runActorAction = async (task, action, value) => {
-    setBusy(true); setNotice(null);
-    const common = { expectedTaskVersion: task.taskVersion,
-      expectedAssignmentVersion: task.assignmentVersion, idempotencyKey: newIdempotencyKey() };
-    try {
-      if (action === 'accept') await deliveryAPI.acceptAssignment(task.taskId, common);
-      if (action === 'decline') await deliveryAPI.declineAssignment(task.taskId, { ...common, reason: value });
-      if (action === 'start') await deliveryAPI.startTask(task.taskId, common);
-      if (action === 'outcome') await deliveryAPI.recordOutcome(task.taskId, { ...common,
-        outcome: value.outcome, reason: value.reason });
-      if (action === 'complete') await deliveryAPI.completeTask(task.taskId, { ...common,
-        expectedOrderVersion: task.orderVersion, evidence: [{ kind: 'NOTE', note: value }] });
-      setNotice({ kind: 'success', text: 'Delivery task updated.' });
-      await refreshActor();
-    } catch (error) {
-      setNotice({ kind: 'error', text: messageFor(error) });
-      if (error?.payload?.code === 'VERSION_CONFLICT') await refreshActor();
-    } finally { setBusy(false); }
-  };
+  useEffect(() => { refreshManagement(); }, [refreshManagement]);
 
   const proposeAssignment = async (task, targetUserId, predecessorAssignmentId) => {
     if (!targetUserId) return;
@@ -338,49 +215,55 @@ export default function DeliveryWorkspacePage() {
         idempotencyKey: newIdempotencyKey(),
       });
       setNotice({ kind: 'success', text: 'Assignment activated.' });
-      await Promise.all([refreshActor(), refreshManagement()]);
+      await refreshManagement();
     } catch (error) { setNotice({ kind: 'error', text: messageFor(error) }); }
     finally { setBusy(false); }
   };
 
+  const updateAssignment = async (task, assignment, operation, payload = {}) => {
+    setBusy(true); setNotice(null);
+    const body = {
+      expectedTaskVersion: task.taskVersion,
+      expectedAssignmentVersion: assignment.version,
+      idempotencyKey: newIdempotencyKey(),
+      ...payload,
+    };
+    try {
+      if (operation === 'revoke') await deliveryAPI.revokeAssignment(assignment.assignmentId, body);
+      if (operation === 'cancel') await deliveryAPI.cancelAssignment(assignment.assignmentId, body);
+      if (operation === 'reassign') await deliveryAPI.reassignTask(task.taskId, {
+        ...body, assignmentId: assignment.assignmentId,
+      });
+      setNotice({ kind: 'success', text: operation === 'reassign'
+        ? 'The prior assignment was closed and a successor was created for the same task.'
+        : operation === 'revoke' ? 'Assignment authority was revoked.' : 'Assignment was cancelled.' });
+      await refreshManagement();
+    } catch (error) { setNotice({ kind: 'error', text: messageFor(error) }); }
+    finally { setBusy(false); }
+  };
+
+  const revokeAssignment = (task, assignment, reason) => updateAssignment(task, assignment, 'revoke', { reason });
+  const cancelAssignment = (task, assignment, reason) => updateAssignment(task, assignment, 'cancel', { reason });
+  const reassignAssignment = (task, assignment, targetUserId, reason) => updateAssignment(task, assignment, 'reassign', {
+    targetUserId, reason,
+  });
+
   return (
     <main className="delivery-workspace">
       <header className="delivery-page-header">
-        <div><h1 className="seller-portal-page-title">Delivery</h1>
-          <p>Assigned deliveries and business task oversight.</p></div>
-        <button className="seller-btn-secondary" type="button" onClick={refreshCurrentView} disabled={view === 'actor' ? actorLoading : managementLoading}>
+        <div><h1 className="seller-portal-page-title">Delivery management</h1>
+          <p>Assign and oversee delivery work for this business.</p></div>
+        <button className="seller-btn-secondary" type="button" onClick={refreshManagement} disabled={managementLoading}>
           <i className="ti ti-refresh" aria-hidden="true" /> Refresh
         </button>
       </header>
 
       {notice && <div className={`delivery-alert delivery-alert--${notice.kind}`} role="status">{notice.text}</div>}
 
-      <div className="delivery-view-tabs" role="group" aria-label="Delivery workspace views">
-        <button type="button" aria-pressed={view === 'actor'} className={view === 'actor' ? 'is-active' : ''}
-          onClick={() => setView('actor')}>My deliveries <span>{actorTasks.length}</span></button>
-        <button type="button" aria-pressed={view === 'management'} className={view === 'management' ? 'is-active' : ''}
-          onClick={() => { setView('management'); refreshManagement(); }}>Business tasks <span>{sellerTasks.length}</span></button>
-      </div>
-
-      {view === 'actor' ? (
-        <div className="delivery-actor-layout">
-          <section className="delivery-task-list" aria-label="Assigned deliveries">
-            <div className="delivery-list-heading"><h2>Assigned to me</h2><span>{actorTasks.length} active</span></div>
-            {actorLoading ? <p className="delivery-empty">Loading assigned deliveries…</p>
-              : actorTasks.length === 0 ? <div className="delivery-empty-state">
-                <i className="ti ti-truck-delivery" aria-hidden="true" />
-                <h3>No assigned deliveries</h3>
-                <p>New assignments from your business will appear here.</p>
-              </div> : actorTasks.map((task) => <AssignmentCard key={task.assignmentId} task={task}
-                selected={selectedTask?.taskId === task.taskId} onSelect={() => setSelectedTaskId(task.taskId)} />)}
-          </section>
-          {selectedTask ? <ActorTaskDetail key={selectedTask.assignmentId} task={selectedTask} onAction={runActorAction} busy={busy} />
-            : <section className="delivery-detail delivery-detail--empty"><h2>Select a delivery</h2>
-              <p>Assignment details and available actions will appear here.</p></section>}
-        </div>
-      ) : <SellerTaskManagement tasks={sellerTasks} capabilities={capabilities}
+      <SellerTaskManagement tasks={sellerTasks} capabilities={capabilities} actorUserId={actorUserId}
         loading={managementLoading} error={managementError} onRefresh={refreshManagement}
-        onPropose={proposeAssignment} onActivate={activateAssignment} busy={busy} />}
+        onPropose={proposeAssignment} onActivate={activateAssignment} onRevoke={revokeAssignment}
+        onCancel={cancelAssignment} onReassign={reassignAssignment} busy={busy} />
     </main>
   );
 }

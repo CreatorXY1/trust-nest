@@ -6,6 +6,12 @@ function sellerResourceOwnerId(req) {
     return req.sellerResourceOwnerId ?? req.user.id;
 }
 
+function sellerResourceScope(req) {
+    return req.storeHubContext
+        ? { sellerId: req.user.id, businessId: req.storeHubContext.businessId }
+        : { sellerId: sellerResourceOwnerId(req), businessId: null };
+}
+
 class SellerController {
     constructor({
         sellerService,
@@ -36,7 +42,7 @@ class SellerController {
 
     getDashboard = async (req, res) => {
         try {
-            return res.json(await this.sellerService.getDashboard(sellerResourceOwnerId(req), req.query));
+            return res.json(await this.sellerService.getDashboard(sellerResourceScope(req), req.query));
         } catch (err) {
             console.error('[SellerDashboard]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to load seller dashboard' });
@@ -45,7 +51,7 @@ class SellerController {
 
     listProducts = async (req, res) => {
         try {
-            return res.json(await this.sellerService.listProducts(sellerResourceOwnerId(req)));
+            return res.json(await this.sellerService.listProducts(sellerResourceScope(req)));
         } catch (err) {
             console.error('[SellerProductsList]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to load seller products' });
@@ -69,7 +75,7 @@ class SellerController {
             try {
                 return res.json(await this.sellerService.uploadProductPhotos({
                     files,
-                    userId: sellerResourceOwnerId(req),
+                    userId: req.storeHubContext ? req.storeHubContext.businessId : sellerResourceOwnerId(req),
                     scope: 'business',
                 }));
             } catch (uploadErr) {
@@ -82,7 +88,10 @@ class SellerController {
     createProduct = async (req, res) => {
         try {
             return res.status(201).json(await this.sellerService.createProduct({
-                sellerId: sellerResourceOwnerId(req),
+                sellerId: req.storeHubContext ? req.user.id : sellerResourceOwnerId(req),
+                businessId: req.storeHubContext?.businessId ?? null,
+                actorId: req.user.id,
+                requestId: req.id ?? req.requestId,
                 user: req.user,
                 body: req.body,
             }));
@@ -97,7 +106,9 @@ class SellerController {
         try {
             return res.json(await this.sellerService.updateProduct({
                 productId: req.params.id,
-                sellerId: sellerResourceOwnerId(req),
+                sellerId: sellerResourceScope(req),
+                actorId: req.user.id,
+                requestId: req.id ?? req.requestId,
                 user: req.user,
                 body: req.body,
             }));
@@ -113,8 +124,10 @@ class SellerController {
         try {
             return res.json(await this.sellerService.updateProductActive({
                 productId: req.params.id,
-                sellerId: sellerResourceOwnerId(req),
+                sellerId: sellerResourceScope(req),
                 isActive: req.body?.isActive,
+                actorId: req.user.id,
+                requestId: req.id ?? req.requestId,
             }));
         } catch (err) {
             if (err instanceof SellerServiceError && err.status === 404) return res.status(404).json({ message: err.message });
@@ -127,7 +140,9 @@ class SellerController {
         try {
             return res.json(await this.sellerService.archiveProduct({
                 productId: req.params.id,
-                sellerId: sellerResourceOwnerId(req),
+                sellerId: sellerResourceScope(req),
+                actorId: req.user.id,
+                requestId: req.id ?? req.requestId,
             }));
         } catch (err) {
             if (err instanceof SellerServiceError && err.status === 404) return res.status(404).json({ message: err.message });
@@ -140,7 +155,9 @@ class SellerController {
         try {
             return res.json(await this.sellerService.restoreProduct({
                 productId: req.params.id,
-                sellerId: sellerResourceOwnerId(req),
+                sellerId: sellerResourceScope(req),
+                actorId: req.user.id,
+                requestId: req.id ?? req.requestId,
             }));
         } catch (err) {
             if (err instanceof SellerServiceError && err.status === 404) return res.status(404).json({ message: err.message });
@@ -151,7 +168,7 @@ class SellerController {
 
     listCustomers = async (req, res) => {
         try {
-            return res.json(await this.sellerService.listCustomers(sellerResourceOwnerId(req)));
+            return res.json(await this.sellerService.listCustomers(sellerResourceScope(req)));
         } catch (err) {
             console.error('[SellerCustomersList]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to load seller customers' });
@@ -160,7 +177,7 @@ class SellerController {
 
     listReviews = async (req, res) => {
         try {
-            return res.json(await this.sellerService.listReviews(sellerResourceOwnerId(req)));
+            return res.json(await this.sellerService.listReviews(sellerResourceScope(req)));
         } catch (err) {
             console.error('[SellerReviewsList]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to load seller reviews' });

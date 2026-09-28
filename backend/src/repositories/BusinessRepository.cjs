@@ -88,6 +88,68 @@ class BusinessRepository {
         return result.rows;
     }
 
+    async findActiveStoreHubRelationshipsForUser(userId, client) {
+        const q = this.executor(client);
+        const result = await q.query(
+            `SELECT
+                bm.id AS relationship_id,
+                bm.business_id,
+                bm.business_role AS relationship_type,
+                'BUSINESS_MEMBERSHIP'::text AS relationship_source,
+                b.display_name AS business_display_name,
+                b.status AS business_status,
+                b.verification_status AS business_verification_status,
+                b.seller_account_id
+             FROM business_memberships bm
+             JOIN businesses b ON b.id = bm.business_id
+             JOIN users u ON u.id = bm.user_id
+             WHERE bm.user_id = $1
+               AND bm.authority_model = 'STORE_HUB'
+               AND bm.business_role IN ('MANAGER','SELLER')
+               AND bm.status = 'ACTIVE'
+               AND b.status = 'ACTIVE'
+               AND u.deleted_at IS NULL
+               AND LOWER(u.email) = LOWER(bm.company_email)
+
+             UNION ALL
+
+             SELECT
+                dwm.id AS relationship_id,
+                dwm.business_id,
+                'DELIVERY_WORKER'::text AS relationship_type,
+                'DELIVERY_WORKER_MEMBERSHIP'::text AS relationship_source,
+                b.display_name AS business_display_name,
+                b.status AS business_status,
+                b.verification_status AS business_verification_status,
+                b.seller_account_id
+             FROM delivery_worker_memberships dwm
+             JOIN businesses b ON b.id = dwm.business_id
+             JOIN users u ON u.id = dwm.user_id
+             WHERE dwm.user_id = $1
+               AND dwm.status = 'ACTIVE'
+               AND b.status = 'ACTIVE'
+               AND u.deleted_at IS NULL
+               AND LOWER(u.email) = LOWER(dwm.email)
+             ORDER BY business_display_name, relationship_id`,
+            [userId]
+        );
+        return result.rows;
+    }
+
+    async hasStoreHubRelationshipForUser(userId, client) {
+        const q = this.executor(client);
+        const result = await q.query(
+            `SELECT EXISTS (
+                SELECT 1 FROM business_memberships
+                 WHERE user_id = $1 AND authority_model = 'STORE_HUB'
+                UNION ALL
+                SELECT 1 FROM delivery_worker_memberships WHERE user_id = $1
+             ) AS has_store_hub_relationship`,
+            [userId]
+        );
+        return result.rows[0]?.has_store_hub_relationship === true;
+    }
+
     async findBusinessCandidatesForSeller(sellerAccountId, client, forUpdate = false) {
         if (!client) throw new TypeError('A caller transaction client is required.');
         const result = await client.query(

@@ -1,0 +1,163 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import type { AdminApi } from '../../../preload/index';
+import type { AdminLogisticsSummary } from '../../../shared/ipc-contracts';
+import { AppError } from '../../../shared/ipc-contracts';
+
+interface LogisticsViewProps {
+  api: AdminApi;
+  onAuthError: () => void;
+  onForbidden: (msg?: string) => void;
+}
+
+interface UpdateModalState {
+  orderId: string;
+  courierPartner: string;
+  trackingId: string;
+  note: string;
+  submitting: boolean;
+  error: string | null;
+}
+
+export const LogisticsView: React.FC<LogisticsViewProps> = ({ api, onAuthError, onForbidden }) => {
+  const [summary, setSummary] = useState<AdminLogisticsSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [modal, setModal] = useState<UpdateModalState | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const handleError = useCallback((err: unknown) => {
+    if (err instanceof AppError) {
+      if (err.code === 'AUTH_ERROR') { onAuthError(); return true; }
+      if (['FORBIDDEN', 'ASSIGNMENT_REQUIRED', 'ASSIGNMENT_SUSPENDED', 'ASSIGNMENT_REVOKED'].includes(err.code)) { onForbidden(err.message); return true; }
+    }
+    return false;
+  }, [onAuthError, onForbidden]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await api.getLogisticsSummary();
+      setSummary(data);
+    } catch (err) {
+      if (handleError(err)) return;
+      setError(err instanceof Error ? err.message : 'Failed to load logistics summary');
+    } finally {
+      setLoading(false);
+    }
+  }, [api, handleError]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const handleUpdateSubmit = async () => {
+    if (!modal || !modal.orderId.trim()) return;
+    setModal((m) => m ? { ...m, submitting: true, error: null } : m);
+    try {
+      await api.updateLogistics({
+        orderId: modal.orderId.trim(),
+        courierPartner: modal.courierPartner || undefined,
+        trackingId: modal.trackingId || undefined,
+        note: modal.note || undefined,
+      });
+      setModal(null);
+      setSuccessMsg(`Logistics updated for order ${modal.orderId}`);
+      setTimeout(() => setSuccessMsg(null), 3000);
+    } catch (err) {
+      const msg = err instanceof AppError ? err.message : 'Update failed';
+      if (handleError(err)) { setModal(null); return; }
+      setModal((m) => m ? { ...m, submitting: false, error: msg } : m);
+    }
+  };
+
+  const fmt = (n: number) => n.toLocaleString();
+
+  return (
+    <div className="view-container">
+      <div className="view-header">
+        <h1 className="view-title">Logistics</h1>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button id="logistics-update-btn" type="button" className="btn btn-primary" onClick={() => setModal({ orderId: '', courierPartner: '', trackingId: '', note: '', submitting: false, error: null })}>
+            + Update Logistics
+          </button>
+          <button id="logistics-refresh-btn" type="button" className="btn btn-secondary" onClick={load}>↻ Refresh</button>
+        </div>
+      </div>
+
+      {successMsg && <div className="alert alert-success">{successMsg}</div>}
+      {error && <div className="alert alert-danger">{error} <button type="button" className="btn btn-secondary" onClick={load}>Retry</button></div>}
+
+      {loading ? (
+        <div className="view-loading"><div className="spinner" /><span>Loading logistics data…</span></div>
+      ) : summary ? (
+        <>
+          <div className="metrics-grid" style={{ marginBottom: '1.5rem' }}>
+            <div className="metric-card">
+              <div className="metric-value">{fmt(summary.totalShipments)}</div>
+              <div className="metric-label">Total Shipments</div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-value" style={{ color: 'var(--color-primary)' }}>{fmt(summary.inTransit)}</div>
+              <div className="metric-label">In Transit</div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-value" style={{ color: 'var(--color-success)' }}>{fmt(summary.delivered)}</div>
+              <div className="metric-label">Delivered</div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-value" style={{ color: 'var(--color-warning)' }}>{fmt(summary.pendingPickup)}</div>
+              <div className="metric-label">Pending Pickup</div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-value" style={{ color: 'var(--color-danger)' }}>{fmt(summary.handoverFailures)}</div>
+              <div className="metric-label">Handover Failures</div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-value">{summary.avgDeliveryDays > 0 ? `${summary.avgDeliveryDays.toFixed(1)}d` : '—'}</div>
+              <div className="metric-label">Avg Delivery Days</div>
+            </div>
+          </div>
+
+          <div className="view-section">
+            <h2 className="view-section-title">Logistics Actions</h2>
+            <p className="text-muted" style={{ fontSize: '0.875rem' }}>
+              Use the <strong>Update Logistics</strong> button to update courier information for a specific order.
+              Navigate to the <strong>Orders</strong> module to search and filter shipments by tracking status.
+            </p>
+          </div>
+        </>
+      ) : null}
+
+      {modal && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="logistics-update-title">
+          <div className="modal-card">
+            <h2 id="logistics-update-title" className="modal-title">Update Order Logistics</h2>
+            <p className="modal-subtitle">Update courier and tracking information for an order</p>
+            <div className="form-group">
+              <label htmlFor="logistics-order-id" className="form-label">Order ID <span style={{ color: 'var(--color-danger)' }}>*</span></label>
+              <input id="logistics-order-id" type="text" className="form-input" placeholder="Enter Order ID…" value={modal.orderId} onChange={(e) => setModal((m) => m ? { ...m, orderId: e.target.value } : m)} />
+            </div>
+            <div className="form-group">
+              <label htmlFor="logistics-courier" className="form-label">Courier Partner</label>
+              <input id="logistics-courier" type="text" className="form-input" placeholder="e.g. LBC, J&T, 2GO…" value={modal.courierPartner} onChange={(e) => setModal((m) => m ? { ...m, courierPartner: e.target.value } : m)} />
+            </div>
+            <div className="form-group">
+              <label htmlFor="logistics-tracking" className="form-label">Tracking ID</label>
+              <input id="logistics-tracking" type="text" className="form-input" placeholder="Courier tracking number…" value={modal.trackingId} onChange={(e) => setModal((m) => m ? { ...m, trackingId: e.target.value } : m)} />
+            </div>
+            <div className="form-group">
+              <label htmlFor="logistics-note" className="form-label">Note</label>
+              <textarea id="logistics-note" className="form-textarea" rows={2} placeholder="Optional logistics note…" value={modal.note} onChange={(e) => setModal((m) => m ? { ...m, note: e.target.value } : m)} />
+            </div>
+            {modal.error && <div className="alert alert-danger">{modal.error}</div>}
+            <div className="modal-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => setModal(null)} disabled={modal.submitting}>Cancel</button>
+              <button id="confirm-logistics-update-btn" type="button" className="btn btn-primary" onClick={handleUpdateSubmit} disabled={modal.submitting || !modal.orderId.trim()} aria-busy={modal.submitting}>
+                {modal.submitting ? 'Updating…' : 'Update Logistics'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

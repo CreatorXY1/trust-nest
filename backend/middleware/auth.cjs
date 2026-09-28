@@ -82,7 +82,9 @@ async function auth(req, res, next) {
 
     try {
         const userRes = await db.query(
-            `SELECT id, name, email, role, admin_role, admin_employee_id, admin_department, seller_type, seller_can_sell, deletion_scheduled_for, deleted_at
+            `SELECT id, name, email, role, admin_role, admin_employee_id, admin_department, seller_type, seller_can_sell,
+                    COALESCE((to_jsonb(users)->>'auth_token_version')::INTEGER,0) AS auth_token_version,
+                    deletion_scheduled_for, deleted_at
                FROM users
               WHERE id = $1`,
             [decoded.id]
@@ -91,6 +93,11 @@ async function auth(req, res, next) {
         if (!account) {
             securityLogger.warn('auth_account_not_found', req, { userId: decoded.id });
             return res.status(401).json({ message: 'Account not found' });
+        }
+
+        if (Number(decoded.tokenVersion ?? 0) !== Number(account.auth_token_version ?? 0)) {
+            securityLogger.warn('auth_stale_session_version', req, { userId: account.id });
+            return res.status(401).json({ message: 'Your session has expired. Please sign in again.' });
         }
 
         if (account.deleted_at) {
@@ -225,6 +232,13 @@ const signToken = (user, sellerContext = null) =>
             adminRole: user.role === 'admin' ? (user.admin_role ?? 'ADMIN') : null,
             sellerType: user.seller_type ?? null,
             sellerCanSell: Boolean(user.seller_can_sell),
+            tokenVersion: Number(user.auth_token_version ?? user.token_version ?? 0),
+            ...(sellerContext?.storeHub === true ? {
+                storeHub: true,
+                storeHubRelationshipId: sellerContext.storeHubRelationshipId,
+                storeHubBusinessId: sellerContext.storeHubBusinessId,
+                storeHubRelationshipType: sellerContext.storeHubRelationshipType,
+            } : {}),
             businessId: sellerContext?.businessId ?? null,
             membershipId: sellerContext?.membershipId ?? null,
             membershipRole: sellerContext?.membershipRole ?? null,
