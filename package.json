@@ -14,7 +14,7 @@
     "admin:electron:package": "node admin_electron/scripts/package.cjs",
     "admin:electron:test": "vitest --run --config admin_electron/vitest.config.ts",
     "test:admin:governance": "node scripts/test-job-2.7-governance.cjs",
-    "admin:electron:dev": "concurrently -k -n \"renderer,electron\" -c \"cyan,magenta\" \"vite --config admin_electron/vite.config.ts\" \"electron admin_electron/dev-runner.cjs\"",
+    "admin:electron:dev": "concurrently -k -n \"renderer,electron\" -c \"cyan,magenta\" \"vite --config admin_electron/vite.config.ts\" \"node admin_electron/dev-runner.cjs\"",
     "build": "vite build",
     "lint": "eslint src/components src/context src/services src/utils src/App.jsx src/main.jsx vite.config.js",
     "lint:full": "eslint .",

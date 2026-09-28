@@ -127,8 +127,8 @@ async function createFixture({ amount = 1000, status = 'PENDING', hold = true } 
         [businessId, sellerId]
     );
     await db.query(
-        `INSERT INTO products (id, seller_id, name, price, stock, category, condition, is_active)
-         VALUES ($1, $2, 'Phase 0D Test Product', $3, 10, 'Test', 'NEW', TRUE)`,
+        `INSERT INTO products (id, seller_id, name, price, stock, category, condition, is_active, product_origin)
+         VALUES ($1, $2, 'Phase 0D Test Product', $3, 10, 'Test', 'NEW', TRUE, 'LEGACY_SELLER')`,
         [productId, sellerId, amount]
     );
     await db.query(
@@ -154,7 +154,7 @@ async function createFixture({ amount = 1000, status = 'PENDING', hold = true } 
     return { ...runtime, buyerId, sellerId, adminId, businessId, order, orderId };
 }
 
-async function createBuyerIdentityFixture({ businessCount = 1, businessStatus = 'ACTIVE' } = {}) {
+async function createBuyerIdentityFixture({ businessCount = 1, businessStatus = 'ACTIVE', productOrigin = 'LEGACY_SELLER' } = {}) {
     const buyerId = randomUUID();
     const sellerId = randomUUID();
     const buyerEmail = `${runPrefix}-${buyerId}@test.invalid`;
@@ -181,9 +181,9 @@ async function createBuyerIdentityFixture({ businessCount = 1, businessStatus = 
     }
     const productId = randomUUID();
     await db.query(
-        `INSERT INTO products (id,seller_id,name,price,stock,category,condition,is_active)
-         VALUES ($1,$2,'Job 2.12 Product',125,4,'Test','NEW',TRUE)`,
-        [productId, sellerId]
+        `INSERT INTO products (id,seller_id,name,price,stock,category,condition,is_active,product_origin)
+         VALUES ($1,$2,'Job 2.12 Product',125,4,'Test','NEW',TRUE,$3)`,
+        [productId, sellerId, productOrigin]
     );
     return { ...createRuntime(), buyerId, sellerId, productId, businessIds };
 }
@@ -320,8 +320,8 @@ async function createAdditionalOrder({ sellerId, buyerId, amount, status = 'PEND
     const productId = randomUUID();
     const orderId = `${runPrefix}-${randomUUID()}`;
     await db.query(
-        `INSERT INTO products (id, seller_id, name, price, stock, category, condition, is_active)
-         VALUES ($1, $2, 'Phase 0D Additional Test Product', $3, 10, 'Test', 'NEW', TRUE)`,
+        `INSERT INTO products (id, seller_id, name, price, stock, category, condition, is_active, product_origin)
+         VALUES ($1, $2, 'Phase 0D Additional Test Product', $3, 10, 'Test', 'NEW', TRUE, 'LEGACY_SELLER')`,
         [productId, sellerId, amount]
     );
     await db.query(

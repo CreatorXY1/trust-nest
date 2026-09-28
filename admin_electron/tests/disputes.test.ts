@@ -6,8 +6,6 @@ import {
   ADMIN_CHANNELS,
   SAFE_DISPUTE_STATUSES,
   DisputesUpdateRequestSchema,
-  DisputesGetRequestSchema,
-  DisputesListRequestSchema,
   ApiError,
 } from '../shared/ipc-contracts';
 import { registerIpcHandlers, unregisterIpcHandlers } from '../main/ipcHandlers';
@@ -128,6 +126,7 @@ describe('Disputes — IPC Handler', () => {
     const h = registeredHandlers.get(ADMIN_CHANNELS.DISPUTES_UPDATE);
     await h!({}, { disputeId: 'd1', status: 'IN_REVIEW' });
     const [, , status] = deps.apiClient.updateAdminDisputeStatus.mock.calls[0];
+    expect(status).toBe('IN_REVIEW');
     // Verify that the 4th arg (resolutionNote) has no orderStatus — by checking the API was called without 5th arg
     expect(deps.apiClient.updateAdminDisputeStatus.mock.calls[0]).toHaveLength(4);
   });

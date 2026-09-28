@@ -68,8 +68,8 @@ async function createTestProduct({ sellerId, name, price }) {
 
     await db.query(
         `INSERT INTO products (
-            id, seller_id, name, description, price, stock, category, condition, is_active
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            id, seller_id, name, description, price, stock, category, condition, is_active, product_origin
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'LEGACY_SELLER')`,
         [id, sellerId, name, 'Test product description', price, 10, 'Electronics', 'NEW', true]
     );
 
@@ -246,7 +246,7 @@ describe('Seller Business Display Name - Integration Tests', () => {
 
     describe('Route 1: GET /api/products (Product Listing)', () => {
         it('should display store_name for qualified business seller', async () => {
-            const response = await apiRequest('/api/products?limit=100', null);
+            const response = await apiRequest('/api/products?sort=newest&limit=100', null);
 
             const product = response.products.find(p => p.id === testData.products.qualifiedBusiness);
             expect(product).toBeDefined();
@@ -255,7 +255,7 @@ describe('Seller Business Display Name - Integration Tests', () => {
         });
 
         it('should display personal name for unqualified business seller', async () => {
-            const response = await apiRequest('/api/products?limit=100', null);
+            const response = await apiRequest('/api/products?sort=newest&limit=100', null);
 
             const product = response.products.find(p => p.id === testData.products.unqualifiedBusiness);
             expect(product).toBeDefined();
