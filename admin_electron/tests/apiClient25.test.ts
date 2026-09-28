@@ -1,9 +1,9 @@
-﻿/**
+/**
  * Job 2.5 — ApiClient New Method Tests
  * Validates HTTP method, endpoint URL, auth header, and JSON parsing patterns
  * for all 8 Job 2.5 operational methods.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { AdminApiClient } from '../main/apiClient';
 import { ApiError } from '../shared/ipc-contracts';
 

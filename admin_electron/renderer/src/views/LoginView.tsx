@@ -4,7 +4,7 @@ import type { LoginResult } from '../../../shared/ipc-contracts';
 import { AppError } from '../../../shared/ipc-contracts';
 
 interface LoginViewProps {
-  onAuthenticated: (user: LoginResult & { status: 'AUTHENTICATED' }) => void;
+  onAuthenticated: (user: LoginResult & { status: 'AUTHENTICATED' | 'ASSIGNMENT_REQUIRED' }) => void;
   onOtpRequired: (challengeId: string, maskedEmail?: string) => void;
   onRegister: () => void;
   connectivityWarning?: boolean;

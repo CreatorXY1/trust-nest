@@ -13,12 +13,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   ADMIN_CHANNELS,
   containsForbiddenProperty,
-  AdminUser,
-  AdminAssignmentContext,
 } from '../shared/ipc-contracts';
 import { registerIpcHandlers, unregisterIpcHandlers } from '../main/ipcHandlers';
-import { OtpChallengeStore } from '../main/challengeStore';
-import { AdminApiClient, extractAdminUser } from '../main/apiClient';
+import { extractAdminUser } from '../main/apiClient';
 
 // ── Electron mock ────────────────────────────────────────────────────────────
 

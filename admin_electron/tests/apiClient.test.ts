@@ -167,8 +167,8 @@ describe('extractAdminUser — Model A Authorization', () => {
       extra_internal_data: { debug: true },
     };
     const admin = extractAdminUser(rawUserWithSecrets);
-    expect((admin as Record<string, unknown>).password_hash).toBeUndefined();
-    expect((admin as Record<string, unknown>).raw_token).toBeUndefined();
-    expect((admin as Record<string, unknown>).extra_internal_data).toBeUndefined();
+    expect((admin as unknown as Record<string, unknown>).password_hash).toBeUndefined();
+    expect((admin as unknown as Record<string, unknown>).raw_token).toBeUndefined();
+    expect((admin as unknown as Record<string, unknown>).extra_internal_data).toBeUndefined();
   });
 });

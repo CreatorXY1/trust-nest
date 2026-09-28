@@ -109,7 +109,7 @@ export class OtpChallengeStore {
     const now = Date.now();
     let count = 0;
     for (const challenge of this.challenges.values()) {
-      if (!challenge.used && Date.now() <= challenge.expiresAt) {
+      if (!challenge.used && now <= challenge.expiresAt) {
         count++;
       }
     }
