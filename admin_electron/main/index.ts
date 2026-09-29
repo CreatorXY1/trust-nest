@@ -22,8 +22,10 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(() => {
+    const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
+
     // 1. Session security & CSP headers
-    configureSessionSecurity();
+    configureSessionSecurity(undefined, isDev);
 
     // 2. Initialize subsystems
     secureStore = new SecureSessionStore();
@@ -36,7 +38,6 @@ if (!gotTheLock) {
     });
 
     // 4. Create secure application window
-    const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
     const rendererUrl = process.env.ELECTRON_RENDERER_URL;
 
     mainWindow = createAdminWindow({

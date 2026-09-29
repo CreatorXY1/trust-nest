@@ -101,14 +101,20 @@ export function configureWindowSecurity(
 }
 
 /**
+ * Development CSP Header allowing Vite inline scripts (preamble) and HMR WebSockets.
+ */
+export const DEV_CSP_HEADER_VALUE =
+  "default-src 'self' http://localhost:5174; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:5174; style-src 'self' 'unsafe-inline' http://localhost:5174; connect-src 'self' ws://localhost:5174 http://localhost:5174 ws://127.0.0.1:5174 http://127.0.0.1:5174;";
+
+/**
  * Configures session-wide security headers including CSP.
  */
-export function configureSessionSecurity(targetSession = session.defaultSession): void {
+export function configureSessionSecurity(targetSession = session.defaultSession, isDev = false): void {
   targetSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [CSP_HEADER_VALUE],
+        'Content-Security-Policy': [isDev ? DEV_CSP_HEADER_VALUE : CSP_HEADER_VALUE],
         'X-Content-Type-Options': ['nosniff'],
         'X-Frame-Options': ['DENY'],
       },

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PRODUCT_CATEGORY_GROUPS, PRODUCT_CATEGORY_OPTIONS } from '../../constants/productCategories';
-import { sellerAPI } from '../../services/api';
+import { authAPI, sellerAPI } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import SellerInventoryPage from './SellerInventoryPage';
 
 /* ──────────────────────────────────────────────────────────────
@@ -14,7 +15,7 @@ const DEFAULT_CURRENCY = 'PHP';
 const MAX_PHOTOS = 15;
 
 const EMPTY_FORM = {
-  name: '', category: DEFAULT_CATEGORY, description: '',
+  name: '', category: DEFAULT_CATEGORY, description: '', catalogProductId: '',
   originalPrice: '', discount: '', stock: '', escrowFee: '2.5',
   sellerCurrency: DEFAULT_CURRENCY,
   imagesText: '', specsText: '', variantsText: '', isActive: true,
@@ -79,7 +80,7 @@ function getQualError(err) {
 function toFormProduct(p) {
   return {
     name: p.name ?? '', category: p.category ?? DEFAULT_CATEGORY,
-    description: p.description ?? '',
+    description: p.description ?? '', catalogProductId: p.catalogProductId ?? '', catalogSku: p.sku ?? '',
     originalPrice: p.sellerOriginalPrice == null ? String(p.sellerPrice ?? p.price ?? '') : String(p.sellerOriginalPrice),
     discount: p.discount == null ? '' : String(p.discount),
     stock: String(p.stock ?? ''), escrowFee: String(p.escrowFee ?? 2.5),
@@ -308,10 +309,13 @@ function CatalogCard({ product, preview, onEdit, onToggle, onArchive, toggleLoad
 }
 
 export default function SellerProductsPage() {
+  const { storeHubContext } = useAuth();
+  const isStoreHubSeller = storeHubContext?.interface === 'seller';
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeTab = searchParams.get('tab') || 'listings';
   const [products, setProducts] = useState([]);
+  const [storeHubCatalog, setStoreHubCatalog] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -324,16 +328,24 @@ export default function SellerProductsPage() {
   const [archiveId, setArchiveId] = useState('');
   const [restoreId, setRestoreId] = useState('');
 
-  const loadProducts = async () => {
+  const loadProducts = useCallback(async () => {
     try {
       setLoading(true); setError('');
       const d = await sellerAPI.listProducts();
       setProducts(d.products ?? []);
     } catch (e) { setError(e.message ?? 'Failed to load products.'); }
     finally { setLoading(false); }
-  };
+  }, []);
 
-  useEffect(() => { loadProducts(); }, []);
+  const loadCatalog = useCallback(async () => {
+    if (!isStoreHubSeller) return;
+    try {
+      const result = await authAPI.storeHubCatalog();
+      setStoreHubCatalog(result.products ?? []);
+    } catch (e) { setError(e.message ?? 'Business catalog could not be loaded.'); }
+  }, [isStoreHubSeller]);
+
+  useEffect(() => { loadProducts(); loadCatalog(); }, [loadCatalog, loadProducts]);
 
   useEffect(() => {
     const editId = searchParams.get('edit');
@@ -423,6 +435,8 @@ export default function SellerProductsPage() {
       specs: lines(form.specsText).slice(0, 60), variants: lines(form.variantsText).slice(0, 60),
       isActive: form.isActive,
     };
+    if (isStoreHubSeller && !editingId && !form.catalogProductId) { setError('Choose an active product from your business catalog. Ask your Manager to add it if it is missing.'); return; }
+    if (isStoreHubSeller && form.catalogProductId) payload.catalogProductId = form.catalogProductId;
     try {
       setSaving(true); setError(''); setSuccess('');
       if (editingId) {
@@ -613,10 +627,23 @@ export default function SellerProductsPage() {
 
             <form onSubmit={handleSubmit} style={T.cardBody}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
-                <Field label="Product name *">
+                {isStoreHubSeller && !editingId ? <Field label="Business catalog product *">
+                  <select required style={T.select} value={form.catalogProductId} onChange={(e) => {
+                    const item = storeHubCatalog.find((catalogItem) => catalogItem.id === e.target.value);
+                    setF({ catalogProductId: e.target.value, name: item?.name ?? '', category: item?.category ?? '', description: item?.description ?? '' });
+                  }}>
+                    <option value="">Choose an active catalog product</option>
+                    {storeHubCatalog.map((item) => <option key={item.id} value={item.id}>{item.sku} · {item.name}</option>)}
+                  </select>
+                  {!storeHubCatalog.length && <span style={{ fontSize: 11, color: 'var(--sv-muted)' }}>No active products are available. Ask your Manager to add one to the business catalog.</span>}
+                </Field> : isStoreHubSeller ? <Field label="Business catalog product">
+                  <div style={{ ...T.input, minHeight: 40, display: 'flex', alignItems: 'center', opacity: .8 }}>
+                    {form.catalogSku ? `${form.catalogSku} · ` : ''}{form.name}
+                  </div>
+                </Field> : <Field label="Product name *">
                   <input required style={T.input} placeholder="e.g. Oak dining chair" value={form.name} onChange={(e) => setF({ name: e.target.value })} />
-                </Field>
-                <Field label="Category">
+                </Field>}
+                {!isStoreHubSeller && <Field label="Category">
                   <select style={T.select} value={form.category} onChange={(e) => setF({ category: e.target.value })}>
                     {hasCustomCat && <option value={form.category}>{form.category}</option>}
                     {PRODUCT_CATEGORY_GROUPS.map((g) => (
@@ -625,12 +652,13 @@ export default function SellerProductsPage() {
                       </optgroup>
                     ))}
                   </select>
-                </Field>
+                </Field>}
               </div>
 
-              <Field label="Description">
+              {!isStoreHubSeller && <Field label="Description">
                 <textarea style={{ ...T.textarea, minHeight: 90 }} placeholder="What makes this worth buying?" value={form.description} onChange={(e) => setF({ description: e.target.value })} />
-              </Field>
+              </Field>}
+              {isStoreHubSeller && (form.name || editingId) && <p style={{ margin: 0, fontSize: 12, color: 'var(--sv-muted)' }}>Catalog identity: <strong>{form.name}</strong>{form.category ? ` · ${form.category}` : ''}. Product identity is controlled by your business catalog.</p>}
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
                 <Field label="Marketplace currency">

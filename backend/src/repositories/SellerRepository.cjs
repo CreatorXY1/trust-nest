@@ -205,23 +205,47 @@ class SellerRepository {
     async listProducts(scope) {
         const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
         const result = await this.db.query(
-            `SELECT *
-               FROM products
-              WHERE ${businessId ? "business_id = $1 AND product_origin = 'STORE_HUB_BUSINESS'" : "seller_id = $1 AND product_origin IN ('LEGACY_SELLER','UNRESOLVED')"}
-                AND purged_at IS NULL
+            `SELECT p.*,cp.sku AS catalog_sku,cp.name AS catalog_name,cp.description AS catalog_description,cp.category AS catalog_category
+               FROM products p
+               LEFT JOIN store_hub_product_catalog cp ON cp.id=p.catalog_product_id AND cp.business_id=p.business_id
+              WHERE ${businessId ? "p.business_id = $1 AND p.product_origin = 'STORE_HUB_BUSINESS'" : "p.seller_id = $1 AND p.product_origin IN ('LEGACY_SELLER','UNRESOLVED')"}
+                AND p.purged_at IS NULL
               ORDER BY
-                CASE WHEN archived_at IS NULL THEN 0 ELSE 1 END,
-                updated_at DESC,
-                created_at DESC`,
+                CASE WHEN p.archived_at IS NULL THEN 0 ELSE 1 END,
+                p.updated_at DESC,
+                p.created_at DESC`,
             [businessId || sellerId]
         );
         return result.rows;
     }
 
+    async listActiveStoreHubCatalog(businessId) {
+        const result=await this.db.query(
+            `SELECT id,business_id,sku,name,description,category,barcode,gtin,status
+               FROM store_hub_product_catalog
+              WHERE business_id=$1 AND status='ACTIVE'
+              ORDER BY LOWER(name),id`,[businessId]);
+        return result.rows;
+    }
+
+    async findAuthorizedCatalogProduct({businessId,sellerId,catalogProductId},client=this.db) {
+        const result=await client.query(
+            `SELECT cp.id,cp.business_id,cp.sku,cp.name,cp.description,cp.category,cp.barcode,cp.gtin
+               FROM store_hub_product_catalog cp
+               JOIN business_memberships bm ON bm.business_id=cp.business_id
+                 AND bm.user_id=$2 AND bm.authority_model='STORE_HUB'
+                 AND bm.business_role='SELLER' AND bm.status='ACTIVE'
+              WHERE cp.id=$1 AND cp.business_id=$3 AND cp.status='ACTIVE'`,
+            [catalogProductId,sellerId,businessId]);
+        return result.rows[0]??null;
+    }
+
     async findEditableProduct(productId, scope) {
         const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
         const result = await this.db.query(
-            `SELECT * FROM products WHERE id=$1 AND ${businessId ? "business_id=$2 AND product_origin='STORE_HUB_BUSINESS'" : "seller_id=$2 AND product_origin IN ('LEGACY_SELLER','UNRESOLVED')"} AND archived_at IS NULL AND purged_at IS NULL`,
+            `SELECT p.*,cp.sku AS catalog_sku,cp.name AS catalog_name,cp.description AS catalog_description,cp.category AS catalog_category,cp.status AS catalog_status
+               FROM products p LEFT JOIN store_hub_product_catalog cp ON cp.id=p.catalog_product_id AND cp.business_id=p.business_id
+              WHERE p.id=$1 AND ${businessId ? "p.business_id=$2 AND p.product_origin='STORE_HUB_BUSINESS'" : "p.seller_id=$2 AND p.product_origin IN ('LEGACY_SELLER','UNRESOLVED')"} AND p.archived_at IS NULL AND p.purged_at IS NULL`,
             [productId, businessId || sellerId]
         );
         return result.rows[0] ?? null;
@@ -230,18 +254,49 @@ class SellerRepository {
     async createProduct(product) {
         return this.withBusinessProductAudit({ businessId: product.businessId, actorId: product.actorId,
             action: 'SELLER_PRODUCT_CREATED', targetId: product.id, requestId: product.requestId }, async (executor) => {
+        if (product.businessId) {
+            const result = await executor.query(
+                `WITH authorized AS (
+                    SELECT cp.id,cp.name,cp.description,cp.category
+                      FROM store_hub_product_catalog cp
+                      JOIN business_memberships bm ON bm.business_id=cp.business_id
+                        AND bm.user_id=$3 AND bm.authority_model='STORE_HUB'
+                        AND bm.business_role='SELLER' AND bm.status='ACTIVE'
+                     WHERE cp.id=$4 AND cp.business_id=$2 AND cp.status='ACTIVE'
+                     FOR SHARE OF cp,bm
+                 )
+                 INSERT INTO products (
+                    id,seller_id,business_id,catalog_product_id,product_origin,name,description,category,condition,condition_note,
+                    price,original_price,seller_currency,seller_price,seller_original_price,discount,stock,images,specs,variants,escrow_fee,is_active
+                 )
+                 SELECT $1,$3,$2,authorized.id,'STORE_HUB_BUSINESS',authorized.name,authorized.description,authorized.category,'NEW',$5,
+                    $6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16,$17
+                   FROM authorized
+                 RETURNING *`,
+                [product.id,product.businessId,product.sellerId,product.catalogProductId,product.conditionNote,
+                    product.price,product.originalPrice,product.sellerCurrency,product.sellerPrice,product.sellerOriginalPrice,
+                    product.discount,product.stock,product.images,JSON.stringify(product.specs),JSON.stringify(product.variants),
+                    product.escrowFee,product.isActive]
+            );
+            if (!result.rows[0]) {
+                const error=new Error('An active Business catalog product and Seller membership are required.');
+                error.status=409;
+                throw error;
+            }
+            return result.rows[0];
+        }
         const result = await executor.query(
             `INSERT INTO products (
-          id, seller_id, business_id, product_origin, name, description, category, condition, condition_note,
+          id, seller_id, business_id, catalog_product_id, product_origin, name, description, category, condition, condition_note,
           price, original_price, seller_currency, seller_price, seller_original_price, discount,
           stock, images, specs, variants, escrow_fee, is_active
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,'NEW',$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,$19,$20)
+       ) VALUES ($1,$2,$3,NULL,$4,$5,$6,$7,'NEW',$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,$19,$20)
        RETURNING *`,
             [
                 product.id,
                 product.sellerId,
                 product.businessId ?? null,
-                product.businessId ? 'STORE_HUB_BUSINESS' : 'LEGACY_SELLER',
+                'LEGACY_SELLER',
                 product.name,
                 product.description,
                 product.category,
@@ -267,6 +322,28 @@ class SellerRepository {
     async updateProduct(product) {
         return this.withBusinessProductAudit({ businessId: product.businessId, actorId: product.actorId,
             action: 'SELLER_PRODUCT_UPDATED', targetId: product.productId, requestId: product.requestId }, async (executor) => {
+        if(product.businessId){
+            const result=await executor.query(
+                `UPDATE products p
+                    SET condition='NEW',condition_note=$1,price=$2,original_price=$3,seller_currency=$4,
+                        seller_price=$5,seller_original_price=$6,discount=$7,stock=$8,images=$9,
+                        specs=$10::jsonb,variants=$11::jsonb,escrow_fee=$12,is_active=$13
+                  WHERE p.id=$14 AND p.business_id=$15 AND p.product_origin='STORE_HUB_BUSINESS'
+                    AND p.catalog_product_id IS NOT NULL AND p.archived_at IS NULL AND p.purged_at IS NULL
+                    AND ($13=FALSE OR (
+                        EXISTS (SELECT 1 FROM store_hub_product_catalog cp WHERE cp.id=p.catalog_product_id
+                            AND cp.business_id=p.business_id AND cp.status='ACTIVE')
+                        AND EXISTS (SELECT 1 FROM business_memberships bm WHERE bm.business_id=p.business_id
+                            AND bm.user_id=p.seller_id AND bm.authority_model='STORE_HUB'
+                            AND bm.business_role='SELLER' AND bm.status='ACTIVE')
+                    ))
+                  RETURNING p.*`,
+                [product.conditionNote,product.price,product.originalPrice,product.sellerCurrency,product.sellerPrice,
+                    product.sellerOriginalPrice,product.discount,product.stock,product.images,JSON.stringify(product.specs),
+                    JSON.stringify(product.variants),product.escrowFee,product.isActive,product.productId,product.businessId]
+            );
+            return result.rows[0]??null;
+        }
         const result = await executor.query(
             `UPDATE products
                 SET name=$1,
@@ -320,6 +397,22 @@ class SellerRepository {
         const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
         return this.withBusinessProductAudit({ businessId, actorId, action: 'SELLER_PRODUCT_VISIBILITY_CHANGED',
             targetId: productId, requestId }, async (executor) => {
+        if(businessId){
+            const result=await executor.query(
+                `UPDATE products p SET is_active=$1
+                  WHERE p.id=$2 AND p.business_id=$3 AND p.product_origin='STORE_HUB_BUSINESS'
+                    AND p.archived_at IS NULL AND p.purged_at IS NULL
+                    AND ($1=FALSE OR (
+                        p.catalog_product_id IS NOT NULL
+                        AND EXISTS (SELECT 1 FROM store_hub_product_catalog cp WHERE cp.id=p.catalog_product_id
+                            AND cp.business_id=p.business_id AND cp.status='ACTIVE')
+                        AND EXISTS (SELECT 1 FROM business_memberships bm WHERE bm.business_id=p.business_id
+                            AND bm.user_id=p.seller_id AND bm.authority_model='STORE_HUB'
+                            AND bm.business_role='SELLER' AND bm.status='ACTIVE')
+                    ))
+                  RETURNING p.*`,[isActive,productId,businessId]);
+            return result.rows[0]??null;
+        }
         const result = await executor.query(
             `UPDATE products SET is_active=$1 WHERE id=$2 AND ${businessId ? "business_id=$3 AND product_origin='STORE_HUB_BUSINESS'" : "seller_id=$3 AND product_origin IN ('LEGACY_SELLER','UNRESOLVED')"} AND archived_at IS NULL AND purged_at IS NULL RETURNING *`,
             [isActive, productId, businessId || sellerId]

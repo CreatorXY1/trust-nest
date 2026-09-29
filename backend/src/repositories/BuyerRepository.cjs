@@ -184,7 +184,17 @@ class BuyerRepository {
 
     async findActiveProductsForOrder(client, productIds) {
         const result = await client.query(
-            'SELECT * FROM products WHERE id = ANY($1) AND is_active = true AND archived_at IS NULL AND purged_at IS NULL ORDER BY id FOR UPDATE',
+            `SELECT p.* FROM products p
+              WHERE p.id = ANY($1) AND p.is_active = true AND p.archived_at IS NULL AND p.purged_at IS NULL
+                AND (p.product_origin <> 'STORE_HUB_BUSINESS' OR (
+                    p.catalog_product_id IS NOT NULL
+                    AND EXISTS (SELECT 1 FROM store_hub_product_catalog cp WHERE cp.id=p.catalog_product_id
+                        AND cp.business_id=p.business_id AND cp.status='ACTIVE')
+                    AND EXISTS (SELECT 1 FROM business_memberships bm WHERE bm.business_id=p.business_id
+                        AND bm.user_id=p.seller_id AND bm.authority_model='STORE_HUB'
+                        AND bm.business_role='SELLER' AND bm.status='ACTIVE')
+                ))
+              ORDER BY p.id FOR UPDATE OF p`,
             [productIds]
         );
         return result.rows;
@@ -225,6 +235,24 @@ class BuyerRepository {
             [sellerIds, businessIds]
         );
         return result.rows;
+    }
+
+    async lockStoreHubOrderAuthorities(client, identities) {
+        const businessIds=[...new Set(identities.map((row)=>row.businessId))].sort();
+        const sellerIds=[...new Set(identities.map((row)=>row.sellerId))].sort();
+        const catalogIds=[...new Set(identities.map((row)=>row.catalogProductId).filter(Boolean))].sort();
+        const memberships=await client.query(
+            `SELECT business_id,user_id
+               FROM business_memberships
+              WHERE authority_model='STORE_HUB' AND business_role='SELLER' AND status='ACTIVE'
+                AND business_id=ANY($1::uuid[]) AND user_id=ANY($2::uuid[])
+              ORDER BY business_id,user_id
+              FOR SHARE`,[businessIds,sellerIds]);
+        const catalog=await client.query(
+            `SELECT id,business_id,status FROM store_hub_product_catalog
+              WHERE id=ANY($1::uuid[]) AND business_id=ANY($2::uuid[])
+              ORDER BY id FOR SHARE`,[catalogIds,businessIds]);
+        return {memberships:memberships.rows,catalog:catalog.rows};
     }
 
     async createOrder(client, { orderId, buyerId, checkoutKey, subtotal, shipping, escrowFee, total, shippingAddress, paymentMethod, status = 'PENDING' }) {

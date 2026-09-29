@@ -62,10 +62,18 @@ class SellerService {
     }
 
     normalizeProduct(row) {
-        return normalizeSellerProduct(row, {
+        const normalized=normalizeSellerProduct(row, {
             normalizeCurrencyCode: this.normalizeCurrencyCode,
             normalizeProductTextList: this.normalizeProductTextList,
         });
+        return {
+            ...normalized,
+            name:row.catalog_name??normalized.name,
+            description:row.catalog_description??normalized.description,
+            category:row.catalog_category??normalized.category,
+            catalogProductId:row.catalog_product_id??null,
+            sku:row.catalog_sku??null,
+        };
     }
 
     async activateSeller(userId) {
@@ -134,6 +142,10 @@ class SellerService {
     async listProducts(scope) {
         const rows = await this.sellerRepository.listProducts(scope);
         return { products: rows.map((row) => this.normalizeProduct(row)) };
+    }
+
+    async listStoreHubCatalog(businessId) {
+        return {products:await this.sellerRepository.listActiveStoreHubCatalog(businessId)};
     }
 
     async uploadProductPhotos({ files, userId, scope }) {
@@ -242,13 +254,20 @@ class SellerService {
     }
 
     async createProduct({ sellerId, businessId = null, actorId, requestId, user, body }) {
-        const input = this.normalizeProductInput(body, user);
+        let normalizedBody=body;
+        if(businessId){
+            const catalog=await this.sellerRepository.findAuthorizedCatalogProduct({businessId,sellerId,catalogProductId:body?.catalogProductId});
+            if(!catalog)throw new SellerServiceError('Choose an active catalog product authorized for this Business.',409);
+            normalizedBody={...body,name:catalog.name,description:catalog.description,category:catalog.category};
+        }
+        const input = this.normalizeProductInput(normalizedBody, user);
         this.validateProductInput(input);
         const prices = await this.convertProductPrices(input);
         const row = await this.sellerRepository.createProduct({
             id: this.uuid(),
             sellerId,
             businessId,
+            catalogProductId:body?.catalogProductId,
             actorId,
             requestId,
             ...input,
@@ -261,7 +280,11 @@ class SellerService {
         const scope = typeof sellerId === 'object' && sellerId !== null ? sellerId : { sellerId };
         const existing = await this.sellerRepository.findEditableProduct(productId, scope);
         if (!existing) throw new SellerServiceError('Product not found', 404);
-        const input = this.normalizeProductInput(body, user, existing);
+        const normalizedBody=scope.businessId
+            ? {...body,name:existing.catalog_name??existing.name,description:existing.catalog_description??existing.description,
+                category:existing.catalog_category??existing.category,isActive:body?.isActive}
+            : body;
+        const input = this.normalizeProductInput(normalizedBody, user, existing);
         this.validateProductInput(input);
         const prices = await this.convertProductPrices(input);
         const row = await this.sellerRepository.updateProduct({
@@ -273,13 +296,22 @@ class SellerService {
             ...input,
             ...prices,
         });
-        return { product: this.normalizeProduct(row) };
+        return { product: this.normalizeProduct(scope.businessId ? {
+            ...row,catalog_name:existing.catalog_name,catalog_description:existing.catalog_description,
+            catalog_category:existing.catalog_category,catalog_sku:existing.catalog_sku,
+        } : row) };
     }
 
     async updateProductActive({ productId, sellerId, isActive, actorId, requestId }) {
+        const scope=typeof sellerId==='object'&&sellerId!==null?sellerId:{sellerId};
+        const existing=await this.sellerRepository.findEditableProduct(productId,scope);
+        if(!existing)throw new SellerServiceError('Product not found',404);
         const row = await this.sellerRepository.updateProductActive(productId, sellerId, this.toBoolean(isActive, true), actorId, requestId);
         if (!row) throw new SellerServiceError('Product not found', 404);
-        return { product: this.normalizeProduct(row) };
+        return { product: this.normalizeProduct(scope.businessId?{
+            ...row,catalog_sku:existing.catalog_sku,catalog_name:existing.catalog_name,
+            catalog_description:existing.catalog_description,catalog_category:existing.catalog_category,
+        }:row) };
     }
 
     async archiveProduct({ productId, sellerId, actorId, requestId }) {

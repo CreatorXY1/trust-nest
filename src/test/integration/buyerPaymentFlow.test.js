@@ -11,6 +11,7 @@ function makeRepository() {
       ...(sellerIds.includes('seller-1') ? [{ id: 'business-1', seller_account_id: 'seller-1', status: 'ACTIVE', verification_status: 'VERIFIED' }] : []),
       ...(businessIds.includes('business-1') ? [{ id: 'business-1', seller_account_id: null, status: 'ACTIVE', verification_status: 'VERIFIED' }] : []),
     ],
+    lockStoreHubOrderAuthorities: async () => ({ memberships: [], catalog: [] }),
     orderItems: new Map(),
     withTransaction: (work) => work(repo),
     findOrderByCheckoutKey: async (_client, buyerId, checkoutKey) => [...repo.orders.values()].find((order) => order.buyer_id === buyerId && order.checkout_key === checkoutKey) ?? null,
@@ -106,7 +107,12 @@ describe('buyer payment/order boundary', () => {
       seller_id: 'store-hub-employee',
       product_origin: 'STORE_HUB_BUSINESS',
       business_id: 'business-1',
+      catalog_product_id: 'catalog-product-1',
     };
+    buyerRepository.lockStoreHubOrderAuthorities = vi.fn(async () => ({
+      memberships: [{ business_id: 'business-1', user_id: 'store-hub-employee' }],
+      catalog: [{ business_id: 'business-1', id: 'catalog-product-1', status: 'ACTIVE' }],
+    }));
     buyerRepository.lockSellerAccountsForBusinessIdentity = vi.fn(async () => []);
 
     const order = await createPending(service, 'store-hub-checkout-123456');

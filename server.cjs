@@ -1261,6 +1261,12 @@ async function ensureStoreHubBusinessDataStage4() {
     await db.query(migrationSql);
 }
 
+async function ensureStoreHubProductCatalogStage4() {
+    const migrationPath = path.resolve(__dirname, 'scripts/migrations/20260929_store_hub_product_catalog_stage4.sql');
+    const migrationSql = fs.readFileSync(migrationPath, 'utf8');
+    await db.query(migrationSql);
+}
+
 async function ensureProductColumns() {
     await db.query(`
     ALTER TABLE products
@@ -3153,6 +3159,7 @@ server.listen(PORT, () => {
             await ensureGoogleOAuthColumns();
             await ensureSellerBusinessTables();
             await ensureStoreHubBusinessDataStage4();
+            await ensureStoreHubProductCatalogStage4();
             await ensureDeliveryFoundationTables();
             await ensureSellerOnboardingTables();
             await ensureTrustedDevicesTable();

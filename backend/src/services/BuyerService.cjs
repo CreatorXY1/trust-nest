@@ -206,6 +206,7 @@ class BuyerService {
             const productBusinessIds = new Map();
             const legacySellerIds = new Set();
             const storeHubBusinessIds = new Set();
+            const storeHubSaleIdentities = [];
             for (const product of products) {
                 const origin = String(product.product_origin ?? '').toUpperCase();
                 if (origin === 'STORE_HUB_BUSINESS') {
@@ -213,6 +214,7 @@ class BuyerService {
                         throw new BuyerServiceError('Store Hub product business identity is unresolved; order cannot be placed.', 409);
                     }
                     storeHubBusinessIds.add(product.business_id);
+                    storeHubSaleIdentities.push({businessId:product.business_id,sellerId:product.seller_id,catalogProductId:product.catalog_product_id});
                 } else if (origin === 'LEGACY_SELLER') {
                     if (product.business_id) {
                         throw new BuyerServiceError('Legacy product business identity is inconsistent; order cannot be placed.', 409);
@@ -272,11 +274,19 @@ class BuyerService {
                 if (!business || business.status !== 'ACTIVE' || business.verification_status !== 'VERIFIED') {
                     throw new BuyerServiceError('Store Hub business is not currently eligible for a new order.', 409);
                 }
-                for (const product of products) {
-                    if (product.product_origin === 'STORE_HUB_BUSINESS' && product.business_id === businessId) {
-                        productBusinessIds.set(product.id, business.id);
-                    }
+            }
+
+            const storeHubAuthority=await this.buyerRepository.lockStoreHubOrderAuthorities(client,storeHubSaleIdentities);
+            const activeSellerKeys=new Set(storeHubAuthority.memberships.map((row)=>`${row.business_id}:${row.user_id}`));
+            const activeCatalog=new Map(storeHubAuthority.catalog.filter((row)=>row.status==='ACTIVE').map((row)=>[`${row.business_id}:${row.id}`,row]));
+            for(const product of products.filter((row)=>row.product_origin==='STORE_HUB_BUSINESS')){
+                if(!activeSellerKeys.has(`${product.business_id}:${product.seller_id}`)){
+                    throw new BuyerServiceError('The Seller associated with this Store Hub listing is no longer active in the Business.',409);
                 }
+                if(!activeCatalog.has(`${product.business_id}:${product.catalog_product_id}`)){
+                    throw new BuyerServiceError('Store Hub listing is not authorized by an active Business catalog product.',409);
+                }
+                productBusinessIds.set(product.id,product.business_id);
             }
 
             let subtotal = 0, escrowFee = 0;

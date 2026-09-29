@@ -82,7 +82,7 @@ class ProductService {
     normalizeDetail(row) {
         return {
             ...this.normalize(row),
-            description: row.description,
+            description: row.catalog_description ?? row.description,
             specs: this.normalizeProductTextList(row.specs, []),
             variants: this.normalizeProductTextList(row.variants, []),
             sellerRating: parseFloat(row.seller_rating ?? 0),
