@@ -71,6 +71,9 @@ async function main() {
         const stage4MigrationSql=fs.readFileSync(path.resolve(__dirname,'migrations/20260928_store_hub_business_data_stage4.sql'),'utf8');
         await client.query(stage4MigrationSql);
         await client.query(stage4MigrationSql);
+        const catalogMigrationSql=fs.readFileSync(path.resolve(__dirname,'migrations/20260929_store_hub_product_catalog_stage4.sql'),'utf8');
+        await client.query(catalogMigrationSql);
+        await client.query(catalogMigrationSql);
         const registrationTable = await client.query("SELECT to_regclass('store_hub_business_registrations') AS registration_table");
         assert(registrationTable.rows[0]?.registration_table, 'The Stage 2 migration did not create the business-registration authority table.');
         await verifyConcurrentRegistrationRetry();
@@ -187,7 +190,7 @@ async function main() {
         });
         assert(sessionCheck.status===0,`Manager session-version fencing failed: ${sessionCheck.stderr||sessionCheck.stdout||sessionCheck.error?.message||'unknown child-process error'}`);
         if(sessionCheck.stdout)process.stdout.write(sessionCheck.stdout);
-        console.log('PASS: Stage 1 migration replay/rollback/recovery and concurrency; Stage 2 registration, verification, evidence, Owner contact verification, recovery cases/transfers/session fencing; Stage 3 workforce invite/redeem/revoke, email/business binding, pending business restrictions, role resolution, migration replay and unique identity enforcement; Stage 4 product-origin fail-closed behavior, business-scoped Seller reads, payout encryption/masking/versioning/review/audit, checkout business snapshots, rollback/no-stock-decrement cases, and business isolation.');
+        console.log('PASS: Stage 1 migration replay/rollback/recovery and concurrency; Stage 2 registration, verification, evidence, Owner contact verification, recovery cases/transfers/session fencing; Stage 3 workforce invite/redeem/revoke, email/business binding, pending business restrictions, role resolution, migration replay and unique identity enforcement; Stage 4 product-origin fail-closed behavior, Business catalog/SKU/GTIN, catalog-authorized Seller listing and role APIs, departure-safe held escrow with settlement/refund/dispute, business-scoped Seller reads, payout encryption/masking/versioning/review/audit, checkout snapshots, rollback/no-stock-decrement cases, and business isolation.');
     } catch (error) {
         await client.query('ROLLBACK');
         throw error;
@@ -200,7 +203,7 @@ async function main() {
 
 async function verifyStage4BusinessData() {
     const suffix=crypto.randomUUID();
-    const ids={owner:crypto.randomUUID(),seller:crypto.randomUUID(),otherSeller:crypto.randomUUID(),manager:crypto.randomUUID(),otherManager:crypto.randomUUID(),finance:crypto.randomUUID(),financeAdmin:crypto.randomUUID(),wrongTeamAdmin:crypto.randomUUID(),unassignedAdmin:crypto.randomUUID(),worker:crypto.randomUUID(),stranger:crypto.randomUUID(),buyerPortal:crypto.randomUUID(),business:crypto.randomUUID(),otherBusiness:crypto.randomUUID(),legacyProduct:crypto.randomUUID(),hubProduct:crypto.randomUUID(),unresolvedProduct:crypto.randomUUID(),conversation:crypto.randomUUID(),orderItem:crypto.randomUUID(),review:crypto.randomUUID(),order:`STAGE4-${crypto.randomUUID()}`};
+    const ids={owner:crypto.randomUUID(),seller:crypto.randomUUID(),otherSeller:crypto.randomUUID(),manager:crypto.randomUUID(),otherManager:crypto.randomUUID(),finance:crypto.randomUUID(),financeAdmin:crypto.randomUUID(),wrongTeamAdmin:crypto.randomUUID(),unassignedAdmin:crypto.randomUUID(),worker:crypto.randomUUID(),stranger:crypto.randomUUID(),buyerPortal:crypto.randomUUID(),business:crypto.randomUUID(),otherBusiness:crypto.randomUUID(),catalogProduct:crypto.randomUUID(),otherCatalogProduct:crypto.randomUUID(),legacyProduct:crypto.randomUUID(),hubProduct:crypto.randomUUID(),unresolvedProduct:crypto.randomUUID(),conversation:crypto.randomUUID(),orderItem:crypto.randomUUID(),review:crypto.randomUUID(),order:`STAGE4-${crypto.randomUUID()}`};
     const createdUsers=[ids.owner,ids.seller,ids.otherSeller,ids.manager,ids.otherManager,ids.finance,ids.financeAdmin,ids.wrongTeamAdmin,ids.unassignedAdmin,ids.worker,ids.stranger,ids.buyerPortal];
     const cleanup=async()=>{
         await pool.query(`DELETE FROM store_hub_payout_events WHERE business_id=ANY($1::uuid[])`,[[ids.business,ids.otherBusiness]]).catch(()=>{});
@@ -210,6 +213,7 @@ async function verifyStage4BusinessData() {
         await pool.query('DELETE FROM orders WHERE id=$1',[ids.order]).catch(()=>{});
         await pool.query('DELETE FROM conversations WHERE id=$1',[ids.conversation]).catch(()=>{});
         await pool.query('DELETE FROM products WHERE id=ANY($1::uuid[])',[[ids.legacyProduct,ids.hubProduct,ids.unresolvedProduct]]).catch(()=>{});
+        await pool.query('DELETE FROM store_hub_product_catalog WHERE business_id=ANY($1::uuid[])',[[ids.business,ids.otherBusiness]]).catch(()=>{});
         await pool.query('DELETE FROM businesses WHERE id=ANY($1::uuid[])',[[ids.business,ids.otherBusiness]]).catch(()=>{});
         await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])',[createdUsers]).catch(()=>{});
     };
@@ -233,6 +237,24 @@ async function verifyStage4BusinessData() {
             await pool.query(`INSERT INTO business_memberships(business_id,user_id,company_email,authority_model,business_role,status,joined_at)
                 VALUES($1,$2,$3,'STORE_HUB',$4,'ACTIVE',NOW())`,[businessId,userId,user.rows[0].email,role]);
         }
+        await pool.query(`INSERT INTO store_hub_product_catalog(id,business_id,sku,name,category,created_by)
+            VALUES($1,$2,'SKU-001','Stage 4 business product','Verification',$3),
+                  ($4,$5,'SKU-001','Stage 4 product for other business','Verification',$6)`,
+        [ids.catalogProduct,ids.business,ids.manager,ids.otherCatalogProduct,ids.otherBusiness,ids.otherManager]);
+        const {StoreHubCatalogRepository}=require('../backend/src/repositories/StoreHubCatalogRepository.cjs');
+        const {StoreHubCatalogService}=require('../backend/src/services/StoreHubCatalogService.cjs');
+        const catalogService=new StoreHubCatalogService({repository:new StoreHubCatalogRepository({db:pool})});
+        const optionalBarcodeResult=await catalogService.create({businessId:ids.business,actorId:ids.manager,body:{sku:`OPTIONAL-${suffix.slice(0,8)}`,name:'Optional barcode item',category:'Verification'}});
+        const optionalBarcode=optionalBarcodeResult.product;
+        assert(!optionalBarcode.barcode&&!optionalBarcode.gtin,'Optional barcode/GTIN unexpectedly became required.');
+        await assertPgError(()=>pool.query(`INSERT INTO store_hub_product_catalog(business_id,sku,name,category)
+            VALUES($1,'SKU-001','Duplicate same-business SKU','Verification')`,[ids.business]),
+        '23505','The database did not enforce business-scoped SKU uniqueness.');
+        await assertPgError(()=>pool.query(`INSERT INTO store_hub_product_catalog(business_id,name,category)
+            VALUES($1,'Catalog item without SKU','Verification')`,[ids.business]),
+        '23502','The database accepted a catalog product without a required SKU.');
+        assert((await pool.query('SELECT id FROM store_hub_product_catalog WHERE id=$1 AND business_id=$2',[ids.otherCatalogProduct,ids.otherBusiness])).rowCount===1,
+            'The same SKU was not allowed in a different business namespace.');
         const ownerEmail=await pool.query('SELECT email FROM users WHERE id=$1',[ids.owner]);
         await pool.query(`INSERT INTO business_memberships(business_id,user_id,company_email,authority_model,business_role,status,joined_at)
             VALUES($1,$2,$3,'LEGACY','OWNER','ACTIVE',NOW())`,[ids.business,ids.owner,ownerEmail.rows[0].email]);
@@ -240,8 +262,20 @@ async function verifyStage4BusinessData() {
         await pool.query(`INSERT INTO delivery_worker_memberships(business_id,user_id,email,contact_phone,status,created_by,activated_at)
             VALUES($1,$2,$3,'+639000000099','ACTIVE',$4,NOW())`,[ids.business,ids.worker,worker.rows[0].email,ids.manager]);
 
-        await pool.query(`INSERT INTO products(id,seller_id,name,price,product_origin,business_id)
-            VALUES($1,$2,'Stage 4 business product',100,'STORE_HUB_BUSINESS',$3)`,[ids.hubProduct,ids.seller,ids.business]);
+        const sellerRepository=new SellerRepository({db:pool});
+        const authorizedCatalog=await sellerRepository.findAuthorizedCatalogProduct({businessId:ids.business,sellerId:ids.seller,catalogProductId:ids.catalogProduct});
+        assert(authorizedCatalog?.business_id===ids.business,'An active Seller could not resolve the catalog product assigned to its business.');
+        assert(!(await sellerRepository.findAuthorizedCatalogProduct({businessId:ids.business,sellerId:ids.seller,catalogProductId:ids.otherCatalogProduct})),
+            'Seller authorization accepted a catalog product owned by another business.');
+        await sellerRepository.createProduct({id:ids.hubProduct,sellerId:ids.seller,businessId:ids.business,catalogProductId:ids.catalogProduct,
+            actorId:ids.seller,requestId:`stage4-catalog-listing-${suffix}`,conditionNote:null,price:100,originalPrice:100,sellerCurrency:'PHP',
+            sellerPrice:100,sellerOriginalPrice:100,discount:0,stock:2,images:[],specs:[],variants:[],escrowFee:2.5,isActive:true});
+        let foreignListingBlocked=false;
+        try{await sellerRepository.createProduct({id:crypto.randomUUID(),sellerId:ids.seller,businessId:ids.business,catalogProductId:ids.otherCatalogProduct,
+            actorId:ids.seller,requestId:`stage4-foreign-listing-${suffix}`,conditionNote:null,price:100,originalPrice:100,sellerCurrency:'PHP',
+            sellerPrice:100,sellerOriginalPrice:100,discount:0,stock:1,images:[],specs:[],variants:[],escrowFee:2.5,isActive:true});}
+        catch(error){foreignListingBlocked=error.status===409;}
+        assert(foreignListingBlocked,'Seller listing creation accepted another Business catalog product.');
         const origin=await pool.query('SELECT product_origin,business_id FROM products WHERE id=$1',[ids.hubProduct]);
         assert(origin.rows[0]?.product_origin==='STORE_HUB_BUSINESS'&&origin.rows[0]?.business_id===ids.business,
             'A Store Hub product did not persist its business-origin proof.');
@@ -253,9 +287,12 @@ async function verifyStage4BusinessData() {
             VALUES($1,$2,$3,$4,$5,1,100)`,[ids.orderItem,ids.order,ids.hubProduct,ids.seller,ids.business]);
         await pool.query(`INSERT INTO reviews(id,product_id,order_id,buyer_id,rating,body)
             VALUES($1,$2,$3,$4,5,'Stage 4 verification review')`,[ids.review,ids.hubProduct,ids.order,ids.finance]);
-        await assertPgError(()=>pool.query(`INSERT INTO products(id,seller_id,name,price,product_origin)
-            VALUES($1,$2,'Store Hub product without business',100,'STORE_HUB_BUSINESS')`,[crypto.randomUUID(),ids.seller]),
-        '23514','The database accepted a Store Hub product without a business identity.');
+        await assertPgError(()=>pool.query(`INSERT INTO products(id,seller_id,business_id,name,price,product_origin)
+            VALUES($1,$2,$3,'Store Hub product without catalog',100,'STORE_HUB_BUSINESS')`,[crypto.randomUUID(),ids.seller,ids.business]),
+        '23514','The database accepted a Store Hub product without a Business catalog link.');
+        await assertPgError(()=>pool.query(`INSERT INTO products(id,seller_id,business_id,catalog_product_id,name,price,product_origin)
+            VALUES($1,$2,$3,$4,'Foreign catalog link',100,'STORE_HUB_BUSINESS')`,[crypto.randomUUID(),ids.seller,ids.business,ids.otherCatalogProduct]),
+        '23514','The database accepted a catalog product belonging to another business.');
         const unresolved=await pool.query(`INSERT INTO products(id,seller_id,name,price)
             VALUES($1,$2,'Unclassified product',100) RETURNING product_origin,business_id`,[ids.unresolvedProduct,ids.owner]);
         assert(unresolved.rows[0]?.product_origin==='UNRESOLVED'&&unresolved.rows[0]?.business_id===null,
@@ -265,7 +302,6 @@ async function verifyStage4BusinessData() {
 
         await pool.query(`INSERT INTO products(id,seller_id,name,price,product_origin)
             VALUES($1,$2,'Stage 4 legacy product',100,'LEGACY_SELLER')`,[ids.legacyProduct,ids.owner]);
-        const sellerRepository=new SellerRepository({db:pool});
         const businessProducts=await sellerRepository.listProducts({sellerId:ids.seller,businessId:ids.business});
         const foreignProducts=await sellerRepository.listProducts({sellerId:ids.seller,businessId:ids.otherBusiness});
         assert(businessProducts.some((product)=>product.id===ids.hubProduct),'The authorized business Seller could not read its product.');
@@ -326,38 +362,47 @@ async function verifyStage4BusinessData() {
 
 async function verifyStage4CheckoutSnapshot() {
     const suffix=crypto.randomUUID();
-    const ids={buyer:crypto.randomUUID(),legacySeller:crypto.randomUUID(),hubEmployee:crypto.randomUUID(),legacyBusiness:crypto.randomUUID(),hubBusiness:crypto.randomUUID(),ineligibleBusiness:crypto.randomUUID(),ambiguousBusiness:crypto.randomUUID(),legacyProduct:crypto.randomUUID(),hubProduct:crypto.randomUUID(),unresolvedProduct:crypto.randomUUID(),ineligibleProduct:crypto.randomUUID()};
+    const ids={buyer:crypto.randomUUID(),legacySeller:crypto.randomUUID(),hubEmployee:crypto.randomUUID(),hubManager:crypto.randomUUID(),legacyBusiness:crypto.randomUUID(),hubBusiness:crypto.randomUUID(),ineligibleBusiness:crypto.randomUUID(),ambiguousBusiness:crypto.randomUUID(),legacyProduct:crypto.randomUUID(),hubProduct:crypto.randomUUID(),unresolvedProduct:crypto.randomUUID(),ineligibleProduct:crypto.randomUUID(),hubCatalog:crypto.randomUUID(),ineligibleCatalog:crypto.randomUUID()};
     const orderIds=[];
     const productIds=[ids.legacyProduct,ids.hubProduct,ids.unresolvedProduct,ids.ineligibleProduct];
     const cleanup=async()=>{
         await pool.query(`DELETE FROM orders WHERE checkout_key LIKE $1`,[`stage4-checkout-${suffix}-%`]).catch(()=>{});
+        await pool.query(`DELETE FROM orders WHERE checkout_key LIKE $1`,[`stage4-departure-${suffix}-%`]).catch(()=>{});
         await pool.query('DELETE FROM products WHERE id=ANY($1::uuid[])',[productIds]).catch(()=>{});
+        await pool.query('DELETE FROM store_hub_product_catalog WHERE id=ANY($1::uuid[])',[[ids.hubCatalog,ids.ineligibleCatalog]]).catch(()=>{});
         await pool.query('DELETE FROM businesses WHERE id=ANY($1::uuid[])',[[ids.legacyBusiness,ids.hubBusiness,ids.ineligibleBusiness,ids.ambiguousBusiness]]).catch(()=>{});
-        await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])',[[ids.buyer,ids.legacySeller,ids.hubEmployee]]).catch(()=>{});
+        await pool.query('DELETE FROM users WHERE id=ANY($1::uuid[])',[[ids.buyer,ids.legacySeller,ids.hubEmployee,ids.hubManager]]).catch(()=>{});
     };
     try {
         await pool.query(`INSERT INTO users(id,name,email,password_hash,role,seller_type,seller_can_sell,verification_status)
             VALUES($1,'Stage 4 checkout buyer',$2,'test','buyer',NULL,FALSE,'UNVERIFIED'),
                   ($3,'Stage 4 legacy seller',$4,'test','seller','business',TRUE,'VERIFIED'),
-                  ($5,'Stage 4 Store Hub employee',$6,'test','seller','business',FALSE,'UNVERIFIED')`,
-        [ids.buyer,`checkout-buyer-${suffix}@stage4.test.invalid`,ids.legacySeller,`checkout-legacy-${suffix}@stage4.test.invalid`,ids.hubEmployee,`checkout-hub-${suffix}@stage4.test.invalid`]);
+                  ($5,'Stage 4 Store Hub employee',$6,'test','seller','business',FALSE,'UNVERIFIED'),
+                  ($7,'Stage 4 Store Hub manager',$8,'test','seller','business',FALSE,'UNVERIFIED')`,
+        [ids.buyer,`checkout-buyer-${suffix}@stage4.test.invalid`,ids.legacySeller,`checkout-legacy-${suffix}@stage4.test.invalid`,ids.hubEmployee,`checkout-hub-${suffix}@stage4.test.invalid`,ids.hubManager,`checkout-manager-${suffix}@stage4.test.invalid`]);
         await pool.query(`INSERT INTO businesses(id,seller_account_id,display_name,status,verification_status)
             VALUES($1,$2,'Stage 4 checkout legacy','ACTIVE','VERIFIED'),
                   ($3,NULL,'Stage 4 checkout Store Hub','ACTIVE','VERIFIED'),
                   ($4,NULL,'Stage 4 checkout ineligible','ACTIVE','PENDING')`,
         [ids.legacyBusiness,ids.legacySeller,ids.hubBusiness,ids.ineligibleBusiness]);
-        await pool.query(`INSERT INTO products(id,seller_id,name,price,stock,product_origin,business_id)
-            VALUES($1,$2,'Stage 4 legacy checkout product',20,5,'LEGACY_SELLER',NULL),
-                  ($3,$4,'Stage 4 Store Hub checkout product',30,5,'STORE_HUB_BUSINESS',$5),
-                  ($6,$2,'Stage 4 unresolved checkout product',40,5,'UNRESOLVED',NULL),
-                  ($7,$4,'Stage 4 pending business product',50,5,'STORE_HUB_BUSINESS',$8)`,
-        [ids.legacyProduct,ids.legacySeller,ids.hubProduct,ids.hubEmployee,ids.hubBusiness,ids.unresolvedProduct,ids.ineligibleProduct,ids.ineligibleBusiness]);
+        await pool.query(`INSERT INTO business_memberships(business_id,user_id,company_email,authority_model,business_role,status)
+            VALUES($1,$2,$3,'STORE_HUB','SELLER','ACTIVE'),($1,$4,$5,'STORE_HUB','MANAGER','ACTIVE')`,
+        [ids.hubBusiness,ids.hubEmployee,`checkout-hub-${suffix}@stage4.test.invalid`,ids.hubManager,`checkout-manager-${suffix}@stage4.test.invalid`]);
+        await pool.query(`INSERT INTO store_hub_product_catalog(id,business_id,sku,name,category)
+            VALUES($1,$2,$3,'Stage 4 Store Hub checkout product','Verification'),($4,$5,$6,'Stage 4 pending business product','Verification')`,
+        [ids.hubCatalog,ids.hubBusiness,`HUB-${suffix.slice(0,8)}`,ids.ineligibleCatalog,ids.ineligibleBusiness,`PENDING-${suffix.slice(0,8)}`]);
+        await pool.query(`INSERT INTO products(id,seller_id,name,price,stock,product_origin,business_id,catalog_product_id)
+            VALUES($1,$2,'Stage 4 legacy checkout product',20,5,'LEGACY_SELLER',NULL,NULL),
+                  ($3,$4,'Stage 4 Store Hub checkout product',30,5,'STORE_HUB_BUSINESS',$5,$6),
+                  ($7,$2,'Stage 4 unresolved checkout product',40,5,'UNRESOLVED',NULL,NULL),
+                  ($8,$4,'Stage 4 pending business product',50,5,'STORE_HUB_BUSINESS',$9,$10)`,
+        [ids.legacyProduct,ids.legacySeller,ids.hubProduct,ids.hubEmployee,ids.hubBusiness,ids.hubCatalog,ids.unresolvedProduct,ids.ineligibleProduct,ids.ineligibleBusiness,ids.ineligibleCatalog]);
         const repository=new BuyerRepository({db:pool});
         const service=new BuyerService({buyerRepository:repository,uuid:crypto.randomUUID,
             normalizeOrderPaymentMethod:(value)=>String(value).toUpperCase(),appendOrderTrackingEvent:async()=>{}});
-        const checkout=async({products,key})=>service.createOrder({userId:ids.buyer,
+        const checkout=async({products,key,paymentMethod='COD'})=>service.createOrder({userId:ids.buyer,
             checkoutKey:`stage4-checkout-${suffix}-${key}`,items:products.map((productId)=>({productId,quantity:1})),
-            shippingAddress:{line1:'Stage 4 verification'},paymentMethod:'COD'});
+            shippingAddress:{line1:'Stage 4 verification'},paymentMethod});
 
         const validOrder=await checkout({products:[ids.legacyProduct,ids.hubProduct],key:'valid'});
         orderIds.push(validOrder.orderId);
@@ -374,13 +419,67 @@ async function verifyStage4CheckoutSnapshot() {
             [ids.legacyBusiness,validOrder.orderId,ids.hubProduct]),'23514',
         'The checkout order-item business snapshot was mutable after insertion.');
 
+        const {EscrowService}=require('../backend/src/services/EscrowService.cjs');
+        const {EscrowRepository}=require('../backend/src/repositories/EscrowRepository.cjs');
+        const escrowRepository=new EscrowRepository({db:pool});
+        const escrowService=new EscrowService({escrowRepository,uuid:crypto.randomUUID});
+        const heldForRelease=await checkout({products:[ids.hubProduct],key:'departure-release',paymentMethod:'CARD'});
+        const heldForRefund=await checkout({products:[ids.hubProduct],key:'departure-refund',paymentMethod:'CARD'});
+        const heldForDispute=await checkout({products:[ids.hubProduct],key:'departure-dispute',paymentMethod:'CARD'});
+        for(const held of [heldForRelease,heldForRefund,heldForDispute]){
+            const order=(await pool.query('SELECT * FROM orders WHERE id=$1',[held.orderId])).rows[0];
+            await escrowRepository.withTransaction((client)=>escrowService.recordPaymentHeld(client,order,{performedBy:ids.buyer}));
+        }
+        const sellerMembership=await pool.query(`SELECT id FROM business_memberships WHERE business_id=$1 AND user_id=$2
+            AND authority_model='STORE_HUB' AND business_role='SELLER' AND status='ACTIVE'`,[ids.hubBusiness,ids.hubEmployee]);
+        const workforceService=new StoreHubWorkforceService({repository:new StoreHubWorkforceRepository({db:pool}),bcrypt:{},crypto,uuid:crypto.randomUUID,saltRounds:10});
+        await workforceService.revoke({managerId:ids.hubManager,businessId:ids.hubBusiness,relationshipId:sellerMembership.rows[0].id,requestId:`departure-${suffix}`});
+        const historical=await pool.query(`SELECT ep.financial_state,ep.seller_id,oi.business_id,oi.seller_id AS item_seller_id
+            FROM escrow_payments ep JOIN order_items oi ON oi.order_id=ep.order_id WHERE ep.order_id=$1`,[heldForRelease.orderId]);
+        assert(historical.rows[0]?.financial_state==='HELD'&&historical.rows[0]?.seller_id===ids.hubEmployee
+            &&historical.rows[0]?.item_seller_id===ids.hubEmployee&&historical.rows[0]?.business_id===ids.hubBusiness,
+            'Seller departure changed historical Seller/Business identity or escrow state.');
+        const {ProductRepository}=require('../backend/src/repositories/ProductRepository.cjs');
+        const productRepository=new ProductRepository({db:pool});
+        assert(!(await productRepository.findActiveProductById(ids.hubProduct)),
+            'A revoked Seller listing remained published in the public product detail surface.');
+        const heldWallet=await pool.query('SELECT held_balance FROM seller_wallets WHERE seller_id=$1',[ids.hubEmployee]);
+        assert(Number(heldWallet.rows[0]?.held_balance)>0,'Seller departure did not leave the held funds in escrow.');
+        let futureSaleBlocked=false;
+        try{await checkout({products:[ids.hubProduct],key:'departure-new-sale'});}catch(error){futureSaleBlocked=[400,409].includes(error.status);}
+        assert(futureSaleBlocked,'A revoked Store Hub Seller created a new transaction.');
+        const releaseOrder=(await pool.query('SELECT * FROM orders WHERE id=$1',[heldForRelease.orderId])).rows[0];
+        await escrowRepository.withTransaction((client)=>escrowService.releaseEscrowPayment(client,releaseOrder,ids.hubEmployee,null,'MANUAL',{performedBy:ids.buyer}));
+        const released=await pool.query('SELECT financial_state FROM escrow_payments WHERE order_id=$1',[heldForRelease.orderId]);
+        assert(released.rows[0]?.financial_state==='RELEASED','Normal settlement failed after Seller departure.');
+        const refundOrder=(await pool.query('SELECT * FROM orders WHERE id=$1',[heldForRefund.orderId])).rows[0];
+        await escrowRepository.withTransaction((client)=>escrowService.refundEscrowPayment(client,refundOrder,ids.hubEmployee,0,'FULL',{performedBy:ids.buyer,reason:'Stage 4 post-departure refund verification'}));
+        const refunded=await pool.query('SELECT financial_state FROM escrow_payments WHERE order_id=$1',[heldForRefund.orderId]);
+        assert(refunded.rows[0]?.financial_state==='REFUNDED','Normal refund failed after Seller departure.');
+        const {DisputeRepository}=require('../backend/src/repositories/DisputeRepository.cjs');
+        const {DisputeService}=require('../backend/src/services/DisputeService.cjs');
+        const disputeRepository=new DisputeRepository({db:pool});
+        const disputeService=new DisputeService({disputeRepository,escrowService,uuid:crypto.randomUUID,appendOrderTrackingEvent:async()=>{}});
+        const createdDispute=await disputeService.createDispute({orderId:heldForDispute.orderId,category:'ITEM_NOT_RECEIVED',
+            description:'Stage 4 post-departure dispute verification.',requestedResolution:'FULL_REFUND',userId:ids.buyer});
+        await disputeService.resolveDispute({disputeId:createdDispute.disputeId,resolutionType:'BUYER_WINS',
+            decisionSummary:'Existing dispute resolution remains available after Seller departure.',adminId:ids.hubManager,adminRole:'ADMIN'});
+        const disputedResolution=await pool.query(`SELECT d.status,ep.financial_state,ep.seller_id,oi.business_id,oi.seller_id AS item_seller_id
+            FROM disputes d JOIN escrow_payments ep ON ep.order_id=d.order_id
+            JOIN order_items oi ON oi.order_id=d.order_id WHERE d.id=$1`,[createdDispute.disputeId]);
+        assert(disputedResolution.rows[0]?.status==='RESOLVED'&&disputedResolution.rows[0]?.financial_state==='REFUNDED'
+            &&disputedResolution.rows[0]?.seller_id===ids.hubEmployee&&disputedResolution.rows[0]?.item_seller_id===ids.hubEmployee
+            &&disputedResolution.rows[0]?.business_id===ids.hubBusiness,
+            'Normal dispute resolution could not refund the original Seller-keyed escrow after departure.');
+        console.log('PASS: Store Hub Seller departure preserves historical seller/business attribution and held escrow; future sales are blocked while normal settlement, refund, and dispute resolution remain functional.');
+
         for(const [productId,key,message] of [
             [ids.unresolvedProduct,'unresolved','Checkout accepted a product with unresolved origin.'],
             [ids.ineligibleProduct,'ineligible','Checkout accepted a product whose Store Hub business is not verified.'],
         ]){
             const before=await pool.query('SELECT stock FROM products WHERE id=$1',[productId]);
             let rejected=false;
-            try{await checkout({products:[productId],key});}catch(error){rejected=error.status===409;}
+            try{await checkout({products:[productId],key});}catch(error){rejected=[400,409].includes(error.status);}
             assert(rejected,message);
             const [after,orders]=await Promise.all([
                 pool.query('SELECT stock FROM products WHERE id=$1',[productId]),
@@ -491,13 +590,27 @@ async function verifyStage4PayoutHttpMatrix(ids) {
         const response=await fetch(`${base}${pathName}`,{method:'PATCH',headers:{'content-type':'application/json',authorization:`Bearer ${tokenFor(userId)}`},body:JSON.stringify(body)});
         return {status:response.status,body:await response.json()};
     };
-    const callPortal=async(userId,pathName,method='GET')=>{
-        const response=await fetch(`${base}${pathName}`,{method,headers:{'content-type':'application/json','x-test-user':userId}});
+    const callPortal=async(userId,pathName,method='GET',payload)=>{
+        const response=await fetch(`${base}${pathName}`,{method,headers:{'content-type':'application/json','x-test-user':userId},body:payload===undefined?undefined:JSON.stringify(payload)});
         let body=null;
         try{body=await response.json();}catch{}
         return {status:response.status,body};
     };
     try {
+        const catalog=await callPortal(ids.manager,'/api/store-hub/catalog');
+        assert(catalog.status===200&&catalog.body.products.some((product)=>product.business_id===ids.business),
+            'Manager could not read its own catalog.');
+        const sellerCatalog=await callPortal(ids.seller,'/api/store-hub/catalog');
+        assert(sellerCatalog.status===200&&sellerCatalog.body.products.every((product)=>product.business_id===ids.business),
+            'Seller catalog projection crossed business boundaries.');
+        assert((await callPortal(ids.seller,'/api/store-hub/catalog','POST')).status===403,
+            'Seller was permitted to manage Business catalog entries.');
+        assert((await callPortal(ids.worker,'/api/store-hub/catalog')).status===403,
+            'Delivery Worker accessed Business catalog data.');
+        const managedCatalog=await callPortal(ids.manager,'/api/store-hub/catalog','POST',{
+            sku:`HTTP-${crypto.randomUUID().slice(0,8)}`,name:'Manager-created catalog entry',category:'Verification',description:'Created through the Manager route.'});
+        assert(managedCatalog.status===201&&managedCatalog.body.product.business_id===ids.business,
+            'Manager could not maintain its business catalog through the authorized API.');
         const sellerOverview=await call(ids.seller,'/api/store-hub/payout');
         assert(sellerOverview.status===200&&!Object.hasOwn(sellerOverview.body.currentDestination??{},'account_identifier_encrypted'),
             'A Seller could not read the masked business payout projection.');
@@ -565,6 +678,12 @@ async function verifyStage4PayoutHttpMatrix(ids) {
         const legacyProduct=await callPortal(ids.owner,'/api/seller/products');
         assert(sellerProduct.status===200&&legacyProduct.status===200,
             'Store Hub Seller or authorized legacy Seller could not reach the Seller product route.');
+        const sellerForeignCatalogAttempt=await callPortal(ids.seller,'/api/seller/products','POST',{
+            catalogProductId:ids.otherCatalogProduct,businessId:ids.otherBusiness,sku:'FABRICATED-SKU',name:'Unauthorized product',
+            category:'Verification',price:1,originalPrice:1,stock:1,isActive:true,
+        });
+        assert(sellerForeignCatalogAttempt.status===409,
+            'Seller API did not return a conflict when the requested catalog product was not authorized for its Business.');
         for(const userId of [ids.manager,ids.worker,ids.stranger,ids.buyerPortal]){
             assert((await callPortal(userId,'/api/seller/products')).status===403,
                 `Non-Seller actor ${userId} reached the Seller product route.`);

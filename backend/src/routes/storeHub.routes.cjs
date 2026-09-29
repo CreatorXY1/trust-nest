@@ -9,10 +9,13 @@ const { StoreHubWorkforceController } = require('../controllers/StoreHubWorkforc
 const { StoreHubPayoutRepository } = require('../repositories/StoreHubPayoutRepository.cjs');
 const { StoreHubPayoutService } = require('../services/StoreHubPayoutService.cjs');
 const { StoreHubPayoutController } = require('../controllers/StoreHubPayoutController.cjs');
+const { StoreHubCatalogRepository } = require('../repositories/StoreHubCatalogRepository.cjs');
+const { StoreHubCatalogService } = require('../services/StoreHubCatalogService.cjs');
+const { StoreHubCatalogController } = require('../controllers/StoreHubCatalogController.cjs');
 
 function registerStoreHubRoutes(app, deps) {
     const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    for (const param of ['businessId','documentId','caseId','relationshipId','requestId','destinationId']) {
+    for (const param of ['businessId','documentId','caseId','relationshipId','requestId','destinationId','catalogProductId']) {
         app.param(param,(req,res,next,value)=>uuidPattern.test(String(value))
             ? next() : res.status(400).json({message:`Invalid ${param}.`}));
     }
@@ -44,6 +47,9 @@ function registerStoreHubRoutes(app, deps) {
     const payoutRepository = new StoreHubPayoutRepository({db:deps.db});
     const payoutService = new StoreHubPayoutService({repository:payoutRepository,uuid:deps.uuid,sensitiveDataKey:deps.sensitiveDataKey});
     const payoutController = new StoreHubPayoutController({service:payoutService,formatError:deps.formatError});
+    const catalogRepository = new StoreHubCatalogRepository({db:deps.db});
+    const catalogService = new StoreHubCatalogService({repository:catalogRepository});
+    const catalogController = new StoreHubCatalogController({service:catalogService,formatError:deps.formatError});
     const limiter = deps.createRateLimiter
         ? deps.createRateLimiter({
             redis: deps.redis,
@@ -75,6 +81,10 @@ function registerStoreHubRoutes(app, deps) {
     app.post('/api/store-hub/setup/redeem',workforceSetupLimiter,workforceController.redeemNew);
     app.post('/api/store-hub/setup/redeem-existing',requireAuth,workforceSetupLimiter,workforceController.redeemExisting);
     const requireStoreHubRole=deps.requireStoreHubRole??(()=>((_req,res)=>res.status(503).json({message:'Store Hub authorization is unavailable.'})));
+    app.get('/api/store-hub/catalog',requireAuth,requireStoreHubRole('MANAGER','SELLER'),catalogController.list);
+    app.post('/api/store-hub/catalog',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,catalogController.create);
+    app.put('/api/store-hub/catalog/:catalogProductId',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,catalogController.update);
+    app.patch('/api/store-hub/catalog/:catalogProductId/status',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,catalogController.setStatus);
     app.get('/api/store-hub/payout',requireAuth,requireStoreHubRole('MANAGER','SELLER'),payoutController.getOverview);
     app.post('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('SELLER'),payoutController.requestChange);
     app.get('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('MANAGER'),payoutController.listRequests);
@@ -125,7 +135,7 @@ function registerStoreHubRoutes(app, deps) {
     app.post('/api/store-hub/businesses/:businessId/manager-recovery',recoveryCodeLimiter,controller.openOwnerRecovery);
     app.post('/api/admin/store-hub/business-registrations/:businessId/manager-recovery',...adminReview,controller.openAdminRecovery);
     app.patch('/api/admin/store-hub/manager-recovery/:caseId',...adminReview,controller.decideRecovery);
-    return { repository, service, controller, workforceRepository, workforceService, workforceController, payoutRepository, payoutService, payoutController };
+    return { repository, service, controller, workforceRepository, workforceService, workforceController, payoutRepository, payoutService, payoutController, catalogRepository, catalogService, catalogController };
 }
 
 module.exports = { registerStoreHubRoutes };

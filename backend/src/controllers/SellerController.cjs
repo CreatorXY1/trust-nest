@@ -58,6 +58,14 @@ class SellerController {
         }
     };
 
+    listStoreHubCatalog = async (req,res) => {
+        try{return res.json(await this.sellerService.listStoreHubCatalog(req.storeHubContext.businessId));}
+        catch(err){
+            console.error('[SellerStoreHubCatalog]',this.formatError(err));
+            return res.status(500).json({message:'Failed to load authorized Business catalog products.'});
+        }
+    };
+
     uploadProductPhotos = async (req, res) => {
         this.productImageUpload.array('files', this.maxProductImages)(req, res, async (err) => {
             if (err) {
@@ -96,7 +104,7 @@ class SellerController {
                 body: req.body,
             }));
         } catch (err) {
-            if (err instanceof SellerServiceError && err.status === 400) return res.status(400).json({ message: err.message });
+            if (err instanceof SellerServiceError && err.status) return res.status(err.status).json({ message: err.message });
             console.error('[SellerProductsCreate]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to create product' });
         }
@@ -113,8 +121,7 @@ class SellerController {
                 body: req.body,
             }));
         } catch (err) {
-            if (err instanceof SellerServiceError && err.status === 404) return res.status(404).json({ message: err.message });
-            if (err instanceof SellerServiceError && err.status === 400) return res.status(400).json({ message: err.message });
+            if (err instanceof SellerServiceError && err.status) return res.status(err.status).json({ message: err.message });
             console.error('[SellerProductsUpdate]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to update product' });
         }
@@ -130,7 +137,7 @@ class SellerController {
                 requestId: req.id ?? req.requestId,
             }));
         } catch (err) {
-            if (err instanceof SellerServiceError && err.status === 404) return res.status(404).json({ message: err.message });
+            if (err instanceof SellerServiceError && err.status) return res.status(err.status).json({ message: err.message });
             console.error('[SellerProductsActive]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to update product visibility' });
         }

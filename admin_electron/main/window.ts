@@ -41,8 +41,15 @@ export function createAdminWindow(options: WindowOptions): BrowserWindow {
     win.show();
   });
 
-  // Disallow opening dev tools in production
-  if (!options.isDev) {
+  if (options.isDev) {
+    win.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+      console.log(`[Renderer Console] (level ${level}) ${message} [${sourceId}:${line}]`);
+    });
+    win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
+      console.error(`[Renderer Load Failed] code=${errorCode} desc=${errorDescription} url=${validatedURL}`);
+    });
+  } else {
+    // Disallow opening dev tools in production
     win.webContents.on('devtools-opened', () => {
       win.webContents.closeDevTools();
     });

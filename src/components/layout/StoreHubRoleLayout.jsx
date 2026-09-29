@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { PageLoader } from '../ui/Spinner';
 import StoreHubVerificationPanel from '../../pages/storeHub/StoreHubVerificationPanel';
 import ManagerWorkforcePanel from '../../pages/storeHub/ManagerWorkforcePanel';
+import ManagerProductCatalogPanel from '../../pages/storeHub/ManagerProductCatalogPanel';
 
 const roleHomes = { manager: '/manager', seller: '/seller/dashboard', delivery: '/delivery' };
 
@@ -58,6 +59,7 @@ export function ManagerPortalPage() {
       <h1 className="mt-2 text-3xl font-bold text-slate-900">{storeHubContext?.businessName ?? 'Manager workspace'}</h1>
       <StoreHubVerificationPanel businessId={storeHubContext?.businessId} />
       <ManagerWorkforcePanel businessId={storeHubContext?.businessId} />
+      {storeHubContext?.accessMode === 'OPERATIONAL' && <ManagerProductCatalogPanel />}
       <button type="button" className="mt-6 rounded-xl border border-slate-300 px-4 py-2 font-semibold text-slate-700" onClick={logout}>Sign out</button>
     </main>
   );
