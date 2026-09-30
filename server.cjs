@@ -690,6 +690,8 @@ async function ensureUserProfileColumns() {
          WHEN role='seller' AND seller_type IS NULL THEN 'business'
          ELSE seller_type
        END
+     WHERE role = 'seller'
+       AND seller_type IS NULL
   `);
     await db.query(`
     UPDATE users
@@ -702,6 +704,7 @@ async function ensureUserProfileColumns() {
        SET admin_role = 'ADMIN',
            admin_department = NULL
      WHERE role='admin'
+       AND (admin_role IS DISTINCT FROM 'ADMIN' OR admin_department IS NOT NULL)
   `);
     await db.query(`
     ALTER TABLE users
@@ -1267,6 +1270,12 @@ async function ensureStoreHubProductCatalogStage4() {
     await db.query(migrationSql);
 }
 
+async function ensureDeliveryDeclineContactStage5() {
+    const migrationPath = path.resolve(__dirname, 'scripts/migrations/20260929_delivery_decline_contact_stage5.sql');
+    const migrationSql = fs.readFileSync(migrationPath, 'utf8');
+    await db.query(migrationSql);
+}
+
 async function ensureProductColumns() {
     await db.query(`
     ALTER TABLE products
@@ -1314,6 +1323,9 @@ async function ensureProductColumns() {
              WHEN seller_original_price IS NULL THEN original_price
              ELSE seller_original_price
            END
+     WHERE seller_currency IS DISTINCT FROM 'PHP'
+        OR seller_price IS DISTINCT FROM COALESCE(seller_price, price)
+        OR seller_original_price IS DISTINCT FROM COALESCE(seller_original_price, original_price)
   `);
     await db.query('ALTER TABLE products DROP CONSTRAINT IF EXISTS products_seller_currency_check');
     await db.query("ALTER TABLE products ADD CONSTRAINT products_seller_currency_check CHECK (seller_currency = 'PHP')").catch(() => { });
@@ -3161,6 +3173,7 @@ server.listen(PORT, () => {
             await ensureStoreHubBusinessDataStage4();
             await ensureStoreHubProductCatalogStage4();
             await ensureDeliveryFoundationTables();
+            await ensureDeliveryDeclineContactStage5();
             await ensureSellerOnboardingTables();
             await ensureTrustedDevicesTable();
             const releaseEscrowFundsJob = createReleaseEscrowJob({

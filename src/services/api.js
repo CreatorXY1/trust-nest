@@ -273,6 +273,7 @@ export const sellerAPI = {
 export const deliveryAPI = {
   listActorTasks: () => request('/delivery/tasks', { auth: true }),
   listSellerTasks: () => request('/seller/delivery/tasks', { auth: true }),
+  listEligibleDeliveryWorkers: () => request('/seller/delivery/eligible-workers', { auth: true }),
   listCapabilities: () => request('/seller/delivery/capabilities', { auth: true }),
   proposeAssignment: (taskId, body) => request(`/seller/delivery/tasks/${taskId}/assignments`, {
     method: 'POST', body, auth: true,

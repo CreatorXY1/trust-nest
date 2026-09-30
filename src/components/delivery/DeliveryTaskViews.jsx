@@ -110,6 +110,9 @@ export function ActorTaskDetail({ task, onAction, busy }) {
             <label htmlFor={`decline-${task.assignmentId}`}>Reason for declining</label>
             <textarea id={`decline-${task.assignmentId}`} value={declineReason.trim()}
               onChange={(event) => setDeclineReason(event.target.value)} maxLength={1024} required />
+            <p className="delivery-muted">
+              Your business contact on file{task.workerContactPhone ? ` (${task.workerContactPhone})` : ''} will be shared with the Seller with this reason so they can follow up. Contact details come from your business Delivery account and cannot be changed in this decline request.
+            </p>
             <button className="seller-btn-primary" type="submit" disabled={busy || !declineReason.trim()}>Submit decline</button>
           </form>}
         </div>
