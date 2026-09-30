@@ -23,6 +23,7 @@ const { createRequireStoreHubRole } = require('../backend/src/middleware/storeHu
 const { registerStoreHubRoutes } = require('../backend/src/routes/storeHub.routes.cjs');
 const { registerSellerCoreRoutes } = require('../backend/src/routes/seller.routes.cjs');
 const { registerDeliveryTaskRoutes } = require('../backend/src/routes/deliveryTask.routes.cjs');
+const { DeliveryTaskRepository } = require('../backend/src/repositories/DeliveryTaskRepository.cjs');
 const { registerSellerEscrowRoutes, registerAdminEscrowRoutes } = require('../backend/src/routes/escrow.routes.cjs');
 const { createRequireBuyerAccount, createRequireSellerType } = require('../backend/src/middleware/storeHubBusinessAccess.cjs');
 
@@ -74,6 +75,18 @@ async function main() {
         const catalogMigrationSql=fs.readFileSync(path.resolve(__dirname,'migrations/20260929_store_hub_product_catalog_stage4.sql'),'utf8');
         await client.query(catalogMigrationSql);
         await client.query(catalogMigrationSql);
+        const deliveryDeclineMigrationSql=fs.readFileSync(path.resolve(__dirname,'migrations/20260929_delivery_decline_contact_stage5.sql'),'utf8');
+        await client.query(deliveryDeclineMigrationSql);
+        await client.query(deliveryDeclineMigrationSql);
+        const declineContactSchema=await client.query(`
+            SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema='public' AND table_name='delivery_assignments'
+                  AND column_name='decline_contact_phone') AS has_contact_snapshot,
+              EXISTS (SELECT 1 FROM pg_constraint
+                WHERE conrelid='delivery_assignments'::regclass
+                  AND conname='delivery_assignment_decline_contact_phone_check') AS has_contact_state_check`);
+        assert(declineContactSchema.rows[0]?.has_contact_snapshot&&declineContactSchema.rows[0]?.has_contact_state_check,
+            'The Stage 5 decline contact migration did not create its contact snapshot and state constraint.');
         const registrationTable = await client.query("SELECT to_regclass('store_hub_business_registrations') AS registration_table");
         assert(registrationTable.rows[0]?.registration_table, 'The Stage 2 migration did not create the business-registration authority table.');
         await verifyConcurrentRegistrationRetry();
@@ -203,13 +216,16 @@ async function main() {
 
 async function verifyStage4BusinessData() {
     const suffix=crypto.randomUUID();
-    const ids={owner:crypto.randomUUID(),seller:crypto.randomUUID(),otherSeller:crypto.randomUUID(),manager:crypto.randomUUID(),otherManager:crypto.randomUUID(),finance:crypto.randomUUID(),financeAdmin:crypto.randomUUID(),wrongTeamAdmin:crypto.randomUUID(),unassignedAdmin:crypto.randomUUID(),worker:crypto.randomUUID(),stranger:crypto.randomUUID(),buyerPortal:crypto.randomUUID(),business:crypto.randomUUID(),otherBusiness:crypto.randomUUID(),catalogProduct:crypto.randomUUID(),otherCatalogProduct:crypto.randomUUID(),legacyProduct:crypto.randomUUID(),hubProduct:crypto.randomUUID(),unresolvedProduct:crypto.randomUUID(),conversation:crypto.randomUUID(),orderItem:crypto.randomUUID(),review:crypto.randomUUID(),order:`STAGE4-${crypto.randomUUID()}`};
+    const ids={owner:crypto.randomUUID(),seller:crypto.randomUUID(),otherSeller:crypto.randomUUID(),manager:crypto.randomUUID(),otherManager:crypto.randomUUID(),finance:crypto.randomUUID(),financeAdmin:crypto.randomUUID(),wrongTeamAdmin:crypto.randomUUID(),unassignedAdmin:crypto.randomUUID(),worker:crypto.randomUUID(),stranger:crypto.randomUUID(),buyerPortal:crypto.randomUUID(),business:crypto.randomUUID(),otherBusiness:crypto.randomUUID(),catalogProduct:crypto.randomUUID(),otherCatalogProduct:crypto.randomUUID(),legacyProduct:crypto.randomUUID(),hubProduct:crypto.randomUUID(),unresolvedProduct:crypto.randomUUID(),conversation:crypto.randomUUID(),orderItem:crypto.randomUUID(),review:crypto.randomUUID(),deliveryTask:crypto.randomUUID(),deliveryAssignment:crypto.randomUUID(),order:`STAGE4-${crypto.randomUUID()}`};
     const createdUsers=[ids.owner,ids.seller,ids.otherSeller,ids.manager,ids.otherManager,ids.finance,ids.financeAdmin,ids.wrongTeamAdmin,ids.unassignedAdmin,ids.worker,ids.stranger,ids.buyerPortal];
     const cleanup=async()=>{
         await pool.query(`DELETE FROM store_hub_payout_events WHERE business_id=ANY($1::uuid[])`,[[ids.business,ids.otherBusiness]]).catch(()=>{});
         await pool.query(`UPDATE store_hub_payout_change_requests SET completed_destination_id=NULL WHERE business_id=ANY($1::uuid[])`,[[ids.business,ids.otherBusiness]]).catch(()=>{});
         await pool.query(`DELETE FROM store_hub_payout_destinations WHERE business_id=ANY($1::uuid[])`,[[ids.business,ids.otherBusiness]]).catch(()=>{});
         await pool.query(`DELETE FROM store_hub_payout_change_requests WHERE business_id=ANY($1::uuid[])`,[[ids.business,ids.otherBusiness]]).catch(()=>{});
+        await pool.query(`DELETE FROM delivery_capabilities WHERE business_id=ANY($1::uuid[])`,[[ids.business,ids.otherBusiness]]).catch(()=>{});
+        await pool.query('DELETE FROM delivery_assignments WHERE id=$1',[ids.deliveryAssignment]).catch(()=>{});
+        await pool.query('DELETE FROM delivery_tasks WHERE id=$1',[ids.deliveryTask]).catch(()=>{});
         await pool.query('DELETE FROM orders WHERE id=$1',[ids.order]).catch(()=>{});
         await pool.query('DELETE FROM conversations WHERE id=$1',[ids.conversation]).catch(()=>{});
         await pool.query('DELETE FROM products WHERE id=ANY($1::uuid[])',[[ids.legacyProduct,ids.hubProduct,ids.unresolvedProduct]]).catch(()=>{});
@@ -261,7 +277,8 @@ async function verifyStage4BusinessData() {
         const worker=await pool.query('SELECT email FROM users WHERE id=$1',[ids.worker]);
         await pool.query(`INSERT INTO delivery_worker_memberships(business_id,user_id,email,contact_phone,status,created_by,activated_at)
             VALUES($1,$2,$3,'+639000000099','ACTIVE',$4,NOW())`,[ids.business,ids.worker,worker.rows[0].email,ids.manager]);
-
+        await pool.query(`INSERT INTO delivery_capabilities(business_id,user_id,status,created_by,status_reason)
+            VALUES($1,$2,'ACTIVE',$3,'Stage 5 disposable verification fixture')`,[ids.business,ids.worker,ids.owner]);
         const sellerRepository=new SellerRepository({db:pool});
         const authorizedCatalog=await sellerRepository.findAuthorizedCatalogProduct({businessId:ids.business,sellerId:ids.seller,catalogProductId:ids.catalogProduct});
         assert(authorizedCatalog?.business_id===ids.business,'An active Seller could not resolve the catalog product assigned to its business.');
@@ -283,6 +300,25 @@ async function verifyStage4BusinessData() {
             VALUES($1,$2,$3,$4)`,[ids.conversation,ids.finance,ids.seller,ids.hubProduct]);
         await pool.query(`INSERT INTO orders(id,buyer_id,status,subtotal,shipping,escrow_fee,total,shipping_address)
             VALUES($1,$2,'CONFIRMED',100,0,0,100,'{}'::jsonb)`,[ids.order,ids.finance]);
+        await pool.query(`INSERT INTO delivery_tasks(id,business_id,order_id,obligation_key,created_by)
+            VALUES($1,$2,$3,'standard_delivery',$4)`,[ids.deliveryTask,ids.business,ids.order,ids.manager]);
+        await pool.query(`INSERT INTO delivery_assignments(id,task_id,business_id,actor_subject_type,actor_user_id,
+                status,created_by,assigned_at)
+            VALUES($1,$2,$3,'INTERNAL_USER',$4,'ASSIGNED',$5,NOW())`,
+        [ids.deliveryAssignment,ids.deliveryTask,ids.business,ids.worker,ids.seller]);
+        const deliveryTaskRepository=new DeliveryTaskRepository();
+        const assignmentToDecline=await deliveryTaskRepository.findAssignment(pool,ids.deliveryAssignment);
+        const membershipContact=await deliveryTaskRepository.findWorkerContact(pool,ids.business,ids.worker);
+        assert(membershipContact==='+639000000099','The active Delivery Worker contact was not resolved from its own Business membership.');
+        const declinedAssignment=await deliveryTaskRepository.transitionAssignment(pool,assignmentToDecline,{
+            status:'DECLINED',reason:'Unable to complete route',declineContactPhone:membershipContact,
+        });
+        assert(declinedAssignment?.status==='DECLINED'
+            &&declinedAssignment.reason==='Unable to complete route'
+            &&declinedAssignment.decline_contact_phone===membershipContact,
+        'The Stage 5 PostgreSQL assignment update did not atomically persist decline reason and server-sourced contact.');
+        assert(await deliveryTaskRepository.findWorkerContact(pool,ids.otherBusiness,ids.worker)===null,
+            'A Delivery Worker contact resolved outside its assigned Business.');
         await pool.query(`INSERT INTO order_items(id,order_id,product_id,seller_id,business_id,quantity,price)
             VALUES($1,$2,$3,$4,$5,1,100)`,[ids.orderItem,ids.order,ids.hubProduct,ids.seller,ids.business]);
         await pool.query(`INSERT INTO reviews(id,product_id,order_id,buyer_id,rating,body)
@@ -504,6 +540,12 @@ async function verifyStage4CheckoutSnapshot() {
 }
 
 async function verifyStage4PayoutHttpMatrix(ids) {
+    const taskRepository=new DeliveryTaskRepository();
+    const eligibleWorkers=await taskRepository.listEligibleInternalActors(pool,ids.business);
+    assert(eligibleWorkers.length===1&&eligibleWorkers[0].user_id===ids.worker,
+        'The repository did not return exactly the active, same-business Delivery Worker with assignment capability.');
+    assert((await taskRepository.listEligibleInternalActors(pool,ids.otherBusiness)).length===0,
+        'An eligible Delivery Worker projection crossed a business boundary.');
     const {AuthService}=require('../backend/src/services/AuthService.cjs');
     const businessRepository=new BusinessRepository({db:pool});
     const authService=new AuthService({businessRepository,
@@ -557,7 +599,9 @@ async function verifyStage4PayoutHttpMatrix(ids) {
     registerDeliveryTaskRoutes(app,{db:pool,auth:routeAuth,requireSellerType,requireStoreHubRole,
         deliveryTaskService:{
             listActorTasks:async()=>[],listAssignmentOffers:async()=>[],getAssignmentOffer:async()=>null,
-            listSellerTasks:async()=>[],
+            listSellerTasks:async()=>[],listEligibleDeliveryWorkers:async()=>[
+                {userId:ids.worker,displayName:'Stage 5 Delivery Worker'},
+            ],
         }});
     const escrowService={
         loadSellerEscrow:async(sellerId)=>({sellerId}),
@@ -699,15 +743,26 @@ async function verifyStage4PayoutHttpMatrix(ids) {
         const workerTasks=await callPortal(ids.worker,'/api/delivery/tasks');
         assert(workerTasks.status===200&&Array.isArray(workerTasks.body.tasks),
             'An active Delivery Worker could not reach the Delivery execution read route.');
+        const forgedDeclineContact=await callPortal(ids.worker,`/api/delivery/tasks/${crypto.randomUUID()}/decline`,'POST',{
+            expectedTaskVersion:1,expectedAssignmentVersion:1,idempotencyKey:`stage5-forged-contact-${crypto.randomUUID()}`,
+            reason:'Unable to deliver',contactPhone:'+639999999999',
+        });
+        assert(forgedDeclineContact.status===422&&forgedDeclineContact.body.code==='VALIDATION_FAILED',
+            'The Delivery decline route accepted client-supplied contact details.');
         for(const userId of [ids.seller,ids.manager,ids.stranger,ids.buyerPortal]){
             assert((await callPortal(userId,'/api/delivery/tasks')).status===403,
                 'A non-Delivery Worker reached the Delivery execution route.');
         }
         assert((await callPortal(ids.seller,'/api/seller/delivery/tasks')).status===200,
             'The Store Hub Seller could not reach the business delivery-management read route.');
+        const eligibleWorkers=await callPortal(ids.seller,'/api/seller/delivery/eligible-workers');
+        assert(eligibleWorkers.status===200&&eligibleWorkers.body.workers.length===1,
+            'The Store Hub Seller could not reach the eligible Delivery Worker projection.');
         for(const userId of [ids.manager,ids.worker,ids.stranger]){
             assert((await callPortal(userId,'/api/seller/delivery/tasks')).status===403,
                 'A Manager, Worker, or unrelated account reached the Seller delivery-management route.');
+            assert((await callPortal(userId,'/api/seller/delivery/eligible-workers')).status===403,
+                'A Manager, Worker, or unrelated account reached the Seller eligible-worker projection.');
         }
 
         assert((await callPortal(ids.buyerPortal,'/api/cart')).status===200,
@@ -728,7 +783,7 @@ async function verifyStage4PayoutHttpMatrix(ids) {
             const response=await fetch(`${base}/api/admin/escrow`,{headers:{authorization:`Bearer ${tokenFor(userId)}`}});
             assert(response.status===403,'Wrong-team, unassigned, or Store Hub Manager actor reached Admin escrow.');
         }
-        console.log('PASS: Stage 4 live HTTP authorization matrix: Store Hub/legacy Seller operations, Seller delivery management, Delivery Worker execution, Buyer isolation, legacy-only escrow, and assignment-backed Admin Finance routes.');
+        console.log('PASS: Stage 4 live HTTP authorization matrix and Stage 5 decline-contact injection rejection: Store Hub/legacy Seller operations, Seller delivery management, Delivery Worker execution, Buyer isolation, legacy-only escrow, and assignment-backed Admin Finance routes.');
     } finally {
         await new Promise((resolve,reject)=>server.close((error)=>error?reject(error):resolve()));
     }

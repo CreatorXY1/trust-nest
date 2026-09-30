@@ -16,14 +16,14 @@ function messageFor(error) {
   return error?.message || 'The request could not be completed. Refresh the task and try again.';
 }
 
-function AssignmentManagementActions({ task, assignment, activeCapabilities, actorUserId, busy,
+function AssignmentManagementActions({ task, assignment, eligibleWorkers, actorUserId, busy,
   onActivate, onRevoke, onCancel, onReassign }) {
   const [action, setAction] = useState('');
   const [reason, setReason] = useState('');
   const [targetUserId, setTargetUserId] = useState('');
-  const reassignTargets = activeCapabilities.filter((item) =>
-    String(item.user_id).toLowerCase() !== String(assignment.actorUserId).toLowerCase()
-    && String(item.user_id).toLowerCase() !== String(actorUserId).toLowerCase());
+  const reassignTargets = eligibleWorkers.filter((item) =>
+    String(item.userId).toLowerCase() !== String(assignment.actorUserId).toLowerCase()
+    && String(item.userId).toLowerCase() !== String(actorUserId).toLowerCase());
   const canMutateAssignment = ['ASSIGNED', 'ACCEPTED'].includes(assignment.status);
   const canReassign = canMutateAssignment && reassignTargets.length > 0
     && ['NOT_STARTED', 'IN_PROGRESS'].includes(task.taskState);
@@ -64,7 +64,7 @@ function AssignmentManagementActions({ task, assignment, activeCapabilities, act
           <select value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)} required>
             <option value="">Choose an active Delivery Actor</option>
             {reassignTargets.map((item) => (
-              <option key={item.id} value={item.user_id}>Actor …{String(item.user_id).slice(-6)}</option>
+              <option key={item.userId} value={item.userId}>{item.displayName || `Delivery Worker …${String(item.userId).slice(-6)}`}</option>
             ))}
           </select>
         </label>}
@@ -83,10 +83,10 @@ function AssignmentManagementActions({ task, assignment, activeCapabilities, act
   );
 }
 
-function SellerTaskManagement({ tasks, capabilities, actorUserId, loading, error, onRefresh, onPropose,
+function SellerTaskManagement({ tasks, eligibleWorkers, actorUserId, loading, error, onRefresh, onPropose,
   onActivate, onRevoke, onCancel, onReassign, busy }) {
-  const activeCapabilities = capabilities.filter((item) => item.status === 'ACTIVE'
-    && String(item.user_id).toLowerCase() !== String(actorUserId).toLowerCase());
+  const assignableWorkers = eligibleWorkers.filter((item) =>
+    String(item.userId).toLowerCase() !== String(actorUserId).toLowerCase());
   const [targets, setTargets] = useState({});
   const predecessorStatuses = new Set(['DECLINED', 'REVOKED', 'CANCELLED', 'CLOSED']);
 
@@ -101,8 +101,8 @@ function SellerTaskManagement({ tasks, capabilities, actorUserId, loading, error
         <div><h2>Business delivery tasks</h2><p>Review task and assignment history for this business.</p></div>
         <button className="seller-btn-secondary" type="button" onClick={onRefresh} disabled={loading}>Refresh</button>
       </div>
-      {activeCapabilities.length === 0 && <p className="delivery-callout">
-        No other active Delivery Actor capability is available for assignment. Capability changes remain controlled by the server gate.
+      {assignableWorkers.length === 0 && <p className="delivery-callout">
+        No active Delivery Worker with current assignment authority is available for this business. Capability changes remain controlled by the server gate.
       </p>}
       {loading ? <p className="delivery-empty">Loading business tasks…</p> : tasks.length === 0
         ? <p className="delivery-empty">No delivery tasks are available for this business yet.</p>
@@ -114,7 +114,7 @@ function SellerTaskManagement({ tasks, capabilities, actorUserId, loading, error
           const hasAssignmentHistory = assignments.length > 0;
           const hasActivePrimaryAssignment = assignments.some((assignment) => assignment.isPrimary
             && ['PROPOSED', 'ASSIGNED', 'ACCEPTED'].includes(assignment.status));
-          const canPropose = activeCapabilities.length > 0
+          const canPropose = assignableWorkers.length > 0
             && ['NOT_STARTED', 'IN_PROGRESS'].includes(task.taskState)
             && !hasActivePrimaryAssignment && (!hasAssignmentHistory || predecessor);
           return (
@@ -129,8 +129,12 @@ function SellerTaskManagement({ tasks, capabilities, actorUserId, loading, error
                 <div className="delivery-assignment-entry" key={assignment.assignmentId}>
                   <span>{assignment.actorSubjectType === 'INTERNAL_USER' ? `Actor …${String(assignment.actorUserId || '').slice(-6)}` : 'External provider'}</span>
                   <StateLabel value={assignment.status} />
+                  {assignment.status === 'DECLINED' && <div className="delivery-decline-follow-up">
+                    <p><strong>Decline reason:</strong> {assignment.declineReason || 'Not recorded'}</p>
+                    <p><strong>Worker contact:</strong> {assignment.declineContactPhone || 'No contact snapshot recorded'}</p>
+                  </div>}
                   <AssignmentManagementActions task={task} assignment={assignment}
-                    activeCapabilities={activeCapabilities} actorUserId={actorUserId} busy={busy} onActivate={onActivate}
+                    eligibleWorkers={assignableWorkers} actorUserId={actorUserId} busy={busy} onActivate={onActivate}
                     onRevoke={onRevoke} onCancel={onCancel} onReassign={onReassign} />
                 </div>
               )) : <span className="delivery-muted">No assignment history</span>}
@@ -143,8 +147,8 @@ function SellerTaskManagement({ tasks, capabilities, actorUserId, loading, error
                 <select id={`target-${task.taskId}`} value={targets[task.taskId] || ''}
                   onChange={(event) => setTargets((current) => ({ ...current, [task.taskId]: event.target.value }))}>
                   <option value="">Choose an actor</option>
-                  {activeCapabilities.map((capability) => <option key={capability.id} value={capability.user_id}>
-                    Internal actor …{String(capability.user_id).slice(-6)}
+                  {assignableWorkers.map((worker) => <option key={worker.userId} value={worker.userId}>
+                    {worker.displayName || `Delivery Worker …${String(worker.userId).slice(-6)}`}
                   </option>)}
                 </select>
                 <button className="seller-btn-secondary" type="submit" disabled={busy || !targets[task.taskId]}>
@@ -152,7 +156,7 @@ function SellerTaskManagement({ tasks, capabilities, actorUserId, loading, error
                 </button>
               </form>
             )}
-            {!hasActivePrimaryAssignment && activeCapabilities.length > 0 && hasAssignmentHistory
+            {!hasActivePrimaryAssignment && assignableWorkers.length > 0 && hasAssignmentHistory
               && !predecessor && ['NOT_STARTED', 'IN_PROGRESS'].includes(task.taskState)
               && <p className="delivery-muted">A valid predecessor assignment is unavailable. Refresh the task history before assigning again.</p>}
             </article>
@@ -166,7 +170,7 @@ export default function DeliveryWorkspacePage() {
   const { user } = useAuth();
   const actorUserId = user?.id ?? '';
   const [sellerTasks, setSellerTasks] = useState([]);
-  const [capabilities, setCapabilities] = useState([]);
+  const [eligibleWorkers, setEligibleWorkers] = useState([]);
   const [managementLoading, setManagementLoading] = useState(false);
   const [managementError, setManagementError] = useState('');
   const [notice, setNotice] = useState(null);
@@ -176,7 +180,7 @@ export default function DeliveryWorkspacePage() {
     setManagementLoading(true);
     setManagementError('');
     const [taskResult, capabilityResult] = await Promise.allSettled([
-      deliveryAPI.listSellerTasks(), deliveryAPI.listCapabilities(),
+      deliveryAPI.listSellerTasks(), deliveryAPI.listEligibleDeliveryWorkers(),
     ]);
     let nextError = '';
     if (taskResult.status === 'fulfilled') setSellerTasks(taskResult.value?.tasks ?? []);
@@ -184,7 +188,7 @@ export default function DeliveryWorkspacePage() {
       || taskResult.reason?.status === 403
       ? 'Business task management is available to authorized business Owners and Managers.'
       : messageFor(taskResult.reason);
-    if (capabilityResult.status === 'fulfilled') setCapabilities(capabilityResult.value?.capabilities ?? []);
+    if (capabilityResult.status === 'fulfilled') setEligibleWorkers(capabilityResult.value?.workers ?? []);
     else if (!nextError) nextError = messageFor(capabilityResult.reason);
     setManagementError(nextError);
     setManagementLoading(false);
@@ -260,7 +264,7 @@ export default function DeliveryWorkspacePage() {
 
       {notice && <div className={`delivery-alert delivery-alert--${notice.kind}`} role="status">{notice.text}</div>}
 
-      <SellerTaskManagement tasks={sellerTasks} capabilities={capabilities} actorUserId={actorUserId}
+      <SellerTaskManagement tasks={sellerTasks} eligibleWorkers={eligibleWorkers} actorUserId={actorUserId}
         loading={managementLoading} error={managementError} onRefresh={refreshManagement}
         onPropose={proposeAssignment} onActivate={activateAssignment} onRevoke={revokeAssignment}
         onCancel={cancelAssignment} onReassign={reassignAssignment} busy={busy} />

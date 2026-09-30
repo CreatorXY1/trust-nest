@@ -206,8 +206,12 @@ class DeliveryTaskService {
                     throw taskError('INVALID_STATE');
                 }
                 const next = action === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
+                const declineContactPhone = action === 'DECLINE'
+                    ? await this.repository.findWorkerContact(tx, task.business_id, actorUserId)
+                    : null;
+                if (action === 'DECLINE' && !declineContactPhone) throw taskError('DECLINE_CONTACT_REQUIRED', 409);
                 const changed = await this.repository.transitionAssignment(tx, assignment, {
-                    status: next, reason,
+                    status: next, reason, declineContactPhone,
                 });
                 if (!changed) throw taskError('VERSION_CONFLICT');
                 await this.writeAudit(tx, {
@@ -744,6 +748,7 @@ class DeliveryTaskService {
                     assignmentId: row.assignment_id,
                     assignmentState: row.assignment_status,
                     assignmentVersion: Number(row.assignment_version),
+                    workerContactPhone: row.worker_contact_phone,
                     canExecute,
                     businessName: row.business_name,
                     ...(canExecute ? {
@@ -805,10 +810,31 @@ class DeliveryTaskService {
                 assignments: (await this.repository.listTaskAssignments(tx, task.id)).map((assignment) => ({
                     assignmentId: assignment.id, actorSubjectType: assignment.actor_subject_type,
                     actorUserId: assignment.actor_user_id, status: assignment.status,
+                    ...(assignment.status === 'DECLINED' ? {
+                        declineReason: assignment.reason ?? null,
+                        declineContactPhone: assignment.decline_contact_phone ?? null,
+                    } : {}),
                     isPrimary: assignment.is_primary, version: Number(assignment.version),
                     predecessorAssignmentId: assignment.predecessor_assignment_id,
                 })),
             })));
+        });
+    }
+
+    async listEligibleDeliveryWorkers({ businessId, actorUserId }) {
+        if (!businessId || !actorUserId) throw taskError('SELLER_SCOPE_REQUIRED', 403);
+        return this.boundary.execute(async (tx) => {
+            const membership = await this.authorizationService.sellerBusinessManagement(tx, {
+                businessId, userId: actorUserId, allowedRoles: ['SELLER'],
+            });
+            if (!membership) throw taskError('SELLER_MANAGEMENT_DENIED', 403);
+            const workers = await this.repository.listEligibleInternalActors(tx, businessId);
+            await this.writeAudit(tx, {
+                eventType: 'SELLER_DELIVERY_ELIGIBLE_WORKERS_VIEWED', actorUserId, businessId,
+                commandType: 'LIST_SELLER_DELIVERY_ELIGIBLE_WORKERS',
+                governanceContext: { authorityClass: 'SELLER_MANAGEMENT_GOVERNED_INTERVENTION' },
+            });
+            return workers.map((worker) => ({ userId: worker.user_id, displayName: worker.name ?? null }));
         });
     }
 
@@ -833,6 +859,10 @@ class DeliveryTaskService {
                 assignments: assignments.map((assignment) => ({
                     assignmentId: assignment.id, actorSubjectType: assignment.actor_subject_type,
                     actorUserId: assignment.actor_user_id, status: assignment.status,
+                    ...(assignment.status === 'DECLINED' ? {
+                        declineReason: assignment.reason ?? null,
+                        declineContactPhone: assignment.decline_contact_phone ?? null,
+                    } : {}),
                     isPrimary: assignment.is_primary, version: Number(assignment.version),
                     predecessorAssignmentId: assignment.predecessor_assignment_id,
                     createdAt: assignment.created_at, assignedAt: assignment.assigned_at,

@@ -58,6 +58,24 @@ class DeliveryTaskRepository {
         return result.rows;
     }
 
+    async listEligibleInternalActors(client, businessId) {
+        const result = await client.query(
+            `SELECT dwm.user_id, u.name
+               FROM delivery_worker_memberships dwm
+               JOIN businesses b ON b.id = dwm.business_id
+               JOIN users u ON u.id = dwm.user_id
+               JOIN delivery_capabilities c ON c.business_id = dwm.business_id AND c.user_id = dwm.user_id
+              WHERE dwm.business_id = $1 AND dwm.status = 'ACTIVE'
+                AND b.status = 'ACTIVE' AND b.verification_status = 'VERIFIED'
+                AND u.deleted_at IS NULL
+                AND LOWER(u.email) = LOWER(dwm.email) AND c.status = 'ACTIVE'
+              ORDER BY LOWER(u.name), u.id
+              FOR SHARE OF dwm, b, u, c`,
+            [businessId]
+        );
+        return result.rows;
+    }
+
     async lockOrderItemBusinessIdentities(client, orderId) {
         if (!client) throw new TypeError('A caller transaction client is required.');
         const result = await client.query(
@@ -104,7 +122,7 @@ class DeliveryTaskRepository {
             `SELECT id, task_id, business_id, actor_subject_type, actor_user_id,
                     provider_id, provider_subject_id, provider_relationship_id,
                     provider_authorization_id, is_primary, status, created_by,
-                    assigned_at, accepted_at, closed_at, reason,
+                    assigned_at, accepted_at, closed_at, reason, decline_contact_phone,
                     predecessor_assignment_id, version, created_at, updated_at
                FROM delivery_assignments WHERE task_id = $1
               ORDER BY created_at, id ${forUpdate ? 'FOR UPDATE' : ''}`,
@@ -118,7 +136,7 @@ class DeliveryTaskRepository {
             `SELECT id, task_id, business_id, actor_subject_type, actor_user_id,
                     provider_id, provider_subject_id, provider_relationship_id,
                     provider_authorization_id, is_primary, status, created_by,
-                    assigned_at, accepted_at, closed_at, reason,
+                    assigned_at, accepted_at, closed_at, reason, decline_contact_phone,
                     predecessor_assignment_id, version, created_at, updated_at
                FROM delivery_assignments
               WHERE task_id = $1 AND id = $2 FOR UPDATE`,
@@ -132,7 +150,7 @@ class DeliveryTaskRepository {
             `SELECT id, task_id, business_id, actor_subject_type, actor_user_id,
                     provider_id, provider_subject_id, provider_relationship_id,
                     provider_authorization_id, is_primary, status, created_by,
-                    assigned_at, accepted_at, closed_at, reason,
+                    assigned_at, accepted_at, closed_at, reason, decline_contact_phone,
                     predecessor_assignment_id, version, created_at, updated_at
                FROM delivery_assignments WHERE id = $1`,
             [assignmentId]
@@ -169,19 +187,32 @@ class DeliveryTaskRepository {
         return result.rows[0];
     }
 
-    async transitionAssignment(client, assignment, { status, reason = null }) {
+    async findWorkerContact(client, businessId, actorUserId) {
+        const result = await client.query(
+            `SELECT contact_phone
+               FROM delivery_worker_memberships
+              WHERE business_id = $1 AND user_id = $2 AND status = 'ACTIVE'
+              FOR SHARE`,
+            [businessId, actorUserId]
+        );
+        return result.rows[0]?.contact_phone ?? null;
+    }
+
+    async transitionAssignment(client, assignment, { status, reason = null, declineContactPhone = null }) {
         const result = await client.query(
             `UPDATE delivery_assignments
                 SET status = $4,
                     assigned_at = CASE WHEN $4 = 'ASSIGNED' THEN COALESCE(assigned_at, NOW()) ELSE assigned_at END,
                     accepted_at = CASE WHEN $4 = 'ACCEPTED' THEN NOW() ELSE accepted_at END,
                     closed_at = CASE WHEN $4 IN ('DECLINED','REVOKED','REASSIGNED','CANCELLED','CLOSED') THEN NOW() ELSE closed_at END,
-                    reason = COALESCE($5, reason), version = version + 1, updated_at = NOW()
+                    reason = COALESCE($5, reason),
+                    decline_contact_phone = CASE WHEN $4 = 'DECLINED' THEN $7 ELSE decline_contact_phone END,
+                    version = version + 1, updated_at = NOW()
               WHERE id = $1 AND task_id = $2 AND version = $3 AND status = $6
-             RETURNING id, task_id, business_id, actor_subject_type, actor_user_id,
-                       provider_id, provider_subject_id, status, is_primary,
-                       accepted_at, closed_at, predecessor_assignment_id, version`,
-            [assignment.id, assignment.task_id, assignment.version, status, reason, assignment.status]
+              RETURNING id, task_id, business_id, actor_subject_type, actor_user_id,
+                        provider_id, provider_subject_id, status, is_primary, reason, decline_contact_phone,
+                        accepted_at, closed_at, predecessor_assignment_id, version`,
+            [assignment.id, assignment.task_id, assignment.version, status, reason, assignment.status, declineContactPhone]
         );
         return result.rows[0] ?? null;
     }
@@ -320,6 +351,7 @@ class DeliveryTaskRepository {
                     d.started_at, d.created_at AS task_created_at,
                     a.id AS assignment_id, a.status AS assignment_status,
                     a.version AS assignment_version, a.assigned_at, a.accepted_at,
+                     dwm.contact_phone AS worker_contact_phone,
                     o.status AS order_status, o.version AS order_version,
                     o.shipping_address->>'fullName' AS recipient_name,
                     CASE
@@ -339,9 +371,11 @@ class DeliveryTaskRepository {
                             ORDER BY oi.id) FILTER (WHERE oi.id IS NOT NULL),
                         '[]'::jsonb
                     ) AS items
-               FROM delivery_assignments a
-               JOIN delivery_tasks d ON d.id = a.task_id AND d.business_id = a.business_id
-               JOIN orders o ON o.id = d.order_id
+                FROM delivery_assignments a
+                JOIN delivery_tasks d ON d.id = a.task_id AND d.business_id = a.business_id
+               JOIN delivery_worker_memberships dwm
+                  ON dwm.business_id = d.business_id AND dwm.user_id = a.actor_user_id
+                JOIN orders o ON o.id = d.order_id
                JOIN businesses b ON b.id = d.business_id
                LEFT JOIN order_items oi ON oi.order_id = o.id AND oi.business_id = d.business_id
                LEFT JOIN products p ON p.id = oi.product_id

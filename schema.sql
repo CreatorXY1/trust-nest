@@ -1932,6 +1932,7 @@ CREATE TABLE IF NOT EXISTS delivery_assignments (
   accepted_at TIMESTAMPTZ,
   closed_at TIMESTAMPTZ,
   reason VARCHAR(1024),
+  decline_contact_phone TEXT,
   predecessor_assignment_id UUID,
   version BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1958,6 +1959,8 @@ CREATE TABLE IF NOT EXISTS delivery_assignments (
   ),
   CHECK (predecessor_assignment_id IS NULL OR predecessor_assignment_id <> id),
   CHECK (reason IS NULL OR char_length(btrim(reason)) BETWEEN 1 AND 1024),
+  CONSTRAINT delivery_assignment_decline_contact_phone_check CHECK (decline_contact_phone IS NULL OR
+    (status = 'DECLINED' AND char_length(btrim(decline_contact_phone)) BETWEEN 5 AND 40)),
   CHECK (status <> 'ACCEPTED' OR accepted_at IS NOT NULL),
   CHECK (status NOT IN ('DECLINED', 'REVOKED', 'REASSIGNED', 'CANCELLED', 'CLOSED') OR closed_at IS NOT NULL),
   CHECK (status <> 'ACCEPTED' OR accepted_at IS NOT NULL)
