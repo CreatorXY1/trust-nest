@@ -29,6 +29,12 @@ RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server.cjs ./
 COPY --from=build /app/backend ./backend
+# Release controls (S6-03): server.cjs loads the frozen release manifest and hashes the
+# referenced migration artifacts during verify-only startup. These must be present in the
+# image even though they are never executed at runtime (verify mode is read-only; the
+# artifact .sql files are only used for SHA-256 checksum comparison).
+COPY --from=build /app/scripts/release/release-manifest.cjs ./scripts/release/release-manifest.cjs
+COPY --from=build /app/scripts/migrations ./scripts/migrations
 COPY --from=build /app/scripts/production-smoke.cjs ./scripts/production-smoke.cjs
 
 EXPOSE 4000

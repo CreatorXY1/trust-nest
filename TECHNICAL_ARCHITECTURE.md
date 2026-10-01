@@ -2,7 +2,7 @@
 
 **Document Version:** 1.8.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-09-24
+> **Last Updated:** 2026-10-01
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 **Merge conflict resolution (2026-09-24):** The five Job 2.11 implementation-plan and specification documents were reconciled from the merge state using their existing working-tree content; all conflict markers were absent and all five paths are staged as resolved. No runtime architecture or implementation behavior was changed.
@@ -3321,6 +3321,8 @@ Phase 0C added Helmet headers, endpoint-specific brute-force throttles, global A
 ## 23. Mobile-First Design
 
 ## Changelog
+
+- 2026-10-01 — Recorded the reproducible local Store Hub S6-03 rollback control rehearsal. A disposable PostgreSQL custom dump restored the fresh 82-table T0 exactly; release verification failed closed before reapply; the frozen manifest reapplied and verified 10 artifacts/40 checks; controlled-source health returned 200; and the Store Hub authorization/legacy-flow verifier passed. Exact previous build `0e35db7` returned health 200 but failed rollback acceptance because its Delivery migration checksum/history mismatch was logged while the listener still opened. Hosted restore evidence, named approvals, Render plan confirmation, and S6-03 advancement remain separate gated concerns. (Author: GitHub Copilot; `Delivery/Store_Hub_Stage_6_S6-03_Release_Control_Definition.md`, `Delivery/Store_Hub_Stage_6_Rollout_and_Legacy_Retirement_Runbook.md`, `_s603_rollback_command_evidence_2026-10-01.md`, `_s603_rollback_t0.json`, `_s603_rollback_applied.json`, `_s603_rollback_restored.json`, `_s603_rollback_restore-report.md`)
 
 - 2026-09-06 — Seller onboarding progress bars now derive semantic states from persisted progress and status: completed is green, the next uncompleted step is white, and future is gray. Scoped colors avoid dark-theme utility overrides, disabled opacity no longer changes bar appearance, rejected/resubmission states remain incomplete, and semantic regression tests cover repeated navigation. (Author: GitHub Copilot; `src/pages/seller/SellerOnboardingPage.jsx`, `src/styles/seller-public.css`, `src/test/unit/SellerOnboardingPage.stepBar.test.jsx`)
 - 2026-09-06 — Added a shared 1px slate edge to every seller onboarding progress bar, preserving the semantic colors while maintaining visibility across light and dark seller themes. (Author: GitHub Copilot; `src/styles/seller-public.css`, `src/test/unit/SellerOnboardingPage.stepBar.test.jsx`)
