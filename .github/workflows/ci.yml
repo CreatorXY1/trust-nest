@@ -109,6 +109,19 @@ jobs:
       - name: Build Docker image
         run: docker build --tag trustnest:${GITHUB_SHA} --build-arg VITE_API_BASE=/api --build-arg VITE_CHATBOT_API_URL=/api/chatbot . 2>&1 | tee "$CI_ARTIFACT_DIR/docker-build.log"
 
+      - name: Provision compliant schema baseline for verify-only boot
+        # S6-03 R1 made production startup verify-only and fail-closed: the boot validates a
+        # fully provisioned schema (frozen release/delivery ledger + all coverage objects).
+        # A bare schema.sql (test:db:reset) is NOT a provisioned schema, so we build the
+        # compliant baseline here (legacy apply chain + frozen manifest) on the disposable
+        # CI database before the production container starts. This mirrors the local Alpha
+        # flow. The builder redirects every real DB connection to TEST_DATABASE_URL (the
+        # disposable service Postgres) and never touches the hosted Render/Neon environment.
+        env:
+          NODE_ENV: development
+          JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+        run: node scripts/release/build-compliant-baseline.cjs 2>&1 | tee "$CI_ARTIFACT_DIR/baseline-provisioning.log"
+
       - name: Start production Docker container
         env:
           APP_JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
