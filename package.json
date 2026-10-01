@@ -45,7 +45,12 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage",
     "test:otp:bug": "node --test backend/src/services/__tests__/AuthService.otp.bug.test.cjs",
-    "test:otp:preserve": "node --test backend/src/services/__tests__/AuthService.otp.preserve.test.cjs"
+    "test:otp:preserve": "node --test backend/src/services/__tests__/AuthService.otp.preserve.test.cjs",
+    "release:verify": "node scripts/release/apply-release-manifest.cjs --verify",
+    "release:apply": "node scripts/release/apply-release-manifest.cjs --apply",
+    "release:reconcile": "node scripts/release/apply-release-manifest.cjs --reconcile",
+    "release:fingerprint": "node scripts/release/fingerprint-database.cjs",
+    "test:release-boundary": "node --test backend/src/database/__tests__/startupBoundary.test.cjs"
   },
   "dependencies": {
     "@tabler/icons-webfont": "^3.46.0",

@@ -1,0 +1,673 @@
+{
+  "version": 1,
+  "captured_at": "2026-09-30T12:47:31.138Z",
+  "target": {
+    "host": "localhost",
+    "database": "trustnest_test"
+  },
+  "manifest_release_id": "store-hub-stage6-s603-v1",
+  "manifest_sha256": "64f9d20607f84ef365aa93da37b905397bde0e3f1d366eb254cad94608ade216",
+  "tables": {
+    "addresses": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "admin_assignments": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "admin_codes": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "admin_invites": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "admin_seller_actions": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "audit_trail": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "beneficial_owners": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "business_manager_recovery_credentials": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "business_memberships": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "business_ownership": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "businesses": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "buyer_risk_flags": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "case_access_grants": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "case_rfi_attachments": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "case_rfis": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "conversations": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_assignments": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_attempts": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_capabilities": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_command_idempotency": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_evidence": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_evidence_access_audit": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_evidence_legal_holds": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_evidence_retention": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_migration_history": {
+      "row_count": 2,
+      "content_digest": "52548e17b214b8a356c40e0be91cb4e4"
+    },
+    "delivery_operational_audit": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_profiles": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_provider_authorizations": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_provider_relationships": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_provider_sessions": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_provider_subjects": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_providers": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_runtime_gates": {
+      "row_count": 5,
+      "content_digest": "84e94a0efd36e9e7e942af13027d0a5b"
+    },
+    "delivery_tasks": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "delivery_worker_memberships": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "dispute_appeals": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "dispute_evidence": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "dispute_messages": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "dispute_notifications": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "dispute_resolutions": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "dispute_status_logs": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "disputes": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "escrow_adjustments": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "escrow_freezes": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "escrow_ledger": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "escrow_payments": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "escrow_refunds": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "evidence_files": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "feedback_entries": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "messages": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "notifications": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "order_handover_tokens": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "order_items": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "order_tracking": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "order_tracking_locations": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "orders": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "products": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "release_migration_history": {
+      "row_count": 8,
+      "content_digest": "eb6e20b85fb5dfe15079fe3edfbfdc83"
+    },
+    "reviews": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "seller_badges": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "seller_invitations": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "seller_onboarding_applications": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "seller_payout_accounts": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "seller_risk_flags": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "seller_verifications": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "seller_wallets": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "settlement_releases": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "store_hub_audit_events": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "store_hub_business_registrations": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "store_hub_business_verification_documents": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "store_hub_manager_recovery_cases": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "store_hub_owner_email_verification_tokens": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "store_hub_payout_change_requests": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "store_hub_payout_destinations": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "store_hub_payout_events": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "store_hub_product_catalog": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "store_hub_setup_invitations": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "trust_score_history": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "trust_scores": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "trusted_devices": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "users": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "verification_documents": {
+      "row_count": 0,
+      "content_digest": ""
+    },
+    "verification_logs": {
+      "row_count": 0,
+      "content_digest": ""
+    }
+  },
+  "schema": {
+    "addresses": "0b4b5cd47b0abd21330caa16274b9934",
+    "admin_assignments": "6c7b0d5e76541ecb73dd4aee857a6522",
+    "admin_codes": "e46872dacaaa393a1c6294b4c51b6f43",
+    "admin_invites": "c8cba6577c26ebaf9c8000b25104c16c",
+    "admin_seller_actions": "67de159507d37358aeea390b2df1b57e",
+    "audit_trail": "c94c3fc2545319f70cdb932fd4a613c4",
+    "beneficial_owners": "64ced0d83da51273eb4680414cf40e1b",
+    "business_manager_recovery_credentials": "5405e620a9f57648cf4c306f52145023",
+    "business_memberships": "3ac7159130c49d420ec5d963d1fd6c89",
+    "business_ownership": "2711c398c524cd00233578549c048b48",
+    "businesses": "1d60b4980ad5ef4dc13f83a653bf9142",
+    "buyer_risk_flags": "6ab909892a8ae82d548b7e452a387354",
+    "case_access_grants": "5ddb0d6e3bd96751e4e9d4680ad88b19",
+    "case_rfi_attachments": "ecc8de6ab6de41c46f2ef8548cf2706d",
+    "case_rfis": "51d291f4450a84a7a87105340cd4858a",
+    "conversations": "3214e74638665bb7d530cd66d1731f85",
+    "delivery_assignments": "de2cc8571336db50a4a5ff53f8b9928f",
+    "delivery_attempts": "d87aa4cf3cf9eacd3070286dcd06ff61",
+    "delivery_capabilities": "99f628873d62bff09b88a5e020ef277a",
+    "delivery_command_idempotency": "28ef54da7ce89356b7015fd181384638",
+    "delivery_evidence": "f22fb671e304fa52caff99a0909e6c65",
+    "delivery_evidence_access_audit": "aea3abad61ecb27668038b3e57193775",
+    "delivery_evidence_legal_holds": "b81d5fc8b55990c4a95a97b1f6b04a98",
+    "delivery_evidence_retention": "eed03319ae16ab37281cba33e884ead7",
+    "delivery_migration_history": "3ed98ca5cc92c0ab17c431d17d101d89",
+    "delivery_operational_audit": "f1e5670248d19eb51c44ee1b918de29e",
+    "delivery_profiles": "e446a0e80c9bd322e1c3ddef42ca6c83",
+    "delivery_provider_authorizations": "790cb839b3d54b7dcf25e9fa81ab3059",
+    "delivery_provider_relationships": "bfff50e26baf996f8f2a4ff4c7e5c109",
+    "delivery_provider_sessions": "9ab2490f44d2d2e4598e4de7ecf6234a",
+    "delivery_provider_subjects": "14680dc1773132479ce9e14b648a4edc",
+    "delivery_providers": "0a34c58fccd5b7fee2503144828a014c",
+    "delivery_runtime_gates": "fb2206b9f48300f0ea9fd6e1c05cc642",
+    "delivery_tasks": "ef63a653f047d709a180269c3f4f8aca",
+    "delivery_worker_memberships": "b8306c80591a2ff14a53602a69e9d6dd",
+    "dispute_appeals": "294ae621c94b7a5d4586fccae124f179",
+    "dispute_evidence": "e61713d017b43dd0692feeb96582f508",
+    "dispute_messages": "f30b3b88d3d1faa1192d62188f1ca191",
+    "dispute_notifications": "654e2dac5790b700938e87eed47c5022",
+    "dispute_resolutions": "068eba10a4645f049a3cc93548c0c4dd",
+    "dispute_status_logs": "587c66303ef3196a281d82aa08fe5003",
+    "disputes": "8105ba0640805701537e3d23f476f9b3",
+    "escrow_adjustments": "9c569f8cd2b2dba632fe0ae74536e7b0",
+    "escrow_freezes": "bd4052b096a4f3007f5876c57ea6db1d",
+    "escrow_ledger": "356887677425410bb79607ed9dd78d69",
+    "escrow_payments": "dfb2338b70c7d2e3fdbd1d43f27fab45",
+    "escrow_refunds": "799142c70b2d2f27005408ce6c23ea1e",
+    "evidence_files": "a6f88d7e2f4270d189500103d2fbddee",
+    "feedback_entries": "f705076ec88c4c031f8e34c88af3f7d6",
+    "messages": "0344c15497f0b639ffd286dfd9bdff61",
+    "notifications": "fff48800b20afda92aa58756f49cc214",
+    "order_handover_tokens": "02c6614371308713fa7db2f8d39f4bc5",
+    "order_items": "8f15587ad85b1d6f43f1c6b76648dc9b",
+    "order_tracking": "cc3b280a00162ceec9853ad564551cfb",
+    "order_tracking_locations": "a093cfd4958504a5d1fce8e69d95e133",
+    "orders": "b009ec2e879836d77d91aa1297135117",
+    "products": "708226a22444b6806ba049a64e79526a",
+    "release_migration_history": "0bc44f1ec2694db80c0165360301a665",
+    "reviews": "843c7890edb6f3a6b2564203ecd6d63d",
+    "seller_badges": "64710d002ddba8193a2db08c98401344",
+    "seller_invitations": "4d81b3ecfd4fdf30454c8eb7f42fccea",
+    "seller_onboarding_applications": "bbe436f4fc4477feadeb9c55763f9d17",
+    "seller_payout_accounts": "8319338c1974147ca1db6ca1c1ed55e1",
+    "seller_risk_flags": "2087435e68ed4f2996c11725116d0c98",
+    "seller_verifications": "15e642aaa2947d5c988b4034b194820e",
+    "seller_wallets": "6bccd10a1da7c78f274cac2a897a8c7c",
+    "settlement_releases": "d38ccb4f13b52fbd3397f1a8ce8b6504",
+    "store_hub_audit_events": "8ac92ad786fb1a814a781de954b67e2d",
+    "store_hub_business_registrations": "38ecbecee33ed97b4deaf981c0ef17de",
+    "store_hub_business_verification_documents": "169c01770b1369d8cb9cf0d39a50b868",
+    "store_hub_manager_recovery_cases": "58c70be031d86613d352ff4c85653e34",
+    "store_hub_owner_email_verification_tokens": "e3d5cd30d4665a9547018948f1f33536",
+    "store_hub_payout_change_requests": "5474b500226f1c1f906e7c1bdeda69ac",
+    "store_hub_payout_destinations": "40db5b31310b5e47a8d99cdd44b75131",
+    "store_hub_payout_events": "12b8b6ab0759b4143aeeb1d9c6e47908",
+    "store_hub_product_catalog": "c6026b2e5fdc73dc6249246ce44e05ac",
+    "store_hub_setup_invitations": "80c3b63bcb1e6a56b51a353b16f9e411",
+    "trust_score_history": "961a98478614e5fc3636038de97528bb",
+    "trust_scores": "6509ff1e904b332549a43c20300824b1",
+    "trusted_devices": "f22d299cbfb35f3c2310e18bbee9814d",
+    "users": "4c2278ecde01b2ba1b5b6188b9135d4a",
+    "verification_documents": "b64e1d886b7d4ae66fc52d912f7f70eb",
+    "verification_logs": "3018fbc3bc88ab30a1a4723e509e0ea0"
+  },
+  "ledgers": {
+    "release": {
+      "rows": [
+        {
+          "version": "2026093001",
+          "migration_name": "20260927_store_hub_workforce_foundation.sql",
+          "mode": "APPLIED",
+          "applied_at": "2026-09-30T12:47:18.755Z"
+        },
+        {
+          "version": "2026093002",
+          "migration_name": "20260927_store_hub_registration_stage2.sql",
+          "mode": "APPLIED",
+          "applied_at": "2026-09-30T12:47:18.766Z"
+        },
+        {
+          "version": "2026093003",
+          "migration_name": "20260927_store_hub_stage2_verification.sql",
+          "mode": "APPLIED",
+          "applied_at": "2026-09-30T12:47:18.778Z"
+        },
+        {
+          "version": "2026093004",
+          "migration_name": "20260927_store_hub_registration_verification_recovery.sql",
+          "mode": "APPLIED",
+          "applied_at": "2026-09-30T12:47:18.794Z"
+        },
+        {
+          "version": "2026093005",
+          "migration_name": "20260927_store_hub_workforce_lifecycle.sql",
+          "mode": "APPLIED",
+          "applied_at": "2026-09-30T12:47:18.809Z"
+        },
+        {
+          "version": "2026093006",
+          "migration_name": "20260928_store_hub_business_data_stage4.sql",
+          "mode": "RECONCILED",
+          "applied_at": "2026-09-30T12:47:20.299Z"
+        },
+        {
+          "version": "2026093007",
+          "migration_name": "20260929_store_hub_product_catalog_stage4.sql",
+          "mode": "RECONCILED",
+          "applied_at": "2026-09-30T12:47:20.311Z"
+        },
+        {
+          "version": "2026093008",
+          "migration_name": "20260929_delivery_decline_contact_stage5.sql",
+          "mode": "RECONCILED",
+          "applied_at": "2026-09-30T12:47:20.323Z"
+        }
+      ]
+    },
+    "delivery": {
+      "rows": [
+        {
+          "version": "2026092501",
+          "migration_name": "20260925_job212_delivery_foundation.sql",
+          "applied_at": "2026-09-30T12:47:18.933Z"
+        },
+        {
+          "version": "2026092502",
+          "migration_name": "20260925_job213_delivery_domain.sql",
+          "applied_at": "2026-09-30T12:47:18.949Z"
+        }
+      ]
+    }
+  },
+  "runtime_gates": [
+    {
+      "gate_id": "CAPABILITY_MANAGEMENT",
+      "state": "CLOSED"
+    },
+    {
+      "gate_id": "DELIVERY_COMPLETION",
+      "state": "CLOSED"
+    },
+    {
+      "gate_id": "EVIDENCE_RETENTION",
+      "state": "CLOSED"
+    },
+    {
+      "gate_id": "EXTERNAL_PROVIDER_AUTHENTICATION",
+      "state": "CLOSED"
+    },
+    {
+      "gate_id": "MULTI_SELLER_DELIVERY",
+      "state": "CLOSED"
+    }
+  ],
+  "declared_mutations": [
+    {
+      "id": "users-seller-type",
+      "description": "ensureUserProfileColumns seller_type backfill (apply mode only)",
+      "value": 0
+    },
+    {
+      "id": "users-preferred-currency",
+      "description": "ensureUserProfileColumns preferred_currency backfill (apply mode only)",
+      "value": 0
+    },
+    {
+      "id": "users-admin-role",
+      "description": "ensureUserProfileColumns admin_role normalization (apply mode only)",
+      "value": 0
+    },
+    {
+      "id": "products-currency-price",
+      "description": "ensureProductColumns currency/price backfill (apply mode only)",
+      "value": 0
+    },
+    {
+      "id": "memberships-legacy-label",
+      "description": "Pre-existing membership rows must remain authority_model LEGACY (manifest artifact #1)",
+      "value": 0
+    }
+  ],
+  "checks": [
+    {
+      "id": "1:authority-model-column",
+      "description": "business_memberships.authority_model exists",
+      "ok": true
+    },
+    {
+      "id": "1:one-active-manager-index",
+      "description": "idx_store_hub_one_active_manager_per_business exists",
+      "ok": true
+    },
+    {
+      "id": "1:setup-invitations-table",
+      "description": "store_hub_setup_invitations exists",
+      "ok": true
+    },
+    {
+      "id": "1:worker-memberships-table",
+      "description": "delivery_worker_memberships exists",
+      "ok": true
+    },
+    {
+      "id": "1:recovery-credentials-table",
+      "description": "business_manager_recovery_credentials exists",
+      "ok": true
+    },
+    {
+      "id": "1:audit-events-table",
+      "description": "store_hub_audit_events exists",
+      "ok": true
+    },
+    {
+      "id": "2:registrations-table",
+      "description": "store_hub_business_registrations exists",
+      "ok": true
+    },
+    {
+      "id": "3:verification-documents-table",
+      "description": "store_hub_business_verification_documents exists",
+      "ok": true
+    },
+    {
+      "id": "3:owner-email-tokens-table",
+      "description": "store_hub_owner_email_verification_tokens exists",
+      "ok": true
+    },
+    {
+      "id": "4:recovery-cases-table",
+      "description": "store_hub_manager_recovery_cases exists",
+      "ok": true
+    },
+    {
+      "id": "4:registration-review-constraint",
+      "description": "store_hub_registration_review_consistent exists",
+      "ok": true
+    },
+    {
+      "id": "5:auth-token-version-column",
+      "description": "users.auth_token_version exists",
+      "ok": true
+    },
+    {
+      "id": "5:auth-token-version-check",
+      "description": "users_auth_token_version_check exists",
+      "ok": true
+    },
+    {
+      "id": "5:email-lower-unique-index",
+      "description": "idx_users_email_lower_unique exists",
+      "ok": true
+    },
+    {
+      "id": "6:products-origin-column",
+      "description": "products.product_origin exists",
+      "ok": true
+    },
+    {
+      "id": "6:products-business-column",
+      "description": "products.business_id exists",
+      "ok": true
+    },
+    {
+      "id": "6:products-origin-check",
+      "description": "products_origin_check exists",
+      "ok": true
+    },
+    {
+      "id": "6:payout-destinations-table",
+      "description": "store_hub_payout_destinations exists",
+      "ok": true
+    },
+    {
+      "id": "6:payout-change-requests-table",
+      "description": "store_hub_payout_change_requests exists",
+      "ok": true
+    },
+    {
+      "id": "6:payout-events-table",
+      "description": "store_hub_payout_events exists",
+      "ok": true
+    },
+    {
+      "id": "7:catalog-table",
+      "description": "store_hub_product_catalog exists",
+      "ok": true
+    },
+    {
+      "id": "7:catalog-column",
+      "description": "products.catalog_product_id exists",
+      "ok": true
+    },
+    {
+      "id": "10:decline-contact-column",
+      "description": "delivery_assignments.decline_contact_phone exists",
+      "ok": true
+    },
+    {
+      "id": "10:decline-contact-check",
+      "description": "delivery_assignment_decline_contact_phone_check exists",
+      "ok": true
+    },
+    {
+      "id": "runtime-gates-closed",
+      "description": "Exactly the five Delivery runtime gates exist and all are CLOSED",
+      "ok": true
+    }
+  ]
+}
