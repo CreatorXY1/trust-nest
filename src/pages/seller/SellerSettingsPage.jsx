@@ -6,6 +6,7 @@ import { useSellerTheme } from '../../components/layout/SellerLayout';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
 import { initials } from '../../utils/formatters';
+import StoreHubPayoutPanel from '../storeHub/StoreHubPayoutPanel';
 /* Settings page theme: no hardcoded colors — inherits from material-dark.css via md-shell.
    The .tn wrapper only provides component-level overrides. */
 const THEME = `
@@ -84,10 +85,11 @@ function ThemeCard({ themeKey, label, isActive, onClick }) {
 }
 
 export default function SellerSettingsPage() {
-  const { user, updateUser, refreshUser } = useAuth();
+  const { user, updateUser, refreshUser, storeHubContext } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'business';
+  const isStoreHubSeller = storeHubContext?.interface === 'seller';
   const { theme, setTheme } = useSellerTheme();
 
   const [saving, setSaving] = useState(false);
@@ -110,7 +112,7 @@ export default function SellerSettingsPage() {
 
   // Load onboarding state whenever Business or Payout tab is active
   useEffect(() => {
-    if (activeTab !== 'business' && activeTab !== 'payout') return;
+    if (isStoreHubSeller || (activeTab !== 'business' && activeTab !== 'payout')) return;
     let mounted = true;
     setOnboardingLoading(true);
     sellerOnboardingAPI.get()
@@ -118,7 +120,7 @@ export default function SellerSettingsPage() {
       .catch(() => { })
       .finally(() => { if (mounted) setOnboardingLoading(false); });
     return () => { mounted = false; };
-  }, [activeTab]);
+  }, [activeTab, isStoreHubSeller]);
 
   async function handleSaveProfile(e) {
     e.preventDefault();
@@ -211,7 +213,14 @@ export default function SellerSettingsPage() {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 22, minWidth: 0 }}>
           {activeTab === 'business' && (
-            <SectionCard icon="ti-briefcase" title="Business information" note="Business identity, ownership, and compliance evidence are managed in the secure five-step seller onboarding flow.">
+            isStoreHubSeller ? (
+              <SectionCard icon="ti-briefcase" title="Business information" note="Business identity, legal records, and verification are managed through the Store Hub Manager and TrustNest review process.">
+                <div style={T.cardBody}>
+                  <p style={{ margin: 0, color: 'var(--sv-text)', fontWeight: 700 }}>{storeHubContext.businessName ?? 'Your business'}</p>
+                  <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13.5, lineHeight: 1.6 }}>Your Seller account is linked to this business. Only the Manager can manage business administration and payout destination submission.</p>
+                </div>
+              </SectionCard>
+            ) : <SectionCard icon="ti-briefcase" title="Business information" note="Business identity, ownership, and compliance evidence are managed in the secure five-step seller onboarding flow.">
               <div style={T.cardBody}>
                 {onboardingLoading ? (
                   <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13.5 }}>Loading registration status…</p>
@@ -292,7 +301,7 @@ export default function SellerSettingsPage() {
           )}
 
           {activeTab === 'payout' && (
-            <SectionCard icon="ti-wallet" title="Payout method" note="Payout details are encrypted, masked after saving, and verified separately from business compliance.">
+            isStoreHubSeller ? <StoreHubPayoutPanel role="SELLER" /> : <SectionCard icon="ti-wallet" title="Payout method" note="Payout details are encrypted, masked after saving, and verified separately from business compliance.">
               <div style={T.cardBody}>
                 <div style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)', color: 'var(--sv-muted)', fontSize: 12.5 }}>
                   Marketplace currency is fixed to <strong style={{ color: 'var(--sv-text)' }}>PHP</strong> for TrustNest&apos;s Davao City deployment. Currency selection is not available.
