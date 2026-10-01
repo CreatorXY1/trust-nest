@@ -55,17 +55,26 @@ function verifyManifestArtifactHashes(manifest) {
 
 function resolveStartupDbMode(env = process.env) {
     const explicit = String(env.STARTUP_DB_MODE ?? '').trim().toLowerCase();
+
+    // The hosted Render deploy (RENDER=true) is routed back to the legacy apply/serve
+    // chain: the idempotent, self-healing startup that ran in production before S6-03 and
+    // does not depend on a provisioned release-migration ledger. The fail-closed verify-only
+    // gate remains in force for every other production-shaped context (NODE_ENV=production
+    // without RENDER=true) and for the local/CI workflows. This restores Render uptime while
+    // keeping local Alpha and CI verify-only and fail-closed.
+    const isRenderHosted = String(env.RENDER ?? '').trim().toLowerCase() === 'true';
     const isProduction = String(env.NODE_ENV ?? '').trim().toLowerCase() === 'production'
-        || String(env.RENDER ?? '').trim().toLowerCase() === 'true';
+        || isRenderHosted;
     if (explicit) {
         if (!['apply', 'verify'].includes(explicit)) {
             throw new Error(`Invalid STARTUP_DB_MODE "${explicit}"; expected "apply" or "verify".`);
         }
-        if (isProduction && explicit !== 'verify') {
+        if (isProduction && !isRenderHosted && explicit !== 'verify') {
             throw new Error('Production startup is verify-only; STARTUP_DB_MODE=apply is not permitted.');
         }
         return explicit;
     }
+    if (isRenderHosted) return 'apply';
     return isProduction ? 'verify' : 'apply';
 }
 
