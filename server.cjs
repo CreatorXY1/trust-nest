@@ -24,6 +24,8 @@ const { applyDeliveryFoundationMigration } = require('./backend/src/database/app
 const { applyDeliveryDomainMigration } = require('./backend/src/database/applyDeliveryDomainMigration.cjs');
 const { createRequireLegacySellerOnly, createRequireStoreHubRole } = require('./backend/src/middleware/storeHubAccess.cjs');
 const { createRequireBuyerAccount, createRequireSellerType } = require('./backend/src/middleware/storeHubBusinessAccess.cjs');
+const { resolveStartupDbMode, verifyReleaseRequirements } = require('./backend/src/database/releaseControls.cjs');
+const { prepareDatabaseForStartup, listenAfterDatabaseInitialization } = require('./backend/src/database/startupBoundary.cjs');
 
 // ── Optional integrations (graceful fallback if not configured) ──
 let stripe, AWS, redis;
@@ -3145,38 +3147,33 @@ const { initSockets } = require('./backend/sockets/index.cjs');
 initSockets(io, { isTokenRevoked, businessRepository });
 
 // ── Start ─────────────────────────────────────────────────
-server.listen(PORT, () => {
-    console.log(`\nTrustNest API running on http://localhost:${PORT}`);
-    console.log(`   Socket.IO ready`);
-    console.log(`   Environment: ${process.env.NODE_ENV ?? 'development'}`);
+// S6-03 R1 (release boundary): startup database work now runs to completion BEFORE
+// the listener opens. In production the boot is verify-only and fails closed; the
+// apply chain is preserved for development and disposable test databases.
+async function runStartupDatabaseApplyChain() {
+    await ensureUserProfileColumns();
+    await ensureProductColumns();
+    await ensureMessageColumns();
+    await ensureOrderTrackingLocationTable();
+    await ensureOrderCheckoutKeyColumn();
+    await ensureP15AuthorizationSchema();
+    await ensureFeedbackTable();
+    await ensureTrustSystemTables();
+    await ensureAdminSystemTables();
+    await ensureCollaborationTables();
+    await ensureEscrowFinancialTables();
+    await ensureGoogleOAuthColumns();
+    await ensureSellerBusinessTables();
+    await ensureStoreHubBusinessDataStage4();
+    await ensureStoreHubProductCatalogStage4();
+    await ensureDeliveryFoundationTables();
+    await ensureDeliveryDeclineContactStage5();
+    await ensureSellerOnboardingTables();
+    await ensureTrustedDevicesTable();
+}
 
-    // Validate OAuth CORS configuration on startup
-    if (!validateOAuthCorsConfiguration()) {
-        console.error('   ⚠ OAuth CORS configuration validation failed');
-    }
-
-    db.query('SELECT 1')
-        .then(async () => {
-            await ensureUserProfileColumns();
-            await ensureProductColumns();
-            await ensureMessageColumns();
-            await ensureOrderTrackingLocationTable();
-            await ensureOrderCheckoutKeyColumn();
-            await ensureP15AuthorizationSchema();
-            await ensureFeedbackTable();
-            await ensureTrustSystemTables();
-            await ensureAdminSystemTables();
-            await ensureCollaborationTables();
-            await ensureEscrowFinancialTables();
-            await ensureGoogleOAuthColumns();
-            await ensureSellerBusinessTables();
-            await ensureStoreHubBusinessDataStage4();
-            await ensureStoreHubProductCatalogStage4();
-            await ensureDeliveryFoundationTables();
-            await ensureDeliveryDeclineContactStage5();
-            await ensureSellerOnboardingTables();
-            await ensureTrustedDevicesTable();
-            const releaseEscrowFundsJob = createReleaseEscrowJob({
+async function startBackgroundJobsAndLogReadiness(startupDbMode) {
+    const releaseEscrowFundsJob = createReleaseEscrowJob({
                 db,
                 releaseOrderEscrow: modularRuntime.escrowService.releaseOrderEscrow.bind(modularRuntime.escrowService),
                 formatError,
@@ -3194,25 +3191,63 @@ server.listen(PORT, () => {
             });
             await backgroundJobs.runStartup();
             console.log('   Database: connected');
-            console.log('   User/profile columns: ready');
-            console.log('   Product columns: ready\n');
-            console.log('   Message columns: ready\n');
-            console.log('   Tracking map tables: ready\n');
-            console.log('   Feedback table: ready\n');
-            console.log('   Admin system tables: ready\n');
-            console.log('   Escrow financial tables: ready\n');
-            console.log('   Google OAuth columns: ready\n');
-            console.log('   Seller business tables: ready\n');
-            console.log('   Seller five-step onboarding tables: ready\n');
-            console.log('   Trusted devices table: ready\n');
+            if (startupDbMode === 'apply') {
+                console.log('   Startup schema setup chain: completed');
+            } else {
+                console.log('   Declared release schema checks: passed (not a full schema equivalence claim)');
+            }
             backgroundJobs.start();
-        })
-        .catch((err) => {
-            const mapped = mapDbError(err, 'Database connection failed');
-            console.error(`   Database: ${mapped.message}`);
-            console.error('   Hint: update DATABASE_URL (or PG*/DB_* vars) in .env and restart server.\n');
+}
+
+async function initializeDatabase(startupDbMode) {
+    return prepareDatabaseForStartup({
+        mode: startupDbMode,
+        db,
+        verifySchema: (pool) => verifyReleaseRequirements(pool, { includeCoverage: true }),
+        applySchema: runStartupDatabaseApplyChain,
+        afterVerification: () => console.log('   Release verification: passed'),
+        afterStartup: () => startBackgroundJobsAndLogReadiness(startupDbMode),
+    });
+}
+
+let startupDbMode = 'apply';
+try {
+    startupDbMode = resolveStartupDbMode();
+} catch (err) {
+    console.error(`[ReleaseBoundary] Invalid startup configuration: ${err?.message ?? err}`);
+    process.exit(1);
+}
+
+async function startServer() {
+    try {
+        await listenAfterDatabaseInitialization({
+            mode: startupDbMode,
+            initialize: () => initializeDatabase(startupDbMode),
+            listen: () => server.listen(PORT, () => {
+                console.log(`\nTrustNest API running on http://localhost:${PORT}`);
+                console.log(`   Socket.IO ready`);
+                console.log(`   Environment: ${process.env.NODE_ENV ?? 'development'}`);
+                console.log(`   Database startup mode: ${startupDbMode}`);
+
+                // Validate OAuth CORS configuration on startup
+                if (!validateOAuthCorsConfiguration()) {
+                    console.error('   ⚠ OAuth CORS configuration validation failed');
+                }
+            }),
+            onApplyFailure: (err) => {
+                const mapped = mapDbError(err, 'Database connection failed');
+                console.error(`   Database: ${mapped.message}`);
+                console.error('   Hint: update DATABASE_URL (or PG*/DB_* vars) in .env and restart server.\n');
+            },
         });
-});
+    } catch (err) {
+        console.error(`[ReleaseBoundary] Startup verification error (fail-closed): ${err?.message ?? err}`);
+        for (const failure of err?.failures ?? []) console.error(`   - ${failure}`);
+        process.exit(1);
+    }
+}
+
+void startServer();
 
 server.on('error', (err) => {
     if (err?.code === 'EADDRINUSE') {

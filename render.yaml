@@ -5,10 +5,17 @@ services:
     plan: free
     buildCommand: npm ci && npm run build
     startCommand: node server.cjs
+    # Option A (S6-03 R1): enable the pre-deploy migration step only after Render
+    # dashboard/plan support for pre-deploy commands is confirmed for this service:
+    # preDeployCommand: node scripts/release/apply-release-manifest.cjs --apply
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
+      # S6-03 R1: production boot verifies the frozen release manifest and refuses
+      # to serve traffic (fail-closed) when ledger/schema state does not match.
+      - key: STARTUP_DB_MODE
+        value: verify
       - key: NPM_CONFIG_PRODUCTION
         value: "false"
       - key: SERVE_STATIC_BUILD
