@@ -3,6 +3,8 @@
 const { ChatRepository } = require('../repositories/ChatRepository.cjs');
 const { MessagingService } = require('../services/MessagingService.cjs');
 const { ChatController } = require('../controllers/ChatController.cjs');
+const { requireStoreHubFeatureReadiness: createStoreHubReadinessGuard } = require('../database/storeHubReadiness.cjs');
+const { requireStoreHubFeatureReadiness } = require('../database/storeHubReadiness.cjs');
 const { 
     normalizeConversation,
     normalizeMessage,
@@ -27,6 +29,8 @@ function registerChatRoutes(app, deps) {
         formatError,
         resolveSenderRole
     } = deps;
+    const storeHubMessagingReadiness = deps.requireStoreHubFeatureReadiness?.('SELLER_MESSAGING')
+        ?? createStoreHubReadinessGuard(null, 'SELLER_MESSAGING');
 
     const chatRepository = new ChatRepository({ db });
     const messagingService = new MessagingService({
@@ -62,10 +66,10 @@ function registerChatRoutes(app, deps) {
     app.delete('/api/messages/:id', auth, chatController.deleteMessage);
 
     // Seller routes
-    app.get('/api/seller/messages/conversations', auth, requireSellerType('business'), chatController.listSellerConversations);
-    app.get('/api/seller/messages/conversations/:id', auth, requireSellerType('business'), chatController.getSellerMessages);
-    app.post('/api/seller/messages/conversations/:id', auth, requireSellerType('business'), chatController.sendSellerMessage);
-    app.post('/api/seller/messages/conversations/:id/attachments', auth, requireSellerType('business'), attachmentUpload, chatController.uploadAttachment);
+    app.get('/api/seller/messages/conversations', auth, requireSellerType('business'), storeHubMessagingReadiness, chatController.listSellerConversations);
+    app.get('/api/seller/messages/conversations/:id', auth, requireSellerType('business'), storeHubMessagingReadiness, chatController.getSellerMessages);
+    app.post('/api/seller/messages/conversations/:id', auth, requireSellerType('business'), storeHubMessagingReadiness, chatController.sendSellerMessage);
+    app.post('/api/seller/messages/conversations/:id/attachments', auth, requireSellerType('business'), storeHubMessagingReadiness, attachmentUpload, chatController.uploadAttachment);
 }
 
 module.exports = { registerChatRoutes };

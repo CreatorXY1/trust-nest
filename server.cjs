@@ -1520,6 +1520,13 @@ async function ensureTrustSystemTables() {
         )
     `);
 
+    // SH-RDY-06 (2026-10-04): the verification repository persists
+    // suspension/reinstatement reasons. Keep this alignment best-effort so the
+    // verify-only schema-coverage inventory is unchanged; the Store Hub
+    // SELLER_VERIFICATION readiness group detects the feature-level dependency.
+    await db.query(`ALTER TABLE seller_verifications ADD COLUMN IF NOT EXISTS suspension_reason TEXT`).catch(() => { });
+    await db.query(`ALTER TABLE seller_verifications ADD COLUMN IF NOT EXISTS reinstatement_reason TEXT`).catch(() => { });
+
     // 3. Verification Documents Table
     await db.query(`
         CREATE TABLE IF NOT EXISTS verification_documents (
@@ -3206,7 +3213,15 @@ async function initializeDatabase(startupDbMode) {
         verifySchema: (pool) => verifyReleaseRequirements(pool, { includeCoverage: true }),
         applySchema: runStartupDatabaseApplyChain,
         afterVerification: () => console.log('   Release verification: passed'),
-        afterStartup: () => startBackgroundJobsAndLogReadiness(startupDbMode),
+        afterStartup: async () => {
+            try {
+                await modularRuntime.storeHubReadiness.refresh();
+            } catch {
+                // Store Hub groups stay UNKNOWN and their routes fail closed;
+                // a group-level readiness failure must not take down liveness.
+            }
+            await startBackgroundJobsAndLogReadiness(startupDbMode);
+        },
     });
 }
 

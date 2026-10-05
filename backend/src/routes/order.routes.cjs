@@ -7,6 +7,7 @@ const { OrderStateService } = require('../services/OrderStateService.cjs');
 const { OrderStateRepository } = require('../repositories/OrderStateRepository.cjs');
 const { DeliveryTaskRepository } = require('../repositories/DeliveryTaskRepository.cjs');
 const { DeliveryCorrectionAuditRepository } = require('../repositories/DeliveryCorrectionAuditRepository.cjs');
+const { requireStoreHubFeatureReadiness, requireStoreHubFeaturesReadiness } = require('../database/storeHubReadiness.cjs');
 
 function createOrderController(deps) {
     const orderRepository = new OrderRepository({ db: deps.db });
@@ -82,9 +83,13 @@ function registerAdminLogisticsRoutes(app, deps) {
 function registerSellerOrderRoutes(app, deps) {
     const controller = createOrderController(deps);
     const { auth, requireSellerType } = deps;
+    const readiness = deps.requireStoreHubFeatureReadiness?.('SELLER_COMMERCE')
+        ?? requireStoreHubFeatureReadiness(null, 'SELLER_COMMERCE');
+    const mutationReadiness = deps.requireStoreHubFeaturesReadiness?.(['SELLER_COMMERCE', 'SELLER_ORDER_MUTATION'])
+        ?? requireStoreHubFeaturesReadiness(null, ['SELLER_COMMERCE', 'SELLER_ORDER_MUTATION']);
 
-    app.get('/api/seller/orders', auth, requireSellerType('business'), controller.listSellerOrders);
-    app.patch('/api/seller/orders/:id/status', auth, requireSellerType('business'), controller.updateSellerOrderStatus);
+    app.get('/api/seller/orders', auth, requireSellerType('business'), readiness, controller.listSellerOrders);
+    app.patch('/api/seller/orders/:id/status', auth, requireSellerType('business'), mutationReadiness, controller.updateSellerOrderStatus);
 }
 
 function registerOrderRoutes(app, deps) {

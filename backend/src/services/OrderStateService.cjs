@@ -56,6 +56,29 @@ class OrderStateService {
         return { orderId, status: 'DELIVERED', version: Number(result.version) };
     }
 
+    async confirmSellerOrder(orderId, tx) {
+        const order = await this.lockOrder(orderId, tx);
+        if (!order) return { found: false, transitioned: false };
+        if (order.status === 'CONFIRMED') {
+            return { found: true, transitioned: false, orderId: order.id, status: order.status,
+                version: Number(order.version) };
+        }
+        if (!['PENDING', 'PAYMENT_HELD'].includes(order.status)) {
+            return { found: true, transitioned: false, eligible: false, orderId: order.id,
+                status: order.status, version: Number(order.version) };
+        }
+
+        const result = await this.repository.confirmSellerOrder(tx, orderId, order.version);
+        if (!result) {
+            const error = new Error('ORDER_VERSION_CONFLICT');
+            error.code = 'ORDER_VERSION_CONFLICT';
+            error.status = 409;
+            throw error;
+        }
+        return { found: true, transitioned: true, orderId: result.id, status: result.status,
+            version: Number(result.version) };
+    }
+
     async transitionLockedOrderToDelivered(order, expectedVersion, tx) {
         if (!order || Number(order.version) !== Number(expectedVersion)) {
             const error = new Error('ORDER_VERSION_CONFLICT');

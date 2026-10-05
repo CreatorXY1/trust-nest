@@ -6,6 +6,7 @@ const {
     DISPUTE_RESOLUTION_ADMIN_ROLES,
 } = require('../services/DisputeService.cjs');
 const { DisputeController } = require('../controllers/DisputeController.cjs');
+const { requireStoreHubFeatureReadiness: createStoreHubReadinessGuard } = require('../database/storeHubReadiness.cjs');
 const { OrderStateService } = require('../services/OrderStateService.cjs');
 const { OrderStateRepository } = require('../repositories/OrderStateRepository.cjs');
 const { DeliveryTaskRepository } = require('../repositories/DeliveryTaskRepository.cjs');
@@ -147,11 +148,14 @@ function registerUserDisputeRoutes(app, deps) {
         requireSellerContextIfSeller,
         disputeEvidenceUpload
     } = deps;
+    const storeHubDisputeReadiness = deps.requireStoreHubFeatureReadiness?.('SELLER_DISPUTES')
+        ?? createStoreHubReadinessGuard(null, 'SELLER_DISPUTES');
 
     app.get(
         '/api/disputes',
         auth,
         requireSellerContextIfSeller,
+        storeHubDisputeReadiness,
         controller.listDisputes
     );
 
@@ -166,6 +170,7 @@ function registerUserDisputeRoutes(app, deps) {
         '/api/disputes/:id',
         auth,
         requireSellerContextIfSeller,
+        storeHubDisputeReadiness,
         controller.getDisputeDetails
     );
 
@@ -173,6 +178,7 @@ function registerUserDisputeRoutes(app, deps) {
         '/api/disputes/:id/evidence/:evidenceId',
         auth,
         requireSellerContextIfSeller,
+        storeHubDisputeReadiness,
         controller.getEvidenceFile
     );
 
@@ -180,6 +186,7 @@ function registerUserDisputeRoutes(app, deps) {
         '/api/disputes/:id/evidence',
         auth,
         requireSellerContextIfSeller,
+        storeHubDisputeReadiness,
         disputeEvidenceUpload.single('file'),
         controller.uploadEvidence
     );
@@ -188,6 +195,7 @@ function registerUserDisputeRoutes(app, deps) {
         '/api/disputes/:id/response',
         auth,
         requireSellerType('business'),
+        storeHubDisputeReadiness,
         controller.submitSellerResponse
     );
 
@@ -195,6 +203,7 @@ function registerUserDisputeRoutes(app, deps) {
         '/api/disputes/:id/messages',
         auth,
         requireSellerContextIfSeller,
+        storeHubDisputeReadiness,
         controller.sendDisputeMessage
     );
 
@@ -202,6 +211,7 @@ function registerUserDisputeRoutes(app, deps) {
         '/api/disputes/:id/appeal',
         auth,
         requireSellerContextIfSeller,
+        storeHubDisputeReadiness,
         controller.submitAppeal
     );
 }

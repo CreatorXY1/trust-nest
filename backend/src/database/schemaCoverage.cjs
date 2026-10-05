@@ -280,6 +280,11 @@ function buildCoverageChecks() {
     id: 'trust.notifications-type-check', description: 'notifications_type_check exists',
     sql: constraintExists('notifications', 'notifications_type_check'),
   });
+  // SH-RDY-06: seller_verifications.suspension_reason / reinstatement_reason
+  // are aligned by the apply chain best-effort and intentionally stay
+  // not-enforced here: hosted presence is UNKNOWN, and enforcing them would
+  // fail verify-only startup service-wide for a dependency that the Store Hub
+  // SELLER_VERIFICATION feature-readiness group already detects and gates.
   // Guaranteed indexes declared by ensureTrustSystemTables.
   [
     ['seller_verifications', 'idx_seller_verifications_seller_id'],

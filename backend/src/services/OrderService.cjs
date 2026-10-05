@@ -287,7 +287,11 @@ class OrderService {
             );
         }
 
-        return this.orderRepository.withTransaction(async (client) => {
+        if (!this.applicationTransitionBoundary?.execute || !this.orderStateService?.confirmSellerOrder) {
+            throw new OrderServiceError('Order confirmation is temporarily unavailable.', 503);
+        }
+
+        return this.applicationTransitionBoundary.execute(async (client) => {
             const ownership = await this.orderRepository.getSellerOrderOwnership(client, { orderId, sellerId, businessId });
 
             if (!ownership?.item_count) throw new OrderServiceError('Order not found', 404);
@@ -296,21 +300,18 @@ class OrderService {
                 throw new OrderServiceError('This order has multiple sellers and requires admin handling', 400);
             }
 
-            const order = await this.orderRepository.findOrderStatus(client, orderId);
-            if (!order) throw new OrderServiceError('Order not found', 404);
-
-            const currentStatus = String(order.status ?? '').toUpperCase();
-            if (currentStatus === 'CONFIRMED') {
+            const transition = await this.orderStateService.confirmSellerOrder(orderId, client);
+            if (!transition.found) throw new OrderServiceError('Order not found', 404);
+            if (transition.status === 'CONFIRMED' && !transition.transitioned) {
                 return { success: true, status: 'CONFIRMED', broadcast: false };
             }
-            if (!['PENDING', 'PAYMENT_HELD'].includes(currentStatus)) {
+            if (!transition.eligible && !transition.transitioned) {
                 throw new OrderServiceError(
                     'This order has already moved beyond seller confirmation. Logistics & Fulfillment must handle the next status.',
                     400
                 );
             }
 
-            await this.orderRepository.updateOrderStatus(client, orderId, normalizedStatus);
             await this.appendOrderTrackingEvent(client, {
                 orderId,
                 status: normalizedStatus,

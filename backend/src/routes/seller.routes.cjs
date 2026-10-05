@@ -7,6 +7,10 @@ const { SellerOnboardingRepository } = require('../repositories/SellerOnboarding
 const { VerificationRepository } = require('../repositories/VerificationRepository.cjs');
 const { SellerOnboardingService } = require('../services/SellerOnboardingService.cjs');
 const { SellerOnboardingController } = require('../controllers/SellerOnboardingController.cjs');
+const { requireStoreHubFeatureReadiness, requireStoreHubFeaturesReadiness } = require('../database/storeHubReadiness.cjs');
+
+const storeHubCommerceGate = (deps) => deps.requireStoreHubFeatureReadiness?.('SELLER_COMMERCE')
+    ?? requireStoreHubFeatureReadiness(null, 'SELLER_COMMERCE');
 
 function createSellerController(deps) {
     const sellerRepository = new SellerRepository({ db: deps.db });
@@ -45,20 +49,23 @@ function createSellerController(deps) {
 function registerSellerCoreRoutes(app, deps) {
     const controller = createSellerController(deps);
     const { auth, requireSellerType, requireQualifiedSeller } = deps;
+    const readiness = storeHubCommerceGate(deps);
+    const catalogReadiness = deps.requireStoreHubFeaturesReadiness?.(['CATALOG', 'WORKFORCE', 'SELLER_CATALOG'])
+        ?? requireStoreHubFeaturesReadiness(null, ['CATALOG', 'WORKFORCE', 'SELLER_CATALOG']);
 
     // Retain a clear response for legacy clients without allowing a buyer
     // session to self-promote into a seller account outside the Seller Portal.
     app.post('/api/seller/activate', auth, (_req, res) => res.status(410).json({
         message: 'Direct seller activation is no longer available. Use the Seller Portal registration flow.',
     }));
-    app.get('/api/seller/dashboard', auth, requireSellerType('business'), controller.getDashboard);
-    app.get('/api/seller/products', auth, requireSellerType('business'), controller.listProducts);
-    app.post('/api/seller/products/photos', auth, requireSellerType('business'), requireQualifiedSeller, controller.uploadProductPhotos);
-    app.post('/api/seller/products', auth, requireSellerType('business'), requireQualifiedSeller, controller.createProduct);
-    app.put('/api/seller/products/:id', auth, requireSellerType('business'), requireQualifiedSeller, controller.updateProduct);
-    app.patch('/api/seller/products/:id/active', auth, requireSellerType('business'), requireQualifiedSeller, controller.updateProductActive);
-    app.delete('/api/seller/products/:id', auth, requireSellerType('business'), requireQualifiedSeller, controller.archiveProduct);
-    app.post('/api/seller/products/:id/restore', auth, requireSellerType('business'), requireQualifiedSeller, controller.restoreProduct);
+    app.get('/api/seller/dashboard', auth, requireSellerType('business'), readiness, controller.getDashboard);
+    app.get('/api/seller/products', auth, requireSellerType('business'), catalogReadiness, controller.listProducts);
+    app.post('/api/seller/products/photos', auth, requireSellerType('business'), catalogReadiness, requireQualifiedSeller, controller.uploadProductPhotos);
+    app.post('/api/seller/products', auth, requireSellerType('business'), catalogReadiness, requireQualifiedSeller, controller.createProduct);
+    app.put('/api/seller/products/:id', auth, requireSellerType('business'), catalogReadiness, requireQualifiedSeller, controller.updateProduct);
+    app.patch('/api/seller/products/:id/active', auth, requireSellerType('business'), catalogReadiness, requireQualifiedSeller, controller.updateProductActive);
+    app.delete('/api/seller/products/:id', auth, requireSellerType('business'), catalogReadiness, requireQualifiedSeller, controller.archiveProduct);
+    app.post('/api/seller/products/:id/restore', auth, requireSellerType('business'), catalogReadiness, requireQualifiedSeller, controller.restoreProduct);
 
     app.get('/api/sellers/:id/profile', controller.getPublicProfile);
 }
@@ -66,9 +73,10 @@ function registerSellerCoreRoutes(app, deps) {
 function registerSellerEngagementRoutes(app, deps) {
     const controller = createSellerController(deps);
     const { auth, requireSellerType } = deps;
+    const readiness = storeHubCommerceGate(deps);
 
-    app.get('/api/seller/customers', auth, requireSellerType('business'), controller.listCustomers);
-    app.get('/api/seller/reviews', auth, requireSellerType('business'), controller.listReviews);
+    app.get('/api/seller/customers', auth, requireSellerType('business'), readiness, controller.listCustomers);
+    app.get('/api/seller/reviews', auth, requireSellerType('business'), readiness, controller.listReviews);
 }
 
 function registerSellerOnboardingRoutes(app, deps) {

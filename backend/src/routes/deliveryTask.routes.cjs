@@ -2,6 +2,7 @@
 
 const { DeliveryTaskRepository } = require('../repositories/DeliveryTaskRepository.cjs');
 const { DeliveryTaskService } = require('../services/DeliveryTaskService.cjs');
+const { requireStoreHubFeatureReadiness: createStoreHubReadinessGuard } = require('../database/storeHubReadiness.cjs');
 
 const SELLER_IDEMPOTENT_FIELDS = ['idempotencyKey', 'correlationId'];
 const VERSIONED_FIELDS = ['expectedTaskVersion', 'expectedAssignmentVersion', ...SELLER_IDEMPOTENT_FIELDS];
@@ -24,6 +25,10 @@ function registerDeliveryTaskRoutes(app, deps) {
     const service = deps.deliveryTaskService || createDeliveryTaskService(deps);
     const sellerBusiness = requireSellerType('business');
     const deliveryWorker = requireStoreHubRole('DELIVERY_WORKER');
+    const storeHubSellerReadiness = deps.requireStoreHubFeatureReadiness?.('DELIVERY_MANAGEMENT')
+        ?? createStoreHubReadinessGuard(null, 'DELIVERY_MANAGEMENT');
+    const storeHubWorkerReadiness = deps.requireStoreHubFeatureReadiness?.('DELIVERY_EXECUTION')
+        ?? createStoreHubReadinessGuard(null, 'DELIVERY_EXECUTION');
     const adminCompletionScope = deps.requireActiveAssignment && deps.requireModuleAccess
         && deps.requirePermissionCheck ? [auth, deps.requireActiveAssignment,
             deps.requireModuleAccess('logistics'),
@@ -46,12 +51,12 @@ function registerDeliveryTaskRoutes(app, deps) {
         return value;
     };
 
-    app.get('/api/delivery/assignments', auth, deliveryWorker, async (req, res) => {
+    app.get('/api/delivery/assignments', auth, deliveryWorker, storeHubWorkerReadiness, async (req, res) => {
         try { return res.json({ assignments: await service.listAssignmentOffers({ actorUserId: actorUserId(req) }) }); }
         catch (error) { return respond(res, error); }
     });
 
-    app.get('/api/delivery/assignments/:assignmentId', auth, deliveryWorker, async (req, res) => {
+    app.get('/api/delivery/assignments/:assignmentId', auth, deliveryWorker, storeHubWorkerReadiness, async (req, res) => {
         try {
             const assignment = await service.getAssignmentOffer({
                 assignmentId: req.params.assignmentId, actorUserId: actorUserId(req),
@@ -60,12 +65,12 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.get('/api/delivery/tasks', auth, deliveryWorker, async (req, res) => {
+    app.get('/api/delivery/tasks', auth, deliveryWorker, storeHubWorkerReadiness, async (req, res) => {
         try { return res.json({ tasks: await service.listActorTasks({ actorUserId: actorUserId(req) }) }); }
         catch (error) { return respond(res, error); }
     });
 
-    app.get('/api/seller/delivery/tasks', auth, sellerBusiness, async (req, res) => {
+    app.get('/api/seller/delivery/tasks', auth, sellerBusiness, storeHubSellerReadiness, async (req, res) => {
         try {
             const tasks = await service.listSellerTasks({
                 businessId: businessId(req), actorUserId: actorUserId(req),
@@ -74,7 +79,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.get('/api/seller/delivery/eligible-workers', auth, sellerBusiness, async (req, res) => {
+    app.get('/api/seller/delivery/eligible-workers', auth, sellerBusiness, storeHubSellerReadiness, async (req, res) => {
         try {
             const workers = await service.listEligibleDeliveryWorkers({
                 businessId: businessId(req), actorUserId: actorUserId(req),
@@ -83,7 +88,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.get('/api/seller/delivery/tasks/:taskId', auth, sellerBusiness, async (req, res) => {
+    app.get('/api/seller/delivery/tasks/:taskId', auth, sellerBusiness, storeHubSellerReadiness, async (req, res) => {
         try {
             const task = await service.getSellerTask({
                 businessId: businessId(req), taskId: req.params.taskId, actorUserId: actorUserId(req),
@@ -92,7 +97,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/seller/delivery/tasks/:taskId/assignments', auth, sellerBusiness, async (req, res) => {
+    app.post('/api/seller/delivery/tasks/:taskId/assignments', auth, sellerBusiness, storeHubSellerReadiness, async (req, res) => {
         const input = body(req, res, ['targetUserId', 'predecessorAssignmentId', 'expectedTaskVersion', ...SELLER_IDEMPOTENT_FIELDS]);
         if (!input) return undefined;
         try {
@@ -106,7 +111,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/seller/delivery/assignments/:assignmentId/activate', auth, sellerBusiness, async (req, res) => {
+    app.post('/api/seller/delivery/assignments/:assignmentId/activate', auth, sellerBusiness, storeHubSellerReadiness, async (req, res) => {
         const input = body(req, res, VERSIONED_FIELDS);
         if (!input) return undefined;
         try {
@@ -120,7 +125,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/seller/delivery/assignments/:assignmentId/revoke', auth, sellerBusiness, async (req, res) => {
+    app.post('/api/seller/delivery/assignments/:assignmentId/revoke', auth, sellerBusiness, storeHubSellerReadiness, async (req, res) => {
         const input = body(req, res, [...VERSIONED_FIELDS, 'reason']);
         if (!input) return undefined;
         try {
@@ -134,7 +139,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/seller/delivery/assignments/:assignmentId/cancel', auth, sellerBusiness, async (req, res) => {
+    app.post('/api/seller/delivery/assignments/:assignmentId/cancel', auth, sellerBusiness, storeHubSellerReadiness, async (req, res) => {
         const input = body(req, res, [...VERSIONED_FIELDS, 'reason']);
         if (!input) return undefined;
         try {
@@ -148,7 +153,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/seller/delivery/tasks/:taskId/reassign', auth, sellerBusiness, async (req, res) => {
+    app.post('/api/seller/delivery/tasks/:taskId/reassign', auth, sellerBusiness, storeHubSellerReadiness, async (req, res) => {
         const input = body(req, res, [...VERSIONED_FIELDS, 'assignmentId', 'targetUserId', 'reason']);
         if (!input) return undefined;
         try {
@@ -163,7 +168,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/delivery/tasks/:taskId/accept', auth, deliveryWorker, async (req, res) => {
+    app.post('/api/delivery/tasks/:taskId/accept', auth, deliveryWorker, storeHubWorkerReadiness, async (req, res) => {
         const input = body(req, res, VERSIONED_FIELDS);
         if (!input) return undefined;
         try {
@@ -176,7 +181,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/delivery/tasks/:taskId/decline', auth, deliveryWorker, async (req, res) => {
+    app.post('/api/delivery/tasks/:taskId/decline', auth, deliveryWorker, storeHubWorkerReadiness, async (req, res) => {
         const input = body(req, res, [...VERSIONED_FIELDS, 'reason']);
         if (!input) return undefined;
         try {
@@ -189,7 +194,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/delivery/tasks/:taskId/start', auth, deliveryWorker, async (req, res) => {
+    app.post('/api/delivery/tasks/:taskId/start', auth, deliveryWorker, storeHubWorkerReadiness, async (req, res) => {
         const input = body(req, res, VERSIONED_FIELDS);
         if (!input) return undefined;
         try {
@@ -217,7 +222,7 @@ function registerDeliveryTaskRoutes(app, deps) {
             return respond(res, error);
         });
     };
-    app.post('/api/delivery/tasks/:taskId/outcome', auth, deliveryWorker, maybeUploadEvidence, async (req, res) => {
+    app.post('/api/delivery/tasks/:taskId/outcome', auth, deliveryWorker, storeHubWorkerReadiness, maybeUploadEvidence, async (req, res) => {
         const allowed = [...VERSIONED_FIELDS, 'outcome', 'reason', 'evidence'];
         if (!req.body || Object.keys(req.body).some((key) => !allowed.includes(key))) {
             return respond(res, Object.assign(new Error('Request fields are invalid.'), {
@@ -244,7 +249,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/delivery/tasks/:taskId/complete', auth, deliveryWorker, maybeUploadEvidence, async (req, res) => {
+    app.post('/api/delivery/tasks/:taskId/complete', auth, deliveryWorker, storeHubWorkerReadiness, maybeUploadEvidence, async (req, res) => {
         const allowed = [...VERSIONED_FIELDS, 'expectedOrderVersion', 'evidence'];
         if (!req.body || Object.keys(req.body).some((key) => !allowed.includes(key))) {
             return respond(res, Object.assign(new Error('Request fields are invalid.'), {
@@ -271,7 +276,7 @@ function registerDeliveryTaskRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    app.post('/api/seller/delivery/tasks/:taskId/disposition', auth, sellerBusiness, async (req, res) => {
+    app.post('/api/seller/delivery/tasks/:taskId/disposition', auth, sellerBusiness, storeHubSellerReadiness, async (req, res) => {
         const input = body(req, res, [...VERSIONED_FIELDS.filter((key) => key !== 'expectedAssignmentVersion'),
             'disposition', 'reason']);
         if (!input) return undefined;

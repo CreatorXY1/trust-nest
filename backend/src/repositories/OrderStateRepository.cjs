@@ -51,6 +51,16 @@ class OrderStateRepository {
         return result.rows[0];
     }
 
+    async confirmSellerOrder(tx, orderId, expectedVersion) {
+        const result = await tx.query(
+            `UPDATE orders SET status = 'CONFIRMED', version = version + 1, updated_at = NOW()
+              WHERE id = $1 AND version = $2 AND status IN ('PENDING', 'PAYMENT_HELD')
+              RETURNING id, status, version`,
+            [orderId, expectedVersion]
+        );
+        return result.rows[0] ?? null;
+    }
+
     async applyPickupRequest(tx, orderId, expectedVersion, input = {}) {
         const result = await tx.query(
             `UPDATE orders

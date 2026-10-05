@@ -97,8 +97,9 @@ class DisputeRepository {
         return result.rows;
     }
 
-    async getAppealsByDisputeId(disputeId) {
-        const result = await this.db.query('SELECT * FROM dispute_appeals WHERE dispute_id=$1 ORDER BY created_at DESC', [disputeId]);
+    async getAppealsByDisputeId(disputeId, client = null) {
+        const conn = client ?? this.db;
+        const result = await conn.query('SELECT * FROM dispute_appeals WHERE dispute_id=$1 ORDER BY created_at DESC', [disputeId]);
         return result.rows;
     }
 
@@ -266,7 +267,8 @@ class DisputeRepository {
     }
 
     async updateDisputeStatusAndResolver(client, id, { status, adminId }) {
-        await client.query(
+        const conn = client ?? this.db;
+        await conn.query(
             `UPDATE disputes SET status=$1, admin_id=$2, updated_at=NOW() WHERE id=$3`,
             [status, adminId, id]
         );
