@@ -705,19 +705,11 @@ class AuthService {
         }
 
         // ── Trusted-Device Check ──────────────────────────────────────────────
-        // If the client supplies a device_token that was previously issued for
-        // this user+portal after a successful OTP+RememberMe flow, skip OTP and
-        // return a fresh session token directly.  The token is verified
-        // server-side — frontend state alone cannot bypass this.
-        if (deviceToken) {
+        // Store Hub Alpha does not support remembered-device sessions. Ignore
+        // tokens for that portal and preserve the existing buyer/seller flow.
+        if (deviceToken && normalizedPortal !== 'store_hub') {
             const isTrusted = await this._verifyTrustedDevice(safe.id, normalizedPortal, deviceToken);
             if (isTrusted) {
-                if (normalizedPortal === 'store_hub') {
-                    return {
-                        ...this._storeHubSession(safe, await this.getStoreHubContext(safe.id)),
-                        trustedDevice: true,
-                    };
-                }
                 if (normalizedPortal === 'seller') {
                     return {
                         ...this._sellerSession(safe, await this._getOptionalSellerState(safe.id)),
@@ -748,7 +740,9 @@ class AuthService {
             userId: safe.id,
             email: safe.email,
             portal: normalizedPortal,
-            rememberMe: Boolean(rememberMe),
+            // The trusted_devices schema and Store Hub Alpha contract do not
+            // support remembered-device sessions for Store Hub.
+            rememberMe: normalizedPortal !== 'store_hub' && Boolean(rememberMe),
             otpHash,
             resendCount: 0,
             failedAttempts: 0,
@@ -822,7 +816,7 @@ class AuthService {
             // Generate a device token if the user opted in; return it alongside
             // the session token so the client can persist it for future logins.
             let newDeviceToken = null;
-            if (session.rememberMe) {
+            if (session.rememberMe && session.portal !== 'store_hub') {
                 newDeviceToken = await this._createTrustedDevice(user.id, session.portal);
             }
 
@@ -2458,11 +2452,9 @@ class AuthService {
                     : user;
 
                 // ── Trusted-Device Check (mirrors login()) ────────────────────────────
-                // If the OAuth state carried a device token that was previously issued for
-                // this user+portal after a successful OTP+RememberMe flow, skip OTP and
-                // return a session directly. Server-side hash verification prevents
-                // spoofing — frontend localStorage alone cannot bypass this check.
-                if (stateData?.deviceToken) {
+                // Store Hub Alpha does not support remembered-device sessions.
+                // Ignore its OAuth state token and preserve buyer/seller behavior.
+                if (stateData?.deviceToken && portal !== 'store_hub') {
                     const isTrusted = await this._verifyTrustedDevice(
                         publicUser.id, portal, stateData.deviceToken
                     );

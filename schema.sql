@@ -993,6 +993,8 @@ CREATE TABLE IF NOT EXISTS seller_verifications (
   reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
   rejection_reason TEXT,
   additional_info_request TEXT,
+  suspension_reason TEXT,
+  reinstatement_reason TEXT,
   expiration_date TIMESTAMPTZ,
   government_id_type TEXT,
   government_id_url TEXT,

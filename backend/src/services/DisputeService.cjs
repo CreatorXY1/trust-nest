@@ -242,20 +242,32 @@ class DisputeService {
     }
 
     async submitSellerResponse({ disputeId, sellerId, sellerResponse, note }) {
-        const dispute = await this.disputeRepository.getDisputeById(disputeId);
-        if (!dispute || dispute.seller_id !== sellerId) {
-            const error = new Error('Dispute not found');
-            error.status = 404;
-            throw error;
-        }
+        // SH-RDY-07: the seller response is a governed dispute-state transition.
+        // It must lock the row and may only originate from an open response
+        // window, so a resolved/closed/appealed dispute cannot regress to
+        // UNDER_REVIEW and the write cannot race the admin resolve transaction.
+        const eligibleSourceStatuses = new Set(['OPEN', 'WAITING_FOR_SELLER_RESPONSE']);
+        return this.disputeRepository.withTransaction(async (client) => {
+            const dispute = await this.disputeRepository.getDisputeByIdForUpdate(client, disputeId);
+            if (!dispute || dispute.seller_id !== sellerId) {
+                const error = new Error('Dispute not found');
+                error.status = 404;
+                throw error;
+            }
+            if (!eligibleSourceStatuses.has(String(dispute.status))) {
+                const error = new Error('The dispute is not accepting a seller response');
+                error.status = 409;
+                throw error;
+            }
 
-        await this.disputeRepository.updateDisputeSellerResponse(null, disputeId, {
-            sellerResponse,
-            note,
-            status: 'UNDER_REVIEW'
+            await this.disputeRepository.updateDisputeSellerResponse(client, disputeId, {
+                sellerResponse,
+                note,
+                status: 'UNDER_REVIEW'
+            });
+
+            return { success: true };
         });
-
-        return { success: true };
     }
 
     async sendDisputeMessage({ disputeId, userId, accessUserId, role, message, isInternalNote }) {
@@ -402,42 +414,55 @@ class DisputeService {
     }
 
     async submitAppeal({ disputeId, userId, accessUserId, role, appealReason, writtenJustification }) {
+        // SH-RDY-08: appeal submission is one atomic, row-locked transition.
+        // The lock serializes concurrent submitters on the same dispute so the
+        // status and one-appeal checks cannot be raced, and the appeal insert
+        // commits together with the APPEALED status update.
         const accessId = accessUserId ?? userId;
-        const dispute = await this.disputeRepository.findDisputeAccess(null, disputeId, accessId, role);
-        if (!dispute) {
-            const error = new Error('Dispute not found');
-            error.status = 404;
-            throw error;
-        }
+        return this.disputeRepository.withTransaction(async (client) => {
+            const access = await this.disputeRepository.findDisputeAccess(client, disputeId, accessId, role);
+            if (!access) {
+                const error = new Error('Dispute not found');
+                error.status = 404;
+                throw error;
+            }
 
-        if (dispute.status !== 'RESOLVED' && dispute.status !== 'CLOSED') {
-            const error = new Error('Dispute must be resolved or closed to appeal');
-            error.status = 400;
-            throw error;
-        }
+            const dispute = await this.disputeRepository.getDisputeByIdForUpdate(client, disputeId);
+            if (!dispute) {
+                const error = new Error('Dispute not found');
+                error.status = 404;
+                throw error;
+            }
 
-        const appeals = await this.disputeRepository.getAppealsByDisputeId(dispute.id);
-        if (appeals.length > 0) {
-            const error = new Error('An appeal has already been submitted for this dispute');
-            error.status = 400;
-            throw error;
-        }
+            if (dispute.status !== 'RESOLVED' && dispute.status !== 'CLOSED') {
+                const error = new Error('Dispute must be resolved or closed to appeal');
+                error.status = 400;
+                throw error;
+            }
 
-        const id = this.uuid();
-        await this.disputeRepository.insertDisputeAppeal(null, {
-            id,
-            disputeId: dispute.id,
-            submittedBy: userId,
-            appealReason,
-            writtenJustification
+            const appeals = await this.disputeRepository.getAppealsByDisputeId(dispute.id, client);
+            if (appeals.length > 0) {
+                const error = new Error('An appeal has already been submitted for this dispute');
+                error.status = 400;
+                throw error;
+            }
+
+            const id = this.uuid();
+            await this.disputeRepository.insertDisputeAppeal(client, {
+                id,
+                disputeId: dispute.id,
+                submittedBy: userId,
+                appealReason,
+                writtenJustification
+            });
+
+            await this.disputeRepository.updateDisputeStatusAndResolver(client, dispute.id, {
+                status: 'APPEALED',
+                adminId: dispute.admin_id
+            });
+
+            return { success: true };
         });
-
-        await this.disputeRepository.updateDisputeStatusAndResolver(null, dispute.id, {
-            status: 'APPEALED',
-            adminId: dispute.admin_id
-        });
-
-        return { success: true };
     }
 
     async resolveAppeal({ disputeId, status, finalDecisionNote, adminId, adminRole }) {

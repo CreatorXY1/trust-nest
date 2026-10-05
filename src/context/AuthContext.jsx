@@ -76,7 +76,7 @@ export function AuthProvider({ children }) {
     // key from the normalised email + portal — see note below.
     const portal = credentials.portal ?? 'buyer';
     const emailKey = String(credentials.email ?? '').trim().toLowerCase();
-    const storedDeviceToken = getDeviceToken(emailKey, portal);
+    const storedDeviceToken = portal === 'store_hub' ? '' : getDeviceToken(emailKey, portal);
 
     const data = await authAPI.login({
       ...credentials,

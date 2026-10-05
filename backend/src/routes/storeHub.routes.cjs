@@ -62,7 +62,9 @@ function registerStoreHubRoutes(app, deps) {
         })
         : (_req, _res, next) => next();
 
-    app.post('/api/store-hub/business-registration', deps.auth, limiter, controller.registerBusiness);
+    const readinessGate = deps.requireFeatureReadiness
+        ?? (() => (_req, res) => res.status(503).json({ code: 'FEATURE_NOT_READY', retryable: true, message: 'This feature is temporarily unavailable. Please try again later.' }));
+    app.post('/api/store-hub/business-registration', deps.auth, limiter, readinessGate('REGISTRATION'), controller.registerBusiness);
     const managerSetup = deps.requireStoreHubManagerSetup ?? ((_req,res)=>res.status(503).json({message:'Store Hub Manager authorization is unavailable.'}));
     const requireAuth=deps.auth??((_req,res)=>res.status(503).json({message:'Authentication is unavailable.'}));
     const workforceSetupLimiter=deps.createRateLimiter
@@ -75,21 +77,21 @@ function registerStoreHubRoutes(app, deps) {
             keyGenerator:(req)=>`manager:${req.user?.id??'anonymous'}:business:${req.storeHubContext?.businessId??'unknown'}`,
             message:'Too many workforce changes. Please try again later.'})
         : (_req,_res,next)=>next();
-    app.get('/api/store-hub/workforce',requireAuth,managerSetup,workforceController.list);
-    app.post('/api/store-hub/workforce/invitations',requireAuth,managerSetup,workforceManagerLimiter,workforceController.invite);
-    app.delete('/api/store-hub/workforce/:relationshipId',requireAuth,managerSetup,workforceManagerLimiter,workforceController.revoke);
-    app.post('/api/store-hub/setup/redeem',workforceSetupLimiter,workforceController.redeemNew);
-    app.post('/api/store-hub/setup/redeem-existing',requireAuth,workforceSetupLimiter,workforceController.redeemExisting);
+    app.get('/api/store-hub/workforce',requireAuth,managerSetup,readinessGate('WORKFORCE'),workforceController.list);
+    app.post('/api/store-hub/workforce/invitations',requireAuth,managerSetup,workforceManagerLimiter,readinessGate('WORKFORCE'),workforceController.invite);
+    app.delete('/api/store-hub/workforce/:relationshipId',requireAuth,managerSetup,workforceManagerLimiter,readinessGate('WORKFORCE'),workforceController.revoke);
+    app.post('/api/store-hub/setup/redeem',workforceSetupLimiter,readinessGate('WORKFORCE'),workforceController.redeemNew);
+    app.post('/api/store-hub/setup/redeem-existing',requireAuth,workforceSetupLimiter,readinessGate('WORKFORCE'),workforceController.redeemExisting);
     const requireStoreHubRole=deps.requireStoreHubRole??(()=>((_req,res)=>res.status(503).json({message:'Store Hub authorization is unavailable.'})));
-    app.get('/api/store-hub/catalog',requireAuth,requireStoreHubRole('MANAGER','SELLER'),catalogController.list);
-    app.post('/api/store-hub/catalog',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,catalogController.create);
-    app.put('/api/store-hub/catalog/:catalogProductId',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,catalogController.update);
-    app.patch('/api/store-hub/catalog/:catalogProductId/status',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,catalogController.setStatus);
-    app.get('/api/store-hub/payout',requireAuth,requireStoreHubRole('MANAGER','SELLER'),payoutController.getOverview);
-    app.post('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('SELLER'),payoutController.requestChange);
-    app.get('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('MANAGER'),payoutController.listRequests);
-    app.patch('/api/store-hub/payout-change-requests/:requestId',requireAuth,requireStoreHubRole('MANAGER'),payoutController.reviewRequest);
-    app.post('/api/store-hub/payout-destinations',requireAuth,requireStoreHubRole('MANAGER'),payoutController.submitDestination);
+    app.get('/api/store-hub/catalog',requireAuth,requireStoreHubRole('MANAGER','SELLER'),readinessGate('CATALOG'),catalogController.list);
+    app.post('/api/store-hub/catalog',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,readinessGate('CATALOG'),catalogController.create);
+    app.put('/api/store-hub/catalog/:catalogProductId',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,readinessGate('CATALOG'),catalogController.update);
+    app.patch('/api/store-hub/catalog/:catalogProductId/status',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,readinessGate('CATALOG'),catalogController.setStatus);
+    app.get('/api/store-hub/payout',requireAuth,requireStoreHubRole('MANAGER','SELLER'),readinessGate('PAYOUT'),payoutController.getOverview);
+    app.post('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('SELLER'),readinessGate('PAYOUT'),payoutController.requestChange);
+    app.get('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('PAYOUT'),payoutController.listRequests);
+    app.patch('/api/store-hub/payout-change-requests/:requestId',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('PAYOUT'),payoutController.reviewRequest);
+    app.post('/api/store-hub/payout-destinations',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('PAYOUT'),payoutController.submitDestination);
     const documentUpload = deps.sellerOnboardingDocumentUpload
         ? deps.sellerOnboardingDocumentUpload.single('file')
         : (_req,_res,next)=>next();
@@ -113,28 +115,28 @@ function registerStoreHubRoutes(app, deps) {
             keyGenerator:(req)=>`admin:${req.user?.id??'anonymous'}:business:${req.params.businessId}`,
             message:'Too many recovery code issuance attempts. Please try again later.'})
         : (_req,_res,next)=>next();
-    app.get('/api/store-hub/businesses/:businessId/registration',deps.auth,managerSetup,controller.getManagerRegistration);
-    app.put('/api/store-hub/businesses/:businessId/registration/legal-details',deps.auth,managerSetup,controller.saveLegalDetails);
-    app.post('/api/store-hub/businesses/:businessId/registration/owner-verification',deps.auth,managerSetup,ownerEmailLimiter,controller.sendOwnerVerification);
-    app.post('/api/store-hub/owner-email/confirm',publicOwnerConfirmLimiter,controller.confirmOwnerEmail);
-    app.post('/api/store-hub/businesses/:businessId/registration/documents',deps.auth,managerSetup,documentUpload,controller.uploadDocument);
-    app.post('/api/store-hub/businesses/:businessId/registration/submit',deps.auth,managerSetup,controller.submitForReview);
+    app.get('/api/store-hub/businesses/:businessId/registration',deps.auth,managerSetup,readinessGate('REGISTRATION'),controller.getManagerRegistration);
+    app.put('/api/store-hub/businesses/:businessId/registration/legal-details',deps.auth,managerSetup,readinessGate('REGISTRATION'),controller.saveLegalDetails);
+    app.post('/api/store-hub/businesses/:businessId/registration/owner-verification',deps.auth,managerSetup,ownerEmailLimiter,readinessGate('REGISTRATION'),controller.sendOwnerVerification);
+    app.post('/api/store-hub/owner-email/confirm',publicOwnerConfirmLimiter,readinessGate('REGISTRATION'),controller.confirmOwnerEmail);
+    app.post('/api/store-hub/businesses/:businessId/registration/documents',deps.auth,managerSetup,readinessGate('REGISTRATION'),documentUpload,controller.uploadDocument);
+    app.post('/api/store-hub/businesses/:businessId/registration/submit',deps.auth,managerSetup,readinessGate('REGISTRATION'),controller.submitForReview);
 
     const requireModuleAccess=deps.requireModuleAccess??((_module)=>((_req,res)=>res.status(503).json({message:'Admin authorization is unavailable.'})));
     const requirePermissionCheck=deps.requirePermissionCheck??((_permission)=>((_req,res)=>res.status(503).json({message:'Admin authorization is unavailable.'})));
     const adminView=[deps.auth,requireModuleAccess('sellers'),requirePermissionCheck('sellers.view','MERCHANT_AND_CATALOG')];
     const adminReview=[deps.auth,requireModuleAccess('sellers'),requirePermissionCheck('sellers.review_verification','MERCHANT_AND_CATALOG')];
     const payoutAdminReview=[deps.auth,requireModuleAccess('payments'),requirePermissionCheck('payments.view','FINANCE_AND_ESCROW')];
-    app.get('/api/admin/store-hub/business-registrations',...adminView,controller.listAdminRegistrations);
-    app.get('/api/admin/store-hub/business-registrations/:businessId',...adminView,controller.getAdminRegistration);
-    app.get('/api/admin/store-hub/business-registrations/:businessId/documents/:documentId',...adminView,controller.getAdminDocument);
-    app.patch('/api/admin/store-hub/business-registrations/:businessId/review',...adminReview,controller.reviewRegistration);
-    app.patch('/api/admin/store-hub/payout-destinations/:destinationId/review',...payoutAdminReview,payoutController.reviewDestination);
-    app.post('/api/admin/store-hub/business-registrations/:businessId/recovery-code',...adminReview,adminRecoveryLimiter,controller.issueRecoveryCode);
-    app.get('/api/admin/store-hub/manager-recovery',...adminView,controller.listRecoveryCases);
-    app.post('/api/store-hub/businesses/:businessId/manager-recovery',recoveryCodeLimiter,controller.openOwnerRecovery);
-    app.post('/api/admin/store-hub/business-registrations/:businessId/manager-recovery',...adminReview,controller.openAdminRecovery);
-    app.patch('/api/admin/store-hub/manager-recovery/:caseId',...adminReview,controller.decideRecovery);
+    app.get('/api/admin/store-hub/business-registrations',...adminView,readinessGate('REGISTRATION'),controller.listAdminRegistrations);
+    app.get('/api/admin/store-hub/business-registrations/:businessId',...adminView,readinessGate('REGISTRATION'),controller.getAdminRegistration);
+    app.get('/api/admin/store-hub/business-registrations/:businessId/documents/:documentId',...adminView,readinessGate('REGISTRATION'),controller.getAdminDocument);
+    app.patch('/api/admin/store-hub/business-registrations/:businessId/review',...adminReview,readinessGate('REGISTRATION'),controller.reviewRegistration);
+    app.patch('/api/admin/store-hub/payout-destinations/:destinationId/review',...payoutAdminReview,readinessGate('PAYOUT'),payoutController.reviewDestination);
+    app.post('/api/admin/store-hub/business-registrations/:businessId/recovery-code',...adminReview,adminRecoveryLimiter,readinessGate('WORKFORCE'),controller.issueRecoveryCode);
+    app.get('/api/admin/store-hub/manager-recovery',...adminView,readinessGate('WORKFORCE'),controller.listRecoveryCases);
+    app.post('/api/store-hub/businesses/:businessId/manager-recovery',recoveryCodeLimiter,readinessGate('WORKFORCE'),controller.openOwnerRecovery);
+    app.post('/api/admin/store-hub/business-registrations/:businessId/manager-recovery',...adminReview,readinessGate('WORKFORCE'),controller.openAdminRecovery);
+    app.patch('/api/admin/store-hub/manager-recovery/:caseId',...adminReview,readinessGate('WORKFORCE'),controller.decideRecovery);
     return { repository, service, controller, workforceRepository, workforceService, workforceController, payoutRepository, payoutService, payoutController, catalogRepository, catalogService, catalogController };
 }
 

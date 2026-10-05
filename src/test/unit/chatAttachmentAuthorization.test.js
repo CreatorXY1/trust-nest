@@ -209,7 +209,10 @@ describe('chat attachment authorization and contract', () => {
     expect(buyerRoute?.method).toBe('post');
     expect(sellerRoute?.method).toBe('post');
     expect(buyerRoute?.handlers).toHaveLength(4);
-    expect(sellerRoute?.handlers).toHaveLength(4);
+    // The seller attachment route carries the SELLER_MESSAGING readiness guard
+    // between role authorization and upload middleware; its placement is
+    // asserted in storeHubReadinessRouteMapping.test.cjs.
+    expect(sellerRoute?.handlers).toHaveLength(5);
   });
 
   it('generates the seller-prefixed attachment POST request used by the seller UI', async () => {

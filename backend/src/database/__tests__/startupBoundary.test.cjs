@@ -67,17 +67,30 @@ function createFakePool({ ledgerRow = true, schemaObjectExists = true } = {}) {
     };
 }
 
-test('generic production is verify-only and rejects apply; Render uses the legacy apply/serve path; local development keeps apply', () => {
-    // Generic production (NODE_ENV=production, no RENDER flag) stays verify-only fail-closed.
+test('production and Render are verify-only; local development keeps apply', () => {
+    // Production and Render default to read-only verification.
     assert.equal(resolveStartupDbMode({ NODE_ENV: 'production' }), 'verify');
+    assert.equal(resolveStartupDbMode({ RENDER: 'true', NODE_ENV: 'production' }), 'verify');
+    assert.equal(resolveStartupDbMode({ RENDER: 'true' }), 'verify');
+    assert.equal(resolveStartupDbMode({ RENDER: 'true', NODE_ENV: 'production', STARTUP_DB_MODE: 'verify' }), 'verify');
+
+    // Explicit apply is rejected in every production/hosted context, including a
+    // Render process whose NODE_ENV is absent or misconfigured.
     assert.throws(
         () => resolveStartupDbMode({ NODE_ENV: 'production', STARTUP_DB_MODE: 'apply' }),
         /verify-only/,
     );
-    // The hosted Render deploy is restored to the legacy apply/serve chain (pre-S6-03 behavior).
-    assert.equal(resolveStartupDbMode({ RENDER: 'true', NODE_ENV: 'production' }), 'apply');
-    assert.equal(resolveStartupDbMode({ RENDER: 'true', NODE_ENV: 'production', STARTUP_DB_MODE: 'apply' }), 'apply');
-    // Local development explicitly keeps apply.
+    assert.throws(
+        () => resolveStartupDbMode({ RENDER: 'true', NODE_ENV: 'production', STARTUP_DB_MODE: 'apply' }),
+        /verify-only/,
+    );
+    assert.throws(
+        () => resolveStartupDbMode({ RENDER: 'true', STARTUP_DB_MODE: 'apply' }),
+        /verify-only/,
+    );
+
+    // Local development retains the schema-apply path.
+    assert.equal(resolveStartupDbMode({ NODE_ENV: 'development' }), 'apply');
     assert.equal(resolveStartupDbMode({ NODE_ENV: 'development', STARTUP_DB_MODE: 'apply' }), 'apply');
 });
 

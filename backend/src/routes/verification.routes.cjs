@@ -4,6 +4,7 @@ const { VerificationController } = require('../controllers/VerificationControlle
 const { VerificationRepository } = require('../repositories/VerificationRepository.cjs');
 const { VerificationService } = require('../services/VerificationService.cjs');
 const { SellerOnboardingRepository } = require('../repositories/SellerOnboardingRepository.cjs');
+const { requireStoreHubFeatureReadiness: createStoreHubReadinessGuard } = require('../database/storeHubReadiness.cjs');
 
 function registerVerificationRoutes(app, deps) {
     const verificationRepository = new VerificationRepository({ db: deps.db });
@@ -36,6 +37,8 @@ function registerVerificationRoutes(app, deps) {
         requireSellerMembershipRole,
         requireAdmin,
     } = deps;
+    const storeHubTrustReadiness = deps.requireStoreHubFeatureReadiness?.('SELLER_VERIFICATION')
+        ?? createStoreHubReadinessGuard(null, 'SELLER_VERIFICATION');
     const adminGuard = requireAdmin || requireRoles('admin');
 
     const requireModuleAccess = deps.requireModuleAccess || require('../../middleware/auth.cjs').requireModuleAccess;
@@ -48,15 +51,17 @@ function registerVerificationRoutes(app, deps) {
         auth,
         requireSellerType('business'),
         requireSellerMembershipRole('OWNER'),
+        storeHubTrustReadiness,
         verificationController.submitVerification
     );
-    app.get('/api/verification/status', auth, requireSellerType('business'), verificationController.getVerificationStatus);
-    app.get('/api/verification/:id', auth, requireSellerContextIfSeller, verificationController.getVerificationById);
+    app.get('/api/verification/status', auth, requireSellerType('business'), storeHubTrustReadiness, verificationController.getVerificationStatus);
+    app.get('/api/verification/:id', auth, requireSellerContextIfSeller, storeHubTrustReadiness, verificationController.getVerificationById);
     app.post(
         '/api/verification/:id/resubmit',
         auth,
         requireSellerType('business'),
         requireSellerMembershipRole('OWNER'),
+        storeHubTrustReadiness,
         verificationController.resubmitVerification
     );
 
@@ -79,7 +84,7 @@ function registerVerificationRoutes(app, deps) {
         verificationController.reinstateVerification
     );
 
-    app.get('/api/trust/score/me', auth, requireSellerType('business'), verificationController.getOwnTrustScore);
+    app.get('/api/trust/score/me', auth, requireSellerType('business'), storeHubTrustReadiness, verificationController.getOwnTrustScore);
     app.get('/api/trust/score/:sellerId', verificationController.getPublicTrustScore);
     app.post(
         '/api/trust/score/:sellerId/recalculate',

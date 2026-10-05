@@ -365,7 +365,7 @@ class DeliveryTaskRepository {
                     o.shipping_address->>'province' AS address_province,
                     o.shipping_address->>'zip' AS address_postal_code,
                     o.shipping_address->>'country' AS address_country,
-                    b.name AS business_name,
+                    b.display_name AS business_name,
                     COALESCE(
                         jsonb_agg(jsonb_build_object('name', p.name, 'quantity', oi.quantity)
                             ORDER BY oi.id) FILTER (WHERE oi.id IS NOT NULL),
@@ -384,7 +384,7 @@ class DeliveryTaskRepository {
                     (a.status = 'ASSIGNED' AND d.status IN ('NOT_STARTED', 'IN_PROGRESS'))
                     OR (a.status = 'ACCEPTED' AND d.status IN ('NOT_STARTED', 'IN_PROGRESS', 'FAILED'))
                 )
-              GROUP BY d.id, a.id, o.id, b.id
+              GROUP BY d.id, a.id, o.id, b.id, dwm.contact_phone
               ORDER BY a.assigned_at NULLS LAST, d.created_at DESC, d.id
               LIMIT 100`,
             [actorUserId]

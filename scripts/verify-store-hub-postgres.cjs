@@ -18,7 +18,6 @@ const { StoreHubPayoutRepository } = require('../backend/src/repositories/StoreH
 const { StoreHubPayoutService } = require('../backend/src/services/StoreHubPayoutService.cjs');
 const { BuyerRepository } = require('../backend/src/repositories/BuyerRepository.cjs');
 const { BuyerService } = require('../backend/src/services/BuyerService.cjs');
-const { AuthService } = require('../backend/src/services/AuthService.cjs');
 const { createRequireStoreHubRole } = require('../backend/src/middleware/storeHubAccess.cjs');
 const { registerStoreHubRoutes } = require('../backend/src/routes/storeHub.routes.cjs');
 const { registerSellerCoreRoutes } = require('../backend/src/routes/seller.routes.cjs');
@@ -95,6 +94,9 @@ async function main() {
         await verifyStoreHubRegistrationService(client);
         const previousDatabaseUrl=process.env.DATABASE_URL;
         process.env.DATABASE_URL=connectionString;
+        // AuthService loads the production auth middleware, which owns a
+        // process-wide database pool. Require it only after DATABASE_URL has
+        // been pointed at the guarded local TEST_DATABASE_URL above.
         let AuthService;
         try {
             ({AuthService}=require('../backend/src/services/AuthService.cjs'));
@@ -307,6 +309,10 @@ async function verifyStage4BusinessData() {
             VALUES($1,$2,$3,'INTERNAL_USER',$4,'ASSIGNED',$5,NOW())`,
         [ids.deliveryAssignment,ids.deliveryTask,ids.business,ids.worker,ids.seller]);
         const deliveryTaskRepository=new DeliveryTaskRepository();
+        const actorTasks=await deliveryTaskRepository.listActorTasks(pool,ids.worker);
+        const workerTask=actorTasks.find((task)=>task.task_id===ids.deliveryTask);
+        assert(workerTask?.business_name==='Stage 4 business A',
+            'The Delivery Worker task queue did not return the business display_name from the declared schema.');
         const assignmentToDecline=await deliveryTaskRepository.findAssignment(pool,ids.deliveryAssignment);
         const membershipContact=await deliveryTaskRepository.findWorkerContact(pool,ids.business,ids.worker);
         assert(membershipContact==='+639000000099','The active Delivery Worker contact was not resolved from its own Business membership.');
@@ -591,12 +597,17 @@ async function verifyStage4PayoutHttpMatrix(ids) {
         ? productionAuth(req,res,next) : pass(req,res,next);
     registerStoreHubRoutes(app,{db:pool,uuid:crypto.randomUUID,auth:routeAuth,
         requireStoreHubRole,requireStoreHubManagerSetup:pass,requireModuleAccess,requirePermissionCheck,
+        requireFeatureReadiness:()=>pass,
+        requireStoreHubFeatureReadiness:()=>pass,
         sensitiveDataKey:'local-stage4-http-verification-key',formatError:(error)=>error?.message});
     registerSellerCoreRoutes(app,{db:pool,uuid:crypto.randomUUID,auth:routeAuth,requireSellerType,
+        requireStoreHubFeatureReadiness:()=>pass,
+        requireStoreHubFeaturesReadiness:()=>pass,
         requireQualifiedSeller:pass,formatError:(error)=>error?.message,mapDbError:(_error,message)=>({status:500,message}),
         maxProductImages:8,normalizeCurrencyCode:(value)=>String(value??'').toUpperCase(),
         normalizeProductTextList:(value,fallback=[])=>Array.isArray(value)?value:fallback});
     registerDeliveryTaskRoutes(app,{db:pool,auth:routeAuth,requireSellerType,requireStoreHubRole,
+        requireStoreHubFeatureReadiness:()=>pass,
         deliveryTaskService:{
             listActorTasks:async()=>[],listAssignmentOffers:async()=>[],getAssignmentOffer:async()=>null,
             listSellerTasks:async()=>[],listEligibleDeliveryWorkers:async()=>[

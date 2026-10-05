@@ -32,6 +32,9 @@ const { DeliveryTaskService } = require('../services/DeliveryTaskService.cjs');
 const { DeliveryEvidenceService } = require('../services/DeliveryEvidenceService.cjs');
 const { OrderStateRepository } = require('../repositories/OrderStateRepository.cjs');
 const { OrderStateService } = require('../services/OrderStateService.cjs');
+const { StoreHubReadiness, requireFeatureReadiness, requireStoreHubFeatureReadiness,
+    requireStoreHubFeaturesReadiness } = require('../database/storeHubReadiness.cjs');
+const { createStoreHubReadinessContracts } = require('../database/storeHubReadinessContracts.cjs');
 const {
     requireActiveAssignment,
     requireModuleAccess,
@@ -57,6 +60,12 @@ function createEscrowService(deps) {
  * implementation.
  */
 function registerModularRoutes(app, deps) {
+    const storeHubReadiness = new StoreHubReadiness({
+        db: deps.db,
+        groups: createStoreHubReadinessContracts(),
+        logger: (event) => console.info(JSON.stringify(event)),
+        releaseId: process.env.RENDER_GIT_COMMIT ?? process.env.GIT_COMMIT_SHA ?? null,
+    });
     const escrowService = createEscrowService(deps);
     const applicationTransitionBoundary = new ApplicationTransitionBoundary({ db: deps.db });
     const deliveryAuditRepository = new DeliveryFoundationRepository();
@@ -78,6 +87,10 @@ function registerModularRoutes(app, deps) {
     const orderStateService = new OrderStateService({ repository: new OrderStateRepository() });
     const routeDeps = {
         ...deps,
+        storeHubReadiness,
+        requireFeatureReadiness: (group) => requireFeatureReadiness(storeHubReadiness, group),
+        requireStoreHubFeatureReadiness: (group) => requireStoreHubFeatureReadiness(storeHubReadiness, group),
+        requireStoreHubFeaturesReadiness: (groups) => requireStoreHubFeaturesReadiness(storeHubReadiness, groups),
         applicationTransitionBoundary,
         deliveryAuditRepository,
         deliveryIdempotencyService,
@@ -87,6 +100,7 @@ function registerModularRoutes(app, deps) {
         deliveryAuthorizationService,
         deliveryEvidenceService,
         escrowService,
+        storeHubReadiness,
         recordPaymentHeld: escrowService.recordPaymentHeld.bind(escrowService),
         releaseOrderEscrow: escrowService.releaseOrderEscrow.bind(escrowService),
         refundOrderPayments: escrowService.refundOrderPayments.bind(escrowService),

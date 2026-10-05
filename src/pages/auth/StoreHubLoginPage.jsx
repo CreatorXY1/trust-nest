@@ -21,7 +21,7 @@ export default function StoreHubLoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { login, verifyOtp, resendOtp, storeHubContext, isAuthenticated } = useAuth();
-  const [form, setForm] = useState({ email: '', password: '', rememberMe: false });
+  const [form, setForm] = useState({ email: '', password: '' });
   const [otp, setOtp] = useState({ open: false, sessionId: '', maskedEmail: '', expiresIn: OTP_EXPIRES_IN_SECONDS });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,7 +48,6 @@ export default function StoreHubLoginPage() {
         portal: 'store_hub',
         email: form.email.trim(),
         password: form.password,
-        rememberMe: form.rememberMe,
       });
       if (result?.otpRequired) {
         setOtp({ open: true, sessionId: result.otpSessionId, maskedEmail: result.maskedEmail,
@@ -105,11 +104,6 @@ export default function StoreHubLoginPage() {
             <input autoComplete="current-password" type="password" required value={form.password}
               onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
               className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100" />
-          </label>
-          <label className="flex items-center gap-2 text-sm text-slate-600">
-            <input type="checkbox" checked={form.rememberMe}
-              onChange={(event) => setForm((current) => ({ ...current, rememberMe: event.target.checked }))} />
-            Remember this device
           </label>
           <button type="submit" disabled={busy}
             className="rounded-xl bg-emerald-700 px-5 py-3 font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">

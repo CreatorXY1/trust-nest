@@ -249,6 +249,20 @@ describe('Store Hub server-owned relationship resolution', () => {
     });
   });
 
+  it('routes an active Delivery Worker relationship to the delivery interface', async () => {
+    const context = await serviceFor([relationship({
+      relationship_type: 'DELIVERY_WORKER',
+      relationship_source: 'DELIVERY_WORKER_MEMBERSHIP',
+    })]).getStoreHubContext('worker-1');
+
+    expect(context).toMatchObject({
+      relationshipType: 'DELIVERY_WORKER',
+      interface: 'delivery',
+      businessId: 'business-1',
+      accessMode: 'OPERATIONAL',
+    });
+  });
+
   it('blocks accounts with no active Store Hub relationship', async () => {
     await expect(serviceFor([]).getStoreHubContext('employee-1')).rejects.toMatchObject({
       status: 403,
@@ -297,6 +311,64 @@ describe('Store Hub server-owned relationship resolution', () => {
     }).service;
 
     await expect(service.getStoreHubContext('employee-1')).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe('Store Hub remembered-device policy', () => {
+  it('always requires OTP and ignores remember-device inputs for Store Hub password login', async () => {
+    const user = {
+      id: 'worker-1',
+      email: 'worker@example.com',
+      role: 'seller',
+      password_hash: 'hashed-password',
+      deleted_at: null,
+    };
+    const { service, userRepository, redis } = createAuthService({
+      bcrypt: { compare: vi.fn(async () => true) },
+      userRepository: {
+        findByEmailWithPassword: vi.fn(async () => user),
+      },
+    });
+    service._verifyTrustedDevice = vi.fn(async () => true);
+    service._sendOtpEmail = vi.fn(async () => undefined);
+
+    const result = await service.login({
+      email: user.email,
+      password: 'correct-password',
+      portal: 'store_hub',
+      rememberMe: true,
+      deviceToken: 'previously-issued-token',
+    });
+
+    expect(result.otpRequired).toBe(true);
+    expect(service._verifyTrustedDevice).not.toHaveBeenCalled();
+    expect(userRepository.findByEmailWithPassword).toHaveBeenCalled();
+    const session = JSON.parse(redis.setex.mock.calls[0][2]);
+    expect(session).toMatchObject({ portal: 'store_hub', rememberMe: false });
+  });
+
+  it('does not create a trusted-device record for a legacy Store Hub OTP session', async () => {
+    const user = { id: 'worker-1', email: 'worker@example.com' };
+    const { service, redis } = createAuthService({
+      userRepository: { findById: vi.fn(async () => user) },
+    });
+    const code = '246810';
+    redis.get = vi.fn(async () => JSON.stringify({
+      purpose: 'login_2fa',
+      userId: user.id,
+      portal: 'store_hub',
+      rememberMe: true,
+      otpHash: service._hashOtp(code),
+      expiresAt: Date.now() + 60_000,
+    }));
+    service._createTrustedDevice = vi.fn(async () => 'should-not-be-issued');
+    service.getStoreHubContext = vi.fn(async () => ({ interface: 'seller' }));
+
+    const result = await service.verifyOtp({ otpSessionId: 'legacy-session', code });
+
+    expect(service._createTrustedDevice).not.toHaveBeenCalled();
+    expect(result.deviceToken).toBeUndefined();
+    expect(result.storeHubContext).toEqual({ interface: 'seller' });
   });
 });
 

@@ -76,6 +76,21 @@ test('assigned execution and seller management are distinct authorization predic
     }), (error) => error.code === 'DELIVERY_AUTHORIZATION_DENIED');
 });
 
+test('assigned execution rejects an assignment whose business differs from the task business before querying membership', async () => {
+    const auth = new DeliveryAuthorizationService();
+    let queries = 0;
+    const tx = { query: async () => { queries += 1; return { rows: [{ ok: true }] }; } };
+    const task = { id: 'task-1', business_id: 'business-1', status: 'IN_PROGRESS' };
+    const assignment = {
+        id: 'assignment-1', task_id: 'task-1', business_id: 'business-2', status: 'ACCEPTED',
+        actor_subject_type: 'INTERNAL_USER', actor_user_id: 'worker-1', provider_subject_id: null,
+    };
+    await assert.rejects(() => auth.assignedActorTaskExecution(tx, {
+        task, assignment, actor: { type: 'INTERNAL_USER', userId: 'worker-1' },
+    }), (error) => error.code === 'DELIVERY_AUTHORIZATION_DENIED');
+    assert.equal(queries, 0, 'a cross-business assignment must be rejected before membership lookup');
+});
+
 test('capability grant requires owner authority and audits the created record', async () => {
     const audit = [];
     const ownerId = 'owner-1';
