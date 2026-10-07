@@ -7,7 +7,7 @@
 > **Previous pin (Gate 0 audit):** `178f4e4` (the HEAD at which the Gate 0 read-only audit was performed)
 > **Current HEAD (re-pin target):** `978e0a8` — *Job 2.6.2: adopt Corrected(5) plan, record Option B backup, and convert Gate 0 to PASS*
 > **Branch:** `main`
-> **Status:** **✅ GATE 1 DDL APPLIED — all 5 entry conditions CLOSED — 47/47 object checks green — proceeding to Gate 1c preflight audit**
+> **Status:** **✅ GATE 1 COMPLETE — 13 artifacts, 51 checks green — 9/9 release-boundary tests pass**
 
 ---
 
@@ -189,10 +189,11 @@ Expected outcome: v1 artifacts (#1–#10) PASS; v2 artifacts (#11–#12) FAIL/PE
 2. ✅ ~~Gate 1 entry (d) — Operational controls approved.~~
 3. ✅ ~~`--apply` run — artifacts #11 and #12 applied and ledgered.~~
 4. ✅ ~~Post-apply `--verify` PASS — all 47 checks green.~~
-5. **Gate 1c** — Extended preflight audit (§F.4): inventory of Admin users, Employee IDs, outstanding invites/codes. ← **CURRENT**
-6. **Gate 1d** — Employee ID backfill (`scripts/backfill-admin-employee-ids.cjs`, new).
-7. **Gate 1e** — Post-backfill verification + constraint application (partial unique on `admin_employee_id`, email NOT NULL relaxation).
-8. Commit updated entry record to `main`.
+5. ✅ ~~Gate 1c — Extended preflight audit: 8/8 admins with valid 6-digit Employee IDs, 0 abort conditions.~~
+6. ✅ ~~Gate 1d — Employee ID backfill: SKIPPED (R1 applies to all 8 rows — all already valid).~~
+7. ✅ ~~Gate 1e — Post-backfill verification + constraint application: artifact #13 APPLIED, 51 checks green, 9/9 release-boundary tests pass.~~
+8. ✅ All Gate 1 artifacts committed to `main` (`2d9a230`).
+9. **Gate 2** — Enrollment domain service: `EnrollmentService.cjs` + `EnrollmentRepository.cjs` + `CANONICAL_POLICY` enrollment permissions + credential generator. ← **NEXT**
 
 ---
 
