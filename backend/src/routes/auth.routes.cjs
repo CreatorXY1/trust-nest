@@ -126,6 +126,14 @@ function registerAuthRoutes(app, deps) {
         keyGenerator: (req) => createRateLimitKey(req, ['email']),
         message: 'Too many admin registration attempts. Please wait before trying again.',
     });
+    // Gate 3 — enrollment-credential registration limiter (keyed by employeeId)
+    const adminEnrollmentRegistrationLimiter = limiter({
+        namespace: 'admin_enrollment_registration',
+        windowMs: 60 * 60 * 1000,
+        max: 6,
+        keyGenerator: (req) => createRateLimitKey(req, ['employeeId']),
+        message: 'Too many enrollment registration attempts. Please wait before trying again.',
+    });
 
     const userRepository = new UserRepository({ db });
     const businessRepository = providedBusinessRepository || new BusinessRepository({ db });
@@ -228,6 +236,8 @@ function registerAuthRoutes(app, deps) {
         message: 'This endpoint has been decommissioned. Platform Administrator provisioning is performed exclusively via the out-of-band CLI bootstrap script (designate-platform-admin.cjs). Contact your Platform Administrator.',
     }));
     app.post('/api/admin/register', adminRegistrationLimiter, authController.registerAdmin);
+    // Gate 3 — Job 2.6.2: enrollment-credential registration
+    app.post('/api/admin/register/enrollment', adminEnrollmentRegistrationLimiter, authController.registerAdminEnrollment);
 
     // Password Reset
     app.post('/api/auth/forgot-password', passwordResetRequestLimiter, authController.forgotPassword);

@@ -72,7 +72,10 @@ class AuthController {
         } catch (err) {
             if (err instanceof AuthServiceError) {
                 this.securityLogger?.warn('auth_otp_verify_failure', req, { status: err.status, reason: err.message });
-                return res.status(err.status).json({ message: err.message });
+                return res.status(err.status).json({
+                    message: err.message,
+                    ...(err.details ? { ...err.details } : {}),
+                });
             }
             console.error('[VerifyOtp]', err.message);
             const mapped = this.mapDbError(err, 'Verification failed. Please try again.');
@@ -231,6 +234,31 @@ class AuthController {
                 return res.status(err.status).json({ message: err.message });
             }
             console.error('[AdminRegister]', this.formatError(err));
+            const mapped = this.mapDbError(err, 'Failed to register admin account.');
+            return res.status(mapped.status).json({ message: mapped.message });
+        }
+    };
+
+    // Gate 3 — Job 2.6.2: enrollment-credential registration
+    registerAdminEnrollment = async (req, res) => {
+        try {
+            const result = await this.authService.registerAdminEnrollment(req.body ?? {});
+            this.securityLogger?.warn('admin_enrollment_register_success', req, {
+                userId:      result.user?.id,
+                employeeId:  req.body?.employeeId,
+                adminRole:   result.user?.admin_role,
+            });
+            return res.status(201).json(result);
+        } catch (err) {
+            if (err instanceof AuthServiceError) {
+                this.securityLogger?.warn('admin_enrollment_register_failure', req, {
+                    status:     err.status,
+                    reason:     err.message,
+                    employeeId: req.body?.employeeId,
+                });
+                return res.status(err.status).json({ message: err.message });
+            }
+            console.error('[AdminEnrollmentRegister]', this.formatError(err));
             const mapped = this.mapDbError(err, 'Failed to register admin account.');
             return res.status(mapped.status).json({ message: mapped.message });
         }
