@@ -43,3 +43,4 @@ admin_system/dist/
 node_modules/
 .cache/
 dist/
+*.dump
