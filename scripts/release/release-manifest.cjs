@@ -1,7 +1,10 @@
 'use strict';
 
 /**
- * Store Hub Stage 6 - S6-03 frozen release manifest (control revision v1, 2026-09-30).
+ * Store Hub Stage 6 - S6-03 frozen release manifest (control revision v2, 2026-10-07).
+ *
+ * Revision v2 (2026-10-07): appended Job 2.6.2 Gate 1a (admin_enrollments) and Gate 1b
+ * (admin_assignments.enrollment_id FK) artifacts.  All v1 checksums are unchanged.
  *
  * Rules (S6-03 Release Control Definition, R1.3-R1.5):
  *  - Artifact checksums are frozen at commit 0e35db7127f18a1f3d8ff604ed2394784d5401bf.
@@ -16,7 +19,7 @@
  *    never fabricated.
  */
 
-const RELEASE_ID = 'store-hub-stage6-s603-v1';
+const RELEASE_ID = 'store-hub-stage6-s603-v2';
 
 const tableExists = (name) => `SELECT EXISTS (SELECT 1 FROM pg_class rel JOIN pg_namespace ns ON ns.oid = rel.relnamespace WHERE ns.nspname = 'public' AND rel.relname = '${name}' AND rel.relkind IN ('r', 'p')) AS ok`;
 const columnExists = (table, column) => `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '${table}' AND column_name = '${column}') AS ok`;
@@ -140,6 +143,30 @@ const ARTIFACTS = [
     checks: checks(10, [
       ['decline-contact-column', 'delivery_assignments.decline_contact_phone exists', columnExists('delivery_assignments', 'decline_contact_phone')],
       ['decline-contact-check', 'delivery_assignment_decline_contact_phone_check exists on delivery_assignments', constraintExists('delivery_assignments', 'delivery_assignment_decline_contact_phone_check')],
+    ]),
+  },
+  // ── Job 2.6.2 Gate 1 — Admin Registration Schema Foundation (revision v2, 2026-10-07) ──
+  {
+    order: 11, file: '20261007_job262_gate1a_admin_enrollments.sql', version: 2026100701,
+    checksum: '621cc3b3b9edaaad4ba74b4e170ffc840e5b40fc91225d7a4c87c43c7ed51cd6',
+    ledger: 'release', handledBy: 'runner', allowReconcile: false,
+    title: 'Job 2.6.2 Gate 1a: admin_enrollments table (canonical registration authorization record)',
+    checks: checks(11, [
+      ['admin-enrollments-table', 'admin_enrollments exists', tableExists('admin_enrollments')],
+      ['one-active-per-employee-index', 'idx_admin_enrollments_one_active_per_employee exists on admin_enrollments', indexExists('admin_enrollments', 'idx_admin_enrollments_one_active_per_employee')],
+      ['lifecycle-index', 'idx_admin_enrollments_lifecycle exists on admin_enrollments', indexExists('admin_enrollments', 'idx_admin_enrollments_lifecycle')],
+      ['created-by-index', 'idx_admin_enrollments_created_by exists on admin_enrollments', indexExists('admin_enrollments', 'idx_admin_enrollments_created_by')],
+      ['employee-id-index', 'idx_admin_enrollments_employee_id exists on admin_enrollments', indexExists('admin_enrollments', 'idx_admin_enrollments_employee_id')],
+    ]),
+  },
+  {
+    order: 12, file: '20261007_job262_gate1b_enrollment_id_fk.sql', version: 2026100702,
+    checksum: 'aba5f4c080b3ed84dc05383d6c0b892efdf2aacf3fd9aa125996ee71974eab13',
+    ledger: 'release', handledBy: 'runner', allowReconcile: false,
+    title: 'Job 2.6.2 Gate 1b: admin_assignments.enrollment_id FK column',
+    checks: checks(12, [
+      ['enrollment-id-column', 'admin_assignments.enrollment_id exists', columnExists('admin_assignments', 'enrollment_id')],
+      ['enrollment-id-index', 'idx_admin_assignments_enrollment_id exists on admin_assignments', indexExists('admin_assignments', 'idx_admin_assignments_enrollment_id')],
     ]),
   },
 ];
