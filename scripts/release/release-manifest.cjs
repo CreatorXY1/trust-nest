@@ -3,8 +3,9 @@
 /**
  * Store Hub Stage 6 - S6-03 frozen release manifest (control revision v2, 2026-10-07).
  *
- * Revision v2 (2026-10-07): appended Job 2.6.2 Gate 1a (admin_enrollments) and Gate 1b
- * (admin_assignments.enrollment_id FK) artifacts.  All v1 checksums are unchanged.
+ * Revision v2 (2026-10-07): appended Job 2.6.2 Gate 1a (admin_enrollments), Gate 1b
+ * (admin_assignments.enrollment_id FK), and Gate 1e (post-backfill constraints) artifacts.
+ * All v1 checksums are unchanged.
  *
  * Rules (S6-03 Release Control Definition, R1.3-R1.5):
  *  - Artifact checksums are frozen at commit 0e35db7127f18a1f3d8ff604ed2394784d5401bf.
@@ -167,6 +168,18 @@ const ARTIFACTS = [
     checks: checks(12, [
       ['enrollment-id-column', 'admin_assignments.enrollment_id exists', columnExists('admin_assignments', 'enrollment_id')],
       ['enrollment-id-index', 'idx_admin_assignments_enrollment_id exists on admin_assignments', indexExists('admin_assignments', 'idx_admin_assignments_enrollment_id')],
+    ]),
+  },
+  {
+    order: 13, file: '20261007_job262_gate1e_post_backfill_constraints.sql', version: 2026100703,
+    checksum: '0248a64a767ad62205088b9417df682d05ec5a3fdac8eb43a2e0fcc801ba6fee',
+    ledger: 'release', handledBy: 'runner', allowReconcile: false,
+    title: 'Job 2.6.2 Gate 1e: admin_employee_id partial unique index + email NOT NULL relaxation',
+    checks: checks(13, [
+      ['admin-employee-id-unique-index', 'idx_users_admin_employee_id_unique exists on users', indexExists('users', 'idx_users_admin_employee_id_unique')],
+      ['email-nullable', 'users.email is nullable', `SELECT (is_nullable = 'YES') AS ok FROM information_schema.columns WHERE table_schema='public' AND table_name='users' AND column_name='email'`],
+      ['email-lower-partial-unique-index', 'idx_users_email_lower_unique is a partial unique index on users', indexExists('users', 'idx_users_email_lower_unique')],
+      ['email-partial-unique-index', 'idx_users_email_unique exists on users', indexExists('users', 'idx_users_email_unique')],
     ]),
   },
 ];
