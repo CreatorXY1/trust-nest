@@ -440,7 +440,132 @@ export class AdminApiClient {
     return body;
   }
 
+  // ── Job 2.6.2 Gate 4 — Enrollment Methods ────────────────────────────────
+
+  /**
+   * POST /api/admin/register/enrollment
+   * Unauthenticated — registration page flow.
+   * credential is the plain-text 10-digit code (never logged here).
+   * Returns raw backend response — token stays in main process.
+   */
+  public async registerAdminEnrollment(fields: {
+    employeeId: string;
+    credential: string;
+    name: string;
+    email?: string;
+    password: string;
+    birthdate: string;
+    age: number;
+    sex: string;
+    fullAddress: string;
+  }): Promise<BackendAuthResponse> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/register/enrollment`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+      },
+      body: JSON.stringify(fields),
+    });
+
+    if (response.status === 429) {
+      throw new ApiError('Too many registration attempts. Please wait before trying again.', 429);
+    }
+
+    let body: BackendAuthResponse;
+    try {
+      body = (await response.json()) as BackendAuthResponse;
+    } catch {
+      throw new ApiError('Server returned an invalid response', response.status);
+    }
+
+    if (!response.ok) {
+      throw new ApiError(body.message || 'Enrollment registration failed. Please try again.', response.status);
+    }
+
+    return body;
+  }
+
+  /**
+   * POST /api/admin/enrollments — Provision a new enrollment credential.
+   * Requires active assignment with admin.enrollment.provision permission.
+   */
+  public async provisionEnrollment(token: string, req: {
+    employeeId: string;
+    targetTeam: string;
+    targetFunctionalRole: string;
+    targetModules?: string[];
+    targetPermissions?: string[];
+    ttlHours?: number;
+  }): Promise<{ enrollment: Record<string, unknown>; credential: string }> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/enrollments`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+      },
+      body: JSON.stringify(req),
+    });
+    if (response.status === 429) throw new ApiError('Too many requests. Please wait.', 429);
+    let body: { enrollment: Record<string, unknown>; credential: string };
+    try { body = await response.json() as typeof body; } catch { throw new ApiError('Invalid response', response.status); }
+    if (!response.ok) throw new ApiError((body as unknown as { error?: string }).error || 'Failed to provision enrollment', response.status);
+    return body;
+  }
+
+  /**
+   * GET /api/admin/enrollments — List enrollments.
+   * TL sees own-created; PA sees all (filtered by ?team= if provided).
+   */
+  public async listEnrollments(token: string, query?: { team?: string }): Promise<{ enrollments: unknown[] }> {
+    const params = query?.team ? `?team=${encodeURIComponent(query.team)}` : '';
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/enrollments${params}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    if (!response.ok) {
+      let msg = 'Failed to list enrollments';
+      try { msg = ((await response.json()) as { error?: string }).error ?? msg; } catch { /* ignore */ }
+      throw new ApiError(msg, response.status);
+    }
+    return response.json() as Promise<{ enrollments: unknown[] }>;
+  }
+
+  /**
+   * GET /api/admin/enrollments/:id — Get a single enrollment by ID.
+   */
+  public async getEnrollment(token: string, enrollmentId: string): Promise<{ enrollment: unknown }> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/enrollments/${encodeURIComponent(enrollmentId)}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    if (!response.ok) {
+      let msg = 'Failed to get enrollment';
+      try { msg = ((await response.json()) as { error?: string }).error ?? msg; } catch { /* ignore */ }
+      throw new ApiError(msg, response.status);
+    }
+    return response.json() as Promise<{ enrollment: unknown }>;
+  }
+
+  /**
+   * DELETE /api/admin/enrollments/:id — Revoke an enrollment.
+   */
+  public async revokeEnrollment(token: string, enrollmentId: string): Promise<{ success: boolean; enrollment: unknown }> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/enrollments/${encodeURIComponent(enrollmentId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    if (!response.ok) {
+      let msg = 'Failed to revoke enrollment';
+      try { msg = ((await response.json()) as { error?: string }).error ?? msg; } catch { /* ignore */ }
+      throw new ApiError(msg, response.status);
+    }
+    return response.json() as Promise<{ success: boolean; enrollment: unknown }>;
+  }
+
   // ── Job 2.5 — Wave-1 Operational Methods ─────────────────────────────────
+
 
   /** GET /api/admin/overview — Global platform metrics and recent activity. */
   public async getAdminOverview(token: string): Promise<AdminOverviewData> {

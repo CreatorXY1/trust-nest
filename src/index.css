@@ -363,6 +363,60 @@ button {
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
 }
 
+/* ========== PASSWORD VISIBILITY (permanent eye toggle) ========== */
+/* The browser's own password-reveal control only appears while a filled
+   password field is focused and is removed on blur / script changes, which
+   makes the eye icon "vanish" when switching tabs or clicking away. We render
+   our own always-visible toggle instead and suppress the native control.
+   These are deliberately two standalone rules: a selector list is discarded as
+   a whole when any selector fails to parse, so grouping them would mean an
+   engine that supports only one silently loses both. */
+input[type="password"]::-ms-reveal {
+  display: none;
+}
+
+input[type="password"]::-ms-clear {
+  display: none;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 0.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: #64748b;
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.password-toggle:hover {
+  color: #0f1111;
+  background: rgba(15, 17, 17, 0.06);
+}
+
+.password-toggle:focus-visible {
+  outline: 2px solid #ff9900;
+  outline-offset: 2px;
+}
+
+[data-theme="dark"] .password-toggle {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .password-toggle:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.1);
+}
+
 /* ========== PRODUCT CARD HOVER ========== */
 .product-card {
   transition: transform 0.25s ease, box-shadow 0.25s ease;

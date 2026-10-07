@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { isBuyerUser } from '../../utils/authSession';
 import { PageLoader } from '../ui/Spinner';
 import StoreHubVerificationPanel from '../../pages/storeHub/StoreHubVerificationPanel';
 import ManagerWorkforcePanel from '../../pages/storeHub/ManagerWorkforcePanel';
@@ -7,6 +8,40 @@ import ManagerProductCatalogPanel from '../../pages/storeHub/ManagerProductCatal
 import StoreHubPayoutPanel from '../../pages/storeHub/StoreHubPayoutPanel';
 
 const roleHomes = { manager: '/manager', seller: '/seller/dashboard', delivery: '/delivery' };
+
+/**
+ * Store Hub entry boundary for every /store-hub/* route that is reachable
+ * without a Store Hub relationship (login, forgot/reset password, business
+ * registration, owner verification, manager recovery, invitation setup, and
+ * the Store Hub login shown on the delivery host).
+ *
+ * Guard states (evaluated in order):
+ *   loading                          → PageLoader (never flash Store Hub UI
+ *                                      before the session is resolved)
+ *   authenticated buyer session      → /?portal_conflict=store_hub — the buyer
+ *                                      portal shows a "Store Hub Access
+ *                                      Restricted" notification dialog
+ *   unauthenticated / Store Hub      → render the entry page normally
+ *   staff (storeHubContext present)
+ *
+ * Authorization decision (this redirect) is made HERE, never by the
+ * `portal_conflict` query parameter — that parameter is a UI signal only.
+ *
+ * Route ownership follows the portal-isolation model documented in
+ * PROJECT_OVERVIEW.md: portal ownership comes from the server-resolved
+ * `storeHubContext` (business_memberships / delivery_worker_memberships),
+ * never from the URL and never from `users.role` alone — a Manager keeps the
+ * `buyer` role value from their original account but always carries
+ * `storeHubContext`, so staff sessions pass this guard untouched.
+ */
+export function StoreHubGuestLayout() {
+  const { loading, isAuthenticated, user, storeHubContext } = useAuth();
+  if (loading) return <PageLoader />;
+  if (isAuthenticated && isBuyerUser(user, storeHubContext)) {
+    return <Navigate to="/?portal_conflict=store_hub" replace />;
+  }
+  return <Outlet />;
+}
 
 export function StoreHubAuthenticatedLayout() {
   const { loading, isAuthenticated, storeHubContext } = useAuth();

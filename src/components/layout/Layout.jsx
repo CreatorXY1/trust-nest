@@ -5,13 +5,36 @@ import { PageLoader } from '../ui/Spinner';
 import { useAuth } from '../../context/AuthContext';
 import { getPortalHome, isBuyerUser } from '../../utils/authSession';
 
+const STORE_HUB_PORTAL_HOME = {
+  manager: '/manager',
+  seller: '/seller/dashboard',
+  delivery: '/delivery',
+};
+
+function getStoreHubRedirect(storeHubContext) {
+  if (!storeHubContext) return null;
+  return STORE_HUB_PORTAL_HOME[storeHubContext.interface] ?? '/store-hub/status';
+}
+
 /**
- * Derive the authenticated user's canonical portal from user.role.
- * Seller status is determined by role alone — sellerContext is NOT used here
- * because it may be null during bootstrap even for valid seller sessions,
- * which would incorrectly allow a seller to render the customer portal.
+ * Derive the authenticated user's canonical portal.
+ *
+ * Priority:
+ *   1. storeHubContext (authoritative Store Hub relationship from backend)
+ *   2. user.role (database role — seller / admin / buyer)
+ *
+ * This ensures a Store Hub identity cannot be misclassified as a buyer
+ * even if the underlying users.role column still says 'buyer' (the
+ * relationship exists in business_memberships / delivery_worker_memberships).
  */
-function getAuthenticatedUserPortal(user) {
+function getAuthenticatedUserPortal(user, storeHubContext) {
+  if (storeHubContext) {
+    const iface = String(storeHubContext.interface ?? '').toLowerCase();
+    if (iface === 'manager') return 'manager';
+    if (iface === 'seller') return 'seller';
+    if (iface === 'delivery') return 'delivery';
+    return 'store_hub';
+  }
   const role = String(user?.role ?? '').toLowerCase();
   if (role === 'seller') return 'seller';
   if (role === 'admin') return 'admin';
@@ -26,11 +49,6 @@ function Shell({ children }) {
     <div className="buyer-shell min-h-screen flex flex-col bg-white">
       <Navbar />
       <main className="flex-1 pt-6 pb-16">
-        {/* For the seller guide, bypass page-container so section backgrounds
-            (hero, CTA) can fill the available viewport width — the same way
-            the navbar's header background already spans full width while its
-            content sits in a page-container inside. The guide's own CSS
-            provides equivalent horizontal padding. */}
         {isSellerGuide ? (
           children
         ) : (
@@ -46,33 +64,27 @@ function Shell({ children }) {
  * Public customer-facing Layout.
  *
  * Portal guard (authoritative — runs before any customer content renders):
- *   loading              → PageLoader
- *   unauthenticated      → customer/public content (normal)
- *   role === 'buyer'     → customer content (normal)
- *   role === 'admin'     → customer content (admins may browse marketplace)
- *   role === 'seller'    → redirect to /seller/dashboard
- *
- * The guard reads user.role directly, NOT sellerContext, so that a
- * temporarily missing sellerContext during bootstrap cannot silently allow
- * a seller to render the customer shell.
+ *   loading                         → PageLoader
+ *   unauthenticated                 → customer/public content (normal)
+ *   storeHubContext present         → redirect to Store Hub portal
+ *   role === 'buyer'                → customer content (normal)
+ *   role === 'admin'                → customer content (admins may browse marketplace)
+ *   role === 'seller' (no storeHub) → redirect to /seller/dashboard
  */
 export default function Layout() {
-  const { loading, isAuthenticated, user } = useAuth();
+  const { loading, isAuthenticated, user, storeHubContext } = useAuth();
 
-  // During bootstrap, block rendering entirely so a seller session cannot
-  // produce even a single render cycle of customer content.
   if (loading) return <PageLoader />;
 
   if (isAuthenticated) {
-    const portal = getAuthenticatedUserPortal(user);
+    const storeHubRedirect = getStoreHubRedirect(storeHubContext);
+    if (storeHubRedirect) {
+      return <Navigate to={storeHubRedirect} replace />;
+    }
+    const portal = getAuthenticatedUserPortal(user, null);
     if (portal === 'seller') {
-      // Seller detected on a customer route — redirect to the seller portal.
-      // We do not pass { state: { from } } here intentionally: a seller
-      // navigating to the customer site should always land at the seller
-      // dashboard, never be bounced back to the customer URL after login.
       return <Navigate to="/seller/dashboard" replace />;
     }
-    // Buyer and Admin roles fall through to customer content.
   }
 
   return (
@@ -83,7 +95,7 @@ export default function Layout() {
 }
 
 export function ProtectedLayout() {
-  const { loading, isAuthenticated } = useAuth();
+  const { loading, isAuthenticated, user, storeHubContext } = useAuth();
   const location = useLocation();
 
   if (loading) return <PageLoader />;
@@ -95,6 +107,14 @@ export function ProtectedLayout() {
         state={{ from: `${location.pathname}${location.search}` }}
       />
     );
+  }
+  const storeHubRedirect = getStoreHubRedirect(storeHubContext);
+  if (storeHubRedirect) {
+    return <Navigate to={storeHubRedirect} replace />;
+  }
+  const portal = getAuthenticatedUserPortal(user, null);
+  if (portal === 'seller') {
+    return <Navigate to="/seller/dashboard" replace />;
   }
 
   return (
@@ -119,8 +139,7 @@ export function BuyerProtectedLayout() {
     );
   }
   if (storeHubContext) {
-    const homes = { manager: '/manager', seller: '/seller/dashboard', delivery: '/delivery' };
-    return <Navigate to={homes[storeHubContext.interface] ?? '/store-hub/status'} replace />;
+    return <Navigate to={getStoreHubRedirect(storeHubContext)} replace />;
   }
   if (!isBuyerUser(user)) {
     return <Navigate to={getPortalHome(user)} replace />;

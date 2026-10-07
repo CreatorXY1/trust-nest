@@ -107,3 +107,39 @@ test('registration rejects a business outside the current Davao City service are
     );
     assert.equal(calls.length, 0);
 });
+
+function createDbHarness() {
+    const queries = [];
+    const db = {
+        query: async (sql, params) => {
+            queries.push(sql);
+            if (sql.includes('FROM store_hub_business_registrations') && sql.includes('bm.id AS manager_relationship_id')) {
+                return { rows: [{ id: 'reg-1', business_id: 'biz-1', status: 'PENDING', display_name: 'Green Market' }] };
+            }
+            if (sql.includes('FROM store_hub_business_verification_documents')) return { rows: [{ id: 'doc-1', document_type: 'GOVERNMENT_ID_FRONT' }] };
+            if (sql.includes('u.name AS registrant_name')) {
+                return { rows: [{ id: 'reg-1', business_id: 'biz-1', status: 'PENDING', display_name: 'Green Market', registrant_name: 'Manager' }] };
+            }
+            return { rows: [] };
+        },
+    };
+    const { StoreHubRegistrationRepository } = require('../../repositories/StoreHubRegistrationRepository.cjs');
+    const repository = new StoreHubRegistrationRepository({ db, uuid: () => 'unused' });
+    const service = new StoreHubRegistrationService({ repository, uuid: () => 'unused' });
+    return { service, queries };
+}
+
+test('getManagerRegistration loads registration and documents without an explicit client', async () => {
+    const { service, queries } = createDbHarness();
+    const result = await service.getManagerRegistration({ businessId: 'biz-1', userId: 'user-1' });
+    assert.equal(result.registration.business_id, 'biz-1');
+    assert.equal(result.documents.length, 1);
+    assert.ok(queries.some((sql) => sql.includes('store_hub_business_verification_documents')));
+});
+
+test('getAdminRegistration loads registration and documents without an explicit client', async () => {
+    const { service } = createDbHarness();
+    const result = await service.getAdminRegistration('biz-1');
+    assert.equal(result.registration.business_id, 'biz-1');
+    assert.equal(result.documents.length, 1);
+});

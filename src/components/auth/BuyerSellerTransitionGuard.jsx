@@ -12,13 +12,13 @@ import Modal from '../ui/Modal';
  */
 export function useBuyerSellerTransition(destination) {
   const navigate = useNavigate();
-  const { isAuthenticated, user, logout } = useAuth();
+  const { isAuthenticated, user, logout, storeHubContext } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState('');
   const cancelRef = useRef(null);
 
-  const isAuthenticatedBuyer = isAuthenticated && isBuyerUser(user);
+  const isAuthenticatedBuyer = isAuthenticated && isBuyerUser(user, storeHubContext);
 
   const requestTransition = useCallback((event) => {
     event?.preventDefault();

@@ -130,6 +130,33 @@ async function auth(req, res, next) {
         };
         req.authToken = token;
         req.authTokenPayload = decoded;
+
+        let hasStoreHubRelationship = Boolean(decoded.storeHub === true);
+        try {
+            const storeHubRes = await db.query(
+                `SELECT EXISTS (
+                    SELECT 1 FROM business_memberships
+                     WHERE user_id = $1 AND authority_model = 'STORE_HUB'
+                    UNION ALL
+                    SELECT 1 FROM delivery_worker_memberships WHERE user_id = $1
+                 ) AS has_store_hub_relationship`,
+                [account.id]
+            );
+            if (storeHubRes.rows[0]?.has_store_hub_relationship === true) {
+                hasStoreHubRelationship = true;
+            }
+        } catch (storeHubErr) {
+            if (!['42P01', '42703'].includes(storeHubErr?.code)) {
+                securityLogger.error('auth_store_hub_lookup_failed', req, {
+                    userId: account.id,
+                    message: storeHubErr?.message,
+                    code: storeHubErr?.code,
+                });
+                console.error('[AuthMiddleware] Store Hub relationship check failed:', utils.formatError(storeHubErr));
+            }
+        }
+        req.hasStoreHubRelationship = hasStoreHubRelationship;
+
         return next();
     } catch (err) {
         securityLogger.error('auth_validation_error', req, { message: err?.message, code: err?.code });
@@ -185,11 +212,18 @@ function requireRoles(...allowedRoles) {
             } else if (roleLower === 'seller' && hasPermission(userRole, PERMISSIONS.ACCESS_SELLER)) {
                 allowed = true;
             } else if (roleLower === 'buyer' && hasPermission(userRole, PERMISSIONS.ACCESS_BUYER)) {
+                // A Store Hub identity (active business/delivery relationship
+                // row OR a storeHub JWT claim) is never a Buyer, regardless of
+                // what the users.role column says — business Managers often
+                // retain the role value from their original buyer account.
+                if (req.hasStoreHubRelationship === true || req.authTokenPayload?.storeHub === true) {
+                    continue;
+                }
                 allowed = true;
             }
         }
         if (!allowed) {
-            securityLogger.warn('role_denied', req, { allowedRoles, role: req.user.role });
+            securityLogger.warn('role_denied', req, { allowedRoles, role: req.user.role, hasStoreHubRelationship: req.hasStoreHubRelationship });
             return res.status(403).json({ message: 'You do not have access to this resource' });
         }
         return next();
@@ -197,7 +231,25 @@ function requireRoles(...allowedRoles) {
 }
 
 function requireBuyerAccount(req, res, next) {
-    return requirePermission(PERMISSIONS.ACCESS_BUYER)(req, res, next);
+    if (!req.user) {
+        securityLogger.warn('buyer_access_missing_user', req);
+        return res.status(401).json({ message: 'Authentication required' });
+    }
+    if (req.hasStoreHubRelationship === true || req.authTokenPayload?.storeHub === true) {
+        securityLogger.warn('buyer_access_denied_store_hub', req, {
+            userId: req.user.id,
+            role: req.user.role,
+        });
+        return res.status(403).json({
+            message: 'Store Hub accounts cannot use Buyer Portal features. Please sign in through the Store Hub portal.',
+            code: 'STORE_HUB_ACCOUNT_BLOCKED',
+        });
+    }
+    if (!hasPermission(req.user.role, PERMISSIONS.ACCESS_BUYER)) {
+        securityLogger.warn('buyer_access_denied_no_permission', req, { role: req.user.role });
+        return res.status(403).json({ message: 'You do not have access to this resource' });
+    }
+    return next();
 }
 
 function requireSellerAccount(req, res, next) {

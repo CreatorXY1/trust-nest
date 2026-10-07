@@ -21,7 +21,8 @@ import { http, HttpResponse } from 'msw';
 import { server } from '../mocks/server.js';
 import { AuthProvider } from '../../context/AuthContext';
 import { CartProvider } from '../../context/CartContext';
-import Layout from '../../components/layout/Layout';
+import Layout, { ProtectedLayout } from '../../components/layout/Layout';
+import ProfilePage from '../../pages/profile/ProfilePage';
 import SellerAuthLayout from '../../components/layout/SellerAuthLayout';
 import HomePage from '../../pages/HomePage';
 import SellerLoginPage from '../../pages/seller/SellerLoginPage';
@@ -639,3 +640,262 @@ describe('Account integrity: navigation never provisions accounts (all routes)',
     expect(localStorage.getItem('tn_token')).toBe(BUYER_TOKEN);
   });
 });
+
+// ── Suite: Store Hub isolation — business employees never enter the Buyer Portal ──
+//
+// Regression coverage for the cross-portal bug: a Manager / Seller / Delivery
+// worker session opened at /manager and then navigated to "/" must never see
+// the Buyer Portal, never trigger account provisioning, and never have the
+// authenticated identity or role changed. Portal ownership is decided by the
+// server-resolved storeHubContext from /api/auth/me — never by the URL.
+
+describe('Store Hub isolation: Manager / Seller / Delivery sessions never enter the Buyer Portal', () => {
+  const STAFF_TOKEN = 'store-hub-jwt';
+
+  function storeHubMeResponse({ iface = 'manager', role = 'buyer' } = {}) {
+    const relationshipType = { manager: 'MANAGER', seller: 'SELLER', delivery: 'DELIVERY_WORKER' }[iface];
+    return {
+      user: {
+        id: 'staff-1',
+        email: 'staff@biz.example',
+        name: 'Store Staff',
+        // The screenshot scenario: a business Manager keeps the role value
+        // from their original buyer account.
+        role,
+        seller_type: null,
+      },
+      sellerContext: null,
+      storeHubContext: {
+        relationshipId: 'rel-1',
+        businessId: 'biz-1',
+        businessName: 'ABC Hardware',
+        relationshipType,
+        interface: iface,
+        businessStatus: 'ACTIVE',
+        businessVerificationStatus: 'VERIFIED',
+        accessMode: 'OPERATIONAL',
+      },
+      onboarding: null,
+    };
+  }
+
+  function renderStoreHubSessionAt(path) {
+    localStorage.setItem('tn_token', STAFF_TOKEN);
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <Providers>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route path="/" element={<div data-testid="customer-home">Customer Home</div>} />
+              <Route path="/products" element={<div data-testid="products-page">Products</div>} />
+            </Route>
+            <Route path="/manager" element={<div data-testid="manager-portal">Manager Portal</div>} />
+            <Route path="/seller/dashboard" element={<div data-testid="seller-dashboard">Seller Dashboard</div>} />
+            <Route path="/delivery" element={<div data-testid="delivery-portal">Delivery Portal</div>} />
+          </Routes>
+        </Providers>
+      </MemoryRouter>
+    );
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it('SH-1: Manager (users.role = "buyer") opening / lands on /manager — buyer portal never renders, no account is provisioned', async () => {
+    const registerSpy = vi.fn();
+    server.use(
+      http.get(ME_URL, () => HttpResponse.json(storeHubMeResponse({ iface: 'manager' }))),
+      http.post(REGISTER_URL, () => {
+        registerSpy();
+        return HttpResponse.json({ message: 'must not be called' }, { status: 500 });
+      })
+    );
+
+    renderStoreHubSessionAt('/');
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('customer-home')).not.toBeInTheDocument();
+      expect(screen.getByTestId('manager-portal')).toBeInTheDocument();
+    });
+    expect(registerSpy).not.toHaveBeenCalled();
+    expect(localStorage.getItem('tn_token')).toBe(STAFF_TOKEN);
+  });
+
+  it('SH-2: manually changing the URL to a buyer route never exposes buyer content to a Manager', async () => {
+    server.use(http.get(ME_URL, () => HttpResponse.json(storeHubMeResponse({ iface: 'manager' }))));
+
+    renderStoreHubSessionAt('/products');
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('products-page')).not.toBeInTheDocument();
+      expect(screen.getByTestId('manager-portal')).toBeInTheDocument();
+    });
+  });
+
+  it('SH-3: Delivery session opening / lands on /delivery', async () => {
+    server.use(http.get(ME_URL, () => HttpResponse.json(storeHubMeResponse({ iface: 'delivery' }))));
+
+    renderStoreHubSessionAt('/');
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('customer-home')).not.toBeInTheDocument();
+      expect(screen.getByTestId('delivery-portal')).toBeInTheDocument();
+    });
+  });
+
+  it('SH-4: Store Hub Seller session opening / lands on /seller/dashboard', async () => {
+    server.use(http.get(ME_URL, () => HttpResponse.json(storeHubMeResponse({ iface: 'seller' }))));
+
+    renderStoreHubSessionAt('/');
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('customer-home')).not.toBeInTheDocument();
+      expect(screen.getByTestId('seller-dashboard')).toBeInTheDocument();
+    });
+  });
+
+  it('SH-5: identity invariant — /api/auth/me is called with the same token and the client never swaps identity', async () => {
+    let capturedAuth = '';
+    let meCalls = 0;
+    server.use(
+      http.get(ME_URL, ({ request }) => {
+        meCalls += 1;
+        capturedAuth = request.headers.get('Authorization') ?? '';
+        return HttpResponse.json(storeHubMeResponse({ iface: 'manager' }));
+      })
+    );
+
+    renderStoreHubSessionAt('/');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('manager-portal')).toBeInTheDocument();
+    });
+
+    expect(capturedAuth).toContain(STAFF_TOKEN);
+    expect(meCalls).toBeGreaterThanOrEqual(1);
+    expect(localStorage.getItem('tn_token')).toBe(STAFF_TOKEN);
+  });
+
+  it('SH-6: navigation never provisions an account for any Store Hub interface (manager/seller/delivery)', async () => {
+    for (const iface of ['manager', 'seller', 'delivery']) {
+      const registerSpy = vi.fn();
+      server.use(
+        http.get(ME_URL, () => HttpResponse.json(storeHubMeResponse({ iface }))),
+        http.post(REGISTER_URL, () => {
+          registerSpy();
+          return HttpResponse.json({ message: 'must not be called' }, { status: 500 });
+        })
+      );
+
+      const view = renderStoreHubSessionAt('/');
+      await waitFor(() => {
+        expect(screen.queryByTestId('customer-home')).not.toBeInTheDocument();
+      });
+      expect(registerSpy).not.toHaveBeenCalled();
+      view.unmount();
+      localStorage.clear();
+    }
+  });
+
+  it('SH-7: a legitimate Buyer (no storeHubContext) still renders the Buyer Portal normally', async () => {
+    localStorage.setItem('tn_token', 'buyer-valid-jwt');
+    server.use(http.get(ME_URL, () => HttpResponse.json(buyerMeResponse())));
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Providers>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route path="/" element={<div data-testid="customer-home">Customer Home</div>} />
+            </Route>
+            <Route path="/manager" element={<div data-testid="manager-portal">Manager Portal</div>} />
+          </Routes>
+        </Providers>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('customer-home')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('manager-portal')).not.toBeInTheDocument();
+  });
+
+  // ── ProfilePage defensive guards (Fixes 5 & 6) ──────────────────────────────
+
+  it('SH-8: ProfilePage mounted directly (bypassing every layout guard) self-redirects a Manager and never shows the buyer Role snapshot', async () => {
+    server.use(
+      http.get(ME_URL, () => HttpResponse.json(storeHubMeResponse({ iface: 'manager' }))),
+      http.get('http://localhost/api/addresses', () => HttpResponse.json({ addresses: [] }))
+    );
+    localStorage.setItem('tn_token', STAFF_TOKEN);
+
+    render(
+      <MemoryRouter initialEntries={['/profile']}>
+        <Providers>
+          <Routes>
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/manager" element={<div data-testid="manager-portal">Manager Portal</div>} />
+          </Routes>
+        </Providers>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Role:/)).not.toBeInTheDocument();
+      expect(screen.getByTestId('manager-portal')).toBeInTheDocument();
+    });
+  });
+
+  it('SH-9: /profile under ProtectedLayout never renders buyer profile UI for a Store Hub Delivery session', async () => {
+    server.use(
+      http.get(ME_URL, () => HttpResponse.json(storeHubMeResponse({ iface: 'delivery' }))),
+      http.get('http://localhost/api/addresses', () => HttpResponse.json({ addresses: [] }))
+    );
+    localStorage.setItem('tn_token', STAFF_TOKEN);
+
+    render(
+      <MemoryRouter initialEntries={['/profile']}>
+        <Providers>
+          <Routes>
+            <Route element={<ProtectedLayout />}>
+              <Route path="/profile" element={<ProfilePage />} />
+            </Route>
+            <Route path="/delivery" element={<div data-testid="delivery-portal">Delivery Portal</div>} />
+          </Routes>
+        </Providers>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Role:/)).not.toBeInTheDocument();
+      expect(screen.getByTestId('delivery-portal')).toBeInTheDocument();
+    });
+  });
+
+  it('SH-10: a legitimate Buyer still sees the profile Role snapshot normally (buyer flow unbroken)', async () => {
+    localStorage.setItem('tn_token', 'buyer-valid-jwt');
+    server.use(
+      http.get(ME_URL, () => HttpResponse.json(buyerMeResponse())),
+      http.get('http://localhost/api/addresses', () => HttpResponse.json({ addresses: [] }))
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/profile']}>
+        <Providers>
+          <Routes>
+            <Route element={<ProtectedLayout />}>
+              <Route path="/profile" element={<ProfilePage />} />
+            </Route>
+          </Routes>
+        </Providers>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Role:\s*buyer/)).toBeInTheDocument();
+    });
+  });
+});
+

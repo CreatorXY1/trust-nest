@@ -11,7 +11,7 @@ import Layout, { BuyerProtectedLayout, ProtectedLayout } from './components/layo
 import { SellerLayout, SellerProtectedLayout } from './components/layout/SellerLayout';
 import SellerAuthLayout from './components/layout/SellerAuthLayout';
 import { DeliveryPortalProtectedLayout } from './components/layout/DeliveryPortalLayout';
-import { ManagerPortalPage, StoreHubAuthenticatedLayout, StoreHubRoleLayout, StoreHubStatusPage } from './components/layout/StoreHubRoleLayout';
+import { ManagerPortalPage, StoreHubAuthenticatedLayout, StoreHubGuestLayout, StoreHubRoleLayout, StoreHubStatusPage } from './components/layout/StoreHubRoleLayout';
 import Chatbot from './components/Chatbot';
 
 import HomePage from './pages/HomePage';
@@ -19,8 +19,10 @@ import AboutPage from './pages/AboutPage';
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
+import StoreHubForgotPasswordPage from './pages/auth/StoreHubForgotPasswordPage';
 import VerifyEmailPage from './pages/auth/VerifyEmailPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
+import StoreHubResetPasswordPage from './pages/auth/StoreHubResetPasswordPage';
 import OAuthCallbackPage from './pages/auth/OAuthCallbackPage';
 import SellerRegistrationGuidePage from './pages/seller/SellerRegistrationGuidePage';
 import ProductListPage from './pages/products/ProductListPage';
@@ -104,10 +106,37 @@ export default function App() {
                       <Route path="/products/:id" element={<ProductDetailPage />} />
                       <Route path="/stores" element={<StoreSearchPage />} />
                       <Route path="/cart" element={<CartPage />} />
-                      <Route path="/login" element={isDeliveryHost ? <StoreHubLoginPage /> : <LoginPage />} />
-                      <Route path="/store-hub/login" element={<StoreHubLoginPage />} />
-                      <Route path="/seller/login" element={<StoreHubLoginPage />} />
-                      <Route path="/delivery/login" element={<StoreHubLoginPage />} />
+                      {/* On the delivery host /login IS the Store Hub login.
+                          Buyer sessions are bounced by the Store Hub guest
+                          guard; on the marketplace host /login stays the
+                          buyer login and must never be guarded. */}
+                      {isDeliveryHost ? (
+                        <Route element={<StoreHubGuestLayout />}>
+                          <Route path="/login" element={<StoreHubLoginPage />} />
+                        </Route>
+                      ) : (
+                        <Route path="/login" element={<LoginPage />} />
+                      )}
+                      {/* Store Hub entry pages: anonymous visitors and Store
+                          Hub staff only. An authenticated buyer session is
+                          redirected to /?portal_conflict=store_hub by
+                          StoreHubGuestLayout — buyers reach the Store Hub by
+                          signing out (or signing in with a business account),
+                          never by editing the URL. */}
+                      <Route element={<StoreHubGuestLayout />}>
+                        <Route path="/store-hub/login" element={<StoreHubLoginPage />} />
+                        {/* Store Hub (business) password recovery. Manager, Seller,
+                            and Delivery Worker accounts use these routes — never the
+                            buyer-facing pages above. */}
+                        <Route path="/store-hub/forgot-password" element={<StoreHubForgotPasswordPage />} />
+                        <Route path="/store-hub/reset-password" element={<StoreHubResetPasswordPage />} />
+                      </Route>
+                      {/* The separate Seller and Delivery login portals have been
+                          removed. Every Manager, Seller, and Delivery Worker now
+                          signs in through the single Store Hub login page; the
+                          legacy paths redirect there so no link ever dead-ends. */}
+                      <Route path="/seller/login" element={<Navigate to="/store-hub/login" replace />} />
+                      <Route path="/delivery/login" element={<Navigate to="/store-hub/login" replace />} />
                       <Route path="/register" element={<RegisterPage />} />
                       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                       <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -119,18 +148,32 @@ export default function App() {
                     {/* ── Dedicated Seller Portal authentication ── */}
                     <Route element={<SellerAuthLayout />}>
                       <Route path="/seller/register" element={<Navigate to="/store-hub/register-business" replace />} />
+                      <Route path="/seller/register-business" element={<Navigate to="/store-hub/register-business" replace />} />
                       <Route path="/seller/forgot-password" element={<ForgotPasswordPage portal="seller" />} />
                       <Route path="/seller/reset-password" element={<ResetPasswordPage portal="seller" />} />
                       <Route path="/seller/auth/callback" element={<OAuthCallbackPage />} />
+                    </Route>
+
+                    {/* ── Store Hub Business Registration (public + authenticated, Store Hub shell) ──
+                        Guarded: an authenticated buyer session is bounced to
+                        /?portal_conflict=store_hub; Store Hub staff sessions still
+                        reach the page and see the "Active Store Hub Account
+                        Detected" notice. */}
+                    <Route element={<StoreHubGuestLayout />}>
+                      <Route path="/store-hub/register-business" element={<StoreHubBusinessRegistrationPage />} />
                     </Route>
 
                     {/* Public seller information stays in the buyer-facing shell so it is
                       available to buyers without changing account context. */}
                     <Route element={<Layout />}>
                       <Route path="/seller/register-guide" element={<SellerRegistrationGuidePage />} />
-                      <Route path="/store-hub/verify-owner" element={<StoreHubOwnerEmailConfirmationPage />} />
-                      <Route path="/store-hub/manager-recovery" element={<StoreHubManagerRecoveryPage />} />
-                      <Route path="/store-hub/setup-account" element={<StoreHubSetupAccountPage />} />
+                      {/* Store Hub account lifecycle pages: same buyer-session
+                          boundary as the Store Hub auth entry points. */}
+                      <Route element={<StoreHubGuestLayout />}>
+                        <Route path="/store-hub/verify-owner" element={<StoreHubOwnerEmailConfirmationPage />} />
+                        <Route path="/store-hub/manager-recovery" element={<StoreHubManagerRecoveryPage />} />
+                        <Route path="/store-hub/setup-account" element={<StoreHubSetupAccountPage />} />
+                      </Route>
                     </Route>
 
                     {/* ── Buyer-only routes ── */}
@@ -150,7 +193,6 @@ export default function App() {
                       <Route path="/admin/disputes" element={<AdminDisputesPage />} />
                       <Route path="/profile" element={<ProfilePage />} />
                       <Route path="/feedback" element={<FeedbackPage />} />
-                      <Route path="/store-hub/register-business" element={<StoreHubBusinessRegistrationPage />} />
                     </Route>
 
                     {/* ── Seller onboarding (seller portal only) ── */}

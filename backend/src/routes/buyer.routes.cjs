@@ -58,10 +58,10 @@ function registerBuyerOrderRoutes(app, deps) {
 
 function registerBuyerFeedbackRoutes(app, deps) {
     const controller = createBuyerController(deps);
-    const { auth } = deps;
+    const { auth, requireBuyerAccount } = deps;
 
-    app.post('/api/feedback', auth, controller.createFeedback);
-    app.get('/api/feedback/mine', auth, controller.listMyFeedback);
+    app.post('/api/feedback', auth, requireBuyerAccount, controller.createFeedback);
+    app.get('/api/feedback/mine', auth, requireBuyerAccount, controller.listMyFeedback);
 }
 
 function registerBuyerAddressPaymentRoutes(app, deps) {

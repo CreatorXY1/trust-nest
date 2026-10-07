@@ -395,7 +395,7 @@ class StoreHubRegistrationRepository {
         return result.rows[0] ?? null;
     }
 
-    async listVerificationDocuments(businessId, client) {
+    async listVerificationDocuments(businessId, client = this.db) {
         const result = await client.query(
             `SELECT id,business_id,document_type,file_name,file_size,mime_type,status,
                     rejection_note,created_at
@@ -406,7 +406,7 @@ class StoreHubRegistrationRepository {
         return result.rows;
     }
 
-    async getRegistrationForAdmin(businessId, client, forUpdate = false) {
+    async getRegistrationForAdmin(businessId, client = this.db, forUpdate = false) {
         const result = await client.query(
             `SELECT r.*, b.display_name, b.legal_name, b.business_type, b.business_address,
                     b.barangay, b.business_city, b.business_region, b.postal_code,

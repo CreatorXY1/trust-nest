@@ -1,11 +1,15 @@
-import { forwardRef, useId } from 'react';
+import { forwardRef, useId, useState } from 'react';
 
 const Input = forwardRef(function Input(
-  { label, error, helper, helperClassName = '', prefix, suffix, className = '', wrapClass = '', id, ...props },
+  { label, error, helper, helperClassName = '', prefix, suffix, className = '', wrapClass = '', id, type = 'text', ...props },
   ref
 ) {
   const generatedId = useId();
   const inputId = id ?? `input-${generatedId}`;
+  const isPassword = type === 'password';
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const resolvedType = isPassword && passwordVisible ? 'text' : type;
+  const hasTrailingControl = Boolean(suffix) || isPassword;
 
   return (
     <div className={`flex flex-col gap-1.5 ${wrapClass}`}>
@@ -24,10 +28,11 @@ const Input = forwardRef(function Input(
         <input
           ref={ref}
           id={inputId}
+          type={resolvedType}
           className={`
             form-input
             ${prefix ? 'pl-9' : ''}
-            ${suffix ? 'pr-10' : ''}
+            ${hasTrailingControl ? 'pr-10' : ''}
             ${error ? 'error' : ''}
             ${className}
           `}
@@ -37,6 +42,18 @@ const Input = forwardRef(function Input(
           <span className="absolute right-3 text-slate-dim pointer-events-none text-sm">
             {suffix}
           </span>
+        )}
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setPasswordVisible((current) => !current)}
+            aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+            aria-pressed={passwordVisible}
+            className="password-toggle"
+            tabIndex={-1}
+          >
+            <i className={`ti ${passwordVisible ? 'ti-eye-off' : 'ti-eye'}`} aria-hidden="true" />
+          </button>
         )}
       </div>
       {error && <p className="text-xs text-red-400">{error}</p>}

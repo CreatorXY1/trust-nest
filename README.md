@@ -52,13 +52,27 @@ Local Seller Portal entry points are:
 - `http://localhost:5173/seller/register`
 - `http://localhost:5173/seller/forgot-password`
 
+Store Hub (single sign-in for Manager, Seller, and Delivery Worker accounts) entry points are:
+
+- `http://localhost:5173/store-hub/login`
+- `http://localhost:5173/store-hub/forgot-password`
+- `http://localhost:5173/store-hub/reset-password`
+
+Store Hub password recovery is a dedicated business-account flow: it posts `portal: 'store_hub'` and only issues reset links to accounts with an active Store Hub relationship. It never targets, resets, or creates a buyer session, and the buyer `/forgot-password` + `/reset-password` flow is unchanged.
+
 Seller password login resolves the account's active `business_memberships` record. A single membership routes directly to its business dashboard; multiple memberships return only the authorized businesses for selection. The backend rejects missing, suspended, inactive, deleted, or cross-business contexts. Existing products, orders, wallets, escrow, settlements, disputes, analytics, and conversations remain keyed by the preserved seller owner (`seller_id`); employee membership grants access without rewriting those financial relationships.
 
 Run `scripts/migrations/20260826_seller_business_memberships.sql` against an existing database, or allow the server's idempotent startup reconciliation to create `businesses`, `business_memberships`, and `seller_invitations`. Existing seller users are backfilled as owner memberships; accounts missing reliable store identity are marked `migration_status = 'REVIEW_REQUIRED'`.
 
 #### Trusted Devices (Remember Me)
 
-The schema includes a `trusted_devices` table that supports "Remember me" behaviour at the OTP step. When a user completes OTP verification with "Remember me" checked, a device token is issued to the client. Only the SHA-256 hash of that token is stored, so a database breach cannot be used to bypass OTP. Tokens are scoped per `(user_id, portal)` so buyer and seller trust records are kept isolated, and each row carries an `expires_at` timestamp for automatic expiry.
+The schema includes a `trusted_devices` table that supports "Remember me" behaviour at the OTP step. When a user completes OTP verification with "Remember me" checked, a device token is issued to the client. Only the SHA-256 hash of that token is stored, so a database breach cannot be used to bypass OTP. Tokens are scoped per `(user_id, portal)` so buyer, seller, and Store Hub (`store_hub`) trust records are kept isolated, and each row carries an `expires_at` timestamp for automatic expiry.
+
+**"Remember me" means "trust this specific device", not "never ask for OTP".** The token is only an opaque hint sent on the next sign-in; the backend verifies it server-side against the `trusted_devices` row for that exact user and portal. A client-side boolean alone is never treated as proof of trust.
+
+**Store Hub (Manager / Seller / Delivery Worker):** the single Store Hub login at `/store-hub/login` participates in the same mechanism under `portal = 'store_hub'`. The first sign-in that establishes trust still requires OTP; once the device is trusted, subsequent sign-ins from that device skip OTP. A new or unrecognised device always requires OTP for the same account, leaving "Remember me" unchecked never creates trust, and each account's trust state is independent. A trusted device is still rejected when its `expires_at` has passed, when the device token was revoked, or when the account's Store Hub relationship no longer resolves (the live relationship is re-checked on every trusted-device login).
+
+**Store Hub password recovery:** `/store-hub/forgot-password` and `/store-hub/reset-password` are the dedicated business-account routes. They post `portal: 'store_hub'`, which only issues a reset link to an account holding an active Store Hub relationship, so a buyer account can never be reset through the business flow.
 
 **Login flow with a trusted device:** On each login attempt `AuthContext` looks up any stored device token for the given email + portal combination and forwards it to the backend alongside the credentials. If the backend recognises the device it skips OTP entirely (`trustedDevice: true` in the response) and the JWT is written to `localStorage` so the session survives a browser restart. If no valid device token is present the normal OTP challenge is shown.
 
