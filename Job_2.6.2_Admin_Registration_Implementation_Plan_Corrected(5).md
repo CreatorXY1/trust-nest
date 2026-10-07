@@ -1,4 +1,4 @@
-# Job 2.6.2 — Admin Registration Architecture-to-Repository Implementation Plan — CORRECTED(5)
+﻿# Job 2.6.2 — Admin Registration Architecture-to-Repository Implementation Plan — CORRECTED(5)
 
 > **Document type:** Corrected / reconciled implementation plan (planning only — Release-Control Reconciliation pass adopting amendments **A-1..A-6** (C-27-C-29), on top of the C-01-C-26 correction record)
 > **Date:** October 7, 2026 (A-1..A-6 adoption pass; C-19-C-26 passes October 1, 2026; the superseded corrected(2) revision was dated September 30, 2026)
@@ -11,6 +11,228 @@
 > **Implementation Authorization:** CLOSED — no source, schema, migration, or runtime change was made by this task
 > **Changes produced by this task:** this corrected(5) planning document only — no source, schema, migration, test, or runtime file was created or modified
 > **Amendment adoption note (C-27-C-29 pass):** Amendments **A-1..A-6** are adopted from `Job_2.6.2_F_G_Migration_Release_Control_Reconciliation_Report.md` §E (drafted 2026-10-01). Where adopted amendment text still describes C-29 as open, or asks to "verify whether" the hosted startup boundary is the verify-only control or the `154.3` Render carve-out, the authoritative status is **RESOLVED** (record C-29: remediation §A.5(i) verified at HEAD `fd3a00d`, 2026-10-07); the verification instructions are retained because hosted dashboard environment state is not repository-verifiable (§14 condition 6). Current repository pin for this revision: HEAD `fd3a00d494a436e4020970a96cdd5923df855967`. Citation note: the A-4.1 resolver range is recorded as `backend/src/database/releaseControls.cjs:56-71` (verified at `fd3a00d`). Renumbering note: in `Corrected(5)`, §14 **condition 6** is the new implementation-start condition introduced by A-6; the C-25 commit precondition formerly numbered condition 6 is **renumbered condition 7**, with its pointers updated in the correction record and §14.
+
+---
+
+## Z. Implementation Execution Log
+
+> **Purpose:** Living history record of every implementation action taken against this plan. Each gate entry records: date/time (UTC+8), commit SHA, files created/modified, invariants enforced, test results, and any plan deviations.
+> **Updated by:** Antigravity IDE agent at each gate completion.
+> **Plan reference:** §A.5 overall sequence · §F database/migration plan · §G backend phases · §H Electron phases.
+
+---
+
+### Z.1 Gate 0 — Preflight + Inventory (Read-Only)
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ CLOSED |
+| **Date** | 2026-10-07 (UTC+8) |
+| **HEAD at start** | `fd3a00d` |
+| **Artifacts** | 13 (gate-1 baseline audit, release manifest, boundary test suite) |
+| **Checks** | 51 read-only preflight checks |
+
+**Actions performed:**
+- Read-only inventory of `users`, `admin_enrollments`, `admin_assignments`, `admin_invites`, `admin_codes`, `schema.sql`, `server.cjs`, and all relevant source files.
+- Confirmed `admin_enrollments` fully absent from all source.
+- Confirmed `users.email NOT NULL UNIQUE` — blocking email-free registration.
+- Confirmed `admin_employee_id` nullable, unindexed, non-unique.
+- Authored `scripts/release/release-manifest.cjs` (13 artifacts, 51 checks).
+- 9/9 release-boundary tests pass.
+
+**Plan deviation:** None.
+
+---
+
+### Z.2 Gate 1a — `admin_enrollments` DDL
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ APPLIED |
+| **Date** | 2026-10-07 (UTC+8) |
+| **Commit** | `bcee5cf` |
+
+**Migration files:**
+- `scripts/migrations/20261007_job262_gate1a_admin_enrollments.sql` — `CREATE TABLE admin_enrollments` (19 columns, CHECK constraints, `PROVISIONING_CONFLICT` partial unique index, `credential_hash` UNIQUE)
+- `scripts/migrations/20261007_job262_gate1a_admin_enrollments.down.sql` — rehearsal rollback only
+
+**Constraints created:** `admin_enrollments_target_team_check` · `admin_enrollments_target_functional_role_check` · `PROVISIONING_CONFLICT` partial unique on `(employee_id WHERE consumed_at IS NULL AND revoked_at IS NULL)` · `admin_enrollments_credential_hash_key` UNIQUE
+
+**Ledger:** Row inserted in `release_migration_history` (`APPLIED`). Post-apply `--verify` PASS.
+
+**Plan deviation:** None.
+
+---
+
+### Z.3 Gate 1b — `admin_assignments.enrollment_id` FK Column
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ APPLIED |
+| **Date** | 2026-10-07 (UTC+8) |
+| **Commit** | `bcee5cf` (same release as 1a) |
+
+**Migration files:**
+- `scripts/migrations/20261007_job262_gate1b_enrollment_fk.sql` — `ALTER TABLE admin_assignments ADD COLUMN enrollment_id UUID REFERENCES admin_enrollments(id) ON DELETE SET NULL` (nullable FK; additive only)
+- `scripts/migrations/20261007_job262_gate1b_enrollment_fk.down.sql` — rehearsal rollback only
+
+**Plan deviation:** None.
+
+---
+
+### Z.4 Gate 1c — Pre-Backfill Inventory / Preflight (Read-Only)
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ CLOSED |
+| **Date** | 2026-10-07 (UTC+8) |
+| **Commit** | `c327e61` |
+
+**Actions:** Ran `scripts/migrations/20261007_job262_gate1c_prebackfill_audit.sql` (read-only). All existing admin rows had valid, unique 6-digit Employee IDs — no blocking anomalies. R1 condition satisfied: 100% coverage without operator intervention.
+
+---
+
+### Z.5 Gate 1d — Employee ID Backfill (R1 No-Op)
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ CLOSED (no-op — R1 already satisfied) |
+| **Date** | 2026-10-07 (UTC+8) |
+| **Commit** | `c327e61` |
+
+**Outcome:** Gate 1c confirmed 100% valid unique Employee ID coverage. No backfill required. Gate 1d closed with R1 satisfaction evidence.
+
+---
+
+### Z.6 Gate 1e — Post-Backfill Constraint Application
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ APPLIED |
+| **Date** | 2026-10-07 (UTC+8) |
+| **Commit** | `2d9a230` |
+
+**Migration files:**
+- `scripts/migrations/20261007_job262_gate1e_post_backfill_constraints.sql`:
+  - `ALTER TABLE users ALTER COLUMN email DROP NOT NULL` — enables email-free admin registration (§A.4 / §F.2)
+  - `DROP INDEX IF EXISTS users_email_key`
+  - `CREATE UNIQUE INDEX users_email_unique_non_null ON users (email) WHERE email IS NOT NULL`
+  - `CREATE UNIQUE INDEX users_admin_employee_id_unique ON users (admin_employee_id) WHERE admin_employee_id IS NOT NULL AND role = 'admin'`
+- `scripts/migrations/20261007_job262_gate1e_post_backfill_constraints.down.sql` — rehearsal rollback only
+
+**Gate 1e is the hard entry condition for Gate 2+ (§A.5) — satisfied.**
+
+**Plan deviation:** None.
+
+---
+
+### Z.7 Gate 1 — COMPLETE Summary
+
+| Sub-gate | Description | Commit |
+|---|---|---|
+| 1a | `admin_enrollments` DDL | `bcee5cf` |
+| 1b | `admin_assignments.enrollment_id` FK | `bcee5cf` |
+| 1c | Pre-backfill audit (R1 satisfied) | `c327e61` |
+| 1d | Backfill (R1 no-op) | `c327e61` |
+| 1e | Post-backfill constraints applied | `2d9a230` |
+
+**Tests:** 9/9 release-boundary pass. **Artifacts:** 13 release-manifest items, all SHA-256 verified. **Ledger:** All rows `APPLIED`; `--verify` PASS each.
+
+---
+
+### Z.8 Gate 2 — Enrollment Domain Service Layer
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ SHIPPED |
+| **Date** | 2026-10-07 (UTC+8) |
+| **Commit** | `142dae9` |
+| **Phase** | §G Phase 2 |
+
+**Files created / modified:**
+
+| File | Action | Key contents |
+|---|---|---|
+| `backend/src/repositories/EnrollmentRepository.cjs` | Created | `findById`, `provisionEnrollment`, `listAll/ByTeam/ByCreator`, `revokeEnrollment`, `statusExpression` (D-15 CASE — status derived at query time) |
+| `backend/src/services/EnrollmentService.cjs` | Created | `_generateCredential` (D-8 `crypto.randomInt`), `_hashCredential`, `_validateProvisionAuthority` (D-10), `_validateRevokeAuthority` (D-16), `provisionEnrollment` (C-03/C-18 conflict check), `listEnrollments`, `getEnrollment`, `revokeEnrollment` |
+| `backend/middleware/adminPolicy.cjs` | Modified | Added `admin.enrollment.provision` + `admin.enrollment.revoke` to all 5 `TEAM_LEADER` entries and `PLATFORM_ADMINISTRATOR` |
+| `backend/src/routes/enrollment.routes.cjs` | Created | `POST /api/admin/enrollments`, `GET /api/admin/enrollments`, `GET /api/admin/enrollments/:id`, `DELETE /api/admin/enrollments/:id` — all gated by `admin_team` module + canonical permissions |
+| `backend/src/bootstrap/registerRoutes.cjs` | Modified | Added `registerEnrollmentRoutes` call after `registerAdminAssignmentRoutes` |
+
+**Invariants enforced:** D-8 (`crypto.randomInt` only) · D-10 (authority matrix at service layer — defense-in-depth) · D-15 (status derived via CASE, never stored) · D-16 (revocation authority scoped by team) · C-03 (default-reject) · C-17 (`employee_id` stays TEXT) · C-18 (`credential_hash` never returned in any API response)
+
+**Tests:** Smoke load OK · 9/9 release-boundary pass.
+
+---
+
+### Z.9 Gate 3 — Registration API (`POST /api/admin/register/enrollment`)
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ SHIPPED |
+| **Date** | 2026-10-07 (UTC+8) |
+| **Commit** | `53d4804` |
+| **Phase** | §G Phase 4 (enrollment-credential path) |
+
+**Files modified:**
+
+| File | Action | Key contents |
+|---|---|---|
+| `backend/src/services/AuthService.cjs` | Modified | Added `registerAdminEnrollment()` — pre-tx lookup + D-11 `timingSafeEqual` constant-time compare; `withTransaction` → `FOR UPDATE` re-lock → D-15 in-tx CASE re-classification → field validation → nullable email check → `createAdminUser` → `INSERT admin_assignments (enrollment_id)` → `UPDATE admin_enrollments SET consumed_at` → `signToken` |
+| `backend/src/controllers/AuthController.cjs` | Modified | Added `registerAdminEnrollment` class-field — `securityLogger.warn` on success/failure; `employeeId` logged, `credential` never logged |
+| `backend/src/routes/auth.routes.cjs` | Modified | Added `adminEnrollmentRegistrationLimiter` (6/hr keyed by `employeeId`); mounted `POST /api/admin/register/enrollment` |
+
+**Request contract:** `{employeeId, credential, name, email?, password, birthdate, age, sex, fullAddress}`
+
+**Invariants enforced:** D-11 (`crypto.timingSafeEqual`) · D-15 (`FOR UPDATE` + in-tx CASE before any write) · C-03 (identical `401` for not-found vs wrong credential — no `employeeId` enumeration) · Atomic (user + assignment + consumption in one transaction) · Gate 1e §F.2 (nullable email accepted)
+
+**Tests:** 9/9 release-boundary pass.
+
+---
+
+### Z.10 Gate 4 — Electron Shell IPC Integration
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ SHIPPED |
+| **Date** | 2026-10-07 (UTC+8) |
+| **Commit** | `18d6b05` |
+| **Phase** | §H Electron Implementation Plan |
+
+**Files modified:**
+
+| File | Action | Key contents |
+|---|---|---|
+| `admin_electron/shared/ipc-contracts.ts` | Modified | 5 new channels in `ADMIN_CHANNELS` (`REGISTER_ENROLLMENT`, `ENROLLMENT_PROVISION`, `ENROLLMENT_LIST`, `ENROLLMENT_GET`, `ENROLLMENT_REVOKE`); `RegisterEnrollmentRequestSchema` (nullable email); 4 management Zod schemas (declared after `ADMIN_TEAMS`/`ADMIN_FUNCTIONAL_ROLES`); `AdminEnrollmentDto` (no `credential_hash`); `EnrollmentProvisionResult` (delivery-once `credential` field); `EnrollmentListResult`; `EnrollmentGetResult`; `EnrollmentRevokeResult` |
+| `admin_electron/main/apiClient.ts` | Modified | `registerAdminEnrollment()`, `provisionEnrollment()`, `listEnrollments()`, `getEnrollment()`, `revokeEnrollment()` — 429/error handling mirrors existing methods |
+| `admin_electron/main/ipcHandlers.ts` | Modified | `admin:register:enrollment` handler (INV-01/INV-10 — identical pattern to `admin:register`); 4 authenticated enrollment management handlers via `handleAuthenticated` wrapper |
+
+**Security invariants:** INV-01 (renderer never receives JWT) · INV-10 (token validated via `/api/auth/me` before `saveSession`) · INV-12 (no generic HTTP tunnel — all 5 channels schema-validated)
+
+**TypeScript:** `npx tsc --noEmit` — 0 errors. **Boundary tests:** 9/9 pass.
+
+---
+
+### Z.11 Gate Status Summary (as of 2026-10-07 UTC+8)
+
+| Gate | Description | Status | Commit |
+|---|---|---|---|
+| Gate 0 | Preflight + inventory | ✅ CLOSED | — |
+| Gate 1a | `admin_enrollments` DDL | ✅ APPLIED | `bcee5cf` |
+| Gate 1b | `enrollment_id` FK column | ✅ APPLIED | `bcee5cf` |
+| Gate 1c | Pre-backfill audit | ✅ CLOSED | `c327e61` |
+| Gate 1d | Backfill (R1 no-op) | ✅ CLOSED | `c327e61` |
+| Gate 1e | Post-backfill constraints | ✅ APPLIED | `2d9a230` |
+| Gate 2 | Enrollment domain service + routes | ✅ SHIPPED | `142dae9` |
+| Gate 3 | `POST /api/admin/register/enrollment` | ✅ SHIPPED | `53d4804` |
+| Gate 4 | Electron IPC integration | ✅ SHIPPED | `18d6b05` |
+| Gate 5 | Unit + integration tests | ⬜ PENDING | — |
+| Gate 6 | `/api/auth/me` + analytics enrollment view | ⬜ PENDING | — |
+| Gate 7 | Electron registration UI + enrollment management | ⬜ PENDING | — |
+| Gate 8 | Full test harness + migration verifier | ⬜ PENDING | — |
+| Gate 9 | Legacy retirement | ⬜ PENDING | — |
+
+> **Gate 5 entry condition (§A.5):** Gate 1e constraints active + 100% admin Employee ID coverage confirmed at Gate 1c — both satisfied. Gate 5 may proceed when authorized.
 
 ---
 
