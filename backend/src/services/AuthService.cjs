@@ -25,11 +25,22 @@ const {
 const { getActiveAdminAssignment } = require('../../middleware/auth.cjs');
 
 const OTP_TTL_SECONDS = 5 * 60;
+// After an incorrect verification-code attempt the user is prevented from
+// submitting more codes for ~5 minutes (see verifyOtp). The OTP session is
+// preserved through the lock so the user can re-enter the SAME code they
+// received by email as soon as the wait period lapses.
+const OTP_LOCKOUT_SECONDS = 5 * 60;
+// Redis TTL for a locked session: the code must stay valid for another full
+// 5 minutes after the lock ends, so the session outlives the lock.
+const OTP_LOCKED_SESSION_TTL_SECONDS = OTP_LOCKOUT_SECONDS + OTP_TTL_SECONDS;
 
 class AuthServiceError extends Error {
-    constructor(message, status = 500) {
+    constructor(message, status = 500, details = null) {
         super(message);
         this.status = status;
+        // Optional structured fields (e.g. lockedUntil, retryAfterSeconds) that
+        // controllers pass through to the client so the UI can show a countdown.
+        this.details = details;
     }
 }
 
@@ -363,6 +374,17 @@ class AuthService {
         if (!domain) return str;
         const maskedUser = user.length <= 2 ? user[0] + '***' : user[0] + '***' + user[user.length - 1];
         return `${maskedUser}@${domain}`;
+    }
+
+    _formatOtpLockWait(totalSeconds) {
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        if (minutes > 0) {
+            return seconds > 0
+                ? `about ${minutes} minute${minutes === 1 ? '' : 's'} ${seconds} second${seconds === 1 ? '' : 's'}`
+                : `about ${minutes} minute${minutes === 1 ? '' : 's'}`;
+        }
+        return `${seconds} second${seconds === 1 ? '' : 's'}`;
     }
 
     async _sendOtpEmail({ email, code, purpose, businessName }) {
@@ -705,11 +727,23 @@ class AuthService {
         }
 
         // ── Trusted-Device Check ──────────────────────────────────────────────
-        // Store Hub Alpha does not support remembered-device sessions. Ignore
-        // tokens for that portal and preserve the existing buyer/seller flow.
-        if (deviceToken && normalizedPortal !== 'store_hub') {
+        // A device token is only honoured for the portal it was issued for, and
+        // it is verified server-side against the trusted_devices record for this
+        // exact user. An unknown, expired, or revoked token falls through to the
+        // normal OTP challenge. Remember Me therefore trusts a specific device —
+        // it never disables OTP globally and is never satisfied by a client flag.
+        if (deviceToken) {
             const isTrusted = await this._verifyTrustedDevice(safe.id, normalizedPortal, deviceToken);
             if (isTrusted) {
+                if (normalizedPortal === 'store_hub') {
+                    // Re-resolve the live Store Hub relationship so a revoked or
+                    // changed business relationship still forces a fresh sign-in
+                    // (getStoreHubContext rejects missing/changed relationships).
+                    return {
+                        ...this._storeHubSession(safe, await this.getStoreHubContext(safe.id)),
+                        trustedDevice: true,
+                    };
+                }
                 if (normalizedPortal === 'seller') {
                     return {
                         ...this._sellerSession(safe, await this._getOptionalSellerState(safe.id)),
@@ -740,9 +774,10 @@ class AuthService {
             userId: safe.id,
             email: safe.email,
             portal: normalizedPortal,
-            // The trusted_devices schema and Store Hub Alpha contract do not
-            // support remembered-device sessions for Store Hub.
-            rememberMe: normalizedPortal !== 'store_hub' && Boolean(rememberMe),
+            // Remember Me registers a trusted device after the OTP step so that
+            // subsequent logins from this same device skip OTP. The trust is
+            // scoped to the portal and verified server-side (see verifyOtp).
+            rememberMe: Boolean(rememberMe),
             otpHash,
             resendCount: 0,
             failedAttempts: 0,
@@ -796,14 +831,43 @@ class AuthService {
             throw new AuthServiceError('Verification code has expired. Please request a new code.', 400);
         }
 
+        // ── Entry lockout after incorrect attempts ─────────────────────────────
+        // Once the user submits a wrong code they are prevented from entering any
+        // further code for ~5 minutes. The session (and the emailed code) is kept
+        // alive so the user can re-enter the SAME code once the lock lapses.
+        if (session.lockedUntil && Date.now() < session.lockedUntil) {
+            const waitSeconds = Math.max(1, Math.ceil((session.lockedUntil - Date.now()) / 1000));
+            throw new AuthServiceError(
+                `Too many incorrect verification attempts. Please wait ${this._formatOtpLockWait(waitSeconds)} and try again with the code sent to your email.`,
+                429,
+                { lockedUntil: session.lockedUntil, retryAfterSeconds: waitSeconds, locked: true }
+            );
+        }
+        if (session.lockedUntil && Date.now() >= session.lockedUntil) {
+            // Lock expired — allow entry again with the original emailed code.
+            session.lockedUntil = null;
+            session.failedAttempts = 0;
+        }
+
         if (session.otpHash !== this._hashOtp(normalizedCode)) {
-            session.failedAttempts = (session.failedAttempts || 0) + 1;
-            if (session.failedAttempts >= 5) {
-                await this.redis.del(sessionKey);
-                throw new AuthServiceError('Too many incorrect verification attempts. This code has been invalidated. Please request a new code.', 400);
-            }
-            await this.redis.setex(sessionKey, 900, JSON.stringify(session));
-            throw new AuthServiceError('Invalid verification code.', 400);
+            const failedAttempts = (session.failedAttempts || 0) + 1;
+            session.failedAttempts = failedAttempts;
+            // An incorrect code locks OTP entry for ~5 minutes and tells the user
+            // to wait. Unlike the previous behaviour (which deleted the session
+            // after five attempts), the session is preserved and its expiry is
+            // pushed out so the user can still use the SAME emailed code after the
+            // lock — no restart of the login flow is required.
+            session.lockedUntil = Date.now() + OTP_LOCKOUT_SECONDS * 1000;
+            session.expiresAt = Math.max(
+                session.expiresAt,
+                session.lockedUntil + OTP_TTL_SECONDS * 1000
+            );
+            await this.redis.setex(sessionKey, OTP_LOCKED_SESSION_TTL_SECONDS, JSON.stringify(session));
+            throw new AuthServiceError(
+                'Invalid verification code. Too many incorrect attempts lock verification for 5 minutes. Wait and then try again with the code sent to your email.',
+                400,
+                { lockedUntil: session.lockedUntil, retryAfterSeconds: OTP_LOCKOUT_SECONDS, remainingAttempts: 0 }
+            );
         }
 
         await this.redis.del(sessionKey);
@@ -815,9 +879,23 @@ class AuthService {
             // ── Remember Me: create trusted-device record ─────────────────────
             // Generate a device token if the user opted in; return it alongside
             // the session token so the client can persist it for future logins.
+            // This applies to every portal, including Store Hub — the trust is
+            // recorded against the exact user + portal so it stays isolated.
             let newDeviceToken = null;
-            if (session.rememberMe && session.portal !== 'store_hub') {
-                newDeviceToken = await this._createTrustedDevice(user.id, session.portal);
+            if (session.rememberMe) {
+                try {
+                    newDeviceToken = await this._createTrustedDevice(user.id, session.portal);
+                } catch (err) {
+                    // Remember Me is an enhancement, never a gate on a valid OTP.
+                    // If the trusted_devices store rejects the portal (for example
+                    // the schema has not been widened to accept it), log the failure
+                    // and continue WITHOUT a device token — the user's correct code
+                    // still authenticates them and they simply see OTP again next
+                    // sign-in. This prevents a DataError/check violation from being
+                    // surfaced as a generic 500 "Verification failed" for a
+                    // perfectly valid verification code.
+                    console.error('[AuthService.verifyOtp] Trusted-device persistence failed (OTP still accepted):', err?.message);
+                }
             }
 
             if (session.portal === 'store_hub') {
@@ -1304,6 +1382,238 @@ class AuthService {
         });
     }
 
+    // ── Admin Registration (Enrollment Credential) ────────
+    // Gate 3 — Job 2.6.2 §F.3 step 3, Corrected(5).
+    //
+    // Authenticates an Admin applicant against an admin_enrollments record:
+    //   1. Find unconsumed + unrevoked enrollment by employee_id.
+    //   2. Verify credential via constant-time SHA-256 comparison (D-11).
+    //   3. Inside a serializable transaction:
+    //      a. Re-classify status (D-15 in-transaction re-check).
+    //      b. Validate registrant fields.
+    //      c. Check email uniqueness (if email provided).
+    //      d. Create user row (admin role; admin_employee_id from enrollment).
+    //      e. Insert admin_assignments with enrollment provenance (enrollment_id FK).
+    //      f. Mark enrollment consumed (consumed_at, consumed_by = new userId).
+    //   4. Issue JWT and return token + user.
+    //
+    // email is nullable — future email-free Admin registrations (Gate 1e §F.2).
+    // All fields validated/sanitised before any DB write.
+
+    async registerAdminEnrollment({
+        employeeId,
+        credential,
+        name,
+        email,
+        password,
+        birthdate,
+        age,
+        sex,
+        fullAddress,
+    }) {
+        const crypto = this.crypto;
+
+        // ── Input validation ──────────────────────────────────────────────────
+        if (!employeeId || typeof employeeId !== 'string' || !/^[0-9]{6}$/.test(employeeId.trim())) {
+            throw new AuthServiceError('employeeId must be exactly 6 ASCII digits', 400);
+        }
+        if (!credential || typeof credential !== 'string' || !/^[0-9]{10}$/.test(String(credential).trim())) {
+            throw new AuthServiceError('credential must be a 10-digit numeric code', 400);
+        }
+        if (!name || !String(name).trim()) {
+            throw new AuthServiceError('Name is required', 400);
+        }
+        if (!password || String(password).length < 10) {
+            throw new AuthServiceError('Password must be at least 10 characters', 400);
+        }
+
+        const eid            = employeeId.trim();
+        const credentialTrim = String(credential).trim();
+
+        // ── Candidate enrollment lookup (outside transaction for speed) ───────
+        // The enrollment row is re-checked FOR UPDATE inside the transaction.
+        // This is a read-only pre-check to surface CREDENTIAL_INVALID fast.
+        const preCheck = await this.db.query(
+            `SELECT id, credential_hash, expires_at, consumed_at, revoked_at,
+                    target_team, target_functional_role, target_modules, target_permissions,
+                    CASE
+                        WHEN revoked_at  IS NOT NULL THEN 'REVOKED'
+                        WHEN consumed_at IS NOT NULL THEN 'CONSUMED'
+                        WHEN expires_at  > NOW()    THEN 'REDEEMABLE'
+                        ELSE 'EXPIRED'
+                    END AS status
+               FROM admin_enrollments
+              WHERE employee_id  = $1
+                AND consumed_at IS NULL
+                AND revoked_at  IS NULL`,
+            [eid]
+        );
+
+        if (preCheck.rows.length === 0) {
+            // No unconsumed + unrevoked enrollment for this employee_id.
+            // Return the same message as CREDENTIAL_INVALID to prevent employee_id
+            // enumeration (C-03 default-reject).
+            throw new AuthServiceError('Invalid or expired enrollment credential', 401);
+        }
+
+        const candidate = preCheck.rows[0];
+
+        // ── D-11: Constant-time credential comparison ─────────────────────────
+        const providedHash  = crypto.createHash('sha256').update(credentialTrim).digest('hex');
+        const expectedBuf   = Buffer.from(candidate.credential_hash, 'hex');
+        const providedBuf   = Buffer.from(providedHash, 'hex');
+        const credentialOk  = expectedBuf.length === providedBuf.length
+            && crypto.timingSafeEqual(expectedBuf, providedBuf);
+
+        if (!credentialOk) {
+            throw new AuthServiceError('Invalid or expired enrollment credential', 401);
+        }
+
+        // ── Transactional registration ────────────────────────────────────────
+        return await this.userRepository.withTransaction(async (client) => {
+            // Re-read and lock the enrollment row inside the transaction (D-15).
+            const enrollmentRes = await client.query(
+                `SELECT id, employee_id, credential_hash, expires_at,
+                        consumed_at, revoked_at,
+                        target_team, target_functional_role,
+                        target_modules, target_permissions,
+                        CASE
+                            WHEN revoked_at  IS NOT NULL THEN 'REVOKED'
+                            WHEN consumed_at IS NOT NULL THEN 'CONSUMED'
+                            WHEN expires_at  > NOW()    THEN 'REDEEMABLE'
+                            ELSE 'EXPIRED'
+                        END AS status
+                   FROM admin_enrollments
+                  WHERE id         = $1
+                    AND employee_id = $2
+                  FOR UPDATE`,
+                [candidate.id, eid]
+            );
+
+            const enrollment = enrollmentRes.rows[0];
+            if (!enrollment) {
+                throw new AuthServiceError('Enrollment no longer available', 409);
+            }
+            // In-transaction status re-classification (D-15).
+            if (enrollment.status !== 'REDEEMABLE') {
+                const msgs = {
+                    EXPIRED:  'This enrollment credential has expired. Request a new one from your Team Leader.',
+                    REVOKED:  'This enrollment credential has been revoked.',
+                    CONSUMED: 'This enrollment credential has already been used.',
+                };
+                throw new AuthServiceError(msgs[enrollment.status] ?? 'Enrollment credential is no longer valid', 401);
+            }
+
+            // ── Validate registrant fields ────────────────────────────────────
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(birthdate || ''))) {
+                throw new AuthServiceError('Birthdate must be in YYYY-MM-DD format', 400);
+            }
+            const bd = new Date(String(birthdate));
+            if (isNaN(bd.getTime())) throw new AuthServiceError('Invalid birthdate value', 400);
+            const today = new Date();
+            let computedAge = today.getFullYear() - bd.getFullYear();
+            if (
+                today.getMonth() < bd.getMonth() ||
+                (today.getMonth() === bd.getMonth() && today.getDate() < bd.getDate())
+            ) computedAge--;
+            const ageInt = parseInt(String(age), 10);
+            if (isNaN(ageInt) || ageInt < 18 || ageInt !== computedAge) {
+                throw new AuthServiceError('Age must match birthdate and be at least 18 years old', 400);
+            }
+            const normalizedSex = String(sex || '').trim().toLowerCase();
+            if (!['male', 'female', 'other'].includes(normalizedSex)) {
+                throw new AuthServiceError('Sex must be Male, Female, or Other', 400);
+            }
+            if (!String(fullAddress || '').trim() || String(fullAddress).trim().length < 8) {
+                throw new AuthServiceError('Full address is required (minimum 8 characters)', 400);
+            }
+
+            // ── Email uniqueness check (nullable — Gate 1e §F.2) ─────────────
+            let normalizedEmail = null;
+            if (email) {
+                normalizedEmail = this.normalizeEmail(String(email).trim());
+                if (normalizedEmail) {
+                    const emailExists = await this.userRepository.emailExistsInTransaction(normalizedEmail, client);
+                    if (emailExists) {
+                        throw new AuthServiceError('An account with this email already exists', 409);
+                    }
+                }
+            }
+
+            // ── Create admin user ─────────────────────────────────────────────
+            const passwordHash = await this.bcrypt.hash(password, this.SALT_ROUNDS);
+            const userId       = this.uuid();
+
+            const user = await this.userRepository.createAdminUser({
+                id:          userId,
+                name:        this.sanitizeText(String(name).trim(), 120),
+                email:       normalizedEmail,        // may be null (nullable column, Gate 1e)
+                passwordHash,
+                adminRole:   'ADMIN',
+                employeeId:  eid,                    // six-digit authoritative from enrollment
+                department:  null,
+                birthdate:   bd.toISOString().slice(0, 10),
+                age:         ageInt,
+                sex:         this.sanitizeText(normalizedSex, 12),
+                livesIn:     this.sanitizeText(String(fullAddress).trim(), 512),
+            }, this.USER_PUBLIC_SELECT, client);
+
+            // ── Compute canonical bounded modules + permissions ────────────────
+            const { computeEffectiveModules, computeEffectivePermissions } =
+                require('../middleware/adminPolicy.cjs');
+
+            const boundModules     = computeEffectiveModules(
+                enrollment.target_modules ?? [],
+                enrollment.target_team,
+                enrollment.target_functional_role
+            );
+            const boundPermissions = computeEffectivePermissions(
+                enrollment.target_permissions ?? [],
+                enrollment.target_team,
+                enrollment.target_functional_role
+            );
+
+            // ── Create admin_assignments row with enrollment_id FK ────────────
+            await client.query(
+                `INSERT INTO admin_assignments (
+                    user_id,
+                    team,
+                    functional_role,
+                    modules,
+                    permissions,
+                    status,
+                    enrollment_id,
+                    assigned_at
+                ) VALUES ($1,$2,$3,$4,$5,'ACTIVE',$6,NOW())`,
+                [
+                    userId,
+                    enrollment.target_team,
+                    enrollment.target_functional_role,
+                    boundModules,
+                    JSON.stringify(boundPermissions),
+                    enrollment.id,
+                ]
+            );
+
+            // ── Mark enrollment consumed ──────────────────────────────────────
+            await client.query(
+                `UPDATE admin_enrollments
+                    SET consumed_at = NOW(),
+                        consumed_by = $1
+                  WHERE id = $2
+                    AND consumed_at IS NULL
+                    AND revoked_at  IS NULL`,
+                [userId, enrollment.id]
+            );
+
+            return {
+                token:   this.signToken(user),
+                user,
+                message: 'Admin account created from enrollment credential.',
+            };
+        });
+    }
+
     // ── Admin Registration (Invite Code) ─────────────────
 
     async registerAdmin({ name, email, password, inviteCode, employeeId, department, birthdate, age, sex, fullAddress }) {
@@ -1491,13 +1801,31 @@ class AuthService {
         return { verified: true, message: 'Your email address has been verified.', user };
     }
 
+    /**
+     * True when the account holds at least one active Store Hub relationship
+     * (Manager, Seller, or Delivery Worker). Used by the business forgot-password
+     * flow to scope resets to business-side accounts. A missing Store Hub schema
+     * is treated as "no relationship" so the public endpoint never 503s or leaks
+     * schema state; the login/context paths remain the authority for access.
+     */
+    async _hasActiveStoreHubRelationship(userId) {
+        if (!this.businessRepository?.findActiveStoreHubRelationshipsForUser) return false;
+        try {
+            const relationships = await this.businessRepository.findActiveStoreHubRelationshipsForUser(userId);
+            return Array.isArray(relationships) && relationships.length > 0;
+        } catch (err) {
+            if (['42P01', '42703'].includes(err?.code)) return false;
+            throw err;
+        }
+    }
+
     async forgotPassword({ email, portal = 'buyer' }) {
         if (!email?.trim()) {
             throw new AuthServiceError('Email is required', 400);
         }
 
         const normalizedPortal = String(portal ?? 'buyer').trim().toLowerCase();
-        if (!['buyer', 'seller'].includes(normalizedPortal)) {
+        if (!['buyer', 'seller', 'store_hub'].includes(normalizedPortal)) {
             throw new AuthServiceError('Invalid portal specified.', 400);
         }
 
@@ -1509,7 +1837,15 @@ class AuthService {
         };
         const isDevelopment = (process.env.NODE_ENV ?? 'development') !== 'production';
 
-        if (user) {
+        // The Store Hub (business) reset flow is scoped to accounts that hold an
+        // active Store Hub relationship. A buyer-only account — or any account
+        // without a Manager/Seller/Delivery Worker relationship — can never be
+        // reset through the business flow. It falls through to the same generic
+        // response, so no account existence is exposed.
+        const scopeAllowsReset = normalizedPortal !== 'store_hub'
+            || (user ? await this._hasActiveStoreHubRelationship(user.id) : false);
+
+        if (user && scopeAllowsReset) {
             const existingTokenHash = await this.redis.get(this.resetUserKey(user.id));
             if (existingTokenHash) {
                 await Promise.all([
@@ -1531,7 +1867,11 @@ class AuthService {
                 this.redis.setex(this.resetUserKey(user.id), this.PASSWORD_RESET_TTL_SECONDS, tokenHash),
             ]);
 
-            const resetPath = normalizedPortal === 'seller' ? '/seller/reset-password' : '/reset-password';
+            const resetPath = normalizedPortal === 'seller'
+                ? '/seller/reset-password'
+                : normalizedPortal === 'store_hub'
+                    ? '/store-hub/reset-password'
+                    : '/reset-password';
             const resetUrl = `${this.getPortalClientOrigin(normalizedPortal)}${resetPath}?token=${encodeURIComponent(resetToken)}`;
             let sentByEmail = false;
             let deliveryMode = null;
