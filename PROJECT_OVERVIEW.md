@@ -2,7 +2,7 @@
 
 > **Document Version:** 1.6.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-09-21
+> **Last Updated:** 2026-10-06
 > **Status:** Active Development
 
 ---
@@ -782,6 +782,14 @@ Based on internal `TODO.md` and project files:
 ---
 
 ## 13. Changelog / Development History
+
+### Cross-Portal Authentication & Store Hub Buyer Isolation Fix (2026-10-06)
+
+- Closed the critical cross-portal vulnerability where a Store Hub Manager/Seller/Delivery session that manually changed its URL from `/manager` to `/` rendered the Buyer Portal (profile displayed `Role: buyer`): business registration binds an existing TrustNest account without changing `users.role`, so portal ownership had to move from the role column to the server-resolved relationship in `business_memberships` / `delivery_worker_memberships`.
+- Backend enforcement: `auth` resolves `req.hasStoreHubRelationship` per request from both Store Hub relationship tables (fail-safe to the `storeHub` JWT claim); `requireBuyerAccount` returns HTTP 403 `STORE_HUB_ACCOUNT_BLOCKED` and the `requireRoles('buyer')` branch skips Store Hub identities; `/api/feedback` routes gained the previously missing `requireBuyerAccount` gate, so direct API calls with a Manager/Seller/Delivery session are rejected independently of the frontend.
+- Frontend guards: `Layout`, `ProtectedLayout`, and `BuyerProtectedLayout` redirect any `storeHubContext` session to `/manager`, `/seller/dashboard`, or `/delivery`; `authSession` portal helpers (`getUserPortal`, `getPortalHome`, `isBuyerUser`) are Store Hub-aware; `ProfilePage` self-redirects and labels the Account Snapshot `Manager/Seller/Delivery Worker (Store Hub)` instead of the raw role column; cart, product-detail, product-card, buyer-seller-transition, and login call sites pass `storeHubContext`.
+- No database or schema changes; existing Manager, Seller, Delivery, Buyer accounts and business memberships are untouched; legitimate Buyer registration, login, and Buyer Portal browsing remain unaffected.
+- Verified: 14 new backend authorization tests (`src/test/unit/storeHubBuyerPortalIsolation.test.js`), 10 new cross-portal integration tests SH-1–SH-10 (`src/test/integration/crossPortalAuth.test.jsx`); full suite passes at 58 files / 548 tests including live PostgreSQL integration; `npm run lint` clean.
 
 ### Job 2.6 — Admin Assignment & Module Access Enforcement (2026-09-16)
 

@@ -88,6 +88,13 @@ export const ADMIN_CHANNELS = {
   PAYMENTS_PARTIAL_REFUND: 'admin:payments:partialRefund',
   PAYMENTS_FREEZE: 'admin:payments:freeze',
   PAYMENTS_ADJUSTMENT: 'admin:payments:adjustment',
+
+  // Job 2.6.2 Gate 4 — Enrollment channels
+  REGISTER_ENROLLMENT: 'admin:register:enrollment',        // unauthenticated — registration page
+  ENROLLMENT_PROVISION: 'admin:enrollment:provision',       // TL / PA — provision a credential
+  ENROLLMENT_LIST:      'admin:enrollment:list',            // TL / PA — list enrollments
+  ENROLLMENT_GET:       'admin:enrollment:get',             // TL / PA — get one enrollment
+  ENROLLMENT_REVOKE:    'admin:enrollment:revoke',          // TL / PA — revoke an enrollment
 } as const;
 
 export type AdminChannel = (typeof ADMIN_CHANNELS)[keyof typeof ADMIN_CHANNELS];
@@ -144,6 +151,57 @@ export const RegisterRequestSchema = z.object({
   fullAddress: z.string().min(8, 'Full address must be at least 8 characters'),
 });
 export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
+
+// Job 2.6.2 Gate 4 — Enrollment registration (POST /api/admin/register/enrollment)
+export const RegisterEnrollmentRequestSchema = z.object({
+  employeeId: z
+    .string()
+    .length(6, 'Employee ID must be exactly 6 digits')
+    .regex(/^\d{6}$/, 'Employee ID must contain only digits'),
+  credential: z
+    .string()
+    .length(10, 'Enrollment credential must be exactly 10 digits')
+    .regex(/^\d{10}$/, 'Enrollment credential must contain only digits'),
+  name: z.string().min(1, 'Full name is required'),
+  email: z.string().email('A valid email is required').optional().or(z.literal('')).transform(v => v || undefined),
+  password: z.string().min(10, 'Password must be at least 10 characters'),
+  birthdate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Birthdate must be in YYYY-MM-DD format'),
+  age: z.number().int().min(18, 'Minimum age is 18'),
+  sex: z.enum(['male', 'female', 'other'], {
+    error: 'Sex must be Male, Female, or Other',
+  }),
+  fullAddress: z.string().min(8, 'Full address must be at least 8 characters'),
+});
+export type RegisterEnrollmentRequest = z.infer<typeof RegisterEnrollmentRequestSchema>;
+
+// Job 2.6.2 Gate 4 — Enrollment management (TL / PA)
+export const EnrollmentProvisionRequestSchema = z.object({
+  employeeId: z
+    .string()
+    .length(6, 'Employee ID must be exactly 6 digits')
+    .regex(/^\d{6}$/, 'Employee ID must contain only digits'),
+  targetTeam: z.enum(ADMIN_TEAMS, { error: 'Invalid target team' }),
+  targetFunctionalRole: z.enum(ADMIN_FUNCTIONAL_ROLES, { error: 'Invalid functional role' }),
+  targetModules: z.array(z.string().min(1)).max(30).optional(),
+  targetPermissions: z.array(z.string().min(1)).max(100).optional(),
+  ttlHours: z.number().int().min(1).max(720).optional(),
+});
+export type EnrollmentProvisionRequest = z.infer<typeof EnrollmentProvisionRequestSchema>;
+
+export const EnrollmentListRequestSchema = z.object({
+  team: z.enum(ADMIN_TEAMS).optional(),
+}).optional();
+export type EnrollmentListRequest = z.infer<typeof EnrollmentListRequestSchema>;
+
+export const EnrollmentGetRequestSchema = z.object({
+  enrollmentId: z.string().uuid('Enrollment ID must be a UUID'),
+});
+export type EnrollmentGetRequest = z.infer<typeof EnrollmentGetRequestSchema>;
+
+export const EnrollmentRevokeRequestSchema = z.object({
+  enrollmentId: z.string().uuid('Enrollment ID must be a UUID'),
+});
+export type EnrollmentRevokeRequest = z.infer<typeof EnrollmentRevokeRequestSchema>;
 
 // ── Job 2.6 Types ────────────────────────────────────────────────────────────
 
@@ -1233,6 +1291,56 @@ export interface AdminPaymentsActionResult {
   success: boolean;
   orderId: string;
   action: string;
+}
+
+// ── Job 2.6.2 Gate 4 — Enrollment DTO Types ──────────────────────────────────
+
+/**
+ * Renderer-safe enrollment record.
+ * credential_hash is NEVER included — it is a backend-only secret.
+ */
+export interface AdminEnrollmentDto {
+  id: string;
+  employeeId: string;
+  targetTeam: AdminTeam;
+  targetFunctionalRole: AdminFunctionalRole;
+  targetModules: string[];
+  targetPermissions: string[];
+  createdBy: string | null;
+  createdByTeam: string | null;
+  createdByRole: string | null;
+  /** Derived status — never a stored enum. */
+  status: 'REDEEMABLE' | 'EXPIRED' | 'CONSUMED' | 'REVOKED';
+  createdAt: string;
+  expiresAt: string;
+  consumedAt: string | null;
+  consumedBy: string | null;
+  revokedAt: string | null;
+  revokedBy: string | null;
+}
+
+/**
+ * Result of a provision operation.
+ * credential is the plain-text 10-digit credential — delivered ONCE.
+ * It must be shown to the operator immediately and never stored by the shell.
+ */
+export interface EnrollmentProvisionResult {
+  enrollment: AdminEnrollmentDto;
+  /** Plain-text 10-digit credential — delivery-once, never persisted in shell. */
+  credential: string;
+}
+
+export interface EnrollmentListResult {
+  enrollments: AdminEnrollmentDto[];
+}
+
+export interface EnrollmentGetResult {
+  enrollment: AdminEnrollmentDto;
+}
+
+export interface EnrollmentRevokeResult {
+  success: boolean;
+  enrollment: AdminEnrollmentDto;
 }
 
 // ── Boundary Safety Utility ──────────────────────────────────────────────────

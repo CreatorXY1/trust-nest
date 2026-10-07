@@ -69,4 +69,5 @@ describe('RegisterPage registration flow', () => {
     })));
     expect(await screen.findByText('Buyer Dashboard')).toBeInTheDocument();
   });
+
 });

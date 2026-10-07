@@ -73,10 +73,14 @@ export function AuthProvider({ children }) {
 
     // Look up any saved device token for this user+portal combination.
     // We don't know the userId yet (pre-auth), so we derive a temporary lookup
-    // key from the normalised email + portal — see note below.
+    // key from the normalised email + portal — see note below. The Store Hub
+    // portal participates in trusted-device recognition as well; the token is
+    // only an opaque hint and the backend still verifies it server-side against
+    // the trusted_devices row for this exact user, so a token belonging to
+    // another account or another portal can never be honoured.
     const portal = credentials.portal ?? 'buyer';
     const emailKey = String(credentials.email ?? '').trim().toLowerCase();
-    const storedDeviceToken = portal === 'store_hub' ? '' : getDeviceToken(emailKey, portal);
+    const storedDeviceToken = getDeviceToken(emailKey, portal);
 
     const data = await authAPI.login({
       ...credentials,

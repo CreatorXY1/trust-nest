@@ -34,7 +34,7 @@ export default function ProductDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { addItem } = useCart();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, storeHubContext } = useAuth();
   const { formatAmount } = useCurrency();
 
   const [product, setProduct] = useState(null);
@@ -97,8 +97,8 @@ export default function ProductDetailPage() {
       navigate('/login', { state: { from: `/products/${product.id}` } });
       return;
     }
-    if (!isBuyerUser(user)) {
-      navigate(getPortalHome(user), { replace: true });
+    if (!isBuyerUser(user, storeHubContext)) {
+      navigate(getPortalHome(user, storeHubContext), { replace: true });
       return;
     }
     addItem(product, quantity);
@@ -112,8 +112,8 @@ export default function ProductDetailPage() {
       navigate('/login', { state: { from: `/products/${product.id}` } });
       return;
     }
-    if (!isBuyerUser(user)) {
-      navigate(getPortalHome(user), { replace: true });
+    if (!isBuyerUser(user, storeHubContext)) {
+      navigate(getPortalHome(user, storeHubContext), { replace: true });
       return;
     }
     addItem(product, quantity);
@@ -126,8 +126,8 @@ export default function ProductDetailPage() {
       navigate('/login', { state: { from: `/products/${product.id}` } });
       return;
     }
-    if (!isBuyerUser(user)) {
-      navigate(getPortalHome(user), { replace: true });
+    if (!isBuyerUser(user, storeHubContext)) {
+      navigate(getPortalHome(user, storeHubContext), { replace: true });
       return;
     }
 

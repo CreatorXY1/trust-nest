@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { authAPI } from '../../services/api';
 import Button from '../../components/ui/Button';
@@ -23,10 +23,17 @@ function fieldValue(value) {
 
 export default function RegisterPage({ sellerPortal = false }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const { register, verifyOtp, resendOtp } = useAuth();
   const invitationToken = sellerPortal ? (searchParams.get('invite') ?? '') : '';
   const googleTicket = searchParams.get('googleTicket') ?? '';
+
+  // Determine if the user should return to Store Hub registration after account creation.
+  const redirectAfterRegister = location.state?.from === '/store-hub/register-business'
+    || searchParams.get('redirect') === '/store-hub/register-business'
+    ? '/store-hub/register-business'
+    : null;
 
   const [form, setForm] = useState({
     accountType: sellerPortal ? 'business_seller' : normalizeAccountType(),
@@ -169,6 +176,8 @@ export default function RegisterPage({ sellerPortal = false }) {
 
       if (isSeller) {
         navigate(isInvitationRegistration ? '/seller/dashboard' : '/seller/onboarding?step=2', { replace: true });
+      } else if (redirectAfterRegister) {
+        navigate(redirectAfterRegister, { replace: true });
       } else {
         navigate('/buyer/dashboard', { replace: true });
       }
@@ -185,6 +194,8 @@ export default function RegisterPage({ sellerPortal = false }) {
 
     if (isSeller) {
       navigate(isInvitationRegistration ? '/seller/dashboard' : '/seller/onboarding?step=2', { replace: true });
+    } else if (redirectAfterRegister) {
+      navigate(redirectAfterRegister, { replace: true });
     } else {
       navigate('/buyer/dashboard', { replace: true });
     }

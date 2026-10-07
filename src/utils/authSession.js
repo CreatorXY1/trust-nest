@@ -150,18 +150,47 @@ export function clearAllDeviceTokens() {
 
 // ── Portal / role helpers ────────────────────────────────────────────────────
 
-export function getUserPortal(user) {
+const STORE_HUB_INTERFACE_PORTAL = {
+  manager: 'manager',
+  seller: 'seller',
+  delivery: 'delivery',
+};
+
+const STORE_HUB_PORTAL_HOME = {
+  manager: '/manager',
+  seller: '/seller/dashboard',
+  delivery: '/delivery',
+};
+
+export function getUserPortal(user, storeHubContext = null) {
+  if (storeHubContext) {
+    const iface = String(storeHubContext.interface ?? '').toLowerCase();
+    if (STORE_HUB_INTERFACE_PORTAL[iface]) {
+      return STORE_HUB_INTERFACE_PORTAL[iface];
+    }
+    return 'store_hub';
+  }
   const role = String(user?.role ?? '').toLowerCase();
   if (role === 'seller' || role === 'admin') return 'seller';
   return 'buyer';
 }
 
-export function getPortalHome(user) {
-  const portal = getUserPortal(user);
+export function getPortalHome(user, storeHubContext = null) {
+  if (storeHubContext) {
+    const iface = String(storeHubContext.interface ?? '').toLowerCase();
+    if (STORE_HUB_PORTAL_HOME[iface]) {
+      return STORE_HUB_PORTAL_HOME[iface];
+    }
+    return '/store-hub/status';
+  }
+  const portal = getUserPortal(user, null);
   if (portal === 'seller') return '/seller/dashboard';
   return '/buyer/dashboard';
 }
 
-export function isBuyerUser(user) {
+export function isBuyerUser(user, storeHubContext = null) {
+  if (storeHubContext) {
+    return false;
+  }
   return String(user?.role ?? '').toLowerCase() === 'buyer';
 }

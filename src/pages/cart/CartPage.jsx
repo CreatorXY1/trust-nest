@@ -45,7 +45,7 @@ function getItemPricing(item) {
 
 export default function CartPage() {
   const navigate = useNavigate();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, storeHubContext } = useAuth();
   const { formatAmount, formatRaw } = useCurrency();
   const {
     items,
@@ -66,8 +66,8 @@ export default function CartPage() {
       navigate('/login', { state: { from: '/checkout' } });
       return;
     }
-    if (!isBuyerUser(user)) {
-      navigate(getPortalHome(user), { replace: true });
+    if (!isBuyerUser(user, storeHubContext)) {
+      navigate(getPortalHome(user, storeHubContext), { replace: true });
       return;
     }
     navigate('/checkout');

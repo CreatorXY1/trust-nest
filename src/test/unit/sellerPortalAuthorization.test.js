@@ -315,39 +315,114 @@ describe('Store Hub server-owned relationship resolution', () => {
 });
 
 describe('Store Hub remembered-device policy', () => {
-  it('always requires OTP and ignores remember-device inputs for Store Hub password login', async () => {
-    const user = {
-      id: 'worker-1',
-      email: 'worker@example.com',
-      role: 'seller',
-      password_hash: 'hashed-password',
-      deleted_at: null,
-    };
-    const { service, userRepository, redis } = createAuthService({
+  const storeHubUser = {
+    id: 'worker-1',
+    email: 'worker@example.com',
+    role: 'seller',
+    password_hash: 'hashed-password',
+    deleted_at: null,
+  };
+
+  function storeHubLoginService() {
+    const handles = createAuthService({
       bcrypt: { compare: vi.fn(async () => true) },
       userRepository: {
-        findByEmailWithPassword: vi.fn(async () => user),
+        findByEmailWithPassword: vi.fn(async () => storeHubUser),
       },
     });
+    handles.service._sendOtpEmail = vi.fn(async () => undefined);
+    handles.service.getStoreHubContext = vi.fn(async () => ({
+      interface: 'seller',
+      relationshipType: 'SELLER',
+      accessMode: 'OPERATIONAL',
+    }));
+    return handles;
+  }
+
+  it('skips OTP on a subsequent login from a recognised trusted device', async () => {
+    const { service, redis } = storeHubLoginService();
     service._verifyTrustedDevice = vi.fn(async () => true);
-    service._sendOtpEmail = vi.fn(async () => undefined);
 
     const result = await service.login({
-      email: user.email,
+      email: storeHubUser.email,
       password: 'correct-password',
       portal: 'store_hub',
       rememberMe: true,
       deviceToken: 'previously-issued-token',
     });
 
-    expect(result.otpRequired).toBe(true);
-    expect(service._verifyTrustedDevice).not.toHaveBeenCalled();
-    expect(userRepository.findByEmailWithPassword).toHaveBeenCalled();
-    const session = JSON.parse(redis.setex.mock.calls[0][2]);
-    expect(session).toMatchObject({ portal: 'store_hub', rememberMe: false });
+    expect(result.trustedDevice).toBe(true);
+    expect(result.token).toBe('seller-token');
+    expect(result.otpRequired).toBeUndefined();
+    expect(result.storeHubContext).toMatchObject({ interface: 'seller' });
+    expect(service._verifyTrustedDevice).toHaveBeenCalledWith(
+      'worker-1',
+      'store_hub',
+      'previously-issued-token'
+    );
+    expect(service._sendOtpEmail).not.toHaveBeenCalled();
+    const otpSessions = redis.setex.mock.calls
+      .filter(([key]) => String(key).startsWith('auth:otp:session:'));
+    expect(otpSessions).toHaveLength(0);
   });
 
-  it('does not create a trusted-device record for a legacy Store Hub OTP session', async () => {
+  it('requires OTP for an unknown, expired, or revoked device token', async () => {
+    const { service, redis } = storeHubLoginService();
+    service._verifyTrustedDevice = vi.fn(async () => false);
+
+    const result = await service.login({
+      email: storeHubUser.email,
+      password: 'correct-password',
+      portal: 'store_hub',
+      rememberMe: true,
+      deviceToken: 'stale-or-unknown-token',
+    });
+
+    expect(result.otpRequired).toBe(true);
+    expect(service._verifyTrustedDevice).toHaveBeenCalledWith(
+      'worker-1',
+      'store_hub',
+      'stale-or-unknown-token'
+    );
+    expect(service._sendOtpEmail).toHaveBeenCalledTimes(1);
+    const session = JSON.parse(redis.setex.mock.calls[0][2]);
+    expect(session).toMatchObject({ portal: 'store_hub', rememberMe: true });
+  });
+
+  it('requires OTP on a brand new device that never presented a token', async () => {
+    const { service } = storeHubLoginService();
+    service._verifyTrustedDevice = vi.fn(async () => true);
+
+    const result = await service.login({
+      email: storeHubUser.email,
+      password: 'correct-password',
+      portal: 'store_hub',
+      rememberMe: true,
+    });
+
+    expect(result.otpRequired).toBe(true);
+    // No token presented → no device verification, so trust is never granted
+    // implicitly by a successful credential login alone.
+    expect(service._verifyTrustedDevice).not.toHaveBeenCalled();
+  });
+
+  it('never records trust when Remember Me is unchecked', async () => {
+    const { service, redis } = storeHubLoginService();
+
+    const result = await service.login({
+      email: storeHubUser.email,
+      password: 'correct-password',
+      portal: 'store_hub',
+      rememberMe: false,
+    });
+
+    expect(result.otpRequired).toBe(true);
+    const session = JSON.parse(redis.setex.mock.calls[0][2]);
+    expect(session.portal).toBe('store_hub');
+    expect(session.rememberMe).toBe(false);
+  });
+
+  it('issues a Store Hub device token after OTP when Remember Me was checked', async () => {
     const user = { id: 'worker-1', email: 'worker@example.com' };
     const { service, redis } = createAuthService({
       userRepository: { findById: vi.fn(async () => user) },
@@ -361,14 +436,171 @@ describe('Store Hub remembered-device policy', () => {
       otpHash: service._hashOtp(code),
       expiresAt: Date.now() + 60_000,
     }));
+    service._createTrustedDevice = vi.fn(async () => 'new-store-hub-device-token');
+    service.getStoreHubContext = vi.fn(async () => ({ interface: 'seller' }));
+
+    const result = await service.verifyOtp({ otpSessionId: 'otp-session', code });
+
+    expect(service._createTrustedDevice).toHaveBeenCalledWith(user.id, 'store_hub');
+    expect(result.deviceToken).toBe('new-store-hub-device-token');
+    expect(result.token).toBe('seller-token');
+    expect(result.storeHubContext).toEqual({ interface: 'seller' });
+  });
+
+  it('does not create a trusted-device record when Remember Me was unchecked', async () => {
+    const user = { id: 'worker-1', email: 'worker@example.com' };
+    const { service, redis } = createAuthService({
+      userRepository: { findById: vi.fn(async () => user) },
+    });
+    const code = '246810';
+    redis.get = vi.fn(async () => JSON.stringify({
+      purpose: 'login_2fa',
+      userId: user.id,
+      portal: 'store_hub',
+      rememberMe: false,
+      otpHash: service._hashOtp(code),
+      expiresAt: Date.now() + 60_000,
+    }));
     service._createTrustedDevice = vi.fn(async () => 'should-not-be-issued');
     service.getStoreHubContext = vi.fn(async () => ({ interface: 'seller' }));
 
-    const result = await service.verifyOtp({ otpSessionId: 'legacy-session', code });
+    const result = await service.verifyOtp({ otpSessionId: 'otp-session', code });
 
     expect(service._createTrustedDevice).not.toHaveBeenCalled();
     expect(result.deviceToken).toBeUndefined();
     expect(result.storeHubContext).toEqual({ interface: 'seller' });
+  });
+
+  it('binds device trust to the exact user, portal, and expiry (no cross-account reuse)', async () => {
+    const db = { query: vi.fn(async () => ({ rowCount: 1, rows: [] })) };
+    const { service } = createAuthService({ db });
+
+    await service._verifyTrustedDevice('worker-1', 'store_hub', 'device-token');
+
+    const [sql, params] = db.query.mock.calls[0];
+    expect(sql).toContain('UPDATE trusted_devices');
+    expect(sql).toContain('user_id = $1');
+    expect(sql).toContain('device_token_hash = $3');
+    expect(sql).toContain('expires_at > NOW()');
+    expect(params).toEqual(['worker-1', 'store_hub', service._hashDeviceToken('device-token')]);
+  });
+
+  it('returns false without querying when no device token is supplied', async () => {
+    const db = { query: vi.fn(async () => ({ rowCount: 1, rows: [] })) };
+    const { service } = createAuthService({ db });
+
+    expect(await service._verifyTrustedDevice('worker-1', 'store_hub', '')).toBe(false);
+    expect(await service._verifyTrustedDevice('worker-1', 'store_hub', null)).toBe(false);
+    expect(db.query).not.toHaveBeenCalled();
+  });
+});
+
+describe('Store Hub business password reset scoping', () => {
+  function forgotService({ relationships = [], role = 'seller', email = 'staff@abchardware.ph' } = {}) {
+    const handles = createAuthService({
+      userRepository: {
+        findByEmailWithPassword: vi.fn(async () => ({ id: 'staff-1', email, role })),
+      },
+      businessRepository: {
+        findActiveStoreHubRelationshipsForUser: vi.fn(async () => relationships),
+      },
+    });
+    handles.service._sendPasswordResetEmail = vi.fn(async () => ({ provider: 'console', messageId: null }));
+    return handles;
+  }
+
+  it('issues a Store Hub reset link for a Seller account with an active relationship', async () => {
+    const { service, businessRepository } = forgotService({
+      relationships: [{ relationship_id: 'rel-1', relationship_type: 'SELLER' }],
+    });
+
+    const result = await service.forgotPassword({ email: 'staff@abchardware.ph', portal: 'store_hub' });
+
+    expect(result.resetUrl).toMatch(/\/store-hub\/reset-password\?token=/);
+    expect(businessRepository.findActiveStoreHubRelationshipsForUser).toHaveBeenCalledWith('staff-1');
+    expect(service._sendPasswordResetEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['MANAGER', 'DELIVERY_WORKER'])(
+    'issues a Store Hub reset link for a %s account with an active relationship',
+    async (relationshipType) => {
+      const { service } = forgotService({
+        relationships: [{ relationship_id: 'rel-1', relationship_type: relationshipType }],
+      });
+
+      const result = await service.forgotPassword({ email: 'staff@abchardware.ph', portal: 'store_hub' });
+
+      expect(result.resetUrl).toMatch(/\/store-hub\/reset-password\?token=/);
+    }
+  );
+
+  it('never issues a Store Hub reset link to an account without a business relationship', async () => {
+    const { service, redis, businessRepository } = forgotService({
+      relationships: [],
+      role: 'buyer',
+      email: 'buyer@example.com',
+    });
+
+    const result = await service.forgotPassword({ email: 'buyer@example.com', portal: 'store_hub' });
+
+    expect(result.resetUrl).toBeUndefined();
+    expect(result.resetToken).toBeUndefined();
+    expect(result.message).toBe('If an account exists, password reset instructions have been sent.');
+    expect(businessRepository.findActiveStoreHubRelationshipsForUser).toHaveBeenCalledWith('staff-1');
+    expect(service._sendPasswordResetEmail).not.toHaveBeenCalled();
+    // No token is minted, so nothing is written to the reset keys in Redis.
+    expect(redis.setex).not.toHaveBeenCalled();
+  });
+
+  it('returns the same generic response for an unknown account', async () => {
+    const { service, redis, businessRepository } = createAuthService({
+      userRepository: { findByEmailWithPassword: vi.fn(async () => null) },
+      businessRepository: { findActiveStoreHubRelationshipsForUser: vi.fn(async () => []) },
+    });
+
+    const result = await service.forgotPassword({ email: 'nobody@example.com', portal: 'store_hub' });
+
+    expect(result).toEqual({ message: 'If an account exists, password reset instructions have been sent.' });
+    expect(businessRepository.findActiveStoreHubRelationshipsForUser).not.toHaveBeenCalled();
+    expect(redis.setex).not.toHaveBeenCalled();
+  });
+
+  it('keeps the buyer flow on the buyer reset route', async () => {
+    const { service } = forgotService({ relationships: [], role: 'buyer', email: 'buyer@example.com' });
+
+    const result = await service.forgotPassword({ email: 'buyer@example.com', portal: 'buyer' });
+
+    expect(result.resetUrl).toMatch(/\/reset-password\?token=/);
+    expect(result.resetUrl).not.toContain('/store-hub/');
+  });
+
+  it('rejects an unsupported portal', async () => {
+    const { service } = forgotService();
+
+    await expect(
+      service.forgotPassword({ email: 'staff@abchardware.ph', portal: 'admin' })
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('resets only the account bound to the token and never returns a session', async () => {
+    const { service, redis, userRepository } = createAuthService({
+      bcrypt: { hash: vi.fn(async () => 'new-password-hash') },
+      userRepository: { updatePasswordHash: vi.fn(async () => true) },
+    });
+    redis.get = vi.fn(async () => JSON.stringify({
+      userId: 'staff-1',
+      email: 'staff@abchardware.ph',
+      issuedAt: Date.now(),
+    }));
+    service._revokeAllTrustedDevices = vi.fn(async () => undefined);
+
+    const result = await service.resetPassword({ token: 'single-use-token', newPassword: 'NewPassword123!' });
+
+    expect(result).toEqual({ success: true, message: 'Password has been reset successfully' });
+    expect(result.token).toBeUndefined();
+    expect(userRepository.updatePasswordHash).toHaveBeenCalledWith('staff-1', expect.any(String));
+    // A business password reset revokes trusted devices for that account only.
+    expect(service._revokeAllTrustedDevices).toHaveBeenCalledWith('staff-1');
   });
 });
 

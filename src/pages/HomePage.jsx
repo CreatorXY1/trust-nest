@@ -14,30 +14,38 @@ import Modal from '../components/ui/Modal';
 /**
  * PortalConflictDialog
  *
- * Displayed when an authenticated customer navigates to /seller/login (or any
- * seller auth route) and is redirected back here by SellerAuthLayout with
- * the `?portal_conflict=seller_login` query parameter.
+ * Displayed when an authenticated customer is bounced away from another
+ * portal's routes and is redirected back here:
+ *   - `?portal_conflict=seller_login` — from SellerAuthLayout (buyer tried to
+ *     open /seller/login or another seller auth route).
+ *   - `?portal_conflict=store_hub` — from StoreHubGuestLayout (buyer tried to
+ *     open a /store-hub/* route).
  *
  * IMPORTANT: This dialog is a UI NOTIFICATION ONLY.  The authorization
- * decision ("this buyer cannot access the seller login page") is made
- * exclusively by SellerAuthLayout.  This component must never be used as
- * an authorization gate — it only displays a message after the fact.
+ * decision ("this buyer cannot access that portal") is made exclusively by
+ * SellerAuthLayout / StoreHubGuestLayout.  This component must never be used
+ * as an authorization gate — it only displays a message after the fact.
  */
-function PortalConflictDialog({ isOpen, onClose }) {
+function PortalConflictDialog({ conflict, isOpen, onClose }) {
+  const isStoreHub = conflict === 'store_hub';
+  const title = isStoreHub ? 'Store Hub Access Restricted' : 'Seller Portal Access Restricted';
+  const body = isStoreHub
+    ? 'You must logout your buyer account first before opening the Store Hub.'
+    : 'You must logout your account first before going to the seller login portal page.';
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Seller Portal Access Restricted"
+      title={title}
       size="sm"
       className="seller-transition-dialog"
     >
       <div className="seller-transition-dialog__icon" aria-hidden="true">
         <i className="ti ti-building-store" />
       </div>
-      <p className="seller-transition-dialog__lead">Seller Portal Access Restricted</p>
+      <p className="seller-transition-dialog__lead">{title}</p>
       <p className="seller-transition-dialog__body">
-        You must logout your account first before going to the seller login portal page.
+        {body}
       </p>
       <div className="seller-transition-dialog__actions">
         <button
@@ -67,16 +75,21 @@ export default function HomePage() {
   const [newArrivalsError, setNewArrivalsError] = useState('');
 
   // Portal conflict dialog state.
-  // The param is a UI signal from SellerAuthLayout meaning: "an authenticated
-  // customer tried to visit a seller auth route and was redirected here".
+  // The param is a UI signal from SellerAuthLayout (seller_login) or
+  // StoreHubGuestLayout (store_hub) meaning: "an authenticated customer tried
+  // to visit that portal's route and was redirected here".
   // We read it once, then remove it from the URL so it does not persist
   // across refreshes, bookmarks, or sharing of the URL.
+  const portalConflict = searchParams.get('portal_conflict');
+  const portalConflictKind = portalConflict === 'seller_login' || portalConflict === 'store_hub'
+    ? portalConflict
+    : null;
   const [showPortalConflictDialog, setShowPortalConflictDialog] = useState(
-    () => searchParams.get('portal_conflict') === 'seller_login'
+    () => portalConflictKind !== null
   );
 
   useEffect(() => {
-    if (searchParams.get('portal_conflict') === 'seller_login') {
+    if (portalConflictKind !== null) {
       // Remove the param from the URL without a navigation/re-render.
       // replaceState keeps history clean; the dialog is already open.
       // Use a try/catch: in test environments window.location.href may be
@@ -147,6 +160,7 @@ export default function HomePage() {
     <div className="tn-home">
       {/* Portal conflict notification dialog (UI signal only — NOT an auth gate) */}
       <PortalConflictDialog
+        conflict={portalConflictKind}
         isOpen={showPortalConflictDialog}
         onClose={closePortalConflictDialog}
       />

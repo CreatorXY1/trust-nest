@@ -1787,13 +1787,29 @@ async function ensureTrustedDevicesTable() {
         CREATE TABLE IF NOT EXISTS trusted_devices (
           id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
           user_id         UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          portal          TEXT        NOT NULL CHECK (portal IN ('buyer','seller')),
+          portal          TEXT        NOT NULL CHECK (portal IN ('buyer','seller','store_hub')),
           device_token_hash TEXT      NOT NULL,
           created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           expires_at      TIMESTAMPTZ NOT NULL,
           last_used_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           UNIQUE (user_id, portal, device_token_hash)
         )
+    `);
+    // Databases created before Store Hub Remember Me shipped carry the older
+    // portal CHECK ('buyer','seller'). Widen it (idempotently) so Store Hub
+    // logins can persist trusted devices. Widening never invalidates existing
+    // rows; the constraint name is the one Postgres auto-generates for both the
+    // inline definition above and the legacy one.
+    await db.query(`
+        DO $$
+        BEGIN
+            ALTER TABLE trusted_devices DROP CONSTRAINT IF EXISTS trusted_devices_portal_check;
+            ALTER TABLE trusted_devices
+              ADD CONSTRAINT trusted_devices_portal_check CHECK (portal IN ('buyer','seller','store_hub'));
+        EXCEPTION
+            WHEN undefined_table THEN NULL;
+            WHEN duplicate_object THEN NULL;
+        END $$;
     `);
     await db.query(`CREATE INDEX IF NOT EXISTS idx_trusted_devices_user_portal ON trusted_devices (user_id, portal)`);
     await db.query(`CREATE INDEX IF NOT EXISTS idx_trusted_devices_expires_at ON trusted_devices (expires_at)`);

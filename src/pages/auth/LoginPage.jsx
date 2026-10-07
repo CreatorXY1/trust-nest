@@ -69,7 +69,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { login, logout, verifyOtp, resendOtp, loading, isAuthenticated, user } = useAuth();
+  const { login, logout, verifyOtp, resendOtp, loading, isAuthenticated, user, storeHubContext } = useAuth();
 
   const [form, setForm] = useState({
     email: '',
@@ -140,7 +140,12 @@ export default function LoginPage() {
   if (requestedPortal === 'seller') {
     return <Navigate to="/seller/login" replace state={{ from: location.state?.from }} />;
   }
-  if (isAuthenticated) return <Navigate to={getAuthenticatedHome(user)} replace />;
+  // If already authenticated and the destination is the Store Hub registration page,
+  // honour it so that a buyer who just signed in is returned to the registration form.
+  if (isAuthenticated && location.state?.from === '/store-hub/register-business') {
+    return <Navigate to="/store-hub/register-business" replace />;
+  }
+  if (isAuthenticated) return <Navigate to={getAuthenticatedHome(user, storeHubContext)} replace />;
 
   function choosePortal(portal) {
     if (portal === 'seller') {
@@ -204,6 +209,11 @@ export default function LoginPage() {
 
       const hasExplicitRedirect = redirectTo !== '/';
       if (hasExplicitRedirect) {
+        // Always honour an explicit redirect to the Store Hub registration page.
+        if (redirectTo === '/store-hub/register-business') {
+          navigate(redirectTo, { replace: true });
+          return;
+        }
         const redirectPortal = portalFromPath(redirectTo);
         if (redirectPortal === selectedPortal) {
           navigate(redirectTo, { replace: true });
@@ -253,6 +263,11 @@ export default function LoginPage() {
 
     const hasExplicitRedirect = redirectTo !== '/';
     if (hasExplicitRedirect) {
+      // Always honour an explicit redirect to the Store Hub registration page.
+      if (redirectTo === '/store-hub/register-business') {
+        navigate(redirectTo, { replace: true });
+        return;
+      }
       const redirectPortal = portalFromPath(redirectTo);
       if (redirectPortal === selectedPortal) {
         navigate(redirectTo, { replace: true });

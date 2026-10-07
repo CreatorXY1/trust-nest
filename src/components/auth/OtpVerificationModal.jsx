@@ -23,6 +23,11 @@ export default function OtpVerificationModal({
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
   const [cooldown, setCooldown] = useState(false);
+  // After an incorrect code the backend locks further verification for ~5
+  // minutes (lockedUntil epoch ms). While active, digit entry and Verify are
+  // disabled and a live countdown tells the user to wait.
+  const [lockUntil, setLockUntil] = useState(null);
+  const [lockSecondsLeft, setLockSecondsLeft] = useState(0);
 
   const inputRefs = useRef([]);
 
@@ -34,6 +39,8 @@ export default function OtpVerificationModal({
       setError(null);
       setSuccessMessage(null);
       setCooldown(false);
+      setLockUntil(null);
+      setLockSecondsLeft(0);
       setTimeout(() => {
         inputRefs.current[0]?.focus();
       }, 100);
@@ -54,6 +61,28 @@ export default function OtpVerificationModal({
     }, 1000);
     return () => clearInterval(timer);
   }, [isOpen, timeLeft]);
+
+  // Lock countdown — re-enables OTP entry the moment the wait period lapses so
+  // the user can immediately try the code that was emailed to them.
+  useEffect(() => {
+    if (!isOpen || !lockUntil) {
+      setLockSecondsLeft(0);
+      return;
+    }
+    const update = () => {
+      const remaining = Math.ceil((lockUntil - Date.now()) / 1000);
+      if (remaining <= 0) {
+        setLockSecondsLeft(0);
+        setLockUntil(null);
+        setError(null);
+      } else {
+        setLockSecondsLeft(remaining);
+      }
+    };
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [isOpen, lockUntil]);
 
   const handleDigitChange = (index, value) => {
     setError(null);
@@ -117,19 +146,44 @@ export default function OtpVerificationModal({
       setError('Verification code has expired. Please request a new code.');
       return;
     }
+    if (lockSecondsLeft > 0) {
+      setError(`Too many incorrect attempts. Please try again in ${formatTimer(lockSecondsLeft)} with the code sent to your email.`);
+      return;
+    }
 
     setIsVerifying(true);
     setError(null);
     try {
       await onVerify({ otpSessionId, code });
     } catch (err) {
-      setError(err?.message || 'Invalid verification code. Please try again.');
-      setDigits(['', '', '', '', '', '']);
-      inputRefs.current[0]?.focus();
+      // The backend signals an entry lock after an incorrect attempt via a 429
+      // (during an active lock) or via lockedUntil in the error payload (set the
+      // moment the first wrong code is submitted). Either way the UI must block
+      // further entry and show a 5-minute countdown.
+      const details = err?.payload ?? {};
+      if (err?.status === 429 || details?.lockedUntil) {
+        const lockedMillis = Number(details?.lockedUntil) || (
+          Date.now() + (Number(details?.retryAfterSeconds) || OTP_EXPIRES_IN_SECONDS) * 1000
+        );
+        const isFreshLock = !lockUntil || lockedMillis > lockUntil;
+        setLockUntil(lockedMillis);
+        if (isFreshLock) {
+          // The backend extends the session past the lock (expiresAt = lockedUntil
+          // + a fresh 5-minute window) so the SAME emailed code stays valid once
+          // the wait ends. Mirror that in the visible countdown so the code does
+          // not appear expired right when entry is re-enabled.
+          setTimeLeft((Number(details?.retryAfterSeconds) || OTP_EXPIRES_IN_SECONDS) + OTP_EXPIRES_IN_SECONDS);
+        }
+        setError(err?.message || 'Too many incorrect verification attempts. Please wait 5 minutes before trying again.');
+      } else {
+        setError(err?.message || 'Invalid verification code. Please try again.');
+        setDigits(['', '', '', '', '', '']);
+        inputRefs.current[0]?.focus();
+      }
     } finally {
       setIsVerifying(false);
     }
-  }, [code, isComplete, isVerifying, onVerify, otpSessionId, timeLeft]);
+  }, [code, isComplete, isVerifying, lockSecondsLeft, lockUntil, onVerify, otpSessionId, timeLeft]);
 
   const handleResend = async () => {
     if (isResending || cooldown) return;
@@ -199,9 +253,10 @@ export default function OtpVerificationModal({
               inputMode="numeric"
               maxLength={1}
               value={digit}
-              disabled={isVerifying}
+              disabled={isVerifying || lockSecondsLeft > 0}
               onChange={(e) => handleDigitChange(idx, e.target.value)}
               onKeyDown={(e) => handleKeyDown(idx, e)}
+              aria-disabled={lockSecondsLeft > 0}
               className={`w-11 h-13 sm:w-12 sm:h-14 text-center text-2xl font-bold rounded-lg border focus:outline-none focus:ring-2 transition-all ${timeLeft === 0
                   ? 'border-red-300 dark:border-red-700 bg-red-50/50 dark:bg-red-950/20 text-slate-400'
                   : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-brand-500 focus:ring-brand-500/20'
@@ -212,7 +267,12 @@ export default function OtpVerificationModal({
 
         {/* Countdown & Status */}
         <div className="flex items-center justify-between text-xs sm:text-sm">
-          {timeLeft > 0 ? (
+          {lockSecondsLeft > 0 ? (
+            <span className="text-red-600 dark:text-red-400 font-medium flex items-center gap-1.5">
+              <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+              Try again in: <strong className="font-mono">{formatTimer(lockSecondsLeft)}</strong>
+            </span>
+          ) : timeLeft > 0 ? (
             <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
               <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               Code expires in: <strong className="text-slate-700 dark:text-slate-200 font-mono">{formatTimer(timeLeft)}</strong>
@@ -226,7 +286,7 @@ export default function OtpVerificationModal({
           <button
             type="button"
             onClick={handleResend}
-            disabled={isResending || cooldown || (timeLeft > 0 && timeLeft < 55)}
+            disabled={isResending || cooldown || (timeLeft > 0 && timeLeft < 55) || lockSecondsLeft > 0}
             className="text-brand-600 dark:text-brand-400 hover:underline font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isResending ? 'Resending...' : 'Resend Code'}
@@ -247,7 +307,7 @@ export default function OtpVerificationModal({
           <Button
             type="button"
             onClick={handleVerify}
-            disabled={!isComplete || isVerifying || timeLeft <= 0}
+            disabled={!isComplete || isVerifying || timeLeft <= 0 || lockSecondsLeft > 0}
             className="flex-1"
           >
             {isVerifying ? (

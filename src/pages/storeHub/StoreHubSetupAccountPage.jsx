@@ -10,6 +10,7 @@ export default function StoreHubSetupAccountPage() {
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
   const [busy,setBusy]=useState(false);
+  const [showPassword,setShowPassword]=useState(false);
 
   async function submit(event) {
     event.preventDefault();setBusy(true);setError('');setMessage('');
@@ -43,7 +44,12 @@ export default function StoreHubSetupAccountPage() {
           <input required minLength={2} maxLength={120} autoComplete="name" value={form.name} onChange={(event)=>setForm((old)=>({...old,name:event.target.value}))} className="rounded-xl border border-slate-300 px-4 py-3" />
         </label>
         <label className="grid gap-2 text-sm font-medium text-slate-700">Create a password
-          <input required type="password" minLength={9} maxLength={128} autoComplete="new-password" value={form.password} onChange={(event)=>setForm((old)=>({...old,password:event.target.value}))} className="rounded-xl border border-slate-300 px-4 py-3" />
+          <div className="relative flex items-center">
+            <input required type={showPassword?'text':'password'} minLength={9} maxLength={128} autoComplete="new-password" value={form.password} onChange={(event)=>setForm((old)=>({...old,password:event.target.value}))} className="w-full rounded-xl border border-slate-300 px-4 py-3 pr-12" />
+            <button type="button" onClick={()=>setShowPassword((current)=>!current)} aria-label={showPassword?'Hide password':'Show password'} aria-pressed={showPassword} className="password-toggle" tabIndex={-1}>
+              <i className={`ti ${showPassword?'ti-eye-off':'ti-eye'}`} aria-hidden="true" />
+            </button>
+          </div>
           <span className="text-xs font-normal text-slate-500">Use more than 8 characters with uppercase, lowercase, a number, and a symbol.</span>
         </label>
       </>}

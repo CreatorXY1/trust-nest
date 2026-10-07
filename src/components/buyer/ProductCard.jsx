@@ -7,7 +7,7 @@ import TrustBadge from '../ui/TrustBadge';
 
 export default function ProductCard({ product }) {
   const { addItem } = useCart();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, storeHubContext } = useAuth();
   const navigate = useNavigate();
   const [added, setAdded] = useState(false);
   const [imgError, setImgError] = useState(false);
@@ -25,8 +25,8 @@ export default function ProductCard({ product }) {
       navigate('/login', { state: { from: `/products/${product.id}` } });
       return;
     }
-    if (!isBuyerUser(user)) {
-      navigate(getPortalHome(user), { replace: true });
+    if (!isBuyerUser(user, storeHubContext)) {
+      navigate(getPortalHome(user, storeHubContext), { replace: true });
       return;
     }
 

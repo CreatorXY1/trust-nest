@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
@@ -19,6 +19,7 @@ import {
   getCurrencyForCountry,
   normalizeCountryName,
 } from '../../constants/countryCurrency';
+import { getPortalHome } from '../../utils/authSession';
 
 const EMPTY_ADDRESS = {
   fullName: '',
@@ -113,10 +114,22 @@ const MISSING_FIELD_LABELS = {
   governmentId: 'Government ID Number',
 };
 
+// Fix 6 — authoritative Store Hub role labels. The Account Snapshot must
+// never present a raw `users.role` value as the account's portal identity
+// when the server has resolved an active Store Hub relationship for this
+// account (a business Manager who originally registered as a buyer keeps
+// `users.role = 'buyer'` — the relationship, not the role column, decides
+// which portal owns the identity).
+const STORE_HUB_ROLE_LABELS = {
+  manager: 'Manager (Store Hub)',
+  seller: 'Seller (Store Hub)',
+  delivery: 'Delivery Worker (Store Hub)',
+};
+
 export default function ProfilePage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, updateUser, refreshUser, logout } = useAuth();
+  const { user, updateUser, refreshUser, logout, storeHubContext } = useAuth();
   const isSellerRoute = location.pathname.startsWith('/seller/');
   const isSellerSettingsRoute = location.pathname === '/seller/settings';
   const titleClassName = isSellerRoute
@@ -160,6 +173,10 @@ export default function ProfilePage() {
   const showSellerQualification = isBusinessSeller;
   const showProfileSections = !isSellerSettingsRoute;
   const showSettingsSections = !isSellerRoute || isSellerSettingsRoute;
+
+  const storeHubRoleLabel = storeHubContext
+    ? STORE_HUB_ROLE_LABELS[String(storeHubContext.interface ?? '').toLowerCase()] ?? 'Store Hub Employee'
+    : null;
 
   const [sellerQualification, setSellerQualification] = useState(null);
   const [sellerQualificationLoading, setSellerQualificationLoading] = useState(false);
@@ -208,6 +225,11 @@ export default function ProfilePage() {
     let ignore = false;
 
     async function loadAddresses() {
+      // A Store Hub identity never loads Buyer Portal data from this page.
+      if (storeHubContext) {
+        setAddressesLoading(false);
+        return;
+      }
       try {
         setAddressesLoading(true);
         const data = await addressesAPI.list();
@@ -221,13 +243,13 @@ export default function ProfilePage() {
 
     loadAddresses();
     return () => { ignore = true; };
-  }, []);
+  }, [storeHubContext]);
 
   useEffect(() => {
     let ignore = false;
 
     async function loadSellerQualification() {
-      if (!showSellerQualification) {
+      if (!showSellerQualification || storeHubContext) {
         if (!ignore) setSellerQualification(null);
         return;
       }
@@ -246,7 +268,7 @@ export default function ProfilePage() {
 
     loadSellerQualification();
     return () => { ignore = true; };
-  }, [showSellerQualification, user]);
+  }, [showSellerQualification, user, storeHubContext]);
 
   const joinedAt = useMemo(
     () => (user?.created_at ? dateTime(user.created_at) : ''),
@@ -631,6 +653,16 @@ export default function ProfilePage() {
     navigate('/');
   }
 
+  // Fix 5 — defense-in-depth: a Store Hub / business identity must never
+  // render the Buyer Portal profile surface, even if this page is mounted
+  // outside ProtectedLayout. `storeHubContext` is resolved server-side by
+  // /api/auth/me (never from the URL or localStorage), so a Manager, Seller,
+  // or Delivery worker always bounces back to their own portal and no buyer
+  // UI — including the "Role: buyer" snapshot — can be displayed for them.
+  if (storeHubContext) {
+    return <Navigate to={getPortalHome(user, storeHubContext)} replace />;
+  }
+
   return (
     <div className="space-y-6 pb-6">
       <div>
@@ -962,7 +994,9 @@ export default function ProfilePage() {
             </div>
             <p className="text-sm">{user?.name}</p>
             <p className="text-sm text-slate-muted">{user?.email}</p>
-            <p className="text-xs text-slate-dim mt-2">Role: {user?.role}</p>
+            <p className="text-xs text-slate-dim mt-2">
+              Role: {storeHubRoleLabel ?? user?.role}
+            </p>
             {user?.age ? <p className="text-xs text-slate-dim">Age: {user.age}</p> : null}
             {user?.lives_in ? <p className="text-xs text-slate-dim">Live in: {user.lives_in}</p> : null}
             {user?.preferred_currency ? (

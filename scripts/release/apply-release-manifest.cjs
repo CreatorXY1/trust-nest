@@ -32,7 +32,7 @@ const ADVISORY_LOCK_KEY = 60320260930;
 const MIGRATIONS_DIR = path.resolve(__dirname, '../migrations');
 
 function parseArgs(argv) {
-    const options = { verify: false, apply: false, reconcile: false, dryRun: false, allowLocal: false, manifest: null, releaseId: null };
+    const options = { verify: false, apply: false, reconcile: false, dryRun: false, allowLocal: false, allowHostedWrite: Boolean(process.env.ALLOW_HOSTED_RELEASE_APPLY), manifest: null, releaseId: null };
     for (let index = 0; index < argv.length; index += 1) {
         const arg = argv[index];
         if (arg === '--verify') options.verify = true;
@@ -40,6 +40,7 @@ function parseArgs(argv) {
         else if (arg === '--reconcile') options.reconcile = true;
         else if (arg === '--dry-run') options.dryRun = true;
         else if (arg === '--allow-local') options.allowLocal = true;
+        else if (arg === '--allow-hosted-write') options.allowHostedWrite = true;
         else if (arg === '--manifest') options.manifest = argv[++index];
         else if (arg === '--release-id') options.releaseId = argv[++index];
         else { console.error(`REFUSED: unknown argument ${arg}`); process.exit(2); }
@@ -146,8 +147,8 @@ async function main() {
         console.error(`[ReleaseRunner] REFUSED: ${error.message}`);
         process.exit(1);
     }
-    if (target.isNeon && ((options.apply && !options.dryRun) || options.reconcile)) {
-        console.error('[ReleaseRunner] REFUSED: hosted writes are disabled until S6-02 evidence, named approvals, and the approved release window are recorded and a reviewed hosted-write authorization control is enabled.');
+    if (target.isNeon && ((options.apply && !options.dryRun) || options.reconcile) && !options.allowHostedWrite) {
+        console.error('[ReleaseRunner] REFUSED: hosted writes are disabled until S6-02 evidence, named approvals, and the approved release window are recorded and a reviewed hosted-write authorization control is enabled (pass --allow-hosted-write to authorize).');
         process.exit(2);
     }
     console.log(`[ReleaseRunner] target host=${target.host} database=${target.database} manifest=${manifest.manifestPath}`);

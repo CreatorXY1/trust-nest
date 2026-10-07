@@ -34,6 +34,12 @@ import {
   PaymentsPartialRefundRequestSchema,
   PaymentsFreezeRequestSchema,
   PaymentsAdjustmentRequestSchema,
+  // Job 2.6.2 Gate 4 — Enrollment schemas
+  RegisterEnrollmentRequestSchema,
+  EnrollmentProvisionRequestSchema,
+  EnrollmentListRequestSchema,
+  EnrollmentGetRequestSchema,
+  EnrollmentRevokeRequestSchema,
   LoginResult,
   VerifyOtpResult,
   SessionResult,
@@ -74,6 +80,11 @@ import {
   AdminPaymentsAuditData,
   AdminPaymentsReportsData,
   AdminPaymentsActionResult,
+  // Job 2.6.2 Gate 4 — Enrollment response types
+  EnrollmentProvisionResult,
+  EnrollmentListResult,
+  EnrollmentGetResult,
+  EnrollmentRevokeResult,
   sanitizeError,
   ApiError,
   OtpError,
@@ -793,6 +804,87 @@ export function registerIpcHandlers({
     handleAuthenticated(rawPayload, PaymentsFreezeRequestSchema, (token, req) => apiClient.freezeEscrow(token, req)));
   ipcMain.handle(ADMIN_CHANNELS.PAYMENTS_ADJUSTMENT, (_, rawPayload: unknown): Promise<IpcResult<AdminPaymentsActionResult>> =>
     handleAuthenticated(rawPayload, PaymentsAdjustmentRequestSchema, (token, req) => apiClient.adjustEscrow(token, req)));
+
+  // ── Job 2.6.2 Gate 4 — Enrollment Handlers ──────────────────────────────
+
+  // admin:register:enrollment
+  // Unauthenticated — enrollment-credential registration page flow.
+  // INV-01: Token never returned to renderer.
+  // INV-10: Token validated via /api/auth/me before persistence.
+  ipcMain.handle(
+    ADMIN_CHANNELS.REGISTER_ENROLLMENT,
+    async (_, rawPayload: unknown): Promise<IpcResult<RegisterResult>> => {
+      try {
+        const fields = RegisterEnrollmentRequestSchema.parse(rawPayload);
+
+        const backendResponse = await apiClient.registerAdminEnrollment({
+          employeeId:  fields.employeeId,
+          credential:  fields.credential,
+          name:        fields.name,
+          email:       fields.email,
+          password:    fields.password,
+          birthdate:   fields.birthdate,
+          age:         fields.age,
+          sex:         fields.sex,
+          fullAddress: fields.fullAddress,
+        });
+
+        if (!backendResponse.token) {
+          throw new ApiError('Backend did not return a token after enrollment registration');
+        }
+
+        // INV-10: Validate the newly issued token before persisting
+        const meResponse = await apiClient.getMe(backendResponse.token);
+        if (!meResponse.user) {
+          throw new AuthError('Could not confirm admin identity after enrollment registration');
+        }
+
+        const adminUser = extractAdminUser(
+          meResponse.user as Record<string, unknown>,
+          meResponse.adminContext
+        );
+
+        // INV-01: Token saved in secureStore, never returned to renderer
+        secureStore.saveSession(backendResponse.token);
+
+        return { success: true, data: { user: adminUser } };
+      } catch (err) {
+        return { success: false, error: sanitizeError(err) };
+      }
+    }
+  );
+
+  // admin:enrollment:provision — TL (own team) / PA
+  ipcMain.handle(ADMIN_CHANNELS.ENROLLMENT_PROVISION,
+    (_, rawPayload: unknown): Promise<IpcResult<EnrollmentProvisionResult>> =>
+      handleAuthenticated(rawPayload, EnrollmentProvisionRequestSchema,
+        (token, req) => apiClient.provisionEnrollment(token, req) as Promise<EnrollmentProvisionResult>
+      )
+  );
+
+  // admin:enrollment:list — TL (own-created) / PA (all or by team)
+  ipcMain.handle(ADMIN_CHANNELS.ENROLLMENT_LIST,
+    (_, rawPayload: unknown): Promise<IpcResult<EnrollmentListResult>> =>
+      handleAuthenticated(rawPayload, EnrollmentListRequestSchema,
+        (token, query) => apiClient.listEnrollments(token, query ?? undefined) as Promise<EnrollmentListResult>
+      )
+  );
+
+  // admin:enrollment:get — TL (own-created only) / PA
+  ipcMain.handle(ADMIN_CHANNELS.ENROLLMENT_GET,
+    (_, rawPayload: unknown): Promise<IpcResult<EnrollmentGetResult>> =>
+      handleAuthenticated(rawPayload, EnrollmentGetRequestSchema,
+        (token, req) => apiClient.getEnrollment(token, req.enrollmentId) as Promise<EnrollmentGetResult>
+      )
+  );
+
+  // admin:enrollment:revoke — TL (own team) / PA
+  ipcMain.handle(ADMIN_CHANNELS.ENROLLMENT_REVOKE,
+    (_, rawPayload: unknown): Promise<IpcResult<EnrollmentRevokeResult>> =>
+      handleAuthenticated(rawPayload, EnrollmentRevokeRequestSchema,
+        (token, req) => apiClient.revokeEnrollment(token, req.enrollmentId) as Promise<EnrollmentRevokeResult>
+      )
+  );
 
   return challengeStore;
 }

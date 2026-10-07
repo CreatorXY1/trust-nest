@@ -2267,11 +2267,14 @@ COMMIT;
 -- A row is created when a user completes OTP with "Remember me" checked.
 -- The plaintext device_token is returned to the client once; only the SHA-256
 -- hash is stored here so a DB breach cannot be used to bypass OTP.
+-- portal scopes the trust to one sign-in surface: buyer marketplace, the legacy
+-- seller portal, or the Store Hub (Manager/Seller/Delivery Worker) login, so
+-- trust records are never shared across authentication contexts.
 CREATE TABLE IF NOT EXISTS trusted_devices (
   id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id         UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  -- portal keeps customer and seller trust records isolated
-  portal          TEXT        NOT NULL CHECK (portal IN ('buyer','seller')),
+  -- portal keeps buyer, seller, and Store Hub trust records isolated
+  portal          TEXT        NOT NULL CHECK (portal IN ('buyer','seller','store_hub')),
   device_token_hash TEXT      NOT NULL,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at      TIMESTAMPTZ NOT NULL,
