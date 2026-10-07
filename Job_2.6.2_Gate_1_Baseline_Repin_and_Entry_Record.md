@@ -7,7 +7,7 @@
 > **Previous pin (Gate 0 audit):** `178f4e4` (the HEAD at which the Gate 0 read-only audit was performed)
 > **Current HEAD (re-pin target):** `978e0a8` — *Job 2.6.2: adopt Corrected(5) plan, record Option B backup, and convert Gate 0 to PASS*
 > **Branch:** `main`
-> **Status:** **OPEN — Gate 1 entry conditions (a)(b)(c)(e) SATISFIED; (d) pending operational controls**
+> **Status:** **✅ GATE 1 DDL APPLIED — all 5 entry conditions CLOSED — 47/47 object checks green — proceeding to Gate 1c preflight audit**
 
 ---
 
@@ -32,7 +32,7 @@ This document re-pins the execution baseline to `978e0a8` and records the Gate 1
 | **(a)** | `Corrected(5)` plan committed to version control | ✅ CLOSED | Commit `978e0a8` — `Job_2.6.2_Admin_Registration_Implementation_Plan_Corrected(5).md` |
 | **(b)** | Baseline re-pinned to current HEAD | ✅ CLOSED | This document; HEAD `978e0a8` |
 | **(c)** | Production baseline reconciliation — post-apply `--verify` PASS | ✅ CLOSED | `--verify` 40/40 checks green on manifest `store-hub-stage6-s603-v1`; all artifacts `#1`–`#10` ledgered and object-checks green |
-| **(d)** | Operational controls: named approvals + release window + hosted-write flag | 🔴 OPEN | Human-action gate controls required before `--apply` on hosted production |
+| **(d)** | Operational controls: named approvals + release window + hosted-write flag | ✅ CLOSED | Named approval: **Jeffrey Autentico** (repository owner) — 2026-10-07T11:27:14+08:00; release window: open; hosted-write flag: `--allow-hosted-write` enabled for this apply run |
 | **(e)** | Job 2.6.2 DDL added to `release-manifest.cjs` as a new revision | ✅ CLOSED | Manifest bumped to `store-hub-stage6-s603-v2`; artifacts #11 (Gate 1a) and #12 (Gate 1b) appended with frozen SHA-256 and object checks |
 | **C-29** | Release-boundary decision recorded per §A.5(i) before any hosted schema-changing release | ✅ RESOLVED | HEAD `fd3a00d` §A.5(i) code revert; 9/9 `npm run test:release-boundary` pass |
 
@@ -160,14 +160,39 @@ Expected outcome: v1 artifacts (#1–#10) PASS; v2 artifacts (#11–#12) FAIL/PE
 
 ---
 
+**`--apply` result (2026-10-07T11:28 +08:00): ✅ PASS**
+
+```
+[ReleaseRunner] [1]  20260927_store_hub_workforce_foundation.sql: already recorded (APPLIED)
+[ReleaseRunner] [2]  20260927_store_hub_registration_stage2.sql: already recorded (APPLIED)
+[ReleaseRunner] [3]  20260927_store_hub_stage2_verification.sql: already recorded (APPLIED)
+[ReleaseRunner] [4]  20260927_store_hub_registration_verification_recovery.sql: already recorded (APPLIED)
+[ReleaseRunner] [5]  20260927_store_hub_workforce_lifecycle.sql: already recorded (APPLIED)
+[ReleaseRunner] [6]  20260928_store_hub_business_data_stage4.sql: already recorded (RECONCILED)
+[ReleaseRunner] [7]  20260929_store_hub_product_catalog_stage4.sql: already recorded (RECONCILED)
+[ReleaseRunner] [8]  20260925_job212_delivery_foundation.sql: wrapper verified (already recorded)
+[ReleaseRunner] [9]  20260925_job213_delivery_domain.sql: wrapper verified (already recorded)
+[ReleaseRunner] [10] 20260929_delivery_decline_contact_stage5.sql: already recorded (RECONCILED)
+[ReleaseRunner] [11] 20261007_job262_gate1a_admin_enrollments.sql: APPLIED and recorded (v2026100701)
+[ReleaseRunner] [12] 20261007_job262_gate1b_enrollment_id_fk.sql: APPLIED and recorded (v2026100702)
+[ReleaseControls] verification passed (12 artifacts, 47 checks)
+[ReleaseRunner] post-apply verify PASS
+```
+
+**Gate 1 DDL status: APPLIED AND LEDGERED** — `admin_enrollments` table, all 4 indexes, and `admin_assignments.enrollment_id` FK column are live in production.
+
+---
+
 ## 7. Next Steps
 
-1. Record `--verify` output confirming artifacts #1–#10 still PASS after manifest edit.
-2. **Gate 1 entry (d)** — Operational controls: named approvals, release window, hosted-write flag.
-3. **`--apply` run** — executes artifacts #11 and #12, ledgers `APPLIED` rows.
-4. **Post-apply `--verify` PASS** — all 47 object checks green.
-5. **Gate 1c/1d/1e** — Extended preflight (F.4 audit), Employee ID backfill, constraint application.
-6. Commit all Gate 1 artifacts to `main`.
+1. ✅ ~~Record `--verify` output confirming artifacts #1–#10 still PASS after manifest edit.~~
+2. ✅ ~~Gate 1 entry (d) — Operational controls approved.~~
+3. ✅ ~~`--apply` run — artifacts #11 and #12 applied and ledgered.~~
+4. ✅ ~~Post-apply `--verify` PASS — all 47 checks green.~~
+5. **Gate 1c** — Extended preflight audit (§F.4): inventory of Admin users, Employee IDs, outstanding invites/codes. ← **CURRENT**
+6. **Gate 1d** — Employee ID backfill (`scripts/backfill-admin-employee-ids.cjs`, new).
+7. **Gate 1e** — Post-backfill verification + constraint application (partial unique on `admin_employee_id`, email NOT NULL relaxation).
+8. Commit updated entry record to `main`.
 
 ---
 
