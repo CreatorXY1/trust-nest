@@ -15,6 +15,7 @@ const { registerAdminDisputeRoutes, registerUserDisputeRoutes } = require('../ro
 const { registerVerificationRoutes } = require('../routes/verification.routes.cjs');
 const { registerAnalyticsAdminRoutes, registerAnalyticsRiskRoutes } = require('../routes/analytics.routes.cjs');
 const { registerAdminAssignmentRoutes } = require('../routes/adminAssignment.routes.cjs');
+const { registerEnrollmentRoutes } = require('../routes/enrollment.routes.cjs');
 const { registerNotificationRoutes } = require('../routes/notification.routes.cjs');
 const { registerChatRoutes } = require('../routes/chat.routes.cjs');
 const { registerCollaborationRoutes } = require('../routes/collaboration.routes.cjs');
@@ -127,6 +128,7 @@ function registerModularRoutes(app, deps) {
     routeDeps.authService = authRuntime.authService;
     registerStoreHubRoutes(app, routeDeps);
     registerAdminAssignmentRoutes(app, routeDeps);
+    registerEnrollmentRoutes(app, routeDeps);
     registerAnalyticsAdminRoutes(app, routeDeps);
     registerProductRoutes(app, routeDeps);
     registerOrderRoutes(app, routeDeps);
