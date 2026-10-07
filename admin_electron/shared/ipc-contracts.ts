@@ -174,6 +174,36 @@ export const RegisterEnrollmentRequestSchema = z.object({
 });
 export type RegisterEnrollmentRequest = z.infer<typeof RegisterEnrollmentRequestSchema>;
 
+// Job 2.6.2 Gate 4 — Enrollment management Zod schemas are declared below,
+// after ADMIN_TEAMS and ADMIN_FUNCTIONAL_ROLES (required by z.enum).
+
+
+// ── Job 2.6 Types ────────────────────────────────────────────────────────────
+
+export const ASSIGNMENT_STATUSES = [
+  'ACTIVE',
+  'UNASSIGNED',
+  'SUSPENDED',
+  'REVOKED',
+] as const;
+export type AssignmentStatus = (typeof ASSIGNMENT_STATUSES)[number];
+
+export const ADMIN_TEAMS = [
+  'FULFILLMENT_AND_LOGISTICS',
+  'TRUST_SAFETY_AND_RESOLUTION',
+  'MERCHANT_AND_CATALOG',
+  'FINANCE_AND_ESCROW',
+  'PLATFORM_GOVERNANCE',
+] as const;
+export type AdminTeam = (typeof ADMIN_TEAMS)[number];
+
+export const ADMIN_FUNCTIONAL_ROLES = [
+  'TEAM_MEMBER',
+  'TEAM_LEADER',
+  'PLATFORM_ADMINISTRATOR',
+] as const;
+export type AdminFunctionalRole = (typeof ADMIN_FUNCTIONAL_ROLES)[number];
+
 // Job 2.6.2 Gate 4 — Enrollment management (TL / PA)
 export const EnrollmentProvisionRequestSchema = z.object({
   employeeId: z
@@ -202,32 +232,6 @@ export const EnrollmentRevokeRequestSchema = z.object({
   enrollmentId: z.string().uuid('Enrollment ID must be a UUID'),
 });
 export type EnrollmentRevokeRequest = z.infer<typeof EnrollmentRevokeRequestSchema>;
-
-// ── Job 2.6 Types ────────────────────────────────────────────────────────────
-
-export const ASSIGNMENT_STATUSES = [
-  'ACTIVE',
-  'UNASSIGNED',
-  'SUSPENDED',
-  'REVOKED',
-] as const;
-export type AssignmentStatus = (typeof ASSIGNMENT_STATUSES)[number];
-
-export const ADMIN_TEAMS = [
-  'FULFILLMENT_AND_LOGISTICS',
-  'TRUST_SAFETY_AND_RESOLUTION',
-  'MERCHANT_AND_CATALOG',
-  'FINANCE_AND_ESCROW',
-  'PLATFORM_GOVERNANCE',
-] as const;
-export type AdminTeam = (typeof ADMIN_TEAMS)[number];
-
-export const ADMIN_FUNCTIONAL_ROLES = [
-  'TEAM_MEMBER',
-  'TEAM_LEADER',
-  'PLATFORM_ADMINISTRATOR',
-] as const;
-export type AdminFunctionalRole = (typeof ADMIN_FUNCTIONAL_ROLES)[number];
 
 export interface AdminAssignmentContext {
   assignmentId?: string | null;

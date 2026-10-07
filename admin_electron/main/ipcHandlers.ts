@@ -858,7 +858,7 @@ export function registerIpcHandlers({
   ipcMain.handle(ADMIN_CHANNELS.ENROLLMENT_PROVISION,
     (_, rawPayload: unknown): Promise<IpcResult<EnrollmentProvisionResult>> =>
       handleAuthenticated(rawPayload, EnrollmentProvisionRequestSchema,
-        (token, req) => apiClient.provisionEnrollment(token, req) as Promise<EnrollmentProvisionResult>
+        (token, req) => apiClient.provisionEnrollment(token, req) as unknown as Promise<EnrollmentProvisionResult>
       )
   );
 
