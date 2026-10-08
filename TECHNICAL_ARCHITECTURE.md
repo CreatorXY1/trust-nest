@@ -1311,9 +1311,10 @@ Phase 0A extracted backend slices currently include:
 | `secureStore` | `admin_electron/main/secureStore.ts` | OS-level token encryption via Electron `safeStorage` (Windows DPAPI, macOS Keychain). Zero raw tokens exposed to renderer. |
 | `apiClient` | `admin_electron/main/apiClient.ts` | Main-process HTTPS client injecting credentials, handling proxy/retries, and mapping errors to sanitized renderer types. |
 | `ipcHandlers` | `admin_electron/main/ipcHandlers.ts` | Main-process IPC dispatch with Zod 4 schema validation across all `ADMIN_CHANNELS`. |
-| `contextBridge` | `admin_electron/preload/index.ts` | Preload bridge exposing `window.adminApi` safely with context isolation and sandboxing. |
+| `contextBridge` | `admin_electron/preload/index.ts` | Preload bridge exposing `window.adminApi` safely with context isolation and sandboxing; includes authorized enrollment provisioning, list, detail, and revoke methods. |
 | `App` (State Machine) | `admin_electron/renderer/src/App.tsx` | View state machine managing `CHECKING_SESSION`, `LOGIN`, `REGISTER`, `ASSIGNMENT_REQUIRED`, and `ADMIN_SHELL`. |
 | `AdminShell` | `admin_electron/renderer/src/views/AdminShell.tsx` | Main shell with dynamic navigation filtering: renders only teams/modules matching `user.assignmentContext.modules`. |
+| `AdminTeamView` | `admin_electron/renderer/src/views/AdminTeamView.tsx` | Governed administrative workforce view with assignment lifecycle controls, invitation management, and permission-scoped enrollment credential analytics. |
 | `DashboardView` | `admin_electron/renderer/src/views/DashboardView.tsx` | Platform pulse, KPI metric cards (buyers, sellers, orders, disputes, deletion queue) via `GET /api/admin/overview`. |
 | `OrdersView` | `admin_electron/renderer/src/views/OrdersView.tsx` | Order list, search, status filters, order detail drawer, and status transitions under the **Job 2.5 Order-Team Safety Rule**. |
 | `DisputesView` | `admin_electron/renderer/src/views/DisputesView.tsx` | Dispute queue, evidence inspector, case notes, and admin investigation status updates. |
