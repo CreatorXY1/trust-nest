@@ -92,6 +92,7 @@ async function verifyNeonPostgres() {
 
     // Check Core Admin & Governance Tables
     const requiredTables = [
+      'admin_enrollments',
       'admin_assignments',
       'admin_invites',
       'admin_codes',
