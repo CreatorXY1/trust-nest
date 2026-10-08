@@ -1,4 +1,4 @@
-﻿# Job 2.6.2 — Admin Registration Architecture-to-Repository Implementation Plan — CORRECTED(5)
+# Job 2.6.2 — Admin Registration Architecture-to-Repository Implementation Plan — CORRECTED(5)
 
 > **Document type:** Corrected / reconciled implementation plan (planning only — Release-Control Reconciliation pass adopting amendments **A-1..A-6** (C-27-C-29), on top of the C-01-C-26 correction record)
 > **Date:** October 7, 2026 (A-1..A-6 adoption pass; C-19-C-26 passes October 1, 2026; the superseded corrected(2) revision was dated September 30, 2026)
@@ -211,9 +211,33 @@
 
 **TypeScript:** `npx tsc --noEmit` — 0 errors. **Boundary tests:** 9/9 pass.
 
+
+### Z.11 Gate 7 — Electron Shell UI Integration
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ SHIPPED |
+| **Date** | 2026-10-08 (UTC+8) |
+| **Commit** | `7ec0a65` |
+| **Phase** | §H.3 (preload) · §H.6 (RegisterModal) · §H.8 (AssignmentRequiredView) |
+
+**Files modified:**
+
+| File | Action | Key change |
+|---|---|---|
+| `admin_electron/preload/index.ts` | Modified | `register()` now invokes `REGISTER_ENROLLMENT` channel instead of legacy `REGISTER`; INV-01/INV-10 apply through existing main-process handler |
+| `admin_electron/renderer/src/views/RegisterModal.tsx` | Modified | Email field made **optional** (email-free registration is the normal path per Gate 1e §F.2); enrollment error codes (`ENROLLMENT_NOT_FOUND`, `ENROLLMENT_EXPIRED`, `ENROLLMENT_REVOKED`, `ENROLLMENT_CONSUMED`, `INVALID_ENROLLMENT_CREDENTIAL`, `EMPLOYEE_ID_IN_USE`, `EMAIL_IN_USE`) passed **verbatim** from server — no client-side differentiation (C-02 / §G.x) |
+| `admin_electron/renderer/src/views/AssignmentRequiredView.tsx` | Rewritten | Per §H.8 / D-12: code-entry form and `acceptAssignment()` call **removed**; replaced with informational status panel (UNASSIGNED / SUSPENDED / REVOKED) showing Employee ID, status badge, tailored copy, next-steps guidance, and **Sign Out only** |
+| `admin_electron/renderer/src/App.tsx` | Modified | `handleAssigned` callback removed; `AssignmentRequiredView` render updated to pass `onLogout` only |
+| `admin_electron/tests/assignmentViews.test.tsx` | Modified | `onAssigned` prop removed from test renders; UNASSIGNED/SUSPENDED tests assert informational panel + Sign Out only; `fireEvent` import removed |
+
+**Invariants preserved:** INV-01 (renderer never receives JWT) · INV-10 (token validated before `saveSession`) · C-02 (enrollment error messages server-authoritative, passed verbatim) · D-12 (`ASSIGNMENT_REQUIRED` state: Sign Out only) · §H.6 (email optional, company-domain hints removed)
+
+**Tests:** `npx tsc --noEmit` — 0 errors · **19 test files · 220/220 pass**
+
 ---
 
-### Z.11 Gate Status Summary (as of 2026-10-07 UTC+8)
+### Z.12 Gate Status Summary (as of 2026-10-08 UTC+8)
 
 | Gate | Description | Status | Commit |
 |---|---|---|---|
@@ -228,7 +252,7 @@
 | Gate 4 | Electron IPC integration | ✅ SHIPPED | `18d6b05` |
 | Gate 5 | Unit + integration tests | ⬜ PENDING | — |
 | Gate 6 | `/api/auth/me` + analytics enrollment view | ⬜ PENDING | — |
-| Gate 7 | Electron registration UI + enrollment management | ⬜ PENDING | — |
+| Gate 7 | Electron UI: preload + RegisterModal + AssignmentRequiredView | ✅ SHIPPED | `7ec0a65` |
 | Gate 8 | Full test harness + migration verifier | ⬜ PENDING | — |
 | Gate 9 | Legacy retirement | ⬜ PENDING | — |
 
