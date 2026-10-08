@@ -1828,10 +1828,12 @@ function Step5Payout({
 
 function RegistrationSuccess({ result, user, isDark }) {
   const navigate = useNavigate();
+  const { logout } = useAuth();
 
-  function goToStoreHubLogin() {
+  async function goToStoreHubLogin() {
+    await logout();
     const params = user?.email ? `?email=${encodeURIComponent(user.email)}` : '';
-    navigate(`/store-hub/login${params}`);
+    navigate(`/store-hub/login${params}`, { replace: true });
   }
 
   return (

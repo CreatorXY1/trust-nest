@@ -271,6 +271,7 @@ describe('StoreHubBusinessRegistrationPage', () => {
   });
 
   it('navigates through Step 4 to Step 5 (Payout Setup) and successfully submits registration', async () => {
+    const logoutMock = vi.fn().mockResolvedValue(undefined);
     const mockResult = {
       registrationId: 'reg-uuid-123',
       businessId: 'biz-uuid-456',
@@ -287,6 +288,7 @@ describe('StoreHubBusinessRegistrationPage', () => {
       isAuthenticated: true,
       user: { id: 'u1', name: 'Maria Santos', email: 'maria@example.com', email_verified_at: '2026-01-01', email_verification_status: 'VERIFIED' },
       storeHubContext: null,
+      logout: logoutMock,
     });
     renderPage();
 
@@ -326,7 +328,12 @@ describe('StoreHubBusinessRegistrationPage', () => {
     expect(screen.getByText(/Pending Business Verification/i)).toBeInTheDocument();
     expect(screen.getByText(/SETUP_ONLY/i)).toBeInTheDocument();
     expect(screen.getByText(/reg-uuid-123/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Sign In to Store Hub Manager Workspace/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Sign In to Store Hub Manager Workspace/i }));
+
+    await waitFor(() => {
+      expect(logoutMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('Store Hub Login')).toBeInTheDocument();
+    });
   });
 
   it('handles 409 conflict, 429 rate limit, and 503 readiness gate errors gracefully', async () => {
