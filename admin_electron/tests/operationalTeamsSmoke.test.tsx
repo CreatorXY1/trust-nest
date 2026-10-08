@@ -57,6 +57,10 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
       createAdminTeamInvite: vi.fn(),
       revokeAdminTeamInvite: vi.fn(),
       updateAdminAssignmentStatus: vi.fn(),
+      provisionEnrollment: vi.fn(),
+      listEnrollments: vi.fn().mockResolvedValue({ enrollments: [] }),
+      getEnrollment: vi.fn(),
+      revokeEnrollment: vi.fn(),
       // Wave-2: Sellers
       listSellers: vi.fn().mockResolvedValue({
         sellers: [

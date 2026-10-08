@@ -721,31 +721,8 @@ async function ensureUserProfileColumns() {
 }
 
 async function ensureAdminSystemTables() {
-    await db.query(`
-    CREATE TABLE IF NOT EXISTS admin_invites (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      email TEXT NOT NULL,
-      admin_role TEXT NOT NULL DEFAULT 'ADMIN' CHECK (admin_role IS NULL OR admin_role = 'ADMIN'),
-      invite_department TEXT,
-      invite_code_hash TEXT NOT NULL,
-      created_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      expires_at TIMESTAMPTZ NOT NULL,
-      used_at TIMESTAMPTZ,
-      used_by UUID REFERENCES users(id) ON DELETE SET NULL,
-      revoked_at TIMESTAMPTZ,
-      revoked_by UUID REFERENCES users(id) ON DELETE SET NULL
-    )
-  `);
-    await db.query(`
-    CREATE INDEX IF NOT EXISTS idx_admin_invites_email ON admin_invites (email)
-  `);
-    await db.query(`
-    CREATE INDEX IF NOT EXISTS idx_admin_invites_active
-      ON admin_invites (email, expires_at)
-      WHERE used_at IS NULL AND revoked_at IS NULL
-  `);
-
+    // Note: admin_invites and admin_codes are decommissioned and retired under Job 2.6.2 Gate 9.
+    // admin_seller_actions remains operational.
     await db.query(`
     CREATE TABLE IF NOT EXISTS admin_seller_actions (
       id UUID PRIMARY KEY,
@@ -766,81 +743,6 @@ async function ensureAdminSystemTables() {
     await db.query(`
     CREATE INDEX IF NOT EXISTS idx_admin_seller_actions_seller_created
       ON admin_seller_actions (seller_id, created_at DESC)
-  `);
-    await db.query(`
-    ALTER TABLE admin_invites
-      ADD COLUMN IF NOT EXISTS invite_department TEXT
-  `);
-    await db.query(`
-    UPDATE admin_invites
-       SET email = lower(trim(email))
-     WHERE email <> lower(trim(email))
-  `);
-    await db.query(`
-    UPDATE admin_invites
-       SET admin_role = 'ADMIN',
-           invite_department = NULL
-  `);
-    await db.query(`
-    ALTER TABLE admin_invites
-      DROP CONSTRAINT IF EXISTS admin_invites_admin_role_check
-  `);
-    await db.query(`
-    ALTER TABLE admin_invites
-      ADD CONSTRAINT admin_invites_admin_role_check
-      CHECK (admin_role IS NULL OR admin_role = 'ADMIN')
-  `);
-    await db.query(`
-    ALTER TABLE admin_invites
-      ALTER COLUMN invite_department DROP NOT NULL
-  `);
-    await db.query(`
-    ALTER TABLE admin_invites
-      DROP CONSTRAINT IF EXISTS admin_invites_department_check
-  `);
-    await db.query(`
-    ALTER TABLE admin_invites
-      ADD COLUMN IF NOT EXISTS assigned_employee_id TEXT
-  `);
-    await db.query(`
-    CREATE TABLE IF NOT EXISTS admin_codes (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      admin_role TEXT NOT NULL DEFAULT 'ADMIN' CHECK (admin_role IS NULL OR admin_role = 'ADMIN'),
-      code_department TEXT,
-      access_code_hash TEXT NOT NULL,
-      assigned_employee_id TEXT,
-      created_by UUID REFERENCES users(id) ON DELETE SET NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      expires_at TIMESTAMPTZ NOT NULL,
-      used_at TIMESTAMPTZ,
-      used_by UUID REFERENCES users(id) ON DELETE SET NULL,
-      revoked_at TIMESTAMPTZ,
-      revoked_by UUID REFERENCES users(id) ON DELETE SET NULL
-    )
-  `);
-    await db.query(`
-    CREATE INDEX IF NOT EXISTS idx_admin_codes_hash ON admin_codes (access_code_hash)
-  `);
-    await db.query(`
-    CREATE INDEX IF NOT EXISTS idx_admin_codes_active ON admin_codes (expires_at)
-      WHERE used_at IS NULL AND revoked_at IS NULL
-  `);
-    await db.query(`
-    ALTER TABLE admin_codes ALTER COLUMN created_by DROP NOT NULL
-  `);
-    await db.query(`
-    ALTER TABLE admin_codes ALTER COLUMN code_department DROP NOT NULL
-  `);
-    await db.query(`
-    ALTER TABLE admin_codes DROP CONSTRAINT IF EXISTS admin_codes_code_department_check
-  `);
-    await db.query(`
-    ALTER TABLE admin_codes DROP CONSTRAINT IF EXISTS admin_codes_admin_role_check
-  `);
-    await db.query(`
-    ALTER TABLE admin_codes
-      ADD CONSTRAINT admin_codes_admin_role_check
-      CHECK (admin_role IS NULL OR admin_role = 'ADMIN')
   `);
 }
 

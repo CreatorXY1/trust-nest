@@ -262,8 +262,9 @@ export class AdminApiClient {
    * Authenticates an admin user.
    * Returns the raw backend response (token stays in main process).
    * Caller is responsible for never forwarding the token to the renderer.
+   * Job 2.6.2 Gate 5: admin portal uses employeeId+password
    */
-  public async login(email: string, password: string): Promise<BackendLoginResponse> {
+  public async login(credentials: { portal: 'admin'; employeeId: string; password: string }): Promise<BackendLoginResponse> {
     const response = await this.fetchWithTimeout(`${this.baseUrl}/auth/login`, {
       method: 'POST',
       headers: {
@@ -271,7 +272,7 @@ export class AdminApiClient {
         Accept: 'application/json',
         'User-Agent': 'TrustNest-AdminElectron/1.0.0',
       },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(credentials),
     });
 
     if (response.status === 429) {
@@ -286,7 +287,7 @@ export class AdminApiClient {
     }
 
     if (response.status === 401 || response.status === 403) {
-      throw new ApiError(body.message || 'Invalid email or password', response.status);
+      throw new ApiError(body.message || 'Invalid credentials', response.status);
     }
 
     if (!response.ok) {
@@ -454,6 +455,7 @@ export class AdminApiClient {
     name: string;
     email?: string;
     password: string;
+    confirmPassword: string;
     birthdate: string;
     age: number;
     sex: string;
@@ -498,6 +500,7 @@ export class AdminApiClient {
     targetModules?: string[];
     targetPermissions?: string[];
     ttlHours?: number;
+    supersedeEnrollmentId?: string;
   }): Promise<{ enrollment: Record<string, unknown>; credential: string }> {
     const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/enrollments`, {
       method: 'POST',

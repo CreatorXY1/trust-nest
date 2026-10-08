@@ -251,7 +251,7 @@ describe('Job 2.6 — Electron Admin Assignment IPC & Session Integration', () =
     registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any });
 
     const loginHandler = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
-    const res = await loginHandler({}, { email: 'ops@trustnest.com', password: 'password123' });
+    const res = await loginHandler({}, { portal: 'admin', employeeId: '100001', password: 'password123' });
 
     expect(res.success).toBe(true);
     expect(res.data.status).toBe('ASSIGNMENT_REQUIRED');

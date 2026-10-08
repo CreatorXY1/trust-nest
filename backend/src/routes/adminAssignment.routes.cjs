@@ -33,202 +33,12 @@ function registerAdminAssignmentRoutes(app, deps = {}) {
         }
     });
 
-    // ── 2. POST /api/admin/assignment/accept ───────────────────────────────────
-    app.post('/api/admin/assignment/accept', auth, requireAdmin, async (req, res) => {
-        const { code } = req.body || {};
-        if (!code || typeof code !== 'string' || !code.trim()) {
-            return res.status(400).json({ error: 'Assignment code is required', code: 'INVALID_CODE' });
-        }
-
-        const codeHash = hashAccessCode(code);
-        const userEmail = String(req.user.email || '').trim().toLowerCase();
-
-        const client = await db.connect();
-        try {
-            await client.query('BEGIN');
-
-            // Check admin_invites first
-            let inviteRow = null;
-            const inviteRes = await client.query(`
-                SELECT *
-                  FROM admin_invites
-                 WHERE invite_code_hash = $1
-                   AND used_at IS NULL
-                   AND revoked_at IS NULL
-                   AND expires_at > NOW()
-                 FOR UPDATE
-            `, [codeHash]);
-
-            if (inviteRes.rows.length > 0) {
-                inviteRow = inviteRes.rows[0];
-            }
-
-            // Check admin_codes if not in invites
-            let codeRow = null;
-            if (!inviteRow) {
-                const codeRes = await client.query(`
-                    SELECT *
-                      FROM admin_codes
-                     WHERE access_code_hash = $1
-                       AND used_at IS NULL
-                       AND revoked_at IS NULL
-                       AND expires_at > NOW()
-                     FOR UPDATE
-                `, [codeHash]);
-
-                if (codeRes.rows.length > 0) {
-                    codeRow = codeRes.rows[0];
-                }
-            }
-
-            const record = inviteRow || codeRow;
-            if (!record) {
-                await client.query('ROLLBACK');
-                return res.status(404).json({ error: 'Invalid, expired, or revoked invitation code', code: 'CODE_NOT_FOUND' });
-            }
-
-            // Validate Email Binding (INV-P, INV-Q)
-            const boundEmail = inviteRow ? inviteRow.email : codeRow.intended_email;
-            if (boundEmail) {
-                if (boundEmail.trim().toLowerCase() !== userEmail) {
-                    await client.query('ROLLBACK');
-                    return res.status(403).json({
-                        error: 'This invitation code was issued to a different email address',
-                        code: 'EMAIL_MISMATCH',
-                    });
-                }
-            } else if (codeRow && !codeRow.intended_email) {
-                // Legacy code without intended_email cannot create privileged assignments (INV-Q)
-                if (codeRow.target_functional_role === 'TEAM_LEADER' || codeRow.target_functional_role === 'PLATFORM_ADMINISTRATOR') {
-                    await client.query('ROLLBACK');
-                    return res.status(403).json({
-                        error: 'Legacy non-email-bound codes cannot create privileged assignments',
-                        code: 'LEGACY_PRIVILEGE_DENIED',
-                    });
-                }
-            }
-
-            const targetTeam = record.target_team;
-            const targetFunctionalRole = record.target_functional_role || 'TEAM_MEMBER';
-
-            if (!targetTeam || !CANONICAL_MODULES[targetTeam]) {
-                // Code lacks target assignment metadata -> marks code used but leaves user unassigned
-                if (inviteRow) {
-                    await client.query(`UPDATE admin_invites SET used_at = NOW(), used_by = $1 WHERE id = $2`, [req.user.id, inviteRow.id]);
-                } else {
-                    await client.query(`UPDATE admin_codes SET used_at = NOW(), used_by = $1 WHERE id = $2`, [req.user.id, codeRow.id]);
-                }
-                await client.query('COMMIT');
-                return res.json({
-                    success: true,
-                    assignmentStatus: 'ASSIGNMENT_REQUIRED',
-                    message: 'Code accepted, but carries no team assignment. Please contact a Platform Administrator.',
-                });
-            }
-
-            // Check if user already has an ACTIVE assignment (INV-A)
-            const existingRes = await client.query(`
-                SELECT id, team, functional_role
-                  FROM admin_assignments
-                 WHERE user_id = $1
-                   AND status = 'ACTIVE'
-                 FOR UPDATE
-            `, [req.user.id]);
-
-            if (existingRes.rows.length > 0) {
-                await client.query('ROLLBACK');
-                return res.status(409).json({
-                    error: 'You already have an active admin assignment. Existing assignment must be revoked before accepting a new one.',
-                    code: 'ACTIVE_ASSIGNMENT_EXISTS',
-                });
-            }
-
-            // Validate Team Leader Uniqueness (INV-M)
-            if (targetFunctionalRole === 'TEAM_LEADER') {
-                const tlRes = await client.query(`
-                    SELECT id
-                      FROM admin_assignments
-                     WHERE team = $1
-                       AND functional_role = 'TEAM_LEADER'
-                       AND status = 'ACTIVE'
-                     FOR UPDATE
-                `, [targetTeam]);
-
-                if (tlRes.rows.length > 0) {
-                    await client.query('ROLLBACK');
-                    return res.status(409).json({
-                        error: `An active Team Leader already exists for team "${targetTeam}". Only one active Team Leader is permitted.`,
-                        code: 'TEAM_LEADER_EXISTS',
-                    });
-                }
-            }
-
-            // Compute canonical bounded modules and permissions (INV-N, INV-W)
-            const effectiveModules = computeEffectiveModules(record.target_modules, targetTeam, targetFunctionalRole);
-            const effectivePermissions = computeEffectivePermissions(record.target_permissions, targetTeam, targetFunctionalRole);
-
-            // Create assignment
-            const assignmentRes = await client.query(`
-                INSERT INTO admin_assignments (
-                    user_id,
-                    team,
-                    functional_role,
-                    modules,
-                    permissions,
-                    status,
-                    assigned_by,
-                    invite_id,
-                    code_id,
-                    assigned_at
-                ) VALUES ($1, $2, $3, $4, $5, 'ACTIVE', $6, $7, $8, NOW())
-                RETURNING id, team, functional_role, modules, permissions, status, assigned_at
-            `, [
-                req.user.id,
-                targetTeam,
-                targetFunctionalRole,
-                effectiveModules,
-                JSON.stringify(effectivePermissions),
-                record.created_by || null,
-                inviteRow ? inviteRow.id : null,
-                codeRow ? codeRow.id : null,
-            ]);
-
-            // Mark code as used
-            if (inviteRow) {
-                await client.query(`UPDATE admin_invites SET used_at = NOW(), used_by = $1 WHERE id = $2`, [req.user.id, inviteRow.id]);
-            } else {
-                await client.query(`UPDATE admin_codes SET used_at = NOW(), used_by = $1 WHERE id = $2`, [req.user.id, codeRow.id]);
-            }
-
-            await client.query('COMMIT');
-
-            const newAssignment = assignmentRes.rows[0];
-            return res.json({
-                success: true,
-                assignmentStatus: 'ACTIVE',
-                assignment: {
-                    id: newAssignment.id,
-                    team: newAssignment.team,
-                    functionalRole: newAssignment.functional_role,
-                    modules: effectiveModules,
-                    effectivePermissions,
-                    status: newAssignment.status,
-                    assignedAt: newAssignment.assigned_at,
-                },
-            });
-        } catch (err) {
-            await client.query('ROLLBACK');
-            if (err.code === '23505') {
-                return res.status(409).json({
-                    error: 'Assignment constraint violation: conflict with an existing active assignment or Team Leader.',
-                    code: 'CONFLICTING_ASSIGNMENT',
-                });
-            }
-            console.error('[adminAssignment.accept]', err);
-            return res.status(500).json({ message: 'Failed to accept assignment code' });
-        } finally {
-            client.release();
-        }
+    // ── 2. POST /api/admin/assignment/accept (Decommissioned under Gate 9) ─────
+    app.post('/api/admin/assignment/accept', (_req, res) => {
+        return res.status(410).json({
+            error: 'Legacy assignment code acceptance is decommissioned under Job 2.6.2 Gate 9',
+            code: 'ENDPOINT_DECOMMISSIONED',
+        });
     });
 
     // ── 3. POST /api/admin/assignments ─────────────────────────────────────────
@@ -330,9 +140,11 @@ function registerAdminAssignmentRoutes(app, deps = {}) {
                     }
                 }
 
-                // Compute canonical bounded modules & permissions
-                const effectiveModules = computeEffectiveModules(targetModules, targetTeam, targetFunctionalRole);
-                const effectivePermissions = computeEffectivePermissions(targetPermissions, targetTeam, targetFunctionalRole);
+                // Compute canonical bounded modules & permissions (defaulting to team canonical sets if omitted)
+                const requestedModules = Array.isArray(targetModules) ? targetModules : (CANONICAL_MODULES[targetTeam] || []);
+                const requestedPermissions = Array.isArray(targetPermissions) ? targetPermissions : (CANONICAL_POLICY[targetTeam]?.[targetFunctionalRole] || []);
+                const effectiveModules = computeEffectiveModules(requestedModules, targetTeam, targetFunctionalRole);
+                const effectivePermissions = computeEffectivePermissions(requestedPermissions, targetTeam, targetFunctionalRole);
 
                 const assignmentRes = await client.query(`
                     INSERT INTO admin_assignments (

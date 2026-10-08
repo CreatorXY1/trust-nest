@@ -107,6 +107,20 @@ function registerAuthRoutes(app, deps) {
         keyGenerator: (req) => createRateLimitKey(req, ['state', 'portal']),
         message: 'Too many OAuth attempts. Please wait before trying again.',
     });
+    // Admin portal login limiter (keyed by employeeId for portal='admin')
+    const adminLoginLimiter = limiter({
+        namespace: 'admin_login',
+        windowMs: 15 * 60 * 1000,
+        max: 8,
+        keyGenerator: (req) => {
+            const portal = String(req.body?.portal ?? 'buyer').toLowerCase();
+            if (portal === 'admin') {
+                return createRateLimitKey(req, ['employeeId']);
+            }
+            return createRateLimitKey(req, ['email']);
+        },
+        message: 'Too many login attempts. Please wait before trying again.',
+    });
     const otpVerifyLimiter = limiter({
         namespace: 'auth_otp_verify',
         windowMs: 15 * 60 * 1000,
@@ -208,7 +222,7 @@ function registerAuthRoutes(app, deps) {
 
     // Registration, Login, and OTP Verification
     app.post('/api/auth/register', registrationLimiter, authController.register);
-    app.post('/api/auth/login', loginLimiter, authController.login);
+    app.post('/api/auth/login', adminLoginLimiter, authController.login);
     app.post('/api/auth/verify-otp', otpVerifyLimiter, authController.verifyOtp);
     app.post('/api/auth/resend-otp', otpResendLimiter, authController.resendOtp);
     app.post('/api/auth/save-device', auth, authController.saveDevice);

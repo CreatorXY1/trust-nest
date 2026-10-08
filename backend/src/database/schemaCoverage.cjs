@@ -317,10 +317,6 @@ function buildCoverageChecks() {
     sql: tableExists('admin_seller_actions'),
   });
   [
-    ['admin_invites', 'idx_admin_invites_email'],
-    ['admin_invites', 'idx_admin_invites_active'],
-    ['admin_codes', 'idx_admin_codes_hash'],
-    ['admin_codes', 'idx_admin_codes_active'],
     ['admin_seller_actions', 'idx_admin_seller_actions_seller_created'],
   ].forEach(([tbl, idx]) => checks.push({
     id: `admin.indexes.${idx}`, description: `${idx} exists`,

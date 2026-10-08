@@ -35,12 +35,14 @@ const OTP_LOCKOUT_SECONDS = 5 * 60;
 const OTP_LOCKED_SESSION_TTL_SECONDS = OTP_LOCKOUT_SECONDS + OTP_TTL_SECONDS;
 
 class AuthServiceError extends Error {
-    constructor(message, status = 500, details = null) {
+    constructor(message, status = 500, details = null, code = null) {
         super(message);
         this.status = status;
         // Optional structured fields (e.g. lockedUntil, retryAfterSeconds) that
         // controllers pass through to the client so the UI can show a countdown.
         this.details = details;
+        // §G.x contract: machine-readable error code (e.g. ENROLLMENT_NOT_FOUND).
+        this.code = code;
     }
 }
 
@@ -391,16 +393,16 @@ class AuthService {
         const normalizedEmail = String(email ?? '').trim().toLowerCase();
         const isRegistration = purpose?.includes('registration');
         const isStoreHubRecoveryCode = purpose === 'store_hub_recovery_code';
-        const safeBusinessName = String(businessName ?? '').slice(0,180).replace(/[&<>"']/g,(character)=>({
-            '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;',
+        const safeBusinessName = String(businessName ?? '').slice(0, 180).replace(/[&<>"']/g, (character) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
         })[character]);
         const subject = isStoreHubRecoveryCode
             ? 'TrustNest business recovery code'
             : isRegistration
-            ? 'TrustNest Verification Code for Registration'
-            : 'TrustNest Login Verification Code';
+                ? 'TrustNest Verification Code for Registration'
+                : 'TrustNest Login Verification Code';
         const text = isStoreHubRecoveryCode
-            ? `Your verified business Owner recovery code${businessName?` for ${businessName}`:''} is: ${code}\n\nKeep it private. It can only open a TrustNest Admin recovery case and cannot sign in or transfer Manager access by itself. It expires in 365 days.`
+            ? `Your verified business Owner recovery code${businessName ? ` for ${businessName}` : ''} is: ${code}\n\nKeep it private. It can only open a TrustNest Admin recovery case and cannot sign in or transfer Manager access by itself. It expires in 365 days.`
             : `Your TrustNest verification code is: ${code}\n\nThis code expires in 5 minutes. Do not share this code with anyone.`;
         const html = `
             <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
@@ -456,10 +458,25 @@ class AuthService {
         }
     }
 
-    async _checkLoginLockout({ email, clientIp }) {
+    async _checkLoginLockout({ email, employeeId, clientIp }) {
         const ipHash = this._hashIdentifier(clientIp);
-        const normalizedEmail = this.normalizeEmail(email);
 
+        // Admin portal uses employeeId for lockout keying
+        if (employeeId) {
+            const normalizedEmployeeId = String(employeeId).trim();
+            const ipAccLockoutKey = `auth:lockout:ip_acc:${ipHash}:emp:${normalizedEmployeeId}`;
+            if (await this.redis.exists(ipAccLockoutKey)) {
+                throw new AuthServiceError('Too many incorrect login attempts. Please wait a few minutes before trying again.', 429);
+            }
+            const ipLockoutKey = `auth:lockout:ip:${ipHash}`;
+            if (await this.redis.exists(ipLockoutKey)) {
+                throw new AuthServiceError('Too many incorrect login attempts. Please wait a few minutes before trying again.', 429);
+            }
+            return;
+        }
+
+        // Existing email-based lockout for buyer/seller/store_hub
+        const normalizedEmail = this.normalizeEmail(email);
         const ipAccLockoutKey = `auth:lockout:ip_acc:${ipHash}:${normalizedEmail}`;
         if (await this.redis.exists(ipAccLockoutKey)) {
             throw new AuthServiceError('Too many incorrect login attempts. Please wait a few minutes before trying again.', 429);
@@ -471,8 +488,31 @@ class AuthService {
         }
     }
 
-    async _recordFailedLoginAttempt({ email, clientIp }) {
+    async _recordFailedLoginAttempt({ email, employeeId, clientIp }) {
         const ipHash = this._hashIdentifier(clientIp);
+
+        // Admin portal uses employeeId
+        if (employeeId) {
+            const normalizedEmployeeId = String(employeeId).trim();
+            const ipAccKey = `auth:failed:ip_acc:${ipHash}:emp:${normalizedEmployeeId}`;
+            const ipAccAttempts = Number.parseInt((await this.redis.get(ipAccKey)) || '0', 10) + 1;
+            await this.redis.setex(ipAccKey, 900, String(ipAccAttempts));
+
+            if (ipAccAttempts >= 5) {
+                await this.redis.setex(`auth:lockout:ip_acc:${ipHash}:emp:${normalizedEmployeeId}`, 300, '1');
+            }
+
+            const ipKey = `auth:failed:ip:${ipHash}`;
+            const ipAttempts = Number.parseInt((await this.redis.get(ipKey)) || '0', 10) + 1;
+            await this.redis.setex(ipKey, 900, String(ipAttempts));
+
+            if (ipAttempts >= 15) {
+                await this.redis.setex(`auth:lockout:ip:${ipHash}`, 300, '1');
+            }
+            return;
+        }
+
+        // Existing email-based for buyer/seller/store_hub
         const normalizedEmail = this.normalizeEmail(email);
 
         const ipAccKey = `auth:failed:ip_acc:${ipHash}:${normalizedEmail}`;
@@ -492,8 +532,20 @@ class AuthService {
         }
     }
 
-    async _clearFailedLoginAttempts({ email, clientIp }) {
+    async _clearFailedLoginAttempts({ email, employeeId, clientIp }) {
         const ipHash = this._hashIdentifier(clientIp);
+
+        // Admin portal uses employeeId
+        if (employeeId) {
+            const normalizedEmployeeId = String(employeeId).trim();
+            await Promise.all([
+                this.redis.del(`auth:failed:ip_acc:${ipHash}:emp:${normalizedEmployeeId}`),
+                this.redis.del(`auth:lockout:ip_acc:${ipHash}:emp:${normalizedEmployeeId}`),
+            ]);
+            return;
+        }
+
+        // Existing email-based for buyer/seller/store_hub
         const normalizedEmail = this.normalizeEmail(email);
         await Promise.all([
             this.redis.del(`auth:failed:ip_acc:${ipHash}:${normalizedEmail}`),
@@ -563,7 +615,7 @@ class AuthService {
         const isInvitationRegistration = accountRole === 'seller' && Boolean(invitationToken);
 
         if (accountRole === 'seller') {
-            throw new AuthServiceError('Seller and Delivery Worker accounts are created by the business Manager. Register the business through Store Hub or accept a Manager-issued setup code.',410);
+            throw new AuthServiceError('Seller and Delivery Worker accounts are created by the business Manager. Register the business through Store Hub or accept a Manager-issued setup code.', 410);
         }
 
         if (accountRole === 'seller' && String(portal ?? '').trim().toLowerCase() !== 'seller') {
@@ -651,14 +703,66 @@ class AuthService {
 
     // ── Login (Generates 2-Step OTP) ──────────────────────
 
-    async login({ email, password, portal = 'buyer', rememberMe = false, deviceToken = null }, { clientIp } = {}) {
-        if (!email || !password) {
-            throw new AuthServiceError('Email and password are required', 400);
+    async login({ email, password, portal = 'buyer', employeeId, rememberMe = false, deviceToken = null }, { clientIp } = {}) {
+        const normalizedPortal = String(portal ?? 'buyer').trim().toLowerCase();
+        if (!['buyer', 'seller', 'store_hub', 'admin'].includes(normalizedPortal)) {
+            throw new AuthServiceError('Invalid portal specified.', 400);
         }
 
-        const normalizedPortal = String(portal ?? 'buyer').trim().toLowerCase();
-        if (!['buyer', 'seller', 'store_hub'].includes(normalizedPortal)) {
-            throw new AuthServiceError('Invalid portal specified.', 400);
+        // Admin portal uses Employee ID + password
+        if (normalizedPortal === 'admin') {
+            if (!employeeId || !password) {
+                throw new AuthServiceError('Employee ID and password are required', 400);
+            }
+            if (!/^[0-9]{6}$/.test(String(employeeId).trim())) {
+                throw new AuthServiceError('Employee ID must be exactly 6 digits', 400, null, 'EMPLOYEE_ID_INVALID');
+            }
+
+            const normalizedEmployeeId = String(employeeId).trim();
+
+            // Lockout keyed on employeeId for admin portal
+            await this._checkLoginLockout({ employeeId: normalizedEmployeeId, clientIp });
+
+            const user = await this.userRepository.findByEmployeeIdWithPassword(normalizedEmployeeId, this.USER_PUBLIC_SELECT);
+            if (!user) {
+                await this._recordFailedLoginAttempt({ employeeId: normalizedEmployeeId, clientIp });
+                // Generic message to avoid employeeId enumeration (C-01)
+                throw new AuthServiceError('Invalid Employee ID or password', 401);
+            }
+
+            if (user.deleted_at) {
+                throw new AuthServiceError('This account has been permanently deleted.', 403);
+            }
+            if (this.isDateDue(user.deletion_scheduled_for)) {
+                await this.finalizeAccountDeletion(user.id);
+                throw new AuthServiceError('This account has been permanently deleted after the 30-day recovery window.', 403);
+            }
+
+            const valid = await this.bcrypt.compare(password, user.password_hash);
+            if (!valid) {
+                await this._recordFailedLoginAttempt({ employeeId: normalizedEmployeeId, clientIp });
+                throw new AuthServiceError('Invalid Employee ID or password', 401);
+            }
+
+            await this._clearFailedLoginAttempts({ employeeId: normalizedEmployeeId, clientIp });
+
+            const { password_hash: _, ...safe } = user;
+            // No OTP for admin portal (preserves current admin login behaviour)
+            const userWithEmployeeId = {
+                ...safe,
+                employee_id: safe.admin_employee_id ?? null,
+            };
+            return {
+                token: this.signToken(safe),
+                user: userWithEmployeeId,
+                onboarding: null,
+                adminLogin: true,
+            };
+        }
+
+        // Existing email+password flow for buyer/seller/store_hub
+        if (!email || !password) {
+            throw new AuthServiceError('Email and password are required', 400);
         }
 
         const normalizedEmail = this.normalizeEmail(email);
@@ -710,14 +814,12 @@ class AuthService {
             throw new AuthServiceError(`This account belongs to the ${correctPortal} portal. Please sign in there instead.`, 403);
         }
 
-        // ── Admin Role Bypass ─────────────────────────────────────────────────
-        // Admins are pre-verified personnel onboarded via invite/bootstrap codes
-        // issued by Technology & Development. Consistent with bootstrapAdmin()
-        // and registerAdmin() which both return tokens directly without OTP,
-        // we skip the 2-step OTP flow for the 'admin' role. The Python admin
-        // client (admin_app.py) performs a single-step login and expects a
-        // token in the immediate response.
+        // ── Admin Role Bypass (for legacy email+password admin login - deprecated) ─────
+        // This path is deprecated; admin should use portal='admin' with employeeId
         if (role === 'admin') {
+            if (normalizedPortal !== 'admin') {
+                throw new AuthServiceError('Employee ID is required for admin portal', 400, null, 'EMPLOYEE_ID_REQUIRED');
+            }
             return {
                 token: this.signToken(safe),
                 user: safe,
@@ -1162,7 +1264,12 @@ class AuthService {
             } catch (err) {
                 console.error('[AuthService.getMe] Failed to get admin assignment:', err);
             }
-            return { user, adminContext, onboarding: null };
+            // Add employee_id alias for Gate 6 conformance (T35)
+            const userWithEmployeeId = {
+                ...user,
+                employee_id: user.admin_employee_id ?? null,
+            };
+            return { user: userWithEmployeeId, adminContext, onboarding: null };
         }
         return { user, onboarding: null };
     }
@@ -1406,16 +1513,27 @@ class AuthService {
         name,
         email,
         password,
+        confirmPassword,
         birthdate,
         age,
         sex,
         fullAddress,
+        inviteCode,
     }) {
         const crypto = this.crypto;
 
-        // ── Input validation ──────────────────────────────────────────────────
+        // D.2 step 1 — legacy payload shape is rejected on the enrollment
+        // contract (the dual-path discriminator lives in the endpoint choice).
+        if (inviteCode) {
+            throw new AuthServiceError(
+                'This endpoint accepts enrollment-credential registration only',
+                400, null, 'LEGACY_REGISTRATION_CONTRACT'
+            );
+        }
+
+        // ── Input validation (D.2 steps 2–5 — all pre-transaction) ──────────
         if (!employeeId || typeof employeeId !== 'string' || !/^[0-9]{6}$/.test(employeeId.trim())) {
-            throw new AuthServiceError('employeeId must be exactly 6 ASCII digits', 400);
+            throw new AuthServiceError('employeeId must be exactly 6 ASCII digits', 400, null, 'EMPLOYEE_ID_INVALID');
         }
         if (!credential || typeof credential !== 'string' || !/^[0-9]{10}$/.test(String(credential).trim())) {
             throw new AuthServiceError('credential must be a 10-digit numeric code', 400);
@@ -1426,143 +1544,179 @@ class AuthService {
         if (!password || String(password).length < 10) {
             throw new AuthServiceError('Password must be at least 10 characters', 400);
         }
+        // D.2 step 2 — server-side confirmPassword equality (Gate 5 conformance).
+        if (typeof confirmPassword !== 'string' || confirmPassword !== password) {
+            throw new AuthServiceError('Passwords do not match', 400);
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(birthdate || ''))) {
+            throw new AuthServiceError('Birthdate must be in YYYY-MM-DD format', 400);
+        }
+        const bd = new Date(String(birthdate));
+        if (isNaN(bd.getTime())) throw new AuthServiceError('Invalid birthdate value', 400);
+        const today = new Date();
+        let computedAge = today.getFullYear() - bd.getFullYear();
+        if (
+            today.getMonth() < bd.getMonth() ||
+            (today.getMonth() === bd.getMonth() && today.getDate() < bd.getDate())
+        ) computedAge--;
+        const ageInt = parseInt(String(age), 10);
+        if (isNaN(ageInt) || ageInt < 18 || ageInt !== computedAge) {
+            throw new AuthServiceError('Age must match birthdate and be at least 18 years old', 400);
+        }
+        const normalizedSex = String(sex || '').trim().toLowerCase();
+        if (!['male', 'female', 'other'].includes(normalizedSex)) {
+            throw new AuthServiceError('Sex must be Male, Female, or Other', 400);
+        }
+        if (!String(fullAddress || '').trim() || String(fullAddress).trim().length < 8) {
+            throw new AuthServiceError('Full address is required (minimum 8 characters)', 400);
+        }
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
+            throw new AuthServiceError('A valid email address is required', 400);
+        }
 
-        const eid            = employeeId.trim();
+        const eid = employeeId.trim();
         const credentialTrim = String(credential).trim();
 
-        // ── Candidate enrollment lookup (outside transaction for speed) ───────
-        // The enrollment row is re-checked FOR UPDATE inside the transaction.
-        // This is a read-only pre-check to surface CREDENTIAL_INVALID fast.
-        const preCheck = await this.db.query(
-            `SELECT id, credential_hash, expires_at, consumed_at, revoked_at,
-                    target_team, target_functional_role, target_modules, target_permissions,
-                    CASE
-                        WHEN revoked_at  IS NOT NULL THEN 'REVOKED'
-                        WHEN consumed_at IS NOT NULL THEN 'CONSUMED'
-                        WHEN expires_at  > NOW()    THEN 'REDEEMABLE'
-                        ELSE 'EXPIRED'
-                    END AS status
-               FROM admin_enrollments
-              WHERE employee_id  = $1
-                AND consumed_at IS NULL
-                AND revoked_at  IS NULL`,
-            [eid]
-        );
-
-        if (preCheck.rows.length === 0) {
-            // No unconsumed + unrevoked enrollment for this employee_id.
-            // Return the same message as CREDENTIAL_INVALID to prevent employee_id
-            // enumeration (C-03 default-reject).
-            throw new AuthServiceError('Invalid or expired enrollment credential', 401);
-        }
-
-        const candidate = preCheck.rows[0];
-
-        // ── D-11: Constant-time credential comparison ─────────────────────────
-        const providedHash  = crypto.createHash('sha256').update(credentialTrim).digest('hex');
-        const expectedBuf   = Buffer.from(candidate.credential_hash, 'hex');
-        const providedBuf   = Buffer.from(providedHash, 'hex');
-        const credentialOk  = expectedBuf.length === providedBuf.length
-            && crypto.timingSafeEqual(expectedBuf, providedBuf);
-
-        if (!credentialOk) {
-            throw new AuthServiceError('Invalid or expired enrollment credential', 401);
-        }
-
-        // ── Transactional registration ────────────────────────────────────────
-        return await this.userRepository.withTransaction(async (client) => {
-            // Re-read and lock the enrollment row inside the transaction (D-15).
-            const enrollmentRes = await client.query(
-                `SELECT id, employee_id, credential_hash, expires_at,
-                        consumed_at, revoked_at,
-                        target_team, target_functional_role,
-                        target_modules, target_permissions,
+        // ── One transaction: D-15 classification (lock, NO status filter) →
+        //    identity insert → assignment insert → consumption (Phase 4 Tx). ──
+        const txResult = await this.userRepository.withTransaction(async (client) => {
+            // D-15 / C-02: lock ALL enrollment rows for this employeeId so
+            // REVOKED/CONSUMED/EXPIRED remain reachable and differentiated
+            // instead of collapsing into a generic miss (T21/T22, §G.x).
+            const rowsRes = await client.query(
+                `SELECT id, credential_hash, expires_at, consumed_at, revoked_at,
+                        target_team, target_functional_role, target_modules, target_permissions,
                         CASE
                             WHEN revoked_at  IS NOT NULL THEN 'REVOKED'
                             WHEN consumed_at IS NOT NULL THEN 'CONSUMED'
-                            WHEN expires_at  > NOW()    THEN 'REDEEMABLE'
+                            WHEN expires_at  >  NOW()    THEN 'REDEEMABLE'
                             ELSE 'EXPIRED'
                         END AS status
                    FROM admin_enrollments
-                  WHERE id         = $1
-                    AND employee_id = $2
+                  WHERE employee_id = $1
+                  ORDER BY created_at DESC
                   FOR UPDATE`,
-                [candidate.id, eid]
+                [eid]
             );
+            const rows = rowsRes.rows;
 
-            const enrollment = enrollmentRes.rows[0];
-            if (!enrollment) {
-                throw new AuthServiceError('Enrollment no longer available', 409);
-            }
-            // In-transaction status re-classification (D-15).
-            if (enrollment.status !== 'REDEEMABLE') {
-                const msgs = {
-                    EXPIRED:  'This enrollment credential has expired. Request a new one from your Team Leader.',
-                    REVOKED:  'This enrollment credential has been revoked.',
-                    CONSUMED: 'This enrollment credential has already been used.',
-                };
-                throw new AuthServiceError(msgs[enrollment.status] ?? 'Enrollment credential is no longer valid', 401);
+            if (rows.length === 0) {
+                throw new AuthServiceError(
+                    'No enrollment exists for this Employee ID. Ask your Team Leader to provision one.',
+                    400, null, 'ENROLLMENT_NOT_FOUND'
+                );
             }
 
-            // ── Validate registrant fields ────────────────────────────────────
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(birthdate || ''))) {
-                throw new AuthServiceError('Birthdate must be in YYYY-MM-DD format', 400);
-            }
-            const bd = new Date(String(birthdate));
-            if (isNaN(bd.getTime())) throw new AuthServiceError('Invalid birthdate value', 400);
-            const today = new Date();
-            let computedAge = today.getFullYear() - bd.getFullYear();
-            if (
-                today.getMonth() < bd.getMonth() ||
-                (today.getMonth() === bd.getMonth() && today.getDate() < bd.getDate())
-            ) computedAge--;
-            const ageInt = parseInt(String(age), 10);
-            if (isNaN(ageInt) || ageInt < 18 || ageInt !== computedAge) {
-                throw new AuthServiceError('Age must match birthdate and be at least 18 years old', 400);
-            }
-            const normalizedSex = String(sex || '').trim().toLowerCase();
-            if (!['male', 'female', 'other'].includes(normalizedSex)) {
-                throw new AuthServiceError('Sex must be Male, Female, or Other', 400);
-            }
-            if (!String(fullAddress || '').trim() || String(fullAddress).trim().length < 8) {
-                throw new AuthServiceError('Full address is required (minimum 8 characters)', 400);
+            // candidate := unconsumed AND unrevoked (≤1 — partial unique index backstop)
+            const candidate = rows.find((r) => !r.consumed_at && !r.revoked_at) ?? null;
+            let enrollment;
+
+            if (candidate) {
+                if (candidate.status === 'EXPIRED') {
+                    // Expiry is decided BEFORE any credential comparison (T60c/T60f).
+                    throw new AuthServiceError(
+                        'This enrollment credential has expired. Request a new one from your Team Leader.',
+                        400, null, 'ENROLLMENT_EXPIRED'
+                    );
+                }
+                // D-11: single constant-time full compare; constant code AND
+                // constant message for every wrong guess (C-02, T21).
+                const providedHash = crypto.createHash('sha256').update(credentialTrim).digest('hex');
+                const expectedBuf = Buffer.from(candidate.credential_hash, 'hex');
+                const providedBuf = Buffer.from(providedHash, 'hex');
+                const credentialOk = expectedBuf.length === providedBuf.length
+                    && crypto.timingSafeEqual(expectedBuf, providedBuf);
+                if (!credentialOk) {
+                    throw new AuthServiceError(
+                        'The enrollment credential is invalid.',
+                        400, null, 'INVALID_ENROLLMENT_CREDENTIAL'
+                    );
+                }
+                enrollment = candidate;
+            } else {
+                // No candidate — the most recent row decides (D-15/C-02).
+                const latest = rows[0];
+                if (latest.status === 'REVOKED') {
+                    throw new AuthServiceError(
+                        'This enrollment credential has been revoked.',
+                        400, null, 'ENROLLMENT_REVOKED'
+                    );
+                }
+                throw new AuthServiceError(
+                    'This enrollment credential has already been used.',
+                    400, null, 'ENROLLMENT_CONSUMED'
+                );
             }
 
-            // ── Email uniqueness check (nullable — Gate 1e §F.2) ─────────────
+            // C-15: ordinary registration is new-identity-only — an Employee ID
+            // already bound to a users row can never be rebound here (T23/T59a).
+            const bound = await client.query(
+                'SELECT id FROM users WHERE admin_employee_id = $1',
+                [eid]
+            );
+            if (bound.rows.length > 0) {
+                throw new AuthServiceError(
+                    'This Employee ID is already bound to an existing account.',
+                    409, null, 'EMPLOYEE_ID_IN_USE'
+                );
+            }
+
+            // ── Email uniqueness (optional email — Gate 1e §F.2) ──────────────
             let normalizedEmail = null;
             if (email) {
                 normalizedEmail = this.normalizeEmail(String(email).trim());
                 if (normalizedEmail) {
                     const emailExists = await this.userRepository.emailExistsInTransaction(normalizedEmail, client);
                     if (emailExists) {
-                        throw new AuthServiceError('An account with this email already exists', 409);
+                        throw new AuthServiceError('An account with this email already exists', 409, null, 'EMAIL_IN_USE');
                     }
                 }
             }
 
-            // ── Create admin user ─────────────────────────────────────────────
-            const passwordHash = await this.bcrypt.hash(password, this.SALT_ROUNDS);
-            const userId       = this.uuid();
+            // (Registrant field validation ran pre-transaction — D.2 steps 2–5.)
 
-            const user = await this.userRepository.createAdminUser({
-                id:          userId,
-                name:        this.sanitizeText(String(name).trim(), 120),
-                email:       normalizedEmail,        // may be null (nullable column, Gate 1e)
-                passwordHash,
-                adminRole:   'ADMIN',
-                employeeId:  eid,                    // six-digit authoritative from enrollment
-                department:  null,
-                birthdate:   bd.toISOString().slice(0, 10),
-                age:         ageInt,
-                sex:         this.sanitizeText(normalizedSex, 12),
-                livesIn:     this.sanitizeText(String(fullAddress).trim(), 512),
-            }, this.USER_PUBLIC_SELECT, client);
+            // (Email uniqueness already checked above — Gate 1e §F.2.)
+
+            // ── Create admin user (23505 → §G.x codes, never 500 — T23) ───────
+            const passwordHash = await this.bcrypt.hash(password, this.SALT_ROUNDS);
+            const userId = this.uuid();
+
+            let user;
+            try {
+                user = await this.userRepository.createAdminUser({
+                    id: userId,
+                    name: this.sanitizeText(String(name).trim(), 120),
+                    email: normalizedEmail,        // may be null (nullable column, Gate 1e)
+                    passwordHash,
+                    adminRole: 'ADMIN',
+                    employeeId: eid,                    // six-digit authoritative from enrollment
+                    department: null,
+                    birthdate: bd.toISOString().slice(0, 10),
+                    age: ageInt,
+                    sex: this.sanitizeText(normalizedSex, 12),
+                    livesIn: this.sanitizeText(String(fullAddress).trim(), 512),
+                }, this.USER_PUBLIC_SELECT, client);
+            } catch (err) {
+                if (err?.code === '23505') {
+                    const frag = `${err.constraint ?? ''} ${err.message ?? ''}`;
+                    if (frag.includes('admin_employee_id')) {
+                        throw new AuthServiceError('This Employee ID is already bound to an existing account.', 409, null, 'EMPLOYEE_ID_IN_USE');
+                    }
+                    if (frag.includes('email')) {
+                        throw new AuthServiceError('An account with this email already exists', 409, null, 'EMAIL_IN_USE');
+                    }
+                }
+                throw err;
+            }
 
             // ── Compute canonical bounded modules + permissions ────────────────
+            // Path corrected at Gate 5: '../middleware/...' resolved to the
+            // non-existent backend/src/middleware/ and made every successful
+            // registration throw MODULE_NOT_FOUND (500) at this step.
             const { computeEffectiveModules, computeEffectivePermissions } =
-                require('../middleware/adminPolicy.cjs');
+                require('../../middleware/adminPolicy.cjs');
 
-            const boundModules     = computeEffectiveModules(
+            const boundModules = computeEffectiveModules(
                 enrollment.target_modules ?? [],
                 enrollment.target_team,
                 enrollment.target_functional_role
@@ -1574,26 +1728,50 @@ class AuthService {
             );
 
             // ── Create admin_assignments row with enrollment_id FK ────────────
-            await client.query(
-                `INSERT INTO admin_assignments (
-                    user_id,
-                    team,
-                    functional_role,
-                    modules,
-                    permissions,
-                    status,
-                    enrollment_id,
-                    assigned_at
-                ) VALUES ($1,$2,$3,$4,$5,'ACTIVE',$6,NOW())`,
-                [
-                    userId,
-                    enrollment.target_team,
-                    enrollment.target_functional_role,
-                    boundModules,
-                    JSON.stringify(boundPermissions),
-                    enrollment.id,
-                ]
-            );
+            // INV-A/INV-M partial unique indexes are the final race guard —
+            // violations map to a clean 409 with full tx rollback (T26).
+            let assignmentRow;
+            try {
+                const assignmentRes = await client.query(
+                    `INSERT INTO admin_assignments (
+                        user_id,
+                        team,
+                        functional_role,
+                        modules,
+                        permissions,
+                        status,
+                        enrollment_id,
+                        assigned_at
+                    ) VALUES ($1,$2,$3,$4,$5,'ACTIVE',$6,NOW())
+                    RETURNING id`,
+                    [
+                        userId,
+                        enrollment.target_team,
+                        enrollment.target_functional_role,
+                        boundModules,
+                        JSON.stringify(boundPermissions),
+                        enrollment.id,
+                    ]
+                );
+                assignmentRow = assignmentRes.rows[0];
+            } catch (err) {
+                if (err?.code === '23505') {
+                    const frag = `${err.constraint ?? ''} ${err.message ?? ''}`;
+                    if (frag.includes('team_leader')) {
+                        throw new AuthServiceError(
+                            'This team already has an active Team Leader (INV-M).',
+                            409, null, 'ASSIGNMENT_CONFLICT'
+                        );
+                    }
+                    if (frag.includes('per_admin')) {
+                        throw new AuthServiceError(
+                            'This administrator already has an active assignment (INV-A).',
+                            409, null, 'ASSIGNMENT_CONFLICT'
+                        );
+                    }
+                }
+                throw err;
+            }
 
             // ── Mark enrollment consumed ──────────────────────────────────────
             await client.query(
@@ -1607,16 +1785,43 @@ class AuthService {
             );
 
             return {
-                token:   this.signToken(user),
                 user,
-                message: 'Admin account created from enrollment credential.',
+                assignmentId: assignmentRow?.id ?? null,
+                team: enrollment.target_team,
+                functionalRole: enrollment.target_functional_role,
+                boundModules,
+                boundPermissions,
             };
         });
+
+        // ── Token is signed ONLY after COMMIT (T20/T27, Phase 4 checkpoint —
+        //    a failed COMMIT can never yield a token for an uncommitted user). ──
+        const token = this.signToken(txResult.user);
+        const adminContext = {
+            assignmentId: txResult.assignmentId,
+            assignmentStatus: 'ACTIVE',
+            team: txResult.team,
+            functionalRole: txResult.functionalRole,
+            modules: txResult.boundModules,
+            effectivePermissions: txResult.boundPermissions,
+        };
+        // Add employee_id alias for Gate 6 conformance (T35)
+        const userWithEmployeeId = {
+            ...txResult.user,
+            employee_id: txResult.user.admin_employee_id ?? null,
+        };
+        return {
+            token,
+            user: userWithEmployeeId,
+            adminContext,
+            message: 'Admin account created from enrollment credential.',
+        };
     }
 
     // ── Admin Registration (Invite Code) ─────────────────
 
     async registerAdmin({ name, email, password, inviteCode, employeeId, department, birthdate, age, sex, fullAddress }) {
+        throw new AuthServiceError('Legacy invite registration is decommissioned under Job 2.6.2 Gate 9. Use enrollment credential registration.', 400, null, 'LEGACY_REGISTRATION_CONTRACT');
         if (!name || !email || !password || !inviteCode || !birthdate || !age || !sex || !fullAddress) {
             throw new AuthServiceError('Name, company email, password, birthdate, age, sex, full address, and invite code are required', 400);
         }

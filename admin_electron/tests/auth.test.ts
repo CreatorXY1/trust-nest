@@ -189,6 +189,12 @@ describe('IPC Channels — Allowlist (backward-compatible with Job 2.2)', () => 
       ADMIN_CHANNELS.PAYMENTS_PARTIAL_REFUND,
       ADMIN_CHANNELS.PAYMENTS_FREEZE,
       ADMIN_CHANNELS.PAYMENTS_ADJUSTMENT,
+      // Job 2.6.2 Gate 4 — enrollment channels
+      ADMIN_CHANNELS.REGISTER_ENROLLMENT,
+      ADMIN_CHANNELS.ENROLLMENT_PROVISION,
+      ADMIN_CHANNELS.ENROLLMENT_LIST,
+      ADMIN_CHANNELS.ENROLLMENT_GET,
+      ADMIN_CHANNELS.ENROLLMENT_REVOKE,
     ].sort();
     expect(channels).toEqual(expected);
   });
@@ -214,19 +220,25 @@ describe('admin:login', () => {
 
   afterEach(() => unregisterIpcHandlers());
 
-  it('direct admin login — returns AUTHENTICATED status with user (no token)', async () => {
+  it('direct Employee-ID login returns AUTHENTICATED status with user', async () => {
     const secureStore = makeSecureStore();
     const apiClient = makeApiClient();
     registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
     login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
 
-    const res = await login({}, { email: 'admin@trustnest.com', password: 'pass' });
+    const res = await login({}, { portal: 'admin', employeeId: '123456', password: 'pass' });
 
     expect(res.success).toBe(true);
     expect(res.data.status).toBe('AUTHENTICATED');
+    expect(apiClient.login).toHaveBeenCalledWith({
+      portal: 'admin',
+      employeeId: '123456',
+      password: 'pass',
+    });
     expect(res.data.user.role).toBe('admin');
     expect(res.data.user.admin_role).toBe('ADMIN');
     expect(res.data.user.admin_department).toBeNull();
+    expect(challengeStore.activeCount()).toBe(0);
   });
 
   // INV-01: Token must never be in the IPC response
@@ -236,11 +248,11 @@ describe('admin:login', () => {
     registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
     login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
 
-    const res = await login({}, { email: 'admin@trustnest.com', password: 'pass' });
+    const res = await login({}, { portal: 'admin', employeeId: '123456', password: 'pass' });
 
     const forbidden = containsForbiddenProperty(res);
     expect(forbidden).toBeNull();
-    expect(JSON.stringify(res)).not.toContain('eyJ'); // no JWT fragments
+    expect(JSON.stringify(res)).not.toContain('eyJ');
   });
 
   // INV-10: Token validated via /api/auth/me before being stored
@@ -250,91 +262,67 @@ describe('admin:login', () => {
     registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
     login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
 
-    await login({}, { email: 'admin@trustnest.com', password: 'pass' });
+    await login({}, { portal: 'admin', employeeId: '123456', password: 'pass' });
 
     expect(apiClient.getMe).toHaveBeenCalledWith(DIRECT_LOGIN_RESPONSE.token);
     expect(secureStore.saveSession).toHaveBeenCalledWith(DIRECT_LOGIN_RESPONSE.token);
-  });
-
-  // INV-02: OTP login — challengeId returned, NOT the backend otpSessionId
-  it('INV-02 — OTP login returns challengeId (opaque), never the backend otpSessionId', async () => {
-    const secureStore = makeSecureStore();
-    const apiClient = makeApiClient({ login: vi.fn().mockResolvedValue(OTP_REQUIRED_RESPONSE) });
-    registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
-    login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
-
-    const res = await login({}, { email: 'admin@trustnest.com', password: 'pass' });
-
-    expect(res.success).toBe(true);
-    expect(res.data.status).toBe('OTP_REQUIRED');
-    expect(res.data.challengeId).toBeDefined();
-    expect(typeof res.data.challengeId).toBe('string');
-    expect(res.data.challengeId).not.toBe(OTP_REQUIRED_RESPONSE.otpSessionId);
-    expect(JSON.stringify(res)).not.toContain(OTP_REQUIRED_RESPONSE.otpSessionId);
-  });
-
-  it('OTP login — maskedEmail is safe to return to renderer', async () => {
-    const secureStore = makeSecureStore();
-    const apiClient = makeApiClient({ login: vi.fn().mockResolvedValue(OTP_REQUIRED_RESPONSE) });
-    registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
-    login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
-
-    const res = await login({}, { email: 'admin@trustnest.com', password: 'pass' });
-
-    expect(res.data.maskedEmail).toBe('a***@trustnest.com');
-  });
-
-  it('OTP login — session NOT saved before OTP verification', async () => {
-    const secureStore = makeSecureStore();
-    const apiClient = makeApiClient({ login: vi.fn().mockResolvedValue(OTP_REQUIRED_RESPONSE) });
-    registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
-    login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
-
-    await login({}, { email: 'admin@trustnest.com', password: 'pass' });
-
-    expect(secureStore.saveSession).not.toHaveBeenCalled();
   });
 
   it('invalid credentials — returns AUTH_ERROR code', async () => {
     const { ApiError } = await import('../shared/ipc-contracts');
     const secureStore = makeSecureStore();
     const apiClient = makeApiClient({
-      login: vi.fn().mockRejectedValue(new ApiError('Invalid email or password', 401)),
+      login: vi.fn().mockRejectedValue(new ApiError('Invalid Employee ID or password', 401)),
     });
     registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
     login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
 
-    const res = await login({}, { email: 'admin@trustnest.com', password: 'wrong' });
+    const res = await login({}, { portal: 'admin', employeeId: '123456', password: 'wrong' });
 
     expect(res.success).toBe(false);
     expect(res.error.code).toBe('AUTH_ERROR');
+    expect(secureStore.saveSession).not.toHaveBeenCalled();
   });
 
   it('rate limit (429) — returns RATE_LIMITED code', async () => {
     const { ApiError } = await import('../shared/ipc-contracts');
     const secureStore = makeSecureStore();
     const apiClient = makeApiClient({
-      login: vi.fn().mockRejectedValue(new ApiError('Too many attempts', 429)),
+      login: vi.fn().mockRejectedValue(new ApiError('Too many login attempts', 429)),
     });
     registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
     login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
 
-    const res = await login({}, { email: 'admin@trustnest.com', password: 'pass' });
+    const res = await login({}, { portal: 'admin', employeeId: '123456', password: 'pass' });
 
     expect(res.success).toBe(false);
     expect(res.error.code).toBe('RATE_LIMITED');
   });
 
-  it('missing email/password — returns VALIDATION_ERROR', async () => {
+  it('missing Employee ID or password — returns VALIDATION_ERROR', async () => {
     const secureStore = makeSecureStore();
     const apiClient = makeApiClient();
     registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
     login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
 
-    const res = await login({}, { email: '', password: '' });
+    const res = await login({}, { portal: 'admin', employeeId: '', password: '' });
 
     expect(res.success).toBe(false);
     expect(res.error.code).toBe('VALIDATION_ERROR');
+    expect(apiClient.login).not.toHaveBeenCalled();
+  });
+
+  it('rejects legacy email login with VALIDATION_ERROR', async () => {
+    const secureStore = makeSecureStore();
+    const apiClient = makeApiClient();
+    registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
+    login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
+
+    const res = await login({}, { portal: 'admin', email: 'admin@trustnest.com', password: 'pass' });
+
+    expect(res.success).toBe(false);
+    expect(res.error.code).toBe('VALIDATION_ERROR');
+    expect(apiClient.login).not.toHaveBeenCalled();
   });
 
   it('rejects login if /api/auth/me returns non-admin role and does NOT save session', async () => {
@@ -348,11 +336,9 @@ describe('admin:login', () => {
     registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
     login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
 
-    const res = await login({}, { email: 'buyer@trustnest.com', password: 'pass' });
+    const res = await login({}, { portal: 'admin', employeeId: '123456', password: 'pass' });
 
     expect(res.success).toBe(false);
-    // extractAdminUser throws ApiError(message, 403) → FORBIDDEN code
-    // 403 means: authenticated but account role is not admin → session not cleared
     expect(res.error.code).toBe('FORBIDDEN');
     expect(res.error.message).toContain('not authorized as a TrustNest Admin');
     expect(secureStore.saveSession).not.toHaveBeenCalled();
@@ -368,7 +354,7 @@ describe('admin:login', () => {
     registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
     login = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
 
-    const res = await login({}, { email: 'admin@trustnest.com', password: 'pass' });
+    const res = await login({}, { portal: 'admin', employeeId: '123456', password: 'pass' });
 
     expect(res.success).toBe(false);
     expect(res.error.code).toBe('STORAGE_ERROR');
@@ -379,7 +365,6 @@ describe('admin:login', () => {
 
 describe('admin:verify-otp', () => {
   let challengeStore: OtpChallengeStore;
-  let loginHandler: Function;
   let verifyHandler: Function;
 
   beforeEach(() => {
@@ -391,16 +376,17 @@ describe('admin:verify-otp', () => {
 
   async function setupAndGetChallenge(apiClient: any, secureStore: any) {
     registerIpcHandlers({ secureStore, apiClient, challengeStore });
-    loginHandler = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
     verifyHandler = registeredHandlers.get(ADMIN_CHANNELS.VERIFY_OTP)!;
-
-    const loginRes = await loginHandler({}, { email: 'admin@trustnest.com', password: 'pass' });
-    return loginRes.data.challengeId as string;
+    return challengeStore.create(
+      OTP_REQUIRED_RESPONSE.otpSessionId,
+      OTP_REQUIRED_RESPONSE.maskedEmail,
+      OTP_REQUIRED_RESPONSE.expiresIn
+    );
   }
 
   it('valid challenge + correct OTP — returns user (no token)', async () => {
     const secureStore = makeSecureStore();
-    const apiClient = makeApiClient({ login: vi.fn().mockResolvedValue(OTP_REQUIRED_RESPONSE) });
+    const apiClient = makeApiClient();
     const challengeId = await setupAndGetChallenge(apiClient as any, secureStore as any);
 
     const res = await verifyHandler({}, { challengeId, code: '123456' });
@@ -415,7 +401,7 @@ describe('admin:verify-otp', () => {
   // INV-02: Backend otpSessionId must never appear in IPC response
   it('INV-02 — backend otpSessionId NEVER appears in verify-otp IPC response', async () => {
     const secureStore = makeSecureStore();
-    const apiClient = makeApiClient({ login: vi.fn().mockResolvedValue(OTP_REQUIRED_RESPONSE) });
+    const apiClient = makeApiClient();
     const challengeId = await setupAndGetChallenge(apiClient as any, secureStore as any);
 
     const res = await verifyHandler({}, { challengeId, code: '123456' });
@@ -429,7 +415,7 @@ describe('admin:verify-otp', () => {
   // INV-16: Single-use challenge
   it('INV-16 — challenge is single-use: second verify with same challengeId fails', async () => {
     const secureStore = makeSecureStore();
-    const apiClient = makeApiClient({ login: vi.fn().mockResolvedValue(OTP_REQUIRED_RESPONSE) });
+    const apiClient = makeApiClient();
     const challengeId = await setupAndGetChallenge(apiClient as any, secureStore as any);
 
     await verifyHandler({}, { challengeId, code: '123456' });
@@ -452,7 +438,7 @@ describe('admin:verify-otp', () => {
 
   it('unknown challengeId — returns OTP_UNKNOWN_CHALLENGE', async () => {
     const secureStore = makeSecureStore();
-    const apiClient = makeApiClient({ login: vi.fn().mockResolvedValue(OTP_REQUIRED_RESPONSE) });
+    const apiClient = makeApiClient();
     registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore });
     verifyHandler = registeredHandlers.get(ADMIN_CHANNELS.VERIFY_OTP)!;
 
@@ -465,13 +451,15 @@ describe('admin:verify-otp', () => {
   it('INV-16 — expired challenge returns OTP_EXPIRED', async () => {
     const shortTtlStore = new OtpChallengeStore(1); // 1ms TTL
     const secureStore = makeSecureStore();
-    const apiClient = makeApiClient({ login: vi.fn().mockResolvedValue(OTP_REQUIRED_RESPONSE) });
+    const apiClient = makeApiClient();
     registerIpcHandlers({ secureStore: secureStore as any, apiClient: apiClient as any, challengeStore: shortTtlStore });
-    loginHandler = registeredHandlers.get(ADMIN_CHANNELS.LOGIN)!;
     verifyHandler = registeredHandlers.get(ADMIN_CHANNELS.VERIFY_OTP)!;
 
-    const loginRes = await loginHandler({}, { email: 'admin@trustnest.com', password: 'pass' });
-    const challengeId = loginRes.data.challengeId;
+    const challengeId = shortTtlStore.create(
+      OTP_REQUIRED_RESPONSE.otpSessionId,
+      OTP_REQUIRED_RESPONSE.maskedEmail,
+      OTP_REQUIRED_RESPONSE.expiresIn
+    );
 
     await new Promise((r) => setTimeout(r, 10)); // wait for expiry
 
@@ -484,7 +472,7 @@ describe('admin:verify-otp', () => {
   // INV-10: Token validated via /api/auth/me before session saved
   it('INV-10 — calls /api/auth/me before saving session after OTP', async () => {
     const secureStore = makeSecureStore();
-    const apiClient = makeApiClient({ login: vi.fn().mockResolvedValue(OTP_REQUIRED_RESPONSE) });
+    const apiClient = makeApiClient();
     const challengeId = await setupAndGetChallenge(apiClient as any, secureStore as any);
 
     await verifyHandler({}, { challengeId, code: '123456' });

@@ -64,6 +64,10 @@ describe('React Admin Shell Component (Renderer Process)', () => {
       createAdminTeamInvite: vi.fn(),
       revokeAdminTeamInvite: vi.fn(),
       updateAdminAssignmentStatus: vi.fn(),
+      provisionEnrollment: vi.fn(),
+      listEnrollments: vi.fn().mockResolvedValue({ enrollments: [] }),
+      getEnrollment: vi.fn(),
+      revokeEnrollment: vi.fn(),
       // Wave-2 stubs
       listSellers: vi.fn().mockResolvedValue({ sellers: [] }),
       updateSellerApproval: vi.fn().mockResolvedValue({ success: true, sellerId: '', canSell: false }),
@@ -107,7 +111,7 @@ describe('React Admin Shell Component (Renderer Process)', () => {
     // After getSession resolves, LoginView should appear
     await waitFor(() => {
       expect(screen.getByText('TrustNest')).toBeDefined();
-      expect(screen.getByLabelText(/company email/i)).toBeDefined();
+      expect(screen.getByLabelText(/employee id/i)).toBeDefined();
     });
 
     expect(window.adminApi!.getSession).toHaveBeenCalled();
@@ -154,11 +158,11 @@ describe('React Admin Shell Component (Renderer Process)', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/company email/i)).toBeDefined();
+      expect(screen.getByLabelText(/employee id/i)).toBeDefined();
     });
 
-    fireEvent.change(screen.getByLabelText(/company email/i), {
-      target: { value: 'admin@trustnest.com' },
+    fireEvent.change(screen.getByLabelText(/employee id/i), {
+      target: { value: '100001' },
     });
     // Use the input's explicit label text to avoid matching the 'Show password' button
     const passwordInput = document.getElementById('login-password') as HTMLInputElement;
@@ -168,7 +172,11 @@ describe('React Admin Shell Component (Renderer Process)', () => {
     fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
 
     await waitFor(() => {
-      expect(window.adminApi!.login).toHaveBeenCalledWith('admin@trustnest.com', 'securepassword');
+      expect(window.adminApi!.login).toHaveBeenCalledWith({
+        portal: 'admin',
+        employeeId: '100001',
+        password: 'securepassword',
+      });
       expect(screen.getByText('Test Admin')).toBeDefined();
     });
   });

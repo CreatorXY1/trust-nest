@@ -329,6 +329,24 @@ class UserRepository {
         return result.rows[0] ?? null;
     }
 
+    /**
+     * Find admin user by employee ID with password_hash for Employee ID login
+     * @param {string} employeeId - 6-digit employee ID
+     * @param {string} userPublicSelect
+     */
+    async findByEmployeeIdWithPassword(employeeId, userPublicSelect) {
+        const result = await this.db.query(
+            `SELECT password_hash, ${userPublicSelect},
+                    COALESCE((to_jsonb(users)->>'auth_token_version')::INTEGER,0) AS auth_token_version
+               FROM users
+              WHERE admin_employee_id = $1
+                AND role = 'admin'
+                AND deleted_at IS NULL`,
+            [employeeId]
+        );
+        return result.rows[0] ?? null;
+    }
+
     async markEmailVerified(userId, userPublicSelect) {
         const result = await this.db.query(
             `UPDATE users
