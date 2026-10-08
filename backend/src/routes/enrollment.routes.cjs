@@ -50,11 +50,12 @@ function registerEnrollmentRoutes(app, deps = {}) {
                 code:  'CREDENTIAL_COLLISION',
             });
         }
-        // DB unique-violation: PROVISIONING_CONFLICT (partial unique idx race)
+        // DB unique-violation: PROVISIONING_CONFLICT (partial unique idx race) —
+        // §G.x error code is ENROLLMENT_ALREADY_EXISTS (Gate 5 conformance fix).
         if (err.code === '23505') {
             return res.status(409).json({
-                error: 'PROVISIONING_CONFLICT: an unconsumed enrollment already exists for this employee',
-                code:  'PROVISIONING_CONFLICT',
+                error: 'An enrollment already exists for this employee (PROVISIONING_CONFLICT).',
+                code:  'ENROLLMENT_ALREADY_EXISTS',
             });
         }
         console.error(`[enrollment.${context}]`, err);
@@ -77,6 +78,7 @@ function registerEnrollmentRoutes(app, deps = {}) {
                     targetModules     = [],
                     targetPermissions = [],
                     ttlHours,
+                    supersedeEnrollmentId,
                 } = req.body ?? {};
 
                 if (!employeeId || !targetTeam || !targetFunctionalRole) {
@@ -89,7 +91,7 @@ function registerEnrollmentRoutes(app, deps = {}) {
                 const { enrollment, plainCredential } = await enrollmentService.provisionEnrollment(
                     assignment,
                     req.user.id,
-                    { employeeId, targetTeam, targetFunctionalRole, targetModules, targetPermissions, ttlHours }
+                    { employeeId, targetTeam, targetFunctionalRole, targetModules, targetPermissions, ttlHours, supersedeEnrollmentId }
                 );
 
                 return res.status(201).json({

@@ -217,39 +217,21 @@ export function registerIpcHandlers({
 
   // 5. admin:login
   // INV-01: Token never returned to renderer.
-  // INV-02: backendOtpSessionId mapped to opaque challengeId before returning.
   // INV-10: Token validated via /api/auth/me before persistence.
   ipcMain.handle(
     ADMIN_CHANNELS.LOGIN,
     async (_, rawPayload: unknown): Promise<IpcResult<LoginResult>> => {
       try {
-        const { email, password } = LoginRequestSchema.parse(rawPayload);
-
-        const backendResponse = await apiClient.login(email, password);
-
-        if (backendResponse.otpRequired === true) {
-          // INV-02: backend otpSessionId goes into challengeStore, never to renderer
-          if (!backendResponse.otpSessionId) {
-            throw new ApiError('Backend returned otpRequired without an otpSessionId');
-          }
-
-          const challengeId = challengeStore.create(
-            backendResponse.otpSessionId,
-            backendResponse.maskedEmail,
-            backendResponse.expiresIn
-          );
-
-          // INV-02: return challengeId (opaque nonce), NOT the backend otpSessionId
-          return {
-            success: true,
-            data: {
-              status: 'OTP_REQUIRED',
-              challengeId,
-              maskedEmail: backendResponse.maskedEmail,
-              expiresIn: backendResponse.expiresIn,
-            },
-          };
+        const request = LoginRequestSchema.parse(rawPayload);
+        if (request.portal !== 'admin') {
+          throw new ApiError('The admin Electron client only supports the admin portal', 403);
         }
+
+        const backendResponse = await apiClient.login({
+          portal: 'admin',
+          employeeId: request.employeeId,
+          password: request.password,
+        });
 
         // Direct admin login — validate token before persisting (INV-10)
         if (!backendResponse.token) {
@@ -818,14 +800,15 @@ export function registerIpcHandlers({
         const fields = RegisterEnrollmentRequestSchema.parse(rawPayload);
 
         const backendResponse = await apiClient.registerAdminEnrollment({
-          employeeId:  fields.employeeId,
-          credential:  fields.credential,
-          name:        fields.name,
-          email:       fields.email,
-          password:    fields.password,
-          birthdate:   fields.birthdate,
-          age:         fields.age,
-          sex:         fields.sex,
+          employeeId: fields.employeeId,
+          credential: fields.credential,
+          name: fields.name,
+          email: fields.email,
+          password: fields.password,
+          confirmPassword: fields.confirmPassword,
+          birthdate: fields.birthdate,
+          age: fields.age,
+          sex: fields.sex,
           fullAddress: fields.fullAddress,
         });
 

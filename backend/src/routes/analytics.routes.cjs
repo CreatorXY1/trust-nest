@@ -94,14 +94,13 @@ function registerAnalyticsAdminRoutes(app, deps) {
         controller.reviewProduct
     );
 
-    // ── Team Code Generation ──────────────────────────────
-    app.post(
-        '/api/admin/team/generate-code',
-        auth,
-        requireModuleAccess('admin_team'),
-        requirePermissionCheck('admin.invite.generate'),
-        controller.generateAccessCode
-    );
+    // ── Team Code Generation (Decommissioned under Job 2.6.2 Gate 9) ──
+    app.post('/api/admin/team/generate-code', (_req, res) => {
+        return res.status(410).json({
+            error: 'Legacy access code generation is decommissioned under Job 2.6.2 Gate 9',
+            code: 'ENDPOINT_DECOMMISSIONED',
+        });
+    });
     app.post('/api/admin/team/generate-code-it', (_req, res) => {
         return res.status(410).json({
             error: 'This endpoint is deprecated and disabled under Governed Model A',
@@ -139,28 +138,25 @@ function registerAnalyticsAdminRoutes(app, deps) {
         controller.updateUserVerification
     );
 
-    // ── Team Invites & Members ────────────────────────────
-    app.get(
-        '/api/admin/team/invites',
-        auth,
-        requireModuleAccess('admin_team'),
-        requirePermissionCheck('admin_team.view'),
-        controller.listTeamInvites
-    );
-    app.post(
-        '/api/admin/team/invites',
-        auth,
-        requireModuleAccess('admin_team'),
-        requirePermissionCheck('admin.invite.generate'),
-        controller.createTeamInvite
-    );
-    app.patch(
-        '/api/admin/team/invites/:id/revoke',
-        auth,
-        requireModuleAccess('admin_team'),
-        requirePermissionCheck('admin.invite.revoke'),
-        controller.revokeTeamInvite
-    );
+    // ── Team Invites (Decommissioned under Job 2.6.2 Gate 9) ──
+    app.get('/api/admin/team/invites', (_req, res) => {
+        return res.status(410).json({
+            error: 'Legacy team invite listing is decommissioned under Job 2.6.2 Gate 9',
+            code: 'ENDPOINT_DECOMMISSIONED',
+        });
+    });
+    app.post('/api/admin/team/invites', (_req, res) => {
+        return res.status(410).json({
+            error: 'Legacy team invite generation is decommissioned under Job 2.6.2 Gate 9',
+            code: 'ENDPOINT_DECOMMISSIONED',
+        });
+    });
+    app.patch('/api/admin/team/invites/:id/revoke', (_req, res) => {
+        return res.status(410).json({
+            error: 'Legacy team invite revocation is decommissioned under Job 2.6.2 Gate 9',
+            code: 'ENDPOINT_DECOMMISSIONED',
+        });
+    });
     app.get(
         '/api/admin/team/members',
         auth,

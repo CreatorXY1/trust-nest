@@ -256,7 +256,12 @@ class AuthController {
                     reason:     err.message,
                     employeeId: req.body?.employeeId,
                 });
-                return res.status(err.status).json({ message: err.message });
+                // §G.x envelope: codes travel in {error:{code,message}} while a
+                // top-level `message` keeps apiClient parsing rewrite-free.
+                const payload = err.code
+                    ? { error: { code: err.code, message: err.message }, code: err.code, message: err.message }
+                    : { message: err.message };
+                return res.status(err.status).json(payload);
             }
             console.error('[AdminEnrollmentRegister]', this.formatError(err));
             const mapped = this.mapDbError(err, 'Failed to register admin account.');

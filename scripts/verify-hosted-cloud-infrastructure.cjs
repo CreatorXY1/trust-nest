@@ -94,8 +94,6 @@ async function verifyNeonPostgres() {
     const requiredTables = [
       'admin_enrollments',
       'admin_assignments',
-      'admin_invites',
-      'admin_codes',
       'case_access_grants',
       'case_rfis',
       'case_rfi_attachments',

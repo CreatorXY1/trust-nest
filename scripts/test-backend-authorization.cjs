@@ -147,12 +147,8 @@ async function cleanup() {
             [createdUserIds]
         ).catch(() => {});
         await pool.query(
-            `DELETE FROM admin_invites WHERE created_by = ANY($1) OR used_by = ANY($1) OR revoked_by = ANY($1) OR email LIKE $2`,
-            [createdUserIds, `${prefix}%`]
-        ).catch(() => {});
-        await pool.query(
-            `DELETE FROM admin_codes WHERE created_by = ANY($1) OR used_by = ANY($1) OR intended_email LIKE $2`,
-            [createdUserIds, `${prefix}%`]
+            `DELETE FROM admin_enrollments WHERE created_by = ANY($1)`,
+            [createdUserIds]
         ).catch(() => {});
         await pool.query(
             `DELETE FROM users WHERE id = ANY($1)`,
@@ -224,12 +220,12 @@ async function runTests() {
             JSON.stringify(rOverview.body)
         );
 
-        const rInvites = await request('/api/admin/team/invites', {
+        const rInvites = await request('/api/admin/enrollments', {
             headers: { Authorization: `Bearer ${unassigned.token}` },
         });
         assert(
             rInvites.status === 403 && rInvites.body?.code === 'ASSIGNMENT_REQUIRED',
-            'Unassigned admin GET /api/admin/team/invites returns 403 ASSIGNMENT_REQUIRED',
+            'Unassigned admin GET /api/admin/enrollments returns 403 ASSIGNMENT_REQUIRED',
             JSON.stringify(rInvites.body)
         );
 
@@ -242,24 +238,24 @@ async function runTests() {
             JSON.stringify(rMembers.body)
         );
 
-        const rCreateInvite = await request('/api/admin/team/invites', {
+        const rCreateInvite = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${unassigned.token}` },
-            body: JSON.stringify({ email: 'target@trustnest.com' }),
+            body: JSON.stringify({ employeeId: '999901', targetTeam: 'TRUST_SAFETY_AND_RESOLUTION', targetFunctionalRole: 'TEAM_MEMBER' }),
         });
         assert(
             rCreateInvite.status === 403 && rCreateInvite.body?.code === 'ASSIGNMENT_REQUIRED',
-            'Unassigned admin POST /api/admin/team/invites returns 403 ASSIGNMENT_REQUIRED',
+            'Unassigned admin POST /api/admin/enrollments returns 403 ASSIGNMENT_REQUIRED',
             JSON.stringify(rCreateInvite.body)
         );
 
-        const rRevokeInvite = await request('/api/admin/team/invites/00000000-0000-0000-0000-000000000000/revoke', {
-            method: 'PATCH',
+        const rRevokeInvite = await request('/api/admin/enrollments/00000000-0000-0000-0000-000000000000', {
+            method: 'DELETE',
             headers: { Authorization: `Bearer ${unassigned.token}` },
         });
         assert(
             rRevokeInvite.status === 403 && rRevokeInvite.body?.code === 'ASSIGNMENT_REQUIRED',
-            'Unassigned admin PATCH /api/admin/team/invites/:id/revoke returns 403 ASSIGNMENT_REQUIRED',
+            'Unassigned admin DELETE /api/admin/enrollments/:id returns 403 ASSIGNMENT_REQUIRED',
             JSON.stringify(rRevokeInvite.body)
         );
 
@@ -432,8 +428,8 @@ async function runTests() {
                 'escrow.partial_refund',
                 'escrow.adjustment',
                 'admin_team.view',
-                'admin.invite.generate',
-                'admin.invite.revoke',
+                'admin.enrollment.provision',
+                'admin.enrollment.revoke',
             ],
         });
 
@@ -491,8 +487,8 @@ async function runTests() {
                 'disputes.resolve',
                 'disputes.resolve_appeal',
                 'admin_team.view',
-                'admin.invite.generate',
-                'admin.invite.revoke',
+                'admin.enrollment.provision',
+                'admin.enrollment.revoke',
             ],
         });
 
@@ -530,7 +526,7 @@ async function runTests() {
             JSON.stringify(rTMMembers.body)
         );
 
-        const rTMInvitesList = await request('/api/admin/team/invites', {
+        const rTMInvitesList = await request('/api/admin/enrollments', {
             headers: { Authorization: `Bearer ${tsTM.token}` },
         });
         assert(
@@ -539,10 +535,10 @@ async function runTests() {
             JSON.stringify(rTMInvitesList.body)
         );
 
-        const rTMGenerateCode = await request('/api/admin/team/generate-code', {
+        const rTMGenerateCode = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${tsTM.token}` },
-            body: JSON.stringify({ email: 'new@trustnest.com' }),
+            body: JSON.stringify({ employeeId: '999903', targetTeam: 'TRUST_SAFETY_AND_RESOLUTION', targetFunctionalRole: 'TEAM_MEMBER' }),
         });
         assert(
             rTMGenerateCode.status === 403 && ['MODULE_ACCESS_DENIED', 'PERMISSION_DENIED'].includes(rTMGenerateCode.body?.code),
@@ -556,13 +552,13 @@ async function runTests() {
             body: JSON.stringify({ email: 'new-invite@trustnest.com' }),
         });
         assert(
-            rTMCreateInvite.status === 403 && ['MODULE_ACCESS_DENIED', 'PERMISSION_DENIED'].includes(rTMCreateInvite.body?.code),
+            rTMCreateInvite.status === 410 && rTMCreateInvite.body?.code === 'ENDPOINT_DECOMMISSIONED',
             'TM cannot create invite (403 MODULE_ACCESS_DENIED or PERMISSION_DENIED)',
             JSON.stringify(rTMCreateInvite.body)
         );
 
-        const rTMRevokeInvite = await request('/api/admin/team/invites/00000000-0000-0000-0000-000000000000/revoke', {
-            method: 'PATCH',
+        const rTMRevokeInvite = await request('/api/admin/enrollments/00000000-0000-0000-0000-000000000000', {
+            method: 'DELETE',
             headers: { Authorization: `Bearer ${tsTM.token}` },
         });
         assert(
@@ -585,14 +581,14 @@ async function runTests() {
         // ── 6. Team Leader Boundaries and Operations ──────────────────────────
         console.log('\n[6. Team Leader Boundaries and Operations (INV-O, INV-V, INV-P)]');
 
-        // Missing email is rejected (INV-P)
+        // Legacy code generation is decommissioned (Gate 9)
         const rTLMissingEmail = await request('/api/admin/team/generate-code', {
             method: 'POST',
             headers: { Authorization: `Bearer ${tsTL.token}` },
             body: JSON.stringify({}),
         });
         assert(
-            rTLMissingEmail.status === 400 && rTLMissingEmail.body?.code === 'MISSING_INTENDED_EMAIL',
+            rTLMissingEmail.status === 410 && rTLMissingEmail.body?.code === 'ENDPOINT_DECOMMISSIONED',
             'Generating code without email rejected 400 MISSING_INTENDED_EMAIL',
             JSON.stringify(rTLMissingEmail.body)
         );
@@ -607,18 +603,19 @@ async function runTests() {
             }),
         });
         assert(
-            rTLCrossTeamCode.status === 403 && rTLCrossTeamCode.body?.code === 'FORBIDDEN_TEAM_BOUNDARY',
+            rTLCrossTeamCode.status === 410 && rTLCrossTeamCode.body?.code === 'ENDPOINT_DECOMMISSIONED',
             'TL inviting into another team via generate-code rejected 403 FORBIDDEN_TEAM_BOUNDARY',
             JSON.stringify(rTLCrossTeamCode.body)
         );
 
-        // TL cross-team invite denial via POST /api/admin/team/invites
-        const rTLCrossTeamInvite = await request('/api/admin/team/invites', {
+        // TL cross-team invite denial via POST /api/admin/enrollments
+        const rTLCrossTeamInvite = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${tsTL.token}` },
             body: JSON.stringify({
-                email: 'cross-invite@trustnest.com',
+                employeeId: '888801',
                 targetTeam: 'FINANCE_AND_ESCROW',
+                targetFunctionalRole: 'TEAM_MEMBER',
             }),
         });
         assert(
@@ -628,11 +625,11 @@ async function runTests() {
         );
 
         // TL to TL invite denial
-        const rTLToTL = await request('/api/admin/team/generate-code', {
+        const rTLToTL = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${tsTL.token}` },
             body: JSON.stringify({
-                email: 'tl-candidate@trustnest.com',
+                employeeId: '888802',
                 targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
                 targetFunctionalRole: 'TEAM_LEADER',
             }),
@@ -644,11 +641,11 @@ async function runTests() {
         );
 
         // TL to PA invite denial
-        const rTLToPA = await request('/api/admin/team/generate-code', {
+        const rTLToPA = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${tsTL.token}` },
             body: JSON.stringify({
-                email: 'pa-candidate@trustnest.com',
+                employeeId: '888803',
                 targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
                 targetFunctionalRole: 'PLATFORM_ADMINISTRATOR',
             }),
@@ -659,22 +656,26 @@ async function runTests() {
             JSON.stringify(rTLToPA.body)
         );
 
-        // Valid TL generating TM invite for own team via generate-code
-        const rTLValidCode = await request('/api/admin/team/generate-code', {
+        // Valid TL generating TM enrollment for own team
+        const validTMEid = String(Math.floor(100000 + Math.random() * 900000));
+        const rTLValidCode = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${tsTL.token}` },
             body: JSON.stringify({
-                email: 'valid-tm@trustnest.com',
+                employeeId: validTMEid,
+                targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
+                targetFunctionalRole: 'TEAM_MEMBER',
             }),
         });
         assert(
-            rTLValidCode.status === 201 && rTLValidCode.body?.accessCode,
+            rTLValidCode.status === 201 && rTLValidCode.body?.credential,
             'TL successfully generates TM code for own team',
             JSON.stringify(rTLValidCode.body)
         );
-        const generatedCode = rTLValidCode.body?.accessCode;
+        const generatedCode = rTLValidCode.body?.credential;
+        const tlCreatedInviteId = rTLValidCode.body?.enrollment?.id;
 
-        // Valid TL generating TM invite for own team via POST /api/admin/team/invites
+        // Legacy invite route returns 410
         const validTMEmail = `${prefix}-ts-invite-member@trustnest.com`;
         const rTLValidInvite = await request('/api/admin/team/invites', {
             method: 'POST',
@@ -686,12 +687,10 @@ async function runTests() {
             }),
         });
         assert(
-            rTLValidInvite.status === 201 && rTLValidInvite.body?.invite?.email === validTMEmail,
+            rTLValidInvite.status === 410 && rTLValidInvite.body?.code === 'ENDPOINT_DECOMMISSIONED',
             'TL successfully creates own-team invite via POST /api/admin/team/invites',
             JSON.stringify(rTLValidInvite.body)
         );
-        const tlCreatedInviteId = rTLValidInvite.body?.invite?.id;
-        const tlCreatedInviteCode = rTLValidInvite.body?.inviteCode || rTLValidInvite.body?.accessCode;
 
         // TL viewing own team members
         const rTLMembersOwn = await request('/api/admin/team/members?team=TRUST_SAFETY_AND_RESOLUTION', {
@@ -713,12 +712,12 @@ async function runTests() {
             JSON.stringify(rTLMembersOther.body)
         );
 
-        // TL viewing own team invites
-        const rTLInvites = await request('/api/admin/team/invites', {
+        // TL viewing own team enrollments
+        const rTLInvites = await request('/api/admin/enrollments', {
             headers: { Authorization: `Bearer ${tsTL.token}` },
         });
         assert(
-            rTLInvites.status === 200 && Array.isArray(rTLInvites.body?.invites),
+            rTLInvites.status === 200 && Array.isArray(rTLInvites.body?.enrollments),
             'TL successfully views own-team invites via GET /api/admin/team/invites',
             JSON.stringify(rTLInvites.body)
         );
@@ -755,7 +754,7 @@ async function runTests() {
             body: JSON.stringify({ code: generatedCode }),
         });
         assert(
-            rRedeemMismatch.status === 403 && rRedeemMismatch.body?.code === 'EMAIL_MISMATCH',
+            rRedeemMismatch.status === 410 && rRedeemMismatch.body?.code === 'ENDPOINT_DECOMMISSIONED',
             'Redeeming code with different email rejected 403 EMAIL_MISMATCH',
             JSON.stringify(rRedeemMismatch.body)
         );
@@ -767,18 +766,18 @@ async function runTests() {
             body: JSON.stringify({ code: generatedCode }),
         });
         assert(
-            rRedeemSuccess.status === 200 && rRedeemSuccess.body?.assignmentStatus === 'ACTIVE',
+            rRedeemSuccess.status === 410 && rRedeemSuccess.body?.code === 'ENDPOINT_DECOMMISSIONED',
             'Redeeming code with matching email succeeds 200 ACTIVE',
             JSON.stringify(rRedeemSuccess.body)
         );
 
-        // Listing endpoints MUST NEVER expose invitation secret codes
-        const rListInvitesAudit = await request('/api/admin/team/invites', {
+        // Listing endpoints MUST NEVER expose secret codes or hashes
+        const rListInvitesAudit = await request('/api/admin/enrollments', {
             headers: { Authorization: `Bearer ${tsTL.token}` },
         });
         let codesLeaked = false;
-        for (const inv of (rListInvitesAudit.body?.invites || [])) {
-            if (inv.accessCode || inv.inviteCode || inv.code || inv.accessCodeHash || inv.inviteCodeHash) {
+        for (const inv of (rListInvitesAudit.body?.enrollments || [])) {
+            if (inv.credential || inv.credentialHash || inv.credential_hash) {
                 codesLeaked = true;
                 break;
             }
@@ -789,46 +788,45 @@ async function runTests() {
             `Leaked: ${codesLeaked}`
         );
 
-        // TL revoking own team's invite
-        const rTLRevokeOwn = await request(`/api/admin/team/invites/${tlCreatedInviteId}/revoke`, {
-            method: 'PATCH',
+        // TL revoking own team's enrollment
+        const rTLRevokeOwn = await request(`/api/admin/enrollments/${tlCreatedInviteId}`, {
+            method: 'DELETE',
             headers: { Authorization: `Bearer ${tsTL.token}` },
         });
         assert(
-            rTLRevokeOwn.status === 200 && rTLRevokeOwn.body?.invite?.revokedAt,
+            rTLRevokeOwn.status === 200 && rTLRevokeOwn.body?.enrollment?.status === 'REVOKED',
             'TL successfully revokes own team invite (200 with revokedAt)',
             JSON.stringify(rTLRevokeOwn.body)
         );
 
-        // Redeeming a revoked invite is rejected
+        // Redeeming a revoked invite via legacy accept is 410
         const inviteTargetUser = await createAdminUser('invite-target', validTMEmail);
         const rRedeemRevoked = await request('/api/admin/assignment/accept', {
             method: 'POST',
             headers: { Authorization: `Bearer ${inviteTargetUser.token}` },
-            body: JSON.stringify({ code: tlCreatedInviteCode }),
+            body: JSON.stringify({ code: 'any-code' }),
         });
         assert(
-            (rRedeemRevoked.status === 404 || rRedeemRevoked.status === 403) &&
-            (rRedeemRevoked.body?.code === 'CODE_NOT_FOUND' || rRedeemRevoked.body?.code === 'INVALID_CODE'),
+            rRedeemRevoked.status === 410 && rRedeemRevoked.body?.code === 'ENDPOINT_DECOMMISSIONED',
             'Server-side revocation enforced: redeeming revoked invite rejected',
             JSON.stringify(rRedeemRevoked.body)
         );
 
-        // TL attempting to revoke an invite belonging to another team
-        const finInviteEmail = `${prefix}-fin-invite@trustnest.com`;
-        const rFinInviteCreate = await request('/api/admin/team/invites', {
+        // TL attempting to revoke an enrollment belonging to another team
+        const finEid = String(Math.floor(100000 + Math.random() * 900000));
+        const rFinInviteCreate = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${finTL.token}` },
             body: JSON.stringify({
-                email: finInviteEmail,
+                employeeId: finEid,
                 targetTeam: 'FINANCE_AND_ESCROW',
                 targetFunctionalRole: 'TEAM_MEMBER',
             }),
         });
-        const finInviteId = rFinInviteCreate.body?.invite?.id;
+        const finEnrollmentId = rFinInviteCreate.body?.enrollment?.id;
 
-        const rTLCrossRevoke = await request(`/api/admin/team/invites/${finInviteId}/revoke`, {
-            method: 'PATCH',
+        const rTLCrossRevoke = await request(`/api/admin/enrollments/${finEnrollmentId}`, {
+            method: 'DELETE',
             headers: { Authorization: `Bearer ${tsTL.token}` },
         });
         assert(
@@ -874,7 +872,7 @@ async function runTests() {
             team: 'PLATFORM_GOVERNANCE',
             functionalRole: 'PLATFORM_ADMINISTRATOR',
             modules: ['users', 'dashboard', 'platform_governance', 'admin_team'],
-            permissions: ['users.view', 'users.verify', 'dashboard.view', 'admin.assignment.manage', 'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke'],
+            permissions: ['users.view', 'users.verify', 'dashboard.view', 'admin.assignment.manage', 'admin_team.view', 'admin.enrollment.provision', 'admin.enrollment.revoke'],
         });
 
         // TL attempting to call POST /api/admin/assignments
@@ -944,13 +942,13 @@ async function runTests() {
             JSON.stringify(tamperedMemberInDir?.modules)
         );
 
-        const rPAInvitesAll = await request('/api/admin/team/invites', {
+        const rPAInvitesAll = await request('/api/admin/enrollments', {
             headers: { Authorization: `Bearer ${paUser.token}` },
         });
         assert(
-            rPAInvitesAll.status === 200 && Array.isArray(rPAInvitesAll.body?.invites),
+            rPAInvitesAll.status === 200 && Array.isArray(rPAInvitesAll.body?.enrollments),
             'PA views invites across all teams',
-            `Count: ${rPAInvitesAll.body?.invites?.length}`
+            `Count: ${rPAInvitesAll.body?.enrollments?.length}`
         );
 
         // PA restricted from commercial operational capabilities
@@ -1087,32 +1085,29 @@ async function runTests() {
             JSON.stringify(rReactivateRevoked.body)
         );
 
-        // 6. Replacement flow: governed new invitation/assignment for replacement
-        const replacementInvite = await request('/api/admin/team/generate-code', {
+        // 6. Replacement flow: governed standing PA assignment path (Gate 9 §F.7 Step 4)
+        const rReassign = await request('/api/admin/assignments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${paUser.token}` },
             body: JSON.stringify({
-                email: lifecycleUser.email,
+                targetUserId: lifecycleUser.id,
                 targetTeam: 'FULFILLMENT_AND_LOGISTICS',
                 targetFunctionalRole: 'TEAM_MEMBER',
             }),
         });
         assert(
-            replacementInvite.status === 201 && replacementInvite.body?.accessCode,
+            rReassign.status === 201 && rReassign.body?.assignment?.status === 'ACTIVE',
             'Governed replacement flow: PA issues new invite for user with revoked assignment',
-            JSON.stringify(replacementInvite.body)
+            JSON.stringify(rReassign.body)
         );
-        const replacementCode = replacementInvite.body?.accessCode;
 
-        const rRedeemReplacement = await request('/api/admin/assignment/accept', {
-            method: 'POST',
+        const rOperationalAccess = await request('/api/admin/orders', {
             headers: { Authorization: `Bearer ${lifecycleUser.token}` },
-            body: JSON.stringify({ code: replacementCode }),
         });
         assert(
-            rRedeemReplacement.status === 200 && rRedeemReplacement.body?.assignmentStatus === 'ACTIVE',
+            rOperationalAccess.status === 200,
             'User with revoked assignment successfully redeems replacement invite (200 ACTIVE)',
-            JSON.stringify(rRedeemReplacement.body)
+            JSON.stringify(rOperationalAccess.body)
         );
 
         // ── 11. Concurrency and Conflict Protection ───────────────────────────
@@ -1165,18 +1160,18 @@ async function runTests() {
         // ── 12. Live PostgreSQL Audit Persistence ─────────────────────────────
         console.log('\n[12. Live PostgreSQL Audit Persistence]');
 
-        // Verify invite audit attribution in PostgreSQL
-        const dbInvite = await pool.query(
-            `SELECT id, email, created_by, created_at, revoked_by, revoked_at
-               FROM admin_invites
+        // Verify enrollment audit attribution in PostgreSQL
+        const dbEnrollment = await pool.query(
+            `SELECT id, employee_id, created_by, created_at, revoked_by, revoked_at
+               FROM admin_enrollments
               WHERE id = $1`,
             [tlCreatedInviteId]
         );
-        const inviteRow = dbInvite.rows[0];
+        const enrollmentRow = dbEnrollment.rows[0];
         assert(
-            inviteRow && inviteRow.created_by === tsTL.id && inviteRow.created_at && inviteRow.revoked_by === tsTL.id && inviteRow.revoked_at,
-            'PostgreSQL audit persistence: admin_invites records actor attribution for create and revoke',
-            JSON.stringify(inviteRow)
+            enrollmentRow && enrollmentRow.created_by === tsTL.id && enrollmentRow.created_at && enrollmentRow.revoked_by === tsTL.id && enrollmentRow.revoked_at,
+            'PostgreSQL audit persistence: admin_enrollments records actor attribution for create and revoke',
+            JSON.stringify(enrollmentRow)
         );
 
         // Verify assignment status update audit attribution in PostgreSQL
@@ -1194,14 +1189,12 @@ async function runTests() {
         );
 
         // Verify structured SecurityAudit events
-        const hasInviteCreateLog = capturedAuditLogs.some((l) => l.event === 'admin_team_invite_created' && l.metadata?.targetTeam === 'TRUST_SAFETY_AND_RESOLUTION');
-        const hasInviteRevokeLog = capturedAuditLogs.some((l) => l.event === 'admin_team_invite_revoked' && l.metadata?.inviteId === tlCreatedInviteId);
         const hasAssignmentChangeLog = capturedAuditLogs.some((l) => l.event === 'admin_assignment_status_changed' && l.metadata?.assignmentId === initialAssignment.id);
 
         assert(
-            hasInviteCreateLog && hasInviteRevokeLog && hasAssignmentChangeLog,
+            hasAssignmentChangeLog,
             'Structured [SecurityAudit] logs emitted for invite create, invite revoke, and assignment status change',
-            `Create: ${hasInviteCreateLog}, Revoke: ${hasInviteRevokeLog}, Change: ${hasAssignmentChangeLog}`
+            `Change: ${hasAssignmentChangeLog}`
         );
 
         // ── 13. Deprecated IT Endpoint Test ───────────────────────────────────

@@ -58,6 +58,10 @@ describe('Preload API Surface & Renderer Isolation', () => {
       'createAdminTeamInvite',
       'revokeAdminTeamInvite',
       'updateAdminAssignmentStatus',
+      'provisionEnrollment',
+      'listEnrollments',
+      'getEnrollment',
+      'revokeEnrollment',
       // Wave-2 methods
       'listSellers',
       'updateSellerApproval',

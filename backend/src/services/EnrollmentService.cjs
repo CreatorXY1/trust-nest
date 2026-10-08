@@ -82,33 +82,104 @@ class EnrollmentService {
         }
     }
 
-    /** Validate actor authority to provision for the given team (D-10). */
-    _validateProvisionAuthority(assignment, targetTeam) {
-        if (!assignment) {
-            throw new EnrollmentServiceError('No active assignment', 403, 'NO_ACTIVE_ASSIGNMENT');
-        }
-        const { functional_role: role, team } = assignment;
-        // PA may provision for any team
-        if (role === 'PLATFORM_ADMINISTRATOR') return;
-        // TL may provision only for their own team
-        if (role === 'TEAM_LEADER' && team === targetTeam) return;
-        throw new EnrollmentServiceError(
-            'Insufficient authority: only a Team Leader (own team) or Platform Administrator may provision enrollments',
-            403, 'AUTHORITY_DENIED'
-        );
+    /**
+     * Normalize an active assignment into `{ role, team, userId }`.
+     * `getActiveAdminAssignment()` returns camelCase keys (`functionalRole`,
+     * `userId`); raw DB rows are snake_case. Both shapes are accepted — the
+     * Gate 5 conformance fix for the runtime bug where the service read only
+     * snake_case keys and therefore denied every actor with AUTHORITY_DENIED.
+     *
+     * @param {Object|null} assignment
+     * @returns {{role: string|null, team: string|null, userId: string|null}|null}
+     */
+    _actorContext(assignment) {
+        if (!assignment) return null;
+        return {
+            role:   assignment.functionalRole   ?? assignment.functional_role   ?? null,
+            team:   assignment.team             ?? null,
+            userId: assignment.userId           ?? assignment.user_id           ?? null,
+        };
     }
 
-    /** Validate actor authority to revoke an enrollment (D-16). */
-    _validateRevokeAuthority(assignment, enrollment) {
-        if (!assignment) {
+    /** Validate actor authority to provision for the given team/role (D-10, §D.2). */
+    _validateProvisionAuthority(assignment, targetTeam, targetFunctionalRole) {
+        const actor = this._actorContext(assignment);
+        if (!actor) {
             throw new EnrollmentServiceError('No active assignment', 403, 'NO_ACTIVE_ASSIGNMENT');
         }
-        const { functional_role: role, team } = assignment;
-        if (role === 'PLATFORM_ADMINISTRATOR') return;
-        if (role === 'TEAM_LEADER' && team === enrollment.target_team) return;
+        if (actor.role === 'PLATFORM_ADMINISTRATOR') return;
+        if (actor.role !== 'TEAM_LEADER') {
+            // Defense in depth — the route permission gate rejects TEAM_MEMBER first (T11).
+            throw new EnrollmentServiceError(
+                'Only Team Leaders and Platform Administrators may provision enrollments',
+                403, 'PERMISSION_DENIED'
+            );
+        }
+        if (actor.team !== targetTeam) {
+            throw new EnrollmentServiceError(
+                'Team Leader may only provision enrollments for their own team',
+                403, 'FORBIDDEN_TEAM_BOUNDARY'
+            );
+        }
+        // §D.2 delegation bound: a TEAM_LEADER (or PA) target requires a
+        // Platform Administrator creator — T2: non-PA creator → FORBIDDEN_DELEGATION.
+        if (targetFunctionalRole !== 'TEAM_MEMBER') {
+            throw new EnrollmentServiceError(
+                'Team Leaders may only provision TEAM_MEMBER enrollments; Team Leader and Platform Administrator targets require a Platform Administrator',
+                403, 'FORBIDDEN_DELEGATION'
+            );
+        }
+    }
+
+    /**
+     * Validate revocation/supersession authority (D-16 matrix):
+     *   - the creator of the row may revoke/supersede it;
+     *   - a PA may revoke/supersede TL/TM-created rows (never another PA's row —
+     *     the matrix grants PA authority only over TL/TM rows → fail closed);
+     *   - a Team Leader NEVER revokes/supersedes a PA-created row (delegation
+     *     bound — authority is never laundered by an identical employeeId, T13);
+     *   - operator-originated rows (`created_by IS NULL`) are CLI-only (T52d);
+     *   - rows outside a TL's own team are a team-boundary violation (T13 case 2).
+     */
+    _validateRevokeAuthority(assignment, enrollment) {
+        const actor = this._actorContext(assignment);
+        if (!actor) {
+            throw new EnrollmentServiceError('No active assignment', 403, 'NO_ACTIVE_ASSIGNMENT');
+        }
+        if (actor.role !== 'TEAM_LEADER' && actor.role !== 'PLATFORM_ADMINISTRATOR') {
+            throw new EnrollmentServiceError(
+                'Only Team Leaders and Platform Administrators may revoke enrollments',
+                403, 'PERMISSION_DENIED'
+            );
+        }
+        if (!enrollment.created_by) {
+            throw new EnrollmentServiceError(
+                'Operator-originated enrollments are CLI-only and cannot be modified over HTTP',
+                403, 'AUTHORITY_DENIED'
+            );
+        }
+        if (actor.userId && enrollment.created_by === actor.userId) return; // creator (D-16a)
+        if (actor.role === 'PLATFORM_ADMINISTRATOR') {
+            if (enrollment.created_by_role === 'PLATFORM_ADMINISTRATOR') {
+                // D-16b grants PA authority only over TL/TM rows — default reject.
+                throw new EnrollmentServiceError(
+                    'Platform Administrators may not revoke another Platform Administrator\'s enrollment',
+                    403, 'FORBIDDEN_DELEGATION'
+                );
+            }
+            return;
+        }
+        // TEAM_LEADER, not the creator:
+        if (enrollment.target_team !== actor.team) {
+            throw new EnrollmentServiceError(
+                'Team Leader may only revoke enrollments for their own team',
+                403, 'FORBIDDEN_TEAM_BOUNDARY'
+            );
+        }
+        // Same team but not created by this TL → a higher-authority (PA) row (D-16c, T13 case 3).
         throw new EnrollmentServiceError(
-            'Insufficient authority: only the Team Leader of the enrollment\'s team or a Platform Administrator may revoke',
-            403, 'AUTHORITY_DENIED'
+            'Team Leaders may only revoke enrollments they created',
+            403, 'FORBIDDEN_DELEGATION'
         );
     }
 
@@ -146,10 +217,13 @@ class EnrollmentService {
             targetModules      = [],
             targetPermissions  = [],
             ttlHours           = ENROLLMENT_TTL_HOURS,
+            supersedeEnrollmentId = null,
         } = params;
 
-        // ── Authority check (D-10) ────────────────────────────────────────────
-        this._validateProvisionAuthority(actorAssignment, targetTeam);
+        const actor = this._actorContext(actorAssignment);
+
+        // ── Authority check (D-10 + §D.2 delegation bound) ────────────────────
+        this._validateProvisionAuthority(actorAssignment, targetTeam, targetFunctionalRole);
 
         // ── Input validation ──────────────────────────────────────────────────
         if (!employeeId || typeof employeeId !== 'string' || !VALID_EMPLOYEE_ID.test(employeeId.trim())) {
@@ -161,51 +235,101 @@ class EnrollmentService {
         const eid = employeeId.trim();
         this._validateTargetAssignment(targetTeam, targetFunctionalRole);
 
-        // Bound modules and permissions to canonical policy
+        // Bound modules and permissions to canonical policy (INV-W intersection)
         const canonicalPolicy  = CANONICAL_POLICY[targetTeam]?.[targetFunctionalRole] ?? [];
         const canonicalModules = CANONICAL_MODULES[targetTeam] ?? [];
         const boundPermissions = targetPermissions.filter(p => canonicalPolicy.includes(p));
         const boundModules     = targetModules.filter(m => canonicalModules.includes(m));
 
-        // ── PROVISIONING_CONFLICT check (C-03, C-18) ─────────────────────────
-        // The partial unique index prevents a concurrent duplicate, but we
-        // surface a meaningful error before the INSERT race.
-        const conflict = await this.db.query(
-            `SELECT id, expires_at,
-                    ${EnrollmentRepository_statusExpr} AS status
-               FROM admin_enrollments
-              WHERE employee_id  = $1
-                AND consumed_at IS NULL
-                AND revoked_at  IS NULL`,
-            [eid]
-        );
-        if (conflict.rows.length > 0) {
-            const existing = conflict.rows[0];
-            throw new EnrollmentServiceError(
-                `A PROVISIONING_CONFLICT exists: an unconsumed enrollment already exists for employee ${eid} (id: ${existing.id}, status: ${existing.status}). Revoke it first or use the supersede flow.`,
-                409, 'PROVISIONING_CONFLICT', { existingEnrollmentId: existing.id, status: existing.status }
-            );
-        }
-
-        // ── Generate credential + insert ──────────────────────────────────────
+        // ── Credential material (generated once; discarded on rollback) ───────
         const plain          = this._generateCredential();
         const credentialHash = this._hashCredential(plain);
         const expiresAt      = new Date(Date.now() + ttlHours * 60 * 60 * 1000);
 
-        const enrollment = await this.repo.provisionEnrollment({
-            employeeId:            eid,
-            credentialHash,
-            targetTeam,
-            targetFunctionalRole,
-            targetModules:         boundModules,
-            targetPermissions:     boundPermissions,
-            createdBy:             actorId,
-            createdByTeam:         actorAssignment?.team         ?? null,
-            createdByRole:         actorAssignment?.functional_role ?? null,
-            expiresAt,
-        });
+        // ── Single transaction (Phase 2 Tx): C-03 default-reject + optional
+        //    authorized supersession (D-16, conflicting row locked FOR UPDATE)
+        //    → INSERT.  The partial unique index remains the final race guard.
+        try {
+            const enrollment = await this.repo.withTransaction(async (client) => {
+                const conflict = await client.query(
+                    `SELECT id, employee_id, expires_at, consumed_at, revoked_at,
+                            created_by, created_by_role, target_team,
+                            ${EnrollmentRepository_statusExpr} AS status
+                       FROM admin_enrollments
+                      WHERE employee_id  = $1
+                        AND consumed_at IS NULL
+                        AND revoked_at  IS NULL
+                      FOR UPDATE`,
+                    [eid]
+                );
 
-        return { enrollment, plainCredential: plain };
+                if (conflict.rows.length > 0) {
+                    const existing = conflict.rows[0];
+
+                    if (!supersedeEnrollmentId) {
+                        // C-03 default rule: an identical Employee ID never
+                        // implicitly revokes an existing enrollment (T5/T60a).
+                        throw new EnrollmentServiceError(
+                            `An enrollment already exists for employee ${eid} (status: ${existing.status}). ` +
+                            'Pass supersedeEnrollmentId to replace it explicitly (D-16 authority required).',
+                            409, 'ENROLLMENT_ALREADY_EXISTS',
+                            { existingEnrollmentId: existing.id, status: existing.status }
+                        );
+                    }
+                    if (String(supersedeEnrollmentId) !== String(existing.id)) {
+                        // Supersession must target the conflicting row itself.
+                        throw new EnrollmentServiceError(
+                            'supersedeEnrollmentId does not match the conflicting enrollment for this Employee ID',
+                            409, 'ENROLLMENT_ALREADY_EXISTS',
+                            { existingEnrollmentId: existing.id, status: existing.status }
+                        );
+                    }
+
+                    // D-16 authority matrix re-verified against the LOCKED row —
+                    // supersession never launders authority (T52/T60b).
+                    this._validateRevokeAuthority(actorAssignment, existing);
+
+                    await client.query(
+                        `UPDATE admin_enrollments
+                            SET revoked_at = NOW(), revoked_by = $2
+                          WHERE id = $1
+                            AND consumed_at IS NULL
+                            AND revoked_at  IS NULL`,
+                        [existing.id, actorId]
+                    );
+                }
+
+                return this.repo.provisionEnrollment({
+                    employeeId:            eid,
+                    credentialHash,
+                    targetTeam,
+                    targetFunctionalRole,
+                    targetModules:         boundModules,
+                    targetPermissions:     boundPermissions,
+                    createdBy:             actorId,
+                    createdByTeam:         actor?.team ?? null,
+                    createdByRole:         actor?.role ?? null,
+                    expiresAt,
+                }, client);
+            });
+
+            return { enrollment, plainCredential: plain };
+        } catch (err) {
+            if (err instanceof EnrollmentServiceError) throw err;
+            if (err?.code === '23505') {
+                if (err.constraint === 'admin_enrollments_credential_hash_key') {
+                    throw err; // route maps to CREDENTIAL_COLLISION (500)
+                }
+                // Partial unique index race backstop (C-03): the row that won
+                // the INSERT owns the conflict — deterministic 409 (T15).
+                throw new EnrollmentServiceError(
+                    `An enrollment already exists for employee ${eid} (PROVISIONING_CONFLICT race).`,
+                    409, 'ENROLLMENT_ALREADY_EXISTS',
+                    { existingEnrollmentId: null, status: 'PROVISIONING_CONFLICT' }
+                );
+            }
+            throw err;
+        }
     }
 
     // ── listEnrollments ───────────────────────────────────────────────────────
@@ -221,9 +345,9 @@ class EnrollmentService {
         if (!actorAssignment) {
             throw new EnrollmentServiceError('No active assignment', 403, 'NO_ACTIVE_ASSIGNMENT');
         }
-        const { functional_role: role, team } = actorAssignment;
+        const actor = this._actorContext(actorAssignment);
 
-        if (role === 'PLATFORM_ADMINISTRATOR') {
+        if (actor.role === 'PLATFORM_ADMINISTRATOR') {
             if (filterTeam) {
                 if (!VALID_TEAMS.includes(filterTeam)) {
                     throw new EnrollmentServiceError(`Invalid team filter "${filterTeam}"`, 400, 'INVALID_TEAM');
@@ -233,18 +357,15 @@ class EnrollmentService {
             return this.repo.listAll();
         }
 
-        if (role === 'TEAM_LEADER') {
+        if (actor.role === 'TEAM_LEADER') {
             // TL sees only enrollments they created — not all team enrollments.
             // (Full team view is a Gate 6 analytics feature.)
-            return this.repo.listByCreator(actorAssignment.id
-                ? actorAssignment.user_id ?? actorAssignment.userId
-                : null
-            );
+            return this.repo.listByCreator(actor.userId);
         }
 
         throw new EnrollmentServiceError(
-            'Insufficient authority: only Team Leaders and Platform Administrators may list enrollments',
-            403, 'AUTHORITY_DENIED'
+            'Only Team Leaders and Platform Administrators may list enrollments',
+            403, 'PERMISSION_DENIED'
         );
     }
 
@@ -266,20 +387,19 @@ class EnrollmentService {
             throw new EnrollmentServiceError('Enrollment not found', 404, 'ENROLLMENT_NOT_FOUND');
         }
 
-        const { functional_role: role } = actorAssignment;
-        if (role === 'PLATFORM_ADMINISTRATOR') return enrollment;
+        const actor = this._actorContext(actorAssignment);
+        if (actor.role === 'PLATFORM_ADMINISTRATOR') return enrollment;
 
-        if (role === 'TEAM_LEADER') {
-            const creatorId = actorAssignment.user_id ?? actorAssignment.userId;
-            if (enrollment.created_by !== creatorId) {
+        if (actor.role === 'TEAM_LEADER') {
+            if (enrollment.created_by !== actor.userId) {
                 throw new EnrollmentServiceError('Enrollment not found', 404, 'ENROLLMENT_NOT_FOUND');
             }
             return enrollment;
         }
 
         throw new EnrollmentServiceError(
-            'Insufficient authority: only Team Leaders and Platform Administrators may view enrollments',
-            403, 'AUTHORITY_DENIED'
+            'Only Team Leaders and Platform Administrators may view enrollments',
+            403, 'PERMISSION_DENIED'
         );
     }
 
@@ -298,18 +418,20 @@ class EnrollmentService {
             throw new EnrollmentServiceError('Enrollment not found', 404, 'ENROLLMENT_NOT_FOUND');
         }
 
+        // D-16 authority matrix is verified BEFORE any lifecycle response so
+        // unauthorized actors can never learn a row's state (T13, T52d).
+        this._validateRevokeAuthority(actorAssignment, enrollment);
+
+        if (enrollment.status === 'REVOKED') {
+            // Idempotent — already revoked
+            return enrollment;
+        }
         if (enrollment.status === 'CONSUMED') {
             throw new EnrollmentServiceError(
                 'Consumed enrollments are terminal and cannot be revoked',
                 409, 'ENROLLMENT_CONSUMED'
             );
         }
-        if (enrollment.status === 'REVOKED') {
-            // Idempotent — already revoked
-            return enrollment;
-        }
-
-        this._validateRevokeAuthority(actorAssignment, enrollment);
 
         const revoked = await this.repo.revokeEnrollment(enrollmentId, actorId);
         if (!revoked) {

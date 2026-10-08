@@ -112,10 +112,23 @@ export const OpenExternalRequestSchema = z.object({
 export type OpenExternalRequest = z.infer<typeof OpenExternalRequestSchema>;
 
 // Job 2.4 auth schemas
-export const LoginRequestSchema = z.object({
-  email: z.string().email('A valid email address is required'),
-  password: z.string().min(1, 'Password is required'),
-});
+// Portal 'buyer' | 'seller' | 'store_hub' use email+password
+// Portal 'admin' uses employeeId+password (Job 2.6.2 Gate 5)
+export const LoginRequestSchema = z.union([
+  z.object({
+    portal: z.literal('buyer').or(z.literal('seller')).or(z.literal('store_hub')),
+    email: z.string().email('A valid email address is required'),
+    password: z.string().min(1, 'Password is required'),
+  }),
+  z.object({
+    portal: z.literal('admin'),
+    employeeId: z
+      .string()
+      .length(6, 'Employee ID must be exactly 6 digits')
+      .regex(/^\d{6}$/, 'Employee ID must contain only digits'),
+    password: z.string().min(1, 'Password is required'),
+  }),
+]);
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
 export const VerifyOtpRequestSchema = z.object({
@@ -165,6 +178,7 @@ export const RegisterEnrollmentRequestSchema = z.object({
   name: z.string().min(1, 'Full name is required'),
   email: z.string().email('A valid email is required').optional().or(z.literal('')).transform(v => v || undefined),
   password: z.string().min(10, 'Password must be at least 10 characters'),
+  confirmPassword: z.string().min(10, 'Password confirmation must be at least 10 characters'),
   birthdate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Birthdate must be in YYYY-MM-DD format'),
   age: z.number().int().min(18, 'Minimum age is 18'),
   sex: z.enum(['male', 'female', 'other'], {
@@ -215,6 +229,8 @@ export const EnrollmentProvisionRequestSchema = z.object({
   targetModules: z.array(z.string().min(1)).max(30).optional(),
   targetPermissions: z.array(z.string().min(1)).max(100).optional(),
   ttlHours: z.number().int().min(1).max(720).optional(),
+  // Job 2.6.2 Gate 5 — explicit supersession of a PROVISIONING_CONFLICT row (D-16).
+  supersedeEnrollmentId: z.string().uuid('supersedeEnrollmentId must be a UUID').optional(),
 });
 export type EnrollmentProvisionRequest = z.infer<typeof EnrollmentProvisionRequestSchema>;
 

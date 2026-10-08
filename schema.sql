@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS users (
   first_name TEXT,
   middle_name TEXT,
   last_name TEXT,
-  email TEXT NOT NULL UNIQUE,
+  email TEXT,
   password_hash TEXT NOT NULL,
   phone TEXT,
   role TEXT NOT NULL DEFAULT 'buyer'
@@ -81,7 +81,9 @@ FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE INDEX IF NOT EXISTS idx_users_role ON users (role);
 CREATE INDEX IF NOT EXISTS idx_users_admin_role ON users (admin_role);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users (LOWER(email));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users (LOWER(email)) WHERE email IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique ON users (email) WHERE email IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_admin_employee_id_unique ON users (admin_employee_id) WHERE admin_employee_id IS NOT NULL;
 
 -- Add Google OAuth support
 ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id TEXT UNIQUE;
@@ -106,72 +108,45 @@ ALTER TABLE users
 -- ============================================================
 --  Admin Access Codes (standalone codes for admin registration)
 -- ============================================================
-CREATE TABLE IF NOT EXISTS admin_codes (
+CREATE TABLE IF NOT EXISTS admin_enrollments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  admin_role TEXT NOT NULL DEFAULT 'ADMIN'
-    CHECK (admin_role = 'ADMIN'),
-  code_department TEXT,
-  access_code_hash TEXT NOT NULL,
-  assigned_employee_id TEXT,
+  employee_id TEXT NOT NULL,
+  credential_hash TEXT NOT NULL UNIQUE,
+  target_team TEXT NOT NULL CHECK (target_team IN (
+    'FULFILLMENT_AND_LOGISTICS',
+    'TRUST_SAFETY_AND_RESOLUTION',
+    'MERCHANT_AND_CATALOG',
+    'FINANCE_AND_ESCROW',
+    'PLATFORM_GOVERNANCE'
+  )),
+  target_functional_role TEXT NOT NULL CHECK (target_functional_role IN (
+    'TEAM_MEMBER', 'TEAM_LEADER', 'PLATFORM_ADMINISTRATOR'
+  )),
+  target_modules TEXT[] NOT NULL DEFAULT '{}',
+  target_permissions JSONB NOT NULL DEFAULT '[]'::JSONB,
   created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_by_team TEXT,
+  created_by_role TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at TIMESTAMPTZ NOT NULL,
-  used_at TIMESTAMPTZ,
-  used_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  consumed_at TIMESTAMPTZ,
+  consumed_by UUID REFERENCES users(id) ON DELETE SET NULL,
   revoked_at TIMESTAMPTZ,
-  revoked_by UUID REFERENCES users(id) ON DELETE SET NULL,
-  target_team TEXT CHECK (target_team IS NULL OR target_team IN (
-    'FULFILLMENT_AND_LOGISTICS','TRUST_SAFETY_AND_RESOLUTION',
-    'MERCHANT_AND_CATALOG','FINANCE_AND_ESCROW','PLATFORM_GOVERNANCE'
-  )),
-  target_functional_role TEXT CHECK (target_functional_role IS NULL OR target_functional_role IN (
-    'TEAM_MEMBER','TEAM_LEADER','PLATFORM_ADMINISTRATOR'
-  )),
-  target_modules TEXT[] DEFAULT '{}',
-  target_permissions JSONB DEFAULT '[]'::JSONB,
-  intended_email TEXT,
-  created_by_team TEXT,
-  created_by_role TEXT
+  revoked_by UUID REFERENCES users(id) ON DELETE SET NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_admin_codes_hash ON admin_codes (access_code_hash);
-CREATE INDEX IF NOT EXISTS idx_admin_codes_active ON admin_codes (expires_at)
-  WHERE used_at IS NULL AND revoked_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_enrollments_one_active_per_employee
+  ON admin_enrollments (employee_id)
+  WHERE consumed_at IS NULL AND revoked_at IS NULL;
 
--- ============================================================
---  Admin Invites
--- ============================================================
-CREATE TABLE IF NOT EXISTS admin_invites (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  email TEXT NOT NULL,
-  admin_role TEXT NOT NULL DEFAULT 'ADMIN'
-    CHECK (admin_role = 'ADMIN'),
-  invite_department TEXT,
-  invite_code_hash TEXT NOT NULL,
-  assigned_employee_id TEXT,
-  created_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  expires_at TIMESTAMPTZ NOT NULL,
-  used_at TIMESTAMPTZ,
-  used_by UUID REFERENCES users(id) ON DELETE SET NULL,
-  revoked_at TIMESTAMPTZ,
-  revoked_by UUID REFERENCES users(id) ON DELETE SET NULL,
-  target_team TEXT CHECK (target_team IS NULL OR target_team IN (
-    'FULFILLMENT_AND_LOGISTICS','TRUST_SAFETY_AND_RESOLUTION',
-    'MERCHANT_AND_CATALOG','FINANCE_AND_ESCROW','PLATFORM_GOVERNANCE'
-  )),
-  target_functional_role TEXT CHECK (target_functional_role IS NULL OR target_functional_role IN (
-    'TEAM_MEMBER','TEAM_LEADER','PLATFORM_ADMINISTRATOR'
-  )),
-  target_modules TEXT[] DEFAULT '{}',
-  target_permissions JSONB DEFAULT '[]'::JSONB,
-  created_by_team TEXT,
-  created_by_role TEXT
-);
+CREATE INDEX IF NOT EXISTS idx_admin_enrollments_lifecycle
+  ON admin_enrollments (consumed_at, revoked_at, expires_at);
 
-CREATE INDEX IF NOT EXISTS idx_admin_invites_email ON admin_invites (email);
-CREATE INDEX IF NOT EXISTS idx_admin_invites_active ON admin_invites (email, expires_at)
-  WHERE used_at IS NULL AND revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_admin_enrollments_created_by
+  ON admin_enrollments (created_by);
+
+CREATE INDEX IF NOT EXISTS idx_admin_enrollments_employee_id
+  ON admin_enrollments (employee_id);
 
 -- ============================================================
 --  Admin Assignments (Governed Model A)
@@ -195,8 +170,7 @@ CREATE TABLE IF NOT EXISTS admin_assignments (
     'ACTIVE', 'SUSPENDED', 'REVOKED'
   )),
   assigned_by UUID REFERENCES users(id) ON DELETE SET NULL,
-  invite_id UUID REFERENCES admin_invites(id) ON DELETE SET NULL,
-  code_id UUID REFERENCES admin_codes(id) ON DELETE SET NULL,
+  enrollment_id UUID REFERENCES admin_enrollments(id) ON DELETE SET NULL,
   assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   suspended_at TIMESTAMPTZ,
   suspended_by UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -247,18 +221,7 @@ CREATE INDEX IF NOT EXISTS idx_admin_seller_actions_seller_created
 
 
 
-ALTER TABLE admin_invites
-  DROP CONSTRAINT IF EXISTS admin_invites_admin_role_check;
 
-ALTER TABLE admin_invites
-  ADD CONSTRAINT admin_invites_admin_role_check CHECK (
-    admin_role = 'ADMIN'
-  );
-
-ALTER TABLE admin_invites
-  DROP CONSTRAINT IF EXISTS admin_invites_department_check;
-ALTER TABLE admin_invites
-  DROP CONSTRAINT IF EXISTS admin_invites_invite_department_check;
 
 -- ============================================================
 --  Products

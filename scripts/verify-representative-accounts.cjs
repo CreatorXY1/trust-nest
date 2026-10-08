@@ -97,6 +97,7 @@ async function cleanup() {
         await pool.query(`DELETE FROM admin_assignments WHERE user_id = ANY($1)`, [createdUserIds]).catch(() => {});
         await pool.query(`DELETE FROM admin_invites WHERE created_by = ANY($1) OR email LIKE $2`, [createdUserIds, `${prefix}%`]).catch(() => {});
         await pool.query(`DELETE FROM admin_codes WHERE created_by = ANY($1) OR intended_email LIKE $2`, [createdUserIds, `${prefix}%`]).catch(() => {});
+        await pool.query(`DELETE FROM admin_enrollments WHERE created_by = ANY($1)`, [createdUserIds]).catch(() => {});
         await pool.query(`DELETE FROM users WHERE id = ANY($1)`, [createdUserIds]).catch(() => {});
     }
     await pool.end();
@@ -146,19 +147,19 @@ async function main() {
         const rMembers = await request('/api/admin/team/members', { headers: { Authorization: `Bearer ${unassigned.token}` } });
         check(rMembers.status === 403 && rMembers.body?.code === 'ASSIGNMENT_REQUIRED', 'Unassigned: GET /api/admin/team/members denied 403 ASSIGNMENT_REQUIRED');
 
-        const rInvites = await request('/api/admin/team/invites', { headers: { Authorization: `Bearer ${unassigned.token}` } });
-        check(rInvites.status === 403 && rInvites.body?.code === 'ASSIGNMENT_REQUIRED', 'Unassigned: GET /api/admin/team/invites denied 403 ASSIGNMENT_REQUIRED');
+        const rInvites = await request('/api/admin/enrollments', { headers: { Authorization: `Bearer ${unassigned.token}` } });
+        check(rInvites.status === 403 && rInvites.body?.code === 'ASSIGNMENT_REQUIRED', 'Unassigned: GET /api/admin/enrollments denied 403 ASSIGNMENT_REQUIRED');
 
         const rOverview = await request('/api/admin/overview', { headers: { Authorization: `Bearer ${unassigned.token}` } });
         check(rOverview.status === 403 && rOverview.body?.code === 'ASSIGNMENT_REQUIRED', 'Unassigned: GET /api/admin/overview denied 403 ASSIGNMENT_REQUIRED');
 
         // Invitation & Assignment capabilities
-        const rCreateInvite = await request('/api/admin/team/invites', {
+        const rCreateInvite = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${unassigned.token}` },
-            body: JSON.stringify({ email: 'target@trustnest.com' }),
+            body: JSON.stringify({ employeeId: '999901', targetTeam: 'TRUST_SAFETY_AND_RESOLUTION', targetFunctionalRole: 'TEAM_MEMBER' }),
         });
-        check(rCreateInvite.status === 403 && rCreateInvite.body?.code === 'ASSIGNMENT_REQUIRED', 'Unassigned: POST /api/admin/team/invites denied 403 ASSIGNMENT_REQUIRED');
+        check(rCreateInvite.status === 403 && rCreateInvite.body?.code === 'ASSIGNMENT_REQUIRED', 'Unassigned: POST /api/admin/enrollments denied 403 ASSIGNMENT_REQUIRED');
 
         const rStatusUpdate = await request('/api/admin/assignments/00000000-0000-0000-0000-000000000000/status', {
             method: 'PATCH',
@@ -204,15 +205,15 @@ async function main() {
         const rTMMembers = await request('/api/admin/team/members', { headers: { Authorization: `Bearer ${tmUser.token}` } });
         check(rTMMembers.status === 403 && rTMMembers.body?.code === 'MODULE_ACCESS_DENIED', 'TM: GET /api/admin/team/members denied 403 MODULE_ACCESS_DENIED');
 
-        const rTMInvites = await request('/api/admin/team/invites', { headers: { Authorization: `Bearer ${tmUser.token}` } });
-        check(rTMInvites.status === 403 && rTMInvites.body?.code === 'MODULE_ACCESS_DENIED', 'TM: GET /api/admin/team/invites denied 403 MODULE_ACCESS_DENIED');
+        const rTMInvites = await request('/api/admin/enrollments', { headers: { Authorization: `Bearer ${tmUser.token}` } });
+        check(rTMInvites.status === 403 && rTMInvites.body?.code === 'MODULE_ACCESS_DENIED', 'TM: GET /api/admin/enrollments denied 403 MODULE_ACCESS_DENIED');
 
-        const rTMInviteCreate = await request('/api/admin/team/invites', {
+        const rTMInviteCreate = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${tmUser.token}` },
-            body: JSON.stringify({ email: 'tm-invite@trustnest.com' }),
+            body: JSON.stringify({ employeeId: '999902', targetTeam: 'MERCHANT_AND_CATALOG', targetFunctionalRole: 'TEAM_MEMBER' }),
         });
-        check(rTMInviteCreate.status === 403 && ['MODULE_ACCESS_DENIED', 'PERMISSION_DENIED'].includes(rTMInviteCreate.body?.code), 'TM: POST /api/admin/team/invites denied 403');
+        check(rTMInviteCreate.status === 403 && ['MODULE_ACCESS_DENIED', 'PERMISSION_DENIED'].includes(rTMInviteCreate.body?.code), 'TM: POST /api/admin/enrollments denied 403');
 
         const rTMStatusUpdate = await request('/api/admin/assignments/00000000-0000-0000-0000-000000000000/status', {
             method: 'PATCH',
@@ -237,8 +238,8 @@ async function main() {
                 'buyer_support.view',
                 'dashboard.view',
                 'admin_team.view',
-                'admin.invite.generate',
-                'admin.invite.revoke',
+                'admin.enrollment.provision',
+                'admin.enrollment.revoke',
             ],
         });
 
@@ -263,57 +264,57 @@ async function main() {
         });
         check(rTLMembersCross.status === 403 && rTLMembersCross.body?.code === 'FORBIDDEN_TEAM_BOUNDARY', 'TL: Querying cross-team members rejected 403 FORBIDDEN_TEAM_BOUNDARY');
 
-        const rTLInvitesList = await request('/api/admin/team/invites', { headers: { Authorization: `Bearer ${tlUser.token}` } });
-        check(rTLInvitesList.status === 200 && Array.isArray(rTLInvitesList.body?.invites), 'TL: GET /api/admin/team/invites succeeds 200');
+        const rTLInvitesList = await request('/api/admin/enrollments', { headers: { Authorization: `Bearer ${tlUser.token}` } });
+        check(rTLInvitesList.status === 200 && Array.isArray(rTLInvitesList.body?.enrollments), 'TL: GET /api/admin/enrollments succeeds 200', JSON.stringify(rTLInvitesList));
 
-        // Invitation capabilities
-        const tlCandidateEmail = `${prefix}-tl-invited-tm@trustnest.com`;
-        const rTLCreateInvite = await request('/api/admin/team/invites', {
+        // Enrollment provisioning capabilities
+        const tlCandidateEid = String(Math.floor(100000 + Math.random() * 900000));
+        const rTLCreateInvite = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${tlUser.token}` },
             body: JSON.stringify({
-                email: tlCandidateEmail,
+                employeeId: tlCandidateEid,
                 targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
                 targetFunctionalRole: 'TEAM_MEMBER',
             }),
         });
-        check(rTLCreateInvite.status === 201 && rTLCreateInvite.body?.invite?.email === tlCandidateEmail, 'TL: Creates TM invite for own team (201)');
-        const tlInviteId = rTLCreateInvite.body?.invite?.id;
+        check(rTLCreateInvite.status === 201 && (rTLCreateInvite.body?.enrollment?.employeeId === tlCandidateEid || rTLCreateInvite.body?.enrollment?.employee_id === tlCandidateEid), 'TL: Creates TM enrollment for own team (201)', JSON.stringify(rTLCreateInvite));
+        const tlEnrollmentId = rTLCreateInvite.body?.enrollment?.id;
 
-        const rTLRevokeInvite = await request(`/api/admin/team/invites/${tlInviteId}/revoke`, {
-            method: 'PATCH',
+        const rTLRevokeInvite = await request(`/api/admin/enrollments/${tlEnrollmentId}`, {
+            method: 'DELETE',
             headers: { Authorization: `Bearer ${tlUser.token}` },
         });
-        check(rTLRevokeInvite.status === 200 && rTLRevokeInvite.body?.invite?.revokedAt, 'TL: Revokes own-team invite (200 with revokedAt)');
+        check(rTLRevokeInvite.status === 200 && rTLRevokeInvite.body?.enrollment?.status === 'REVOKED', 'TL: Revokes own-team enrollment (200 with status REVOKED)', JSON.stringify(rTLRevokeInvite));
 
-        // Unauthorized action rejection: TL cannot invite into another team or create privileged roles
-        const rTLCrossInvite = await request('/api/admin/team/invites', {
+        // Unauthorized action rejection: TL cannot provision into another team or create privileged roles
+        const rTLCrossInvite = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${tlUser.token}` },
             body: JSON.stringify({
-                email: `${prefix}-cross@trustnest.com`,
+                employeeId: String(Math.floor(100000 + Math.random() * 900000)),
                 targetTeam: 'FINANCE_AND_ESCROW',
                 targetFunctionalRole: 'TEAM_MEMBER',
             }),
         });
-        check(rTLCrossInvite.status === 403 && rTLCrossInvite.body?.code === 'FORBIDDEN_TEAM_BOUNDARY', 'TL: Inviting into another team rejected 403 FORBIDDEN_TEAM_BOUNDARY');
+        check(rTLCrossInvite.status === 403 && rTLCrossInvite.body?.code === 'FORBIDDEN_TEAM_BOUNDARY', 'TL: Provisioning into another team rejected 403 FORBIDDEN_TEAM_BOUNDARY');
 
-        const rTLEscalateTL = await request('/api/admin/team/invites', {
+        const rTLEscalateTL = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${tlUser.token}` },
             body: JSON.stringify({
-                email: `${prefix}-tl-cand@trustnest.com`,
+                employeeId: String(Math.floor(100000 + Math.random() * 900000)),
                 targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
                 targetFunctionalRole: 'TEAM_LEADER',
             }),
         });
         check(rTLEscalateTL.status === 403 && rTLEscalateTL.body?.code === 'FORBIDDEN_DELEGATION', 'TL: Creating another Team Leader rejected 403 FORBIDDEN_DELEGATION');
 
-        const rTLEscalatePA = await request('/api/admin/team/invites', {
+        const rTLEscalatePA = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${tlUser.token}` },
             body: JSON.stringify({
-                email: `${prefix}-pa-cand@trustnest.com`,
+                employeeId: String(Math.floor(100000 + Math.random() * 900000)),
                 targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
                 targetFunctionalRole: 'PLATFORM_ADMINISTRATOR',
             }),
@@ -342,8 +343,8 @@ async function main() {
                 'dashboard.view',
                 'admin.assignment.manage',
                 'admin_team.view',
-                'admin.invite.generate',
-                'admin.invite.revoke',
+                'admin.enrollment.provision',
+                'admin.enrollment.revoke',
             ],
         });
 
@@ -362,21 +363,21 @@ async function main() {
         const rPAMembers = await request('/api/admin/team/members', { headers: { Authorization: `Bearer ${paUser.token}` } });
         check(rPAMembers.status === 200 && Array.isArray(rPAMembers.body?.members), 'PA: Full directory access across all teams');
 
-        const rPAInvites = await request('/api/admin/team/invites', { headers: { Authorization: `Bearer ${paUser.token}` } });
-        check(rPAInvites.status === 200 && Array.isArray(rPAInvites.body?.invites), 'PA: View invites across all teams');
+        const rPAInvites = await request('/api/admin/enrollments', { headers: { Authorization: `Bearer ${paUser.token}` } });
+        check(rPAInvites.status === 200 && Array.isArray(rPAInvites.body?.enrollments), 'PA: View enrollments across all teams', JSON.stringify(rPAInvites));
 
-        // Invitation capabilities across teams
-        const paInvitedEmail = `${prefix}-pa-invited@trustnest.com`;
-        const rPACreateInvite = await request('/api/admin/team/invites', {
+        // Provisioning capabilities across teams
+        const paCandidateEid = String(Math.floor(100000 + Math.random() * 900000));
+        const rPACreateInvite = await request('/api/admin/enrollments', {
             method: 'POST',
             headers: { Authorization: `Bearer ${paUser.token}` },
             body: JSON.stringify({
-                email: paInvitedEmail,
+                employeeId: paCandidateEid,
                 targetTeam: 'FINANCE_AND_ESCROW',
                 targetFunctionalRole: 'TEAM_MEMBER',
             }),
         });
-        check(rPACreateInvite.status === 201 && rPACreateInvite.body?.invite?.email === paInvitedEmail, 'PA: Creates invite for another team (201)');
+        check(rPACreateInvite.status === 201 && (rPACreateInvite.body?.enrollment?.employeeId === paCandidateEid || rPACreateInvite.body?.enrollment?.employee_id === paCandidateEid), 'PA: Creates enrollment for another team (201)', JSON.stringify(rPACreateInvite));
 
         // Assignment-management capabilities & Complete lifecycle transitions
         // 1. Suspend TM

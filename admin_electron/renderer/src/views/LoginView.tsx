@@ -11,16 +11,16 @@ interface LoginViewProps {
 }
 
 interface FieldErrors {
-  email?: string;
+  employeeId?: string;
   password?: string;
 }
 
-function validateFields(email: string, password: string): FieldErrors {
+function validateFields(employeeId: string, password: string): FieldErrors {
   const errors: FieldErrors = {};
-  if (!email.trim()) {
-    errors.email = 'Email is required';
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    errors.email = 'Enter a valid email address';
+  if (!employeeId.trim()) {
+    errors.employeeId = 'Employee ID is required';
+  } else if (!/^\d{6}$/.test(employeeId)) {
+    errors.employeeId = 'Employee ID must be exactly 6 digits';
   }
   if (!password) {
     errors.password = 'Password is required';
@@ -34,7 +34,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   onRegister,
   connectivityWarning,
 }) => {
-  const [email, setEmail] = useState('');
+  const [employeeId, setEmployeeId] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -49,13 +49,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
       if (!api) return;
 
       setServerError(null);
-      const fieldErrors = validateFields(email, password);
+      const fieldErrors = validateFields(employeeId, password);
       setErrors(fieldErrors);
       if (Object.keys(fieldErrors).length > 0) return;
 
       setIsLoading(true);
       try {
-        const result = await api.login(email.trim().toLowerCase(), password);
+        const result = await api.login({ portal: 'admin', employeeId: employeeId.trim(), password });
 
         if (result.status === 'OTP_REQUIRED') {
           onOtpRequired(result.challengeId, result.maskedEmail);
@@ -68,6 +68,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
           setServerError('Too many attempts. Please wait a few minutes before trying again.');
         } else if (appErr?.code === 'BACKEND_UNAVAILABLE') {
           setServerError('Cannot reach the TrustNest server. Check your connection and try again.');
+        } else if (appErr?.code === 'INVALID_CREDENTIALS') {
+          setServerError('Employee ID or password is incorrect.');
         } else {
           setServerError(
             appErr?.message || 'Sign-in failed. Check your credentials and try again.'
@@ -77,7 +79,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         setIsLoading(false);
       }
     },
-    [api, email, password, onAuthenticated, onOtpRequired]
+    [api, employeeId, password, onAuthenticated, onOtpRequired]
   );
 
   return (
@@ -109,25 +111,27 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
         <form className="login-form" onSubmit={handleSubmit} noValidate>
           <div className="form-group">
-            <label className="form-label" htmlFor="login-email">
-              Company Email <span className="required">*</span>
+            <label className="form-label" htmlFor="login-employee-id">
+              Employee ID <span className="required">*</span>
             </label>
             <input
-              id="login-email"
-              type="email"
-              className={`input-field${errors.email ? ' error' : ''}`}
-              value={email}
+              id="login-employee-id"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              className={`input-field${errors.employeeId ? ' error' : ''}`}
+              value={employeeId}
               onChange={(e) => {
-                setEmail(e.target.value);
-                if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+                setEmployeeId(e.target.value.replace(/\D/g, '').slice(0, 6));
+                if (errors.employeeId) setErrors((prev) => ({ ...prev, employeeId: undefined }));
               }}
-              placeholder="admin@trustnest.com"
-              autoComplete="email"
+              placeholder="123456"
+              autoComplete="username"
               disabled={isLoading}
             />
-            {errors.email && (
+            {errors.employeeId && (
               <span className="form-error" role="alert">
-                {errors.email}
+                {errors.employeeId}
               </span>
             )}
           </div>
@@ -186,7 +190,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             onClick={onRegister}
             disabled={isLoading}
           >
-            Register with Access Code
+            Register with Enrollment Credential
           </button>
         </div>
       </div>
