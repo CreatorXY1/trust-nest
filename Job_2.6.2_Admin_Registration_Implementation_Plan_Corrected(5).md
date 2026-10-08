@@ -212,7 +212,69 @@
 **TypeScript:** `npx tsc --noEmit` — 0 errors. **Boundary tests:** 9/9 pass.
 
 
-### Z.11 Gate 7 — Electron Shell UI Integration
+### Z.11 Gate 5 — Login Migration & Unit/Integration Tests
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ SHIPPED |
+| **Date** | 2026-10-08 (UTC+8) |
+| **Commit** | `75919bd` |
+| **Phase** | §Phase 7 — Login migration (Gate 5, step 3) · §D.5 |
+
+**Key changes executed:**
+- **Employee-ID Admin Login Contract (`backend/src/services/AuthService.cjs`):**
+  - Extended `AuthService.login` with `portal: 'admin'` branch.
+  - Requires `employeeId` and `password`, rejects empty inputs with HTTP 400.
+  - Strict 6-digit regex validation `/^[0-9]{6}$/` (`EMPLOYEE_ID_INVALID`).
+  - Lockout tracking keyed on normalized `employeeId` and `clientIp` via `_checkLoginLockout`.
+  - Lookup via `userRepository.findByEmployeeIdWithPassword(normalizedEmployeeId, USER_PUBLIC_SELECT)` in `backend/src/repositories/UserRepository.cjs`.
+  - Constant error message on failure to prevent Employee ID enumeration (C-01).
+  - Deletion checks: `deleted_at` and `deletion_scheduled_for` enforcement.
+  - `bcrypt.compare` password verification; clears failed attempts on success.
+  - Strips `password_hash`, returns JWT token and user object with `employee_id: safe.admin_employee_id ?? null`.
+  - Preserves no-OTP policy for admin portal logins.
+  - Admin login via email branch rejected (`EMPLOYEE_ID_REQUIRED`).
+- **Electron Login View (`admin_electron/renderer/src/views/LoginView.tsx`):**
+  - Form fields updated to 6-digit Employee ID and password inputs.
+  - Dispatches `api.login({ portal: 'admin', employeeId, password })`.
+- **Unit & Integration Test Coverage:**
+  - `backend/src/services/__tests__/AuthService.employeeId.test.cjs`: 7 unit tests exercising Employee-ID authentication, formatting validation, generic failure handling, lockout clearing, deleted admin rejection, and `getMe` alias.
+  - `admin_electron/tests/auth.test.ts`: 44 Electron main/auth tests passing.
+
+**Tests:** `node --test backend/src/services/__tests__/AuthService.employeeId.test.cjs` — **7/7 pass** · `npm run admin:electron:test` — **220/220 pass**
+
+### Z.12 Gate 6 — `/api/auth/me` Identity Surface & Analytics View
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ SHIPPED |
+| **Date** | 2026-10-08 (UTC+8) |
+| **Commit** | `75919bd` |
+| **Phase** | §Phase 8 — `/auth/me` identity surface (Gate 6) · §E8 · §H |
+
+**Key changes executed:**
+- **Identity Alias in `/api/auth/me` (`backend/src/services/AuthService.cjs`):**
+  - In `AuthService.getMe`, admin response enriches user payload with `employee_id: user.admin_employee_id ?? null` alias.
+  - Preserves complete `adminContext`: `assignmentId`, `assignmentStatus`, `team`, `functionalRole`, `modules`, `effectivePermissions`.
+  - Non-admin payloads (buyers, sellers) untouched.
+- **Electron Preload & ApiClient Extraction (`admin_electron/main/apiClient.ts`):**
+  - `extractAdminUser` extracts `rawUser.employee_id` into `AdminUser.employee_id`.
+  - Exposed through preload bridge to renderer shell.
+- **Admin Team Analytics Enrollment Governance View (`admin_electron/renderer/src/views/AdminTeamView.tsx`):**
+  - Integrated governed enrollment analytics view with scoped permissions:
+    - Team Leaders manage and view enrollment credentials for their own team (`admin.enrollment.provision`, `admin.enrollment.revoke`).
+    - Platform Administrators manage workforce enrollments across all teams.
+    - Team Members are strictly excluded from governance actions.
+  - Verified one-time credential delivery modal and status badge formatting (`ACTIVE`, `SUSPENDED`, `REVOKED`).
+- **Regression & Governance Test Coverage:**
+  - `admin_electron/tests/adminTeamView.test.tsx`: 4/4 passed.
+  - `admin_electron/tests/assignmentViews.test.tsx`: 4/4 passed.
+  - `admin_electron/tests/renderer.test.tsx`: 5/5 passed.
+  - `admin_electron/tests/operationalTeamsSmoke.test.tsx`: 6/6 passed.
+
+**Tests:** `npm run admin:electron:test` — **19 test files · 220/220 pass**
+
+### Z.13 Gate 7 — Electron Shell UI Integration
 
 | Field | Value |
 |---|---|
@@ -235,7 +297,7 @@
 
 **Tests:** `npx tsc --noEmit` — 0 errors · **19 test files · 220/220 pass**
 
-### Z.12 Gate 8 — Full Test Harness + Migration Verifier
+### Z.14 Gate 8 — Full Test Harness + Migration Verifier
 
 | Field | Value |
 |---|---|
@@ -262,7 +324,7 @@
 
 ---
 
-### Z.13 Gate 9 — Legacy Retirement
+### Z.15 Gate 9 — Legacy Retirement
 
 | Field | Value |
 |---|---|
@@ -302,7 +364,7 @@
 
 ---
 
-### Z.14 Gate Status Summary (as of 2026-10-08 UTC+8)
+### Z.16 Gate Status Summary (as of 2026-10-08 UTC+8)
 
 | Gate | Description | Status | Commit |
 |---|---|---|---|
@@ -315,13 +377,13 @@
 | Gate 2 | Enrollment domain service + routes | ✅ SHIPPED | `142dae9` |
 | Gate 3 | `POST /api/admin/register/enrollment` | ✅ SHIPPED | `53d4804` |
 | Gate 4 | Electron IPC integration | ✅ SHIPPED | `18d6b05` |
-| Gate 5 | Unit + integration tests | ⬜ PENDING | — |
-| Gate 6 | `/api/auth/me` + analytics enrollment view | ⬜ PENDING | — |
+| Gate 5 | Unit + integration tests (Employee ID login) | ✅ SHIPPED | `75919bd` |
+| Gate 6 | `/api/auth/me` + analytics enrollment view | ✅ SHIPPED | `75919bd` |
 | Gate 7 | Electron UI: preload + RegisterModal + AssignmentRequiredView | ✅ SHIPPED | `7ec0a65` |
 | Gate 8 | Full test harness + migration verifier | ✅ SHIPPED | `9bce950` |
 | Gate 9 | Legacy retirement | ✅ SHIPPED | `75919bd` |
 
-> **Gate 5 entry condition (§A.5):** Gate 1e constraints active + 100% admin Employee ID coverage confirmed at Gate 1c — both satisfied. Gate 5 may proceed when authorized.
+> **Final Gate Status:** All gates Gate 0 through Gate 9 are fully implemented, verified across all test suites, and SHIPPED.
 
 ---
 
