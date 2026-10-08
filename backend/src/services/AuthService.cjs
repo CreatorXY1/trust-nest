@@ -814,12 +814,10 @@ class AuthService {
             throw new AuthServiceError(`This account belongs to the ${correctPortal} portal. Please sign in there instead.`, 403);
         }
 
-        // ── Admin Role Bypass (for legacy email+password admin login - deprecated) ─────
-        // This path is deprecated; admin should use portal='admin' with employeeId
+        // Admin accounts are intentionally allowed through the buyer portal's
+        // email/password flow. The dedicated admin portal remains employee-ID based,
+        // while this compatibility path issues the existing admin session without OTP.
         if (role === 'admin') {
-            if (normalizedPortal !== 'admin') {
-                throw new AuthServiceError('Employee ID is required for admin portal', 400, null, 'EMPLOYEE_ID_REQUIRED');
-            }
             return {
                 token: this.signToken(safe),
                 user: safe,

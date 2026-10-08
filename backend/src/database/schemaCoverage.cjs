@@ -303,15 +303,10 @@ function buildCoverageChecks() {
     sql: indexExists(tbl, idx),
   }));
 
-  // ensureAdminSystemTables (server.cjs:723).
-  checks.push({
-    id: 'admin.admin-invites-table', description: 'admin_invites exists',
-    sql: tableExists('admin_invites'),
-  });
-  checks.push({
-    id: 'admin.admin-codes-table', description: 'admin_codes exists',
-    sql: tableExists('admin_codes'),
-  });
+  // ensureAdminSystemTables (server.cjs:723) creates only the operational
+  // admin_seller_actions table. The legacy admin_invites/admin_codes tables are
+  // intentionally retired by the current startup apply chain and must not be
+  // required by fail-closed verify-only startup checks.
   checks.push({
     id: 'admin.admin-seller-actions-table', description: 'admin_seller_actions exists',
     sql: tableExists('admin_seller_actions'),
@@ -322,16 +317,6 @@ function buildCoverageChecks() {
     id: `admin.indexes.${idx}`, description: `${idx} exists`,
     sql: indexExists(tbl, idx),
   }));
-  // admin_invites_admin_role_check and admin_codes_admin_role_check are re-added
-  // unconditionally (not .catch); enforce their existence.
-  checks.push({
-    id: 'admin.admin-invites-role-check', description: 'admin_invites_admin_role_check exists',
-    sql: constraintExists('admin_invites', 'admin_invites_admin_role_check'),
-  });
-  checks.push({
-    id: 'admin.admin-codes-role-check', description: 'admin_codes_admin_role_check exists',
-    sql: constraintExists('admin_codes', 'admin_codes_admin_role_check'),
-  });
 
   // ensureCollaborationTables (server.cjs:847) -> 20260921_job28_collaboration.sql.
   ['case_access_grants', 'case_rfis', 'case_rfi_attachments'].forEach((tbl) => checks.push({

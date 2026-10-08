@@ -58,7 +58,7 @@ function createFakePool({ ledgerRow = true, schemaObjectExists = true } = {}) {
             if (/SELECT EXISTS/i.test(sql)) return { rows: [{ ok: schemaObjectExists }] };
             return { rows: [] };
         },
-        release() {},
+        release() { },
     };
     return {
         statements,
@@ -183,7 +183,7 @@ const coverageOkPool = () => {
             if (/SELECT EXISTS/i.test(sql)) return { rows: [{ ok: true }] };
             return { rows: [] };
         },
-        release() {},
+        release() { },
     };
     return {
         statements,
@@ -204,6 +204,17 @@ test('coverage adds every declared schema-object check and passes when all are p
     assert.equal(result.ok, true);
     assert.equal(result.checks.every((check) => check.ok === true), true);
     assert.ok(pool.statements.every((sql) => /^(BEGIN READ ONLY|SAVEPOINT|SELECT|RELEASE SAVEPOINT|ROLLBACK)/i.test(sql.trim())), 'coverage is strictly read-only');
+});
+
+test('coverage does not require retired admin legacy tables', () => {
+    const retiredAdminIds = [
+        'admin.admin-invites-table',
+        'admin.admin-codes-table',
+        'admin.admin-invites-role-check',
+        'admin.admin-codes-role-check',
+    ];
+    assert.ok(retiredAdminIds.every((id) => !COVERAGE_CHECK_IDS.includes(id)));
+    assert.ok(COVERAGE_CHECK_IDS.includes('admin.admin-seller-actions-table'));
 });
 
 test('includeCoverage=false does not run schema coverage checks', async () => {
@@ -236,7 +247,7 @@ test('a missing coverage object fails verify-only verification (fail-closed dete
             if (/SELECT EXISTS/i.test(sql)) return { rows: [{ ok: sql !== failingSql }] };
             return { rows: [] };
         },
-        release() {},
+        release() { },
     };
     const pool = {
         statements,
