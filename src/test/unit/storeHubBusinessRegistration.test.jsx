@@ -16,7 +16,14 @@ vi.mock('../../services/api', () => ({
   },
 }));
 vi.mock('../../components/auth/OtpVerificationModal', () => ({
-  default: ({ isOpen, title }) => isOpen ? <div data-testid="otp-modal">{title}</div> : null,
+  default: ({ isOpen, title, onVerify }) => isOpen ? (
+    <div data-testid="otp-modal">
+      {title}
+      <button onClick={() => onVerify({ otpSessionId: 'otp-session', code: '123456' })}>
+        Complete OTP
+      </button>
+    </div>
+  ) : null,
 }));
 vi.mock('../../components/layout/BrandLogo', () => ({
   default: ({ subtitle }) => <div data-testid="brand-logo">{subtitle}</div>,
@@ -151,6 +158,42 @@ describe('StoreHubBusinessRegistrationPage', () => {
       email: 'maria@test.com',
       portal: 'store_hub',
     }));
+  });
+
+  it('advances to Step 2 after the business applicant verifies the registration OTP', async () => {
+    const registerMock = vi.fn().mockResolvedValue({
+      otpRequired: true,
+      otpSessionId: 'otp-session',
+      maskedEmail: 'm***@test.com',
+    });
+    const verifyOtpMock = vi.fn().mockResolvedValue({
+      token: 'verified-session-token',
+      user: { id: 'new-manager', role: 'buyer', email: 'maria@test.com' },
+    });
+    useAuthMock.mockReturnValue({
+      ...baseAuthState,
+      register: registerMock,
+      verifyOtp: verifyOtpMock,
+    });
+    renderPage();
+
+    fireEvent.change(screen.getByPlaceholderText(/Maria/), { target: { value: 'Maria' } });
+    fireEvent.change(screen.getByPlaceholderText(/Santos/), { target: { value: 'Santos' } });
+    fireEvent.change(screen.getByPlaceholderText(/maria.santos@example.com/), { target: { value: 'maria@test.com' } });
+    fireEvent.change(screen.getByPlaceholderText(/\+63 917/), { target: { value: '+63 917 123 4567' } });
+    const pwdInputs = screen.getAllByPlaceholderText(/••••••••••••/);
+    fireEvent.change(pwdInputs[0], { target: { value: 'ValidP@ssw0rd!' } });
+    fireEvent.change(pwdInputs[1], { target: { value: 'ValidP@ssw0rd!' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Account & Continue to Business Identity/i }));
+    expect(await screen.findByTestId('otp-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Complete OTP' }));
+
+    await waitFor(() => expect(verifyOtpMock).toHaveBeenCalledWith({
+      otpSessionId: 'otp-session',
+      code: '123456',
+    }));
+    expect(await screen.findByText(/Step 2: Business Identity/i)).toBeInTheDocument();
   });
 
   it('shows verified manager identity when user is already authenticated with verified email', async () => {

@@ -6,9 +6,10 @@
  * registration, invitation setup, manager recovery, …) by editing the URL.
  *
  * Invariants verified here:
- *   1. A buyer session is redirected out of every Store Hub entry route to
+ *   1. A buyer session is redirected out of Store Hub entry routes to
  *      /?portal_conflict=store_hub (the buyer portal shows the notification
- *      dialog; the redirect — not the query parameter — is the authz gate).
+ *      dialog), except business registration, where a buyer identity may act
+ *      as a prospective manager before a Store Hub relationship exists.
  *   2. Unauthenticated visitors still reach the entry pages (they are how
  *      Managers / Sellers / Delivery Workers sign in and businesses register).
  *   3. Store Hub staff sessions pass — including Managers whose users.role
@@ -42,15 +43,16 @@ vi.mock('../../components/home/SupportSection', () => ({ default: () => <div /> 
 vi.mock('../../components/home/CategoryQuickLinks', () => ({ default: () => <div /> }));
 
 // Every /store-hub/* route App.jsx must guard with StoreHubGuestLayout.
+const BUSINESS_REGISTRATION_PATH = '/store-hub/register-business';
 const GUEST_PATHS = [
   '/store-hub/login',
   '/store-hub/forgot-password',
   '/store-hub/reset-password',
-  '/store-hub/register-business',
   '/store-hub/verify-owner',
   '/store-hub/manager-recovery',
   '/store-hub/setup-account',
 ];
+const ENTRY_PATHS = [...GUEST_PATHS, BUSINESS_REGISTRATION_PATH];
 
 const BUYER_SESSION = {
   loading: false,
@@ -90,6 +92,9 @@ function renderGuestRoutes(initialPath) {
             <Route key={path} path={path} element={<p>store-hub-page {path}</p>} />
           ))}
         </Route>
+        <Route element={<StoreHubGuestLayout allowBuyerRegistration />}>
+          <Route path={BUSINESS_REGISTRATION_PATH} element={<p>store-hub-page {BUSINESS_REGISTRATION_PATH}</p>} />
+        </Route>
         <Route path="/" element={<p>buyer-home-page</p>} />
       </Routes>
     </MemoryRouter>
@@ -104,10 +109,18 @@ describe('StoreHubGuestLayout — buyer sessions are blocked from Store Hub entr
     expect(await screen.findByText('buyer-home-page')).toBeInTheDocument();
     expect(screen.queryByText(`store-hub-page ${path}`)).not.toBeInTheDocument();
   });
+
+  it('keeps an authenticated buyer applicant on business registration after email OTP verification', async () => {
+    useAuthMock.mockReturnValue(BUYER_SESSION);
+    renderGuestRoutes(BUSINESS_REGISTRATION_PATH);
+
+    expect(await screen.findByText(`store-hub-page ${BUSINESS_REGISTRATION_PATH}`)).toBeInTheDocument();
+    expect(screen.queryByText('buyer-home-page')).not.toBeInTheDocument();
+  });
 });
 
 describe('StoreHubGuestLayout — legitimate visitors still reach the entry pages', () => {
-  it.each(GUEST_PATHS)('unauthenticated visitor can open %s', async (path) => {
+  it.each(ENTRY_PATHS)('unauthenticated visitor can open %s', async (path) => {
     useAuthMock.mockReturnValue(ANONYMOUS_SESSION);
     renderGuestRoutes(path);
 
@@ -135,20 +148,28 @@ describe('StoreHubGuestLayout — legitimate visitors still reach the entry page
 
 describe('App.jsx route wiring — every Store Hub route is behind the guard', () => {
   const appSource = readFileSync('src/App.jsx', 'utf8');
+  const normalizedAppSource = appSource.replaceAll(' allowBuyerRegistration', '');
 
   function guardedRouteBodies() {
-    return [...appSource.matchAll(/<Route element=\{<StoreHubGuestLayout \/>\}>([\s\S]*?)<\/Route>/g)]
+    return [...normalizedAppSource.matchAll(/<Route element=\{<StoreHubGuestLayout \/>\}>([\s\S]*?)<\/Route>/g)]
       .map((match) => match[1])
       .join('\n');
   }
 
   it('declares four Store Hub guest-guard groups (entry, lifecycle, registration, delivery login)', () => {
-    const groupCount = [...appSource.matchAll(/<Route element=\{<StoreHubGuestLayout \/>\}/g)].length;
+    const groupCount = [...normalizedAppSource.matchAll(/<Route element=\{<StoreHubGuestLayout \/>\}/g)].length;
     expect(groupCount).toBe(4);
   });
 
-  it.each(GUEST_PATHS)('%s renders inside a StoreHubGuestLayout group', (path) => {
+  it.each(ENTRY_PATHS)('%s renders inside a StoreHubGuestLayout group', (path) => {
     expect(guardedRouteBodies()).toContain(`path="${path}"`);
+  });
+
+  it('allows buyer applicants only on the business-registration route', () => {
+    const registrationIndex = appSource.indexOf('path="/store-hub/register-business"');
+    const routeGuardStart = appSource.lastIndexOf('<Route element=', registrationIndex);
+    expect(appSource.slice(routeGuardStart, registrationIndex))
+      .toContain('<StoreHubGuestLayout allowBuyerRegistration />');
   });
 
   it('guards the Store Hub login exposed at /login on the delivery host', () => {
