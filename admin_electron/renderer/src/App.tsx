@@ -118,22 +118,8 @@ export const App: React.FC = () => {
     setViewState({ view: 'LOGIN' });
   }, []);
 
-  const handleAssigned = useCallback(async () => {
-    if (!api) return;
-    try {
-      const sessionRes = await api.getSession();
-      if (sessionRes.authenticated) {
-        setViewState({ view: 'ADMIN_SHELL', user: sessionRes.user });
-      } else if (
-        (sessionRes.reason === 'ASSIGNMENT_REQUIRED' || sessionRes.reason === 'ASSIGNMENT_SUSPENDED' || sessionRes.reason === 'ASSIGNMENT_REVOKED') &&
-        sessionRes.user
-      ) {
-        setViewState({ view: 'ASSIGNMENT_REQUIRED', user: sessionRes.user });
-      }
-    } catch {
-      // fallback
-    }
-  }, [api]);
+  // handleAssigned removed — §H.8: AssignmentRequiredView no longer has a code-entry form.
+  // The admin must sign out and contact their TL/PA to get a new enrollment credential.
 
   // ── Render ────────────────────────────────────────────────────────────────
   switch (viewState.view) {
@@ -177,7 +163,6 @@ export const App: React.FC = () => {
       return (
         <AssignmentRequiredView
           user={viewState.user}
-          onAssigned={handleAssigned}
           onLogout={handleLogout}
         />
       );

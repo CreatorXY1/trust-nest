@@ -14,7 +14,7 @@ interface FieldErrors {
   password?: string;
   confirmPassword?: string;
   employeeId?: string;
-  inviteCode?: string;
+  credential?: string;
   birthdate?: string;
   age?: string;
   sex?: string;
@@ -45,9 +45,7 @@ function validateForm(
 
   if (!fields.name.trim()) errors.name = 'Full name is required';
 
-  if (!fields.email.trim()) {
-    errors.email = 'Company email is required';
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)) {
+  if (fields.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)) {
     errors.email = 'Enter a valid email address';
   }
 
@@ -67,10 +65,10 @@ function validateForm(
     errors.employeeId = 'Employee ID must be exactly 6 digits';
   }
 
-  if (!fields.inviteCode) {
-    errors.inviteCode = 'Access code is required';
-  } else if (!/^\d{10}$/.test(fields.inviteCode)) {
-    errors.inviteCode = 'Access code must be exactly 10 digits';
+  if (!fields.credential) {
+    errors.credential = 'Enrollment credential is required';
+  } else if (!/^\d{10}$/.test(fields.credential)) {
+    errors.credential = 'Enrollment credential must be exactly 10 digits';
   }
 
   if (!fields.birthdate) {
@@ -100,7 +98,7 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({ onRegistered, onCa
     email: '',
     password: '',
     employeeId: '',
-    inviteCode: '',
+    credential: '',
     birthdate: '',
     sex: '',
     fullAddress: '',
@@ -113,7 +111,7 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({ onRegistered, onCa
 
   const api = (window as unknown as { adminApi?: AdminApi }).adminApi;
 
-  // Calculated age is renderer-only for display; age value sent to backend for server validation
+  // Age is calculated in the renderer for display and validation; the backend validates it independently.
   const calculatedAge = computeAge(fields.birthdate);
 
   const setField = (key: keyof typeof fields) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -146,18 +144,32 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({ onRegistered, onCa
           name: fields.name.trim(),
           email: fields.email.trim().toLowerCase(),
           password: fields.password,
-          inviteCode: fields.inviteCode.trim(),
+          confirmPassword: confirmPassword,
+          credential: fields.credential.trim(),
           employeeId: fields.employeeId.trim(),
           birthdate: fields.birthdate,
-          age: calculatedAge!, // validated above
           sex: fields.sex as 'male' | 'female' | 'other',
           fullAddress: fields.fullAddress.trim(),
         });
         onRegistered(result.user);
       } catch (err) {
         const appErr = err instanceof AppError ? err : null;
+        // §H.6 / §G.x: enrollment error codes are passed verbatim — no client-side differentiation
+        const enrollmentCodes = [
+          'ENROLLMENT_NOT_FOUND',
+          'ENROLLMENT_EXPIRED',
+          'ENROLLMENT_REVOKED',
+          'ENROLLMENT_CONSUMED',
+          'INVALID_ENROLLMENT_CREDENTIAL',
+          'EMPLOYEE_ID_IN_USE',
+          'EMAIL_IN_USE',
+          'ENROLLMENT_ALREADY_EXISTS',
+        ];
         if (appErr?.code === 'RATE_LIMITED') {
           setServerError('Too many registration attempts. Please wait before trying again.');
+        } else if (appErr && enrollmentCodes.includes(appErr.code)) {
+          // Server message is authoritative — pass verbatim (C-02 response policy)
+          setServerError(appErr.message || 'Registration failed. Please check your enrollment credential.');
         } else {
           setServerError(appErr?.message || 'Registration failed. Please check your details and try again.');
         }
@@ -181,7 +193,7 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({ onRegistered, onCa
             Admin Registration
           </div>
           <div className="modal-subtitle">
-            Register using your pre-issued 10-digit Access Code and 6-digit Employee ID.
+            Register using your pre-issued 10-digit enrollment credential and 6-digit Employee ID.
           </div>
         </div>
 
@@ -205,10 +217,11 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({ onRegistered, onCa
           </div>
 
           <div className="form-group">
-            <label className="form-label" htmlFor="reg-email">Company Email <span className="required">*</span></label>
+            <label className="form-label" htmlFor="reg-email">Contact Email <span style={{ color: 'var(--text-muted, #94a3b8)', fontWeight: 400 }}>(optional)</span></label>
             <input id="reg-email" type="email" className={`input-field${errors.email ? ' error' : ''}`}
-              value={fields.email} onChange={setField('email')} placeholder="you@trustnest.com" disabled={isLoading} />
+              value={fields.email} onChange={setField('email')} placeholder="you@example.com (optional)" disabled={isLoading} />
             {errors.email && <span className="form-error">{errors.email}</span>}
+            {!errors.email && <span className="form-hint">Leave blank for email-free registration</span>}
           </div>
 
           <div className="form-group">
@@ -249,13 +262,13 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({ onRegistered, onCa
               {errors.employeeId && <span className="form-error">{errors.employeeId}</span>}
             </div>
             <div className="form-group">
-              <label className="form-label" htmlFor="reg-invite-code">Access Code <span className="required">*</span></label>
-              <input id="reg-invite-code" type="text" inputMode="numeric" maxLength={10}
-                className={`input-field${errors.inviteCode ? ' error' : ''}`}
-                value={fields.inviteCode}
-                onChange={(e) => { setFields(p => ({ ...p, inviteCode: e.target.value.replace(/\D/g, '').slice(0, 10) })); setErrors(p => ({ ...p, inviteCode: undefined })); }}
+              <label className="form-label" htmlFor="reg-credential">Enrollment Credential <span className="required">*</span></label>
+              <input id="reg-credential" type="text" inputMode="numeric" maxLength={10}
+                className={`input-field${errors.credential ? ' error' : ''}`}
+                value={fields.credential}
+                onChange={(e) => { setFields(p => ({ ...p, credential: e.target.value.replace(/\D/g, '').slice(0, 10) })); setErrors(p => ({ ...p, credential: undefined })); }}
                 placeholder="10 digits" disabled={isLoading} />
-              {errors.inviteCode && <span className="form-error">{errors.inviteCode}</span>}
+              {errors.credential && <span className="form-error">{errors.credential}</span>}
             </div>
           </div>
 
