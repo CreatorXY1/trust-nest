@@ -55,6 +55,18 @@ describe('Store Hub forgot-password entry points', () => {
     expect(forgotLink).toHaveAttribute('href', '/store-hub/forgot-password');
   });
 
+  it('prefills the manager email passed from business registration', () => {
+    render(
+      <MemoryRouter initialEntries={['/store-hub/login?email=manager%40example.com']}>
+        <Routes>
+          <Route path="/store-hub/login" element={<StoreHubLoginPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByLabelText('Email')).toHaveValue('manager@example.com');
+  });
+
   it('sends the reset request for the store_hub portal', async () => {
     render(
       <MemoryRouter initialEntries={['/store-hub/forgot-password']}>
