@@ -154,12 +154,9 @@ export default function App() {
                       <Route path="/seller/auth/callback" element={<OAuthCallbackPage />} />
                     </Route>
 
-                    {/* ── Store Hub Business Registration (public + authenticated, Store Hub shell) ──
-                        Guarded: an authenticated buyer session is bounced to
-                        /?portal_conflict=store_hub; Store Hub staff sessions still
-                        reach the page and see the "Active Store Hub Account
-                        Detected" notice. */}
-                    <Route element={<StoreHubGuestLayout />}>
+                    {/* Business registration accepts verified buyer identities as
+                        prospective managers before a Store Hub relationship exists. */}
+                    <Route element={<StoreHubGuestLayout allowBuyerRegistration />}>
                       <Route path="/store-hub/register-business" element={<StoreHubBusinessRegistrationPage />} />
                     </Route>
 

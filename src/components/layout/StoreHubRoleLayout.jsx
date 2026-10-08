@@ -18,9 +18,10 @@ const roleHomes = { manager: '/manager', seller: '/seller/dashboard', delivery: 
  * Guard states (evaluated in order):
  *   loading                          → PageLoader (never flash Store Hub UI
  *                                      before the session is resolved)
- *   authenticated buyer session      → /?portal_conflict=store_hub — the buyer
- *                                      portal shows a "Store Hub Access
- *                                      Restricted" notification dialog
+ *   authenticated buyer session      → /?portal_conflict=store_hub, except for
+ *                                      business registration, which accepts a
+ *                                      verified applicant before a relationship
+ *                                      exists
  *   unauthenticated / Store Hub      → render the entry page normally
  *   staff (storeHubContext present)
  *
@@ -34,10 +35,10 @@ const roleHomes = { manager: '/manager', seller: '/seller/dashboard', delivery: 
  * `buyer` role value from their original account but always carries
  * `storeHubContext`, so staff sessions pass this guard untouched.
  */
-export function StoreHubGuestLayout() {
+export function StoreHubGuestLayout({ allowBuyerRegistration = false }) {
   const { loading, isAuthenticated, user, storeHubContext } = useAuth();
   if (loading) return <PageLoader />;
-  if (isAuthenticated && isBuyerUser(user, storeHubContext)) {
+  if (isAuthenticated && isBuyerUser(user, storeHubContext) && !allowBuyerRegistration) {
     return <Navigate to="/?portal_conflict=store_hub" replace />;
   }
   return <Outlet />;
