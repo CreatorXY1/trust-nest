@@ -235,9 +235,34 @@
 
 **Tests:** `npx tsc --noEmit` — 0 errors · **19 test files · 220/220 pass**
 
+### Z.12 Gate 8 — Full Test Harness + Migration Verifier
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ SHIPPED |
+| **Date** | 2026-10-08 (UTC+8) |
+| **Commit** | `9bce950` |
+| **Phase** | §Phase 10 — Verification and test harness (Gate 8) |
+
+**Files created / modified:**
+
+| File | Action | Key change |
+|---|---|---|
+| `scripts/verify-admin-enrollment-migration.cjs` | Created | Standalone migration verifier asserting: table `admin_enrollments` present; `admin_assignments.enrollment_id` FK column present; `users.email` nullable; `idx_users_admin_employee_id_unique` active; 100% admin Employee ID coverage (0 NULLs, 0 malformed, all 6-digit); foreign-key integrity; zero plaintext credential leaks (all hashes strictly validate against bcrypt format). Verified **17/17 checks passed**. |
+| `scripts/verify-hosted-cloud-infrastructure.cjs` | Modified | Added `admin_enrollments` to required database tables list. Verified **27/27 checks passed**. |
+
+**Verification & Test Matrix Results:**
+- **Migration Verifier:** `node scripts/verify-admin-enrollment-migration.cjs` — **17 passed, 0 failed**
+- **Hosted Cloud Infrastructure:** `node scripts/verify-hosted-cloud-infrastructure.cjs` — **27 passed, 0 failed**
+- **Backend Authorization Suite:** `node scripts/test-backend-authorization.cjs` — **75 passed, 0 failed**
+- **Representative-Account Governance:** `node scripts/verify-representative-accounts.cjs` — **38 passed, 0 failed**
+- **Enrollment Property Tests:** `src/test/properties/` — **2 test files, 37 passed, 0 failed**
+- **Electron Test Suite:** `npm run admin:electron:test` — **19 test files, 220 passed, 0 failed**
+- **Release Boundary Suite:** `npm run test:release-boundary` — **9 passed, 0 failed**
+
 ---
 
-### Z.12 Gate Status Summary (as of 2026-10-08 UTC+8)
+### Z.13 Gate Status Summary (as of 2026-10-08 UTC+8)
 
 | Gate | Description | Status | Commit |
 |---|---|---|---|
@@ -253,7 +278,7 @@
 | Gate 5 | Unit + integration tests | ⬜ PENDING | — |
 | Gate 6 | `/api/auth/me` + analytics enrollment view | ⬜ PENDING | — |
 | Gate 7 | Electron UI: preload + RegisterModal + AssignmentRequiredView | ✅ SHIPPED | `7ec0a65` |
-| Gate 8 | Full test harness + migration verifier | ⬜ PENDING | — |
+| Gate 8 | Full test harness + migration verifier | ✅ SHIPPED | `9bce950` |
 | Gate 9 | Legacy retirement | ⬜ PENDING | — |
 
 > **Gate 5 entry condition (§A.5):** Gate 1e constraints active + 100% admin Employee ID coverage confirmed at Gate 1c — both satisfied. Gate 5 may proceed when authorized.
