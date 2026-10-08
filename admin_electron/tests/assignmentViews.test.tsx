@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import { App } from '../renderer/src/App';
 import { AdminShell } from '../renderer/src/views/AdminShell';
 import { AssignmentRequiredView } from '../renderer/src/views/AssignmentRequiredView';
@@ -111,6 +111,10 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
       createAdminTeamInvite: vi.fn(),
       revokeAdminTeamInvite: vi.fn(),
       updateAdminAssignmentStatus: vi.fn(),
+      provisionEnrollment: vi.fn(),
+      listEnrollments: vi.fn().mockResolvedValue({ enrollments: [] }),
+      getEnrollment: vi.fn(),
+      revokeEnrollment: vi.fn(),
       // Wave-2 stubs
       listSellers: vi.fn().mockResolvedValue({ sellers: [] }),
       updateSellerApproval: vi.fn().mockResolvedValue({ success: true, sellerId: '', canSell: false }),
@@ -167,14 +171,14 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
 
   // ── 2. AssignmentRequiredView ─────────────────────────────────────────────
 
-  it('renders unassigned view with assignment code input form', async () => {
-    const handleAssigned = vi.fn();
+  // §H.8 / Gate 7: AssignmentRequiredView no longer has a code-entry form.
+  // It is now an informational panel with Sign Out only.
+  it('renders unassigned view with informational panel and Sign Out only', () => {
     const handleLogout = vi.fn();
 
     render(
       <AssignmentRequiredView
         user={MOCK_UNASSIGNED_USER}
-        onAssigned={handleAssigned}
         onLogout={handleLogout}
       />
     );
@@ -182,34 +186,30 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
     expect(screen.getByText('Administrative Assignment')).toBeDefined();
     expect(screen.getByText('UNASSIGNED')).toBeDefined();
     expect(screen.getByText('New Administrator')).toBeDefined();
-    expect(screen.getByLabelText(/assignment access code/i)).toBeDefined();
-
-    // Enter code and submit
-    fireEvent.change(screen.getByLabelText(/assignment access code/i), {
-      target: { value: 'ADM-FULFILL-123' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /activate assignment/i }));
-
-    await waitFor(() => {
-      expect(window.adminApi!.acceptAssignment).toHaveBeenCalledWith('ADM-FULFILL-123');
-      expect(handleAssigned).toHaveBeenCalled();
-    });
+    // Informational status panel
+    expect(screen.getByRole('status')).toBeDefined();
+    // Sign Out button is the only action
+    expect(screen.getByRole('button', { name: /sign out/i })).toBeDefined();
+    // Code-entry form must NOT exist
+    expect(screen.queryByLabelText(/assignment access code/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /activate assignment/i })).toBeNull();
   });
 
-  it('renders suspended view with alert and hides activation form', () => {
+  it('renders suspended view with alert and no activation form', () => {
     render(
       <AssignmentRequiredView
         user={MOCK_SUSPENDED_USER}
-        onAssigned={vi.fn()}
         onLogout={vi.fn()}
       />
     );
 
     expect(screen.getByText('SUSPENDED')).toBeDefined();
-    expect(screen.getByText(/your administrative operational assignment is currently suspended/i)).toBeDefined();
-    // Activation code input should not exist for suspended admins
+    expect(screen.getByRole('status')).toBeDefined();
+    // Code entry form must not exist
     expect(screen.queryByLabelText(/assignment access code/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /activate assignment/i })).toBeNull();
+    // Sign Out is the only action
+    expect(screen.getByRole('button', { name: /sign out/i })).toBeDefined();
   });
 
   // ── 3. App State Machine for ASSIGNMENT_REQUIRED ──────────────────────────

@@ -31,6 +31,14 @@ import {
   AdminTeamInviteCreateResult,
   AdminTeamInviteRevokeResult,
   AdminAssignmentStatusUpdateResult,
+  EnrollmentProvisionRequest,
+  EnrollmentListRequest,
+  EnrollmentGetRequest,
+  EnrollmentRevokeRequest,
+  EnrollmentProvisionResult,
+  EnrollmentListResult,
+  EnrollmentGetResult,
+  EnrollmentRevokeResult,
   CaseType,
   CreateGrantIpcRequest,
   RevokeGrantIpcRequest,
@@ -91,20 +99,22 @@ export interface AdminApi {
   getSessionStatus(): Promise<SessionStatus>;
   pingBackend(): Promise<PingBackendResult>;
   openExternal(url: string): Promise<OpenExternalResult>;
-  login(email: string, password: string): Promise<LoginResult>;
+  // Updated for Job 2.6.2 Gate 5: admin portal uses employeeId+password
+  login(credentials: { portal: 'admin'; employeeId: string; password: string }): Promise<LoginResult>;
   verifyOtp(challengeId: string, code: string): Promise<VerifyOtpResult>;
   getSession(): Promise<SessionResult>;
   logout(): Promise<LogoutResult>;
+  // Enrollment-based registration (Job 2.6.2 Gate 4)
   register(fields: {
-    name: string;
-    email: string;
-    password: string;
-    inviteCode: string;
     employeeId: string;
+    credential: string;
+    name: string;
+    password: string;
+    confirmPassword: string;
     birthdate: string;
-    age: number;
     sex: 'male' | 'female' | 'other';
     fullAddress: string;
+    email?: string;
   }): Promise<RegisterResult>;
   getDashboardOverview(): Promise<AdminOverviewData>;
   listOrders(query?: OrdersListRequest): Promise<AdminOrdersData>;
@@ -121,6 +131,10 @@ export interface AdminApi {
   createAdminTeamInvite(request: TeamInviteCreateRequest): Promise<AdminTeamInviteCreateResult>;
   revokeAdminTeamInvite(request: TeamInviteRevokeRequest): Promise<AdminTeamInviteRevokeResult>;
   updateAdminAssignmentStatus(request: AssignmentStatusUpdateRequest): Promise<AdminAssignmentStatusUpdateResult>;
+  provisionEnrollment(request: EnrollmentProvisionRequest): Promise<EnrollmentProvisionResult>;
+  listEnrollments(query?: EnrollmentListRequest): Promise<EnrollmentListResult>;
+  getEnrollment(request: EnrollmentGetRequest): Promise<EnrollmentGetResult>;
+  revokeEnrollment(request: EnrollmentRevokeRequest): Promise<EnrollmentRevokeResult>;
   getCaseDocket?(caseType: CaseType, caseId: string): Promise<CaseDocketDto>;
   createRfi?(request: CreateRfiIpcRequest): Promise<RfiDto>;
   listCaseRfis?(caseType: CaseType, caseId: string): Promise<RfiDto[]>;
@@ -180,13 +194,15 @@ const adminApi: AdminApi = {
   pingBackend: () => invokeChannel<PingBackendResult>(ADMIN_CHANNELS.PING_BACKEND),
   openExternal: (url: string) =>
     invokeChannel<OpenExternalResult>(ADMIN_CHANNELS.OPEN_EXTERNAL, { url }),
-  login: (email: string, password: string) =>
-    invokeChannel<LoginResult>(ADMIN_CHANNELS.LOGIN, { email, password }),
+  login: (credentials: { portal: 'admin'; employeeId: string; password: string }) =>
+    invokeChannel<LoginResult>(ADMIN_CHANNELS.LOGIN, credentials),
   verifyOtp: (challengeId: string, code: string) =>
     invokeChannel<VerifyOtpResult>(ADMIN_CHANNELS.VERIFY_OTP, { challengeId, code }),
   getSession: () => invokeChannel<SessionResult>(ADMIN_CHANNELS.GET_SESSION),
   logout: () => invokeChannel<LogoutResult>(ADMIN_CHANNELS.LOGOUT),
-  register: (fields) => invokeChannel<RegisterResult>(ADMIN_CHANNELS.REGISTER, fields),
+  // Enrollment-based registration routes to REGISTER_ENROLLMENT (Job 2.6.2 Gate 7)
+  // INV-01: token stays in main process; INV-10: validated before saveSession
+  register: (fields) => invokeChannel<RegisterResult>(ADMIN_CHANNELS.REGISTER_ENROLLMENT, fields),
   getDashboardOverview: () =>
     invokeChannel<AdminOverviewData>(ADMIN_CHANNELS.DASHBOARD_GET_OVERVIEW),
   listOrders: (query?) =>
@@ -217,6 +233,14 @@ const adminApi: AdminApi = {
     invokeChannel<AdminTeamInviteRevokeResult>(ADMIN_CHANNELS.ADMIN_TEAM_INVITE_REVOKE, request),
   updateAdminAssignmentStatus: (request) =>
     invokeChannel<AdminAssignmentStatusUpdateResult>(ADMIN_CHANNELS.ADMIN_ASSIGNMENT_STATUS_UPDATE, request),
+  provisionEnrollment: (request) =>
+    invokeChannel<EnrollmentProvisionResult>(ADMIN_CHANNELS.ENROLLMENT_PROVISION, request),
+  listEnrollments: (query) =>
+    invokeChannel<EnrollmentListResult>(ADMIN_CHANNELS.ENROLLMENT_LIST, query),
+  getEnrollment: (request) =>
+    invokeChannel<EnrollmentGetResult>(ADMIN_CHANNELS.ENROLLMENT_GET, request),
+  revokeEnrollment: (request) =>
+    invokeChannel<EnrollmentRevokeResult>(ADMIN_CHANNELS.ENROLLMENT_REVOKE, request),
   getCaseDocket: (caseType, caseId) =>
     invokeChannel<CaseDocketDto>(ADMIN_CHANNELS.COLLABORATION_GET_CASE_DOCKET, { caseType, caseId }),
   createRfi: (request) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_CREATE_RFI, request),

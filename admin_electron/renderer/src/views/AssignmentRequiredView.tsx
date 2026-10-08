@@ -1,59 +1,34 @@
-import React, { useState, useCallback } from 'react';
+/**
+ * AssignmentRequiredView — §H.8 (Job 2.6.2 Gate 7)
+ *
+ * Renders when an authenticated admin has no ACTIVE assignment.
+ * Per §H.8 (D-12): only an informational panel + Sign Out is presented.
+ * The code-entry form and acceptAssignment() call have been removed —
+ * the `admin:assignment:accept` server route remains available until Gate 9
+ * but is no longer reachable from this view.
+ */
+import React, { useCallback, useState } from 'react';
 import type { AdminApi } from '../../../preload/index';
-import type { AdminUser, AdminAssignmentRecord } from '../../../shared/ipc-contracts';
-import { AppError } from '../../../shared/ipc-contracts';
+import type { AdminUser } from '../../../shared/ipc-contracts';
 
 interface AssignmentRequiredViewProps {
   user: AdminUser;
-  onAssigned: (assignment: AdminAssignmentRecord) => void;
   onLogout: () => void;
 }
 
 export const AssignmentRequiredView: React.FC<AssignmentRequiredViewProps> = ({
   user,
-  onAssigned,
   onLogout,
 }) => {
-  const [code, setCode] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const api = (window as unknown as { adminApi?: AdminApi }).adminApi;
   const status = user.assignmentContext?.assignmentStatus || 'UNASSIGNED';
   const isSuspended = status === 'SUSPENDED';
   const isRevoked = status === 'REVOKED';
 
-  const handleActivate = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!api || isSuspended || isRevoked) return;
-
-      const trimmedCode = code.trim();
-      if (!trimmedCode) {
-        setError('Please enter your assignment access code');
-        return;
-      }
-
-      setError(null);
-      setIsLoading(true);
-
-      try {
-        const result = await api.acceptAssignment(trimmedCode);
-        if (result.success && result.assignment) {
-          onAssigned(result.assignment);
-        } else {
-          setError('Unable to activate assignment. Please check your code.');
-        }
-      } catch (err) {
-        const appErr = err instanceof AppError ? err : null;
-        setError(appErr?.message || 'Failed to activate assignment code.');
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [api, code, isRevoked, isSuspended, onAssigned]
-  );
+  const employeeId = (user as unknown as Record<string, unknown>).employee_id as string | null
+    ?? (user as unknown as Record<string, unknown>).adminEmployeeId as string | null;
 
   const handleSignOut = useCallback(async () => {
     if (!api || isSigningOut) return;
@@ -67,37 +42,62 @@ export const AssignmentRequiredView: React.FC<AssignmentRequiredViewProps> = ({
     }
   }, [api, isSigningOut, onLogout]);
 
+  /* ── Status copy ───────────────────────────────────────────────────────── */
+  const statusTitle = isSuspended
+    ? 'Assignment Suspended'
+    : isRevoked
+    ? 'Assignment Revoked'
+    : 'Assignment Required';
+
+  const statusBody = isSuspended
+    ? 'Your administrative operational assignment is currently suspended. You cannot access operational modules. Please contact your Platform Administrator for assistance.'
+    : isRevoked
+    ? 'Your administrative operational assignment has been revoked. A new enrollment credential must be provisioned by your Platform Administrator before you can re-register or request a new assignment.'
+    : 'Your administrator account is authenticated, but you do not yet have an active functional team assignment. Please ask your Team Leader or Platform Administrator to provision an enrollment credential.';
+
+  const statusColor =
+    isSuspended
+      ? { bg: 'rgba(239, 68, 68, 0.2)', text: '#ef4444', border: 'rgba(239, 68, 68, 0.3)' }
+      : isRevoked
+      ? { bg: 'rgba(245, 158, 11, 0.2)', text: '#f59e0b', border: 'rgba(245, 158, 11, 0.3)' }
+      : { bg: 'rgba(59, 130, 246, 0.2)', text: '#60a5fa', border: 'rgba(59, 130, 246, 0.3)' };
+
   return (
     <div className="login-container">
       <div className="login-card" style={{ maxWidth: '480px' }}>
+        {/* Header */}
         <div className="login-header">
-          <div className="login-logo-mark" aria-hidden="true">
-            🛡
-          </div>
+          <div className="login-logo-mark" aria-hidden="true">🛡</div>
           <h1 className="login-title">Administrative Assignment</h1>
-          <p className="login-subtitle">
-            Governed Model A · Operational Access Boundary
-          </p>
+          <p className="login-subtitle">Governed Model A · Operational Access Boundary</p>
         </div>
 
         {/* User identification badge */}
         <div
           style={{
-            background: 'var(--bg-secondary, rgba(255, 255, 255, 0.05))',
+            background: 'var(--bg-secondary, rgba(255,255,255,0.05))',
             borderRadius: '8px',
             padding: '12px 16px',
             marginBottom: '20px',
-            border: '1px solid var(--border-color, rgba(255, 255, 255, 0.1))',
+            border: '1px solid var(--border-color, rgba(255,255,255,0.1))',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: '12px',
           }}
         >
           <div>
             <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{user.name}</div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted, #94a3b8)' }}>
-              {user.email}
-            </div>
+            {employeeId && (
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted, #94a3b8)', fontFamily: 'monospace' }}>
+                EID {employeeId}
+              </div>
+            )}
+            {user.email && (
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted, #94a3b8)' }}>
+                {user.email}
+              </div>
+            )}
           </div>
           <span
             style={{
@@ -107,107 +107,71 @@ export const AssignmentRequiredView: React.FC<AssignmentRequiredViewProps> = ({
               fontWeight: 700,
               letterSpacing: '0.04em',
               textTransform: 'uppercase',
-              background:
-                status === 'SUSPENDED'
-                  ? 'rgba(239, 68, 68, 0.2)'
-                  : status === 'REVOKED'
-                  ? 'rgba(245, 158, 11, 0.2)'
-                  : 'rgba(59, 130, 246, 0.2)',
-              color:
-                status === 'SUSPENDED'
-                  ? '#ef4444'
-                  : status === 'REVOKED'
-                  ? '#f59e0b'
-                  : '#60a5fa',
-              border: `1px solid ${
-                status === 'SUSPENDED'
-                  ? 'rgba(239, 68, 68, 0.3)'
-                  : status === 'REVOKED'
-                  ? 'rgba(245, 158, 11, 0.3)'
-                  : 'rgba(59, 130, 246, 0.3)'
-              }`,
+              whiteSpace: 'nowrap',
+              background: statusColor.bg,
+              color: statusColor.text,
+              border: `1px solid ${statusColor.border}`,
             }}
           >
             {status}
           </span>
         </div>
 
-        {/* Suspended Notice */}
-        {isSuspended || isRevoked ? (
-          <div
-            className={isRevoked ? 'alert alert-warning' : 'alert alert-danger'}
-            role="alert"
-            style={{ marginBottom: '20px', fontSize: '0.85rem', lineHeight: '1.4' }}
-          >
-            <strong>{isRevoked ? 'Assignment Revoked:' : 'Assignment Suspended:'}</strong>{' '}
-            {isRevoked
-              ? 'Your administrative operational assignment has been revoked. A new governed invitation is required; please contact a Platform Administrator.'
-              : 'Your administrative operational assignment is currently suspended. You cannot access operational modules. Please contact your Platform Administrator for assistance.'}
-          </div>
-        ) : (
-          <>
-            <p
-              style={{
-                fontSize: '0.84rem',
-                color: 'var(--text-secondary, #cbd5e1)',
-                marginBottom: '16px',
-                lineHeight: '1.5',
-              }}
-            >
-              Your administrator account is authenticated, but requires an active functional team
-              assignment before you can access administrative modules.
-            </p>
+        {/* Status panel */}
+        <div
+          className={
+            isSuspended ? 'alert alert-danger' : isRevoked ? 'alert alert-warning' : 'alert alert-info'
+          }
+          role="status"
+          style={{ marginBottom: '20px', fontSize: '0.85rem', lineHeight: '1.5' }}
+        >
+          <strong>{statusTitle}:</strong>{' '}{statusBody}
+        </div>
 
-            {error && (
-              <div
-                className="alert alert-danger"
-                role="alert"
-                style={{ marginBottom: '16px', fontSize: '0.82rem' }}
-              >
-                {error}
-              </div>
-            )}
+        {/* What to do next */}
+        <div
+          style={{
+            background: 'var(--bg-secondary, rgba(255,255,255,0.03))',
+            borderRadius: '8px',
+            padding: '12px 16px',
+            marginBottom: '20px',
+            border: '1px solid var(--border-color, rgba(255,255,255,0.07))',
+            fontSize: '0.82rem',
+            color: 'var(--text-secondary, #cbd5e1)',
+            lineHeight: '1.5',
+          }}
+        >
+          <strong style={{ display: 'block', marginBottom: '6px', color: 'var(--text-primary, #f1f5f9)' }}>
+            Next steps
+          </strong>
+          {isRevoked ? (
+            <ol style={{ margin: 0, paddingLeft: '1.2em' }}>
+              <li>Contact your Platform Administrator.</li>
+              <li>A new enrollment credential will be provisioned for your Employee ID.</li>
+              <li>Use that credential to register a new account, or sign out and wait for assistance.</li>
+            </ol>
+          ) : isSuspended ? (
+            <ol style={{ margin: 0, paddingLeft: '1.2em' }}>
+              <li>Contact your Platform Administrator or Team Leader.</li>
+              <li>Request reinstatement of your operational assignment.</li>
+            </ol>
+          ) : (
+            <ol style={{ margin: 0, paddingLeft: '1.2em' }}>
+              <li>Contact your Team Leader or Platform Administrator.</li>
+              <li>Ask them to provision an enrollment credential for your Employee ID.</li>
+              <li>Use the credential on the registration screen to complete your account setup.</li>
+            </ol>
+          )}
+        </div>
 
-            <form onSubmit={handleActivate} className="login-form">
-              <div className="form-group">
-                <label className="form-label" htmlFor="assignment-code">
-                  Assignment Access Code <span className="required">*</span>
-                </label>
-                <input
-                  id="assignment-code"
-                  type="text"
-                  className="input-field"
-                  value={code}
-                  onChange={(e) => {
-                    setCode(e.target.value);
-                    if (error) setError(null);
-                  }}
-                  placeholder="Enter assignment invitation code"
-                  autoComplete="off"
-                  disabled={isLoading}
-                />
-              </div>
-
-              <button
-                id="activate-assignment-btn"
-                type="submit"
-                className={`btn btn-primary btn-full${isLoading ? ' btn-loading' : ''}`}
-                disabled={isLoading || !code.trim() || !api}
-                aria-busy={isLoading}
-              >
-                {isLoading ? '' : 'Activate Assignment'}
-              </button>
-            </form>
-          </>
-        )}
-
-        <div className="login-footer-actions" style={{ marginTop: '20px' }}>
+        {/* Sign Out — the only action available (§H.8 / D-12) */}
+        <div className="login-footer-actions">
           <button
             id="assignment-logout-btn"
             type="button"
             className="btn btn-secondary btn-full"
-            onClick={handleSignOut}
-            disabled={isSigningOut || isLoading}
+            onClick={() => void handleSignOut()}
+            disabled={isSigningOut}
           >
             {isSigningOut ? 'Signing out…' : 'Sign Out'}
           </button>
