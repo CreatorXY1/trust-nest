@@ -262,7 +262,47 @@
 
 ---
 
-### Z.13 Gate Status Summary (as of 2026-10-08 UTC+8)
+### Z.13 Gate 9 — Legacy Retirement
+
+| Field | Value |
+|---|---|
+| **Status** | ✅ SHIPPED |
+| **Date** | 2026-10-08 (UTC+8) |
+| **Commit** | `75919bd` |
+| **Phase** | §Phase 11 — Legacy Retirement (§F.7 Phase C steps 1–9) |
+
+**Key changes executed:**
+- **Decommissioned legacy endpoints (HTTP 410 `ENDPOINT_DECOMMISSIONED`):**
+  - `POST /api/admin/team/generate-code` (`backend/src/routes/analytics.routes.cjs`)
+  - `GET /api/admin/team/invites` (`backend/src/routes/analytics.routes.cjs`)
+  - `POST /api/admin/team/invites` (`backend/src/routes/analytics.routes.cjs`)
+  - `PATCH /api/admin/team/invites/:id/revoke` (`backend/src/routes/analytics.routes.cjs`)
+  - `POST /api/admin/assignment/accept` (`backend/src/routes/adminAssignment.routes.cjs`)
+- **Legacy Registration Rejection (HTTP 400 `LEGACY_REGISTRATION_CONTRACT`):**
+  - `backend/src/services/AuthService.cjs` rejects any request body containing `inviteCode`.
+- **Startup Table DDL Removed:**
+  - Removed `admin_invites` and `admin_codes` table creation from `ensureAdminSystemTables()` in `server.cjs`.
+- **Schema & Live Database Drops Applied:**
+  - Executed `DROP TABLE IF EXISTS admin_invites, admin_codes CASCADE;` on Neon PostgreSQL and local test environments.
+  - Aligned `schema.sql` target state: dropped `admin_invites` and `admin_codes` tables, indexes, and constraints.
+  - Updated `admin_assignments` foreign key from legacy invite/code columns to canonical `enrollment_id UUID REFERENCES admin_enrollments(id) ON DELETE SET NULL`.
+- **Environment Example:**
+  - Documented retirement of `ADMIN_BOOTSTRAP_KEY`, `ADMIN_COMPANY_EMAIL_DOMAIN`, `ADMIN_INVITE_TTL_HOURS`, `IT_MASTER_PASSWORD` in `.env.example`.
+- **Verification Suites Aligned:**
+  - `scripts/verify-hosted-cloud-infrastructure.cjs`, `scripts/verify-representative-accounts.cjs`, and `scripts/test-backend-authorization.cjs` updated to assert Gate 9 retired contracts and enrollment routes.
+
+**Verification & Test Matrix Results:**
+- **Backend Authorization Suite:** `node scripts/test-backend-authorization.cjs` — **75 passed, 0 failed**
+- **Representative-Account Governance:** `node scripts/verify-representative-accounts.cjs` — **38 passed, 0 failed**
+- **Migration Verifier:** `node scripts/verify-admin-enrollment-migration.cjs` — **17 passed, 0 failed**
+- **Hosted Cloud Infrastructure:** `node scripts/verify-hosted-cloud-infrastructure.cjs` — **25 passed, 0 failed**
+- **Release Boundary Suite:** `npm run test:release-boundary` — **9 passed, 0 failed**
+- **Electron Test Suite:** `npm run admin:electron:test` — **19 test files, 220 passed, 0 failed**
+- **Property Test Suite:** `npx vitest run src/test/properties` — **11 test files, 103 passed, 0 failed**
+
+---
+
+### Z.14 Gate Status Summary (as of 2026-10-08 UTC+8)
 
 | Gate | Description | Status | Commit |
 |---|---|---|---|
@@ -279,7 +319,7 @@
 | Gate 6 | `/api/auth/me` + analytics enrollment view | ⬜ PENDING | — |
 | Gate 7 | Electron UI: preload + RegisterModal + AssignmentRequiredView | ✅ SHIPPED | `7ec0a65` |
 | Gate 8 | Full test harness + migration verifier | ✅ SHIPPED | `9bce950` |
-| Gate 9 | Legacy retirement | ⬜ PENDING | — |
+| Gate 9 | Legacy retirement | ✅ SHIPPED | `75919bd` |
 
 > **Gate 5 entry condition (§A.5):** Gate 1e constraints active + 100% admin Employee ID coverage confirmed at Gate 1c — both satisfied. Gate 5 may proceed when authorized.
 
