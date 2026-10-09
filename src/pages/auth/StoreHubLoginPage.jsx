@@ -103,7 +103,7 @@ export default function StoreHubLoginPage() {
       <section className="seller-auth-card" aria-labelledby="store-hub-login-title">
         <p className="seller-auth-card__eyebrow">Store Hub</p>
         <h1 id="store-hub-login-title">Sign in to Store Hub</h1>
-        <p className="seller-auth-card__description">Sign in with the verified account associated with your Store Hub business.</p>
+        <p className="seller-auth-card__description">Use the account created for you by your business Manager.</p>
         {error && <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
         <form className="mt-6 grid gap-4" onSubmit={handleSubmit}>
           <label className="grid gap-2 text-sm font-medium text-slate-700">
