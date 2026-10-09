@@ -1247,20 +1247,16 @@ class AuthService {
                 modules: [],
                 effectivePermissions: [],
             };
-            try {
-                const assignment = await getActiveAdminAssignment(userId);
-                if (assignment) {
-                    adminContext = {
-                        assignmentId: assignment.id,
-                        assignmentStatus: assignment.status,
-                        team: assignment.team,
-                        functionalRole: assignment.functionalRole,
-                        modules: assignment.modules || [],
-                        effectivePermissions: assignment.effectivePermissions || [],
-                    };
-                }
-            } catch (err) {
-                console.error('[AuthService.getMe] Failed to get admin assignment:', err);
+            const assignment = await getActiveAdminAssignment(userId);
+            if (assignment) {
+                adminContext = {
+                    assignmentId: assignment.id,
+                    assignmentStatus: assignment.status,
+                    team: assignment.team,
+                    functionalRole: assignment.functionalRole,
+                    modules: assignment.modules || [],
+                    effectivePermissions: assignment.effectivePermissions || [],
+                };
             }
             // Add employee_id alias for Gate 6 conformance (T35)
             const userWithEmployeeId = {

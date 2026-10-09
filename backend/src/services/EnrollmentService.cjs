@@ -214,8 +214,8 @@ class EnrollmentService {
             employeeId,
             targetTeam,
             targetFunctionalRole,
-            targetModules      = [],
-            targetPermissions  = [],
+            targetModules,
+            targetPermissions,
             ttlHours           = ENROLLMENT_TTL_HOURS,
             supersedeEnrollmentId = null,
         } = params;
@@ -238,8 +238,13 @@ class EnrollmentService {
         // Bound modules and permissions to canonical policy (INV-W intersection)
         const canonicalPolicy  = CANONICAL_POLICY[targetTeam]?.[targetFunctionalRole] ?? [];
         const canonicalModules = CANONICAL_MODULES[targetTeam] ?? [];
-        const boundPermissions = targetPermissions.filter(p => canonicalPolicy.includes(p));
-        const boundModules     = targetModules.filter(m => canonicalModules.includes(m));
+        const requestedPermissions = targetPermissions ?? canonicalPolicy;
+        const requestedModules = targetModules ?? canonicalModules;
+        const boundPermissions = requestedPermissions.filter(p => canonicalPolicy.includes(p));
+        const boundModules     = requestedModules.filter(m =>
+            canonicalModules.includes(m) &&
+            (m !== 'admin_team' || canonicalPolicy.includes('admin_team.view'))
+        );
 
         // ── Credential material (generated once; discarded on rollback) ───────
         const plain          = this._generateCredential();

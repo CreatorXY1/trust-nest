@@ -63,6 +63,7 @@ async function runPackaging() {
       },
       nsis: {
         oneClick: false,
+        perMachine: true,
         allowToChangeInstallationDirectory: true,
         installerIcon: icoPath,
         uninstallerIcon: icoPath,

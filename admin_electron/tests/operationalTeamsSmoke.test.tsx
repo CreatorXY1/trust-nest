@@ -71,11 +71,16 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
       recordSellerAction: vi.fn().mockResolvedValue({ success: true, sellerId: 'sel-1', action: 'SUSPEND' }),
       // Wave-2: Products
       getProductsSummary: vi.fn().mockResolvedValue({
-        totalProducts: 42,
-        activeProducts: 38,
-        flaggedProducts: 2,
-        pendingReview: 2,
+        metrics: {
+          activeProducts: 38,
+          incompleteProducts: 2,
+          lowStockProducts: 4,
+          hiddenOrArchivedProducts: 2,
+          recentlyCreatedProducts: 3,
+          totalProducts: 42,
+        },
         categories: [{ category: 'Electronics', count: 20 }],
+        recentProducts: [],
       }),
       listProducts: vi.fn().mockResolvedValue({
         products: [
@@ -85,12 +90,15 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
       reviewProduct: vi.fn().mockResolvedValue({ success: true, productId: 'prod-1', action: 'APPROVE' }),
       // Wave-2: Logistics
       getLogisticsSummary: vi.fn().mockResolvedValue({
-        totalShipments: 150,
-        inTransit: 25,
-        delivered: 120,
-        pendingPickup: 5,
-        handoverFailures: 0,
-        avgDeliveryDays: 2.4,
+        metrics: {
+          awaitingPickup: 5,
+          inTransit: 25,
+          delivered: 120,
+          handoverVerified: 10,
+          exceptionOrders: 0,
+          lowStockProducts: 3,
+        },
+        recentOrders: [],
       }),
       updateLogistics: vi.fn().mockResolvedValue({ success: true, orderId: 'ord-1' }),
       // Wave-2: Buyer Support
@@ -186,6 +194,10 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
       expect(screen.getByRole('heading', { name: 'Logistics', level: 1 })).toBeDefined();
     });
     expect(mockApi.getLogisticsSummary).toHaveBeenCalled();
+    expect(screen.getByText('Awaiting Pickup')).toBeDefined();
+    expect(screen.getByText('Handover Verified')).toBeDefined();
+    expect(screen.getByText('Low Stock Products')).toBeDefined();
+    expect(screen.queryByText('Application Shell Error')).toBeNull();
   });
 
   it('Team 2 (TRUST_SAFETY_AND_RESOLUTION) can navigate to Disputes and Buyer Support modules', async () => {
@@ -244,6 +256,10 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
       expect(screen.getByRole('heading', { name: 'Product Catalog', level: 1 })).toBeDefined();
     });
     expect(mockApi.getProductsSummary).toHaveBeenCalled();
+    expect(screen.getByText('Total Products')).toBeDefined();
+    expect(screen.getByText('Incomplete')).toBeDefined();
+    expect(screen.getByText('Low Stock')).toBeDefined();
+    expect(screen.queryByText('Application Shell Error')).toBeNull();
   });
 
   it('Team 4 (FINANCE_AND_ESCROW) can navigate to Payments and escrow financial actions', async () => {
@@ -278,9 +294,15 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     expect(usersBtn).toBeDefined();
     expect(adminTeamBtn).toBeDefined();
 
-    // Payments and Logistics should NOT be visible
+    // Operational modules remain assigned to their owning teams.
+    expect(screen.queryByRole('button', { name: /orders/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /disputes/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /payments/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /logistics/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /buyer support/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /sellers/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /products/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /dashboard/i })).toBeDefined();
 
     // Navigate to Admin Team view
     await act(async () => {

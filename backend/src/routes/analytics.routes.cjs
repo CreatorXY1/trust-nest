@@ -51,7 +51,13 @@ function registerAnalyticsAdminRoutes(app, deps) {
     const requirePermissionCheck = deps.requirePermissionCheck || require('../../middleware/auth.cjs').requirePermissionCheck;
 
     // ── Dashboard ─────────────────────────────────────────
-    app.get('/api/admin/overview', auth, requireModuleAccess('dashboard'), controller.getAdminOverview);
+    app.get(
+        '/api/admin/overview',
+        auth,
+        requireModuleAccess('dashboard'),
+        requirePermissionCheck('dashboard.view'),
+        controller.getAdminOverview
+    );
 
     // ── Finance ───────────────────────────────────────────
     app.get(
@@ -115,6 +121,13 @@ function registerAnalyticsAdminRoutes(app, deps) {
         requireModuleAccess('users'),
         requirePermissionCheck('users.view', 'PLATFORM_GOVERNANCE'),
         controller.listAdminUsers
+    );
+    app.get(
+        '/api/admin/sellers',
+        auth,
+        requireModuleAccess('sellers'),
+        requirePermissionCheck('sellers.view', 'MERCHANT_AND_CATALOG'),
+        controller.listAdminSellers
     );
     app.patch(
         '/api/admin/sellers/:id/approval',

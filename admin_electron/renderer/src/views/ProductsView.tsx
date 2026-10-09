@@ -91,10 +91,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
 
       {summary && (
         <div className="metrics-grid" style={{ marginBottom: '1.5rem' }}>
-          <div className="metric-card"><div className="metric-value">{fmt(summary.totalProducts)}</div><div className="metric-label">Total Products</div></div>
-          <div className="metric-card"><div className="metric-value">{fmt(summary.activeProducts)}</div><div className="metric-label">Active</div></div>
-          <div className="metric-card"><div className="metric-value" style={{ color: 'var(--color-warning)' }}>{fmt(summary.pendingReview)}</div><div className="metric-label">Pending Review</div></div>
-          <div className="metric-card"><div className="metric-value" style={{ color: 'var(--color-danger)' }}>{fmt(summary.flaggedProducts)}</div><div className="metric-label">Flagged</div></div>
+          <div className="metric-card"><div className="metric-value">{fmt(summary.metrics.totalProducts)}</div><div className="metric-label">Total Products</div></div>
+          <div className="metric-card"><div className="metric-value">{fmt(summary.metrics.activeProducts)}</div><div className="metric-label">Active</div></div>
+          <div className="metric-card"><div className="metric-value" style={{ color: 'var(--color-warning)' }}>{fmt(summary.metrics.incompleteProducts)}</div><div className="metric-label">Incomplete</div></div>
+          <div className="metric-card"><div className="metric-value" style={{ color: 'var(--color-danger)' }}>{fmt(summary.metrics.lowStockProducts)}</div><div className="metric-label">Low Stock</div></div>
+          <div className="metric-card"><div className="metric-value">{fmt(summary.metrics.hiddenOrArchivedProducts)}</div><div className="metric-label">Hidden or Archived</div></div>
+          <div className="metric-card"><div className="metric-value">{fmt(summary.metrics.recentlyCreatedProducts)}</div><div className="metric-label">Recently Created</div></div>
         </div>
       )}
 

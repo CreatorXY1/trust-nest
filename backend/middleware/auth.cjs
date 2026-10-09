@@ -307,7 +307,7 @@ const signToken = (user, sellerContext = null) =>
 async function getActiveAdminAssignment(userId) {
     const res = await db.query(
         `SELECT id, user_id, team, functional_role, modules, permissions, status,
-                assigned_by, invite_id, code_id, assigned_at
+                assigned_by, assigned_at
            FROM admin_assignments
           WHERE user_id = $1
        ORDER BY CASE WHEN status = 'ACTIVE' THEN 1 WHEN status = 'SUSPENDED' THEN 2 ELSE 3 END,
@@ -337,8 +337,6 @@ async function getActiveAdminAssignment(userId) {
         effectiveModules,
         status: row.status,
         assignedBy: row.assigned_by,
-        inviteId: row.invite_id,
-        codeId: row.code_id,
         assignedAt: row.assigned_at,
     };
 }

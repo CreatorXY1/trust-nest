@@ -1102,11 +1102,24 @@ export const ProductsReviewRequestSchema = z.object({
 export type ProductsReviewRequest = z.infer<typeof ProductsReviewRequestSchema>;
 
 export interface AdminProductsSummary {
-  totalProducts: number;
-  activeProducts: number;
-  flaggedProducts: number;
-  pendingReview: number;
-  categories: { id: string; name: string; productCount: number }[];
+  metrics: {
+    activeProducts: number;
+    incompleteProducts: number;
+    lowStockProducts: number;
+    hiddenOrArchivedProducts: number;
+    recentlyCreatedProducts: number;
+    totalProducts: number;
+  };
+  categories: { category: string; count: number }[];
+  recentProducts: Array<{
+    id: string;
+    name: string;
+    category: string;
+    stock: number;
+    isActive: boolean;
+    sellerName: string;
+    createdAt: string;
+  }>;
 }
 
 export interface AdminProductRecord {
@@ -1147,12 +1160,23 @@ export const LogisticsUpdateRequestSchema = z.object({
 export type LogisticsUpdateRequest = z.infer<typeof LogisticsUpdateRequestSchema>;
 
 export interface AdminLogisticsSummary {
-  totalShipments: number;
-  inTransit: number;
-  delivered: number;
-  pendingPickup: number;
-  handoverFailures: number;
-  avgDeliveryDays: number;
+  metrics: {
+    awaitingPickup: number;
+    inTransit: number;
+    delivered: number;
+    handoverVerified: number;
+    exceptionOrders: number;
+    lowStockProducts: number;
+  };
+  recentOrders: Array<{
+    id: string;
+    status: string;
+    createdAt: string;
+    buyerName: string;
+    sellerNames: string;
+    courierPartner: string | null;
+    courierTrackingId: string | null;
+  }>;
 }
 
 export interface AdminLogisticsUpdateResult {

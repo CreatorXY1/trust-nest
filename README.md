@@ -124,9 +124,11 @@ The TrustNest administrative client is built in **Electron 34 + React 18 + TypeS
 
 ### Running & Developing the Desktop App
 
+The Electron development runner serves the renderer locally and defaults API requests to `http://localhost:<PORT>/api`, using `PORT` from the root `.env` file (or `4000` if unset). Start the backend separately with `npm run dev:server` (or run `npm run dev` to start the web client and API together). Set `ADMIN_BACKEND_URL` in the launching shell to intentionally use a different backend; the hosted API URL in `.env` is not used as the development default. Loopback HTTP is permitted only in development; packaged/production clients still require HTTPS.
+
 | Action | Command | Description |
 |---|---|---|
-| **Development Server** | `npm run admin:electron:dev` | Launches Vite renderer on port `5174` with hot module replacement (HMR) and spawns the Electron shell with automatic reload. |
+| **Development Server** | `npm run admin:electron:dev` | Launches Vite renderer on port `5174` with hot module replacement (HMR), uses the local API by default, and spawns the Electron shell with automatic reload. |
 | **Compile Desktop Bundle** | `npm run admin:electron:build` | Compiles main and preload TypeScript via `esbuild` and bundles the React renderer SPA via `vite build` into `admin_electron/dist/`. |
 | **Run Production Binary** | `npm run admin:electron` | Launches the compiled production desktop application from `admin_electron/dist/`. |
 | **Run Desktop Test Suite** | `npm run admin:electron:test` | Executes all 19 Vitest test suites (220 tests), covering process security, allowlisted IPC channels, OS vault storage, view rendering, and operational team boundaries. |
@@ -198,16 +200,16 @@ Operators collaborate securely across department boundaries without ambient perm
 
 ### Administrative Onboarding & Operator Workflow
 
-1. **Initial Bootstrap (INV-T):** Provision the first Platform Administrator out-of-band via CLI:
-   ```bash
-   node scripts/designate-platform-admin.cjs admin@trustnest.com
-   ```
-   *(Note: The legacy unauthenticated endpoint `/api/admin/bootstrap-register` is decommissioned and returns HTTP 410 Gone).*
-2. **Invitation Issuance:** A Team Leader or Platform Administrator generates a governed invitation in **Admin Team > Create Admin Invite**, binding the invite to a specific team, functional role (`TEAM_MEMBER` or `TEAM_LEADER`), and mandatory email.
-3. **Desktop Registration:** The operator launches the Electron client, navigates to **Register**, and completes registration using their assigned company email and invite code.
-4. **Assignment Activation:** If an administrator account exists without an active assignment, the client routes to **Assignment Required** (`AssignmentRequiredView.tsx`) to redeem an access code.
-5. **OS Secret Vault Storage:** Session tokens are stored exclusively in the main process using Electron's `safeStorage` API (Windows DPAPI, macOS Keychain, Linux Secret Service). The UI renderer process never accesses or stores raw JWT credentials.
+1. **Initial Platform Administrator:** If no administrator exists yet, provision a first-Platform-Administrator enrollment out-of-band with `node scripts/provision-pa-enrollment.cjs <employeeId>`. The CLI prints a one-time 10-digit enrollment credential. Use **Register with Enrollment Credential** in the Admin app to create the account and choose its password. For an account that already exists, `node scripts/designate-platform-admin.cjs <user-email>` assigns the Platform Administrator role; it does not create an account.
+2. **Enrollment Provisioning:** A Team Leader provisions a `TEAM_MEMBER` for their own team; a Platform Administrator can provision a `TEAM_MEMBER` or `TEAM_LEADER` for any of the five teams in **Admin Team**. The legacy email-invitation flow is decommissioned; enrollment credentials are the supported onboarding path.
+3. **Desktop Registration:** The operator launches the Electron client, chooses **Register with Enrollment Credential**, and completes registration with the employee ID, enrollment credential, identity details, and a new password.
+4. **Assignment Activation:** Registration consumes the credential and creates the admin's assignment; an existing unassigned account can instead be directed to **Assignment Required** (`AssignmentRequiredView.tsx`).
+5. **OS Secret Vault Storage:** Session tokens are stored exclusively in the Electron main process using `safeStorage`; the renderer never receives raw JWT credentials.
 6. **Session Resiliency:** Background polling detects assignment changes (suspensions, revocations) every 5 minutes. Sessions are preserved on HTTP 403 authorization failures and cleared only on HTTP 401 unauthenticated responses.
+
+For a local disposable test database, set `DATABASE_URL` to that local database before running the enrollment CLI. The enrollment and newly registered account are created only in the database configured for the backend/CLI; they do not copy accounts from hosted databases. The first-admin CLI refuses to issue a second enrollment when an active Platform Administrator already exists.
+
+The legacy unauthenticated bootstrap route is decommissioned and returns HTTP 410 Gone.
 
 ---
 
@@ -229,7 +231,7 @@ npm run admin:promote -- <user-email>
 - Atomically provisions or updates an assignment in `admin_assignments`:
   - `team = 'PLATFORM_GOVERNANCE'`
   - `functional_role = 'PLATFORM_ADMINISTRATOR'`
-  - Full canonical governance modules (`['platform_governance', 'users', 'disputes', 'orders', 'payments', 'products', 'sellers', 'logistics', 'buyer_support', 'risk_review']`) and permissions.
+  - Full canonical governance modules (`['users', 'admin_team', 'dashboard', 'platform_governance', 'risk_review', 'cases']`) and permissions.
   - `status = 'ACTIVE'`.
 - Enforces single active assignment constraints (`idx_one_active_per_admin`), safely retiring prior assignments when `--force-reassign` is specified.
 - Records full audit trail entry in PostgreSQL.

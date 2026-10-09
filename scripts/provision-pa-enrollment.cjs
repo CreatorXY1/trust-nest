@@ -8,16 +8,12 @@ const PLATFORM_GOVERNANCE_TEAM = 'PLATFORM_GOVERNANCE';
 const PLATFORM_ADMINISTRATOR_ROLE = 'PLATFORM_ADMINISTRATOR';
 
 const CANONICAL_PA_MODULES = [
-    'platform_governance',
     'users',
-    'disputes',
-    'orders',
-    'payments',
-    'products',
-    'sellers',
-    'logistics',
-    'buyer_support',
+    'admin_team',
+    'dashboard',
+    'platform_governance',
     'risk_review',
+    'cases',
 ];
 
 const CANONICAL_PA_PERMISSIONS = [
@@ -27,7 +23,12 @@ const CANONICAL_PA_PERMISSIONS = [
     'admin_team.view',
     'admin.invite.generate',
     'admin.invite.revoke',
+    'admin.enrollment.provision',
+    'admin.enrollment.revoke',
     'admin.assignment.manage',
+    'cases.docket.view',
+    'cases.rfi.view',
+    'cases.grant.manage',
 ];
 
 function normalizeEmail(value = '') {
@@ -35,16 +36,11 @@ function normalizeEmail(value = '') {
 }
 
 function generateCredential() {
-    const bytes = crypto.randomBytes(16);
-    return bytes.toString('hex');
+    return String(crypto.randomInt(0, 10_000_000_000)).padStart(10, '0');
 }
 
 function hashCredential(credential) {
     return crypto.createHash('sha256').update(credential).digest('hex');
-}
-
-function generateEmployeeId() {
-    return String(Math.floor(100000 + Math.random() * 900000));
 }
 
 async function isEmployeeIdUnique(client, employeeId) {
@@ -191,8 +187,8 @@ async function main() {
         console.log('IMPORTANT: Save the credential above. It will not be shown again.');
         console.log('The enrollment is REDEEMABLE until expiration or consumption.');
         console.log('');
-        console.log('Redemption command:');
-        console.log(`  node scripts/redeem-admin-enrollment.cjs ${credential}`);
+        console.log('Register this administrator in the Admin app using "Register with Enrollment Credential".');
+        console.log('Enter the employee ID and 10-digit credential above; do not use the legacy invite registration flow.');
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('Failed to provision PA enrollment:', err.message);

@@ -15,13 +15,6 @@ const CANONICAL_MODULES = {
         'admin_team',
         'dashboard',
         'platform_governance',
-        'orders',
-        'logistics',
-        'disputes',
-        'buyer_support',
-        'sellers',
-        'products',
-        'payments',
         'risk_review',
         'cases',
     ],
@@ -220,6 +213,11 @@ function computeEffectiveModules(assignedModules = [], team, functionalRole) {
     const canonicalSet = new Set(canonical);
     const assigned = Array.isArray(assignedModules) ? assignedModules : [];
     const effective = assigned.filter((moduleId) => canonicalSet.has(moduleId));
+    const rolePermissions = CANONICAL_POLICY[team]?.[functionalRole] || [];
+
+    if (canonicalSet.has('dashboard') && rolePermissions.includes('dashboard.view') && !effective.includes('dashboard')) {
+        effective.push('dashboard');
+    }
 
     // Existing Job 2.6 assignments may store admin_team.view without the
     // derived module value. Preserve that governed capability while keeping

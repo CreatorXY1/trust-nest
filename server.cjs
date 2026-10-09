@@ -746,6 +746,12 @@ async function ensureAdminSystemTables() {
   `);
 }
 
+async function ensureAdminEnrollmentAuthorization() {
+    const migrationPath = path.resolve(__dirname, 'scripts/migrations/20261008_job262_enrollment_authorization.sql');
+    const migrationSql = fs.readFileSync(migrationPath, 'utf8');
+    await db.query(migrationSql);
+}
+
 async function ensureCollaborationTables() {
     const migrationPath = path.resolve(__dirname, 'scripts/migrations/20260921_job28_collaboration.sql');
     const migrationSql = fs.readFileSync(migrationPath, 'utf8');
@@ -3085,6 +3091,7 @@ async function runStartupDatabaseApplyChain() {
     await ensureFeedbackTable();
     await ensureTrustSystemTables();
     await ensureAdminSystemTables();
+    await ensureAdminEnrollmentAuthorization();
     await ensureCollaborationTables();
     await ensureEscrowFinancialTables();
     await ensureGoogleOAuthColumns();

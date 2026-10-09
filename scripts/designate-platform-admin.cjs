@@ -4,16 +4,12 @@ require('dotenv').config();
 const { Pool } = require('pg');
 
 const CANONICAL_PA_MODULES = [
-  'platform_governance',
   'users',
-  'disputes',
-  'orders',
-  'payments',
-  'products',
-  'sellers',
-  'logistics',
-  'buyer_support',
+  'admin_team',
+  'dashboard',
+  'platform_governance',
   'risk_review',
+  'cases',
 ];
 
 const CANONICAL_PA_PERMISSIONS = [
@@ -23,7 +19,12 @@ const CANONICAL_PA_PERMISSIONS = [
   'admin_team.view',
   'admin.invite.generate',
   'admin.invite.revoke',
+  'admin.enrollment.provision',
+  'admin.enrollment.revoke',
   'admin.assignment.manage',
+  'cases.docket.view',
+  'cases.rfi.view',
+  'cases.grant.manage',
 ];
 
 function normalizeEmail(value = '') {

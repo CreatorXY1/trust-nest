@@ -112,6 +112,7 @@ export interface AdminApi {
     password: string;
     confirmPassword: string;
     birthdate: string;
+    age: number;
     sex: 'male' | 'female' | 'other';
     fullAddress: string;
     email?: string;

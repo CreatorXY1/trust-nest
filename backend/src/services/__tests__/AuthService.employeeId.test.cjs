@@ -6,9 +6,10 @@
  * verification are substituted at their dependency boundaries.
  */
 
-const { describe, it } = require('node:test');
+const { describe, it, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { AuthService } = require('../AuthService.cjs');
+const { db } = require('../../../db.cjs');
 
 function makeAuthService({
     userRepository = {},
@@ -111,6 +112,7 @@ describe('AuthService admin Employee-ID login', () => {
     });
 
     it('returns the Employee ID alias from getMe while preserving assignment context', async () => {
+        const queryMock = mock.method(db, 'query', async () => ({ rows: [] }));
         const userRepository = {
             findById: async (userId, select) => {
                 assert.equal(userId, 'admin-1');
@@ -120,18 +122,23 @@ describe('AuthService admin Employee-ID login', () => {
         };
         const service = makeAuthService({ userRepository });
 
-        const result = await service.getMe('admin-1');
+        try {
+            const result = await service.getMe('admin-1');
 
-        assert.equal(result.user.employee_id, '123456');
-        assert.equal(result.user.admin_employee_id, '123456');
-        assert.deepEqual(result.adminContext, {
-            assignmentId: null,
-            assignmentStatus: 'UNASSIGNED',
-            team: null,
-            functionalRole: null,
-            modules: [],
-            effectivePermissions: [],
-        });
+            assert.equal(result.user.employee_id, '123456');
+            assert.equal(result.user.admin_employee_id, '123456');
+            assert.deepEqual(result.adminContext, {
+                assignmentId: null,
+                assignmentStatus: 'UNASSIGNED',
+                team: null,
+                functionalRole: null,
+                modules: [],
+                effectivePermissions: [],
+            });
+            assert.equal(queryMock.mock.callCount(), 1);
+        } finally {
+            queryMock.mock.restore();
+        }
     });
 
     it('rejects an invalid Employee-ID format without repository lookup', async () => {
