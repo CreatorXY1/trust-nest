@@ -10,6 +10,7 @@ describe('AdminApiClient & Strict HTTPS Enforcement', () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    vi.unstubAllEnvs();
   });
 
   it('uses secure HTTPS URL by default', () => {
@@ -26,11 +27,19 @@ describe('AdminApiClient & Strict HTTPS Enforcement', () => {
 
   it('strictly rejects insecure HTTP URLs with ApiError', () => {
     expect(() => new AdminApiClient('http://insecure-backend.trustnest.com/api')).toThrow(
-      'Insecure HTTP backend protocol is prohibited. Only HTTPS endpoints are permitted.'
+      'Insecure HTTP backend protocol is prohibited.'
     );
 
     expect(() => new AdminApiClient('http://localhost:4000/api')).toThrow(
-      'Insecure HTTP backend protocol is prohibited. Only HTTPS endpoints are permitted.'
+      'Insecure HTTP backend protocol is prohibited.'
+    );
+  });
+
+  it('allows a loopback HTTP backend in development only', () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    expect(new AdminApiClient('http://localhost:4000/api').getBaseUrl()).toBe('http://localhost:4000/api');
+    expect(() => new AdminApiClient('http://insecure-backend.trustnest.com/api')).toThrow(
+      'Insecure HTTP backend protocol is prohibited.'
     );
   });
 

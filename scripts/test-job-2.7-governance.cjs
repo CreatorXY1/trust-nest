@@ -37,8 +37,26 @@ assert.equal(
     true
 );
 assert.equal(
+    computeEffectiveModules([], 'PLATFORM_GOVERNANCE', 'PLATFORM_ADMINISTRATOR').includes('dashboard'),
+    true
+);
+assert.equal(
+    computeEffectiveModules([], 'PLATFORM_GOVERNANCE', 'TEAM_MEMBER').includes('dashboard'),
+    true
+);
+assert.equal(
     computeEffectivePermissions(['admin_team.view', 'admin.invite.generate'], 'FULFILLMENT_AND_LOGISTICS', 'TEAM_MEMBER').length,
     0
+);
+
+const analyticsRoutes = fs.readFileSync(
+    path.join(__dirname, '..', 'backend/src/routes/analytics.routes.cjs'),
+    'utf8'
+);
+assert.match(analyticsRoutes, /requireModuleAccess\('dashboard'\),\s*requirePermissionCheck\('dashboard\.view'\)/);
+assert.match(
+    analyticsRoutes,
+    /['"]\/api\/admin\/sellers['"][\s\S]*?requireModuleAccess\('sellers'\),\s*requirePermissionCheck\('sellers\.view',\s*'MERCHANT_AND_CATALOG'\),\s*controller\.listAdminSellers/
 );
 
 const assignmentRoutes = fs.readFileSync(

@@ -92,28 +92,28 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({ api, onAuthError, 
         <>
           <div className="metrics-grid" style={{ marginBottom: '1.5rem' }}>
             <div className="metric-card">
-              <div className="metric-value">{fmt(summary.totalShipments)}</div>
-              <div className="metric-label">Total Shipments</div>
+              <div className="metric-value">{fmt(summary.metrics.awaitingPickup)}</div>
+              <div className="metric-label">Awaiting Pickup</div>
             </div>
             <div className="metric-card">
-              <div className="metric-value" style={{ color: 'var(--color-primary)' }}>{fmt(summary.inTransit)}</div>
+              <div className="metric-value" style={{ color: 'var(--color-primary)' }}>{fmt(summary.metrics.inTransit)}</div>
               <div className="metric-label">In Transit</div>
             </div>
             <div className="metric-card">
-              <div className="metric-value" style={{ color: 'var(--color-success)' }}>{fmt(summary.delivered)}</div>
+              <div className="metric-value" style={{ color: 'var(--color-success)' }}>{fmt(summary.metrics.delivered)}</div>
               <div className="metric-label">Delivered</div>
             </div>
             <div className="metric-card">
-              <div className="metric-value" style={{ color: 'var(--color-warning)' }}>{fmt(summary.pendingPickup)}</div>
-              <div className="metric-label">Pending Pickup</div>
+              <div className="metric-value" style={{ color: 'var(--color-warning)' }}>{fmt(summary.metrics.handoverVerified)}</div>
+              <div className="metric-label">Handover Verified</div>
             </div>
             <div className="metric-card">
-              <div className="metric-value" style={{ color: 'var(--color-danger)' }}>{fmt(summary.handoverFailures)}</div>
-              <div className="metric-label">Handover Failures</div>
+              <div className="metric-value" style={{ color: 'var(--color-danger)' }}>{fmt(summary.metrics.exceptionOrders)}</div>
+              <div className="metric-label">Exception Orders</div>
             </div>
             <div className="metric-card">
-              <div className="metric-value">{summary.avgDeliveryDays > 0 ? `${summary.avgDeliveryDays.toFixed(1)}d` : '—'}</div>
-              <div className="metric-label">Avg Delivery Days</div>
+              <div className="metric-value">{fmt(summary.metrics.lowStockProducts)}</div>
+              <div className="metric-label">Low Stock Products</div>
             </div>
           </div>
 

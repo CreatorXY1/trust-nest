@@ -141,17 +141,18 @@ export class AdminApiClient {
   constructor(backendUrl = process.env.ADMIN_BACKEND_URL || DEFAULT_BACKEND_URL) {
     const trimmed = backendUrl.trim().replace(/\/+$/, '');
 
-    // Strict HTTPS enforcement: zero disable switch
-    if (!trimmed.startsWith('https://')) {
-      throw new ApiError(
-        'Insecure HTTP backend protocol is prohibited. Only HTTPS endpoints are permitted.'
-      );
-    }
-
     try {
       const parsed = new URL(trimmed);
-      if (parsed.protocol !== 'https:') {
-        throw new ApiError('Backend URL must strictly use HTTPS protocol.');
+      const isLoopbackHost = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
+      const isLocalDevelopmentHttp =
+        process.env.NODE_ENV === 'development' &&
+        parsed.protocol === 'http:' &&
+        isLoopbackHost;
+
+      if (parsed.protocol !== 'https:' && !isLocalDevelopmentHttp) {
+        throw new ApiError(
+          'Insecure HTTP backend protocol is prohibited. Only HTTPS endpoints are permitted, except for loopback development servers.'
+        );
       }
       this.baseUrl = trimmed;
     } catch (err) {
@@ -579,16 +580,13 @@ export class AdminApiClient {
         'User-Agent': 'TrustNest-AdminElectron/1.0.0',
       },
     });
-    let body: AdminOverviewData;
-    try { body = (await response.json()) as AdminOverviewData; }
+    let body: AdminOverviewData | BackendErrorBody;
+    try { body = (await response.json()) as AdminOverviewData | BackendErrorBody; }
     catch { throw new ApiError('Server returned an invalid response', response.status); }
     if (!response.ok) {
-      throw new ApiError(
-        (body as unknown as { message?: string }).message || 'Failed to fetch overview',
-        response.status
-      );
+      throw backendError(body as BackendErrorBody, 'Failed to fetch overview', response.status);
     }
-    return body;
+    return body as AdminOverviewData;
   }
 
   /** GET /api/admin/orders — List admin orders with optional status/q/limit filters. */
@@ -611,16 +609,13 @@ export class AdminApiClient {
         },
       }
     );
-    let body: AdminOrdersData;
-    try { body = (await response.json()) as AdminOrdersData; }
+    let body: AdminOrdersData | BackendErrorBody;
+    try { body = (await response.json()) as AdminOrdersData | BackendErrorBody; }
     catch { throw new ApiError('Server returned an invalid response', response.status); }
     if (!response.ok) {
-      throw new ApiError(
-        (body as unknown as { message?: string }).message || 'Failed to fetch orders',
-        response.status
-      );
+      throw backendError(body as BackendErrorBody, 'Failed to fetch orders', response.status);
     }
-    return body;
+    return body as AdminOrdersData;
   }
 
   /**
@@ -678,16 +673,13 @@ export class AdminApiClient {
         },
       }
     );
-    let body: AdminDisputesData;
-    try { body = (await response.json()) as AdminDisputesData; }
+    let body: AdminDisputesData | BackendErrorBody;
+    try { body = (await response.json()) as AdminDisputesData | BackendErrorBody; }
     catch { throw new ApiError('Server returned an invalid response', response.status); }
     if (!response.ok) {
-      throw new ApiError(
-        (body as unknown as { message?: string }).message || 'Failed to fetch disputes',
-        response.status
-      );
+      throw backendError(body as BackendErrorBody, 'Failed to fetch disputes', response.status);
     }
-    return body;
+    return body as AdminDisputesData;
   }
 
   /** GET /api/admin/disputes/:id — Get dispute detail with evidence, messages, logs. */
@@ -1104,16 +1096,15 @@ export class AdminApiClient {
 
   // ── Wave-2 — Sellers (Merchant & Catalog) ──────────────────────────────────
 
-  /** GET /api/admin/users?role=seller — List sellers with optional filters. */
+  /** GET /api/admin/sellers — List sellers with optional filters. */
   public async listAdminSellers(token: string, query?: SellersListRequest): Promise<AdminSellersData> {
     const params = new URLSearchParams();
-    params.set('role', 'seller');
     if (query?.q) params.set('q', query.q);
     if (query?.status) params.set('sellerType', query.status);
     if (query?.limit != null) params.set('limit', String(query.limit));
     const qs = params.toString();
     const response = await this.fetchWithTimeout(
-      `${this.baseUrl}/admin/users${qs ? `?${qs}` : ''}`,
+      `${this.baseUrl}/admin/sellers${qs ? `?${qs}` : ''}`,
       { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' } }
     );
     let body: any;

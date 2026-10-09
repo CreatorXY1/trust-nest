@@ -5,8 +5,6 @@ import type {
   AdminEnrollmentDto,
   AdminFunctionalRole,
   AdminTeam,
-  AdminTeamInviteCreateResult,
-  AdminTeamInviteRecord,
   AdminTeamMemberRecord,
   EnrollmentProvisionRequest,
   EnrollmentRevokeRequest,
@@ -49,28 +47,21 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
   const permissions = context?.effectivePermissions ?? [];
   const team = context?.team ?? null;
   const functionalRole = context?.functionalRole ?? null;
-  const canInvite = permissions.includes('admin.invite.generate');
-  const canRevokeInvite = permissions.includes('admin.invite.revoke');
   const canManageAssignments = permissions.includes('admin.assignment.manage');
   const canProvisionEnrollment = permissions.includes('admin.enrollment.provision');
   const canRevokeEnrollment = permissions.includes('admin.enrollment.revoke');
 
   const [members, setMembers] = useState<AdminTeamMemberRecord[]>([]);
-  const [invites, setInvites] = useState<AdminTeamInviteRecord[]>([]);
   const [enrollments, setEnrollments] = useState<AdminEnrollmentDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteTeam, setInviteTeam] = useState<AdminTeam>(team ?? 'PLATFORM_GOVERNANCE');
-  const [inviteRole, setInviteRole] = useState<AdminFunctionalRole>('TEAM_MEMBER');
-  const [inviteResult, setInviteResult] = useState<AdminTeamInviteCreateResult | null>(null);
   const [enrollmentResult, setEnrollmentResult] = useState<{ enrollment: AdminEnrollmentDto; credential: string } | null>(null);
   const [enrollmentEmployeeId, setEnrollmentEmployeeId] = useState('');
   const [enrollmentTeam, setEnrollmentTeam] = useState<AdminTeam>(team ?? 'PLATFORM_GOVERNANCE');
   const [enrollmentRole, setEnrollmentRole] = useState<AdminFunctionalRole>('TEAM_MEMBER');
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const allowedInviteTeams = useMemo(
+  const allowedEnrollmentTeams = useMemo(
     () => functionalRole === 'TEAM_LEADER' && team ? [team] : ADMIN_TEAMS,
     [functionalRole, team]
   );
@@ -79,13 +70,11 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
     setLoading(true);
     setError(null);
     try {
-      const [memberResult, inviteResultData, enrollmentResultData] = await Promise.all([
+      const [memberResult, enrollmentResultData] = await Promise.all([
         api.listAdminTeamMembers(),
-        api.listAdminTeamInvites({ status: 'active', limit: 100 }),
         canProvisionEnrollment ? api.listEnrollments() : Promise.resolve({ enrollments: [] }),
       ]);
       setMembers(memberResult.members);
-      setInvites(inviteResultData.invites);
       setEnrollments(enrollmentResultData.enrollments);
     } catch (err) {
       if (isAuthError(err)) { onAuthError(); return; }
@@ -97,44 +86,6 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
   }, [api, canProvisionEnrollment, onAuthError, onForbidden]);
 
   useEffect(() => { void load(); }, [load]);
-
-  const handleInvite = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!canInvite) return;
-    setError(null);
-    setInviteResult(null);
-    try {
-      const result = await api.createAdminTeamInvite({
-        email: inviteEmail.trim(),
-        targetTeam: inviteTeam,
-        targetFunctionalRole: inviteRole,
-        generateEmployeeId: true,
-      });
-      setInviteResult(result);
-      setInviteEmail('');
-      await load();
-    } catch (err) {
-      if (isAuthError(err)) { onAuthError(); return; }
-      if (isForbidden(err)) { onForbidden(errorMessage(err)); return; }
-      setError(errorMessage(err));
-    }
-  };
-
-  const handleRevokeInvite = async (invite: AdminTeamInviteRecord) => {
-    if (!canRevokeInvite) return;
-    setBusyId(invite.id);
-    setError(null);
-    try {
-      await api.revokeAdminTeamInvite({ inviteId: invite.id });
-      await load();
-    } catch (err) {
-      if (isAuthError(err)) { onAuthError(); return; }
-      if (isForbidden(err)) { onForbidden(errorMessage(err)); return; }
-      setError(errorMessage(err));
-    } finally {
-      setBusyId(null);
-    }
-  };
 
   const handleProvisionEnrollment = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -207,17 +158,10 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
       </div>
 
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      {inviteResult && (
-        <div className="alert alert-success" role="status">
-          <strong>Invite created for {inviteResult.invite.email}.</strong>{' '}
-          Share this one-time code securely: <span className="mono">{inviteResult.inviteCode}</span>
-          {inviteResult.assignedEmployeeId && <> · Employee ID: <span className="mono">{inviteResult.assignedEmployeeId}</span></>}
-        </div>
-      )}
-
-      {canProvisionEnrollment && (
+      {canProvisionEnrollment ? (
         <section className="data-section">
           <h2 className="section-title">Provision enrollment credential</h2>
+          <p className="view-subtitle">Issue a one-time credential for one of the five teams. The employee uses it to register their admin account.</p>
           <form className="inline-form" onSubmit={handleProvisionEnrollment}>
             <label className="form-group">
               <span className="form-label">Employee ID</span>
@@ -225,19 +169,32 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
             </label>
             <label className="form-group">
               <span className="form-label">Target team</span>
-              <select className="input-field" value={enrollmentTeam} onChange={(event) => setEnrollmentTeam(event.target.value as AdminTeam)}>
-                {allowedInviteTeams.map((candidate) => <option key={candidate} value={candidate}>{candidate.replace(/_/g, ' ')}</option>)}
+              <select className="input-field" value={enrollmentTeam} onChange={(event) => {
+                const nextTeam = event.target.value as AdminTeam;
+                setEnrollmentTeam(nextTeam);
+                if (enrollmentRole === 'PLATFORM_ADMINISTRATOR' && nextTeam !== 'PLATFORM_GOVERNANCE') {
+                  setEnrollmentRole('TEAM_MEMBER');
+                }
+              }}>
+                {allowedEnrollmentTeams.map((candidate) => <option key={candidate} value={candidate}>{candidate.replace(/_/g, ' ')}</option>)}
               </select>
             </label>
             <label className="form-group">
               <span className="form-label">Functional role</span>
               <select className="input-field" value={enrollmentRole} onChange={(event) => setEnrollmentRole(event.target.value as AdminFunctionalRole)}>
-                {ADMIN_FUNCTIONAL_ROLES.filter((candidate) => functionalRole !== 'TEAM_LEADER' || candidate === 'TEAM_MEMBER').map((candidate) => <option key={candidate} value={candidate}>{candidate.replace(/_/g, ' ')}</option>)}
+                {ADMIN_FUNCTIONAL_ROLES.filter((candidate) =>
+                  (functionalRole !== 'TEAM_LEADER' || candidate === 'TEAM_MEMBER') &&
+                  (candidate !== 'PLATFORM_ADMINISTRATOR' || enrollmentTeam === 'PLATFORM_GOVERNANCE')
+                ).map((candidate) => <option key={candidate} value={candidate}>{candidate.replace(/_/g, ' ')}</option>)}
               </select>
             </label>
             <button type="submit" className="btn btn-primary" disabled={busyId === enrollmentEmployeeId}>Provision credential</button>
           </form>
         </section>
+      ) : (
+        <div className="alert alert-info" role="status">
+          Enrollment creation is available to authorized Team Leaders and Platform Administrators. Sign out and back in after your assignment permissions are updated.
+        </div>
       )}
 
       {enrollmentResult && (
@@ -245,31 +202,6 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
           <strong>Enrollment credential issued for {enrollmentResult.enrollment.employeeId}.</strong>{' '}
           Share this one-time credential securely: <span className="mono">{enrollmentResult.credential}</span>
         </div>
-      )}
-
-      {canInvite && (
-        <section className="data-section">
-          <h2 className="section-title">Create governed invitation</h2>
-          <form className="inline-form" onSubmit={handleInvite}>
-            <label className="form-group">
-              <span className="form-label">Company email</span>
-              <input className="input-field" type="email" required value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} />
-            </label>
-            <label className="form-group">
-              <span className="form-label">Team</span>
-              <select className="input-field" value={inviteTeam} onChange={(event) => setInviteTeam(event.target.value as AdminTeam)}>
-                {allowedInviteTeams.map((candidate) => <option key={candidate} value={candidate}>{candidate.replace(/_/g, ' ')}</option>)}
-              </select>
-            </label>
-            <label className="form-group">
-              <span className="form-label">Functional role</span>
-              <select className="input-field" value={inviteRole} onChange={(event) => setInviteRole(event.target.value as AdminFunctionalRole)}>
-                {ADMIN_FUNCTIONAL_ROLES.filter((candidate) => functionalRole !== 'TEAM_LEADER' || candidate === 'TEAM_MEMBER').map((candidate) => <option key={candidate} value={candidate}>{candidate.replace(/_/g, ' ')}</option>)}
-              </select>
-            </label>
-            <button type="submit" className="btn btn-primary">Create invite</button>
-          </form>
-        </section>
       )}
 
       <section className="data-section">
@@ -302,15 +234,6 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
               </tbody>
             </table>
           </div>
-        )}
-      </section>
-
-      <section className="data-section">
-        <h2 className="section-title">Active invitations <span className="section-count">{invites.length}</span></h2>
-        {invites.length === 0 ? <div className="empty-state">No active invitations.</div> : (
-          <div className="table-scroll"><table className="data-table"><thead><tr><th>Email</th><th>Target</th><th>Expires</th><th>Actions</th></tr></thead><tbody>
-            {invites.map((invite) => <tr key={invite.id}><td>{invite.email}</td><td>{invite.targetTeam?.replace(/_/g, ' ')} · {invite.targetFunctionalRole?.replace(/_/g, ' ')}</td><td>{new Date(invite.expiresAt).toLocaleString()}</td><td>{canRevokeInvite && <button type="button" className="btn btn-secondary" disabled={busyId === invite.id} onClick={() => void handleRevokeInvite(invite)}>Revoke</button>}</td></tr>)}
-          </tbody></table></div>
         )}
       </section>
 

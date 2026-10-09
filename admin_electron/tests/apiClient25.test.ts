@@ -37,6 +37,20 @@ describe('AdminApiClient — getAdminOverview', () => {
     await expect(client.getAdminOverview(TOKEN)).rejects.toThrow(ApiError);
     vi.unstubAllGlobals();
   });
+
+  it('preserves backend authorization errors', async () => {
+    vi.stubGlobal('fetch', makeFetchMock(403, {
+      error: 'Access to module "dashboard" is not permitted for your team assignment',
+      code: 'MODULE_ACCESS_DENIED',
+    }));
+    const client = new AdminApiClient(BACKEND);
+    await expect(client.getAdminOverview(TOKEN)).rejects.toMatchObject({
+      message: 'Access to module "dashboard" is not permitted for your team assignment',
+      code: 'FORBIDDEN',
+      backendCode: 'MODULE_ACCESS_DENIED',
+    });
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('AdminApiClient — listAdminOrders', () => {
@@ -59,6 +73,20 @@ describe('AdminApiClient — listAdminOrders', () => {
     expect(url).toContain('status=PROCESSING');
     expect(url).toContain('q=alice');
     expect(url).toContain('limit=20');
+    vi.unstubAllGlobals();
+  });
+
+  it('preserves the owning-team error from the backend', async () => {
+    vi.stubGlobal('fetch', makeFetchMock(403, {
+      error: 'Operation requires team "FULFILLMENT_AND_LOGISTICS"',
+      code: 'FORBIDDEN_TEAM_BOUNDARY',
+    }));
+    const client = new AdminApiClient(BACKEND);
+    await expect(client.listAdminOrders(TOKEN)).rejects.toMatchObject({
+      message: 'Operation requires team "FULFILLMENT_AND_LOGISTICS"',
+      code: 'FORBIDDEN',
+      backendCode: 'FORBIDDEN_TEAM_BOUNDARY',
+    });
     vi.unstubAllGlobals();
   });
 });
@@ -107,6 +135,20 @@ describe('AdminApiClient — listAdminDisputes', () => {
     expect(url).toContain('status=OPEN');
     vi.unstubAllGlobals();
   });
+
+  it('preserves the owning-team error from the backend', async () => {
+    vi.stubGlobal('fetch', makeFetchMock(403, {
+      error: 'Operation requires team "TRUST_SAFETY_AND_RESOLUTION"',
+      code: 'FORBIDDEN_TEAM_BOUNDARY',
+    }));
+    const client = new AdminApiClient(BACKEND);
+    await expect(client.listAdminDisputes(TOKEN)).rejects.toMatchObject({
+      message: 'Operation requires team "TRUST_SAFETY_AND_RESOLUTION"',
+      code: 'FORBIDDEN',
+      backendCode: 'FORBIDDEN_TEAM_BOUNDARY',
+    });
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('AdminApiClient — getAdminDisputeDetail', () => {
@@ -153,6 +195,23 @@ describe('AdminApiClient — listAdminUsers', () => {
     expect(url).toContain('role=seller');
     expect(url).toContain('sellerType=business');
     expect(url).toContain('includeDeleted=true');
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('AdminApiClient — listAdminSellers', () => {
+  it('GET /admin/sellers with seller filters, not the governance-only users route', async () => {
+    const fetch = makeFetchMock(200, { users: [] });
+    vi.stubGlobal('fetch', fetch);
+    const client = new AdminApiClient(BACKEND);
+    await client.listAdminSellers(TOKEN, { q: 'North Star', status: 'business', limit: 50 });
+    const [url] = fetch.mock.calls[0];
+    expect(url).toContain('/admin/sellers?');
+    expect(url).not.toContain('/admin/users');
+    expect(url).not.toContain('role=');
+    expect(url).toContain('sellerType=business');
+    expect(url).toContain('q=North+Star');
+    expect(url).toContain('limit=50');
     vi.unstubAllGlobals();
   });
 });

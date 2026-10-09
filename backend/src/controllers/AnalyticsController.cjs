@@ -195,6 +195,30 @@ class AnalyticsController {
     };
 
     /**
+     * GET /api/admin/sellers
+     */
+    listAdminSellers = async (req, res) => {
+        const sellerType = String(req.query?.sellerType ?? '').trim().toLowerCase();
+        const q = String(req.query?.q ?? '').trim();
+        const requestedLimit = this.toInteger(req.query?.limit, 100);
+        const limit = Math.min(Math.max(requestedLimit, 1), 300);
+
+        try {
+            const data = await this.analyticsService.listAdminUsers({
+                role: 'seller',
+                sellerType,
+                q,
+                includeDeleted: false,
+                limit,
+            });
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminSellersList]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to load sellers' });
+        }
+    };
+
+    /**
      * PATCH /api/admin/sellers/:id/approval
      */
     updateSellerApproval = async (req, res) => {

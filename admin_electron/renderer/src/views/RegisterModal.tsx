@@ -1,7 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import type { AdminApi } from '../../../preload/index';
 import type { AdminUser } from '../../../shared/ipc-contracts';
-import { AppError } from '../../../shared/ipc-contracts';
 
 interface RegisterModalProps {
   onRegistered: (user: AdminUser) => void;
@@ -19,6 +18,14 @@ interface FieldErrors {
   age?: string;
   sex?: string;
   fullAddress?: string;
+}
+
+function getErrorDetails(error: unknown): { code?: string; message?: string } {
+  if (typeof error !== 'object' || error === null) return {};
+
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+  const message = 'message' in error && typeof error.message === 'string' ? error.message : undefined;
+  return { code, message };
 }
 
 function computeAge(birthdate: string): number | null {
@@ -136,7 +143,7 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({ onRegistered, onCa
       setServerError(null);
       const fieldErrors = validateForm(fields, confirmPassword, calculatedAge);
       setErrors(fieldErrors);
-      if (Object.keys(fieldErrors).length > 0) return;
+      if (Object.keys(fieldErrors).length > 0 || calculatedAge === null) return;
 
       setIsLoading(true);
       try {
@@ -148,12 +155,13 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({ onRegistered, onCa
           credential: fields.credential.trim(),
           employeeId: fields.employeeId.trim(),
           birthdate: fields.birthdate,
+          age: calculatedAge,
           sex: fields.sex as 'male' | 'female' | 'other',
           fullAddress: fields.fullAddress.trim(),
         });
         onRegistered(result.user);
       } catch (err) {
-        const appErr = err instanceof AppError ? err : null;
+        const { code, message } = getErrorDetails(err);
         // §H.6 / §G.x: enrollment error codes are passed verbatim — no client-side differentiation
         const enrollmentCodes = [
           'ENROLLMENT_NOT_FOUND',
@@ -165,13 +173,13 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({ onRegistered, onCa
           'EMAIL_IN_USE',
           'ENROLLMENT_ALREADY_EXISTS',
         ];
-        if (appErr?.code === 'RATE_LIMITED') {
+        if (code === 'RATE_LIMITED') {
           setServerError('Too many registration attempts. Please wait before trying again.');
-        } else if (appErr && enrollmentCodes.includes(appErr.code)) {
+        } else if (code && enrollmentCodes.includes(code)) {
           // Server message is authoritative — pass verbatim (C-02 response policy)
-          setServerError(appErr.message || 'Registration failed. Please check your enrollment credential.');
+          setServerError(message || 'Registration failed. Please check your enrollment credential.');
         } else {
-          setServerError(appErr?.message || 'Registration failed. Please check your details and try again.');
+          setServerError(message || 'Registration failed. Please check your details and try again.');
         }
       } finally {
         setIsLoading(false);

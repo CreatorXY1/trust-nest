@@ -6,6 +6,8 @@ const http = require('http');
 const { spawn } = require('child_process');
 
 const rootDir = __dirname;
+const explicitlyConfiguredBackendUrl = process.env.ADMIN_BACKEND_URL;
+require('dotenv').config({ path: path.resolve(rootDir, '..', '.env') });
 const distDir = path.join(rootDir, 'dist');
 
 // Pre-build main and preload for development
@@ -53,6 +55,10 @@ function waitForVite(url, timeoutMs = 15000) {
 }
 
 async function start() {
+  const backendUrl =
+    explicitlyConfiguredBackendUrl || `http://localhost:${process.env.PORT || 4000}/api`;
+  const backend = new URL(backendUrl);
+  console.log(`[dev-runner] Admin API backend: ${backend.origin}${backend.pathname}`);
   await waitForVite('http://localhost:5174');
 
   // Resolve electron executable path whether run under Node or Electron
@@ -66,6 +72,7 @@ async function start() {
       env: {
         ...process.env,
         NODE_ENV: 'development',
+        ADMIN_BACKEND_URL: backendUrl,
         ELECTRON_RENDERER_URL: 'http://localhost:5174',
       },
       stdio: 'inherit',

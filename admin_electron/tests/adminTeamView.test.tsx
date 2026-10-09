@@ -27,15 +27,16 @@ function makeApi(overrides: Partial<AdminApi> = {}): AdminApi {
 }
 
 describe('Job 2.7 — Admin Team renderer governance workflow', () => {
-  it('shows a Team Leader only own-team invitation workflow and no assignment lifecycle controls', async () => {
+  it('shows a Team Leader only own-team enrollment workflow and no assignment lifecycle controls', async () => {
+    const api = makeApi();
     render(
       <AdminTeamView
-        api={makeApi()}
+        api={api}
         user={{
           assignmentContext: {
             team: 'FULFILLMENT_AND_LOGISTICS',
             functionalRole: 'TEAM_LEADER',
-            effectivePermissions: ['admin_team.view', 'admin.invite.generate', 'admin.invite.revoke'],
+            effectivePermissions: ['admin_team.view', 'admin.enrollment.provision', 'admin.enrollment.revoke'],
           }
         }}
         onAuthError={vi.fn()}
@@ -44,12 +45,37 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
     );
 
     await waitFor(() => expect(screen.getByText('Administrative directory')).toBeDefined());
-    expect(screen.getByText('Create governed invitation')).toBeDefined();
+    expect(screen.getByText('Provision enrollment credential')).toBeDefined();
+    expect(screen.queryByText('Create governed invitation')).toBeNull();
     expect(screen.queryByText('Suspend')).toBeNull();
     expect(screen.queryByText('Revoke')).toBeNull();
-    const teamSelect = screen.getByLabelText('Team') as HTMLSelectElement;
+    const teamSelect = screen.getByLabelText('Target team') as HTMLSelectElement;
     expect(teamSelect.value).toBe('FULFILLMENT_AND_LOGISTICS');
     expect(Array.from(teamSelect.options)).toHaveLength(1);
+    expect(api.listAdminTeamInvites).not.toHaveBeenCalled();
+    expect(api.createAdminTeamInvite).not.toHaveBeenCalled();
+  });
+
+  it('lets a Platform Administrator provision enrollment for any of the five teams', async () => {
+    render(
+      <AdminTeamView
+        api={makeApi()}
+        user={{
+          assignmentContext: {
+            team: 'PLATFORM_GOVERNANCE',
+            functionalRole: 'PLATFORM_ADMINISTRATOR',
+            effectivePermissions: ['admin_team.view', 'admin.enrollment.provision', 'admin.enrollment.revoke'],
+          }
+        }}
+        onAuthError={vi.fn()}
+        onForbidden={vi.fn()}
+      />
+    );
+
+    await waitFor(() => expect(screen.getByText('Provision enrollment credential')).toBeDefined());
+    const teamSelect = screen.getByLabelText('Target team') as HTMLSelectElement;
+    expect(Array.from(teamSelect.options)).toHaveLength(5);
+    expect(screen.queryByText('Create governed invitation')).toBeNull();
   });
 
   it('shows lifecycle actions only for a Platform Governance administrator with assignment permission', async () => {

@@ -158,6 +158,21 @@ describe('T2 — provision TL by non-PA creator', () => {
     expect(plainCredential).toMatch(/^\d{10}$/);
     expect(calls.inserts).toHaveLength(1);
     expect(calls.inserts[0].createdByRole).toBe('PLATFORM_ADMINISTRATOR');
+    expect(calls.inserts[0].targetModules).toEqual(CANONICAL_MODULES.TRUST_SAFETY_AND_RESOLUTION);
+    expect(calls.inserts[0].targetPermissions).toEqual(CANONICAL_POLICY.TRUST_SAFETY_AND_RESOLUTION.TEAM_LEADER);
+  });
+
+  it('does not assign Admin Team visibility to an enrolled team member', async () => {
+    const { svc, calls } = makeHarness();
+    const { enrollment } = await svc.provisionEnrollment(PA, PA.userId, {
+      employeeId: '123456',
+      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetFunctionalRole: 'TEAM_MEMBER',
+    });
+
+    expect(calls.inserts[0].targetModules).not.toContain('admin_team');
+    expect(calls.inserts[0].targetPermissions).toEqual(CANONICAL_POLICY.FULFILLMENT_AND_LOGISTICS.TEAM_MEMBER);
+    expect(enrollment.target_modules).not.toContain('admin_team');
   });
 });
 
@@ -542,7 +557,5 @@ describe('T14 — list scoping', () => {
     expect(err.code).toBe('PERMISSION_DENIED');
   });
 });
-
-
 
 

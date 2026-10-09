@@ -75,8 +75,8 @@ function registerEnrollmentRoutes(app, deps = {}) {
                     employeeId,
                     targetTeam,
                     targetFunctionalRole,
-                    targetModules     = [],
-                    targetPermissions = [],
+                    targetModules,
+                    targetPermissions,
                     ttlHours,
                     supersedeEnrollmentId,
                 } = req.body ?? {};
