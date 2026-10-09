@@ -497,9 +497,13 @@ class EscrowRepository {
         const result = await this.db.query(
             `SELECT el.*,
                     u.name AS performed_by_name,
+                    COALESCE(NULLIF(buyer.name, ''), NULLIF(buyer.email, ''), '—') AS buyer_name,
+                    COALESCE(NULLIF(seller.store_name, ''), NULLIF(seller.name, ''), NULLIF(seller.email, ''), '—') AS seller_name,
                     ep.financial_state
                FROM escrow_ledger el
                LEFT JOIN users u ON u.id = el.performed_by
+               LEFT JOIN users buyer ON buyer.id = el.buyer_id
+               LEFT JOIN users seller ON seller.id = el.seller_id
                LEFT JOIN escrow_payments ep ON ep.order_id = el.order_id AND ep.seller_id = el.seller_id
               ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
               ORDER BY el.created_at DESC

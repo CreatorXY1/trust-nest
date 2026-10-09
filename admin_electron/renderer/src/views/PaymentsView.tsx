@@ -203,7 +203,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
                     <tr><td colSpan={6} className="empty-cell">No ledger entries found</td></tr>
                   ) : ledger.map((e) => (
                     <tr key={e.id}>
-                      <td className="text-sm">{e.orderId.slice(-10)}</td>
+                      <td className="text-sm">{e.orderId ? e.orderId.slice(-10) : '—'}</td>
                       <td>{e.buyerName}</td>
                       <td>{e.sellerName}</td>
                       <td>{curr(e.amount, e.currency)}</td>

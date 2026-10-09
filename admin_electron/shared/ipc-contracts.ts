@@ -1269,14 +1269,13 @@ export interface AdminPaymentsOverview {
 
 export interface AdminEscrowLedgerEntry {
   id: string;
-  orderId: string;
+  orderId: string | null;
   buyerName: string;
   sellerName: string;
   amount: number;
   currency: string;
   status: string;
   createdAt: string;
-  updatedAt: string;
 }
 
 export interface AdminPaymentsLedgerData {

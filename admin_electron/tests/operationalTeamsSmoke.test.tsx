@@ -283,6 +283,15 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
       expect(screen.getByRole('heading', { name: 'Payments & Escrow', level: 1 })).toBeDefined();
     });
     expect(mockApi.getPaymentsOverview).toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /escrow ledger/i }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('ord-101')).toBeDefined();
+      expect(screen.queryByText('Application Shell Error')).toBeNull();
+    });
   });
 
   it('Team 5 (PLATFORM_GOVERNANCE) can navigate to Users and Admin Team management', async () => {

@@ -590,7 +590,21 @@ class EscrowService {
 
     async loadAdminEscrowLedger(query) {
         const ledger = await this.escrowRepository.loadAdminEscrowLedger(query);
-        return { ledger };
+        return {
+            entries: ledger.map((row) => {
+                const normalized = normalizeEscrowLedgerRow(row);
+                return {
+                    id: normalized.id,
+                    orderId: normalized.orderId ?? null,
+                    buyerName: row.buyer_name,
+                    sellerName: row.seller_name,
+                    amount: normalized.amount,
+                    currency: 'PHP',
+                    status: String(row.financial_state ?? normalized.transactionType).toLowerCase(),
+                    createdAt: normalized.createdAt,
+                };
+            }),
+        };
     }
 
     async loadAdminSettlements(query) {
