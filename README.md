@@ -232,6 +232,7 @@ npm run admin:promote -- <user-email>
   - `team = 'PLATFORM_GOVERNANCE'`
   - `functional_role = 'PLATFORM_ADMINISTRATOR'`
   - Full canonical governance modules (`['users', 'admin_team', 'dashboard', 'platform_governance', 'risk_review', 'cases']`) and permissions.
+  - Runtime authorization restores this canonical permission set for active Platform Administrator assignments created before the full grant set was stored.
   - `status = 'ACTIVE'`.
 - Enforces single active assignment constraints (`idx_one_active_per_admin`), safely retiring prior assignments when `--force-reassign` is specified.
 - Records full audit trail entry in PostgreSQL.

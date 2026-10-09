@@ -27,6 +27,14 @@ assert.equal(
     computeEffectivePermissions(['admin.assignment.manage'], 'PLATFORM_GOVERNANCE', 'PLATFORM_ADMINISTRATOR').includes('admin.assignment.manage'),
     true
 );
+assert.deepEqual(
+    computeEffectivePermissions([], 'PLATFORM_GOVERNANCE', 'PLATFORM_ADMINISTRATOR'),
+    CANONICAL_POLICY.PLATFORM_GOVERNANCE.PLATFORM_ADMINISTRATOR
+);
+assert.equal(
+    computeEffectivePermissions([], 'PLATFORM_GOVERNANCE', 'PLATFORM_ADMINISTRATOR').includes('admin.enrollment.provision'),
+    true
+);
 
 assert.equal(
     computeEffectiveModules(['orders', 'payments', 'admin_team'], 'FULFILLMENT_AND_LOGISTICS', 'TEAM_LEADER').includes('payments'),

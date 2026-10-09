@@ -1,8 +1,8 @@
 'use strict';
 
 // Canonical administrative policy is intentionally database-independent. The
-// request middleware remains responsible for resolving assignment state; this
-// module only bounds stored/granted values to the governed policy.
+// request middleware resolves assignment state; effective permissions are
+// bounded by this policy, with canonical grants for the singleton PA role.
 const CANONICAL_MODULES = {
     // Admin Team is a governed workforce surface available only to roles that
     // also carry the explicit admin_team.* permission in CANONICAL_POLICY.
@@ -193,6 +193,13 @@ const CANONICAL_POLICY = {
 
 function computeEffectivePermissions(grantedPermissions = [], team, functionalRole) {
     const policy = CANONICAL_POLICY[team]?.[functionalRole] || [];
+    // Platform Administrator is the singleton governance role. Older
+    // assignments may predate the canonical permission set, so keep this
+    // role's effective access aligned with its canonical policy at runtime.
+    if (team === 'PLATFORM_GOVERNANCE' && functionalRole === 'PLATFORM_ADMINISTRATOR') {
+        return [...policy];
+    }
+
     let granted = grantedPermissions;
     if (typeof granted === 'string') {
         try {
