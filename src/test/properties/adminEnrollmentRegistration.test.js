@@ -282,7 +282,7 @@ describe('T20 — happy path: user + ACTIVE assignment + consumption in one tx',
       assignmentStatus: 'ACTIVE',
       team: 'FULFILLMENT_AND_LOGISTICS',
       functionalRole: 'TEAM_MEMBER',
-      modules: ['orders'],
+      modules: ['orders', 'dashboard'],
       effectivePermissions: ['orders.view'],
     });
     expect(signToken).toHaveBeenCalledTimes(1);
@@ -304,6 +304,5 @@ describe('T20 — happy path: user + ACTIVE assignment + consumption in one tx',
     expect(signToken).not.toHaveBeenCalled();
   });
 });
-
 
 
