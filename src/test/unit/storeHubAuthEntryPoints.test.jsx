@@ -55,16 +55,16 @@ describe('Store Hub forgot-password entry points', () => {
     expect(forgotLink).toHaveAttribute('href', '/store-hub/forgot-password');
   });
 
-  it('prefills the manager email passed from business registration', () => {
+  it('prefills the employee id passed in the query parameter', () => {
     render(
-      <MemoryRouter initialEntries={['/store-hub/login?email=manager%40example.com']}>
+      <MemoryRouter initialEntries={['/store-hub/login?employeeId=SH-000000001']}>
         <Routes>
           <Route path="/store-hub/login" element={<StoreHubLoginPage />} />
         </Routes>
       </MemoryRouter>
     );
 
-    expect(screen.getByLabelText('Email')).toHaveValue('manager@example.com');
+    expect(screen.getByLabelText('Employee ID')).toHaveValue('SH-000000001');
   });
 
   it('sends the reset request for the store_hub portal', async () => {
@@ -150,6 +150,6 @@ describe('Store Hub authentication wiring', () => {
 
   it('forwards stored device tokens for the Store Hub portal too', () => {
     expect(authContext).not.toContain("portal === 'store_hub' ? '' : getDeviceToken");
-    expect(authContext).toContain('const storedDeviceToken = getDeviceToken(emailKey, portal);');
+    expect(authContext).toContain('const storedDeviceToken = getDeviceToken(deviceKey, portal);');
   });
 });

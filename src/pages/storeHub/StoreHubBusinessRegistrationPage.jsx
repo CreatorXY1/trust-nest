@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { authAPI } from '../../services/api';
@@ -350,10 +350,11 @@ function ErrorBanner({ message }) {
   );
 }
 
-function FieldGroup({ label, hint, required, children, isDark }) {
+function FieldGroup({ label, hint, required, children, isDark, htmlFor }) {
   return (
     <div style={{ marginBottom: 16 }}>
       <label
+        htmlFor={htmlFor}
         style={{
           display: 'block',
           fontSize: 12,
@@ -556,7 +557,7 @@ function Step1AccountSetup({ accountForm, setAccountForm, onContinue, isDark }) 
     const name=[accountForm.firstName,accountForm.middleName,accountForm.lastName].map((part)=>part.trim()).filter(Boolean).join(' ');
     if(name.length<2) return setError('Enter the full name of the Manager designated by the business Owner.');
     if(name.length>120) return setError('The Manager’s full name must be 120 characters or fewer.');
-    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(accountForm.email.trim())) return setError('Enter the designated Manager email address.');
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountForm.email.trim())) return setError('Enter the designated Manager email address.');
     if(accountForm.phone.trim().length<5) return setError('Enter the designated Manager contact phone.');
     setError('');
     onContinue();
@@ -565,14 +566,14 @@ function Step1AccountSetup({ accountForm, setAccountForm, onContinue, isDark }) 
     <h2 className="text-lg font-extrabold">Step 1: Owner-designated Manager</h2>
     <p className="mt-2 text-sm text-slate-600">The business Owner submits these employee details to TrustNest Admin. The Owner does not create a Store Hub account. Admin provisions the Manager account after the business is verified.</p>
     <ErrorBanner message={error}/>
-    <form className="mt-5 grid gap-4" onSubmit={submit}>
+    <form className="mt-5 grid gap-4" onSubmit={submit} noValidate>
       <div className="sh-grid-2" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14}}>
-        <FieldGroup label="Manager first name" required isDark={isDark}><TextInput value={accountForm.firstName} onChange={(event)=>update('firstName',event.target.value)} maxLength={80} required isDark={isDark}/></FieldGroup>
-        <FieldGroup label="Middle name" hint="optional" isDark={isDark}><TextInput value={accountForm.middleName} onChange={(event)=>update('middleName',event.target.value)} maxLength={80} isDark={isDark}/></FieldGroup>
+        <FieldGroup label="Manager first name" required htmlFor="manager-first-name" isDark={isDark}><TextInput id="manager-first-name" placeholder="e.g. Maria" value={accountForm.firstName} onChange={(event)=>update('firstName',event.target.value)} maxLength={80} required isDark={isDark}/></FieldGroup>
+        <FieldGroup label="Middle name" hint="optional" htmlFor="manager-middle-name" isDark={isDark}><TextInput id="manager-middle-name" placeholder="optional" value={accountForm.middleName} onChange={(event)=>update('middleName',event.target.value)} maxLength={80} isDark={isDark}/></FieldGroup>
       </div>
-      <FieldGroup label="Manager last name" required isDark={isDark}><TextInput value={accountForm.lastName} onChange={(event)=>update('lastName',event.target.value)} maxLength={80} required isDark={isDark}/></FieldGroup>
-      <FieldGroup label="Manager email" hint="Contact and setup delivery; not the Store Hub sign-in ID" required isDark={isDark}><TextInput type="email" value={accountForm.email} onChange={(event)=>update('email',event.target.value)} maxLength={254} required isDark={isDark}/></FieldGroup>
-      <FieldGroup label="Manager contact phone" required isDark={isDark}><TextInput type="tel" value={accountForm.phone} onChange={(event)=>update('phone',event.target.value)} maxLength={40} required isDark={isDark}/></FieldGroup>
+      <FieldGroup label="Manager last name" required htmlFor="manager-last-name" isDark={isDark}><TextInput id="manager-last-name" placeholder="e.g. Santos" value={accountForm.lastName} onChange={(event)=>update('lastName',event.target.value)} maxLength={80} required isDark={isDark}/></FieldGroup>
+      <FieldGroup label="Manager email" hint="Contact and setup delivery; not the Store Hub sign-in ID" required htmlFor="manager-email" isDark={isDark}><TextInput id="manager-email" type="email" placeholder="maria.santos@example.com" value={accountForm.email} onChange={(event)=>update('email',event.target.value)} maxLength={254} required isDark={isDark}/></FieldGroup>
+      <FieldGroup label="Manager contact phone" required htmlFor="manager-phone" isDark={isDark}><TextInput id="manager-phone" type="tel" placeholder="+63 917 123 4567" value={accountForm.phone} onChange={(event)=>update('phone',event.target.value)} maxLength={40} required isDark={isDark}/></FieldGroup>
       <div className="flex justify-end"><PrimaryButton type="submit">Continue to Business Identity →</PrimaryButton></div>
     </form>
   </section>;
@@ -1277,6 +1278,56 @@ function RegistrationSuccess({ result,isDark }) {
   </section>;
 }
 
+// ── EXISTING RELATIONSHIP NOTICE ─────────────────────────────────────────────
+
+function ExistingRelationshipNotice({ user, storeHubContext, isDark }) {
+  const navigate = useNavigate();
+  const workspacePath = workspacePathForContext(storeHubContext);
+  const role = roleLabel(storeHubContext);
+  const businessName = storeHubContext?.businessName ?? 'your registered business';
+
+  return (
+    <div
+      style={{
+        background: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
+        borderRadius: 20,
+        border: isDark ? '1px solid rgba(99,102,241,0.3)' : '1px solid #c7d2fe',
+        padding: 28,
+      }}
+    >
+      <div style={{ fontSize: 36, marginBottom: 12 }}>🔒</div>
+      <h2 style={{ fontSize: 20, fontWeight: 800, color: isDark ? '#f8fafc' : '#0f172a', marginBottom: 8 }}>
+        Active Store Hub Account Detected
+      </h2>
+      <p style={{ fontSize: 14, color: isDark ? '#94a3b8' : '#475569', lineHeight: 1.7, marginBottom: 8 }}>
+        The TrustNest account <strong style={{ color: '#a5b4fc' }}>{user?.email}</strong> is already registered as a{' '}
+        <strong style={{ color: isDark ? '#f8fafc' : '#0f172a' }}>{role}</strong> for{' '}
+        <strong style={{ color: isDark ? '#f8fafc' : '#0f172a' }}>{businessName}</strong>.
+      </p>
+      <p style={{ fontSize: 14, color: isDark ? '#94a3b8' : '#475569', lineHeight: 1.7, marginBottom: 24 }}>
+        Each TrustNest account is bound to a single Store Hub business. To register a different business, please use a separate TrustNest account.
+      </p>
+      <button
+        type="button"
+        id="go-to-workspace-btn"
+        onClick={() => navigate(workspacePath, { replace: true })}
+        style={{
+          padding: '11px 24px',
+          borderRadius: 10,
+          background: '#4338ca',
+          color: '#eef2ff',
+          fontSize: 14,
+          fontWeight: 700,
+          cursor: 'pointer',
+          border: 'none',
+        }}
+      >
+        Go to Store Hub {role} Workspace →
+      </button>
+    </div>
+  );
+}
+
 // ── MAIN COMPONENT ──────────────────────────────────────────────────────────
 
 function useSafeTheme() {
@@ -1292,7 +1343,7 @@ function useSafeTheme() {
 }
 
 export default function StoreHubBusinessRegistrationPage() {
-  const { loading } = useAuth();
+  const { user, storeHubContext, loading } = useAuth();
   const theme = useSafeTheme();
   const isDark = theme === 'dark';
 
@@ -1384,6 +1435,10 @@ export default function StoreHubBusinessRegistrationPage() {
 
     if (successResult) {
       return <RegistrationSuccess result={successResult} isDark={isDark} />;
+    }
+
+    if (storeHubContext) {
+      return <ExistingRelationshipNotice user={user} storeHubContext={storeHubContext} isDark={isDark} />;
     }
 
     return (

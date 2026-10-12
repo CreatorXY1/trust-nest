@@ -232,7 +232,7 @@ describe('Store Hub server-owned relationship resolution', () => {
         findActiveStoreHubRelationshipsForUser: vi.fn(async () => rows),
       },
       userRepository: {
-        findById: vi.fn(async () => ({ id: 'employee-1', deleted_at: null })),
+        findById: vi.fn(async () => ({ id: 'employee-1', role: 'store_hub', deleted_at: null })),
       },
     }).service;
   }
@@ -306,7 +306,7 @@ describe('Store Hub server-owned relationship resolution', () => {
         findActiveStoreHubRelationshipsForUser: vi.fn(async () => { throw schemaError; }),
       },
       userRepository: {
-        findById: vi.fn(async () => ({ id: 'employee-1', deleted_at: null })),
+        findById: vi.fn(async () => ({ id: 'employee-1', role: 'store_hub', deleted_at: null })),
       },
     }).service;
 
@@ -318,7 +318,8 @@ describe('Store Hub remembered-device policy', () => {
   const storeHubUser = {
     id: 'worker-1',
     email: 'worker@example.com',
-    role: 'seller',
+    store_hub_employee_id: 'SH-100000001',
+    role: 'store_hub',
     password_hash: 'hashed-password',
     deleted_at: null,
   };
@@ -328,12 +329,18 @@ describe('Store Hub remembered-device policy', () => {
       bcrypt: { compare: vi.fn(async () => true) },
       userRepository: {
         findByEmailWithPassword: vi.fn(async () => storeHubUser),
+        findByStoreHubEmployeeIdWithPassword: vi.fn(async () => storeHubUser),
+      },
+      businessRepository: {
+        hasStoreHubRelationshipForUser: vi.fn(async () => true),
       },
     });
     handles.service._sendOtpEmail = vi.fn(async () => undefined);
     handles.service.getStoreHubContext = vi.fn(async () => ({
-      interface: 'seller',
+      relationshipId: 'relationship-1',
+      businessId: 'business-1',
       relationshipType: 'SELLER',
+      interface: 'seller',
       accessMode: 'OPERATIONAL',
     }));
     return handles;
@@ -344,7 +351,7 @@ describe('Store Hub remembered-device policy', () => {
     service._verifyTrustedDevice = vi.fn(async () => true);
 
     const result = await service.login({
-      email: storeHubUser.email,
+      employeeId: storeHubUser.store_hub_employee_id,
       password: 'correct-password',
       portal: 'store_hub',
       rememberMe: true,
@@ -371,7 +378,7 @@ describe('Store Hub remembered-device policy', () => {
     service._verifyTrustedDevice = vi.fn(async () => false);
 
     const result = await service.login({
-      email: storeHubUser.email,
+      employeeId: storeHubUser.store_hub_employee_id,
       password: 'correct-password',
       portal: 'store_hub',
       rememberMe: true,
@@ -394,7 +401,7 @@ describe('Store Hub remembered-device policy', () => {
     service._verifyTrustedDevice = vi.fn(async () => true);
 
     const result = await service.login({
-      email: storeHubUser.email,
+      employeeId: storeHubUser.store_hub_employee_id,
       password: 'correct-password',
       portal: 'store_hub',
       rememberMe: true,
@@ -410,7 +417,7 @@ describe('Store Hub remembered-device policy', () => {
     const { service, redis } = storeHubLoginService();
 
     const result = await service.login({
-      email: storeHubUser.email,
+      employeeId: storeHubUser.store_hub_employee_id,
       password: 'correct-password',
       portal: 'store_hub',
       rememberMe: false,
@@ -423,52 +430,72 @@ describe('Store Hub remembered-device policy', () => {
   });
 
   it('issues a Store Hub device token after OTP when Remember Me was checked', async () => {
-    const user = { id: 'worker-1', email: 'worker@example.com' };
+    const user = { id: 'worker-1', email: 'worker@example.com', role: 'store_hub' };
     const { service, redis } = createAuthService({
       userRepository: { findById: vi.fn(async () => user) },
+      businessRepository: {
+        hasStoreHubRelationshipForUser: vi.fn(async () => true),
+      },
     });
     const code = '246810';
     redis.get = vi.fn(async () => JSON.stringify({
       purpose: 'login_2fa',
       userId: user.id,
       portal: 'store_hub',
+      accountRole: 'store_hub',
       rememberMe: true,
       otpHash: service._hashOtp(code),
       expiresAt: Date.now() + 60_000,
     }));
     service._createTrustedDevice = vi.fn(async () => 'new-store-hub-device-token');
-    service.getStoreHubContext = vi.fn(async () => ({ interface: 'seller' }));
+    service.getStoreHubContext = vi.fn(async () => ({
+      relationshipId: 'relationship-1',
+      businessId: 'business-1',
+      relationshipType: 'SELLER',
+      interface: 'seller',
+      accessMode: 'OPERATIONAL',
+    }));
 
     const result = await service.verifyOtp({ otpSessionId: 'otp-session', code });
 
     expect(service._createTrustedDevice).toHaveBeenCalledWith(user.id, 'store_hub');
     expect(result.deviceToken).toBe('new-store-hub-device-token');
     expect(result.token).toBe('seller-token');
-    expect(result.storeHubContext).toEqual({ interface: 'seller' });
+    expect(result.storeHubContext).toMatchObject({ interface: 'seller' });
   });
 
   it('does not create a trusted-device record when Remember Me was unchecked', async () => {
-    const user = { id: 'worker-1', email: 'worker@example.com' };
+    const user = { id: 'worker-1', email: 'worker@example.com', role: 'store_hub' };
     const { service, redis } = createAuthService({
       userRepository: { findById: vi.fn(async () => user) },
+      businessRepository: {
+        hasStoreHubRelationshipForUser: vi.fn(async () => true),
+      },
     });
     const code = '246810';
     redis.get = vi.fn(async () => JSON.stringify({
       purpose: 'login_2fa',
       userId: user.id,
       portal: 'store_hub',
+      accountRole: 'store_hub',
       rememberMe: false,
       otpHash: service._hashOtp(code),
       expiresAt: Date.now() + 60_000,
     }));
     service._createTrustedDevice = vi.fn(async () => 'should-not-be-issued');
-    service.getStoreHubContext = vi.fn(async () => ({ interface: 'seller' }));
+    service.getStoreHubContext = vi.fn(async () => ({
+      relationshipId: 'relationship-1',
+      businessId: 'business-1',
+      relationshipType: 'SELLER',
+      interface: 'seller',
+      accessMode: 'OPERATIONAL',
+    }));
 
     const result = await service.verifyOtp({ otpSessionId: 'otp-session', code });
 
     expect(service._createTrustedDevice).not.toHaveBeenCalled();
     expect(result.deviceToken).toBeUndefined();
-    expect(result.storeHubContext).toEqual({ interface: 'seller' });
+    expect(result.storeHubContext).toMatchObject({ interface: 'seller' });
   });
 
   it('binds device trust to the exact user, portal, and expiry (no cross-account reuse)', async () => {
