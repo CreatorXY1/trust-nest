@@ -120,8 +120,8 @@ describe('Seller Portal public authentication UI', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Sign in to Store Hub' })).toBeInTheDocument();
-    expect(screen.getByText('Use the account created for you by your business Manager.')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Email' })).toBeInTheDocument();
+    expect(screen.getByText(/Sign in with the Employee ID assigned to you/i)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Employee ID' })).toBeInTheDocument();
     expect(document.querySelector('input[type="password"]')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign in with Google' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /register/i })).not.toBeInTheDocument();
