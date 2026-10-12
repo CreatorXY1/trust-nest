@@ -15,6 +15,15 @@ const ADMIN_ORDER_STATUSES = new Set([
     'REFUNDED',
 ]);
 
+// These targets have dedicated buyer, dispute, or finance workflows. The generic
+// Admin status permission must never be sufficient to invoke their side effects.
+const SPECIALIZED_ADMIN_ORDER_STATUSES = new Set([
+    'HANDOVER_VERIFIED',
+    'COMPLETED',
+    'DISPUTED',
+    'REFUNDED',
+]);
+
 const FINANCE_ORDER_STATUSES = new Set(['PAYMENT_HELD', 'COMPLETED', 'REFUNDED', 'CANCELLED']);
 
 class OrderServiceError extends Error {
@@ -29,9 +38,6 @@ class OrderService {
     constructor({
         orderRepository,
         appendOrderTrackingEvent,
-        releaseOrderEscrow,
-        freezeOrderEscrow,
-        refundOrderPayments,
         ensureAdminRole,
         orderStateService,
         applicationTransitionBoundary,
@@ -42,9 +48,6 @@ class OrderService {
     }) {
         this.orderRepository = orderRepository;
         this.appendOrderTrackingEvent = appendOrderTrackingEvent;
-        this.releaseOrderEscrow = releaseOrderEscrow;
-        this.freezeOrderEscrow = freezeOrderEscrow;
-        this.refundOrderPayments = refundOrderPayments;
         this.ensureAdminRole = ensureAdminRole;
         this.orderStateService = orderStateService;
         this.applicationTransitionBoundary = applicationTransitionBoundary;
@@ -90,11 +93,16 @@ class OrderService {
         if (!ADMIN_ORDER_STATUSES.has(normalizedStatus)) {
             throw new OrderServiceError('Unsupported order status for admin update', 400);
         }
+        if (SPECIALIZED_ADMIN_ORDER_STATUSES.has(normalizedStatus)) {
+            throw new OrderServiceError(
+                'This status requires its dedicated authorized workflow.',
+                403,
+                { code: 'SPECIALIZED_ORDER_WORKFLOW_REQUIRED' }
+            );
+        }
         if (normalizedStatus === 'DELIVERED' && !this.isBoundedReason(normalizedNote)) {
             throw new OrderServiceError('A correction reason between 1 and 1024 characters is required.', 422);
         }
-
-        // Model A: All authenticated administrators have full capability across all approved admin order statuses.
 
         return this.orderRepository.withTransaction(async (client) => {
             const order = normalizedStatus === 'DELIVERED'
@@ -118,29 +126,6 @@ class OrderService {
             }
 
             await this.orderRepository.updateOrderStatus(client, orderId, normalizedStatus);
-            if ((normalizedStatus === 'HANDOVER_VERIFIED' || normalizedStatus === 'COMPLETED') && order.payment_method !== 'COD') {
-                await this.releaseOrderEscrow(client, order, 'ADMIN_OVERRIDE', {
-                    performedBy: user.id,
-                    ip,
-                    userAgent,
-                });
-            }
-            if (normalizedStatus === 'DISPUTED') {
-                await this.freezeOrderEscrow(client, order, {
-                    performedBy: user.id,
-                    ip,
-                    userAgent,
-                    reason: normalizedNote || 'Order disputed by admin',
-                });
-            }
-            if (normalizedStatus === 'REFUNDED' && order.payment_method !== 'COD') {
-                await this.refundOrderPayments(client, order, 'FULL', {
-                    performedBy: user.id,
-                    ip,
-                    userAgent,
-                    reason: normalizedNote || 'Order refunded by admin',
-                });
-            }
             await this.appendOrderTrackingEvent(client, {
                 orderId,
                 status: normalizedStatus,
@@ -213,6 +198,8 @@ class OrderService {
             });
             return {
                 success: true,
+                action: normalizedAction,
+                orderId,
                 logistics: {
                     courierPartner: result.transition.courierPartner ?? normalizedCourierPartner,
                     courierTrackingId: result.transition.trackingId ?? generatedTrackingId,
@@ -246,6 +233,8 @@ class OrderService {
         });
         return {
             success: true,
+            action: normalizedAction,
+            orderId,
             logistics: {
                 courierPartner: result.courierPartner,
                 courierTrackingId: result.trackingId,

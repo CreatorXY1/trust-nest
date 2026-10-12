@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import type { AdminApi } from '../../../preload/index';
-import type { AdminSellerRecord } from '../../../shared/ipc-contracts';
+import type { AdminSellerRecord, SellerRecordAction } from '../../../shared/ipc-contracts';
 import { AppError } from '../../../shared/ipc-contracts';
 
 interface SellersViewProps {
@@ -11,11 +11,19 @@ interface SellersViewProps {
 
 interface ActionModalState {
   seller: AdminSellerRecord;
-  action: 'APPROVE' | 'REJECT' | 'SUSPEND' | 'REINSTATE' | 'FLAG_REVIEW';
+  action: 'APPROVE' | 'RECORD_ACTION';
+  actionType: SellerRecordAction;
   submitting: boolean;
   error: string | null;
   reason: string;
 }
+
+const SELLER_RECORD_ACTIONS: Array<{ value: SellerRecordAction; label: string; description: string }> = [
+  { value: 'TRAINING_PROVIDED', label: 'Training provided', description: 'Record seller training.' },
+  { value: 'SUPPORT_NOTE', label: 'Support note', description: 'Record a support interaction.' },
+  { value: 'WARNING_ISSUED', label: 'Warning issued', description: 'Record a warning; this does not change selling eligibility.' },
+  { value: 'PENALTY_APPLIED', label: 'Penalty applied', description: 'This also clears verification and disables selling eligibility.' },
+];
 
 export const SellersView: React.FC<SellersViewProps> = ({ api, onAuthError, onForbidden }) => {
   const [sellers, setSellers] = useState<AdminSellerRecord[]>([]);
@@ -50,28 +58,31 @@ export const SellersView: React.FC<SellersViewProps> = ({ api, onAuthError, onFo
   };
 
   const openActionModal = (seller: AdminSellerRecord, action: ActionModalState['action']) => {
-    setModal({ seller, action, submitting: false, error: null, reason: '' });
+    setModal({ seller, action, actionType: 'SUPPORT_NOTE', submitting: false, error: null, reason: '' });
   };
 
   const handleAction = async () => {
     if (!modal) return;
     setModal((m) => m ? { ...m, submitting: true, error: null } : m);
     try {
-      if (modal.action === 'APPROVE' || modal.action === 'REJECT') {
+      if (modal.action === 'APPROVE') {
         await api.updateSellerApproval({
           sellerId: modal.seller.id,
-          canSell: modal.action === 'APPROVE',
-          reason: modal.reason || undefined,
+          isVerified: true,
+          canSell: true,
+          note: modal.reason || undefined,
         });
       } else {
         await api.recordSellerAction({
           sellerId: modal.seller.id,
-          action: modal.action,
-          reason: modal.reason,
+          actionType: modal.actionType,
+          note: modal.reason,
         });
       }
       setModal(null);
-      setSuccessMsg(`${modal.action} action on ${modal.seller.name} completed successfully`);
+      setSuccessMsg(modal.action === 'APPROVE'
+        ? `Approved ${modal.seller.name}`
+        : `Recorded ${modal.actionType.replaceAll('_', ' ').toLowerCase()} for ${modal.seller.name}`);
       setTimeout(() => setSuccessMsg(null), 3000);
       load(search);
     } catch (err) {
@@ -85,7 +96,7 @@ export const SellersView: React.FC<SellersViewProps> = ({ api, onAuthError, onFo
   return (
     <div className="view-container">
       <div className="view-header">
-        <h1 className="view-title">Seller Management</h1>
+        <h1 className="view-title">Legacy Seller Approval</h1>
         <button id="sellers-refresh-btn" type="button" className="btn btn-secondary" onClick={() => load(search)}>↻ Refresh</button>
       </div>
 
@@ -156,12 +167,7 @@ export const SellersView: React.FC<SellersViewProps> = ({ api, onAuthError, onFo
                         {!s.canSell && (
                           <button id={`seller-approve-${s.id.slice(-6)}`} type="button" className="btn btn-sm btn-primary" onClick={() => openActionModal(s, 'APPROVE')}>Approve</button>
                         )}
-                        {s.canSell && (
-                          <button id={`seller-suspend-${s.id.slice(-6)}`} type="button" className="btn btn-sm btn-danger" onClick={() => openActionModal(s, 'SUSPEND')}>Suspend</button>
-                        )}
-                        {s.suspendedAt && (
-                          <button id={`seller-reinstate-${s.id.slice(-6)}`} type="button" className="btn btn-sm btn-secondary" onClick={() => openActionModal(s, 'REINSTATE')}>Reinstate</button>
-                        )}
+                        <button id={`seller-record-action-${s.id.slice(-6)}`} type="button" className="btn btn-sm btn-secondary" onClick={() => openActionModal(s, 'RECORD_ACTION')}>Record action</button>
                       </div>
                     </td>
                   </tr>
@@ -175,16 +181,21 @@ export const SellersView: React.FC<SellersViewProps> = ({ api, onAuthError, onFo
       {modal && (
         <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="seller-action-title">
           <div className="modal-card">
-            <h2 id="seller-action-title" className="modal-title">{modal.action} Seller</h2>
+            <h2 id="seller-action-title" className="modal-title">{modal.action === 'APPROVE' ? 'Approve Seller' : 'Record Seller Action'}</h2>
             <p className="modal-subtitle">
-              {modal.action === 'APPROVE' && `Approve ${modal.seller.name} to sell on the platform?`}
-              {modal.action === 'REJECT' && `Reject seller application for ${modal.seller.name}?`}
-              {modal.action === 'SUSPEND' && `Suspend selling privileges for ${modal.seller.name}?`}
-              {modal.action === 'REINSTATE' && `Reinstate selling privileges for ${modal.seller.name}?`}
-              {modal.action === 'FLAG_REVIEW' && `Flag ${modal.seller.name} for review?`}
+              {modal.action === 'APPROVE' && `Mark ${modal.seller.name} verified and eligible to sell? Five-step applications must use their verification and payout review workflow.`}
+              {modal.action === 'RECORD_ACTION' && SELLER_RECORD_ACTIONS.find((item) => item.value === modal.actionType)?.description}
             </p>
+            {modal.action === 'RECORD_ACTION' && (
+              <div className="form-group">
+                <label htmlFor="seller-record-action-type" className="form-label">Action</label>
+                <select id="seller-record-action-type" className="form-input" value={modal.actionType} onChange={(e) => setModal((m) => m ? { ...m, actionType: e.target.value as SellerRecordAction } : m)}>
+                  {SELLER_RECORD_ACTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                </select>
+              </div>
+            )}
             <div className="form-group">
-              <label htmlFor="seller-action-reason" className="form-label">Reason {modal.action !== 'APPROVE' ? '(required)' : '(optional)'}</label>
+              <label htmlFor="seller-action-reason" className="form-label">{modal.action === 'APPROVE' ? 'Note (optional)' : 'Note (required)'}</label>
               <textarea
                 id="seller-action-reason"
                 className="form-textarea"
@@ -200,12 +211,12 @@ export const SellersView: React.FC<SellersViewProps> = ({ api, onAuthError, onFo
               <button
                 id="confirm-seller-action-btn"
                 type="button"
-                className={`btn ${modal.action === 'APPROVE' || modal.action === 'REINSTATE' ? 'btn-primary' : 'btn-danger'}`}
+                className={`btn ${modal.action === 'RECORD_ACTION' && modal.actionType === 'PENALTY_APPLIED' ? 'btn-danger' : 'btn-primary'}`}
                 onClick={handleAction}
-                disabled={modal.submitting || (modal.action !== 'APPROVE' && !modal.reason.trim())}
+                disabled={modal.submitting || (modal.action === 'RECORD_ACTION' && !modal.reason.trim())}
                 aria-busy={modal.submitting}
               >
-                {modal.submitting ? 'Processing…' : `Confirm ${modal.action}`}
+                {modal.submitting ? 'Processing…' : modal.action === 'APPROVE' ? 'Confirm Approval' : `Record ${modal.actionType.replaceAll('_', ' ')}`}
               </button>
             </div>
           </div>

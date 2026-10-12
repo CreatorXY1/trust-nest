@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import type { AdminApi } from '../../../preload/index';
-import type { AdminLogisticsSummary } from '../../../shared/ipc-contracts';
+import type { AdminLogisticsSummary, LogisticsAction } from '../../../shared/ipc-contracts';
 import { AppError } from '../../../shared/ipc-contracts';
 
 interface LogisticsViewProps {
@@ -11,9 +11,9 @@ interface LogisticsViewProps {
 
 interface UpdateModalState {
   orderId: string;
+  action: LogisticsAction | '';
   courierPartner: string;
   trackingId: string;
-  note: string;
   submitting: boolean;
   error: string | null;
 }
@@ -50,18 +50,19 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({ api, onAuthError, 
   useEffect(() => { load(); }, [load]);
 
   const handleUpdateSubmit = async () => {
-    if (!modal || !modal.orderId.trim()) return;
+    if (!modal || !modal.orderId.trim() || !modal.action) return;
     setModal((m) => m ? { ...m, submitting: true, error: null } : m);
     try {
-      await api.updateLogistics({
+      const result = await api.updateLogistics({
         orderId: modal.orderId.trim(),
+        action: modal.action,
         courierPartner: modal.courierPartner || undefined,
         trackingId: modal.trackingId || undefined,
-        note: modal.note || undefined,
       });
       setModal(null);
-      setSuccessMsg(`Logistics updated for order ${modal.orderId}`);
+      setSuccessMsg(`${modal.action === 'pickup_request' ? 'Pickup requested' : 'Shipping label created'} for order ${result.orderId} (${result.status})`);
       setTimeout(() => setSuccessMsg(null), 3000);
+      await load();
     } catch (err) {
       const msg = err instanceof AppError ? err.message : 'Update failed';
       if (handleError(err)) { setModal(null); return; }
@@ -76,7 +77,7 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({ api, onAuthError, 
       <div className="view-header">
         <h1 className="view-title">Logistics</h1>
         <div style={{ display: 'flex', gap: '8px' }}>
-          <button id="logistics-update-btn" type="button" className="btn btn-primary" onClick={() => setModal({ orderId: '', courierPartner: '', trackingId: '', note: '', submitting: false, error: null })}>
+          <button id="logistics-update-btn" type="button" className="btn btn-primary" onClick={() => setModal({ orderId: '', action: '', courierPartner: '', trackingId: '', submitting: false, error: null })}>
             + Update Logistics
           </button>
           <button id="logistics-refresh-btn" type="button" className="btn btn-secondary" onClick={load}>↻ Refresh</button>
@@ -120,7 +121,7 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({ api, onAuthError, 
           <div className="view-section">
             <h2 className="view-section-title">Logistics Actions</h2>
             <p className="text-muted" style={{ fontSize: '0.875rem' }}>
-              Use the <strong>Update Logistics</strong> button to update courier information for a specific order.
+              Use the <strong>Update Logistics</strong> button to request pickup or create a shipping label for a specific order. These actions can change order status; pickup requests also create delivery tasks.
               Navigate to the <strong>Orders</strong> module to search and filter shipments by tracking status.
             </p>
           </div>
@@ -131,7 +132,15 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({ api, onAuthError, 
         <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="logistics-update-title">
           <div className="modal-card">
             <h2 id="logistics-update-title" className="modal-title">Update Order Logistics</h2>
-            <p className="modal-subtitle">Update courier and tracking information for an order</p>
+            <p className="modal-subtitle">Choose the order workflow to perform. Each action can change order status.</p>
+            <div className="form-group">
+              <label htmlFor="logistics-action" className="form-label">Action <span style={{ color: 'var(--color-danger)' }}>*</span></label>
+              <select id="logistics-action" className="form-input" value={modal.action} onChange={(e) => setModal((m) => m ? { ...m, action: e.target.value as LogisticsAction | '' } : m)}>
+                <option value="">Choose an action…</option>
+                <option value="pickup_request">Request pickup (eligible orders move to SHIPPED and create a delivery task)</option>
+                <option value="shipping_label">Create shipping label (eligible orders may move to OUT_FOR_DELIVERY)</option>
+              </select>
+            </div>
             <div className="form-group">
               <label htmlFor="logistics-order-id" className="form-label">Order ID <span style={{ color: 'var(--color-danger)' }}>*</span></label>
               <input id="logistics-order-id" type="text" className="form-input" placeholder="Enter Order ID…" value={modal.orderId} onChange={(e) => setModal((m) => m ? { ...m, orderId: e.target.value } : m)} />
@@ -144,15 +153,11 @@ export const LogisticsView: React.FC<LogisticsViewProps> = ({ api, onAuthError, 
               <label htmlFor="logistics-tracking" className="form-label">Tracking ID</label>
               <input id="logistics-tracking" type="text" className="form-input" placeholder="Courier tracking number…" value={modal.trackingId} onChange={(e) => setModal((m) => m ? { ...m, trackingId: e.target.value } : m)} />
             </div>
-            <div className="form-group">
-              <label htmlFor="logistics-note" className="form-label">Note</label>
-              <textarea id="logistics-note" className="form-textarea" rows={2} placeholder="Optional logistics note…" value={modal.note} onChange={(e) => setModal((m) => m ? { ...m, note: e.target.value } : m)} />
-            </div>
             {modal.error && <div className="alert alert-danger">{modal.error}</div>}
             <div className="modal-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setModal(null)} disabled={modal.submitting}>Cancel</button>
-              <button id="confirm-logistics-update-btn" type="button" className="btn btn-primary" onClick={handleUpdateSubmit} disabled={modal.submitting || !modal.orderId.trim()} aria-busy={modal.submitting}>
-                {modal.submitting ? 'Updating…' : 'Update Logistics'}
+              <button id="confirm-logistics-update-btn" type="button" className="btn btn-primary" onClick={handleUpdateSubmit} disabled={modal.submitting || !modal.orderId.trim() || !modal.action} aria-busy={modal.submitting}>
+                {modal.submitting ? 'Processing…' : 'Perform Action'}
               </button>
             </div>
           </div>

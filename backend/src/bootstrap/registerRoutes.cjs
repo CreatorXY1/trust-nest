@@ -88,6 +88,7 @@ function registerModularRoutes(app, deps) {
     const orderStateService = new OrderStateService({ repository: new OrderStateRepository() });
     const routeDeps = {
         ...deps,
+        allowTestDocumentPurge: process.env.STORE_HUB_TEST_DOCUMENT_PURGE_ENABLED === 'true',
         storeHubReadiness,
         requireFeatureReadiness: (group) => requireFeatureReadiness(storeHubReadiness, group),
         requireStoreHubFeatureReadiness: (group) => requireStoreHubFeatureReadiness(storeHubReadiness, group),

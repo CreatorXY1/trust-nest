@@ -287,6 +287,36 @@ class AnalyticsController {
         }
     };
 
+    updateAdminAccountStatus = async (req, res) => {
+        const status = String(req.body?.status ?? '').trim().toUpperCase();
+        const reason = this.sanitizeText(req.body?.reason, 1000);
+        if (!['ACTIVE', 'SUSPENDED'].includes(status)) {
+            return res.status(400).json({ message: 'Status must be ACTIVE or SUSPENDED.' });
+        }
+        if (!reason || reason.trim().length < 3) {
+            return res.status(400).json({ message: 'A reason of at least 3 characters is required.' });
+        }
+        try {
+            const result = await this.analyticsService.updateAdminAccountStatus({
+                userId: req.params.id,
+                actorId: req.user.id,
+                status,
+                reason: reason.trim(),
+                requestId: req.id ?? req.headers['x-request-id'] ?? null,
+            });
+            if (result.error) return res.status(result.statusCode).json({ message: result.error });
+            this.securityLogger?.warn('admin_user_account_status_updated', req, {
+                targetUserId: req.params.id,
+                status,
+                requestId: req.id ?? null,
+            });
+            return res.json(result);
+        } catch (err) {
+            console.error('[AdminUserAccountStatus]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to update account status' });
+        }
+    };
+
     /**
      * GET /api/admin/team/invites
      */

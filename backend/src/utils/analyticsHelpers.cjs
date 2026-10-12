@@ -300,13 +300,28 @@ function normalizeAdminUser(row, evaluateSellerQualification) {
         business_registration_number: row.has_business_registration ? 'present' : null,
         payout_account: row.has_payout_account ? 'present' : null,
     });
+    let storeHubRelationships = row.store_hub_relationships ?? [];
+    if (typeof storeHubRelationships === 'string') {
+        try { storeHubRelationships = JSON.parse(storeHubRelationships); }
+        catch { storeHubRelationships = []; }
+    }
+    if (!Array.isArray(storeHubRelationships)) storeHubRelationships = [];
     return {
         id: row.id,
         name: row.name,
         email: row.email,
         role: row.role,
+        accountStatus: row.account_status ?? 'ACTIVE',
+        accountStatusChangedAt: row.account_status_changed_at ?? null,
+        storeHubEmployeeId: row.store_hub_employee_id ?? null,
         adminRole: row.admin_role,
         sellerType: row.seller_type,
+        storeHubRelationships: storeHubRelationships.map((relationship) => ({
+            businessId: String(relationship.businessId ?? ''),
+            businessName: String(relationship.businessName ?? ''),
+            role: String(relationship.role ?? ''),
+            status: String(relationship.status ?? ''),
+        })).filter((relationship) => relationship.businessId && relationship.role && relationship.status),
         isVerified: Boolean(row.is_verified),
         sellerCanSell: Boolean(row.seller_can_sell),
         sellerOnboardingCompleted: Boolean(row.seller_onboarding_completed),

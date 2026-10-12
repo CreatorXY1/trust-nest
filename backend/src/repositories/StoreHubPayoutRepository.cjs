@@ -27,6 +27,16 @@ class StoreHubPayoutRepository {
         };
     }
 
+    async listAdminSubmittedDestinations() {
+        const result = await this.db.query(`SELECT d.id,d.business_id,d.version,d.method,d.account_holder_name,
+                d.provider,d.account_identifier_last4,d.currency,d.status,d.created_at,b.display_name AS business_name
+            FROM store_hub_payout_destinations d
+            JOIN businesses b ON b.id=d.business_id
+            WHERE d.status='SUBMITTED'
+            ORDER BY d.created_at ASC,d.id ASC`);
+        return result.rows;
+    }
+
     async createChangeRequest({ id, businessId, actorId, reason, requestId }, client) {
         const result = await client.query(`INSERT INTO store_hub_payout_change_requests
             (id,business_id,requested_by,reason) VALUES ($1,$2,$3,$4)

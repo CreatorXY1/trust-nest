@@ -14,9 +14,6 @@ function createOrderController(deps) {
     const orderService = new OrderService({
         orderRepository,
         appendOrderTrackingEvent: deps.appendOrderTrackingEvent,
-        releaseOrderEscrow: deps.releaseOrderEscrow,
-        freezeOrderEscrow: deps.freezeOrderEscrow,
-        refundOrderPayments: deps.refundOrderPayments,
         ensureAdminRole: deps.ensureAdminRole,
         orderStateService: deps.orderStateService || new OrderStateService({ repository: new OrderStateRepository() }),
         applicationTransitionBoundary: deps.applicationTransitionBoundary,

@@ -90,7 +90,7 @@ describe('React Admin Shell Component (Renderer Process)', () => {
       freezeEscrow: vi.fn().mockResolvedValue({ success: true, orderId: '', action: 'FREEZE' }),
       adjustEscrow: vi.fn().mockResolvedValue({ success: true, orderId: '', action: 'ADJUSTMENT' }),
       ...overrides,
-    };
+    } as AdminApi;
   }
 
   beforeEach(() => {

@@ -472,6 +472,9 @@ class AnalyticsRepository {
               u.name,
               u.email,
               u.role,
+              COALESCE(NULLIF(to_jsonb(u)->>'account_status', ''), 'ACTIVE') AS account_status,
+              to_jsonb(u)->>'account_status_changed_at' AS account_status_changed_at,
+              u.store_hub_employee_id,
               u.admin_role,
               u.seller_type,
               u.is_verified,
@@ -487,6 +490,27 @@ class AnalyticsRepository {
               u.preferred_currency,
               u.total_orders,
               u.avg_rating,
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                  'businessId', membership.business_id,
+                  'businessName', membership.business_name,
+                  'role', membership.relationship_role,
+                  'status', membership.relationship_status
+                ) ORDER BY membership.business_name, membership.relationship_role, membership.business_id)
+                FROM (
+                  SELECT bm.business_id, b.display_name AS business_name,
+                         bm.business_role AS relationship_role, bm.status AS relationship_status
+                  FROM business_memberships bm
+                  JOIN businesses b ON b.id=bm.business_id
+                  WHERE bm.user_id=u.id AND bm.authority_model='STORE_HUB'
+                  UNION ALL
+                  SELECT dw.business_id, b.display_name AS business_name,
+                         'DELIVERY_WORKER'::text AS relationship_role, dw.status AS relationship_status
+                  FROM delivery_worker_memberships dw
+                  JOIN businesses b ON b.id=dw.business_id
+                  WHERE dw.user_id=u.id
+                ) membership
+              ), '[]'::json) AS store_hub_relationships,
               u.created_at,
               u.deletion_scheduled_for,
               u.deleted_at
@@ -554,6 +578,64 @@ class AnalyticsRepository {
             [userId, isVerified]
         );
         return result.rows[0] ?? null;
+    }
+
+    async updateAdminAccountStatus({ userId, actorId, status, reason, requestId }) {
+        const client = await this.db.connect();
+        try {
+            await client.query('BEGIN');
+            const targetResult = await client.query(
+                `SELECT id, role, COALESCE(NULLIF(to_jsonb(users)->>'account_status',''),'ACTIVE') AS account_status,
+                        deleted_at,
+                        EXISTS (
+                          SELECT 1 FROM business_memberships bm
+                           WHERE bm.user_id=users.id AND bm.authority_model='STORE_HUB'
+                             AND bm.business_role='MANAGER' AND bm.status IN ('INVITED','ACTIVE','SUSPENDED')
+                        ) AS has_manager_relationship
+                   FROM users WHERE id=$1 FOR UPDATE`,
+                [userId]
+            );
+            const target = targetResult.rows[0];
+            if (!target || target.deleted_at) {
+                await client.query('ROLLBACK');
+                return { error: 'Account not found or already deleted.', statusCode: 404 };
+            }
+            const eligible = target.role === 'buyer'
+                || (target.role === 'store_hub' && target.has_manager_relationship);
+            if (!eligible) {
+                await client.query('ROLLBACK');
+                return { error: 'Admin lifecycle controls apply only to Buyer accounts and Store Hub Manager accounts.', statusCode: 409 };
+            }
+            if (target.account_status === status) {
+                await client.query('ROLLBACK');
+                return { error: `Account is already ${status.toLowerCase()}.`, statusCode: 409 };
+            }
+            const updated = await client.query(
+                `UPDATE users
+                    SET account_status=$2,
+                        account_status_reason=$3,
+                        account_status_changed_at=NOW(),
+                        account_status_changed_by=$4,
+                        auth_token_version=COALESCE(auth_token_version,0)+1,
+                        updated_at=NOW()
+                  WHERE id=$1
+                  RETURNING id, role, account_status, account_status_changed_at`,
+                [userId, status, reason, actorId]
+            );
+            await client.query(
+                `INSERT INTO admin_user_account_status_events
+                    (target_user_id,actor_user_id,previous_status,new_status,reason,request_id)
+                 VALUES ($1,$2,$3,$4,$5,$6)`,
+                [userId, actorId, target.account_status, status, reason, requestId || null]
+            );
+            await client.query('COMMIT');
+            return { user: updated.rows[0] };
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw error;
+        } finally {
+            client.release();
+        }
     }
 
     // ── Team Management ───────────────────────────────────────

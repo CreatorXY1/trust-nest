@@ -93,6 +93,10 @@ class StoreHubPayoutService {
         if (!result) throw new StoreHubPayoutError('Submitted payout destination not found.', 404);
         return result;
     }
+
+    async listAdminSubmittedDestinations() {
+        return this.repository.listAdminSubmittedDestinations();
+    }
 }
 
 module.exports = { StoreHubPayoutError, StoreHubPayoutService };

@@ -339,6 +339,10 @@ class AnalyticsService {
         };
     }
 
+    async updateAdminAccountStatus({ userId, actorId, status, reason, requestId }) {
+        return this.analyticsRepository.updateAdminAccountStatus({ userId, actorId, status, reason, requestId });
+    }
+
     // ── Team Management ───────────────────────────────────────
 
     _genNumeric(len) {

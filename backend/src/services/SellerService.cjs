@@ -83,6 +83,9 @@ class SellerService {
         if (String(existing.role).toLowerCase() === 'admin') {
             return { token: this.signToken(existing), user: existing };
         }
+        if (!['buyer', 'seller'].includes(String(existing.role ?? '').toLowerCase())) {
+            throw new SellerServiceError('Store Hub and unsupported account roles cannot be activated through legacy Seller approval.', 409);
+        }
 
         const merged = {
             ...existing,
@@ -95,6 +98,9 @@ class SellerService {
             onboarding,
             userPublicSelect: this.userPublicSelect,
         });
+        if (!user) {
+            throw new SellerServiceError('This account has a Store Hub relationship or its account role changed. Legacy Seller activation was blocked.', 409);
+        }
         return { token: this.signToken(user), user, onboarding: this.evaluateSellerQualification(user) };
     }
 
@@ -454,6 +460,10 @@ class SellerService {
                 preferredCurrency: payload.preferred_currency,
                 userPublicSelect: this.userPublicSelect,
             });
+
+            if (!user) {
+                throw new SellerServiceError('This account has a Store Hub relationship or its account role changed. Legacy Seller onboarding cannot update it.', 409);
+            }
 
             if (onboarding.completed && user.verification_status !== 'VERIFIED' && user.verification_status !== 'SUSPENDED') {
                 const existingVerification = await this.sellerRepository.findExistingVerification(client, userId);

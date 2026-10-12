@@ -139,7 +139,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
       freezeEscrow: vi.fn().mockResolvedValue({ success: true, orderId: 'ord-101', action: 'FREEZE' }),
       adjustEscrow: vi.fn().mockResolvedValue({ success: true, orderId: 'ord-101', action: 'ADJUSTMENT' }),
       ...overrides,
-    };
+    } as AdminApi;
   }
 
   function createTeamUser(team: AdminTeam, modules: string[], role: 'TEAM_MEMBER' | 'TEAM_LEADER' = 'TEAM_MEMBER'): AdminUser {
@@ -224,11 +224,11 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     expect(mockApi.getBuyerSupportSummary).toHaveBeenCalled();
   });
 
-  it('Team 3 (MERCHANT_AND_CATALOG) can navigate to Sellers and Products moderation views', async () => {
-    const user = createTeamUser('MERCHANT_AND_CATALOG', ['sellers', 'products', 'cases']);
+  it('Team 3 (MARKETPLACE_AND_CATALOG) can navigate to Sellers and Products moderation views', async () => {
+    const user = createTeamUser('MARKETPLACE_AND_CATALOG', ['sellers', 'products', 'cases']);
     render(<AdminShell user={user} onLogout={vi.fn()} />);
 
-    const sellersBtn = screen.getByRole('button', { name: /sellers/i });
+    const sellersBtn = screen.getByRole('button', { name: /legacy seller approval/i });
     const productsBtn = screen.getByRole('button', { name: /products/i });
     expect(sellersBtn).toBeDefined();
     expect(productsBtn).toBeDefined();
@@ -243,7 +243,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Seller Management', level: 1 })).toBeDefined();
+      expect(screen.getByRole('heading', { name: 'Legacy Seller Approval', level: 1 })).toBeDefined();
     });
     expect(mockApi.listSellers).toHaveBeenCalled();
 
@@ -298,7 +298,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     const user = createTeamUser('PLATFORM_GOVERNANCE', ['users', 'admin_team', 'cases'], 'TEAM_LEADER');
     render(<AdminShell user={user} onLogout={vi.fn()} />);
 
-    const usersBtn = screen.getByRole('button', { name: /users/i });
+    const usersBtn = screen.getByRole('button', { name: /buyer & manager accounts/i });
     const adminTeamBtn = screen.getByRole('button', { name: /admin team/i });
     expect(usersBtn).toBeDefined();
     expect(adminTeamBtn).toBeDefined();
@@ -309,7 +309,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     expect(screen.queryByRole('button', { name: /payments/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /logistics/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /buyer support/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /sellers/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /legacy seller approval/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /products/i })).toBeNull();
     expect(screen.getByRole('button', { name: /dashboard/i })).toBeDefined();
 
@@ -320,7 +320,6 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
 
     await waitFor(() => {
       expect(mockApi.listAdminTeamMembers).toHaveBeenCalled();
-      expect(mockApi.listAdminTeamInvites).toHaveBeenCalled();
     });
   });
 

@@ -171,8 +171,11 @@ export function getUserPortal(user, storeHubContext = null) {
     return 'store_hub';
   }
   const role = String(user?.role ?? '').toLowerCase();
-  if (role === 'seller' || role === 'admin') return 'seller';
-  return 'buyer';
+  if (role === 'store_hub') return 'store_hub';
+  if (role === 'seller') return 'seller';
+  if (role === 'admin') return 'admin';
+  if (role === 'buyer') return 'buyer';
+  return 'unknown';
 }
 
 export function getPortalHome(user, storeHubContext = null) {
@@ -184,8 +187,13 @@ export function getPortalHome(user, storeHubContext = null) {
     return '/store-hub/status';
   }
   const portal = getUserPortal(user, null);
+  if (portal === 'store_hub') return '/store-hub/register-business';
   if (portal === 'seller') return '/seller/dashboard';
-  return '/buyer/dashboard';
+  if (portal === 'buyer') return '/buyer/dashboard';
+  // Unknown or Admin identities must not be routed into a customer/seller
+  // workspace. The public home route is safe while the backend rejects any
+  // unsupported role at protected endpoints.
+  return '/';
 }
 
 export function isBuyerUser(user, storeHubContext = null) {

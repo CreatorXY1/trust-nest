@@ -358,6 +358,37 @@ class AuthService {
         };
     }
 
+    async _storeHubLoginResult(user, extra = {}) {
+        if (String(user.role ?? '').toLowerCase() !== 'store_hub') {
+            throw new AuthServiceError('This existing account requires an approved case-specific Store Hub account transition before Store Hub access can be enabled.', 409);
+        }
+        let hasRelationship = false;
+        try {
+            hasRelationship = Boolean(await this.businessRepository?.hasStoreHubRelationshipForUser?.(user.id));
+        } catch (err) {
+            if (!['42P01', '42703'].includes(err?.code)) throw err;
+        }
+
+        if (hasRelationship) {
+            return {
+                ...this._storeHubSession(user, await this.getStoreHubContext(user.id)),
+                ...extra,
+            };
+        }
+
+        if (String(user.role ?? '').toLowerCase() !== 'store_hub') {
+            throw new AuthServiceError('This account has no Store Hub business relationship.', 403);
+        }
+
+        return {
+            token: this.signToken(user),
+            user,
+            onboarding: null,
+            storeHubSetupRequired: true,
+            ...extra,
+        };
+    }
+
     _hashIdentifier(str) {
         return this.crypto.createHash('sha256').update(String(str ?? 'unknown')).digest('hex').slice(0, 32);
     }
@@ -393,25 +424,30 @@ class AuthService {
         const normalizedEmail = String(email ?? '').trim().toLowerCase();
         const isRegistration = purpose?.includes('registration');
         const isStoreHubRecoveryCode = purpose === 'store_hub_recovery_code';
+        const isStoreHubManagerSetup = purpose === 'store_hub_manager_setup';
         const safeBusinessName = String(businessName ?? '').slice(0, 180).replace(/[&<>"']/g, (character) => ({
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
         })[character]);
         const subject = isStoreHubRecoveryCode
             ? 'TrustNest business recovery code'
+            : isStoreHubManagerSetup
+                ? 'TrustNest Store Hub Manager account setup'
             : isRegistration
                 ? 'TrustNest Verification Code for Registration'
                 : 'TrustNest Login Verification Code';
         const text = isStoreHubRecoveryCode
             ? `Your verified business Owner recovery code${businessName ? ` for ${businessName}` : ''} is: ${code}\n\nKeep it private. It can only open a TrustNest Admin recovery case and cannot sign in or transfer Manager access by itself. It expires in 365 days.`
+            : isStoreHubManagerSetup
+                ? `The business Owner designated you as the Store Hub Manager for ${businessName ?? 'a TrustNest business'}. Use this one-time setup code to create your account: ${code}\n\nYour Store Hub Employee ID will be issued during setup. The code expires in 7 days. If you were not expecting this, contact TrustNest support.`
             : `Your TrustNest verification code is: ${code}\n\nThis code expires in 5 minutes. Do not share this code with anyone.`;
         const html = `
             <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
-                <h2 style="color: #0f172a; margin-bottom: 8px;">${isStoreHubRecoveryCode ? 'Business recovery code' : 'TrustNest Verification'}</h2>
-                <p style="color: #475569; font-size: 14px;">${isStoreHubRecoveryCode ? `Business: ${safeBusinessName}. Keep this private Owner recovery code. It can only open a TrustNest Admin recovery case and cannot sign in or transfer Manager access by itself.` : `Enter the following verification code to complete your ${isRegistration ? 'registration' : 'sign in'}:`}</p>
+                <h2 style="color: #0f172a; margin-bottom: 8px;">${isStoreHubRecoveryCode ? 'Business recovery code' : isStoreHubManagerSetup ? 'Store Hub Manager account setup' : 'TrustNest Verification'}</h2>
+                <p style="color: #475569; font-size: 14px;">${isStoreHubRecoveryCode ? `Business: ${safeBusinessName}. Keep this private Owner recovery code. It can only open a TrustNest Admin recovery case and cannot sign in or transfer Manager access by itself.` : isStoreHubManagerSetup ? `The business Owner designated you as Manager for ${safeBusinessName}. Enter this one-time code to create your Store Hub account. Your Employee ID is assigned during setup.` : `Enter the following verification code to complete your ${isRegistration ? 'registration' : 'sign in'}:`}</p>
                 <div style="background: #f1f5f9; padding: 16px; text-align: center; border-radius: 6px; margin: 20px 0;">
-                    <span style="font-size: ${isStoreHubRecoveryCode ? '18px' : '32px'}; font-weight: bold; letter-spacing: 3px; color: #0284c7;">${code}</span>
+                    <span style="font-size: ${isStoreHubRecoveryCode ? '18px' : '24px'}; font-weight: bold; letter-spacing: 3px; color: #0284c7; word-break:break-all;">${code}</span>
                 </div>
-                <p style="color: #dc2626; font-size: 13px; font-weight: bold;">${isStoreHubRecoveryCode ? 'This code expires in 365 days.' : 'This code expires in 5 minutes.'}</p>
+                <p style="color: #dc2626; font-size: 13px; font-weight: bold;">${isStoreHubRecoveryCode ? 'This code expires in 365 days.' : isStoreHubManagerSetup ? 'This code expires in 7 days.' : 'This code expires in 5 minutes.'}</p>
                 <p style="color: #94a3b8; font-size: 12px; margin-top: 24px;">If you did not request this code, please ignore this email.</p>
             </div>
         `;
@@ -609,8 +645,10 @@ class AuthService {
         } = data;
 
         const normalizedAccountType = normalizeAccountType(accountType ?? role ?? sellerType);
-        const accountRole = normalizedAccountType === 'buyer' ? 'buyer' : 'seller';
-        const normalizedSellerType = normalizedAccountType === 'buyer' ? null : 'business';
+        const accountRole = normalizedAccountType === 'buyer'
+            ? 'buyer'
+            : normalizedAccountType === 'store_hub' ? 'store_hub' : 'seller';
+        const normalizedSellerType = accountRole === 'seller' ? 'business' : null;
         const invitationToken = String(sellerInvitationToken ?? '').trim();
         const isInvitationRegistration = accountRole === 'seller' && Boolean(invitationToken);
 
@@ -623,6 +661,9 @@ class AuthService {
         }
         if (accountRole === 'buyer' && String(portal ?? '').trim().toLowerCase() === 'seller') {
             throw new AuthServiceError('Buyer registration is available through the buyer portal.', 400);
+        }
+        if ((accountRole === 'store_hub') !== (String(portal ?? '').trim().toLowerCase() === 'store_hub')) {
+            throw new AuthServiceError('Store Hub registration must use the Store Hub portal.', 400);
         }
         this.validateRegistrationPayload(data, normalizedAccountType, { invitation: isInvitationRegistration });
 
@@ -743,6 +784,9 @@ class AuthService {
                 await this._recordFailedLoginAttempt({ employeeId: normalizedEmployeeId, clientIp });
                 throw new AuthServiceError('Invalid Employee ID or password', 401);
             }
+            if (String(user.account_status ?? 'ACTIVE').toUpperCase() === 'SUSPENDED') {
+                throw new AuthServiceError('This account is suspended. Contact TrustNest support.', 403);
+            }
 
             await this._clearFailedLoginAttempts({ employeeId: normalizedEmployeeId, clientIp });
 
@@ -760,19 +804,40 @@ class AuthService {
             };
         }
 
-        // Existing email+password flow for buyer/seller/store_hub
-        if (!email || !password) {
-            throw new AuthServiceError('Email and password are required', 400);
-        }
-
-        const normalizedEmail = this.normalizeEmail(email);
-
-        await this._checkLoginLockout({ email: normalizedEmail, clientIp });
-
-        const user = await this.userRepository.findByEmailWithPassword(normalizedEmail, this.USER_PUBLIC_SELECT);
-        if (!user) {
-            await this._recordFailedLoginAttempt({ email: normalizedEmail, clientIp });
-            throw new AuthServiceError('Invalid email or password', 401);
+        // Store Hub employees sign in with their assigned Employee ID. Their
+        // verified email remains the OTP/contact destination, not the login key.
+        let normalizedEmail;
+        let user;
+        let normalizedStoreHubEmployeeId = null;
+        if (normalizedPortal === 'store_hub') {
+            if (!employeeId || !password) {
+                throw new AuthServiceError('Employee ID and password are required', 400);
+            }
+            normalizedStoreHubEmployeeId = String(employeeId).trim().toUpperCase();
+            if (!/^SH-[0-9]{9}$/.test(normalizedStoreHubEmployeeId)) {
+                throw new AuthServiceError('Enter a valid Store Hub Employee ID.', 400, null, 'EMPLOYEE_ID_INVALID');
+            }
+            await this._checkLoginLockout({ employeeId: normalizedStoreHubEmployeeId, clientIp });
+            user = await this.userRepository.findByStoreHubEmployeeIdWithPassword(
+                normalizedStoreHubEmployeeId,
+                this.USER_PUBLIC_SELECT
+            );
+            if (!user) {
+                await this._recordFailedLoginAttempt({ employeeId: normalizedStoreHubEmployeeId, clientIp });
+                throw new AuthServiceError('Invalid Employee ID or password', 401);
+            }
+            normalizedEmail = this.normalizeEmail(user.email);
+        } else {
+            if (!email || !password) {
+                throw new AuthServiceError('Email and password are required', 400);
+            }
+            normalizedEmail = this.normalizeEmail(email);
+            await this._checkLoginLockout({ email: normalizedEmail, clientIp });
+            user = await this.userRepository.findByEmailWithPassword(normalizedEmail, this.USER_PUBLIC_SELECT);
+            if (!user) {
+                await this._recordFailedLoginAttempt({ email: normalizedEmail, clientIp });
+                throw new AuthServiceError('Invalid email or password', 401);
+            }
         }
 
         if (user.deleted_at) {
@@ -785,32 +850,51 @@ class AuthService {
 
         const valid = await this.bcrypt.compare(password, user.password_hash);
         if (!valid) {
+            if (normalizedStoreHubEmployeeId) {
+                await this._recordFailedLoginAttempt({ employeeId: normalizedStoreHubEmployeeId, clientIp });
+                throw new AuthServiceError('Invalid Employee ID or password', 401);
+            }
             await this._recordFailedLoginAttempt({ email: normalizedEmail, clientIp });
             throw new AuthServiceError('Invalid email or password', 401);
         }
 
-        await this._clearFailedLoginAttempts({ email: normalizedEmail, clientIp });
+        if (String(user.account_status ?? 'ACTIVE').toUpperCase() === 'SUSPENDED') {
+            throw new AuthServiceError('This account is suspended. Contact TrustNest support.', 403);
+        }
+
+        if (normalizedStoreHubEmployeeId) {
+            await this._clearFailedLoginAttempts({ employeeId: normalizedStoreHubEmployeeId, clientIp });
+        } else {
+            await this._clearFailedLoginAttempts({ email: normalizedEmail, clientIp });
+        }
 
         const { password_hash: _, ...safe } = user;
         const role = String(safe.role ?? '').toLowerCase();
         if (normalizedPortal === 'store_hub' && role === 'admin') {
             throw new AuthServiceError('Administrator accounts use the TrustNest Admin sign-in.', 403);
         }
-        if (normalizedPortal !== 'store_hub' && this.businessRepository?.hasStoreHubRelationshipForUser) {
+        let hasStoreHubRelationship = false;
+        if (this.businessRepository?.hasStoreHubRelationshipForUser) {
             try {
-                if (await this.businessRepository.hasStoreHubRelationshipForUser(safe.id)) {
-                    throw new AuthServiceError('This account must sign in through Store Hub.', 403);
-                }
+                hasStoreHubRelationship = await this.businessRepository.hasStoreHubRelationshipForUser(safe.id);
             } catch (err) {
-                if (err instanceof AuthServiceError) throw err;
                 if (!['42P01', '42703'].includes(err?.code)) throw err;
             }
+        }
+        if (role === 'store_hub' && normalizedPortal !== 'store_hub') {
+            throw new AuthServiceError('This account is Store Hub-only. Please sign in through Store Hub.', 403);
+        }
+        if (normalizedPortal !== 'store_hub' && hasStoreHubRelationship) {
+            throw new AuthServiceError('This account must sign in through Store Hub.', 403);
+        }
+        if (normalizedPortal === 'store_hub' && role !== 'store_hub' && !hasStoreHubRelationship) {
+            throw new AuthServiceError('This account has no Store Hub invitation or business relationship.', 403);
         }
         if (normalizedPortal === 'seller' && role !== 'seller') {
             throw new AuthServiceError('This account belongs to the buyer portal. Please sign in there instead.', 403);
         }
         if (normalizedPortal === 'buyer' && role !== 'buyer' && role !== 'admin') {
-            const correctPortal = role === 'seller' ? 'seller' : 'admin';
+            const correctPortal = role === 'seller' ? 'seller' : role === 'store_hub' ? 'store_hub' : 'admin';
             throw new AuthServiceError(`This account belongs to the ${correctPortal} portal. Please sign in there instead.`, 403);
         }
 
@@ -836,13 +920,7 @@ class AuthService {
             const isTrusted = await this._verifyTrustedDevice(safe.id, normalizedPortal, deviceToken);
             if (isTrusted) {
                 if (normalizedPortal === 'store_hub') {
-                    // Re-resolve the live Store Hub relationship so a revoked or
-                    // changed business relationship still forces a fresh sign-in
-                    // (getStoreHubContext rejects missing/changed relationships).
-                    return {
-                        ...this._storeHubSession(safe, await this.getStoreHubContext(safe.id)),
-                        trustedDevice: true,
-                    };
+                    return this._storeHubLoginResult(safe, { trustedDevice: true });
                 }
                 if (normalizedPortal === 'seller') {
                     return {
@@ -874,6 +952,8 @@ class AuthService {
             userId: safe.id,
             email: safe.email,
             portal: normalizedPortal,
+            accountRole: role,
+            authTokenVersion: Number(safe.auth_token_version ?? 0),
             // Remember Me registers a trusted device after the OTP step so that
             // subsequent logins from this same device skip OTP. The trust is
             // scoped to the portal and verified server-side (see verifyOtp).
@@ -904,6 +984,44 @@ class AuthService {
     }
 
     // ── OTP Verification & Resend ────────────────────────
+
+    async _assertOtpPortalIdentity(user, session) {
+        const currentRole = String(user?.role ?? '').trim().toLowerCase();
+        const requestedPortal = String(session?.portal ?? '').trim().toLowerCase();
+        const capturedRole = String(session?.accountRole ?? '').trim().toLowerCase();
+
+        if (capturedRole && currentRole !== capturedRole) {
+            throw new AuthServiceError('Account access changed while verification was pending. Please sign in again.', 409);
+        }
+        if (session?.authTokenVersion !== undefined
+            && Number(user?.auth_token_version ?? 0) !== Number(session.authTokenVersion)) {
+            throw new AuthServiceError('Account access changed while verification was pending. Please sign in again.', 409);
+        }
+
+        const portalAllowsRole = requestedPortal === 'store_hub'
+            ? currentRole === 'store_hub'
+            : requestedPortal === 'seller'
+                ? currentRole === 'seller'
+                : requestedPortal === 'buyer'
+                    ? currentRole === 'buyer' || currentRole === 'admin'
+                    : false;
+        if (!portalAllowsRole) {
+            throw new AuthServiceError('Account access no longer matches this portal. Please sign in again.', 409);
+        }
+
+        if (requestedPortal !== 'store_hub' && this.businessRepository?.hasStoreHubRelationshipForUser) {
+            try {
+                if (await this.businessRepository.hasStoreHubRelationshipForUser(user.id)) {
+                    throw new AuthServiceError('This account must sign in through Store Hub.', 409);
+                }
+            } catch (err) {
+                if (err instanceof AuthServiceError) throw err;
+                if (!['42P01', '42703'].includes(err?.code)) {
+                    throw new AuthServiceError('Account access could not be verified. Please try again.', 503);
+                }
+            }
+        }
+    }
 
     async verifyOtp({ otpSessionId, code }, { clientIp } = {}) {
         const normalizedSessionId = String(otpSessionId ?? '').trim();
@@ -975,6 +1093,7 @@ class AuthService {
         if (session.purpose === 'login_2fa') {
             const user = await this.userRepository.findById(session.userId, this.USER_PUBLIC_SELECT);
             if (!user) throw new AuthServiceError('User not found', 404);
+            await this._assertOtpPortalIdentity(user, session);
 
             // ── Remember Me: create trusted-device record ─────────────────────
             // Generate a device token if the user opted in; return it alongside
@@ -999,10 +1118,7 @@ class AuthService {
             }
 
             if (session.portal === 'store_hub') {
-                return {
-                    ...this._storeHubSession(user, await this.getStoreHubContext(user.id)),
-                    ...(newDeviceToken ? { deviceToken: newDeviceToken } : {}),
-                };
+                return this._storeHubLoginResult(user, newDeviceToken ? { deviceToken: newDeviceToken } : {});
             }
 
             if (session.portal === 'seller') {
@@ -1023,12 +1139,14 @@ class AuthService {
         if (session.purpose === 'google_login_2fa') {
             const user = await this.userRepository.findById(session.userId, this.USER_PUBLIC_SELECT);
             if (!user) throw new AuthServiceError('User not found', 404);
+            await this._assertOtpPortalIdentity(user, session);
 
             if (session.portal === 'seller') {
                 const sellerState = await this._getOptionalSellerState(user.id);
                 return this._sellerSession(user, sellerState);
             }
 
+            if (session.portal === 'store_hub') return this._storeHubLoginResult(user);
             const extraClaims = session.sellerContext || {};
             const token = this.signToken(user, extraClaims);
             return { token, user };
@@ -1116,7 +1234,7 @@ class AuthService {
             }
 
             if (reg.accountRole !== 'seller') {
-                return { token: this.signToken(user), user, onboarding: null };
+                return { token: this.signToken(user), user, onboarding: null, ...(reg.accountRole === 'store_hub' ? { storeHubSetupRequired: true } : {}) };
             }
 
             const sellerState = reg.isInvitationRegistration ? await this._getSellerState(user.id) : null;
@@ -1273,6 +1391,9 @@ class AuthService {
         if (!user || user.deleted_at) {
             throw new AuthServiceError('User not found', 404);
         }
+        if (String(user.role ?? '').toLowerCase() !== 'store_hub') {
+            throw new AuthServiceError('This account has not completed an approved Store Hub account transition.', 403);
+        }
 
         let relationships;
         try {
@@ -1412,6 +1533,9 @@ class AuthService {
             let updatedUser = current;
             if (String(current.role).toLowerCase() === 'buyer') {
                 updatedUser = await this.userRepository.promoteToSeller(userId, this.USER_PUBLIC_SELECT, client);
+                if (!updatedUser) {
+                    throw new AuthServiceError('This account has a Store Hub relationship or its account role changed. It cannot be promoted through a legacy Seller invitation.', 409);
+                }
             } else if (String(current.role).toLowerCase() !== 'seller' || current.seller_type !== 'business') {
                 throw new AuthServiceError('This account cannot be added to a seller business.', 403);
             }
@@ -2396,6 +2520,10 @@ class AuthService {
                 preferredCurrency: payload.preferred_currency,
             }, this.USER_PUBLIC_SELECT, client);
 
+            if (!updatedUser) {
+                throw new AuthServiceError('This account has a Store Hub relationship or its account role changed. Legacy Seller onboarding cannot update it.', 409);
+            }
+
             if (payload.role === 'seller' && this.businessRepository) {
                 const memberships = await this.businessRepository.findActiveMembershipsForUser(userId, client);
                 if (!memberships.length) {
@@ -2937,9 +3065,15 @@ class AuthService {
             if (portal === 'seller' && !user) {
                 throw new Error("This account hasn't been registered. Please create your seller account before signing in.");
             }
+            if (portal === 'store_hub' && user && String(user.role ?? '').toLowerCase() !== 'store_hub') {
+                throw new AuthServiceError('This existing account requires an approved case-specific Store Hub account transition before Store Hub access can be enabled.', 409);
+            }
 
             if (user) {
                 if (user.deleted_at) throw new Error('This account has been permanently deleted and cannot be accessed.');
+                if (String(user.account_status ?? 'ACTIVE').toUpperCase() === 'SUSPENDED') {
+                    throw new AuthServiceError('This account is suspended. Contact TrustNest support.', 403);
+                }
                 if (this.isDateDue(user.deletion_scheduled_for)) {
                     await this.finalizeAccountDeletion(user.id);
                     throw new Error('This account has been permanently deleted after the 30-day recovery window.');
@@ -2948,6 +3082,9 @@ class AuthService {
                 if (portal === 'buyer' && !isPortalMatchUser(portal, user)) {
                     const correctPortal = getCorrectPortal(user);
                     const roleDescription = getRoleDescription(user.role, user.seller_type);
+                    if (!correctPortal) {
+                        throw new AuthServiceError(`This ${roleDescription} account has an unrecognized role and cannot sign in to a portal. Contact support.`, 403);
+                    }
                     throw new Error(`This ${roleDescription} account belongs to the ${correctPortal} portal. Please sign in at the ${correctPortal} portal instead.`);
                 }
                 if (portal === 'seller' && user.role !== 'seller' && !sellerIdentity?.invitations?.length) {
@@ -2960,6 +3097,9 @@ class AuthService {
 
                 if (portal === 'seller' && user.role === 'buyer' && sellerIdentity?.invitations?.length) {
                     user = await this.userRepository.promoteToSeller(user.id, this.USER_PUBLIC_SELECT, client);
+                    if (!user) {
+                        throw new AuthServiceError('This account has a Store Hub relationship or its account role changed. It cannot be promoted through a legacy Seller invitation.', 409);
+                    }
                 } else if (portal === 'seller' && user.role !== 'seller') {
                     throw new Error('This account cannot be added to a seller business.');
                 }
@@ -3029,6 +3169,8 @@ class AuthService {
                     userId: user.id,
                     email: user.email,
                     portal,
+                    accountRole: String(user.role ?? '').trim().toLowerCase(),
+                    authTokenVersion: Number(user.auth_token_version ?? 0),
                     otpHash,
                     resendCount: 0,
                     failedAttempts: 0,
@@ -3216,6 +3358,10 @@ class AuthService {
 
     async sendStoreHubOwnerRecoveryCode({ email, code, businessName }) {
         return this._sendOtpEmail({ email, code, purpose: 'store_hub_recovery_code', businessName });
+    }
+
+    async sendStoreHubManagerSetupCode({ email, code, businessName }) {
+        return this._sendOtpEmail({ email, code, purpose: 'store_hub_manager_setup', businessName });
     }
 
     async _sendPasswordResetEmail({ email, resetUrl, expiresSeconds }) {

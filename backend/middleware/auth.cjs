@@ -84,7 +84,7 @@ async function auth(req, res, next) {
         const userRes = await db.query(
             `SELECT id, name, email, role, admin_role, admin_employee_id, admin_department, seller_type, seller_can_sell,
                     COALESCE((to_jsonb(users)->>'auth_token_version')::INTEGER,0) AS auth_token_version,
-                    deletion_scheduled_for, deleted_at
+                    deletion_scheduled_for, deleted_at, account_status
                FROM users
               WHERE id = $1`,
             [decoded.id]
@@ -103,6 +103,11 @@ async function auth(req, res, next) {
         if (account.deleted_at) {
             securityLogger.warn('auth_deleted_account', req, { userId: account.id });
             return res.status(403).json({ message: 'This account has been permanently deleted.' });
+        }
+
+        if (String(account.account_status ?? 'ACTIVE').toUpperCase() === 'SUSPENDED') {
+            securityLogger.warn('auth_suspended_account', req, { userId: account.id });
+            return res.status(403).json({ message: 'This account is suspended. Contact TrustNest support.' });
         }
 
         if (utils.isDateDue(account.deletion_scheduled_for)) {
@@ -153,6 +158,11 @@ async function auth(req, res, next) {
                     code: storeHubErr?.code,
                 });
                 console.error('[AuthMiddleware] Store Hub relationship check failed:', utils.formatError(storeHubErr));
+                // Portal isolation depends on this lookup for legacy-role
+                // accounts. Do not continue with only the JWT/global role if
+                // the relationship check failed operationally: doing so can
+                // let a Store Hub-linked buyer identity reach Buyer routes.
+                return res.status(503).json({ message: 'Authentication service temporarily unavailable' });
             }
         }
         req.hasStoreHubRelationship = hasStoreHubRelationship;

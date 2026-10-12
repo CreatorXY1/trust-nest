@@ -83,6 +83,21 @@ describe('Preload API Surface & Renderer Isolation', () => {
       'partialRefundEscrow',
       'freezeEscrow',
       'adjustEscrow',
+      // Store Hub & User Status methods
+      'updateUserAccountStatus',
+      'listStoreHubRegistrations',
+      'getStoreHubRegistration',
+      'reviewStoreHubRegistration',
+      'provisionStoreHubManager',
+      'downloadStoreHubRegistrationDocument',
+      'reviewStoreHubDocument',
+      'deleteStoreHubDocument',
+      'purgeStoreHubDocument',
+      'listStoreHubPayoutDestinations',
+      'reviewStoreHubPayoutDestination',
+      'recuseStoreHubTransitionReviewer',
+      'decideStoreHubTransitionAppeal',
+      'getStoreHubTransitionCloseout',
     ].sort();
 
     expect(exposedKeys).toEqual(expectedKeys);

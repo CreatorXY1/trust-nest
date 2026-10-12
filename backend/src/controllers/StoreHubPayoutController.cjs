@@ -35,6 +35,9 @@ class StoreHubPayoutController {
     reviewDestination = (req,res) => this.run(res,'StoreHubPayoutDestinationReview','Failed to review payout destination.',
         () => this.service.reviewDestination({ destinationId:req.params.destinationId, actorId:req.user.id,
             status:req.body?.status, reason:req.body?.reason, traceId:req.id ?? req.requestId }));
+
+    listAdminSubmittedDestinations = (req,res) => this.run(res,'StoreHubPayoutDestinationList','Failed to list payout destinations.',
+        async () => ({ destinations: await this.service.listAdminSubmittedDestinations() }));
 }
 
 module.exports = { StoreHubPayoutController };

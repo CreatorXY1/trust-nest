@@ -142,7 +142,12 @@ export function BuyerProtectedLayout() {
     return <Navigate to={getStoreHubRedirect(storeHubContext)} replace />;
   }
   if (!isBuyerUser(user)) {
-    return <Navigate to={getPortalHome(user)} replace />;
+    const portalHome = getPortalHome(user);
+    // Unknown/Admin roles resolve to the public home route. Render that safe
+    // destination instead of redirecting back to the same route indefinitely.
+    if (portalHome !== location.pathname) {
+      return <Navigate to={portalHome} replace />;
+    }
   }
 
   return (

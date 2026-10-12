@@ -107,14 +107,14 @@ function registerAuthRoutes(app, deps) {
         keyGenerator: (req) => createRateLimitKey(req, ['state', 'portal']),
         message: 'Too many OAuth attempts. Please wait before trying again.',
     });
-    // Admin portal login limiter (keyed by employeeId for portal='admin')
+    // Admin and Store Hub portal login limiters use Employee ID identifiers.
     const adminLoginLimiter = limiter({
         namespace: 'admin_login',
         windowMs: 15 * 60 * 1000,
         max: 8,
         keyGenerator: (req) => {
             const portal = String(req.body?.portal ?? 'buyer').toLowerCase();
-            if (portal === 'admin') {
+            if (portal === 'admin' || portal === 'store_hub') {
                 return createRateLimitKey(req, ['employeeId']);
             }
             return createRateLimitKey(req, ['email']);

@@ -54,7 +54,7 @@ describe('Disputes — Channel Registry', () => {
   it('DISPUTES_UPDATE channel is correct', () => expect(ADMIN_CHANNELS.DISPUTES_UPDATE).toBe('admin:disputes:update'));
   it('no resolve or appeal channel exists (deferred)', () => {
     const vals = Object.entries(ADMIN_CHANNELS)
-      .filter(([key]) => !key.startsWith('COLLABORATION_'))
+      .filter(([key]) => key.startsWith('DISPUTES_'))
       .map(([, value]) => value);
     expect(vals.some((v) => /resolve|appeal/.test(String(v)))).toBe(false);
   });

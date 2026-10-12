@@ -13,6 +13,7 @@ import {
   DisputesUpdateRequestSchema,
   UsersListRequestSchema,
   UsersVerifyRequestSchema,
+  UsersAccountStatusRequestSchema,
   AcceptAssignmentRequestSchema,
   TeamMembersListRequestSchema,
   TeamInvitesListRequestSchema,
@@ -23,6 +24,26 @@ import {
   SellersListRequestSchema,
   SellersUpdateApprovalRequestSchema,
   SellersRecordActionRequestSchema,
+  StoreHubRegistrationListRequestSchema,
+  StoreHubRegistrationGetRequestSchema,
+  StoreHubRegistrationReviewRequestSchema,
+  StoreHubManagerProvisionRequestSchema,
+  StoreHubRegistrationDocumentRequestSchema,
+  StoreHubDocumentReviewRequestSchema,
+  StoreHubDocumentDeleteRequestSchema,
+  StoreHubDocumentPurgeRequestSchema,
+  StoreHubRecoveryCaseListRequestSchema,
+  StoreHubRecoveryCaseGetRequestSchema,
+  StoreHubRecoveryCaseDecideRequestSchema,
+  StoreHubRecoveryCaseOpenAdminRequestSchema,
+  StoreHubPayoutListRequestSchema,
+  StoreHubPayoutReviewRequestSchema,
+  StoreHubTransitionCaseListRequestSchema,
+  StoreHubTransitionCaseGetRequestSchema,
+  StoreHubTransitionCaseCreateRequestSchema,
+  StoreHubTransitionDecisionRequestSchema,
+  StoreHubTransitionRecusalRequestSchema,
+  StoreHubTransitionCloseoutRequestSchema,
   ProductsListRequestSchema,
   ProductsReviewRequestSchema,
   LogisticsUpdateRequestSchema,
@@ -56,6 +77,7 @@ import {
   AdminDisputeUpdateResult,
   AdminUsersData,
   AdminUserVerifyResult,
+  AdminUserAccountStatusResult,
   AdminAssignmentData,
   AcceptAssignmentResult,
   AdminTeamMembersData,
@@ -67,6 +89,23 @@ import {
   AdminSellersData,
   AdminSellerApprovalResult,
   AdminSellerActionResult,
+  AdminStoreHubRegistrationsData,
+  AdminStoreHubRegistrationDetail,
+  AdminStoreHubRegistrationReviewResult,
+  AdminStoreHubManagerProvisionResult,
+  AdminStoreHubDocumentReviewResult,
+  AdminStoreHubDocumentDeleteResult,
+  AdminStoreHubDocumentPurgeResult,
+  AdminStoreHubRecoveryCasesData,
+  AdminStoreHubRecoveryCaseDetail,
+  AdminStoreHubRecoveryDecisionResult,
+  AdminStoreHubRecoveryCaseRecord,
+  AdminStoreHubPayoutDestinationsData,
+  AdminStoreHubTransitionCasesData,
+  AdminStoreHubTransitionCaseDetail,
+  AdminStoreHubTransitionMutationResult,
+  AdminStoreHubTransitionRecusalResult,
+  AdminStoreHubTransitionCloseoutReport,
   AdminProductsSummary,
   AdminProductsData,
   AdminProductReviewResult,
@@ -625,6 +664,16 @@ export function registerIpcHandlers({
       )
   );
 
+  ipcMain.handle(
+    ADMIN_CHANNELS.USERS_ACCOUNT_STATUS,
+    (_, rawPayload: unknown): Promise<IpcResult<AdminUserAccountStatusResult>> =>
+      handleAuthenticated(
+        rawPayload,
+        UsersAccountStatusRequestSchema,
+        (token, req) => apiClient.updateAdminUserAccountStatus(token, req.userId, req.status, req.reason)
+      )
+  );
+
   // 18. admin:assignment:get
   ipcMain.handle(
     ADMIN_CHANNELS.ASSIGNMENT_GET,
@@ -744,6 +793,48 @@ export function registerIpcHandlers({
     handleAuthenticated(rawPayload, SellersUpdateApprovalRequestSchema, (token, req) => apiClient.updateSellerApproval(token, req)));
   ipcMain.handle(ADMIN_CHANNELS.SELLERS_RECORD_ACTION, (_, rawPayload: unknown): Promise<IpcResult<AdminSellerActionResult>> =>
     handleAuthenticated(rawPayload, SellersRecordActionRequestSchema, (token, req) => apiClient.recordSellerAction(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_REGISTRATIONS_LIST, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubRegistrationsData>> =>
+    handleAuthenticated(rawPayload, StoreHubRegistrationListRequestSchema, (token, query) => apiClient.listStoreHubRegistrations(token, query ?? undefined)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_REGISTRATION_GET, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubRegistrationDetail>> =>
+    handleAuthenticated(rawPayload, StoreHubRegistrationGetRequestSchema, (token, req) => apiClient.getStoreHubRegistration(token, req.businessId)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_REGISTRATION_REVIEW, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubRegistrationReviewResult>> =>
+    handleAuthenticated(rawPayload, StoreHubRegistrationReviewRequestSchema, (token, req) => apiClient.reviewStoreHubRegistration(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_REGISTRATION_PROVISION_MANAGER, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubManagerProvisionResult>> =>
+    handleAuthenticated(rawPayload, StoreHubManagerProvisionRequestSchema, (token, req) => apiClient.provisionStoreHubManager(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_REGISTRATION_DOCUMENT, (_, rawPayload: unknown): Promise<IpcResult<CollaborationBinaryResult>> =>
+    handleAuthenticated(rawPayload, StoreHubRegistrationDocumentRequestSchema, (token, req) => apiClient.downloadStoreHubRegistrationDocument(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_DOCUMENT_REVIEW, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubDocumentReviewResult>> =>
+    handleAuthenticated(rawPayload, StoreHubDocumentReviewRequestSchema, (token, req) => apiClient.reviewStoreHubDocument(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_DOCUMENT_DELETE, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubDocumentDeleteResult>> =>
+    handleAuthenticated(rawPayload, StoreHubDocumentDeleteRequestSchema, (token, req) => apiClient.deleteStoreHubDocument(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_DOCUMENT_PURGE, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubDocumentPurgeResult>> =>
+    handleAuthenticated(rawPayload, StoreHubDocumentPurgeRequestSchema, (token, req) => apiClient.purgeStoreHubDocument(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_RECOVERY_CASES_LIST, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubRecoveryCasesData>> =>
+    handleAuthenticated(rawPayload, StoreHubRecoveryCaseListRequestSchema, (token, query) => apiClient.listStoreHubRecoveryCases(token, query ?? undefined)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_RECOVERY_CASE_GET, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubRecoveryCaseDetail>> =>
+    handleAuthenticated(rawPayload, StoreHubRecoveryCaseGetRequestSchema, (token, req) => apiClient.getStoreHubRecoveryCase(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_RECOVERY_CASE_DECIDE, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubRecoveryDecisionResult>> =>
+    handleAuthenticated(rawPayload, StoreHubRecoveryCaseDecideRequestSchema, (token, req) => apiClient.decideStoreHubRecoveryCase(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_RECOVERY_CASE_OPEN_ADMIN, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubRecoveryCaseRecord>> =>
+    handleAuthenticated(rawPayload, StoreHubRecoveryCaseOpenAdminRequestSchema, (token, req) => apiClient.openAdminStoreHubRecoveryCase(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_PAYOUTS_LIST, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubPayoutDestinationsData>> =>
+    handleAuthenticated(rawPayload, StoreHubPayoutListRequestSchema, (token) => apiClient.listStoreHubPayoutDestinations(token)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_PAYOUT_REVIEW, (_, rawPayload: unknown): Promise<IpcResult<Record<string, unknown>>> =>
+    handleAuthenticated(rawPayload, StoreHubPayoutReviewRequestSchema, (token, req) => apiClient.reviewStoreHubPayoutDestination(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CASES_LIST, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionCasesData>> =>
+    handleAuthenticated(rawPayload, StoreHubTransitionCaseListRequestSchema, (token, query) => apiClient.listStoreHubTransitionCases(token, query ?? undefined)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CASE_GET, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionCaseDetail>> =>
+    handleAuthenticated(rawPayload, StoreHubTransitionCaseGetRequestSchema, (token, req) => apiClient.getStoreHubTransitionCase(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CASE_CREATE, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionMutationResult>> =>
+    handleAuthenticated(rawPayload, StoreHubTransitionCaseCreateRequestSchema, (token, req) => apiClient.createStoreHubTransitionCase(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_PRIMARY_DECIDE, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionMutationResult>> =>
+    handleAuthenticated(rawPayload, StoreHubTransitionDecisionRequestSchema, (token, req) => apiClient.decideStoreHubTransitionCase(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_RECUSAL, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionRecusalResult>> =>
+    handleAuthenticated(rawPayload, StoreHubTransitionRecusalRequestSchema, (token, req) => apiClient.recuseStoreHubTransitionReviewer(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_APPEAL_DECIDE, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionMutationResult>> =>
+    handleAuthenticated(rawPayload, StoreHubTransitionDecisionRequestSchema, (token, req) => apiClient.decideStoreHubTransitionAppeal(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CLOSEOUT, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionCloseoutReport>> =>
+    handleAuthenticated(rawPayload, StoreHubTransitionCloseoutRequestSchema, (token) => apiClient.getStoreHubTransitionCloseout(token)));
 
   // ── Wave-2 Products Handlers ────────────────────────────────────────────────
   ipcMain.handle(ADMIN_CHANNELS.PRODUCTS_SUMMARY, (_, rawPayload: unknown): Promise<IpcResult<AdminProductsSummary>> =>
