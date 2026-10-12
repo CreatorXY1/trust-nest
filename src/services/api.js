@@ -96,10 +96,20 @@ export const authAPI = {
     request('/auth/save-device', { method: 'POST', body: data, auth: true }),
   getGoogleRegistrationContext: (ticket) => request(`/auth/google-registration-context?ticket=${encodeURIComponent(ticket)}`),
   storeHubContext: () => request('/auth/store-hub/context', { auth: true }),
-  registerBusiness: (data, idempotencyKey) => request('/store-hub/business-registration', {
-    method: 'POST', body: data, auth: true,
-    headers: { 'Idempotency-Key': idempotencyKey },
+  listMyAccountTransitionCases: () => request('/account/transition-cases', { auth: true }),
+  appealMyAccountTransitionCase: (caseId, reason, evidenceReferences) => request(`/account/transition-cases/${encodeURIComponent(caseId)}/appeal`, {
+    method: 'POST', body: { reason, evidenceReferences }, auth: true,
   }),
+  registerBusiness: (data, files, idempotencyKey) => {
+    const body=new FormData();
+    body.append('application',JSON.stringify(data));
+    for(const [type,file] of Object.entries(files??{})) if(file) body.append(`document_${type}`,file);
+    return request('/store-hub/business-registration', {
+    method: 'POST', body, auth: false,
+    headers: { 'Idempotency-Key': idempotencyKey },
+  });
+  },
+  resendStoreHubPublicOwnerVerification: (businessId,email) => request(`/store-hub/business-registration/${encodeURIComponent(businessId)}/owner-verification`, { method:'POST', body:{email} }),
   storeHubManagerRegistration: (businessId) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration`, { auth: true }),
   saveStoreHubLegalDetails: (businessId, data) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration/legal-details`, { method: 'PUT', body: data, auth: true }),
   sendStoreHubOwnerVerification: (businessId) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration/owner-verification`, { method: 'POST', auth: true }),
@@ -125,6 +135,7 @@ export const authAPI = {
   updateStoreHubCatalogProduct: (id, data) => request(`/store-hub/catalog/${encodeURIComponent(id)}`, { method: 'PUT', body: data, auth: true }),
   setStoreHubCatalogProductStatus: (id, status) => request(`/store-hub/catalog/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status }, auth: true }),
   inviteStoreHubWorker: (data) => request('/store-hub/workforce/invitations', { method: 'POST', body: data, auth: true }),
+  setStoreHubWorkforceStatus: (relationshipId, status) => request(`/store-hub/workforce/${encodeURIComponent(relationshipId)}/status`, { method: 'PATCH', body: { status }, auth: true }),
   revokeStoreHubWorkforce: (relationshipId) => request(`/store-hub/workforce/${encodeURIComponent(relationshipId)}`, { method: 'DELETE', auth: true }),
   redeemStoreHubSetupCode: (data) => request('/store-hub/setup/redeem', { method: 'POST', body: data }),
   redeemStoreHubSetupCodeExisting: (setupCode) => request('/store-hub/setup/redeem-existing', { method: 'POST', body: { setupCode }, auth: true }),

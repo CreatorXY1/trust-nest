@@ -82,21 +82,21 @@ function registerAnalyticsAdminRoutes(app, deps) {
         '/api/admin/product-category/summary',
         auth,
         requireModuleAccess('products'),
-        requirePermissionCheck('products.view', 'MERCHANT_AND_CATALOG'),
+        requirePermissionCheck('products.view', 'MARKETPLACE_AND_CATALOG'),
         controller.getProductCategorySummary
     );
     app.get(
         '/api/admin/product-category/products',
         auth,
         requireModuleAccess('products'),
-        requirePermissionCheck('products.view', 'MERCHANT_AND_CATALOG'),
+        requirePermissionCheck('products.view', 'MARKETPLACE_AND_CATALOG'),
         controller.getProductCategoryProducts
     );
     app.patch(
         '/api/admin/product-category/products/:id/review',
         auth,
         requireModuleAccess('products'),
-        requirePermissionCheck('products.review', 'MERCHANT_AND_CATALOG'),
+        requirePermissionCheck('products.review', 'MARKETPLACE_AND_CATALOG'),
         controller.reviewProduct
     );
 
@@ -119,36 +119,43 @@ function registerAnalyticsAdminRoutes(app, deps) {
         '/api/admin/users',
         auth,
         requireModuleAccess('users'),
-        requirePermissionCheck('users.view', 'PLATFORM_GOVERNANCE'),
+        requirePermissionCheck('users.view', 'STORE_HUB_AND_ACCOUNT_OPERATIONS'),
         controller.listAdminUsers
     );
     app.get(
         '/api/admin/sellers',
         auth,
         requireModuleAccess('sellers'),
-        requirePermissionCheck('sellers.view', 'MERCHANT_AND_CATALOG'),
+        requirePermissionCheck('sellers.view', 'MARKETPLACE_AND_CATALOG'),
         controller.listAdminSellers
     );
     app.patch(
         '/api/admin/sellers/:id/approval',
         auth,
         requireModuleAccess('sellers'),
-        requirePermissionCheck('sellers.update_approval', 'MERCHANT_AND_CATALOG'),
+        requirePermissionCheck('sellers.update_approval', 'MARKETPLACE_AND_CATALOG'),
         controller.updateSellerApproval
     );
     app.post(
         '/api/admin/sellers/:id/actions',
         auth,
         requireModuleAccess('sellers'),
-        requirePermissionCheck('sellers.record_action', 'MERCHANT_AND_CATALOG'),
+        requirePermissionCheck('sellers.record_action', 'MARKETPLACE_AND_CATALOG'),
         controller.recordSellerAction
     );
     app.patch(
         '/api/admin/users/:id/verify',
         auth,
         requireModuleAccess('users'),
-        requirePermissionCheck('users.verify', 'PLATFORM_GOVERNANCE'),
+        requirePermissionCheck('users.verify', 'STORE_HUB_AND_ACCOUNT_OPERATIONS'),
         controller.updateUserVerification
+    );
+    app.patch(
+        '/api/admin/users/:id/account-status',
+        auth,
+        requireModuleAccess('users'),
+        requirePermissionCheck('users.manage_accounts', 'STORE_HUB_AND_ACCOUNT_OPERATIONS'),
+        controller.updateAdminAccountStatus
     );
 
     // ── Team Invites (Decommissioned under Job 2.6.2 Gate 9) ──

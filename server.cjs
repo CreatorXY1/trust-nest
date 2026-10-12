@@ -257,6 +257,15 @@ const sellerOnboardingDocumentUpload = multer({
     },
 });
 
+const storeHubOwnerApplicationUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 12 * 1024 * 1024, files: 6, fields: 1, fieldSize: 64 * 1024, parts: 7 },
+    fileFilter: (_, file, cb) => {
+        const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+        cb(null, allowed.includes(String(file.mimetype || '').toLowerCase()));
+    },
+});
+
 // ── Config ────────────────────────────────────────────────
 const PORT = process.env.PORT ?? 4000;
 const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret-change-in-prod';
@@ -655,6 +664,7 @@ async function ensureUserProfileColumns() {
       ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS admin_role TEXT,
       ADD COLUMN IF NOT EXISTS admin_employee_id TEXT,
+      ADD COLUMN IF NOT EXISTS store_hub_employee_id TEXT,
       ADD COLUMN IF NOT EXISTS admin_department TEXT,
       ADD COLUMN IF NOT EXISTS seller_type TEXT,
       ADD COLUMN IF NOT EXISTS seller_onboarding_step INTEGER NOT NULL DEFAULT 1 CHECK (seller_onboarding_step BETWEEN 1 AND 5),
@@ -2813,8 +2823,12 @@ const USER_PUBLIC_SELECT = `
   email,
   phone,
   role,
+  account_status,
+  account_status_reason,
+  account_status_changed_at,
   admin_role,
   admin_employee_id,
+  store_hub_employee_id,
   admin_department,
   seller_type,
   seller_onboarding_step,
@@ -2970,6 +2984,7 @@ const modularRuntime = registerModularRoutes(app, {
     privateEvidenceStorage,
     deliveryEvidenceUpload,
     sellerOnboardingDocumentUpload,
+    storeHubOwnerApplicationUpload,
     sensitiveDataKey: process.env.SENSITIVE_DATA_ENCRYPTION_KEY ?? JWT_SECRET,
     upload,
     productImageUpload,

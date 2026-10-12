@@ -79,8 +79,10 @@ export function AuthProvider({ children }) {
     // the trusted_devices row for this exact user, so a token belonging to
     // another account or another portal can never be honoured.
     const portal = credentials.portal ?? 'buyer';
-    const emailKey = String(credentials.email ?? '').trim().toLowerCase();
-    const storedDeviceToken = getDeviceToken(emailKey, portal);
+    const deviceKey = portal === 'store_hub'
+      ? String(credentials.employeeId ?? '').trim().toUpperCase()
+      : String(credentials.email ?? '').trim().toLowerCase();
+    const storedDeviceToken = getDeviceToken(deviceKey, portal);
 
     const data = await authAPI.login({
       ...credentials,
@@ -140,8 +142,10 @@ export function AuthProvider({ children }) {
       // Persist the device token if the backend issued one (rememberMe was true).
       if (data.deviceToken && data.user) {
         const portal = data.storeHubContext ? 'store_hub' : getUserPortal(data.user);
-        const emailKey = String(data.user.email ?? '').trim().toLowerCase();
-        setDeviceToken(emailKey, portal, data.deviceToken);
+        const deviceKey = portal === 'store_hub'
+          ? String(data.user.store_hub_employee_id ?? '').trim().toUpperCase()
+          : String(data.user.email ?? '').trim().toLowerCase();
+        if (deviceKey) setDeviceToken(deviceKey, portal, data.deviceToken);
         // Also persist the JWT in localStorage so a browser restart restores
         // the session on this trusted device.
         setAuthToken(data.token, /* persistent= */ true);

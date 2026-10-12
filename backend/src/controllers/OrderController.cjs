@@ -32,7 +32,9 @@ class OrderController {
             this.io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status: payload.status });
             return res.json(payload);
         } catch (err) {
-            if (err instanceof OrderServiceError) return res.status(err.status).json({ message: err.message });
+            if (err instanceof OrderServiceError) {
+                return res.status(err.status).json({ message: err.message, ...(err.payload || {}) });
+            }
             console.error('[AdminOrdersStatus]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to update order status' });
         }

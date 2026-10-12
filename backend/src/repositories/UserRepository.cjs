@@ -347,6 +347,19 @@ class UserRepository {
         return result.rows[0] ?? null;
     }
 
+    async findByStoreHubEmployeeIdWithPassword(employeeId, userPublicSelect) {
+        const result = await this.db.query(
+            `SELECT password_hash, ${userPublicSelect},
+                    COALESCE((to_jsonb(users)->>'auth_token_version')::INTEGER,0) AS auth_token_version
+               FROM users
+              WHERE store_hub_employee_id = $1
+                AND role = 'store_hub'
+                AND deleted_at IS NULL`,
+            [employeeId]
+        );
+        return result.rows[0] ?? null;
+    }
+
     async markEmailVerified(userId, userPublicSelect) {
         const result = await this.db.query(
             `UPDATE users
@@ -467,9 +480,21 @@ class UserRepository {
               tax_identification_number=$13,
               payout_method=$14,
               payout_account=$15,
-              preferred_currency=$16
+              preferred_currency=$16,
+              auth_token_version=COALESCE(auth_token_version,0)
+                  + CASE WHEN role IS DISTINCT FROM $1 THEN 1 ELSE 0 END
         WHERE id=$17
-        RETURNING ${userPublicSelect}`,
+          AND deleted_at IS NULL
+          AND role IN ('buyer','seller','admin')
+          AND NOT EXISTS (
+                SELECT 1 FROM business_memberships bm
+                 WHERE bm.user_id=users.id AND bm.authority_model='STORE_HUB'
+          )
+          AND NOT EXISTS (
+                SELECT 1 FROM delivery_worker_memberships dw
+                 WHERE dw.user_id=users.id
+          )
+        RETURNING ${userPublicSelect}, auth_token_version`,
             [
                 data.role,
                 data.sellerType,
@@ -506,10 +531,20 @@ class UserRepository {
                     seller_onboarding_step = 1,
                     seller_onboarding_completed = FALSE,
                     seller_can_sell = FALSE,
+                    auth_token_version = COALESCE(auth_token_version,0) + 1,
                     updated_at = NOW()
               WHERE id = $1
                 AND deleted_at IS NULL
-              RETURNING ${userPublicSelect}`,
+                AND role = 'buyer'
+                AND NOT EXISTS (
+                    SELECT 1 FROM business_memberships bm
+                     WHERE bm.user_id=users.id AND bm.authority_model='STORE_HUB'
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM delivery_worker_memberships dw
+                     WHERE dw.user_id=users.id
+                )
+              RETURNING ${userPublicSelect}, auth_token_version`,
             [userId]
         );
         return result.rows[0] ?? null;

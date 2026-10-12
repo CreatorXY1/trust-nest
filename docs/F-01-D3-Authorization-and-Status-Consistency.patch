@@ -1,0 +1,223 @@
+diff --git a/backend/src/services/OrderService.cjs b/backend/src/services/OrderService.cjs
+--- a/backend/src/services/OrderService.cjs
++++ b/backend/src/services/OrderService.cjs
+@@ -18,3 +18,12 @@
+ const FINANCE_ORDER_STATUSES = new Set(['PAYMENT_HELD', 'COMPLETED', 'REFUNDED', 'CANCELLED']);
+ 
++// Sensitive lifecycle/financial targets must go through dedicated workflows.
++// The Electron client allowlist is defense-in-depth, not the authorization boundary.
++const GENERIC_ADMIN_RESTRICTED_STATUSES = new Set([
++    'HANDOVER_VERIFIED',
++    'COMPLETED',
++    'DISPUTED',
++    'REFUNDED',
++]);
++
+ class OrderServiceError extends Error {
+@@ -90,6 +98,12 @@
+         if (!ADMIN_ORDER_STATUSES.has(normalizedStatus)) {
+             throw new OrderServiceError('Unsupported order status for admin update', 400);
+         }
++        if (GENERIC_ADMIN_RESTRICTED_STATUSES.has(normalizedStatus)) {
++            throw new OrderServiceError(
++                `The ${normalizedStatus} transition is not permitted through the generic admin order-status endpoint. Use its authorized dedicated workflow.`,
++                403
++            );
++        }
+         if (normalizedStatus === 'DELIVERED' && !this.isBoundedReason(normalizedNote)) {
+             throw new OrderServiceError('A correction reason between 1 and 1024 characters is required.', 422);
+         }
+@@ -100,10 +114,10 @@
+-        // Model A: All authenticated administrators have full capability across all approved admin order statuses.
++        // Only operational targets belong to this generic path. Sensitive lifecycle/financial
++        // targets are denied above and must use their separately authorized workflows.
+ 
+         return this.orderRepository.withTransaction(async (client) => {
+-            const order = normalizedStatus === 'DELIVERED'
+-                ? await this.orderStateService.lockOrder(client, orderId)
+-                : await this.orderRepository.findOrderById(client, orderId);
++            // Serialize all remaining generic transitions against the order row.
++            const order = await this.orderStateService.lockOrder(client, orderId);
+             if (!order) throw new OrderServiceError('Order not found', 404);
+ 
+             if (normalizedStatus === 'DELIVERED') {
+                 if (await this.deliveryTaskRepository.hasTaskForOrder(client, orderId)) {
+@@ -125,25 +139,2 @@
+             await this.orderRepository.updateOrderStatus(client, orderId, normalizedStatus);
+-            if ((normalizedStatus === 'HANDOVER_VERIFIED' || normalizedStatus === 'COMPLETED') && order.payment_method !== 'COD') {
+-                await this.releaseOrderEscrow(client, order, 'ADMIN_OVERRIDE', {
+-                    performedBy: user.id,
+-                    ip,
+-                    userAgent,
+-                });
+-            }
+-            if (normalizedStatus === 'DISPUTED') {
+-                await this.freezeOrderEscrow(client, order, {
+-                    performedBy: user.id,
+-                    ip,
+-                    userAgent,
+-                    reason: normalizedNote || 'Order disputed by admin',
+-                });
+-            }
+-            if (normalizedStatus === 'REFUNDED' && order.payment_method !== 'COD') {
+-                await this.refundOrderPayments(client, order, 'FULL', {
+-                    performedBy: user.id,
+-                    ip,
+-                    userAgent,
+-                    reason: normalizedNote || 'Order refunded by admin',
+-                });
+-            }
+             await this.appendOrderTrackingEvent(client, {
+
+diff --git a/backend/src/services/EscrowService.cjs b/backend/src/services/EscrowService.cjs
+--- a/backend/src/services/EscrowService.cjs
++++ b/backend/src/services/EscrowService.cjs
+@@ -178,13 +178,11 @@
+             if (settlement) releases.push(settlement);
+         }
+ 
+-        if (releases.length) {
+-            const count = await this.escrowRepository.getUnreleasedPaymentsCount(client, order.id);
+-            if (!count) {
+-                await this.escrowRepository.updateOrderStatus(client, order.id, 'COMPLETED');
+-            }
+-        }
+-
++        // Financial release and lifecycle completion are separate operations.
++        // An authorized lifecycle caller (for example, BuyerService.confirmReceipt)
++        // must validate and commit COMPLETED explicitly. In particular, QR verification
++        // must not return HANDOVER_VERIFIED while this helper silently changes the
++        // stored order to COMPLETED.
+         return releases;
+     }
+ 
+diff --git a/backend/src/services/__tests__/DeliveryLegacyCorrection.test.cjs b/backend/src/services/__tests__/DeliveryLegacyCorrection.test.cjs
+--- a/backend/src/services/__tests__/DeliveryLegacyCorrection.test.cjs
++++ b/backend/src/services/__tests__/DeliveryLegacyCorrection.test.cjs
+@@ -20,11 +20,11 @@
+         },
+         orderStateService: { lockOrder: async () => ({ id: 'ORD-1', payment_method: 'COD' }) },
+         deliveryTaskRepository: { hasTaskForOrder: async (tx, id) => { assert.equal(tx, client); return hasTask(id); } },
+         deliveryCorrectionAuditRepository: { insertCorrection: async (tx, data) => { assert.equal(tx, client); calls.push(['audit', data]); await audit(); } },
+         appendOrderTrackingEvent: async (...args) => calls.push(['tracking', ...args]),
+-        releaseOrderEscrow: async () => {},
+-        freezeOrderEscrow: async () => {},
+-        refundOrderPayments: async () => {},
++        releaseOrderEscrow: async (...args) => calls.push(['releaseOrderEscrow', ...args]),
++        freezeOrderEscrow: async (...args) => calls.push(['freezeOrderEscrow', ...args]),
++        refundOrderPayments: async (...args) => calls.push(['refundOrderPayments', ...args]),
+         uuid: () => 'id',
+     });
+     return { service, calls };
+@@ -127,4 +127,27 @@
+     assert.equal(audit.writer, 'C');
+     assert.equal(audit.reason, 'Independent correction basis.');
+     assert.equal(disputeFields.resolutionNote, 'Dispute closed after review.');
+ });
++
++test('generic admin status path retains ordinary operational transitions through an order lock', async () => {
++    const { service, calls } = makeOrderService({ hasTask: () => false });
++
++    const result = await service.updateAdminOrderStatus({
++        orderId: 'ORD-1', status: 'SHIPPED', note: 'Operational update', user: { id: 'admin-1' },
++    });
++
++    assert.deepEqual(result, { success: true, status: 'SHIPPED' });
++    assert.deepEqual(calls.map(([name]) => name), ['updateOrderStatus', 'tracking']);
++    assert.equal(calls[0][3], 'SHIPPED');
++});
++
++for (const restrictedStatus of ['HANDOVER_VERIFIED', 'COMPLETED', 'DISPUTED', 'REFUNDED']) {
++    test(`generic admin order-status service rejects ${restrictedStatus} before transaction or mutation`, async () => {
++        const { service, calls } = makeOrderService({ hasTask: () => false });
++        let transactionStarted = false;
++        const originalWithTransaction = service.orderRepository.withTransaction;
++        service.orderRepository.withTransaction = async (work) => {
++            transactionStarted = true;
++            return originalWithTransaction(work);
++        };
++
++        await assert.rejects(
++            service.updateAdminOrderStatus({
++                orderId: 'ORD-1',
++                status: restrictedStatus,
++                note: 'must use dedicated workflow',
++                user: { id: 'admin-1' },
++            }),
++            {
++                status: 403,
++                message: `The ${restrictedStatus} transition is not permitted through the generic admin order-status endpoint. Use its authorized dedicated workflow.`,
++            }
++        );
++
++        // Denial happens before acquiring a transaction or invoking any mutation.
++        assert.equal(transactionStarted, false);
++        assert.deepEqual(calls, []);
++    });
++}
+diff --git a/src/test/financial/financialSystemVerification.test.js b/src/test/financial/financialSystemVerification.test.js
+--- a/src/test/financial/financialSystemVerification.test.js
++++ b/src/test/financial/financialSystemVerification.test.js
+@@ -222,6 +222,6 @@
+ 
+         expect(result).toEqual({ success: true, status: 'HANDOVER_VERIFIED', orderId: order.id });
+         expect(payment(env).financial_state).toBe('RELEASED');
+-        expect(env.state.orders[order.id].status).toBe('COMPLETED');
++        expect(env.state.orders[order.id].status).toBe('HANDOVER_VERIFIED');
+         expect(Object.values(env.state.handoverTokens)).toMatchObject([{ consumed_at: expect.any(String) }]);
+         expect(env.state.settlements).toMatchObject([{ release_method: 'MANUAL', amount: 275 }]);
+@@ -337,6 +337,7 @@
+             await env.releaseEscrowFundsJob();
+             await env.releaseEscrowFundsJob();
+ 
++            expect(env.state.orders[order.id].status).toBe('DELIVERED');
+             expect(payment(env).financial_state).toBe('RELEASED');
+             expect(env.state.settlements).toHaveLength(1);
+             expect(env.state.settlements[0]).toMatchObject({ release_method: 'AUTO', amount: 700 });
+diff --git a/TECHNICAL_ARCHITECTURE.md b/TECHNICAL_ARCHITECTURE.md
+--- a/TECHNICAL_ARCHITECTURE.md
++++ b/TECHNICAL_ARCHITECTURE.md
+@@ -512,1 +512,1 @@
+-| `releaseOrderEscrow(client, order, method, ctx)` | Releases escrow for every seller on an order; marks order `COMPLETED` once all payments are `RELEASED` |
++| `releaseOrderEscrow(client, order, method, ctx)` | Releases escrow for every seller on an order; does not change `orders.status`. The caller must perform any separately authorized lifecycle transition. |
+diff --git a/PROJECT_OVERVIEW.md b/PROJECT_OVERVIEW.md
+--- a/PROJECT_OVERVIEW.md
++++ b/PROJECT_OVERVIEW.md
+@@ -217,1 +217,1 @@
+-- Payment flow: `PENDING` → `PAYMENT_HELD` → order confirmed → `COMPLETED` after buyer confirmation or verified delivery
++- Order lifecycle: buyer QR verification may set `HANDOVER_VERIFIED`; `COMPLETED` is a separate lifecycle transition through an authorized completion workflow. Financial escrow release alone does not set the order status.
+diff --git a/docs/08-state-diagrams.puml b/docs/08-state-diagrams.puml
+--- a/docs/08-state-diagrams.puml
++++ b/docs/08-state-diagrams.puml
+@@ -29,5 +29,10 @@
+ DELIVERED --> HANDOVER_VERIFIED : QR code scanned\nat physical handover\n(POST /api/orders/verify-qr)
+ 
+-DELIVERED --> COMPLETED : Auto-release after\nEscROW_AUTO_RELEASE_HOURS\n(background job)
++DELIVERED --> COMPLETED : Buyer confirms receipt\n(POST /api/orders/:id/confirm-receipt)
+ 
+-HANDOVER_VERIFIED --> COMPLETED : Buyer confirms receipt\n(POST /api/orders/:id/confirm-receipt)\nor auto-release job fires\n→ escrow released
++HANDOVER_VERIFIED --> COMPLETED : Buyer confirms receipt\n(POST /api/orders/:id/confirm-receipt)
++
++note right of DELIVERED
++  Scheduled auto-release changes escrow financial state only.
++  It does not transition orders.status to COMPLETED.
++end note
+@@ -45,1 +48,1 @@
+-DISPUTED --> COMPLETED : Admin resolves\n(SELLER_WINS)\n→ escrow released
++DISPUTED --> DELIVERED : Admin resolves\n(SELLER_WINS)\n→ escrow unfrozen
+@@ -62,5 +65,5 @@
+ note right of COMPLETED
+-  escrow_payments.financial_state = RELEASED
+-  seller_wallets.available_balance += amount
+-  settlement_releases row created
++  COMPLETED is lifecycle status, not settlement proof.
++  Inspect escrow_payments and settlement_releases separately.
++  COD completion may occur without escrow release.
+ end note
+@@ -92,1 +95,1 @@
+-  If SELLER_WINS: order → COMPLETED
++  If SELLER_WINS: order → DELIVERED
+@@ -183,1 +186,1 @@
+-FROZEN --> RELEASED : Admin resolves dispute\n(SELLER_WINS)\n→ ADMIN_OVERRIDE release
++FROZEN --> HELD : Admin resolves dispute\n(SELLER_WINS)\n→ escrow unfrozen
+*** End Patch

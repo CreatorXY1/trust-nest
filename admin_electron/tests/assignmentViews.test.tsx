@@ -137,7 +137,7 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
       freezeEscrow: vi.fn().mockResolvedValue({ success: true, orderId: '', action: 'FREEZE' }),
       adjustEscrow: vi.fn().mockResolvedValue({ success: true, orderId: '', action: 'ADJUSTMENT' }),
       ...overrides,
-    };
+    } as AdminApi;
   }
 
   beforeEach(() => {
@@ -160,7 +160,7 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
 
     // Unassigned teams should NOT be rendered in navigation
     expect(screen.queryByText('Trust, Safety & Resolution')).toBeNull();
-    expect(screen.queryByText('Merchant & Catalog')).toBeNull();
+    expect(screen.queryByText('Marketplace & Catalog')).toBeNull();
     expect(screen.queryByText('Finance & Escrow Settlement')).toBeNull();
     expect(screen.queryByText('Platform Governance')).toBeNull();
 

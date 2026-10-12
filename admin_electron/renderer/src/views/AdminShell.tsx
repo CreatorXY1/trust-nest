@@ -9,10 +9,13 @@ import { UsersView } from './UsersView';
 import { AdminTeamView } from './AdminTeamView';
 import { CollaborationView } from './CollaborationView';
 import { SellersView } from './SellersView';
+import { StoreHubRegistrationsView } from './StoreHubRegistrationsView';
+import { StoreHubAccountTransitionsView } from './StoreHubAccountTransitionsView';
 import { ProductsView } from './ProductsView';
 import { LogisticsView } from './LogisticsView';
 import { BuyerSupportView } from './BuyerSupportView';
 import { PaymentsView } from './PaymentsView';
+import { StoreHubManagerRecoveryView } from './StoreHubManagerRecoveryView';
 
 interface AdminShellProps {
   user: AdminUser;
@@ -27,6 +30,8 @@ type ModuleId =
   | 'disputes'
   | 'users'
   | 'sellers'
+  | 'store-hub'
+  | 'store-hub-recovery'
   | 'products'
   | 'logistics'
   | 'payments'
@@ -56,12 +61,13 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
     modules: [
       { id: 'disputes',      label: 'Disputes',      icon: '⚖',   team: '2', active: true, targetJob: 'Job 2.5' },
       { id: 'buyer-support', label: 'Buyer Support', icon: '💬',  team: '2', active: true, targetJob: 'Job 2.9' },
+      { id: 'store-hub-recovery', label: 'Manager Recovery', icon: '🔑', team: '2', active: true, targetJob: 'Job 2.9' },
     ],
   },
   {
-    label: 'Merchant & Catalog',
+    label: 'Marketplace & Catalog',
     modules: [
-      { id: 'sellers',       label: 'Sellers',       icon: '🏪',  team: '3', active: true, targetJob: 'Job 2.9' },
+      { id: 'sellers',       label: 'Legacy Seller Approval', icon: '🏪', team: '3', active: true, targetJob: 'Job 2.9' },
       { id: 'products',      label: 'Products',      icon: '📦',  team: '3', active: true, targetJob: 'Job 2.9' },
     ],
   },
@@ -72,9 +78,15 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
     ],
   },
   {
+    label: 'Store Hub & Account Operations',
+    modules: [
+      { id: 'store-hub',     label: 'Store Hub Management', icon: '🏬', team: '6', active: true, targetJob: 'Job 2.9' },
+      { id: 'users',         label: 'Buyer & Manager Accounts', icon: '👥', team: '6', active: true, targetJob: 'Job 2.5' },
+    ],
+  },
+  {
     label: 'Platform Governance',
     modules: [
-      { id: 'users',         label: 'Users',         icon: '👥',  team: '5', active: true, targetJob: 'Job 2.5' },
       { id: 'admin-team',    label: 'Admin Team',    icon: '🛡',  team: '5', active: true, targetJob: 'Job 2.7' },
     ],
   },
@@ -104,6 +116,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   connectivityWarning,
 }) => {
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
+  const [storeHubSurface, setStoreHubSurface] = useState<'business-review' | 'account-transitions'>('business-review');
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [forbiddenError, setForbiddenError] = useState<string | null>(null);
@@ -316,7 +329,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                 <DisputesView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
               {activeModule === 'users' && api && (
-                <UsersView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+                <UsersView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} canManageAccounts={user.assignmentContext?.effectivePermissions.includes('users.manage_accounts') ?? false} />
               )}
               {activeModule === 'admin-team' && api && (
                 <AdminTeamView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />
@@ -324,8 +337,20 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               {activeModule === 'cases' && api && (
                 <CollaborationView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
-              {activeModule === 'sellers' && api && (
-                <SellersView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              {activeModule === 'sellers' && api && <SellersView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />}
+              {activeModule === 'store-hub' && api && (
+                <>
+                  <div className="view-container" role="tablist" aria-label="Store Hub management area">
+                    <button className={`btn ${storeHubSurface === 'business-review' ? 'btn-primary' : 'btn-secondary'}`} role="tab" aria-selected={storeHubSurface === 'business-review'} onClick={() => setStoreHubSurface('business-review')}>Business registrations</button>
+                    <button className={`btn ${storeHubSurface === 'account-transitions' ? 'btn-primary' : 'btn-secondary'}`} role="tab" aria-selected={storeHubSurface === 'account-transitions'} onClick={() => setStoreHubSurface('account-transitions')}>Existing-account transition cases</button>
+                  </div>
+                  {storeHubSurface === 'business-review'
+                    ? <StoreHubRegistrationsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+                    : <StoreHubAccountTransitionsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />}
+                </>
+              )}
+              {activeModule === 'store-hub-recovery' && api && (
+                <StoreHubManagerRecoveryView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
               {activeModule === 'products' && api && (
                 <ProductsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />

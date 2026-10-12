@@ -105,10 +105,10 @@ function createStoreHubReadinessContracts() {
 
     const registrationColumns = [
         ...cols('businesses', [['id','uuid',false],['display_name','text',false],['seller_account_id','uuid',true],['status','text',false],['verification_status','text',false]]),
-        ...cols('users', [['id','uuid',false],['auth_token_version','int4',false]]),
+        ...cols('users', [['id','uuid',false],['store_hub_employee_id','text',true],['auth_token_version','int4',false]]),
         ...cols('business_memberships', [['business_id','uuid',false],['user_id','uuid',false],['company_email','text',false],['authority_model','text',false],['business_role','text',false],['status','text',false]]),
-        ...cols('store_hub_business_registrations', [['id','uuid',false],['business_id','uuid',false],['registrant_id','uuid',false],['idempotency_key','text',false],['request_hash','text',false],['status','text',false],['reviewed_by','uuid',true],['reviewed_at','timestamptz',true],['review_reason','text',true],['created_at','timestamptz',false],['updated_at','timestamptz',false],['legal_owner_name','text',true],['legal_owner_email','text',true],['legal_owner_phone','text',true],['legal_owner_email_verified_at','timestamptz',true],['government_id_type','text',true],['government_id_number_encrypted','text',true],['registration_type','text',true],['registration_number_encrypted','text',true],['tax_identification_number_encrypted','text',true],['tax_not_applicable','bool',false],['proof_of_address_type','text',true]]),
-        ...cols('store_hub_business_verification_documents', [['id','uuid',false],['business_id','uuid',false],['uploaded_by','uuid',true],['document_type','text',false],['storage_key','text',false],['file_name','text',false],['file_size','int4',false],['mime_type','text',false],['status','text',false],['rejection_note','text',true],['created_at','timestamptz',false]]),
+        ...cols('store_hub_business_registrations', [['id','uuid',false],['business_id','uuid',false],['registrant_id','uuid',true],['designated_manager_name','text',true],['designated_manager_email','text',true],['designated_manager_phone','text',true],['idempotency_key','text',false],['request_hash','text',false],['status','text',false],['reviewed_by','uuid',true],['reviewed_at','timestamptz',true],['review_reason','text',true],['created_at','timestamptz',false],['updated_at','timestamptz',false],['legal_owner_name','text',true],['legal_owner_email','text',true],['legal_owner_phone','text',true],['legal_owner_email_verified_at','timestamptz',true],['government_id_type','text',true],['government_id_number_encrypted','text',true],['registration_type','text',true],['registration_number_encrypted','text',true],['tax_identification_number_encrypted','text',true],['tax_not_applicable','bool',false],['proof_of_address_type','text',true]]),
+        ...cols('store_hub_business_verification_documents', [['id','uuid',false],['business_id','uuid',false],['uploaded_by','uuid',true],['document_type','text',false],['storage_key','text',false],['file_name','text',false],['file_size','int4',false],['mime_type','text',false],['status','text',false],['rejection_note','text',true],['reviewed_by','uuid',true],['reviewed_at','timestamptz',true],['deleted_at','timestamptz',true],['deleted_by','uuid',true],['deletion_reason','text',true],['superseded_by','uuid',true],['purge_status','text',false],['purge_requested_at','timestamptz',true],['purge_requested_by','uuid',true],['purge_reason','text',true],['purged_at','timestamptz',true],['purged_by','uuid',true],['purge_error_code','text',true],['created_at','timestamptz',false]]),
         ...cols('store_hub_owner_email_verification_tokens', [['id','uuid',false],['business_id','uuid',false],['token_hash','text',false],['email','text',false],['created_by','uuid',true],['expires_at','timestamptz',false],['consumed_at','timestamptz',true],['revoked_at','timestamptz',true],['created_at','timestamptz',false]]),
     ];
     const registrationObjects = objectChecks({
@@ -118,14 +118,22 @@ function createStoreHubReadinessContracts() {
             ['store_hub_business_registrations','store_hub_business_registrations_reviewed_by_fkey','f',['reviewed_by','references users(id)','on delete restrict']],
             ['store_hub_business_registrations','store_hub_business_registrations_business_id_key','u',['business_id']],
             ['store_hub_business_registrations','store_hub_business_registrati_registrant_id_idempotency_key_key','u',['registrant_id','idempotency_key']],
+            ['store_hub_business_registrations','idx_store_hub_registration_idempotency_key','u',['idempotency_key']],
             ['store_hub_business_registrations','store_hub_registration_review_consistent','c',['status = any','pending','submitted','reviewed_at is null','reviewed_by is null','needs_resubmission','reviewed_at is not null','reviewed_by is not null']],
             ['store_hub_business_registrations','store_hub_business_registrations_status_check','c',['pending','submitted','under_review','verified','rejected','needs_resubmission','suspended']],
             ['store_hub_business_verification_documents','store_hub_business_verification_documents_business_id_fkey','f',['business_id','references businesses(id)','on delete restrict']],
             ['store_hub_business_verification_documents','store_hub_business_verification_documents_uploaded_by_fkey','f',['uploaded_by','references users(id)','on delete set null']],
+            ['store_hub_business_verification_documents','store_hub_business_verification_documents_reviewed_by_fkey','f',['reviewed_by','references users(id)','on delete set null']],
+            ['store_hub_business_verification_documents','store_hub_business_verification_documents_deleted_by_fkey','f',['deleted_by','references users(id)','on delete set null']],
+            ['store_hub_business_verification_documents','store_hub_business_verification_documents_superseded_by_fkey','f',['superseded_by','references store_hub_business_verification_documents(id)','on delete set null']],
             ['store_hub_business_verification_documents','store_hub_business_verification_documents_document_type_check','c',['government_id_front','government_id_back','selfie_liveness','business_registration','tax_document','proof_of_address','authorization_document','additional_compliance']],
             ['store_hub_business_verification_documents','store_hub_business_verification_documents_file_size_check','c',['file_size >= 1','file_size <= 12582912']],
             ['store_hub_business_verification_documents','store_hub_business_verification_documents_mime_type_check','c',['application/pdf','image/jpeg','image/png','image/webp']],
-            ['store_hub_business_verification_documents','store_hub_business_verification_documents_status_check','c',['submitted','under_review','verified','rejected','needs_resubmission','suspended']],
+            ['store_hub_business_verification_documents','store_hub_business_verification_documents_status_check','c',['submitted','under_review','verified','rejected','needs_resubmission','suspended','superseded','deleted']],
+            ['store_hub_business_verification_documents','store_hub_business_verification_documents_purge_status_check','c',['not_requested','pending','failed','purged']],
+            ['store_hub_business_verification_documents','store_hub_business_verification_documents_purge_state_check','c',['purge_requested_at is null','purge_requested_at is not null','purged_at is null','purged_at is not null','purge_error_code is null','purge_error_code is not null']],
+            ['store_hub_business_verification_documents','store_hub_business_verification_documen_purge_requested_by_fkey','f',['purge_requested_by','references users(id)','on delete set null']],
+            ['store_hub_business_verification_documents','store_hub_business_verification_documents_purged_by_fkey','f',['purged_by','references users(id)','on delete set null']],
             ['store_hub_owner_email_verification_tokens','store_hub_owner_email_verification_tokens_business_id_fkey','f',['business_id','references businesses(id)','on delete cascade']],
             ['store_hub_owner_email_verification_tokens','store_hub_owner_email_verification_tokens_created_by_fkey','f',['created_by','references users(id)','on delete set null']],
             ['store_hub_owner_email_verification_tokens','store_hub_owner_email_verification_tokens_token_hash_key','u',['token_hash']],
@@ -135,6 +143,7 @@ function createStoreHubReadinessContracts() {
         indexes: [
             ['store_hub_business_registrations','idx_store_hub_business_registrations_status',false,['status','created_at']],
             ['store_hub_business_verification_documents','idx_store_hub_verification_documents_business',false,['business_id','created_at']],
+            ['store_hub_business_verification_documents','idx_store_hub_verification_documents_active',false,['business_id','status','deleted_at is null']],
             ['store_hub_owner_email_verification_tokens','idx_store_hub_owner_email_one_current_token',true,['business_id','consumed_at is null','revoked_at is null']],
             ['store_hub_owner_email_verification_tokens','idx_store_hub_owner_email_tokens_expiry',false,['expires_at']],
         ],
@@ -144,13 +153,13 @@ function createStoreHubReadinessContracts() {
 
     const workforceColumns = [
         ...cols('business_memberships', [['id','uuid',false],['business_id','uuid',false],['user_id','uuid',false],['company_email','text',false],['authority_model','text',false],['business_role','text',false],['status','text',false],['invited_by','uuid',true],['joined_at','timestamptz',true],['updated_at','timestamptz',false]]),
-        ...cols('store_hub_setup_invitations', [['id','uuid',false],['business_id','uuid',false],['account_type','text',false],['email','text',false],['token_hash','text',false],['status','text',false],['invited_by','uuid',false],['redeemed_by','uuid',true],['expires_at','timestamptz',false],['redeemed_at','timestamptz',true],['revoked_at','timestamptz',true],['contact_phone','text',true],['created_at','timestamptz',false],['updated_at','timestamptz',false]]),
+        ...cols('store_hub_setup_invitations', [['id','uuid',false],['business_id','uuid',false],['account_type','text',false],['employee_id','text',false],['employee_name','text',true],['email','text',false],['token_hash','text',false],['status','text',false],['invited_by','uuid',false],['redeemed_by','uuid',true],['expires_at','timestamptz',false],['redeemed_at','timestamptz',true],['revoked_at','timestamptz',true],['contact_phone','text',true],['created_at','timestamptz',false],['updated_at','timestamptz',false]]),
         ...cols('delivery_worker_memberships', [['id','uuid',false],['business_id','uuid',false],['user_id','uuid',false],['email','text',false],['contact_phone','text',false],['status','text',false],['created_by','uuid',true],['activated_at','timestamptz',true],['revoked_at','timestamptz',true],['created_at','timestamptz',false],['updated_at','timestamptz',false]]),
         ...cols('business_manager_recovery_credentials', [['id','uuid',false],['business_id','uuid',false],['code_hash','text',false],['code_version','int4',false],['created_by','uuid',true],['expires_at','timestamptz',false],['consumed_at','timestamptz',true],['revoked_at','timestamptz',true],['failed_attempt_count','int4',false],['created_at','timestamptz',false]]),
-        ...cols('store_hub_manager_recovery_cases', [['id','uuid',false],['business_id','uuid',false],['requested_manager_user_id','uuid',false],['authorization_path','text',false],['recovery_credential_id','uuid',true],['status','text',false],['proof_reference','text',true],['opened_by_user_id','uuid',true],['decided_by','uuid',true],['decision_reason','text',true],['decided_at','timestamptz',true],['created_at','timestamptz',false],['updated_at','timestamptz',false]]),
+        ...cols('store_hub_manager_recovery_cases', [['id','uuid',false],['business_id','uuid',false],['requested_manager_user_id','uuid',false],['authorization_path','text',false],['recovery_credential_id','uuid',true],['status','text',false],['proof_reference','text',true],['opened_by_user_id','uuid',true],['decided_by','uuid',true],['decision_reason','text',true],['decided_at','timestamptz',true],['previous_manager_user_id','uuid',true],['created_at','timestamptz',false],['updated_at','timestamptz',false]]),
         ...cols('store_hub_audit_events', [['id','uuid',false],['business_id','uuid',false],['actor_user_id','uuid',true],['action','text',false],['target_type','text',true],['target_id','text',true],['reason','text',true],['request_id','text',true],['metadata','jsonb',false],['created_at','timestamptz',false]]),
         ...cols('businesses', [['id','uuid',false],['display_name','text',false],['status','text',false],['verification_status','text',false]]),
-        ...cols('users', [['id','uuid',false],['auth_token_version','int4',false]]),
+        ...cols('users', [['id','uuid',false],['store_hub_employee_id','text',true],['auth_token_version','int4',false]]),
     ];
     const workforceObjects = objectChecks({
         constraints: [
@@ -161,7 +170,7 @@ function createStoreHubReadinessContracts() {
             ['business_memberships','business_memberships_authority_role_check','c',["authority_model = 'legacy'",'business_role = any','owner','staff',"authority_model = 'store_hub'",'manager','seller']],
             ['business_memberships','business_memberships_business_id_user_id_key','u',['business_id','user_id']],
             ['business_memberships','business_memberships_business_id_company_email_key','u',['business_id','company_email']],
-            ['store_hub_setup_invitations','store_hub_setup_invitations_account_type_check','c',['seller','delivery_worker']],
+            ['store_hub_setup_invitations','store_hub_setup_invitations_account_type_check','c',['manager','seller','delivery_worker']],
             ['store_hub_setup_invitations','store_hub_setup_invitations_status_check','c',['pending','redeemed','expired','revoked']],
             ['store_hub_setup_invitations','store_hub_setup_invitations_business_id_fkey','f',['business_id','references businesses(id)','on delete cascade']],
             ['store_hub_setup_invitations','store_hub_setup_invitations_invited_by_fkey','f',['invited_by','references users(id)','on delete restrict']],
@@ -189,6 +198,7 @@ function createStoreHubReadinessContracts() {
             ['store_hub_manager_recovery_cases','store_hub_manager_recovery_cases_recovery_credential_id_fkey','f',['recovery_credential_id','references business_manager_recovery_credentials(id)','on delete restrict']],
             ['store_hub_manager_recovery_cases','store_hub_manager_recovery_cases_opened_by_user_id_fkey','f',['opened_by_user_id','references users(id)','on delete set null']],
             ['store_hub_manager_recovery_cases','store_hub_manager_recovery_cases_decided_by_fkey','f',['decided_by','references users(id)','on delete restrict']],
+            ['store_hub_manager_recovery_cases','store_hub_manager_recovery_cases_previous_manager_user_id_fkey','f',['previous_manager_user_id','references users(id)','on delete set null']],
             ['store_hub_manager_recovery_cases','store_hub_recovery_case_path_consistent','c',["authorization_path = 'owner_code'",'recovery_credential_id is not null','proof_reference is null',"authorization_path = 'admin_verified_owner'",'recovery_credential_id is null','proof_reference is not null']],
             ['store_hub_manager_recovery_cases','store_hub_recovery_case_decision_consistent','c',["status = 'open'",'decided_by is null','decided_at is null',"status <> 'open'",'decided_by is not null','decided_at is not null']],
             ['users','users_auth_token_version_check','c',['auth_token_version >= 0']],
@@ -198,6 +208,7 @@ function createStoreHubReadinessContracts() {
             ['business_memberships','idx_store_hub_membership_email_per_business',true,['business_id','lower(company_email)','authority_model =']],
             ['store_hub_setup_invitations','idx_store_hub_one_pending_invitation_per_recipient',true,['business_id','account_type','lower(email)','status =']],
             ['store_hub_setup_invitations','store_hub_setup_invitations_token_hash_key',true,['token_hash']],
+            ['store_hub_setup_invitations','idx_store_hub_setup_invitation_employee_id_unique',true,['employee_id']],
             ['store_hub_setup_invitations','idx_store_hub_setup_invitations_email',false,['lower(email)','status','expires_at']],
             ['store_hub_setup_invitations','idx_store_hub_setup_invitations_business',false,['business_id','status','expires_at']],
             ['delivery_worker_memberships','delivery_worker_memberships_business_id_user_id_key',true,['business_id','user_id']],
@@ -212,6 +223,7 @@ function createStoreHubReadinessContracts() {
             ['store_hub_audit_events','idx_store_hub_audit_actor_created',false,['actor_user_id','created_at']],
             ['store_hub_audit_events','idx_store_hub_audit_action_created',false,['action','created_at']],
             ['users','idx_users_email_lower_unique',true,['lower(email)']],
+            ['users','idx_users_store_hub_employee_id_unique',true,['store_hub_employee_id']],
         ],
         triggers: [
             ['business_memberships','trg_business_memberships_updated_at','set_updated_at',['before update']],
@@ -882,11 +894,95 @@ function createStoreHubReadinessContracts() {
         ],
     });
 
+    const accountTransitionsRelations = [
+        'store_hub_account_transition_cases',
+        'store_hub_account_transition_case_events',
+    ];
+    const accountTransitionsColumns = [
+        ...cols('store_hub_account_transition_cases', [
+            ['id', 'uuid', false],
+            ['dataset_id', 'text', false],
+            ['inventory_run_id', 'text', false],
+            ['inventory_query_sha256', 'text', false],
+            ['source_revision', 'text', false],
+            ['schema_revision', 'text', false],
+            ['provenance', 'text', false],
+            ['scope_reference', 'text', false],
+            ['inventory_case_key', 'text', false],
+            ['subject_user_id', 'uuid', false],
+            ['business_id', 'uuid', true],
+            ['target_relationship_type', 'text', false],
+            ['inventory_disposition', 'text', false],
+            ['inventory_reason_codes', '_text', false],
+            ['evidence_references', 'jsonb', false],
+            ['primary_outcome', 'text', true],
+            ['primary_rationale', 'text', true],
+            ['primary_reviewer_id', 'uuid', true],
+            ['primary_authority_reference', 'text', true],
+            ['primary_conflict_check', 'text', true],
+            ['primary_decided_at', 'timestamptz', true],
+            ['appeal_requested', 'bool', false],
+            ['appeal_reason', 'text', true],
+            ['appeal_evidence_references', 'jsonb', false],
+            ['appeal_reviewer_id', 'uuid', true],
+            ['appeal_authority_reference', 'text', true],
+            ['appeal_conflict_check', 'text', true],
+            ['appeal_outcome', 'text', true],
+            ['appeal_rationale', 'text', true],
+            ['appeal_decided_at', 'timestamptz', true],
+            ['status', 'text', false],
+            ['account_unchanged', 'bool', false],
+            ['created_by', 'uuid', false],
+            ['created_at', 'timestamptz', false],
+            ['updated_at', 'timestamptz', false],
+        ]),
+        ...cols('store_hub_account_transition_case_events', [
+            ['id', 'uuid', false],
+            ['case_id', 'uuid', false],
+            ['actor_user_id', 'uuid', false],
+            ['event_type', 'text', false],
+            ['authority_reference', 'text', true],
+            ['event_metadata', 'jsonb', false],
+            ['created_at', 'timestamptz', false],
+        ]),
+    ];
+    const accountTransitionsObjects = objectChecks({
+        constraints: [
+            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_pkey', 'p', ['id']],
+            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_subject_user_id_fkey', 'f', ['subject_user_id', 'references users(id)', 'on delete restrict']],
+            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_business_id_fkey', 'f', ['business_id', 'references businesses(id)', 'on delete restrict']],
+            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_primary_reviewer_id_fkey', 'f', ['primary_reviewer_id', 'references users(id)', 'on delete restrict']],
+            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_appeal_reviewer_id_fkey', 'f', ['appeal_reviewer_id', 'references users(id)', 'on delete restrict']],
+            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_created_by_fkey', 'f', ['created_by', 'references users(id)', 'on delete restrict']],
+            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_account_unchanged_check', 'c', ['account_unchanged = true']],
+            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_check2', 'c', ['appeal_reviewer_id is null', 'appeal_reviewer_id <> primary_reviewer_id']],
+            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_check4', 'c', ['primary_reviewer_id is null', 'primary_reviewer_id <> subject_user_id']],
+            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_check5', 'c', ['appeal_reviewer_id is null', 'appeal_reviewer_id <> subject_user_id']],
+            ['store_hub_account_transition_cases', 'store_hub_account_transition__dataset_id_inventory_run_id_i_key', 'u', ['dataset_id', 'inventory_run_id', 'inventory_case_key']],
+            ['store_hub_account_transition_case_events', 'store_hub_account_transition_case_events_pkey', 'p', ['id']],
+            ['store_hub_account_transition_case_events', 'store_hub_account_transition_case_events_case_id_fkey', 'f', ['case_id', 'references store_hub_account_transition_cases(id)', 'on delete restrict']],
+            ['store_hub_account_transition_case_events', 'store_hub_account_transition_case_events_actor_user_id_fkey', 'f', ['actor_user_id', 'references users(id)', 'on delete restrict']],
+        ],
+        indexes: [
+            ['store_hub_account_transition_cases', 'idx_store_hub_transition_cases_status_created', false, ['status', 'created_at', 'id']],
+            ['store_hub_account_transition_cases', 'idx_store_hub_transition_cases_subject', false, ['subject_user_id', 'created_at desc']],
+            ['store_hub_account_transition_case_events', 'idx_store_hub_transition_case_events_case', false, ['case_id', 'created_at', 'id']],
+        ],
+        triggers: [
+            ['store_hub_account_transition_cases', 'trg_store_hub_transition_cases_updated_at', 'set_updated_at', ['before update']],
+            ['store_hub_account_transition_case_events', 'trg_store_hub_transition_events_append_only', 'prevent_store_hub_transition_event_mutation', ['before', 'delete', 'update']],
+        ],
+        functions: [
+            ['prevent_store_hub_transition_event_mutation', ['store hub account-transition case events are append-only']],
+        ],
+    });
+
     return {
         REGISTRATION: { checks: [...registrationRelations.map(relation), ...registrationColumns, ...registrationObjects] },
         WORKFORCE: { checks: [...workforceRelations.map(relation), ...workforceColumns, ...workforceObjects] },
         CATALOG: { checks: [...catalogRelations.map(relation), ...catalogColumns, ...catalogObjects] },
         PAYOUT: { checks: [...payoutRelations.map(relation), ...payoutColumns, ...payoutObjects] },
+        ACCOUNT_TRANSITIONS: { checks: [...accountTransitionsRelations.map(relation), ...accountTransitionsColumns, ...accountTransitionsObjects] },
         // Each compatibility surface stays independently UNKNOWN until its
         // own repository-query contract has been inventoried and verified.
         SELLER_COMMERCE: { checks: [...sellerCommerceRelations.map(relation), ...sellerCommerceColumns, ...sellerCommerceObjects] },

@@ -93,7 +93,7 @@ function buildCoverageChecks() {
     'birthdate', 'age', 'sex', 'marital_status', 'lives_in', 'first_name',
     'middle_name', 'last_name', 'email_verification_status', 'email_verified_at',
     'phone_verification_status', 'phone_verified_at', 'admin_role',
-    'admin_employee_id', 'admin_department', 'seller_type', 'seller_onboarding_step',
+    'admin_employee_id', 'store_hub_employee_id', 'admin_department', 'seller_type', 'seller_onboarding_step',
     'seller_onboarding_completed', 'seller_can_sell', 'business_type', 'store_name',
     'business_address', 'business_city', 'business_country', 'government_id_number',
     'business_registration_number', 'tax_identification_number', 'payout_method',

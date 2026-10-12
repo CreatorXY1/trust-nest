@@ -7,11 +7,11 @@ const CANONICAL_MODULES = {
     // Admin Team is a governed workforce surface available only to roles that
     // also carry the explicit admin_team.* permission in CANONICAL_POLICY.
     FULFILLMENT_AND_LOGISTICS: ['orders', 'logistics', 'dashboard', 'admin_team', 'cases'],
-    TRUST_SAFETY_AND_RESOLUTION: ['disputes', 'buyer_support', 'dashboard', 'admin_team', 'cases'],
-    MERCHANT_AND_CATALOG: ['sellers', 'products', 'dashboard', 'admin_team', 'cases'],
+    TRUST_SAFETY_AND_RESOLUTION: ['disputes', 'buyer_support', 'store_hub_recovery', 'dashboard', 'admin_team', 'cases'],
+    MARKETPLACE_AND_CATALOG: ['sellers', 'products', 'dashboard', 'admin_team', 'cases'],
+    STORE_HUB_AND_ACCOUNT_OPERATIONS: ['store_hub', 'users', 'dashboard', 'admin_team', 'cases'],
     FINANCE_AND_ESCROW: ['payments', 'dashboard', 'admin_team', 'cases'],
     PLATFORM_GOVERNANCE: [
-        'users',
         'admin_team',
         'dashboard',
         'platform_governance',
@@ -59,6 +59,8 @@ const CANONICAL_POLICY = {
             'disputes.view',
             'disputes.update_status',
             'buyer_support.view',
+            'storehub.manager_recovery.view',
+            'storehub.manager_recovery.decide',
             'cases.docket.view',
             'cases.rfi.create',
             'cases.rfi.view',
@@ -70,6 +72,8 @@ const CANONICAL_POLICY = {
             'disputes.view',
             'disputes.update_status',
             'buyer_support.view',
+            'storehub.manager_recovery.view',
+            'storehub.manager_recovery.decide',
             'disputes.resolve',
             'disputes.resolve_appeal',
             'admin_team.view',
@@ -85,7 +89,7 @@ const CANONICAL_POLICY = {
             'cases.grant.manage',
         ],
     },
-    MERCHANT_AND_CATALOG: {
+    MARKETPLACE_AND_CATALOG: {
         TEAM_MEMBER: [
             'dashboard.view',
             'sellers.view',
@@ -122,11 +126,33 @@ const CANONICAL_POLICY = {
             'cases.grant.manage',
         ],
     },
+    STORE_HUB_AND_ACCOUNT_OPERATIONS: {
+        TEAM_MEMBER: [
+            'dashboard.view', 'users.view', 'users.verify',
+            'store_hub.business_verification.view', 'store_hub.business_verification.review',
+            'store_hub.account_transitions.view', 'store_hub.account_transitions.intake',
+            'store_hub.account_transitions.decide',
+            'cases.docket.view', 'cases.rfi.create', 'cases.rfi.view', 'cases.rfi.respond', 'cases.rfi.resolve',
+        ],
+        TEAM_LEADER: [
+            'dashboard.view', 'users.view', 'users.verify', 'users.manage_accounts',
+            'store_hub.business_verification.view', 'store_hub.business_verification.review',
+            'store_hub.account_transitions.view', 'store_hub.account_transitions.intake',
+            'store_hub.account_transitions.decide', 'store_hub.account_transitions.appeal',
+            'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke',
+            'admin.enrollment.provision', 'admin.enrollment.revoke',
+            'cases.docket.view', 'cases.rfi.create', 'cases.rfi.view', 'cases.rfi.respond',
+            'cases.rfi.resolve', 'cases.grant.manage',
+        ],
+    },
     FINANCE_AND_ESCROW: {
         TEAM_MEMBER: [
             'dashboard.view',
             'payments.view',
+            'store_hub.payout_destinations.view',
+            'store_hub.payout_destinations.review',
             'escrow.freeze',
+            'escrow.release',
             'cases.docket.view',
             'cases.rfi.create',
             'cases.rfi.view',
@@ -136,6 +162,8 @@ const CANONICAL_POLICY = {
         TEAM_LEADER: [
             'dashboard.view',
             'payments.view',
+            'store_hub.payout_destinations.view',
+            'store_hub.payout_destinations.review',
             'escrow.freeze',
             'escrow.release',
             'escrow.refund',
@@ -157,15 +185,11 @@ const CANONICAL_POLICY = {
     PLATFORM_GOVERNANCE: {
         TEAM_MEMBER: [
             'dashboard.view',
-            'users.view',
-            'users.verify',
             'cases.docket.view',
             'cases.rfi.view',
         ],
         TEAM_LEADER: [
             'dashboard.view',
-            'users.view',
-            'users.verify',
             'admin_team.view',
             'admin.invite.generate',
             'admin.invite.revoke',
@@ -176,8 +200,6 @@ const CANONICAL_POLICY = {
         ],
         PLATFORM_ADMINISTRATOR: [
             'dashboard.view',
-            'users.view',
-            'users.verify',
             'admin_team.view',
             'admin.invite.generate',
             'admin.invite.revoke',

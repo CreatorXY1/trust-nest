@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
+import AccountTransitionAppeals from '../../components/account/AccountTransitionAppeals';
 import Input, { Select } from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
 import Spinner from '../../components/ui/Spinner';
@@ -1130,6 +1131,8 @@ export default function ProfilePage() {
           ) : null}
         </aside>
       </section>
+
+      <AccountTransitionAppeals />
 
       <Modal
         isOpen={locationModalOpen}

@@ -52,9 +52,21 @@ class SellerRepository {
                     seller_type=$2,
                     seller_onboarding_step=$3,
                     seller_onboarding_completed=$4,
-                    seller_can_sell=$5
+                    seller_can_sell=$5,
+                    auth_token_version=COALESCE(auth_token_version,0)
+                        + CASE WHEN role IS DISTINCT FROM 'seller' THEN 1 ELSE 0 END
               WHERE id=$1
-              RETURNING ${userPublicSelect}`,
+                AND deleted_at IS NULL
+                AND role IN ('buyer','seller','admin')
+                AND NOT EXISTS (
+                    SELECT 1 FROM business_memberships bm
+                     WHERE bm.user_id=users.id AND bm.authority_model='STORE_HUB'
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM delivery_worker_memberships dw
+                     WHERE dw.user_id=users.id
+                )
+              RETURNING ${userPublicSelect}, auth_token_version`,
             [userId, 'business', onboarding.step, onboarding.completed, onboarding.canSell]
         );
         return result.rows[0] ?? null;
@@ -545,12 +557,24 @@ class SellerRepository {
                     payout_method=$14,
                     payout_account=$15,
                     preferred_currency=$16,
+                    auth_token_version=COALESCE(auth_token_version,0)
+                        + CASE WHEN role IS DISTINCT FROM $1 THEN 1 ELSE 0 END,
                     verification_status = CASE
                       WHEN verification_status IN ('VERIFIED','SUSPENDED') THEN verification_status
                       ELSE 'PENDING'
                     END
               WHERE id=$17
-              RETURNING ${userPublicSelect}`,
+                AND deleted_at IS NULL
+                AND role IN ('buyer','seller','admin')
+                AND NOT EXISTS (
+                    SELECT 1 FROM business_memberships bm
+                     WHERE bm.user_id=users.id AND bm.authority_model='STORE_HUB'
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM delivery_worker_memberships dw
+                     WHERE dw.user_id=users.id
+                )
+              RETURNING ${userPublicSelect}, auth_token_version`,
             [
                 role,
                 sellerType,

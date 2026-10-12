@@ -1,20 +1,17 @@
-import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { authAPI } from '../../services/api';
 import BrandLogo from '../../components/layout/BrandLogo';
-import OtpVerificationModal from '../../components/auth/OtpVerificationModal';
-
-const OTP_EXPIRES_IN_SECONDS = 5 * 60;
 
 // ── Stepper definition ───────────────────────────────────────────────────────
 const STEPS = [
-  { number: 1, title: 'Account Setup', short: 'Account' },
+  { number: 1, title: 'Manager Designation', short: 'Manager' },
   { number: 2, title: 'Business Identity', short: 'Business' },
   { number: 3, title: 'Ownership & Authorization', short: 'Ownership' },
   { number: 4, title: 'Verification & Compliance', short: 'Compliance' },
-  { number: 5, title: 'Payout Setup', short: 'Payout' },
+  { number: 5, title: 'Review & Submit', short: 'Review' },
 ];
 
 // ── Initial form states ─────────────────────────────────────────────────────
@@ -47,6 +44,7 @@ const initialOwnershipForm = {
   isOwner: true,
   role: 'OWNER',
   ownerRepresentativeName: '',
+  ownerEmail: '',
   ownerIdNumber: '',
   contactNumber: '',
   authorizationType: '',
@@ -63,26 +61,13 @@ const initialComplianceForm = {
   proofOfAddressType: 'Utility Bill',
 };
 
-const initialPayoutForm = {
-  method: 'BANK_ACCOUNT',
-  currency: 'PHP',
-  accountHolderName: '',
-  provider: '',
-  accountIdentifier: '',
-};
-
 // ── Utility helpers ─────────────────────────────────────────────────────────
-
-function isEmailVerified(user) {
-  if (!user) return false;
-  return Boolean(user.email_verified_at) || user.email_verification_status === 'VERIFIED';
-}
 
 function mapApiError(err) {
   const status = err?.status;
   const msg = err?.message ?? 'An unexpected error occurred. Please try again.';
   if (status === 400) return `Validation error: ${msg}`;
-  if (status === 403) return 'Your TrustNest account email must be verified before registering a business. Please verify your email and try again.';
+  if (status === 403) return msg;
   if (status === 409) {
     return (msg.includes('relationship') || msg.includes('already'))
       ? 'This account already has an active Store Hub business relationship. You cannot register an additional business.'
@@ -210,8 +195,7 @@ function PageShell({ children, isDark }) {
               lineHeight: 1.5,
             }}
           >
-            Complete the 5-step registration to establish your business shop in Davao City.
-            The registrant becomes the business’s sole initial <strong>Manager</strong>.
+            The legal Owner submits business evidence and designates the employee who will operate Store Hub as Manager. Admin reviews the Owner and business information.
           </p>
         </div>
 
@@ -563,403 +547,35 @@ function SecondaryButton({ onClick, type = 'button', disabled, children, id, isD
   );
 }
 
-// ── STEP 1: Account Setup ───────────────────────────────────────────────────
-
-function Step1AccountSetup({
-  isAuthenticated,
-  user,
-  accountForm,
-  setAccountForm,
-  onAccountCreated,
-  onContinue,
-  isDark,
-}) {
-  const { register, verifyOtp, resendOtp, refreshUser } = useAuth();
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [resendingEmail, setResendingEmail] = useState(false);
-  const [emailSent, setEmailSent] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [otpState, setOtpState] = useState({
-    isOpen: false,
-    otpSessionId: '',
-    maskedEmail: '',
-    expiresIn: OTP_EXPIRES_IN_SECONDS,
-  });
-
-  const pwd = accountForm.password;
-  const passwordRules = [
-    { label: 'More than 8 characters (min. 9)', valid: pwd.length > 8 },
-    { label: 'At least 1 uppercase letter (A-Z)', valid: /[A-Z]/.test(pwd) },
-    { label: 'At least 1 lowercase letter (a-z)', valid: /[a-z]/.test(pwd) },
-    { label: 'At least 1 number (0-9)', valid: /[0-9]/.test(pwd) },
-    { label: 'At least 1 symbol / special character', valid: /[^A-Za-z0-9]/.test(pwd) },
-  ];
-  const isPasswordValid = passwordRules.every((r) => r.valid);
-
-  function update(field, val) {
-    setAccountForm((prev) => ({ ...prev, [field]: val }));
-  }
-
-  async function handleRegister(e) {
-    e.preventDefault();
-    if (!accountForm.firstName.trim() || !accountForm.lastName.trim()) {
-      setError('First Name and Last Name are required.');
-      return;
-    }
-    if (!accountForm.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountForm.email.trim())) {
-      setError('A valid email address is required.');
-      return;
-    }
-    if (!accountForm.phone.trim()) {
-      setError('Contact Phone Number is required.');
-      return;
-    }
-    if (!isPasswordValid) {
-      setError('Password does not satisfy the security policy requirements.');
-      return;
-    }
-    if (accountForm.password !== accountForm.confirmPassword) {
-      setError('Password confirmation does not match.');
-      return;
-    }
-
-    setSubmitting(true);
+// ── STEP 1: Owner-designated Manager details ─────────────────────────────────
+function Step1AccountSetup({ accountForm, setAccountForm, onContinue, isDark }) {
+  const [error,setError]=useState('');
+  const update=(field,value)=>setAccountForm((current)=>({...current,[field]:value}));
+  function submit(event) {
+    event.preventDefault();
+    const name=[accountForm.firstName,accountForm.middleName,accountForm.lastName].map((part)=>part.trim()).filter(Boolean).join(' ');
+    if(name.length<2) return setError('Enter the full name of the Manager designated by the business Owner.');
+    if(name.length>120) return setError('The Manager’s full name must be 120 characters or fewer.');
+    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(accountForm.email.trim())) return setError('Enter the designated Manager email address.');
+    if(accountForm.phone.trim().length<5) return setError('Enter the designated Manager contact phone.');
     setError('');
-    try {
-      const fullName = [accountForm.firstName, accountForm.middleName, accountForm.lastName]
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .join(' ');
-
-      const res = await register({
-        accountType: 'buyer',
-        portal: 'store_hub',
-        name: fullName,
-        firstName: accountForm.firstName.trim(),
-        middleName: accountForm.middleName.trim() || null,
-        lastName: accountForm.lastName.trim(),
-        email: accountForm.email.trim().toLowerCase(),
-        phone: accountForm.phone.trim(),
-        password: accountForm.password,
-        confirmPassword: accountForm.confirmPassword,
-      });
-
-      if (res?.otpRequired) {
-        setOtpState({
-          isOpen: true,
-          otpSessionId: res.otpSessionId,
-          maskedEmail: res.maskedEmail || accountForm.email,
-          expiresIn: res.expiresIn || OTP_EXPIRES_IN_SECONDS,
-        });
-        return;
-      }
-
-      onAccountCreated();
-    } catch (err) {
-      setError(err?.message || 'Account registration failed. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
+    onContinue();
   }
-
-  async function handleOtpVerify({ otpSessionId, code }) {
-    await verifyOtp({ otpSessionId, code });
-    setOtpState((prev) => ({ ...prev, isOpen: false }));
-    onAccountCreated();
-  }
-
-  async function handleResendEmail() {
-    setResendingEmail(true);
-    setError('');
-    setEmailSent(false);
-    try {
-      await authAPI.requestEmailVerification();
-      setEmailSent(true);
-    } catch (err) {
-      setError(err?.message || 'Could not send verification email.');
-    } finally {
-      setResendingEmail(false);
-    }
-  }
-
-  async function handleRefreshUser() {
-    setRefreshing(true);
-    setError('');
-    try {
-      const updated = await refreshUser();
-      if (!isEmailVerified(updated)) {
-        setError('Email is still unverified. Please check your inbox and verify, then refresh again.');
-      }
-    } catch (err) {
-      setError(err?.message || 'Could not refresh account status.');
-    } finally {
-      setRefreshing(false);
-    }
-  }
-
-  // Case A: User is already authenticated
-  if (isAuthenticated && user) {
-    const verified = isEmailVerified(user);
-
-    return (
-      <div
-        style={{
-          background: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
-          borderRadius: 20,
-          border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid #e2e8f0',
-          padding: '28px 24px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-          <span style={{ fontSize: 28 }}>👤</span>
-          <div>
-            <h2 style={{ fontSize: 18, fontWeight: 800, color: isDark ? '#f8fafc' : '#0f172a', margin: 0 }}>
-              Step 1: Account Setup — Manager Identity
-            </h2>
-            <p style={{ fontSize: 13, color: isDark ? '#94a3b8' : '#64748b', margin: '3px 0 0' }}>
-              Your authenticated identity will be bound as the prospective business’s sole initial Manager.
-            </p>
-          </div>
-        </div>
-
-        <ErrorBanner message={error} />
-
-        <div
-          style={{
-            background: verified
-              ? (isDark ? 'rgba(16,185,129,0.08)' : '#ecfdf5')
-              : (isDark ? 'rgba(245,158,11,0.08)' : '#fffbeb'),
-            border: verified
-              ? (isDark ? '1px solid rgba(16,185,129,0.3)' : '1px solid #a7f3d0')
-              : (isDark ? '1px solid rgba(245,158,11,0.3)' : '1px solid #fde68a'),
-            borderRadius: 14,
-            padding: 18,
-            marginBottom: 24,
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
-            <div>
-              <p style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: verified ? '#10b981' : '#f59e0b', margin: 0 }}>
-                {verified ? '✓ Verified TrustNest Identity' : '⏳ Email Verification Pending'}
-              </p>
-              <h3 style={{ fontSize: 16, fontWeight: 800, color: isDark ? '#f8fafc' : '#0f172a', margin: '4px 0 2px' }}>
-                {user.name}
-              </h3>
-              <p style={{ fontSize: 13, color: isDark ? '#cbd5e1' : '#475569', margin: 0 }}>
-                {user.email} {user.phone && `· ${user.phone}`}
-              </p>
-            </div>
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                padding: '4px 10px',
-                borderRadius: 20,
-                background: verified ? '#059669' : '#d97706',
-                color: '#ffffff',
-              }}
-            >
-              {verified ? 'VERIFIED' : 'UNVERIFIED'}
-            </span>
-          </div>
-
-          {!verified && (
-            <div style={{ marginTop: 16, borderTop: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid #fde68a', paddingTop: 14 }}>
-              <p style={{ fontSize: 13, color: isDark ? '#fde68a' : '#92400e', marginBottom: 12 }}>
-                Email verification is required before continuing. Please verify <strong>{user.email}</strong>.
-              </p>
-              {emailSent && (
-                <div style={{ background: '#052e16', border: '1px solid #166534', borderRadius: 8, padding: '8px 12px', color: '#86efac', fontSize: 12, marginBottom: 12 }}>
-                  ✓ Verification link sent! Check your email inbox.
-                </div>
-              )}
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <SecondaryButton onClick={handleResendEmail} disabled={resendingEmail} isDark={isDark}>
-                  {resendingEmail ? 'Sending…' : '📩 Resend Verification Email'}
-                </SecondaryButton>
-                <SecondaryButton onClick={handleRefreshUser} disabled={refreshing} isDark={isDark}>
-                  {refreshing ? 'Checking…' : '🔄 Refresh Status'}
-                </SecondaryButton>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <PrimaryButton onClick={onContinue} disabled={!verified}>
-            Continue to Step 2: Business Identity →
-          </PrimaryButton>
-        </div>
+  return <section className="rounded-2xl border border-slate-200 bg-white p-6">
+    <h2 className="text-lg font-extrabold">Step 1: Owner-designated Manager</h2>
+    <p className="mt-2 text-sm text-slate-600">The business Owner submits these employee details to TrustNest Admin. The Owner does not create a Store Hub account. Admin provisions the Manager account after the business is verified.</p>
+    <ErrorBanner message={error}/>
+    <form className="mt-5 grid gap-4" onSubmit={submit}>
+      <div className="sh-grid-2" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14}}>
+        <FieldGroup label="Manager first name" required isDark={isDark}><TextInput value={accountForm.firstName} onChange={(event)=>update('firstName',event.target.value)} maxLength={80} required isDark={isDark}/></FieldGroup>
+        <FieldGroup label="Middle name" hint="optional" isDark={isDark}><TextInput value={accountForm.middleName} onChange={(event)=>update('middleName',event.target.value)} maxLength={80} isDark={isDark}/></FieldGroup>
       </div>
-    );
-  }
-
-  // Case B: Unauthenticated applicant creating their account
-  return (
-    <div
-      style={{
-        background: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
-        borderRadius: 20,
-        border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid #e2e8f0',
-        padding: '28px 24px',
-      }}
-    >
-      <OtpVerificationModal
-        isOpen={otpState.isOpen}
-        onClose={() => setOtpState((prev) => ({ ...prev, isOpen: false }))}
-        otpSessionId={otpState.otpSessionId}
-        maskedEmail={otpState.maskedEmail}
-        expiresIn={otpState.expiresIn}
-        onVerify={handleOtpVerify}
-        onResend={resendOtp}
-        title="Verify Your Email for Business Registration"
-        subtitle="We sent a 6-digit verification code to your email. Enter it to activate your manager identity."
-      />
-
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
-        <div>
-          <h2 style={{ fontSize: 18, fontWeight: 800, color: isDark ? '#f8fafc' : '#0f172a', margin: 0 }}>
-            Step 1: Account Setup — Manager Identity
-          </h2>
-          <p style={{ fontSize: 13, color: isDark ? '#94a3b8' : '#64748b', margin: '3px 0 0' }}>
-            Set up the account for the person who will be bound as the sole initial Manager.
-          </p>
-        </div>
-        <Link
-          to="/store-hub/login"
-          state={{ from: '/store-hub/register-business' }}
-          style={{
-            fontSize: 12,
-            fontWeight: 700,
-            color: '#10b981',
-            textDecoration: 'none',
-          }}
-        >
-          Already have an account? Sign in here →
-        </Link>
-      </div>
-
-      <ErrorBanner message={error} />
-
-      <form onSubmit={handleRegister} noValidate>
-        <div className="sh-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-          <FieldGroup label="First Name" required isDark={isDark}>
-            <TextInput
-              value={accountForm.firstName}
-              onChange={(e) => update('firstName', e.target.value)}
-              placeholder="e.g. Maria"
-              maxLength={80}
-              required
-              isDark={isDark}
-            />
-          </FieldGroup>
-          <FieldGroup label="Middle Name" hint="optional" isDark={isDark}>
-            <TextInput
-              value={accountForm.middleName}
-              onChange={(e) => update('middleName', e.target.value)}
-              placeholder="e.g. Clara"
-              maxLength={80}
-              isDark={isDark}
-            />
-          </FieldGroup>
-        </div>
-
-        <div className="sh-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-          <FieldGroup label="Last Name" required isDark={isDark}>
-            <TextInput
-              value={accountForm.lastName}
-              onChange={(e) => update('lastName', e.target.value)}
-              placeholder="e.g. Santos"
-              maxLength={80}
-              required
-              isDark={isDark}
-            />
-          </FieldGroup>
-          <FieldGroup label="Contact Phone Number" hint="e.g. +63 9XX XXX XXXX" required isDark={isDark}>
-            <TextInput
-              type="tel"
-              value={accountForm.phone}
-              onChange={(e) => update('phone', e.target.value)}
-              placeholder="+63 917 123 4567"
-              maxLength={30}
-              required
-              isDark={isDark}
-            />
-          </FieldGroup>
-        </div>
-
-        <FieldGroup label="Email Address" hint="Used for Manager login and legal verification" required isDark={isDark}>
-          <TextInput
-            type="email"
-            value={accountForm.email}
-            onChange={(e) => update('email', e.target.value)}
-            placeholder="maria.santos@example.com"
-            maxLength={254}
-            required
-            autoComplete="email"
-            isDark={isDark}
-          />
-        </FieldGroup>
-
-        <div className="sh-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-          <FieldGroup label="Account Password" required isDark={isDark}>
-            <TextInput
-              type="password"
-              value={accountForm.password}
-              onChange={(e) => update('password', e.target.value)}
-              placeholder="••••••••••••"
-              maxLength={128}
-              required
-              autoComplete="new-password"
-              isDark={isDark}
-            />
-          </FieldGroup>
-          <FieldGroup label="Confirm Password" required isDark={isDark}>
-            <TextInput
-              type="password"
-              value={accountForm.confirmPassword}
-              onChange={(e) => update('confirmPassword', e.target.value)}
-              placeholder="••••••••••••"
-              maxLength={128}
-              required
-              autoComplete="new-password"
-              isDark={isDark}
-            />
-          </FieldGroup>
-        </div>
-
-        {/* Password Policy Indicator */}
-        <div
-          style={{
-            background: isDark ? 'rgba(255,255,255,0.03)' : '#f8fafc',
-            border: isDark ? '1px solid rgba(255,255,255,0.08)' : '1px solid #e2e8f0',
-            borderRadius: 12,
-            padding: '12px 16px',
-            marginBottom: 20,
-          }}
-        >
-          <p style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: isDark ? '#94a3b8' : '#64748b', marginBottom: 8 }}>
-            Password Security Requirements:
-          </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 6 }}>
-            {passwordRules.map((rule, idx) => (
-              <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: rule.valid ? '#10b981' : (isDark ? '#64748b' : '#94a3b8') }}>
-                <span>{rule.valid ? '✓' : '○'}</span>
-                <span>{rule.label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <PrimaryButton type="submit" busy={submitting} id="step1-register-btn">
-            {submitting ? 'Setting Up Account…' : 'Create Account & Continue to Business Identity →'}
-          </PrimaryButton>
-        </div>
-      </form>
-    </div>
-  );
+      <FieldGroup label="Manager last name" required isDark={isDark}><TextInput value={accountForm.lastName} onChange={(event)=>update('lastName',event.target.value)} maxLength={80} required isDark={isDark}/></FieldGroup>
+      <FieldGroup label="Manager email" hint="Contact and setup delivery; not the Store Hub sign-in ID" required isDark={isDark}><TextInput type="email" value={accountForm.email} onChange={(event)=>update('email',event.target.value)} maxLength={254} required isDark={isDark}/></FieldGroup>
+      <FieldGroup label="Manager contact phone" required isDark={isDark}><TextInput type="tel" value={accountForm.phone} onChange={(event)=>update('phone',event.target.value)} maxLength={40} required isDark={isDark}/></FieldGroup>
+      <div className="flex justify-end"><PrimaryButton type="submit">Continue to Business Identity →</PrimaryButton></div>
+    </form>
+  </section>;
 }
 
 // ── STEP 2: Business Identity ───────────────────────────────────────────────
@@ -1186,20 +802,20 @@ function Step3Ownership({
 
   function handleContinue(e) {
     e.preventDefault();
-    if (!ownershipForm.ownerRepresentativeName.trim()) {
-      setError('Owner or representative full name is required.');
+    if (!ownershipForm.isOwner) {
+      setError('The legal business Owner must submit the Store Hub business application and Owner-designated Manager information.');
       return;
     }
-    if (!ownershipForm.ownerIdNumber.trim()) {
-      setError('Government ID number is required.');
+    if (!ownershipForm.ownerRepresentativeName.trim()) {
+      setError('Legal Owner full name is required.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownershipForm.ownerEmail.trim())) {
+      setError('A valid legal Owner email address is required for Admin verification and recovery contact.');
       return;
     }
     if (!ownershipForm.contactNumber.trim()) {
       setError('Contact number is required.');
-      return;
-    }
-    if (!ownershipForm.isOwner && !ownershipForm.authorizationType.trim()) {
-      setError('Non-owner registrants must specify authorization type.');
       return;
     }
     setError('');
@@ -1220,7 +836,7 @@ function Step3Ownership({
           Step 3: Ownership &amp; Authorization
         </h2>
         <p style={{ fontSize: 13, color: isDark ? '#94a3b8' : '#64748b', margin: '3px 0 0' }}>
-          Record legal ownership for verification and recovery. The registrant is bound as the initial Manager.
+          Record the legal Owner separately from the operational Manager. Admin uses the Owner information during business verification and recovery.
         </p>
       </div>
 
@@ -1239,7 +855,7 @@ function Step3Ownership({
         </p>
         <p style={{ fontSize: 12, color: isDark ? '#cbd5e1' : '#334155', margin: 0, lineHeight: 1.6 }}>
           Legal ownership exists for business registration review and account recovery. Daily Store Hub management
-          is performed by the initial <strong>Manager</strong> (the registrant). A Seller is an operational worker
+          is performed by the business <strong>Manager</strong>. A Seller is an operational worker
           who does not manage the business.
         </p>
       </div>
@@ -1248,31 +864,9 @@ function Step3Ownership({
 
       <form onSubmit={handleContinue} noValidate>
         <div style={{ marginBottom: 18 }}>
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: isDark ? '#e2e8f0' : '#1e293b', marginBottom: 8, textTransform: 'uppercase' }}>
-            Are you the legal owner of the business? <span style={{ color: '#ef4444' }}>*</span>
-          </label>
-          <div style={{ display: 'flex', gap: 20 }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 14 }}>
-              <input
-                type="radio"
-                name="isOwner"
-                checked={ownershipForm.isOwner === true}
-                onChange={() => update('isOwner', true)}
-                style={{ accentColor: '#10b981' }}
-              />
-              <span>Yes, I am the legal owner</span>
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 14 }}>
-              <input
-                type="radio"
-                name="isOwner"
-                checked={ownershipForm.isOwner === false}
-                onChange={() => update('isOwner', false)}
-                style={{ accentColor: '#10b981' }}
-              />
-              <span>No, I am an authorized representative</span>
-            </label>
-          </div>
+          <p style={{ fontSize: 13, color: isDark ? '#cbd5e1' : '#334155', margin: 0 }}>
+            The legal business Owner must submit this application. The operational Manager is designated separately in Step 1.
+          </p>
         </div>
 
         <div className="sh-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
@@ -1283,14 +877,10 @@ function Step3Ownership({
               required
               isDark={isDark}
             >
-              <option value="OWNER">Owner</option>
-              <option value="AUTHORIZED_REPRESENTATIVE">Authorized Representative</option>
-              <option value="MANAGER">Manager</option>
-              <option value="PARTNER">Partner</option>
-              <option value="OTHER">Other</option>
+              <option value="OWNER">Legal Owner</option>
             </SelectInput>
           </FieldGroup>
-          <FieldGroup label="Owner / Representative Full Name" required isDark={isDark}>
+          <FieldGroup label="Legal Owner Full Name" required isDark={isDark}>
             <TextInput
               value={ownershipForm.ownerRepresentativeName}
               onChange={(e) => update('ownerRepresentativeName', e.target.value)}
@@ -1302,18 +892,20 @@ function Step3Ownership({
           </FieldGroup>
         </div>
 
-        <div className="sh-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-          <FieldGroup label="Owner / Representative Government ID Number" hint="encrypted at rest" required isDark={isDark}>
-            <TextInput
-              value={ownershipForm.ownerIdNumber}
-              onChange={(e) => update('ownerIdNumber', e.target.value)}
-              placeholder="e.g. P1234567A / DL-XXX"
-              maxLength={100}
-              required
-              isDark={isDark}
-            />
-          </FieldGroup>
-          <FieldGroup label="Owner / Representative Contact Phone" required isDark={isDark}>
+        <FieldGroup label="Legal Owner Email" hint="Used by Admin for Owner contact, verification, and recovery; it is not the Manager's sign-in ID." required isDark={isDark}>
+          <TextInput
+            type="email"
+            value={ownershipForm.ownerEmail}
+            onChange={(e) => update('ownerEmail', e.target.value)}
+            placeholder="owner@example.com"
+            maxLength={254}
+            required
+            isDark={isDark}
+          />
+        </FieldGroup>
+
+        <div className="sh-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 14 }}>
+          <FieldGroup label="Legal Owner Contact Phone" required isDark={isDark}>
             <TextInput
               type="tel"
               value={ownershipForm.contactNumber}
@@ -1325,22 +917,6 @@ function Step3Ownership({
             />
           </FieldGroup>
         </div>
-
-        {!ownershipForm.isOwner && (
-          <div style={{ background: isDark ? 'rgba(255,255,255,0.03)' : '#f8fafc', padding: 16, borderRadius: 12, border: isDark ? '1px solid rgba(255,255,255,0.08)' : '1px solid #e2e8f0', marginBottom: 18 }}>
-            <SectionHead title="Representative Authorization" subtitle="Required when registrant is not the registered owner" isDark={isDark} />
-            <FieldGroup label="Authorization Document Type" hint="e.g. Board Resolution, Power of Attorney" required isDark={isDark}>
-              <TextInput
-                value={ownershipForm.authorizationType}
-                onChange={(e) => update('authorizationType', e.target.value)}
-                placeholder="Special Power of Attorney / Board Resolution"
-                maxLength={120}
-                required
-                isDark={isDark}
-              />
-            </FieldGroup>
-          </div>
-        )}
 
         {/* Beneficial Owners */}
         <div style={{ marginTop: 10, marginBottom: 20 }}>
@@ -1439,8 +1015,12 @@ function Step4Compliance({
       setError('Government ID number is required.');
       return;
     }
-    if (!complianceForm.registrationNumber.trim()) {
-      setError('Business registration number is required.');
+    if (!complianceForm.registrationType || !complianceForm.registrationNumber.trim()) {
+      setError('Business registration type and number are required.');
+      return;
+    }
+    if (!files.GOVERNMENT_ID_FRONT || !files.PROOF_OF_ADDRESS || !files.BUSINESS_REGISTRATION) {
+      setError('Upload the legal Owner ID front, proof of business address, and business registration document.');
       return;
     }
     if (!complianceForm.taxNotApplicable && !complianceForm.taxIdentificationNumber.trim()) {
@@ -1500,7 +1080,7 @@ function Step4Compliance({
       <ErrorBanner message={error} />
 
       <form onSubmit={handleContinue} noValidate>
-        <SectionHead title="Government Identification Details" subtitle="Personal identity credentials of the registrant / initial Manager" isDark={isDark} />
+        <SectionHead title="Legal Owner Identification Details" subtitle="Personal identity credentials of the legal business Owner" isDark={isDark} />
         <div className="sh-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           <FieldGroup label="Government ID Type" required isDark={isDark}>
             <SelectInput
@@ -1540,7 +1120,7 @@ function Step4Compliance({
               <option value="DTI">DTI (Department of Trade &amp; Industry)</option>
               <option value="SEC">SEC (Securities and Exchange Commission)</option>
               <option value="CDA">CDA (Cooperative Development Authority)</option>
-              <option value="Local Business Permit">Local Mayor’s / Business Permit</option>
+              <option value="LOCAL_BUSINESS_PERMIT">Local Mayor’s / Business Permit</option>
               <option value="Other">Other</option>
             </SelectInput>
           </FieldGroup>
@@ -1644,378 +1224,57 @@ function Step4Compliance({
   );
 }
 
-// ── STEP 5: Payout Setup & Submission ───────────────────────────────────────
-
-function Step5Payout({
-  payoutForm,
-  setPayoutForm,
-  acknowledged,
-  setAcknowledged,
-  onBack,
-  onSubmit,
-  busy,
-  isDark,
-}) {
-  const [error, setError] = useState('');
-
-  const update = (field, val) => setPayoutForm((prev) => ({ ...prev, [field]: val }));
-
-  function handleSubmit(e) {
-    e.preventDefault();
-    if (!payoutForm.accountHolderName.trim()) {
-      setError('Account holder name is required.');
-      return;
-    }
-    if (!payoutForm.provider.trim()) {
-      setError('Bank name / financial institution is required.');
-      return;
-    }
-    if (!payoutForm.accountIdentifier.trim()) {
-      setError('Bank account number is required.');
-      return;
-    }
-    if (!acknowledged) {
-      setError('You must acknowledge the initial Manager binding and pending legal verification terms.');
-      return;
-    }
-    setError('');
-    onSubmit();
+// ── STEP 5: Owner application review ────────────────────────────────────────
+function Step5Payout({ acknowledged,setAcknowledged,onBack,onSubmit,busy,isDark }) {
+  const [error,setError]=useState('');
+  function submit(event) {
+    event.preventDefault();
+    if(!acknowledged) return setError('Confirm that you are the legal business Owner and that the Manager details are your designation.');
+    setError('');onSubmit();
   }
-
-  return (
-    <div
-      style={{
-        background: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
-        borderRadius: 20,
-        border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid #e2e8f0',
-        padding: '28px 24px',
-      }}
-    >
-      <div style={{ marginBottom: 20 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 800, color: isDark ? '#f8fafc' : '#0f172a', margin: 0 }}>
-          Step 5: Payout Setup &amp; Registration
-        </h2>
-        <p style={{ fontSize: 13, color: isDark ? '#94a3b8' : '#64748b', margin: '3px 0 0' }}>
-          Configure the business payout destination. The Manager is the business-level administrator for payout destinations.
-        </p>
+  return <section className="rounded-2xl border border-slate-200 bg-white p-6">
+    <h2 className="text-lg font-extrabold">Step 5: Review and submit the Owner application</h2>
+    <p className="mt-2 text-sm text-slate-600">Payout details are set up later by the provisioned Manager. This application records the legal Owner and the Owner-designated Manager for Admin review.</p>
+    <ErrorBanner message={error}/>
+    <form onSubmit={submit} className="mt-5 grid gap-5">
+      <label className="flex items-start gap-3 rounded-xl border border-slate-300 bg-slate-50 p-4 text-sm leading-6">
+        <input type="checkbox" checked={acknowledged} onChange={(event)=>setAcknowledged(event.target.checked)} className="mt-1"/>
+        <span>I am the legal business Owner submitting this application. The Owner information and the designated Manager employee information are accurate. I understand Admin reviews the Owner and business evidence, then provisions the Manager account after business verification. This submission does not create a Store Hub account for the Owner.</span>
+      </label>
+      <div className="flex justify-between">
+        <SecondaryButton onClick={onBack} disabled={busy} isDark={isDark}>← Back to verification details</SecondaryButton>
+        <PrimaryButton type="submit" id="register-business-submit" busy={busy}>{busy?'Submitting Owner application…':'Submit Owner application'}</PrimaryButton>
       </div>
-
-      {/* Payout Governance Notice */}
-      <div
-        style={{
-          background: isDark ? 'rgba(168,85,247,0.08)' : '#faf5ff',
-          border: isDark ? '1px solid rgba(168,85,247,0.25)' : '1px solid #e9d5ff',
-          borderRadius: 14,
-          padding: 16,
-          marginBottom: 24,
-        }}
-      >
-        <p style={{ fontSize: 13, fontWeight: 700, color: isDark ? '#c084fc' : '#7e22ce', marginBottom: 4 }}>
-          🏦 Business Payout Authority &amp; Security Policy
-        </p>
-        <ul style={{ fontSize: 12, color: isDark ? '#cbd5e1' : '#334155', margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
-          <li>Currency is fixed to <strong>PHP (Philippine Peso)</strong> by server policy. No currency selector is provided.</li>
-          <li>Payout destination credentials are encrypted and governed by TrustNest Finance/Admin review.</li>
-          <li>The business payout destination belongs to the business entity, not to an individual Seller employee.</li>
-          <li>Store Hub does NOT grant escrow release, transfer, or freeze authority. Escrow remains under Finance governance.</li>
-        </ul>
-      </div>
-
-      <ErrorBanner message={error} />
-
-      <form onSubmit={handleSubmit} noValidate>
-        <div className="sh-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-          <FieldGroup label="Payout Method" required isDark={isDark}>
-            <SelectInput value={payoutForm.method} onChange={(e) => update('method', e.target.value)} required isDark={isDark}>
-              <option value="BANK_ACCOUNT">Bank Account (Philippine Commercial Bank)</option>
-            </SelectInput>
-          </FieldGroup>
-          <FieldGroup label="Payout Currency" isDark={isDark}>
-            <div style={{ position: 'relative' }}>
-              <TextInput value="PHP (Philippine Peso)" readOnly isDark={isDark} />
-              <span style={{ position: 'absolute', right: 8, top: 10, fontSize: 10, background: '#7e22ce', color: '#fff', padding: '2px 6px', borderRadius: 4, fontWeight: 700 }}>
-                Server-Enforced
-              </span>
-            </div>
-          </FieldGroup>
-        </div>
-
-        <div className="sh-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-          <FieldGroup label="Account Holder Name" hint="As registered with the bank" required isDark={isDark}>
-            <TextInput
-              value={payoutForm.accountHolderName}
-              onChange={(e) => update('accountHolderName', e.target.value)}
-              placeholder="e.g. Maria Santos Enterprises"
-              maxLength={120}
-              required
-              isDark={isDark}
-            />
-          </FieldGroup>
-          <FieldGroup label="Bank Name / Provider" required isDark={isDark}>
-            <TextInput
-              value={payoutForm.provider}
-              onChange={(e) => update('provider', e.target.value)}
-              placeholder="e.g. BDO, BPI, Metrobank, UnionBank"
-              maxLength={100}
-              required
-              isDark={isDark}
-            />
-          </FieldGroup>
-        </div>
-
-        <FieldGroup label="Bank Account Number" hint="Encrypted at rest; masked after verification" required isDark={isDark}>
-          <TextInput
-            type="text"
-            value={payoutForm.accountIdentifier}
-            onChange={(e) => update('accountIdentifier', e.target.value)}
-            placeholder="e.g. 001234567890"
-            maxLength={34}
-            required
-            isDark={isDark}
-          />
-        </FieldGroup>
-
-        {/* Manager Acknowledgment Box */}
-        <label
-          id="manager-acknowledgment-label"
-          style={{
-            display: 'flex',
-            gap: 12,
-            alignItems: 'flex-start',
-            cursor: 'pointer',
-            background: isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc',
-            borderRadius: 14,
-            padding: 16,
-            border: isDark ? '1px solid rgba(255,255,255,0.12)' : '1px solid #cbd5e1',
-            marginBottom: 24,
-            marginTop: 12,
-          }}
-        >
-          <input
-            id="manager-acknowledgment"
-            type="checkbox"
-            checked={acknowledged}
-            onChange={(e) => setAcknowledged(e.target.checked)}
-            style={{ marginTop: 3, accentColor: '#10b981', width: 16, height: 16, flexShrink: 0 }}
-          />
-          <span style={{ fontSize: 13, color: isDark ? '#cbd5e1' : '#334155', lineHeight: 1.6 }}>
-            I acknowledge and confirm that:
-            <br />
-            <strong>1.</strong> As the applicant submitting this Business Shop Registration, I will be bound as the business’s sole initial <strong>MANAGER</strong> upon registration.
-            <br />
-            <strong>2.</strong> The business will be created in <strong>PENDING LEGAL VERIFICATION</strong> state. Storefront selling and delivery execution remain locked until verification is approved.
-            <br />
-            <strong>3.</strong> Sellers and Delivery Workers do not manage the business and will be provisioned later from the Store Hub Manager workspace.
-            <br />
-            <strong>4.</strong> Business payout destination verification is governed by TrustNest Finance/Admin review.
-          </span>
-        </label>
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 24 }}>
-          <SecondaryButton onClick={onBack} disabled={busy} isDark={isDark}>
-            ← Back to Verification &amp; Compliance
-          </SecondaryButton>
-          <PrimaryButton type="submit" id="register-business-submit" busy={busy}>
-            {busy ? 'Registering Business Shop…' : '🏪 Register Business Shop'}
-          </PrimaryButton>
-        </div>
-      </form>
-    </div>
-  );
+    </form>
+  </section>;
 }
 
 // ── REGISTRATION SUCCESS / PENDING STATE VIEW ───────────────────────────────
 
-function RegistrationSuccess({ result, user, isDark }) {
-  const navigate = useNavigate();
-  const { logout } = useAuth();
-
-  async function goToStoreHubLogin() {
-    await logout();
-    const params = user?.email ? `?email=${encodeURIComponent(user.email)}` : '';
-    navigate(`/store-hub/login${params}`, { replace: true });
+function RegistrationSuccess({ result,isDark }) {
+  const [resending,setResending]=useState(false);
+  const [resendMessage,setResendMessage]=useState('');
+  async function resendVerification() {
+    setResending(true);setResendMessage('');
+    try {
+      await authAPI.resendStoreHubPublicOwnerVerification(result.businessId,result.legalOwnerEmail);
+      setResendMessage('If the application and email match, a fresh Owner verification link has been sent.');
+    } catch { setResendMessage('A verification link could not be sent. Please retry later.'); }
+    finally {setResending(false);}
   }
-
-  return (
-    <div>
-      <div
-        style={{
-          background: isDark ? 'rgba(16,185,129,0.08)' : '#ecfdf5',
-          borderRadius: 20,
-          border: isDark ? '1px solid rgba(16,185,129,0.3)' : '1px solid #a7f3d0',
-          padding: 28,
-          marginBottom: 20,
-          textAlign: 'center',
-        }}
-      >
-        <div style={{ fontSize: 52, marginBottom: 12 }}>✅</div>
-        <h2 style={{ fontSize: 24, fontWeight: 800, color: isDark ? '#f8fafc' : '#0f172a', marginBottom: 6 }}>
-          Your Business Shop is Registered!
-        </h2>
-        <p style={{ fontSize: 15, color: isDark ? '#94a3b8' : '#475569', margin: 0 }}>
-          <strong style={{ color: '#10b981' }}>{result.businessName}</strong> has been successfully created on TrustNest Store Hub.
-        </p>
-      </div>
-
-      <div
-        style={{
-          background: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
-          borderRadius: 16,
-          border: isDark ? '1px solid rgba(245,158,11,0.3)' : '1px solid #fde68a',
-          padding: 20,
-          marginBottom: 20,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-          <span
-            style={{
-              background: '#78350f',
-              color: '#fde68a',
-              fontSize: 11,
-              fontWeight: 800,
-              padding: '4px 12px',
-              borderRadius: 20,
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em',
-            }}
-          >
-            ⏳ Pending Business Verification
-          </span>
-          <span
-            style={{
-              background: isDark ? 'rgba(255,255,255,0.1)' : '#f1f5f9',
-              color: isDark ? '#94a3b8' : '#64748b',
-              fontSize: 11,
-              fontWeight: 700,
-              padding: '4px 10px',
-              borderRadius: 20,
-            }}
-          >
-            SETUP_ONLY
-          </span>
-        </div>
-
-        <div className="sh-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 13 }}>
-          <div>
-            <span style={{ color: isDark ? '#94a3b8' : '#64748b' }}>Initial Manager:</span>
-            <br />
-            <strong style={{ color: isDark ? '#f8fafc' : '#0f172a' }}>{user?.name}</strong>
-            <br />
-            <span style={{ color: isDark ? '#cbd5e1' : '#475569', fontSize: 12 }}>{user?.email}</span>
-          </div>
-          <div>
-            <span style={{ color: isDark ? '#94a3b8' : '#64748b' }}>Registration Ref:</span>
-            <br />
-            <code style={{ color: '#a78bfa', fontSize: 12, wordBreak: 'break-all' }}>{result.registrationId}</code>
-          </div>
-          <div>
-            <span style={{ color: isDark ? '#94a3b8' : '#64748b' }}>Business Ref ID:</span>
-            <br />
-            <code style={{ color: '#a78bfa', fontSize: 12, wordBreak: 'break-all' }}>{result.businessId}</code>
-          </div>
-          <div>
-            <span style={{ color: isDark ? '#94a3b8' : '#64748b' }}>Status:</span>
-            <br />
-            <strong style={{ color: '#fbbf24' }}>PENDING</strong>
-          </div>
-        </div>
-      </div>
-
-      <div
-        style={{
-          background: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
-          borderRadius: 16,
-          border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid #e2e8f0',
-          padding: 20,
-          marginBottom: 24,
-        }}
-      >
-        <h3 style={{ fontSize: 14, fontWeight: 800, color: isDark ? '#f8fafc' : '#0f172a', marginBottom: 10 }}>
-          📋 Next Steps &amp; Operational Gates
-        </h3>
-        <p style={{ fontSize: 13, color: isDark ? '#cbd5e1' : '#475569', marginBottom: 12, lineHeight: 1.6 }}>
-          All new Store Hub businesses start in pending legal review to protect marketplace security.
-          Storefront selling and delivery workforce execution are locked until verification succeeds.
-        </p>
-        <p style={{ fontSize: 13, fontWeight: 700, color: isDark ? '#f8fafc' : '#0f172a', marginBottom: 6 }}>
-          What you can do right now in Setup Mode:
-        </p>
-        <ul style={{ paddingLeft: 20, fontSize: 13, color: isDark ? '#94a3b8' : '#64748b', lineHeight: 1.8, margin: 0 }}>
-          <li>Monitor compliance verification status in the Manager workspace.</li>
-          <li>Provision workforce accounts for Sellers and Delivery Workers (they do not self-register).</li>
-          <li>Review business settings and payout destination details.</li>
-        </ul>
-      </div>
-
-      <div
-        style={{
-          background: isDark ? 'rgba(16,185,129,0.06)' : '#ecfdf5',
-          borderRadius: 16,
-          border: isDark ? '1px solid rgba(16,185,129,0.25)' : '1px solid #a7f3d0',
-          padding: 20,
-          textAlign: 'center',
-        }}
-      >
-        <p style={{ fontSize: 14, color: isDark ? '#94a3b8' : '#475569', marginBottom: 16, lineHeight: 1.6 }}>
-          To enter your workspace, sign in to the common Store Hub login portal.
-          The system will automatically recognize your <strong style={{ color: '#10b981' }}>Manager</strong> role.
-        </p>
-        <PrimaryButton id="go-to-store-hub-login" onClick={goToStoreHubLogin}>
-          🏪 Sign In to Store Hub Manager Workspace →
-        </PrimaryButton>
-      </div>
-    </div>
-  );
-}
-
-// ── EXISTING RELATIONSHIP NOTICE ────────────────────────────────────────────
-
-function ExistingRelationshipNotice({ user, storeHubContext, isDark }) {
-  const navigate = useNavigate();
-  const workspacePath = workspacePathForContext(storeHubContext);
-  const role = roleLabel(storeHubContext);
-  const businessName = storeHubContext?.businessName ?? 'your registered business';
-
-  return (
-    <div
-      style={{
-        background: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
-        borderRadius: 20,
-        border: isDark ? '1px solid rgba(99,102,241,0.3)' : '1px solid #c7d2fe',
-        padding: 28,
-      }}
-    >
-      <div style={{ fontSize: 36, marginBottom: 12 }}>🔒</div>
-      <h2 style={{ fontSize: 20, fontWeight: 800, color: isDark ? '#f8fafc' : '#0f172a', marginBottom: 8 }}>
-        Active Store Hub Account Detected
-      </h2>
-      <p style={{ fontSize: 14, color: isDark ? '#94a3b8' : '#475569', lineHeight: 1.7, marginBottom: 8 }}>
-        The TrustNest account <strong style={{ color: '#a5b4fc' }}>{user?.email}</strong> is already registered as a{' '}
-        <strong style={{ color: isDark ? '#f8fafc' : '#0f172a' }}>{role}</strong> for{' '}
-        <strong style={{ color: isDark ? '#f8fafc' : '#0f172a' }}>{businessName}</strong>.
-      </p>
-      <p style={{ fontSize: 14, color: isDark ? '#94a3b8' : '#475569', lineHeight: 1.7, marginBottom: 24 }}>
-        Each TrustNest account is bound to a single Store Hub business. To register a different business, please use a separate TrustNest account.
-      </p>
-      <button
-        type="button"
-        id="go-to-workspace-btn"
-        onClick={() => navigate(workspacePath, { replace: true })}
-        style={{
-          padding: '11px 24px',
-          borderRadius: 10,
-          background: '#4338ca',
-          color: '#eef2ff',
-          fontSize: 14,
-          fontWeight: 700,
-          cursor: 'pointer',
-          border: 'none',
-        }}
-      >
-        Go to Store Hub {role} Workspace →
-      </button>
-    </div>
-  );
+  return <section className="rounded-2xl border border-emerald-200 bg-white p-8 text-center">
+    <div className="text-5xl">✅</div>
+    <h2 className="mt-3 text-2xl font-extrabold">Owner application submitted</h2>
+    <p className="mt-3 text-sm text-slate-600"><strong>{result.businessName}</strong> is awaiting Admin review. Verify the legal Owner email before Admin can approve the business. {result.emailVerificationSent?'A verification link was sent.':'The verification email was not confirmed as delivered.'}</p>
+    {!result.ownerEmailVerified&&<div className="mt-4"><button type="button" onClick={resendVerification} disabled={resending} className="rounded-lg border border-emerald-800 px-4 py-2 text-sm font-semibold text-emerald-900 disabled:opacity-60">{resending?'Sending…':'Resend Owner verification link'}</button>{resendMessage&&<p role="status" className="mt-2 text-sm text-slate-600">{resendMessage}</p>}</div>}
+    <dl className="mx-auto mt-5 grid max-w-xl gap-2 text-left text-sm">
+      <div><dt className="font-semibold">Owner-designated Manager</dt><dd>{result.designatedManagerName} · {result.designatedManagerEmail}</dd></div>
+      <div><dt className="font-semibold">Application reference</dt><dd className="break-all font-mono">{result.registrationId}</dd></div>
+      <div><dt className="font-semibold">Business reference</dt><dd className="break-all font-mono">{result.businessId}</dd></div>
+      <div><dt className="font-semibold">Status</dt><dd>{result.businessVerificationStatus}</dd></div>
+    </dl>
+    <p className="mt-5 text-xs text-slate-500">The Owner has no Store Hub account. Admin provisions the Manager account after business verification. The Manager receives a separate one-time setup code and Store Hub Employee ID.</p>
+  </section>;
 }
 
 // ── MAIN COMPONENT ──────────────────────────────────────────────────────────
@@ -2033,7 +1292,7 @@ function useSafeTheme() {
 }
 
 export default function StoreHubBusinessRegistrationPage() {
-  const { isAuthenticated, user, storeHubContext, loading } = useAuth();
+  const { loading } = useAuth();
   const theme = useSafeTheme();
   const isDark = theme === 'dark';
 
@@ -2046,28 +1305,12 @@ export default function StoreHubBusinessRegistrationPage() {
   const [businessForm, setBusinessForm] = useState(initialBusinessForm);
   const [ownershipForm, setOwnershipForm] = useState(initialOwnershipForm);
   const [complianceForm, setComplianceForm] = useState(initialComplianceForm);
-  const [payoutForm, setPayoutForm] = useState(initialPayoutForm);
   const [files, setFiles] = useState({});
   const [acknowledged, setAcknowledged] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [successResult, setSuccessResult] = useState(null);
-
-  // Automatically advance Step 1 when user is already verified
-  useEffect(() => {
-    if (isAuthenticated && user && isEmailVerified(user)) {
-      setCompletedSteps((prev) => new Set([...prev, 1]));
-      if (activeStep === 1) {
-        setActiveStep(2);
-      }
-    }
-  }, [isAuthenticated, user, activeStep]);
-
-  function handleAccountCreated() {
-    setCompletedSteps((prev) => new Set([...prev, 1]));
-    setActiveStep(2);
-  }
 
   function handleStepClick(stepNumber) {
     setActiveStep(stepNumber);
@@ -2090,32 +1333,28 @@ export default function StoreHubBusinessRegistrationPage() {
         businessContactNumber: businessForm.businessContactNumber.trim(),
         businessEmail: businessForm.businessEmail.trim() || undefined,
         websiteSocial: businessForm.websiteSocial.trim() || undefined,
+        designatedManagerName: [accountForm.firstName,accountForm.middleName,accountForm.lastName].map((part)=>part.trim()).filter(Boolean).join(' '),
+        designatedManagerEmail: accountForm.email.trim().toLowerCase(),
+        designatedManagerPhone: accountForm.phone.trim(),
+        legalOwnerName: ownershipForm.ownerRepresentativeName.trim(),
+        legalOwnerEmail: ownershipForm.ownerEmail.trim().toLowerCase(),
+        legalOwnerPhone: ownershipForm.contactNumber.trim() || businessForm.businessContactNumber.trim(),
+        governmentIdType: complianceForm.governmentIdType,
+        governmentIdNumber: complianceForm.governmentIdNumber.trim(),
+        registrationType: complianceForm.registrationType,
+        registrationNumber: complianceForm.registrationNumber.trim() || undefined,
+        taxIdentificationNumber: complianceForm.taxIdentificationNumber.trim() || undefined,
+        taxNotApplicable: complianceForm.taxNotApplicable,
+        proofOfAddressType: complianceForm.proofOfAddressType,
       };
-
-      const result = await authAPI.registerBusiness(payload, idempotencyKey);
-
-      // Save additional legal details if businessId was provisioned
-      const businessId = result.businessId;
-      if (businessId && authAPI.saveStoreHubLegalDetails) {
-        try {
-          await authAPI.saveStoreHubLegalDetails(businessId, {
-            legalOwnerName: ownershipForm.ownerRepresentativeName.trim() || user?.name,
-            legalOwnerEmail: user?.email,
-            legalOwnerPhone: ownershipForm.contactNumber.trim() || businessForm.businessContactNumber.trim(),
-            governmentIdType: complianceForm.governmentIdType,
-            governmentIdNumber: complianceForm.governmentIdNumber.trim() || ownershipForm.ownerIdNumber.trim(),
-            registrationType: complianceForm.registrationType,
-            registrationNumber: complianceForm.registrationNumber.trim() || 'N/A',
-            taxIdentificationNumber: complianceForm.taxIdentificationNumber.trim() || undefined,
-            taxNotApplicable: complianceForm.taxNotApplicable,
-            proofOfAddressType: complianceForm.proofOfAddressType,
-          });
-        } catch {
-          // Non-blocking in registration flow
-        }
-      }
-
-      setSuccessResult(result);
+      const result = await authAPI.registerBusiness(payload,files,idempotencyKey);
+      setSuccessResult({
+        ...result,
+        designatedManagerName: payload.designatedManagerName,
+        designatedManagerEmail: payload.designatedManagerEmail,
+        legalOwnerEmail: payload.legalOwnerEmail,
+        ownerEmailVerified: false,
+      });
     } catch (err) {
       setSubmitError(mapApiError(err));
     } finally {
@@ -2144,11 +1383,7 @@ export default function StoreHubBusinessRegistrationPage() {
     }
 
     if (successResult) {
-      return <RegistrationSuccess result={successResult} user={user} isDark={isDark} />;
-    }
-
-    if (storeHubContext) {
-      return <ExistingRelationshipNotice user={user} storeHubContext={storeHubContext} isDark={isDark} />;
+      return <RegistrationSuccess result={successResult} isDark={isDark} />;
     }
 
     return (
@@ -2164,11 +1399,8 @@ export default function StoreHubBusinessRegistrationPage() {
 
         {activeStep === 1 && (
           <Step1AccountSetup
-            isAuthenticated={isAuthenticated}
-            user={user}
             accountForm={accountForm}
             setAccountForm={setAccountForm}
-            onAccountCreated={handleAccountCreated}
             onContinue={() => {
               setCompletedSteps((prev) => new Set([...prev, 1]));
               setActiveStep(2);
@@ -2220,8 +1452,6 @@ export default function StoreHubBusinessRegistrationPage() {
 
         {activeStep === 5 && (
           <Step5Payout
-            payoutForm={payoutForm}
-            setPayoutForm={setPayoutForm}
             acknowledged={acknowledged}
             setAcknowledged={setAcknowledged}
             onBack={() => setActiveStep(4)}

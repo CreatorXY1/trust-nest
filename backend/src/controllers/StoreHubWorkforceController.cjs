@@ -18,6 +18,7 @@ class StoreHubWorkforceController {
     list=(req,res)=>this.run(res,()=>this.service.listWorkforce({managerId:req.user.id,businessId:req.storeHubContext?.businessId}));
     invite=(req,res)=>this.run(res,()=>this.service.createInvitation({managerId:req.user.id,businessId:req.storeHubContext?.businessId,body:req.body??{},requestId:req.id}),201);
     revoke=(req,res)=>this.run(res,()=>this.service.revoke({managerId:req.user.id,businessId:req.storeHubContext?.businessId,relationshipId:req.params.relationshipId,requestId:req.id}));
+    setStatus=(req,res)=>this.run(res,()=>this.service.setStatus({managerId:req.user.id,businessId:req.storeHubContext?.businessId,relationshipId:req.params.relationshipId,status:req.body?.status,requestId:req.id}));
     redeemNew=(req,res)=>this.run(res,()=>this.service.redeemNewAccount({body:req.body??{},requestId:req.id}),201);
     redeemExisting=(req,res)=>this.run(res,()=>this.service.redeemExistingAccount({userId:req.user?.id,setupCode:req.body?.setupCode,requestId:req.id}));
 }

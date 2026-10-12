@@ -161,7 +161,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
       {canProvisionEnrollment ? (
         <section className="data-section">
           <h2 className="section-title">Provision enrollment credential</h2>
-          <p className="view-subtitle">Issue a one-time credential for one of the five teams. The employee uses it to register their admin account.</p>
+          <p className="view-subtitle">Issue a one-time credential for an authorized team. The employee uses it to register their Admin account.</p>
           <form className="inline-form" onSubmit={handleProvisionEnrollment}>
             <label className="form-group">
               <span className="form-label">Employee ID</span>

@@ -289,6 +289,14 @@ class BuyerService {
                 productBusinessIds.set(product.id,product.business_id);
             }
 
+            // C-17: Single-business checkout constraint (Option A)
+            // Each order is strictly scoped to one business tenant to prevent
+            // cross-tenant dispute attribution and escrow freeze leakage.
+            const distinctBusinesses = new Set(productBusinessIds.values());
+            if (distinctBusinesses.size > 1) {
+                throw new BuyerServiceError('An order can only contain products from a single business. Please check out items from different businesses separately.', 400);
+            }
+
             let subtotal = 0, escrowFee = 0;
             for (const item of items) {
                 const p = productsMap[item.productId];

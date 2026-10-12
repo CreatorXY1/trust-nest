@@ -74,7 +74,7 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
 
     await waitFor(() => expect(screen.getByText('Provision enrollment credential')).toBeDefined());
     const teamSelect = screen.getByLabelText('Target team') as HTMLSelectElement;
-    expect(Array.from(teamSelect.options)).toHaveLength(5);
+    expect(Array.from(teamSelect.options)).toHaveLength(6);
     expect(screen.queryByText('Create governed invitation')).toBeNull();
   });
 

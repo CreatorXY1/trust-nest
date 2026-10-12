@@ -8,6 +8,7 @@ function normalizeAccountType(value) {
     const input = String(value ?? 'buyer').trim().toLowerCase();
     if (['buyer', 'customer'].includes(input)) return 'buyer';
     if (['seller', 'business', 'business_seller', 'business-seller'].includes(input)) return 'business_seller';
+    if (['store_hub', 'store-hub', 'storehub'].includes(input)) return 'store_hub';
     return 'buyer';
 }
 
@@ -15,16 +16,19 @@ function getPortalRole(portal) {
     switch (portal) {
         case 'buyer': return 'buyer';
         case 'seller': return 'seller';
+        case 'store_hub': return 'store_hub';
         default:
             throw new Error(`Invalid portal specified: ${portal}`);
     }
 }
 
 function getCorrectPortal(user) {
-    if (user.role === 'buyer') return 'buyer';
-    if (user.role === 'seller') return 'seller';
-    if (user.role === 'admin') return 'admin';
-    return 'buyer'; // fallback
+    const role = String(user?.role ?? '').trim().toLowerCase();
+    if (role === 'buyer') return 'buyer';
+    if (role === 'seller') return 'seller';
+    if (role === 'store_hub') return 'store_hub';
+    if (role === 'admin') return 'admin';
+    return null;
 }
 
 function isPortalMatchUser(portal, user) {
@@ -36,6 +40,7 @@ function isPortalMatchUser(portal, user) {
 function getRoleDescription(role, sellerType) {
     if (role === 'buyer') return 'buyer';
     if (role === 'seller') return 'seller';
+    if (role === 'store_hub') return 'Store Hub';
     if (role === 'admin') return 'admin';
     return 'user';
 }
@@ -49,8 +54,10 @@ function validatePortalAccess(portal, user) {
         // Provide specific guidance based on role mismatch
         let errorMessage = `Access denied: This ${roleDescription} account cannot access the ${portal} portal.`;
 
-        if (correctPortal !== portal) {
+        if (correctPortal && correctPortal !== portal) {
             errorMessage += ` Please use the ${correctPortal} portal instead.`;
+        } else if (!correctPortal) {
+            errorMessage += ' This account role is not recognized; contact support.';
         }
 
         // Add helpful context for common mistakes

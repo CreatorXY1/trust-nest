@@ -18,6 +18,7 @@ import {
   AdminDisputeUpdateResult,
   AdminUsersData,
   AdminUserVerifyResult,
+  AdminUserAccountStatusResult,
   TeamMembersListRequest,
   TeamInvitesListRequest,
   TeamInviteCreateRequest,
@@ -49,6 +50,42 @@ import {
   AdminSellersData,
   AdminSellerApprovalResult,
   AdminSellerActionResult,
+  StoreHubRegistrationListRequest,
+  StoreHubRegistrationReviewRequest,
+  StoreHubManagerProvisionRequest,
+  StoreHubRegistrationDocumentRequest,
+  StoreHubRegistrationRecord,
+  AdminStoreHubRegistrationsData,
+  AdminStoreHubRegistrationDetail,
+  AdminStoreHubRegistrationReviewResult,
+  AdminStoreHubManagerProvisionResult,
+  StoreHubRecoveryCaseListRequest,
+  StoreHubRecoveryCaseGetRequest,
+  StoreHubRecoveryCaseDecideRequest,
+  StoreHubRecoveryCaseOpenAdminRequest,
+  StoreHubDocumentReviewRequest,
+  StoreHubDocumentDeleteRequest,
+  StoreHubDocumentPurgeRequest,
+  AdminStoreHubRecoveryCasesData,
+  AdminStoreHubRecoveryCaseDetail,
+  AdminStoreHubRecoveryDecisionResult,
+  AdminStoreHubRecoveryCaseRecord,
+  AdminStoreHubDocumentReviewResult,
+  AdminStoreHubDocumentDeleteResult,
+  AdminStoreHubDocumentPurgeResult,
+  StoreHubPayoutReviewRequest,
+  StoreHubPayoutDestinationRecord,
+  AdminStoreHubPayoutDestinationsData,
+  StoreHubTransitionCaseListRequest,
+  StoreHubTransitionCaseGetRequest,
+  StoreHubTransitionCaseCreateRequest,
+  StoreHubTransitionDecisionRequest,
+  StoreHubTransitionRecusalRequest,
+  AdminStoreHubTransitionCasesData,
+  AdminStoreHubTransitionCaseDetail,
+  AdminStoreHubTransitionMutationResult,
+  AdminStoreHubTransitionRecusalResult,
+  AdminStoreHubTransitionCloseoutReport,
   ProductsListRequest,
   ProductsReviewRequest,
   AdminProductsSummary,
@@ -813,6 +850,32 @@ export class AdminApiClient {
     return body;
   }
 
+  public async updateAdminUserAccountStatus(
+    token: string,
+    userId: string,
+    status: 'ACTIVE' | 'SUSPENDED',
+    reason: string
+  ): Promise<AdminUserAccountStatusResult> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/users/${encodeURIComponent(userId)}/account-status`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+        },
+        body: JSON.stringify({ status, reason }),
+      }
+    );
+    let body: AdminUserAccountStatusResult;
+    try { body = (await response.json()) as AdminUserAccountStatusResult; }
+    catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body as unknown as BackendErrorBody, 'Failed to update account status', response.status);
+    return body;
+  }
+
   // ── Job 2.6 — Admin Assignment Methods ─────────────────────────────────────
 
   /** GET /api/admin/assignment/me — Retrieve current user assignment context */
@@ -1139,13 +1202,13 @@ export class AdminApiClient {
       {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-        body: JSON.stringify({ canSell: req.canSell, reason: req.reason }),
+        body: JSON.stringify({ isVerified: req.isVerified, canSell: req.canSell, note: req.note }),
       }
     );
     let body: any;
     try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
     if (!response.ok) throw backendError(body, 'Failed to update seller approval', response.status);
-    return { success: true, sellerId: req.sellerId, canSell: req.canSell };
+    return body as AdminSellerApprovalResult;
   }
 
   /** POST /api/admin/sellers/:id/actions — Record administrative action on seller. */
@@ -1155,13 +1218,243 @@ export class AdminApiClient {
       {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-        body: JSON.stringify({ action: req.action, reason: req.reason }),
+        body: JSON.stringify({ actionType: req.actionType, note: req.note }),
       }
     );
     let body: any;
     try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
     if (!response.ok) throw backendError(body, 'Failed to record seller action', response.status);
-    return { success: true, sellerId: req.sellerId, action: req.action };
+    return body as AdminSellerActionResult;
+  }
+
+  public async listStoreHubRegistrations(token: string, query?: StoreHubRegistrationListRequest): Promise<AdminStoreHubRegistrationsData> {
+    const params = new URLSearchParams();
+    if (query?.status) params.set('status', query.status);
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/business-registrations${params.size ? `?${params}` : ''}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch Store Hub business registrations', response.status);
+    return { registrations: Array.isArray(body.registrations) ? body.registrations as StoreHubRegistrationRecord[] : [] };
+  }
+
+  public async getStoreHubRegistration(token: string, businessId: string): Promise<AdminStoreHubRegistrationDetail> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/business-registrations/${encodeURIComponent(businessId)}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch Store Hub business registration', response.status);
+    return body as AdminStoreHubRegistrationDetail;
+  }
+
+  public async reviewStoreHubRegistration(token: string, req: StoreHubRegistrationReviewRequest): Promise<AdminStoreHubRegistrationReviewResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/business-registrations/${encodeURIComponent(req.businessId)}/review`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify({ status: req.status, reason: req.reason }),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to review Store Hub business registration', response.status);
+    return body as AdminStoreHubRegistrationReviewResult;
+  }
+
+  public async provisionStoreHubManager(token:string,req:StoreHubManagerProvisionRequest):Promise<AdminStoreHubManagerProvisionResult> {
+    const response=await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/business-registrations/${encodeURIComponent(req.businessId)}/provision-manager`,{
+      method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',Accept:'application/json','User-Agent':'TrustNest-AdminElectron/1.0.0'},body:JSON.stringify({}),
+    });
+    let body:any;
+    try { body=await response.json(); } catch { throw new ApiError('Server returned an invalid response',response.status); }
+    if(!response.ok) throw backendError(body,'Failed to provision the designated Store Hub Manager',response.status);
+    return body as AdminStoreHubManagerProvisionResult;
+  }
+
+  public async downloadStoreHubRegistrationDocument(token: string, req: StoreHubRegistrationDocumentRequest): Promise<CollaborationBinaryResult> {
+    return this.collaborationBinary(token, `/admin/store-hub/business-registrations/${encodeURIComponent(req.businessId)}/documents/${encodeURIComponent(req.documentId)}`);
+  }
+
+  public async reviewStoreHubDocument(token: string, req: StoreHubDocumentReviewRequest): Promise<AdminStoreHubDocumentReviewResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/business-registrations/${encodeURIComponent(req.businessId)}/documents/${encodeURIComponent(req.documentId)}/review`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify({ status: req.status, reason: req.reason }),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to review verification document', response.status);
+    return body as AdminStoreHubDocumentReviewResult;
+  }
+
+  public async deleteStoreHubDocument(token: string, req: StoreHubDocumentDeleteRequest): Promise<AdminStoreHubDocumentDeleteResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/business-registrations/${encodeURIComponent(req.businessId)}/documents/${encodeURIComponent(req.documentId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify({ reason: req.reason }),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to delete verification document', response.status);
+    return body as AdminStoreHubDocumentDeleteResult;
+  }
+
+  public async purgeStoreHubDocument(token: string, req: StoreHubDocumentPurgeRequest): Promise<AdminStoreHubDocumentPurgeResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/business-registrations/${encodeURIComponent(req.businessId)}/documents/${encodeURIComponent(req.documentId)}/purge`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify({ reason: req.reason, confirmation: req.confirmation }),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to permanently delete verification document', response.status);
+    return body as AdminStoreHubDocumentPurgeResult;
+  }
+
+  public async listStoreHubRecoveryCases(token: string, query?: StoreHubRecoveryCaseListRequest): Promise<AdminStoreHubRecoveryCasesData> {
+    const params = new URLSearchParams();
+    if (query?.status) params.set('status', query.status);
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/manager-recovery${params.size ? `?${params}` : ''}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch Store Hub manager recovery cases', response.status);
+    return { cases: Array.isArray(body.cases) ? body.cases as AdminStoreHubRecoveryCasesData['cases'] : [] };
+  }
+
+  public async getStoreHubRecoveryCase(token: string, req: StoreHubRecoveryCaseGetRequest): Promise<AdminStoreHubRecoveryCaseDetail> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/manager-recovery/${encodeURIComponent(req.caseId)}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch Store Hub manager recovery case details', response.status);
+    return body as AdminStoreHubRecoveryCaseDetail;
+  }
+
+  public async decideStoreHubRecoveryCase(token: string, req: StoreHubRecoveryCaseDecideRequest): Promise<AdminStoreHubRecoveryDecisionResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/manager-recovery/${encodeURIComponent(req.caseId)}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify({ status: req.status, reason: req.reason }),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to decide Store Hub manager recovery case', response.status);
+    return body as AdminStoreHubRecoveryDecisionResult;
+  }
+
+  public async openAdminStoreHubRecoveryCase(token: string, req: StoreHubRecoveryCaseOpenAdminRequest): Promise<AdminStoreHubRecoveryCaseRecord> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/business-registrations/${encodeURIComponent(req.businessId)}/manager-recovery`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify({ requestedManagerUserId: req.requestedManagerUserId, proofReference: req.proofReference }),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to open Admin-verified recovery case', response.status);
+    return body as AdminStoreHubRecoveryCaseRecord;
+  }
+
+  public async listStoreHubPayoutDestinations(token: string): Promise<AdminStoreHubPayoutDestinationsData> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/payout-destinations`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch Store Hub payout destinations', response.status);
+    return { destinations: Array.isArray(body.destinations) ? body.destinations as StoreHubPayoutDestinationRecord[] : [] };
+  }
+
+  public async reviewStoreHubPayoutDestination(token: string, req: StoreHubPayoutReviewRequest): Promise<Record<string, unknown>> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/payout-destinations/${encodeURIComponent(req.destinationId)}/review`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify({ status: req.status, reason: req.reason }),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to review Store Hub payout destination', response.status);
+    return body as Record<string, unknown>;
+  }
+
+  public async listStoreHubTransitionCases(token: string, query?: StoreHubTransitionCaseListRequest): Promise<AdminStoreHubTransitionCasesData> {
+    const params = new URLSearchParams();
+    if (query?.status) params.set('status', query.status);
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases${params.size ? `?${params}` : ''}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch Store Hub transition cases', response.status);
+    return {
+      cases: Array.isArray(body.cases) ? body.cases as AdminStoreHubTransitionCasesData['cases'] : [],
+      capabilities: body.capabilities as AdminStoreHubTransitionCasesData['capabilities'],
+    };
+  }
+
+  public async getStoreHubTransitionCase(token: string, req: StoreHubTransitionCaseGetRequest): Promise<AdminStoreHubTransitionCaseDetail> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases/${encodeURIComponent(req.caseId)}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch Store Hub transition case', response.status);
+    return body as AdminStoreHubTransitionCaseDetail;
+  }
+
+  public async createStoreHubTransitionCase(token: string, req: StoreHubTransitionCaseCreateRequest): Promise<AdminStoreHubTransitionMutationResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' }, body: JSON.stringify(req),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to intake Store Hub transition case', response.status);
+    return body as AdminStoreHubTransitionMutationResult;
+  }
+
+  public async decideStoreHubTransitionCase(token: string, req: StoreHubTransitionDecisionRequest): Promise<AdminStoreHubTransitionMutationResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases/${encodeURIComponent(req.caseId)}/decision`, {
+      method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify({ outcome: req.outcome, rationale: req.rationale, conflictCheck: req.conflictCheck }),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to record Store Hub transition decision', response.status);
+    return body as AdminStoreHubTransitionMutationResult;
+  }
+
+  public async recuseStoreHubTransitionReviewer(token: string, req: StoreHubTransitionRecusalRequest): Promise<AdminStoreHubTransitionRecusalResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases/${encodeURIComponent(req.caseId)}/recuse`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify({ stage: req.stage }),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to record Store Hub transition reviewer recusal', response.status);
+    return body as AdminStoreHubTransitionRecusalResult;
+  }
+
+  public async decideStoreHubTransitionAppeal(token: string, req: StoreHubTransitionDecisionRequest): Promise<AdminStoreHubTransitionMutationResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases/${encodeURIComponent(req.caseId)}/appeal-decision`, {
+      method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify({ outcome: req.outcome, rationale: req.rationale, conflictCheck: req.conflictCheck }),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to record Store Hub transition appeal decision', response.status);
+    return body as AdminStoreHubTransitionMutationResult;
+  }
+
+  public async getStoreHubTransitionCloseout(token: string): Promise<AdminStoreHubTransitionCloseoutReport> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases/reconciliation-closeout`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to build Store Hub transition closeout report', response.status);
+    return body as AdminStoreHubTransitionCloseoutReport;
   }
 
   // ── Wave-2 — Products (Merchant & Catalog) ─────────────────────────────────
@@ -1233,13 +1526,13 @@ export class AdminApiClient {
       {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-        body: JSON.stringify({ courierPartner: req.courierPartner, trackingId: req.trackingId, note: req.note }),
+        body: JSON.stringify({ action: req.action, courierPartner: req.courierPartner, trackingId: req.trackingId }),
       }
     );
     let body: any;
     try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
     if (!response.ok) throw backendError(body, 'Failed to update logistics', response.status);
-    return { success: true, orderId: req.orderId };
+    return body as AdminLogisticsUpdateResult;
   }
 
   // ── Wave-2 — Buyer Support (Trust, Safety & Resolution) ───────────────────

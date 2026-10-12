@@ -7,6 +7,7 @@ import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
 import { initials } from '../../utils/formatters';
 import StoreHubPayoutPanel from '../storeHub/StoreHubPayoutPanel';
+import AccountTransitionAppeals from '../../components/account/AccountTransitionAppeals';
 /* Settings page theme: no hardcoded colors — inherits from material-dark.css via md-shell.
    The .tn wrapper only provides component-level overrides. */
 const THEME = `
@@ -397,6 +398,8 @@ export default function SellerSettingsPage() {
                   </div>
                 </form>
               </SectionCard>
+
+              <AccountTransitionAppeals sellerTheme />
 
               <SectionCard icon="ti-lock" title="Change password">
                 <form onSubmit={handleChangePassword} style={T.cardBody}>

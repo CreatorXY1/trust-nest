@@ -22,7 +22,7 @@ export default function StoreHubLoginPage() {
   const location = useLocation();
   const { login, verifyOtp, resendOtp, storeHubContext, isAuthenticated } = useAuth();
   const [form, setForm] = useState(() => ({
-    email: new URLSearchParams(location.search).get('email') ?? '',
+    employeeId: new URLSearchParams(location.search).get('employeeId') ?? '',
     password: '',
     rememberMe: false,
   }));
@@ -58,7 +58,7 @@ export default function StoreHubLoginPage() {
     try {
       const result = await login({
         portal: 'store_hub',
-        email: form.email.trim(),
+        employeeId: form.employeeId.trim().toUpperCase(),
         password: form.password,
         rememberMe: form.rememberMe,
       });
@@ -67,7 +67,11 @@ export default function StoreHubLoginPage() {
           expiresIn: result.expiresIn || OTP_EXPIRES_IN_SECONDS });
         return;
       }
-      continueToInterface(result.storeHubContext);
+      if (result.storeHubSetupRequired) {
+        navigate('/store-hub/register-business', { replace: true });
+      } else {
+        continueToInterface(result.storeHubContext);
+      }
     } catch (loginError) {
       setError(loginError?.message || 'Sign in could not be completed. Please try again.');
     } finally {
@@ -79,7 +83,11 @@ export default function StoreHubLoginPage() {
     try {
       const result = await verifyOtp({ otpSessionId, code });
       setOtp((current) => ({ ...current, open: false }));
-      continueToInterface(result.storeHubContext);
+      if (result.storeHubSetupRequired) {
+        navigate('/store-hub/register-business', { replace: true });
+      } else {
+        continueToInterface(result.storeHubContext);
+      }
       return result;
     } catch (verifyError) {
       setError(verifyError?.message || 'The verification code could not be confirmed.');
@@ -103,13 +111,13 @@ export default function StoreHubLoginPage() {
       <section className="seller-auth-card" aria-labelledby="store-hub-login-title">
         <p className="seller-auth-card__eyebrow">Store Hub</p>
         <h1 id="store-hub-login-title">Sign in to Store Hub</h1>
-        <p className="seller-auth-card__description">Use the account created for you by your business Manager.</p>
+        <p className="seller-auth-card__description">Sign in with the Employee ID assigned to you and your password. Email is used for contact, verification, and account recovery.</p>
         {error && <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
         <form className="mt-6 grid gap-4" onSubmit={handleSubmit}>
           <label className="grid gap-2 text-sm font-medium text-slate-700">
-            Email
-            <input autoComplete="username" type="email" required value={form.email}
-              onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
+            Employee ID
+            <input autoComplete="username" type="text" required maxLength={12} placeholder="SH-000000001" value={form.employeeId}
+              onChange={(event) => setForm((current) => ({ ...current, employeeId: event.target.value.toUpperCase() }))}
               className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100" />
           </label>
           <label className="grid gap-2 text-sm font-medium text-slate-700">

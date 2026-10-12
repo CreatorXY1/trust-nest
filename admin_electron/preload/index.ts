@@ -19,6 +19,7 @@ import {
   AdminDisputeUpdateResult,
   AdminUsersData,
   AdminUserVerifyResult,
+  AdminUserAccountStatusResult,
   AdminAssignmentData,
   AcceptAssignmentResult,
   TeamMembersListRequest,
@@ -59,6 +60,7 @@ import {
   DisputesUpdateRequest,
   UsersListRequest,
   UsersVerifyRequest,
+  UsersAccountStatusRequest,
   AppError,
   // Wave-2 types
   SellersListRequest,
@@ -67,6 +69,41 @@ import {
   AdminSellersData,
   AdminSellerApprovalResult,
   AdminSellerActionResult,
+  StoreHubRegistrationListRequest,
+  StoreHubRegistrationGetRequest,
+  StoreHubRegistrationReviewRequest,
+  StoreHubManagerProvisionRequest,
+  StoreHubRegistrationDocumentRequest,
+  StoreHubDocumentReviewRequest,
+  StoreHubDocumentDeleteRequest,
+  StoreHubDocumentPurgeRequest,
+  StoreHubRecoveryCaseListRequest,
+  StoreHubRecoveryCaseGetRequest,
+  StoreHubRecoveryCaseDecideRequest,
+  StoreHubRecoveryCaseOpenAdminRequest,
+  AdminStoreHubRegistrationsData,
+  AdminStoreHubRegistrationDetail,
+  AdminStoreHubRegistrationReviewResult,
+  AdminStoreHubManagerProvisionResult,
+  AdminStoreHubDocumentReviewResult,
+  AdminStoreHubDocumentDeleteResult,
+  AdminStoreHubDocumentPurgeResult,
+  AdminStoreHubRecoveryCasesData,
+  AdminStoreHubRecoveryCaseDetail,
+  AdminStoreHubRecoveryDecisionResult,
+  AdminStoreHubRecoveryCaseRecord,
+  StoreHubPayoutReviewRequest,
+  AdminStoreHubPayoutDestinationsData,
+  StoreHubTransitionCaseListRequest,
+  StoreHubTransitionCaseGetRequest,
+  StoreHubTransitionCaseCreateRequest,
+  StoreHubTransitionDecisionRequest,
+  StoreHubTransitionRecusalRequest,
+  AdminStoreHubTransitionCasesData,
+  AdminStoreHubTransitionCaseDetail,
+  AdminStoreHubTransitionMutationResult,
+  AdminStoreHubTransitionRecusalResult,
+  AdminStoreHubTransitionCloseoutReport,
   ProductsListRequest,
   ProductsReviewRequest,
   AdminProductsSummary,
@@ -125,6 +162,7 @@ export interface AdminApi {
   updateDisputeStatus(req: DisputesUpdateRequest): Promise<AdminDisputeUpdateResult>;
   listUsers(query?: UsersListRequest): Promise<AdminUsersData>;
   verifyUser(req: UsersVerifyRequest): Promise<AdminUserVerifyResult>;
+  updateUserAccountStatus(req: UsersAccountStatusRequest): Promise<AdminUserAccountStatusResult>;
   getAssignment(): Promise<AdminAssignmentData>;
   acceptAssignment(code: string): Promise<AcceptAssignmentResult>;
   listAdminTeamMembers(query?: TeamMembersListRequest): Promise<AdminTeamMembersData>;
@@ -158,6 +196,27 @@ export interface AdminApi {
   listSellers(query?: SellersListRequest): Promise<AdminSellersData>;
   updateSellerApproval(req: SellersUpdateApprovalRequest): Promise<AdminSellerApprovalResult>;
   recordSellerAction(req: SellersRecordActionRequest): Promise<AdminSellerActionResult>;
+  listStoreHubRegistrations?(query?: StoreHubRegistrationListRequest): Promise<AdminStoreHubRegistrationsData>;
+  getStoreHubRegistration?(request: StoreHubRegistrationGetRequest): Promise<AdminStoreHubRegistrationDetail>;
+  reviewStoreHubRegistration?(request: StoreHubRegistrationReviewRequest): Promise<AdminStoreHubRegistrationReviewResult>;
+  provisionStoreHubManager?(request:StoreHubManagerProvisionRequest):Promise<AdminStoreHubManagerProvisionResult>;
+  downloadStoreHubRegistrationDocument?(request: StoreHubRegistrationDocumentRequest): Promise<CollaborationBinaryResult>;
+  reviewStoreHubDocument?(request: StoreHubDocumentReviewRequest): Promise<AdminStoreHubDocumentReviewResult>;
+  deleteStoreHubDocument?(request: StoreHubDocumentDeleteRequest): Promise<AdminStoreHubDocumentDeleteResult>;
+  purgeStoreHubDocument?(request: StoreHubDocumentPurgeRequest): Promise<AdminStoreHubDocumentPurgeResult>;
+  listStoreHubRecoveryCases?(query?: StoreHubRecoveryCaseListRequest): Promise<AdminStoreHubRecoveryCasesData>;
+  getStoreHubRecoveryCase?(request: StoreHubRecoveryCaseGetRequest): Promise<AdminStoreHubRecoveryCaseDetail>;
+  decideStoreHubRecoveryCase?(request: StoreHubRecoveryCaseDecideRequest): Promise<AdminStoreHubRecoveryDecisionResult>;
+  openAdminStoreHubRecoveryCase?(request: StoreHubRecoveryCaseOpenAdminRequest): Promise<AdminStoreHubRecoveryCaseRecord>;
+  listStoreHubPayoutDestinations?(): Promise<AdminStoreHubPayoutDestinationsData>;
+  reviewStoreHubPayoutDestination?(request: StoreHubPayoutReviewRequest): Promise<Record<string, unknown>>;
+  listStoreHubTransitionCases?(query?: StoreHubTransitionCaseListRequest): Promise<AdminStoreHubTransitionCasesData>;
+  getStoreHubTransitionCase?(request: StoreHubTransitionCaseGetRequest): Promise<AdminStoreHubTransitionCaseDetail>;
+  createStoreHubTransitionCase?(request: StoreHubTransitionCaseCreateRequest): Promise<AdminStoreHubTransitionMutationResult>;
+  decideStoreHubTransitionCase?(request: StoreHubTransitionDecisionRequest): Promise<AdminStoreHubTransitionMutationResult>;
+  recuseStoreHubTransitionReviewer?(request: StoreHubTransitionRecusalRequest): Promise<AdminStoreHubTransitionRecusalResult>;
+  decideStoreHubTransitionAppeal?(request: StoreHubTransitionDecisionRequest): Promise<AdminStoreHubTransitionMutationResult>;
+  getStoreHubTransitionCloseout?(): Promise<AdminStoreHubTransitionCloseoutReport>;
   // Wave-2 — Products
   getProductsSummary(): Promise<AdminProductsSummary>;
   listProducts(query?: ProductsListRequest): Promise<AdminProductsData>;
@@ -220,6 +279,8 @@ const adminApi: AdminApi = {
     invokeChannel<AdminUsersData>(ADMIN_CHANNELS.USERS_LIST, query),
   verifyUser: (req) =>
     invokeChannel<AdminUserVerifyResult>(ADMIN_CHANNELS.USERS_VERIFY, req),
+  updateUserAccountStatus: (req) =>
+    invokeChannel<AdminUserAccountStatusResult>(ADMIN_CHANNELS.USERS_ACCOUNT_STATUS, req),
   getAssignment: () =>
     invokeChannel<AdminAssignmentData>(ADMIN_CHANNELS.ASSIGNMENT_GET),
   acceptAssignment: (code: string) =>
@@ -273,6 +334,27 @@ const adminApi: AdminApi = {
   listSellers: (query?) => invokeChannel<AdminSellersData>(ADMIN_CHANNELS.SELLERS_LIST, query),
   updateSellerApproval: (req) => invokeChannel<AdminSellerApprovalResult>(ADMIN_CHANNELS.SELLERS_UPDATE_APPROVAL, req),
   recordSellerAction: (req) => invokeChannel<AdminSellerActionResult>(ADMIN_CHANNELS.SELLERS_RECORD_ACTION, req),
+  listStoreHubRegistrations: (query?) => invokeChannel<AdminStoreHubRegistrationsData>(ADMIN_CHANNELS.STORE_HUB_REGISTRATIONS_LIST, query),
+  getStoreHubRegistration: (request) => invokeChannel<AdminStoreHubRegistrationDetail>(ADMIN_CHANNELS.STORE_HUB_REGISTRATION_GET, request),
+  reviewStoreHubRegistration: (request) => invokeChannel<AdminStoreHubRegistrationReviewResult>(ADMIN_CHANNELS.STORE_HUB_REGISTRATION_REVIEW, request),
+  provisionStoreHubManager: (request) => invokeChannel<AdminStoreHubManagerProvisionResult>(ADMIN_CHANNELS.STORE_HUB_REGISTRATION_PROVISION_MANAGER,request),
+  downloadStoreHubRegistrationDocument: (request) => invokeChannel<CollaborationBinaryResult>(ADMIN_CHANNELS.STORE_HUB_REGISTRATION_DOCUMENT, request),
+  reviewStoreHubDocument: (request) => invokeChannel<AdminStoreHubDocumentReviewResult>(ADMIN_CHANNELS.STORE_HUB_DOCUMENT_REVIEW, request),
+  deleteStoreHubDocument: (request) => invokeChannel<AdminStoreHubDocumentDeleteResult>(ADMIN_CHANNELS.STORE_HUB_DOCUMENT_DELETE, request),
+  purgeStoreHubDocument: (request) => invokeChannel<AdminStoreHubDocumentPurgeResult>(ADMIN_CHANNELS.STORE_HUB_DOCUMENT_PURGE, request),
+  listStoreHubRecoveryCases: (query?) => invokeChannel<AdminStoreHubRecoveryCasesData>(ADMIN_CHANNELS.STORE_HUB_RECOVERY_CASES_LIST, query),
+  getStoreHubRecoveryCase: (request) => invokeChannel<AdminStoreHubRecoveryCaseDetail>(ADMIN_CHANNELS.STORE_HUB_RECOVERY_CASE_GET, request),
+  decideStoreHubRecoveryCase: (request) => invokeChannel<AdminStoreHubRecoveryDecisionResult>(ADMIN_CHANNELS.STORE_HUB_RECOVERY_CASE_DECIDE, request),
+  openAdminStoreHubRecoveryCase: (request) => invokeChannel<AdminStoreHubRecoveryCaseRecord>(ADMIN_CHANNELS.STORE_HUB_RECOVERY_CASE_OPEN_ADMIN, request),
+  listStoreHubPayoutDestinations: () => invokeChannel<AdminStoreHubPayoutDestinationsData>(ADMIN_CHANNELS.STORE_HUB_PAYOUTS_LIST),
+  reviewStoreHubPayoutDestination: (request) => invokeChannel<Record<string, unknown>>(ADMIN_CHANNELS.STORE_HUB_PAYOUT_REVIEW, request),
+  listStoreHubTransitionCases: (query?) => invokeChannel<AdminStoreHubTransitionCasesData>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CASES_LIST, query),
+  getStoreHubTransitionCase: (request) => invokeChannel<AdminStoreHubTransitionCaseDetail>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CASE_GET, request),
+  createStoreHubTransitionCase: (request) => invokeChannel<AdminStoreHubTransitionMutationResult>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CASE_CREATE, request),
+  decideStoreHubTransitionCase: (request) => invokeChannel<AdminStoreHubTransitionMutationResult>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_PRIMARY_DECIDE, request),
+  recuseStoreHubTransitionReviewer: (request) => invokeChannel<AdminStoreHubTransitionRecusalResult>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_RECUSAL, request),
+  decideStoreHubTransitionAppeal: (request) => invokeChannel<AdminStoreHubTransitionMutationResult>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_APPEAL_DECIDE, request),
+  getStoreHubTransitionCloseout: () => invokeChannel<AdminStoreHubTransitionCloseoutReport>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CLOSEOUT, {}),
   // Wave-2 — Products
   getProductsSummary: () => invokeChannel<AdminProductsSummary>(ADMIN_CHANNELS.PRODUCTS_SUMMARY),
   listProducts: (query?) => invokeChannel<AdminProductsData>(ADMIN_CHANNELS.PRODUCTS_LIST, query),

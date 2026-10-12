@@ -11,7 +11,8 @@ const CASE_TYPES = new Set([
 const OPERATIONAL_TEAMS = new Set([
     'FULFILLMENT_AND_LOGISTICS',
     'TRUST_SAFETY_AND_RESOLUTION',
-    'MERCHANT_AND_CATALOG',
+    'MARKETPLACE_AND_CATALOG',
+    'STORE_HUB_AND_ACCOUNT_OPERATIONS',
     'FINANCE_AND_ESCROW',
 ]);
 const TERMINAL_RFI_STATES = new Set(['RESOLVED', 'REJECTED', 'CANCELLED']);
@@ -104,7 +105,7 @@ class CollaborationService {
             owningTeam: input.caseType === 'DISPUTE_INVESTIGATION'
                 ? 'TRUST_SAFETY_AND_RESOLUTION'
                 : input.caseType === 'MERCHANT_CATALOG_INVESTIGATION'
-                    ? 'MERCHANT_AND_CATALOG'
+                    ? 'MARKETPLACE_AND_CATALOG'
                     : 'FULFILLMENT_AND_LOGISTICS',
             exists: true,
             qualified: true,

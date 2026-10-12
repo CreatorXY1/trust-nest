@@ -4,6 +4,7 @@
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE SEQUENCE IF NOT EXISTS store_hub_employee_id_seq AS BIGINT START WITH 1;
 
 -- ============================================================
 --  Shared trigger helper
@@ -29,12 +30,13 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   phone TEXT,
   role TEXT NOT NULL DEFAULT 'buyer'
-    CHECK (role IN ('buyer', 'seller', 'admin')),
+    CHECK (role IN ('buyer', 'seller', 'store_hub', 'admin')),
   admin_role TEXT
     CHECK (
       admin_role IS NULL OR admin_role = 'ADMIN'
     ),
   admin_employee_id TEXT,
+  store_hub_employee_id TEXT,
   admin_department TEXT,
   seller_type TEXT CHECK (seller_type IS NULL OR seller_type = 'business'),
   seller_onboarding_step INTEGER NOT NULL DEFAULT 1 CHECK (seller_onboarding_step BETWEEN 1 AND 5),
@@ -66,12 +68,20 @@ CREATE TABLE IF NOT EXISTS users (
   deletion_requested_at TIMESTAMPTZ,
   deletion_scheduled_for TIMESTAMPTZ,
   auth_token_version INTEGER NOT NULL DEFAULT 0 CHECK (auth_token_version >= 0),
+  account_status TEXT NOT NULL DEFAULT 'ACTIVE'
+    CONSTRAINT users_account_status_check CHECK (account_status IN ('ACTIVE','SUSPENDED')),
+  account_status_reason TEXT,
+  account_status_changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  account_status_changed_by UUID REFERENCES users(id) ON DELETE SET NULL,
   deleted_at TIMESTAMPTZ,
   is_verified BOOLEAN NOT NULL DEFAULT FALSE,
   avg_rating NUMERIC(3,2) NOT NULL DEFAULT 0,
   total_orders INTEGER NOT NULL DEFAULT 0 CHECK (total_orders >= 0),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT users_store_hub_employee_id_format CHECK (
+    store_hub_employee_id IS NULL OR store_hub_employee_id ~ '^SH-[0-9]{9}$'
+  )
 );
 
 DROP TRIGGER IF EXISTS trg_users_updated_at ON users;
@@ -80,10 +90,50 @@ BEFORE UPDATE ON users
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE INDEX IF NOT EXISTS idx_users_role ON users (role);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS account_status TEXT NOT NULL DEFAULT 'ACTIVE';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS account_status_reason TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS account_status_changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE users ADD COLUMN IF NOT EXISTS account_status_changed_by UUID REFERENCES users(id) ON DELETE SET NULL;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_account_status_check') THEN
+    ALTER TABLE users ADD CONSTRAINT users_account_status_check
+      CHECK (account_status IN ('ACTIVE','SUSPENDED'));
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_users_account_status ON users (account_status, role);
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check
+  CHECK (role IN ('buyer', 'seller', 'store_hub', 'admin'));
 CREATE INDEX IF NOT EXISTS idx_users_admin_role ON users (admin_role);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower_unique ON users (LOWER(email)) WHERE email IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique ON users (email) WHERE email IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_admin_employee_id_unique ON users (admin_employee_id) WHERE admin_employee_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_store_hub_employee_id_unique ON users (store_hub_employee_id) WHERE store_hub_employee_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS admin_user_account_status_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  target_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  actor_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  previous_status TEXT NOT NULL CHECK (previous_status IN ('ACTIVE','SUSPENDED')),
+  new_status TEXT NOT NULL CHECK (new_status IN ('ACTIVE','SUSPENDED')),
+  reason TEXT NOT NULL CHECK (length(trim(reason)) BETWEEN 3 AND 1000),
+  request_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (previous_status <> new_status)
+);
+CREATE INDEX IF NOT EXISTS idx_admin_user_account_status_events_target
+  ON admin_user_account_status_events (target_user_id, created_at DESC);
+CREATE OR REPLACE FUNCTION prevent_admin_user_account_status_event_mutation()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'Admin user account status events are append-only.' USING ERRCODE = '23514';
+END;
+$$;
+DROP TRIGGER IF EXISTS trg_admin_user_account_status_events_append_only ON admin_user_account_status_events;
+CREATE TRIGGER trg_admin_user_account_status_events_append_only
+BEFORE UPDATE OR DELETE ON admin_user_account_status_events
+FOR EACH ROW EXECUTE FUNCTION prevent_admin_user_account_status_event_mutation();
 
 -- Add Google OAuth support
 ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id TEXT UNIQUE;
@@ -115,7 +165,8 @@ CREATE TABLE IF NOT EXISTS admin_enrollments (
   target_team TEXT NOT NULL CHECK (target_team IN (
     'FULFILLMENT_AND_LOGISTICS',
     'TRUST_SAFETY_AND_RESOLUTION',
-    'MERCHANT_AND_CATALOG',
+    'MARKETPLACE_AND_CATALOG',
+    'STORE_HUB_AND_ACCOUNT_OPERATIONS',
     'FINANCE_AND_ESCROW',
     'PLATFORM_GOVERNANCE'
   )),
@@ -157,7 +208,8 @@ CREATE TABLE IF NOT EXISTS admin_assignments (
   team TEXT NOT NULL CHECK (team IN (
     'FULFILLMENT_AND_LOGISTICS',
     'TRUST_SAFETY_AND_RESOLUTION',
-    'MERCHANT_AND_CATALOG',
+    'MARKETPLACE_AND_CATALOG',
+    'STORE_HUB_AND_ACCOUNT_OPERATIONS',
     'FINANCE_AND_ESCROW',
     'PLATFORM_GOVERNANCE'
   )),
@@ -540,11 +592,11 @@ CREATE TABLE IF NOT EXISTS case_rfis (
   case_id TEXT NOT NULL,
   requesting_team TEXT NOT NULL CHECK (requesting_team IN (
     'FULFILLMENT_AND_LOGISTICS', 'TRUST_SAFETY_AND_RESOLUTION',
-    'MERCHANT_AND_CATALOG', 'FINANCE_AND_ESCROW'
+    'MARKETPLACE_AND_CATALOG', 'STORE_HUB_AND_ACCOUNT_OPERATIONS', 'FINANCE_AND_ESCROW'
   )),
   target_team TEXT NOT NULL CHECK (target_team IN (
     'FULFILLMENT_AND_LOGISTICS', 'TRUST_SAFETY_AND_RESOLUTION',
-    'MERCHANT_AND_CATALOG', 'FINANCE_AND_ESCROW'
+    'MARKETPLACE_AND_CATALOG', 'STORE_HUB_AND_ACCOUNT_OPERATIONS', 'FINANCE_AND_ESCROW'
   )),
   subject TEXT NOT NULL CHECK (char_length(subject) BETWEEN 5 AND 120),
   question TEXT NOT NULL CHECK (char_length(question) BETWEEN 10 AND 2000),
@@ -588,7 +640,7 @@ CREATE TABLE IF NOT EXISTS case_rfi_attachments (
   uploaded_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   uploader_team TEXT NOT NULL CHECK (uploader_team IN (
     'FULFILLMENT_AND_LOGISTICS', 'TRUST_SAFETY_AND_RESOLUTION',
-    'MERCHANT_AND_CATALOG', 'FINANCE_AND_ESCROW', 'PLATFORM_GOVERNANCE'
+    'MARKETPLACE_AND_CATALOG', 'STORE_HUB_AND_ACCOUNT_OPERATIONS', 'FINANCE_AND_ESCROW', 'PLATFORM_GOVERNANCE'
   )),
   phase TEXT NOT NULL CHECK (phase IN ('REQUEST', 'RESPONSE')),
   file_name TEXT NOT NULL,
@@ -1237,7 +1289,9 @@ CREATE INDEX IF NOT EXISTS idx_seller_invitations_business
 CREATE TABLE IF NOT EXISTS store_hub_setup_invitations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
-  account_type TEXT NOT NULL CHECK (account_type IN ('SELLER','DELIVERY_WORKER')),
+  account_type TEXT NOT NULL CHECK (account_type IN ('MANAGER','SELLER','DELIVERY_WORKER')),
+  employee_id TEXT NOT NULL,
+  employee_name TEXT,
   email TEXT NOT NULL,
   contact_phone TEXT,
   token_hash TEXT NOT NULL UNIQUE,
@@ -1251,6 +1305,7 @@ CREATE TABLE IF NOT EXISTS store_hub_setup_invitations (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT store_hub_setup_invitation_valid_window CHECK (expires_at > created_at),
+  CONSTRAINT store_hub_setup_invitation_employee_id_format CHECK (employee_id ~ '^SH-[0-9]{9}$'),
   CONSTRAINT store_hub_delivery_invitation_phone CHECK (
     account_type <> 'DELIVERY_WORKER' OR status <> 'PENDING'
     OR (contact_phone IS NOT NULL AND char_length(contact_phone) BETWEEN 5 AND 40)
@@ -1264,6 +1319,8 @@ CREATE TABLE IF NOT EXISTS store_hub_setup_invitations (
     OR (status <> 'REVOKED' AND revoked_at IS NULL)
   )
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_store_hub_setup_invitation_employee_id_unique
+  ON store_hub_setup_invitations (employee_id);
 
 CREATE INDEX IF NOT EXISTS idx_store_hub_setup_invitations_email
   ON store_hub_setup_invitations (LOWER(email), status, expires_at);
@@ -1364,7 +1421,10 @@ FOR EACH ROW EXECUTE FUNCTION reject_store_hub_audit_mutation();
 CREATE TABLE IF NOT EXISTS store_hub_business_registrations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   business_id UUID NOT NULL UNIQUE REFERENCES businesses(id) ON DELETE RESTRICT,
-  registrant_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  registrant_id UUID REFERENCES users(id) ON DELETE RESTRICT,
+  designated_manager_name TEXT,
+  designated_manager_email TEXT,
+  designated_manager_phone TEXT,
   idempotency_key TEXT NOT NULL,
   request_hash TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'PENDING'
@@ -1393,6 +1453,8 @@ CREATE TABLE IF NOT EXISTS store_hub_business_registrations (
 );
 CREATE INDEX IF NOT EXISTS idx_store_hub_business_registrations_status
   ON store_hub_business_registrations (status, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_store_hub_registration_idempotency_key
+  ON store_hub_business_registrations (idempotency_key);
 DROP TRIGGER IF EXISTS trg_store_hub_business_registrations_updated_at ON store_hub_business_registrations;
 CREATE TRIGGER trg_store_hub_business_registrations_updated_at
 BEFORE UPDATE ON store_hub_business_registrations
@@ -1412,13 +1474,65 @@ CREATE TABLE IF NOT EXISTS store_hub_business_verification_documents (
   file_size INTEGER NOT NULL CHECK (file_size BETWEEN 1 AND 12582912),
   mime_type TEXT NOT NULL CHECK (mime_type IN ('application/pdf','image/jpeg','image/png','image/webp')),
   status TEXT NOT NULL DEFAULT 'SUBMITTED' CHECK (status IN (
-    'SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED'
+    'SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED','SUPERSEDED','DELETED'
   )),
   rejection_note TEXT,
+  reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at TIMESTAMPTZ,
+  deleted_at TIMESTAMPTZ,
+  deleted_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  deletion_reason TEXT,
+  superseded_by UUID REFERENCES store_hub_business_verification_documents(id) ON DELETE SET NULL,
+  purge_status TEXT NOT NULL DEFAULT 'NOT_REQUESTED',
+  purge_requested_at TIMESTAMPTZ,
+  purge_requested_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  purge_reason TEXT,
+  purged_at TIMESTAMPTZ,
+  purged_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  purge_error_code TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE store_hub_business_verification_documents
+  ADD COLUMN IF NOT EXISTS reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS deleted_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS deletion_reason TEXT,
+  ADD COLUMN IF NOT EXISTS superseded_by UUID REFERENCES store_hub_business_verification_documents(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS purge_status TEXT NOT NULL DEFAULT 'NOT_REQUESTED',
+  ADD COLUMN IF NOT EXISTS purge_requested_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS purge_requested_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS purge_reason TEXT,
+  ADD COLUMN IF NOT EXISTS purged_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS purged_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS purge_error_code TEXT;
+ALTER TABLE store_hub_business_verification_documents
+  DROP CONSTRAINT IF EXISTS store_hub_business_verification_documents_purge_status_check;
+ALTER TABLE store_hub_business_verification_documents
+  ADD CONSTRAINT store_hub_business_verification_documents_purge_status_check
+  CHECK (purge_status IN ('NOT_REQUESTED','PENDING','FAILED','PURGED'));
+ALTER TABLE store_hub_business_verification_documents
+  DROP CONSTRAINT IF EXISTS store_hub_business_verification_documents_purge_state_check;
+ALTER TABLE store_hub_business_verification_documents
+  ADD CONSTRAINT store_hub_business_verification_documents_purge_state_check
+  CHECK (
+    (purge_status='NOT_REQUESTED' AND purge_requested_at IS NULL AND purged_at IS NULL AND purge_error_code IS NULL)
+    OR (purge_status='PENDING' AND purge_requested_at IS NOT NULL AND purged_at IS NULL AND purge_error_code IS NULL)
+    OR (purge_status='FAILED' AND purge_requested_at IS NOT NULL AND purged_at IS NULL AND purge_error_code IS NOT NULL)
+    OR (purge_status='PURGED' AND purge_requested_at IS NOT NULL AND purged_at IS NOT NULL AND purge_error_code IS NULL)
+  );
+ALTER TABLE store_hub_business_verification_documents
+  DROP CONSTRAINT IF EXISTS store_hub_business_verification_documents_status_check;
+ALTER TABLE store_hub_business_verification_documents
+  ADD CONSTRAINT store_hub_business_verification_documents_status_check
+  CHECK (status IN (
+    'SUBMITTED','UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED','SUPERSEDED','DELETED'
+  ));
 CREATE INDEX IF NOT EXISTS idx_store_hub_verification_documents_business
   ON store_hub_business_verification_documents (business_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_store_hub_verification_documents_active
+  ON store_hub_business_verification_documents (business_id, status)
+  WHERE deleted_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS store_hub_owner_email_verification_tokens (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1451,6 +1565,7 @@ CREATE TABLE IF NOT EXISTS store_hub_manager_recovery_cases (
   decided_by UUID REFERENCES users(id) ON DELETE RESTRICT,
   decision_reason TEXT,
   decided_at TIMESTAMPTZ,
+  previous_manager_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT store_hub_recovery_case_path_consistent CHECK (
@@ -1462,6 +1577,8 @@ CREATE TABLE IF NOT EXISTS store_hub_manager_recovery_cases (
     OR (status <> 'OPEN' AND decided_by IS NOT NULL AND decided_at IS NOT NULL)
   )
 );
+ALTER TABLE store_hub_manager_recovery_cases
+  ADD COLUMN IF NOT EXISTS previous_manager_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_store_hub_one_open_recovery_case
   ON store_hub_manager_recovery_cases (business_id) WHERE status = 'OPEN';
 CREATE INDEX IF NOT EXISTS idx_store_hub_recovery_cases_status
@@ -2487,3 +2604,91 @@ DROP TRIGGER IF EXISTS trg_store_hub_catalog_listing_guard ON products;
 CREATE TRIGGER trg_store_hub_catalog_listing_guard
 BEFORE INSERT OR UPDATE OF catalog_product_id ON products
 FOR EACH ROW EXECUTE FUNCTION enforce_store_hub_catalog_listing();
+
+CREATE TABLE IF NOT EXISTS store_hub_account_transition_cases (
+    id UUID PRIMARY KEY,
+    dataset_id TEXT NOT NULL CHECK (length(dataset_id) BETWEEN 1 AND 160),
+    inventory_run_id TEXT NOT NULL CHECK (length(inventory_run_id) BETWEEN 1 AND 160),
+    inventory_query_sha256 TEXT NOT NULL CHECK (inventory_query_sha256 ~ '^[0-9a-f]{64}$'),
+    source_revision TEXT NOT NULL CHECK (length(source_revision) BETWEEN 1 AND 160),
+    schema_revision TEXT NOT NULL CHECK (length(schema_revision) BETWEEN 1 AND 160),
+    provenance TEXT NOT NULL CHECK (provenance IN ('SYNTHETIC','LOCAL_REDACTED','AUTHORIZED_REAL_CASE')),
+    scope_reference TEXT NOT NULL CHECK (length(scope_reference) BETWEEN 1 AND 500),
+    inventory_case_key TEXT NOT NULL CHECK (length(inventory_case_key) BETWEEN 1 AND 200),
+    subject_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    business_id UUID REFERENCES businesses(id) ON DELETE RESTRICT,
+    target_relationship_type TEXT NOT NULL CHECK (target_relationship_type IN ('MANAGER','SELLER','DELIVERY_WORKER')),
+    inventory_disposition TEXT NOT NULL CHECK (inventory_disposition IN (
+        'BLOCKED_CONFLICT','UNRESOLVED','ELIGIBLE_AT_CREATION','REVIEWED_INVITATION_REQUIRED',
+        'REVIEW_REQUIRED_NO_AUTOMATIC_TRANSITION','NO_STORE_HUB_CANDIDACY'
+    )),
+    inventory_reason_codes TEXT[] NOT NULL DEFAULT '{}',
+    evidence_references JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(evidence_references)='object'),
+    primary_outcome TEXT CHECK (primary_outcome IN (
+        'KEEP_LEGACY','APPROVE_STORE_HUB_TRANSITION','REJECT_TRANSITION','BLOCKED_CONFLICT','UNRESOLVED'
+    )),
+    primary_rationale TEXT,
+    primary_reviewer_id UUID REFERENCES users(id) ON DELETE RESTRICT,
+    primary_authority_reference TEXT,
+    primary_conflict_check TEXT CHECK (primary_conflict_check IN ('CLEAR','RECUSAL')),
+    primary_decided_at TIMESTAMPTZ,
+    appeal_requested BOOLEAN NOT NULL DEFAULT FALSE,
+    appeal_reason TEXT,
+    appeal_evidence_references JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(appeal_evidence_references)='array'),
+    appeal_reviewer_id UUID REFERENCES users(id) ON DELETE RESTRICT,
+    appeal_authority_reference TEXT,
+    appeal_conflict_check TEXT CHECK (appeal_conflict_check IN ('CLEAR','RECUSAL')),
+    appeal_outcome TEXT CHECK (appeal_outcome IN (
+        'KEEP_LEGACY','APPROVE_STORE_HUB_TRANSITION','REJECT_TRANSITION','BLOCKED_CONFLICT','UNRESOLVED'
+    )),
+    appeal_rationale TEXT,
+    appeal_decided_at TIMESTAMPTZ,
+    status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','DECIDED','APPEAL_OPEN','APPEALED','CLOSED')),
+    account_unchanged BOOLEAN NOT NULL DEFAULT TRUE CHECK (account_unchanged=TRUE),
+    created_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (dataset_id,inventory_run_id,inventory_case_key),
+    CHECK ((primary_outcome IS NULL AND primary_reviewer_id IS NULL AND primary_decided_at IS NULL)
+        OR (primary_outcome IS NOT NULL AND primary_reviewer_id IS NOT NULL AND primary_authority_reference IS NOT NULL AND primary_conflict_check IS NOT NULL AND primary_decided_at IS NOT NULL)),
+    CHECK ((NOT appeal_requested AND appeal_reviewer_id IS NULL AND appeal_outcome IS NULL)
+        OR (appeal_requested AND primary_outcome IS NOT NULL AND appeal_reason IS NOT NULL AND jsonb_array_length(appeal_evidence_references)>0)),
+    CHECK (appeal_reviewer_id IS NULL OR appeal_reviewer_id <> primary_reviewer_id),
+    CHECK ((appeal_outcome IS NULL AND appeal_decided_at IS NULL)
+        OR (appeal_outcome IS NOT NULL AND appeal_reviewer_id IS NOT NULL AND appeal_authority_reference IS NOT NULL AND appeal_conflict_check IS NOT NULL AND appeal_rationale IS NOT NULL AND appeal_decided_at IS NOT NULL)),
+    CHECK (primary_reviewer_id IS NULL OR primary_reviewer_id <> subject_user_id),
+    CHECK (appeal_reviewer_id IS NULL OR appeal_reviewer_id <> subject_user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_store_hub_transition_cases_status_created
+    ON store_hub_account_transition_cases(status,created_at,id);
+CREATE INDEX IF NOT EXISTS idx_store_hub_transition_cases_subject
+    ON store_hub_account_transition_cases(subject_user_id,created_at DESC);
+DROP TRIGGER IF EXISTS trg_store_hub_transition_cases_updated_at ON store_hub_account_transition_cases;
+CREATE TRIGGER trg_store_hub_transition_cases_updated_at
+BEFORE UPDATE ON store_hub_account_transition_cases
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE TABLE IF NOT EXISTS store_hub_account_transition_case_events (
+    id UUID PRIMARY KEY,
+    case_id UUID NOT NULL REFERENCES store_hub_account_transition_cases(id) ON DELETE RESTRICT,
+    actor_user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    event_type TEXT NOT NULL CHECK (event_type IN ('CASE_CREATED','PRIMARY_DECIDED','APPEAL_OPENED','APPEAL_DECIDED','CASE_CLOSED','REVIEWER_RECUSED')),
+    authority_reference TEXT,
+    event_metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(event_metadata)='object'),
+    CHECK (event_type<>'REVIEWER_RECUSED' OR event_metadata->>'stage' IN ('primary','appeal')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_store_hub_transition_case_events_case
+    ON store_hub_account_transition_case_events(case_id,created_at,id);
+
+CREATE OR REPLACE FUNCTION prevent_store_hub_transition_event_mutation()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'Store Hub account-transition case events are append-only.' USING ERRCODE = '23514';
+END;
+$$;
+DROP TRIGGER IF EXISTS trg_store_hub_transition_events_append_only ON store_hub_account_transition_case_events;
+CREATE TRIGGER trg_store_hub_transition_events_append_only
+BEFORE UPDATE OR DELETE ON store_hub_account_transition_case_events
+FOR EACH ROW EXECUTE FUNCTION prevent_store_hub_transition_event_mutation();

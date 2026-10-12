@@ -1,0 +1,115 @@
+diff --git a/backend/src/services/BuyerService.cjs b/backend/src/services/BuyerService.cjs
+--- a/backend/src/services/BuyerService.cjs
++++ b/backend/src/services/BuyerService.cjs
+@@ -701,1 +701,1 @@
+-    async verifyQr({ qrPayload, userId, ip, userAgent }) {
++    async verifyQr({ qrPayload, userId }) {
+@@ -728,12 +728,7 @@
+             await this.buyerRepository.updateOrderStatus(client, decoded.orderId, 'HANDOVER_VERIFIED');
+-            const updatedOrder = { ...order, status: 'HANDOVER_VERIFIED' };
+-
+-            if (order.payment_method !== 'COD') {
+-                await this.releaseOrderEscrow(client, updatedOrder, 'MANUAL', {
+-                    performedBy: userId,
+-                    ip,
+-                    userAgent,
+-                });
+-            }
+-
++
++            // Handover verification is not authorization to release financial escrow.
++            // Funds remain held for explicit buyer receipt confirmation or the separately
++            // governed automatic-release workflow.
++
+             await this.appendOrderTrackingEvent(client, {
+diff --git a/src/test/financial/financialSystemVerification.test.js b/src/test/financial/financialSystemVerification.test.js
+--- a/src/test/financial/financialSystemVerification.test.js
++++ b/src/test/financial/financialSystemVerification.test.js
+@@ -213,1 +213,1 @@
+-    it('releases escrow through QR handover verification in the same transaction', async () => {
++    it('records QR handover without releasing escrow or completing the order', async () => {
+@@ -222,5 +222,6 @@
+         expect(result).toEqual({ success: true, status: 'HANDOVER_VERIFIED', orderId: order.id });
+-        expect(payment(env).financial_state).toBe('RELEASED');
+         expect(env.state.orders[order.id].status).toBe('HANDOVER_VERIFIED');
+         expect(Object.values(env.state.handoverTokens)).toMatchObject([{ consumed_at: expect.any(String) }]);
+-        expect(env.state.settlements).toMatchObject([{ release_method: 'MANUAL', amount: 275 }]);
++        expect(payment(env).financial_state).toBe('HELD');
++        expect(env.state.settlements).toHaveLength(0);
++        expect(wallet(env)).toMatchObject({ held_balance: 275, available_balance: 0, released_balance: 0 });
+@@ -230,3 +230,25 @@
+     });
+ 
++    it('releases escrow only after explicit buyer receipt confirmation following QR handover', async () => {
++        const order = await createHeldEscrow(env, { amount: 275, status: 'OUT_FOR_DELIVERY' });
++        const { qrData: qrPayload } = await env.buyerService.getQr(order.id, order.buyer_id);
++
++        await env.buyerService.verifyQr({ qrPayload, userId: order.buyer_id, ip: '127.0.0.1', userAgent: 'qr-scan' });
++        expect(payment(env).financial_state).toBe('HELD');
++        expect(env.state.orders[order.id].status).toBe('HANDOVER_VERIFIED');
++
++        const result = await env.buyerService.confirmReceipt({
++            orderId: order.id,
++            userId: order.buyer_id,
++            ip: '127.0.0.1',
++            userAgent: 'buyer-confirm',
++        });
++
++        expect(result).toEqual({ success: true, status: 'COMPLETED' });
++        expect(env.state.orders[order.id].status).toBe('COMPLETED');
++        expect(payment(env).financial_state).toBe('RELEASED');
++        expect(env.state.settlements).toMatchObject([{ release_method: 'MANUAL', amount: 275 }]);
++        expect(wallet(env)).toMatchObject({ held_balance: 0, available_balance: 275, released_balance: 275 });
++    });
++
+     it('rejects cross-user, forged, malformed, and replayed QR attempts without financial side effects', async () => {
+@@ -276,5 +298,7 @@
+         await env.buyerService.verifyQr({ qrPayload: qrData, userId: order.buyer_id });
+         await expect(env.buyerService.verifyQr({ qrPayload: qrData, userId: order.buyer_id }))
+             .rejects.toMatchObject({ status: expect.any(Number) });
+-        expect(env.state.settlements).toHaveLength(1);
++        expect(env.state.settlements).toHaveLength(0);
++        expect(payment(env).financial_state).toBe('HELD');
++        expect(env.state.orders[order.id].status).toBe('HANDOVER_VERIFIED');
+         expect(env.state.refunds).toHaveLength(0);
+
+diff --git a/src/test/integration/financialPostgres.integration.test.js b/src/test/integration/financialPostgres.integration.test.js
+--- a/src/test/integration/financialPostgres.integration.test.js
++++ b/src/test/integration/financialPostgres.integration.test.js
+@@ -672,2 +672,3 @@
+         await job();
+         expect((await readFinancialState(automatic.orderId, automatic.sellerId)).settlements[0].release_method).toBe('AUTO');
++        expect((await db.query('SELECT status FROM orders WHERE id = $1', [automatic.orderId])).rows[0].status).toBe('DELIVERED');
+@@ -700,5 +700,31 @@
+         await env.buyerService.verifyQr({ qrPayload: qrData, userId: env.buyerId });
+         await expect(env.buyerService.verifyQr({ qrPayload: qrData, userId: env.buyerId }))
+             .rejects.toMatchObject({ status: expect.any(Number) });
+-        expect((await readFinancialState(env.orderId, env.sellerId)).settlements).toHaveLength(1);
++        const qrState = await readFinancialState(env.orderId, env.sellerId);
++        expect(qrState.settlements).toHaveLength(0);
++        expect(qrState.payment.financial_state).toBe('HELD');
++        expect((await db.query('SELECT status FROM orders WHERE id = $1', [env.orderId])).rows[0].status).toBe('HANDOVER_VERIFIED');
++    });
++
++    it('releases and completes only after explicit buyer receipt confirmation following QR handover', async () => {
++        const env = await createFixture({ amount: 275, status: 'OUT_FOR_DELIVERY' });
++        const { qrData } = await env.buyerService.getQr(env.orderId, env.buyerId);
++        await env.buyerService.verifyQr({ qrPayload: qrData, userId: env.buyerId });
++
++        expect((await readFinancialState(env.orderId, env.sellerId)).payment.financial_state).toBe('HELD');
++        expect((await db.query('SELECT status FROM orders WHERE id = $1', [env.orderId])).rows[0].status).toBe('HANDOVER_VERIFIED');
++
++        const result = await env.buyerService.confirmReceipt({
++            orderId: env.orderId,
++            userId: env.buyerId,
++            ip: '127.0.0.1',
++            userAgent: 'buyer-receipt-test',
++        });
++
++        expect(result).toEqual({ success: true, status: 'COMPLETED' });
++        const finalState = await readFinancialState(env.orderId, env.sellerId);
++        expect(finalState.payment.financial_state).toBe('RELEASED');
++        expect(finalState.settlements).toHaveLength(1);
++        expect(finalState.settlements[0].release_method).toBe('MANUAL');
++        expect((await db.query('SELECT status FROM orders WHERE id = $1', [env.orderId])).rows[0].status).toBe('COMPLETED');
+     });

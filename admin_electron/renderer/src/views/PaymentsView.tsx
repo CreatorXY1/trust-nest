@@ -10,6 +10,7 @@ import type {
   PaymentsFreezeRequest,
 } from '../../../shared/ipc-contracts';
 import { AppError } from '../../../shared/ipc-contracts';
+import { StoreHubPayoutsView } from './StoreHubPayoutsView';
 
 interface PaymentsViewProps {
   api: AdminApi;
@@ -17,7 +18,7 @@ interface PaymentsViewProps {
   onForbidden: (msg?: string) => void;
 }
 
-type Tab = 'overview' | 'ledger' | 'settlements' | 'monitoring' | 'audit' | 'reports';
+type Tab = 'overview' | 'ledger' | 'settlements' | 'monitoring' | 'audit' | 'reports' | 'store-hub-payouts';
 type EscrowAction = 'RELEASE' | 'REFUND' | 'PARTIAL_REFUND' | 'FREEZE';
 
 interface ActionModalState {
@@ -123,7 +124,20 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
     { id: 'overview', label: 'Overview' },
     { id: 'ledger', label: 'Escrow Ledger' },
     { id: 'settlements', label: 'Settlements' },
+    { id: 'store-hub-payouts', label: 'Store Hub Payout Review' },
   ];
+
+  if (activeTab === 'store-hub-payouts') {
+    return <div className="view-container">
+      <div className="view-header">
+        <h1 className="view-title">Payments &amp; Escrow</h1>
+        <div className="tab-bar" style={{ display: 'flex', gap: '0', borderBottom: '1px solid var(--color-border)' }}>
+          {TABS.map((tab) => <button key={tab.id} type="button" className={`tab-btn ${activeTab === tab.id ? 'tab-btn-active' : ''}`} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}
+        </div>
+      </div>
+      <StoreHubPayoutsView api={api} onAuthError={onAuthError} onForbidden={onForbidden} />
+    </div>;
+  }
 
   return (
     <div className="view-container">

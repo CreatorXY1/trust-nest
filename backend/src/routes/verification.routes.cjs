@@ -44,7 +44,7 @@ function registerVerificationRoutes(app, deps) {
     const requireModuleAccess = deps.requireModuleAccess || require('../../middleware/auth.cjs').requireModuleAccess;
     const requirePermissionCheck = deps.requirePermissionCheck || require('../../middleware/auth.cjs').requirePermissionCheck;
     const sellersModuleGuard = requireModuleAccess('sellers');
-    const sellersViewGuard = requirePermissionCheck('sellers.view', 'MERCHANT_AND_CATALOG');
+    const sellersViewGuard = requirePermissionCheck('sellers.view', 'MARKETPLACE_AND_CATALOG');
 
     app.post(
         '/api/verification/submit',
@@ -68,19 +68,19 @@ function registerVerificationRoutes(app, deps) {
     app.get('/api/admin/verifications', auth, sellersModuleGuard, sellersViewGuard, verificationController.listAdminVerifications);
     app.get('/api/admin/verifications/:id', auth, sellersModuleGuard, sellersViewGuard, verificationController.getAdminVerificationById);
     app.get('/api/admin/verifications/:id/documents/:documentId', auth, sellersModuleGuard, sellersViewGuard, verificationController.getAdminVerificationDocument);
-    app.patch('/api/admin/verifications/:id/review', auth, sellersModuleGuard, requirePermissionCheck('sellers.review_verification', 'MERCHANT_AND_CATALOG'), verificationController.reviewVerification);
+    app.patch('/api/admin/verifications/:id/review', auth, sellersModuleGuard, requirePermissionCheck('sellers.review_verification', 'MARKETPLACE_AND_CATALOG'), verificationController.reviewVerification);
     app.patch(
         '/api/admin/verifications/:id/suspend',
         auth,
         sellersModuleGuard,
-        requirePermissionCheck('sellers.suspend_verification', 'MERCHANT_AND_CATALOG'),
+        requirePermissionCheck('sellers.suspend_verification', 'MARKETPLACE_AND_CATALOG'),
         verificationController.suspendVerification
     );
     app.post(
         '/api/admin/verifications/:id/reinstate',
         auth,
         sellersModuleGuard,
-        requirePermissionCheck('sellers.reinstate_verification', 'MERCHANT_AND_CATALOG'),
+        requirePermissionCheck('sellers.reinstate_verification', 'MARKETPLACE_AND_CATALOG'),
         verificationController.reinstateVerification
     );
 

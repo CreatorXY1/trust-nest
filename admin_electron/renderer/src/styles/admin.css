@@ -660,6 +660,17 @@ select.input-field option { background: var(--bg-card); }
   color: #9ec4ff;
 }
 
+.transition-evidence {
+  max-height: 220px;
+  overflow: auto;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* ── Admin Shell Layout ─────────────────────────────────────────────────── */
 .shell-layout {
   display: flex;
