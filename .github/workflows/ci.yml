@@ -143,7 +143,7 @@ jobs:
             --env PASSWORD_RESET_EMAIL_PROVIDER=console \
             --env STRIPE_SECRET_KEY="$APP_STRIPE_SECRET_KEY" \
             --env STRIPE_WEBHOOK_SECRET="$APP_STRIPE_WEBHOOK_SECRET" \
-            --env REDIS_URL=redis://127.0.0.1:6379 \
+            --env REDIS_URL=redis://127.0.0.1:6479 \
             trustnest:${GITHUB_SHA} > "$CI_ARTIFACT_DIR/container-id"
 
       - name: Verify Docker runtime and health
@@ -163,7 +163,9 @@ jobs:
           exit 1
 
       - name: Production smoke tests
+        shell: bash
         run: |
+          set -euo pipefail
           docker inspect --format 'container={{.Name}} id={{.Id}} network={{range $key, $value := .NetworkSettings.Networks}}{{$key}}={{$value.IPAddress}} {{end}} ports={{json .NetworkSettings.Ports}}' trustnest-ci > "$CI_ARTIFACT_DIR/container-inspection.log"
           docker exec \
             --env SMOKE_BASE_URL=http://127.0.0.1:4000 \
