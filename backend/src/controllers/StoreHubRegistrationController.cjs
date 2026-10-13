@@ -32,6 +32,13 @@ class StoreHubRegistrationController {
             if (error instanceof StoreHubRegistrationError) {
                 return res.status(error.status).json({ message: error.message });
             }
+            if (error?.code === 'PRIVATE_EVIDENCE_STORAGE_UNAVAILABLE' && error?.status === 503) {
+                return res.status(503).json({
+                    code: error.code,
+                    retryable: true,
+                    message: 'Private verification document storage is temporarily unavailable.',
+                });
+            }
             console.error('[StoreHubRegistration]', this.formatError(error));
             return res.status(500).json({ message: 'Business registration could not be completed.' });
         }
