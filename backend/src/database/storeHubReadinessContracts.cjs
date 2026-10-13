@@ -118,7 +118,6 @@ function createStoreHubReadinessContracts() {
             ['store_hub_business_registrations','store_hub_business_registrations_reviewed_by_fkey','f',['reviewed_by','references users(id)','on delete restrict']],
             ['store_hub_business_registrations','store_hub_business_registrations_business_id_key','u',['business_id']],
             ['store_hub_business_registrations','store_hub_business_registrati_registrant_id_idempotency_key_key','u',['registrant_id','idempotency_key']],
-            ['store_hub_business_registrations','idx_store_hub_registration_idempotency_key','u',['idempotency_key']],
             ['store_hub_business_registrations','store_hub_registration_review_consistent','c',['status = any','pending','submitted','reviewed_at is null','reviewed_by is null','needs_resubmission','reviewed_at is not null','reviewed_by is not null']],
             ['store_hub_business_registrations','store_hub_business_registrations_status_check','c',['pending','submitted','under_review','verified','rejected','needs_resubmission','suspended']],
             ['store_hub_business_verification_documents','store_hub_business_verification_documents_business_id_fkey','f',['business_id','references businesses(id)','on delete restrict']],
@@ -142,6 +141,7 @@ function createStoreHubReadinessContracts() {
         ],
         indexes: [
             ['store_hub_business_registrations','idx_store_hub_business_registrations_status',false,['status','created_at']],
+            ['store_hub_business_registrations','idx_store_hub_registration_idempotency_key',true,['idempotency_key']],
             ['store_hub_business_verification_documents','idx_store_hub_verification_documents_business',false,['business_id','created_at']],
             ['store_hub_business_verification_documents','idx_store_hub_verification_documents_active',false,['business_id','status','deleted_at is null']],
             ['store_hub_owner_email_verification_tokens','idx_store_hub_owner_email_one_current_token',true,['business_id','consumed_at is null','revoked_at is null']],
