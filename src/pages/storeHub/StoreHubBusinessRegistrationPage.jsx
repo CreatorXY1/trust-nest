@@ -66,6 +66,7 @@ const initialComplianceForm = {
 function mapApiError(err) {
   const status = err?.status;
   const msg = err?.message ?? 'An unexpected error occurred. Please try again.';
+  const code = err?.payload?.code;
   if (status === 400) return `Validation error: ${msg}`;
   if (status === 403) return msg;
   if (status === 409) {
@@ -74,6 +75,12 @@ function mapApiError(err) {
       : `Registration conflict: ${msg}`;
   }
   if (status === 429) return 'Too many registration attempts. Please wait an hour before trying again.';
+  if (status === 503 && code === 'FEATURE_NOT_READY') {
+    return 'Store Hub business registration is temporarily unavailable while required services are being checked. Please try again shortly.';
+  }
+  if (status === 503 && code === 'PRIVATE_EVIDENCE_STORAGE_UNAVAILABLE') {
+    return 'Store Hub business registration is temporarily unavailable because secure document storage is not ready. Please try again shortly.';
+  }
   if (status === 503) return 'Store Hub business registration is temporarily undergoing maintenance. Please try again shortly.';
   return msg;
 }
