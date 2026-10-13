@@ -76,6 +76,31 @@ function getReadOnlyMutationQueries(mutations) {
     });
 }
 
+function assertMutationCandidateCountsUnchanged(beforeCounts, afterCounts) {
+    const toMap = (counts, label) => {
+        if (!Array.isArray(counts)) throw new Error(`${label} mutation-candidate counts must be an array.`);
+        const map = new Map();
+        for (const item of counts) {
+            const id = requireText(item?.id, `${label} mutation-candidate id`);
+            const count = String(item?.count ?? '');
+            if (!/^\d+$/.test(count)) throw new Error(`${label} mutation-candidate ${id} count must be a non-negative integer.`);
+            if (map.has(id)) throw new Error(`${label} mutation-candidate inventory contains duplicate id ${id}.`);
+            map.set(id, BigInt(count).toString());
+        }
+        return map;
+    };
+    const before = toMap(beforeCounts, 'preflight');
+    const after = toMap(afterCounts, 'postflight');
+    if (before.size !== after.size || [...before.keys()].some((id) => !after.has(id))) {
+        throw new Error('declared mutation-candidate inventory changed during the schema-only release.');
+    }
+    const changed = [...before.keys()].filter((id) => before.get(id) !== after.get(id));
+    if (changed.length) {
+        throw new Error(`declared mutation-candidate counts changed during the schema-only release: ${changed.map((id) => `${id}=${before.get(id)}->${after.get(id)}`).join(', ')}.`);
+    }
+    return [...after].map(([id, count]) => ({ id, count }));
+}
+
 function validateSoloMaintainerEvidence(evidence, context) {
     const { allowSoloFlag, releaseId, manifestHash, target, manifest, now = Date.now(), currentCommitSha, sourceTreeClean } = context;
     if (!allowSoloFlag) throw new Error('solo-maintainer evidence requires the explicit --allow-solo-maintainer-exception flag.');
@@ -173,6 +198,7 @@ module.exports = {
     MAX_T0_AGE_MS,
     SOLO_RELEASE_ID,
     assertSoloEligibleManifest,
+    assertMutationCandidateCountsUnchanged,
     getReadOnlyMutationQueries,
     validateSoloMaintainerEvidence,
 };

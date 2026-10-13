@@ -33,6 +33,7 @@ const { applyDeliveryFoundationMigration } = require('../../backend/src/database
 const { applyDeliveryDomainMigration } = require('../../backend/src/database/applyDeliveryDomainMigration.cjs');
 const {
     assertSoloEligibleManifest,
+    assertMutationCandidateCountsUnchanged,
     getReadOnlyMutationQueries,
     validateSoloMaintainerEvidence,
 } = require('./soloMaintainerReleaseControls.cjs');
@@ -216,8 +217,6 @@ async function runSoloSchemaPreflight(client, candidateManifest, baseManifest) {
         const extraFailures = (await runNamedChecks(client, baseManifest.EXTRA_CHECKS)).filter((check) => !check.ok);
         if (extraFailures.length) throw new Error(`solo preflight base extra checks failed: ${extraFailures.map((check) => check.id).join(', ')}.`);
         const counts = await readMutationCandidateCounts(client, candidateManifest);
-        const nonzero = counts.filter((entry) => entry.count !== '0');
-        if (nonzero.length) throw new Error(`solo schema-only preflight found nonzero declared mutation candidates: ${nonzero.map((entry) => `${entry.id}=${entry.count}`).join(', ')}.`);
         await client.query('COMMIT');
         return counts;
     } catch (error) {
@@ -238,15 +237,13 @@ async function readMutationCandidateCounts(client, manifest) {
     return counts;
 }
 
-async function assertSoloMutationCandidatesRemainZero(pool, manifest) {
+async function assertSoloMutationCandidatesUnchanged(pool, manifest, baseline) {
     const client = await pool.connect();
     try {
         await client.query('BEGIN READ ONLY');
         const counts = await readMutationCandidateCounts(client, manifest);
         await client.query('ROLLBACK');
-        const nonzero = counts.filter((entry) => entry.count !== '0');
-        if (nonzero.length) throw new Error(`solo schema-only postflight found nonzero declared mutation candidates: ${nonzero.map((entry) => `${entry.id}=${entry.count}`).join(', ')}.`);
-        return counts;
+        return assertMutationCandidateCountsUnchanged(baseline, counts);
     } catch (error) {
         try { await client.query('ROLLBACK'); } catch { /* ignore */ }
         throw error;
@@ -276,13 +273,14 @@ async function runApply(pool, manifest, options) {
     const releaseId = options.releaseId || manifest.RELEASE_ID;
     const client = await pool.connect();
     const summary = [];
+    let soloMutationBaseline = null;
     try {
         await client.query('SELECT pg_advisory_lock($1::bigint)', [ADVISORY_LOCK_KEY]);
         const baseManifest = options.allowSoloMaintainerException ? loadManifest() : null;
         if (options.allowSoloMaintainerException) {
-            const mutationCounts = await runSoloSchemaPreflight(client, manifest, baseManifest);
-            for (const item of mutationCounts) console.log(`[ReleaseRunner] solo mutation candidate ${item.id}=${item.count}`);
-            console.log(`[ReleaseRunner] solo schema-only preflight PASS (base artifacts ${baseManifest.ARTIFACTS.length} verified; only candidate artifacts may apply)`);
+            soloMutationBaseline = await runSoloSchemaPreflight(client, manifest, baseManifest);
+            for (const item of soloMutationBaseline) console.log(`[ReleaseRunner] solo mutation-candidate baseline ${item.id}=${item.count}`);
+            console.log(`[ReleaseRunner] solo schema-only preflight PASS (base artifacts ${baseManifest.ARTIFACTS.length} verified; only candidate artifacts may apply; baseline counts recorded)`);
         }
         if (!options.dryRun && !options.allowSoloMaintainerException) await client.query(RELEASE_LEDGER_DDL);
         for (const entry of [...manifest.ARTIFACTS].sort((a, b) => a.order - b.order)) {
@@ -403,8 +401,8 @@ async function main() {
         const verification = await verifyReleaseRequirements(pool, { manifest });
         for (const failure of verification.failures) console.log(`[ReleaseRunner] [FAIL] ${failure}`);
         if (options.allowSoloMaintainerException) {
-            const mutationCounts = await assertSoloMutationCandidatesRemainZero(pool, manifest);
-            for (const item of mutationCounts) console.log(`[ReleaseRunner] post-apply solo mutation candidate ${item.id}=${item.count}`);
+            const mutationCounts = await assertSoloMutationCandidatesUnchanged(pool, manifest, soloMutationBaseline);
+            for (const item of mutationCounts) console.log(`[ReleaseRunner] post-apply solo mutation-candidate unchanged ${item.id}=${item.count}`);
         }
         console.log(verification.ok ? '[ReleaseRunner] post-apply verify PASS' : '[ReleaseRunner] post-apply verify FAIL');
         process.exitCode = verification.ok ? 0 : 1;

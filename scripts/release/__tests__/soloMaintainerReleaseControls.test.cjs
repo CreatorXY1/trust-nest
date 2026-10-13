@@ -7,6 +7,7 @@ const test = require('node:test');
 const { loadManifest } = require('../../../backend/src/database/releaseControls.cjs');
 const {
     SOLO_RELEASE_ID,
+    assertMutationCandidateCountsUnchanged,
     assertSoloEligibleManifest,
     getReadOnlyMutationQueries,
     validateSoloMaintainerEvidence,
@@ -166,4 +167,22 @@ test('mutation candidate inventory permits only single read-only SELECT statemen
     ]);
     assert.throws(() => getReadOnlyMutationQueries([{ id: 'unsafe', sql: 'UPDATE users SET role = \'seller\'' }]), /single read-only SELECT/);
     assert.throws(() => getReadOnlyMutationQueries([{ id: 'multi', sql: 'SELECT 0; DELETE FROM users' }]), /single read-only SELECT/);
+});
+
+test('solo guard accepts nonzero mutation-candidate baselines only when every count stays unchanged', () => {
+    const baseline = [
+        { id: 'users', count: '0' },
+        { id: 'memberships', count: '2' },
+    ];
+    assert.deepEqual(assertMutationCandidateCountsUnchanged(baseline, [
+        { id: 'users', count: '0' },
+        { id: 'memberships', count: '2' },
+    ]), baseline);
+    assert.throws(() => assertMutationCandidateCountsUnchanged(baseline, [
+        { id: 'users', count: '0' },
+        { id: 'memberships', count: '3' },
+    ]), /counts changed during the schema-only release/);
+    assert.throws(() => assertMutationCandidateCountsUnchanged(baseline, [
+        { id: 'users', count: '0' },
+    ]), /inventory changed during the schema-only release/);
 });
