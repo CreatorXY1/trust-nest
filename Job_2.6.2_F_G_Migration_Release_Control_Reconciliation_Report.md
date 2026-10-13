@@ -508,6 +508,12 @@ All searches performed against the repository at `72b691b` (tracked files via `g
 
 ## Report status and next actions
 
+### 2026-10-13 status and hosted-recovery control amendment
+
+The earlier Gate 0 `HOLD/BLOCKED` statements in this report are superseded by the later Gate 0 report §12 and Gate 1 re-pin record: Gate 0 passed after the 2026-10-07 operational `pg_dump` asset was recorded and plan amendments were committed. The Gate 0 dump's successful `pg_restore --list` proves archive readability, not a restore rehearsal.
+
+Per the user's 2026-10-13 direction, a fresh production-target `pg_dump` followed by a successful isolated local restore is accepted instead of the Neon provider-branch restore prerequisite for the bounded Store Hub registration-schema remediation release. The substitute requirements and scope are in [Store Hub Hosted Release pg_dump Recovery Amendment](Delivery/Store_Hub_Hosted_Release_PgDump_Recovery_Amendment_2026-10-13.md). S6-02 remains ON HOLD/BLOCKED for broader Stage 6; this amendment does not pass Stage 6, authorize a hosted write, or change other Gate 1 conditions. Hosted writes still require the exact release-bound evidence envelope and reviewed authorization enforced by `scripts/release/apply-release-manifest.cjs`.
+
 1. **For the plan owner (Gate 0 blocker 2 of 2):** adopt amendments A-1..A-6 into the Job 2.6.2 implementation plan, producing `Job_2.6.2_Admin_Registration_Implementation_Plan_Corrected(5).md`; do not rewrite unrelated sections. This is a Gate 0 action and does **not** require C-29 to be resolved first (it now is).
 2. **For the release-control owner (Gate 1 / release control — not Gate 0):** ~~record the C-29 decision — §A.5(i) revert or §A.5(ii) formal adoption with the named file updates~~ **DONE: §A.5(i) (revert) was executed and verified at HEAD `fd3a00d` (§A.5) — `resolveStartupDbMode()` enforces verify-only fail-closed startup on Render/production and rejects explicit `apply`; 9/9 tests pass.** With C-29 closed, §G is settled and no schema-changing Job 2.6.2 release may be planned against the hosted service **until Gate 1's remaining entry conditions (§F) are met**.
 3. **On completion of (2):** this report converts to PASS — §F–§G RECONCILED on re-review; no new provider evidence is required for that conversion. **This re-review (2026-10-07) is that completion: the verdict is now PASS — §F–§G RECONCILED (§0, §H).**

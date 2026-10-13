@@ -7,6 +7,7 @@
  *   node scripts/release/apply-release-manifest.cjs --verify [--allow-local] [--manifest <path>]
  *   node scripts/release/apply-release-manifest.cjs --apply [--dry-run] [--allow-local] [--release-id <id>]
  *   node scripts/release/apply-release-manifest.cjs --reconcile [--allow-local] [--release-id <id>]
+ *   Hosted writes additionally require --allow-hosted-write --backup-evidence <json>.
  *
  * Exit codes: 0 = success, 1 = control failure, 2 = usage/target refusal.
  * Never prints credentials; prints host and database only.
@@ -15,6 +16,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
 require('dotenv').config();
 const { Pool } = require('pg');
 const {
@@ -32,7 +35,7 @@ const ADVISORY_LOCK_KEY = 60320260930;
 const MIGRATIONS_DIR = path.resolve(__dirname, '../migrations');
 
 function parseArgs(argv) {
-    const options = { verify: false, apply: false, reconcile: false, dryRun: false, allowLocal: false, allowHostedWrite: Boolean(process.env.ALLOW_HOSTED_RELEASE_APPLY), manifest: null, releaseId: null };
+    const options = { verify: false, apply: false, reconcile: false, dryRun: false, allowLocal: false, allowHostedWrite: Boolean(process.env.ALLOW_HOSTED_RELEASE_APPLY), backupEvidence: null, manifest: null, releaseId: null };
     for (let index = 0; index < argv.length; index += 1) {
         const arg = argv[index];
         if (arg === '--verify') options.verify = true;
@@ -41,6 +44,7 @@ function parseArgs(argv) {
         else if (arg === '--dry-run') options.dryRun = true;
         else if (arg === '--allow-local') options.allowLocal = true;
         else if (arg === '--allow-hosted-write') options.allowHostedWrite = true;
+        else if (arg === '--backup-evidence') options.backupEvidence = argv[++index];
         else if (arg === '--manifest') options.manifest = argv[++index];
         else if (arg === '--release-id') options.releaseId = argv[++index];
         else { console.error(`REFUSED: unknown argument ${arg}`); process.exit(2); }
@@ -49,6 +53,89 @@ function parseArgs(argv) {
     if (actions !== 1) { console.error('REFUSED: choose exactly one of --verify, --apply, --reconcile.'); process.exit(2); }
     if (options.dryRun && !options.apply) { console.error('REFUSED: --dry-run is only valid with --apply.'); process.exit(2); }
     return options;
+}
+
+function sha256File(filePath) {
+    return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+function requireEvidenceString(value, label) {
+    if (typeof value !== 'string' || !value.trim()) throw new Error(`${label} is required.`);
+    return value.trim();
+}
+
+function validateHostedBackupEvidence(evidencePath, target, manifest, releaseId) {
+    const absoluteEvidencePath = path.resolve(evidencePath);
+    let evidence;
+    try {
+        evidence = JSON.parse(fs.readFileSync(absoluteEvidencePath, 'utf8'));
+    } catch (error) {
+        throw new Error(`backup evidence cannot be read as JSON (${String(error?.message ?? error).slice(0, 160)}).`);
+    }
+    if (evidence.schemaVersion !== 1) throw new Error('backup evidence schemaVersion must be 1.');
+    if (evidence.releaseId !== releaseId) throw new Error('backup evidence releaseId does not match this release.');
+    const manifestHash = sha256File(manifest.manifestPath);
+    if (String(evidence.manifestSha256 ?? '').toLowerCase() !== manifestHash) throw new Error('backup evidence manifestSha256 does not match the selected manifest bytes.');
+    if (String(evidence.target?.host ?? '').toLowerCase() !== target.host.toLowerCase()
+        || String(evidence.target?.database ?? '') !== target.database) {
+        throw new Error('backup evidence target does not match the resolved hosted database target.');
+    }
+
+    const windowStart = Date.parse(requireEvidenceString(evidence.releaseWindow?.startAt, 'releaseWindow.startAt'));
+    const windowEnd = Date.parse(requireEvidenceString(evidence.releaseWindow?.endAt, 'releaseWindow.endAt'));
+    const now = Date.now();
+    if (!Number.isFinite(windowStart) || !Number.isFinite(windowEnd) || windowStart >= windowEnd || now < windowStart || now > windowEnd) {
+        throw new Error('current time is outside the approved release window in backup evidence.');
+    }
+
+    const backupCreatedAt = Date.parse(requireEvidenceString(evidence.backup?.createdAt, 'backup.createdAt'));
+    if (!Number.isFinite(backupCreatedAt) || backupCreatedAt > now || now - backupCreatedAt > 24 * 60 * 60 * 1000) {
+        throw new Error('backup.createdAt must be within 24 hours before this hosted write and cannot be in the future.');
+    }
+    const backupRelativePath = requireEvidenceString(evidence.backup?.file, 'backup.file');
+    if (path.isAbsolute(backupRelativePath)) throw new Error('backup.file must be relative to the evidence JSON file.');
+    const evidenceDirectory = path.dirname(absoluteEvidencePath);
+    const dumpPath = path.resolve(evidenceDirectory, backupRelativePath);
+    const relativeDumpPath = path.relative(evidenceDirectory, dumpPath);
+    if (relativeDumpPath === '..' || relativeDumpPath.startsWith(`..${path.sep}`)) throw new Error('backup.file must remain inside the evidence directory.');
+    if (!fs.existsSync(dumpPath) || !fs.statSync(dumpPath).isFile()) throw new Error('the backup dump file referenced by evidence is unavailable.');
+    if (fs.statSync(dumpPath).size < 1) throw new Error('the backup dump file is empty.');
+    const actualDumpHash = sha256File(dumpPath);
+    if (String(evidence.backup?.sha256 ?? '').toLowerCase() !== actualDumpHash) throw new Error('backup SHA-256 does not match the referenced dump file.');
+    if (evidence.backup?.format !== 'custom') throw new Error('backup format must be PostgreSQL custom format.');
+    const restoreList = spawnSync(process.env.PG_RESTORE_BIN || 'pg_restore', ['--list', dumpPath], { encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
+    if (restoreList.error || restoreList.status !== 0) throw new Error('pg_restore --list failed for the referenced dump.');
+    const archiveEntries = String(restoreList.stdout ?? '').split(/\r?\n/).filter((line) => line.trim() && !line.trimStart().startsWith(';')).length;
+    if (archiveEntries < 1 || Number(evidence.backup?.archiveEntryCount) !== archiveEntries) throw new Error('backup archive entry count does not match pg_restore --list output.');
+
+    const restoreCompletedAt = Date.parse(requireEvidenceString(evidence.restore?.completedAt, 'restore.completedAt'));
+    if (evidence.restore?.status !== 'PASS' || evidence.restore?.isolated !== true
+        || !Number.isFinite(restoreCompletedAt) || restoreCompletedAt < backupCreatedAt || restoreCompletedAt > now
+        || String(evidence.restore?.sourceDumpSha256 ?? '').toLowerCase() !== actualDumpHash) {
+        throw new Error('evidence must record a successful isolated restore of this exact dump, completed before now.');
+    }
+    const restoredHost = requireEvidenceString(evidence.restore?.targetHost, 'restore.targetHost').toLowerCase();
+    const restoredDatabase = requireEvidenceString(evidence.restore?.targetDatabase, 'restore.targetDatabase');
+    if (!['localhost', '127.0.0.1', '::1', 'postgres'].includes(restoredHost)
+        || (restoredHost === target.host.toLowerCase() && restoredDatabase === target.database)) {
+        throw new Error('restore target must be an isolated local/disposable PostgreSQL target, not a hosted database.');
+    }
+    requireEvidenceString(evidence.restore?.evidenceReference, 'restore.evidenceReference');
+
+    const roles = ['releaseOperator', 'independentReviewer', 'rollbackDecisionOwner', 'supportRecoveryOwner', 'auditReviewer'];
+    const names = {};
+    for (const role of roles) {
+        const approval = evidence.approvals?.[role];
+        names[role] = requireEvidenceString(approval?.name, `approvals.${role}.name`);
+        if (approval?.decision !== 'APPROVED') throw new Error(`approvals.${role}.decision must be APPROVED.`);
+        requireEvidenceString(approval?.evidenceReference, `approvals.${role}.evidenceReference`);
+    }
+    requireEvidenceString(evidence.approvals?.approvalReference, 'approvals.approvalReference');
+    if (names.releaseOperator.toLowerCase() === names.independentReviewer.toLowerCase()
+        || names.releaseOperator.toLowerCase() === names.auditReviewer.toLowerCase()) {
+        throw new Error('independent reviewer and audit reviewer must each be different from the release operator.');
+    }
+    return { dumpSha256: actualDumpHash, archiveEntries, targetHost: target.host, targetDatabase: target.database };
 }
 
 async function readRow(client, version) {
@@ -147,9 +234,23 @@ async function main() {
         console.error(`[ReleaseRunner] REFUSED: ${error.message}`);
         process.exit(1);
     }
-    if (target.isNeon && ((options.apply && !options.dryRun) || options.reconcile) && !options.allowHostedWrite) {
-        console.error('[ReleaseRunner] REFUSED: hosted writes are disabled until S6-02 evidence, named approvals, and the approved release window are recorded and a reviewed hosted-write authorization control is enabled (pass --allow-hosted-write to authorize).');
-        process.exit(2);
+    if (target.isNeon && ((options.apply && !options.dryRun) || options.reconcile)) {
+        if (!options.allowHostedWrite) {
+            console.error('[ReleaseRunner] REFUSED: hosted writes require the reviewed hosted-write authorization control (--allow-hosted-write).');
+            process.exit(2);
+        }
+        if (!options.backupEvidence) {
+            console.error('[ReleaseRunner] REFUSED: hosted writes require --backup-evidence with release-bound pg_dump, isolated-restore, target, approval, and release-window evidence.');
+            process.exit(2);
+        }
+        try {
+            const releaseId = options.releaseId || manifest.RELEASE_ID;
+            const evidenceSummary = validateHostedBackupEvidence(options.backupEvidence, target, manifest, releaseId);
+            console.log(`[ReleaseRunner] backup/restore evidence PASS (target host=${evidenceSummary.targetHost} database=${evidenceSummary.targetDatabase}; archive entries=${evidenceSummary.archiveEntries}; sha256=${evidenceSummary.dumpSha256})`);
+        } catch (error) {
+            console.error(`[ReleaseRunner] REFUSED: hosted backup/restore evidence failed validation: ${error.message}`);
+            process.exit(2);
+        }
     }
     console.log(`[ReleaseRunner] target host=${target.host} database=${target.database} manifest=${manifest.manifestPath}`);
     const pool = new Pool({ connectionString: target.raw, ssl: target.isNeon ? { rejectUnauthorized: false } : undefined, max: 4, connectionTimeoutMillis: 20000 });

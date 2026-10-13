@@ -355,3 +355,11 @@ Apply order and dependencies (checksums in §2.2):
 | Exact artifact bytes (ten checksums re-verified) | Local `Get-FileHash` over `scripts/migrations/*.sql`, 2026-09-30 |
 | Startup ordering, fail-open catch, health semantics, ledger pattern | `server.cjs` (lines cited in §2.3); `backend/src/database/applyDeliveryFoundationMigration.cjs`; `backend/src/database/applyDeliveryDomainMigration.cjs` |
 | Deploy pipeline behavior, free-plan limits, pre-deploy failure semantics | Render documentation fetched 2026-09-30 (`render.com/docs/build-pipeline`, `/docs/free`, `/docs/deploys`, `/docs/blueprint-spec`) |
+
+### 10.9 User-directed pg_dump substitute for one bounded hosted release (2026-10-13)
+
+The user directed that a release-specific PostgreSQL custom-format dump and successful isolated local restore be accepted instead of the Neon snapshot-restore branch rehearsal for the bounded Store Hub registration-schema remediation release. This substitutes only for that release's recovery prerequisite. It does not satisfy or close S6-02; S6-02 remains ON HOLD/BLOCKED for the broader provider snapshot, branch restore, and fingerprint milestone, and Stage 6 remains BLOCKED.
+
+The Gate 0 record's 2026-10-07 production-target dump (`gate0_backup_2026-10-07.dump`) has a recorded SHA-256 and successful `pg_restore --list` result. That establishes the historical Gate 0 backup asset/archive check, but does not prove that exact dump restored successfully and is too old to be the backup for a later hosted write. A fresh release-specific dump and isolated local restore are required under the new amendment.
+
+The required evidence package, role separation, release-window binding, target identity, backup/hash/archive checks, isolated restore record, limitations, and non-authorization boundary are defined in [Store Hub Hosted Release pg_dump Recovery Amendment](Store_Hub_Hosted_Release_PgDump_Recovery_Amendment_2026-10-13.md). The hosted release runner now requires this evidence envelope and `--allow-hosted-write` before database connection for Neon apply/reconcile. It validates the envelope and dump bytes; independent reviewers must still confirm the cited human approvals and restore record. This control amendment does not itself approve or execute a hosted write.
