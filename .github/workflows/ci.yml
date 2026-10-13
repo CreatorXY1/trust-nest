@@ -178,29 +178,38 @@ jobs:
         run: npm run security:secrets 2>&1 | tee "$CI_ARTIFACT_DIR/secret-scan.log"
 
       - name: Dependency audit (high and critical findings block)
-        id: npm-audit
-        continue-on-error: true
         run: |
-          if npm audit --audit-level=high --json > "$CI_ARTIFACT_DIR/npm-audit.json" 2>&1; then
-            EXIT_CODE=0
-          else
-            EXIT_CODE=$?
-          fi
-          # Exit code 1 = network/registry error; exit code 4 = vulnerabilities found.
-          # Only block CI on exit code 4 (actual high/critical vulnerabilities).
-          if [ "$EXIT_CODE" -eq 4 ]; then
-            echo "npm_audit_has_vulns=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "npm_audit_has_vulns=false" >> "$GITHUB_OUTPUT"
-          fi
-          # Always exit 0 so continue-on-error is not needed, but kept for safety
-          exit 0
+          set +e
+          npm audit --json > "$CI_ARTIFACT_DIR/npm-audit.json" 2>&1
+          AUDIT_EXIT_CODE=$?
+          set -e
 
-      - name: Enforce dependency audit gate
-        if: steps.npm-audit.outputs.npm_audit_has_vulns == 'true'
-        run: |
-          echo "npm audit reported high or critical vulnerabilities; see the uploaded JSON report."
-          exit 1
+          node - "$CI_ARTIFACT_DIR/npm-audit.json" "$AUDIT_EXIT_CODE" <<'NODE'
+          const fs = require('node:fs');
+
+          const reportPath = process.argv[2];
+          const npmExitCode = Number(process.argv[3]);
+          let report;
+          try {
+            report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+          } catch (error) {
+            console.error(`Dependency audit did not produce valid JSON (npm exit ${npmExitCode}): ${error.message}`);
+            process.exit(2);
+          }
+
+          const counts = report?.metadata?.vulnerabilities;
+          if (!counts || !Number.isInteger(counts.high) || !Number.isInteger(counts.critical)) {
+            console.error(`Dependency audit report has no valid severity counts (npm exit ${npmExitCode}).`);
+            if (report?.error) console.error(JSON.stringify(report.error));
+            process.exit(2);
+          }
+
+          console.log(`Dependency audit counts: ${counts.critical} critical, ${counts.high} high, ${counts.moderate ?? 0} moderate, ${counts.low ?? 0} low.`);
+          if (counts.critical > 0 || counts.high > 0) {
+            console.error('High or critical dependency vulnerabilities block CI; see npm-audit.json.');
+            process.exit(1);
+          }
+          NODE
 
       - name: Stop production Docker container and verify graceful shutdown
         if: always()
