@@ -34,7 +34,7 @@ This runbook does not open any Delivery runtime gate, alter escrow authority, au
 ### Access and target identity
 
 - Record the Render service name/ID, deployed commit SHA, environment, Neon project/branch/database, and database role. **Current status: service and production branch mapping PASS; database role and credential rotation remain unverified.** The prior public-service endpoint was confirmed on Neon `alpha`. The current hostname prefix supplied by the user matches the observed Neon production endpoint for branch `br-crimson-math-ani0tv6z`, database `neondb`. No credential was disclosed. Rotate the credential exposed during the prior console check if this has not already been done.
-- Confirm the change window, responsible operator, independent reviewer, support contact, and rollback decision owner.
+- Confirm the change window, responsible operator, independent reviewer, support contact, and rollback decision owner. If a one-developer project invokes §6.4 of the S6-03 Release Control Definition, identify the single maintainer's combined operational roles, mark independent/audit review unavailable, and require the release-specific exception record; do not claim a reviewer exists.
 - Use the production provider console/approved credentials. Do not substitute a local or preview database and label it production.
 
 ### Backup and restore proof
@@ -73,8 +73,8 @@ For a production recovery, first create and inspect a multi-step restored branch
 
 ### Operational approval
 
-- The runbook must have named operator and independent reviewer sign-off.
-- The backup/restore proof, monitoring dashboard/alerts, support recovery path, rollback thresholds, cohort list, audit review, and maintenance window must be approved before the first hosted write.
+- The standard route requires named operator and independent reviewer sign-off. A solo maintainer may use only the bounded §6.4 exception in the [S6-03 Release Control Definition](Store_Hub_Stage_6_S6-03_Release_Control_Definition.md), after the runner and evidence envelope enforce it. Self-review must not be represented as independent review.
+- Before any hosted write, approve the backup/restore proof, monitoring/alert coverage, support recovery path, rollback thresholds, and maintenance window. For a schema-only release with no cohort enablement, record `NOT IN SCOPE` for cohort selection and legacy-retirement audit; do not treat that as a Stage 6 pass. Cohort list and independent audit review remain required before enabling a business cohort or retiring legacy behavior. A solo-maintainer release must meet §6.4's explicit exception record and compensating checks.
 
 ## 4. Ordered execution procedure
 
@@ -136,9 +136,9 @@ Stop rollout and do not enable additional businesses if any of the following occ
 - legacy authorization behavior changes outside the approved cohort;
 - Store Hub actors reach escrow or closed-gate functionality;
 - material database errors, elevated 5xx, failed startup, or data-integrity issues exceed the pre-approved thresholds;
-- rollback owner, support path, or audit reviewer is unavailable.
+- rollback owner or support path is unavailable, or an audit reviewer is unavailable without an applicable, fully implemented solo-maintainer exception.
 
-Rollback sequence: stop further rollout/cohort work, keep Delivery runtime gates CLOSED, and preserve deploy/database logs and audit records. Before any cohort or business-identity data write, prefer redeploying the known compatible application build while retaining additive schema; do not run a `.down.sql` migration against production. After any data write, freeze further writes and use a reviewed forward-repair or point-in-time recovery decision. Restore the pre-change Neon point/branch only after the named rollback owner and independent reviewer assess intervening writes and explicitly accept the data-loss window; record the recovery point/object, decision, and observed recovery time. Verify database health, schema/checksums, authorization, and legacy flows before retry. Named owners, thresholds, and the maintenance/rollback window remain unapproved, so this sequence is a proposed control, not an authorization to execute it.
+Rollback sequence: stop further rollout/cohort work, keep Delivery runtime gates CLOSED, and preserve deploy/database logs and audit records. Before any cohort or business-identity data write, prefer redeploying the known compatible application build while retaining additive schema; do not run a `.down.sql` migration against production. After any data write, freeze further writes and use a reviewed forward-repair or point-in-time recovery decision. Under the standard route, restore a pre-change Neon point/branch only after the named rollback owner and independent reviewer assess intervening writes and explicitly accept the data-loss window; record the recovery point/object, decision, and observed recovery time. The solo schema-only exception does not authorize production data restore or PITR; if that recovery is needed, stop and obtain a separate qualified recovery decision. Verify database health, schema/checksums, authorization, and legacy flows before retry. Named owners, thresholds, and the maintenance/rollback window remain unapproved, so this sequence is a proposed control, not an authorization to execute it.
 
 ## 7. Acceptance record template
 
@@ -169,4 +169,4 @@ The user directed that a fresh production-target `pg_dump` plus a successful iso
 
 The substitute does not mark S6-02 complete or pass Stage 6. For this release, replace only the provider-branch restore prerequisite with the release-specific custom-format dump, archive verification, isolated local restore, and evidence/approval package defined in that amendment. The October 7 Gate 0 dump is historical and its `pg_restore --list` result is not restore proof; create a fresh dump and restore it before the release window.
 
-Hosted `--apply`/`--reconcile` now require the reviewed `--allow-hosted-write` control plus `--backup-evidence <json>`. The runner checks release and manifest identity, exact target host/database, active window, backup age/hash/archive listing, isolated local restore attestation, and required named approval fields before it opens the hosted database connection. Human reviewers remain responsible for validating the actual approval and restore records referenced by the evidence envelope.
+Hosted `--apply`/`--reconcile` require explicit `--allow-hosted-write` plus `--backup-evidence <json>`. The standard route requires schemaVersion 1 and all five named approval roles. A separate schemaVersion 2 solo route requires `--allow-solo-maintainer-exception`, but is code-allowlisted to the single v3 candidate release and three additive schema migrations; it binds the current commit, clean release source, manifest hash, resolved target host/database, active window, backup age/hash/archive listing, isolated restore attestation, risk acceptance, CI/replay/T0/self-review/recovery references, and a zero-change mutation boundary before opening the hosted connection. The solo route does not represent either unavailable reviewer as approving. This implementation remains local until committed and CI-verified. Evidence references are not independently authenticated by the runner; the release record must preserve the underlying records. Neither route is a deployment authorization, and hosted status remains blocked until the complete release evidence is assembled.

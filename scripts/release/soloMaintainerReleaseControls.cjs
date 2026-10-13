@@ -1,0 +1,178 @@
+'use strict';
+
+const path = require('node:path');
+
+const SOLO_RELEASE_ID = 'store-hub-stage6-s603-v3-candidate-20261013';
+const MAX_RELEASE_WINDOW_MS = 4 * 60 * 60 * 1000;
+const MAX_T0_AGE_MS = 15 * 60 * 1000;
+const BASE_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest.cjs');
+const CANDIDATE_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v3-candidate.cjs');
+const SOLO_ARTIFACTS = [
+    { order: 14, version: 2026101301, file: '20261011_store_hub_owner_manager_intake.sql', checksum: 'f05692b1675b1bbd9bf64aa5a60136cb6cd277a2fad96d8f22c0c2e3f2a4c4f1' },
+    { order: 15, version: 2026101302, file: '20261012_sensitive_documents_and_recovery_audit.sql', checksum: 'bf9076ee2dd05ca7aa18c9ebd099e34eecb5e100aa83787787bd165f2fe5068d' },
+    { order: 16, version: 2026101303, file: '20261012_store_hub_document_permanent_purge.sql', checksum: '2400685c966d13401bc206aca9deedd64dd2075f334487baa5c11790c4be570b' },
+];
+
+function requireText(value, label) {
+    if (typeof value !== 'string' || value.trim() === '') throw new Error(`${label} is required.`);
+    return value.trim();
+}
+
+function parseTime(value, label) {
+    const parsed = Date.parse(requireText(value, label));
+    if (!Number.isFinite(parsed)) throw new Error(`${label} must be a valid ISO-8601 timestamp.`);
+    return parsed;
+}
+
+function sameTarget(left, right) {
+    return String(left?.host ?? '').toLowerCase() === String(right?.host ?? '').toLowerCase()
+        && String(left?.database ?? '') === String(right?.database ?? '');
+}
+
+function assertSoloEligibleManifest(manifest) {
+    if (manifest?.RELEASE_ID !== SOLO_RELEASE_ID) throw new Error('solo-maintainer mode is limited to the named v3 candidate release.');
+    if (path.resolve(manifest.manifestPath ?? '') !== CANDIDATE_MANIFEST_PATH) throw new Error('solo-maintainer mode requires the committed v3 candidate manifest path.');
+
+    const base = require(BASE_MANIFEST_PATH);
+    const artifacts = manifest.ARTIFACTS;
+    if (!Array.isArray(artifacts) || artifacts.length !== base.ARTIFACTS.length + SOLO_ARTIFACTS.length) {
+        throw new Error('solo-maintainer candidate artifact count does not match the approved bounded schema release.');
+    }
+    for (let index = 0; index < base.ARTIFACTS.length; index += 1) {
+        const expected = base.ARTIFACTS[index];
+        const actual = artifacts[index];
+        if (actual.order !== expected.order || actual.version !== expected.version || actual.file !== expected.file
+            || actual.checksum !== expected.checksum || actual.ledger !== expected.ledger
+            || (actual.handledBy ?? null) !== (expected.handledBy ?? null)) {
+            throw new Error(`solo-maintainer candidate changes or reorders base artifact ${expected.order}.`);
+        }
+    }
+    for (let index = 0; index < SOLO_ARTIFACTS.length; index += 1) {
+        const expected = SOLO_ARTIFACTS[index];
+        const actual = artifacts[base.ARTIFACTS.length + index];
+        if (actual.order !== expected.order || actual.version !== expected.version || actual.file !== expected.file || actual.checksum !== expected.checksum
+            || actual.ledger !== 'release' || actual.handledBy !== 'runner' || actual.allowReconcile !== false) {
+            throw new Error(`solo-maintainer candidate artifact ${expected.order} is outside the approved schema-only scope.`);
+        }
+    }
+    if (JSON.stringify(manifest.MUTATIONS) !== JSON.stringify(base.MUTATIONS)
+        || JSON.stringify(manifest.EXTRA_CHECKS) !== JSON.stringify(base.EXTRA_CHECKS)) {
+        throw new Error('solo-maintainer candidate may not change the base mutation inventory or verification checks.');
+    }
+    getReadOnlyMutationQueries(manifest.MUTATIONS);
+    return { baseArtifactCount: base.ARTIFACTS.length, soloArtifactCount: SOLO_ARTIFACTS.length };
+}
+
+function getReadOnlyMutationQueries(mutations) {
+    if (!Array.isArray(mutations) || mutations.length === 0) throw new Error('solo-maintainer mode requires the manifest mutation-candidate inventory.');
+    const ids = new Set();
+    return mutations.map((mutation) => {
+        const id = requireText(mutation?.id, 'mutation candidate id');
+        if (ids.has(id)) throw new Error(`duplicate mutation candidate id: ${id}.`);
+        ids.add(id);
+        const sql = requireText(mutation?.sql, `mutation candidate ${id} SQL`);
+        if (!/^SELECT\b/i.test(sql) || /;\s*\S/.test(sql)) throw new Error(`mutation candidate ${id} must be a single read-only SELECT.`);
+        return { id, sql };
+    });
+}
+
+function validateSoloMaintainerEvidence(evidence, context) {
+    const { allowSoloFlag, releaseId, manifestHash, target, manifest, now = Date.now(), currentCommitSha, sourceTreeClean } = context;
+    if (!allowSoloFlag) throw new Error('solo-maintainer evidence requires the explicit --allow-solo-maintainer-exception flag.');
+    if (evidence.schemaVersion !== 2 || evidence.approvalMode !== 'SOLO_MAINTAINER_BOUNDED_SCHEMA') {
+        throw new Error('solo-maintainer evidence must use schemaVersion 2 and the solo approvalMode.');
+    }
+    assertSoloEligibleManifest(manifest);
+    if (evidence.releaseId !== releaseId || releaseId !== SOLO_RELEASE_ID) throw new Error('solo-maintainer evidence releaseId does not match the allowlisted release.');
+    if (String(evidence.manifestSha256 ?? '').toLowerCase() !== manifestHash) throw new Error('solo-maintainer evidence manifestSha256 does not match the selected manifest.');
+    const commitSha = requireText(evidence.releaseCommitSha, 'releaseCommitSha');
+    if (!/^[a-f0-9]{40}$/i.test(commitSha) || commitSha.toLowerCase() !== String(currentCommitSha ?? '').toLowerCase()) {
+        throw new Error('releaseCommitSha must match the current checked-out commit.');
+    }
+    if (sourceTreeClean !== true) throw new Error('candidate manifest or migration source differs from the checked-out commit.');
+    if (!sameTarget(evidence.target, target)) throw new Error('solo-maintainer evidence target does not match the resolved hosted target.');
+
+    const startAt = parseTime(evidence.releaseWindow?.startAt, 'releaseWindow.startAt');
+    const endAt = parseTime(evidence.releaseWindow?.endAt, 'releaseWindow.endAt');
+    if (startAt >= endAt || now < startAt || now > endAt || endAt - startAt > MAX_RELEASE_WINDOW_MS) {
+        throw new Error('solo-maintainer release window must be active and no longer than four hours.');
+    }
+
+    const exception = evidence.soloMaintainerException;
+    if (evidence.approvals && Object.keys(evidence.approvals).length > 0) {
+        throw new Error('solo-maintainer mode must not contain standard multi-person approval claims.');
+    }
+    if (exception?.status !== 'ACCEPTED') throw new Error('soloMaintainerException.status must be ACCEPTED.');
+    const maintainerName = requireText(exception.maintainer?.name, 'soloMaintainerException.maintainer.name');
+    if (exception.maintainer?.soleMaintainerConfirmed !== true) throw new Error('soleMaintainerConfirmed must be true.');
+    requireText(exception.maintainer?.unavailabilityReason, 'soloMaintainerException.maintainer.unavailabilityReason');
+    requireText(exception.maintainer?.evidenceReference, 'soloMaintainerException.maintainer.evidenceReference');
+
+    const risk = exception.riskAcceptance;
+    if (risk?.decision !== 'ACCEPTED' || risk?.acceptedResidualRisk !== true) throw new Error('explicit residual-risk acceptance is required.');
+    const acceptedAt = parseTime(risk.acceptedAt, 'soloMaintainerException.riskAcceptance.acceptedAt');
+    if (acceptedAt > now || acceptedAt > startAt) throw new Error('risk acceptance must be recorded before the release window starts.');
+    requireText(risk.evidenceReference, 'soloMaintainerException.riskAcceptance.evidenceReference');
+    const acceptedScope = risk.scope;
+    if (acceptedScope?.releaseId !== releaseId || String(acceptedScope?.manifestSha256 ?? '').toLowerCase() !== manifestHash
+        || !sameTarget(acceptedScope?.target, target)
+        || parseTime(acceptedScope?.releaseWindow?.startAt, 'riskAcceptance.scope.releaseWindow.startAt') !== startAt
+        || parseTime(acceptedScope?.releaseWindow?.endAt, 'riskAcceptance.scope.releaseWindow.endAt') !== endAt) {
+        throw new Error('riskAcceptance.scope must bind the exact release, manifest, target, and window.');
+    }
+
+    const roles = exception.roleAssignments;
+    for (const role of ['releaseOperator', 'rollbackDecisionOwner', 'supportRecoveryOwner']) {
+        const assignment = roles?.[role];
+        if (requireText(assignment?.name, `soloMaintainerException.roleAssignments.${role}.name`).toLowerCase() !== maintainerName.toLowerCase()) {
+            throw new Error(`${role} must explicitly name the sole maintainer for this exception.`);
+        }
+    }
+    for (const role of ['independentReviewer', 'auditReviewer']) {
+        const review = exception.unavailableReviews?.[role];
+        if (review?.status !== 'UNAVAILABLE') throw new Error(`${role} must be recorded as UNAVAILABLE for solo-maintainer mode.`);
+        requireText(review.reason, `soloMaintainerException.unavailableReviews.${role}.reason`);
+        if (review.name || review.decision === 'APPROVED') throw new Error(`${role} cannot be represented as an approval in solo-maintainer mode.`);
+    }
+
+    const checks = exception.compensatingChecks;
+    const checkRef = (check, label) => {
+        if (check?.status !== 'PASS') throw new Error(`${label}.status must be PASS.`);
+        return requireText(check.evidenceReference, `${label}.evidenceReference`);
+    };
+    const ci = checks?.ci;
+    checkRef(ci, 'soloMaintainerException.compensatingChecks.ci');
+    if (String(ci.commitSha ?? '').toLowerCase() !== commitSha.toLowerCase()) throw new Error('CI evidence commitSha must match releaseCommitSha.');
+    checkRef(checks?.isolatedReplay, 'soloMaintainerException.compensatingChecks.isolatedReplay');
+    if (String(checks.isolatedReplay.sourceDumpSha256 ?? '').toLowerCase() !== String(evidence.backup?.sha256 ?? '').toLowerCase()
+        || String(checks.isolatedReplay.manifestSha256 ?? '').toLowerCase() !== manifestHash) {
+        throw new Error('isolated replay evidence must bind the exact backup and candidate manifest.');
+    }
+    const t0 = checks?.hostedT0;
+    checkRef(t0, 'soloMaintainerException.compensatingChecks.hostedT0');
+    if (!sameTarget(t0.target, target)) throw new Error('hosted T0 evidence target does not match the release target.');
+    const t0At = parseTime(t0.capturedAt, 'soloMaintainerException.compensatingChecks.hostedT0.capturedAt');
+    if (t0At > now || now - t0At > MAX_T0_AGE_MS || t0At < startAt) throw new Error('hosted T0 must be from this active window and no more than 15 minutes old.');
+    const selfReview = checks?.selfReview;
+    checkRef(selfReview, 'soloMaintainerException.compensatingChecks.selfReview');
+    const selfReviewAt = parseTime(selfReview.completedAt, 'soloMaintainerException.compensatingChecks.selfReview.completedAt');
+    if (selfReviewAt > now || selfReviewAt > startAt) throw new Error('self-review checklist must be complete before the release window starts.');
+    checkRef(checks?.recoveryPlan, 'soloMaintainerException.compensatingChecks.recoveryPlan');
+    requireText(checks.recoveryPlan.recoveryPointReference, 'soloMaintainerException.compensatingChecks.recoveryPlan.recoveryPointReference');
+
+    return {
+        mode: 'SOLO_MAINTAINER_BOUNDED_SCHEMA',
+        maintainerName,
+        baseArtifactCount: manifest.ARTIFACTS.length - SOLO_ARTIFACTS.length,
+        soloArtifactCount: SOLO_ARTIFACTS.length,
+    };
+}
+
+module.exports = {
+    MAX_RELEASE_WINDOW_MS,
+    MAX_T0_AGE_MS,
+    SOLO_RELEASE_ID,
+    assertSoloEligibleManifest,
+    getReadOnlyMutationQueries,
+    validateSoloMaintainerEvidence,
+};

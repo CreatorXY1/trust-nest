@@ -51,7 +51,8 @@
     "release:apply": "node scripts/release/apply-release-manifest.cjs --apply",
     "release:reconcile": "node scripts/release/apply-release-manifest.cjs --reconcile",
     "release:fingerprint": "node scripts/release/fingerprint-database.cjs",
-    "test:release-boundary": "node --test backend/src/database/__tests__/startupBoundary.test.cjs"
+    "test:release-boundary": "node --test backend/src/database/__tests__/startupBoundary.test.cjs",
+    "test:release-solo": "node --test scripts/release/__tests__/soloMaintainerReleaseControls.test.cjs"
   },
   "dependencies": {
     "@tabler/icons-webfont": "^3.46.0",

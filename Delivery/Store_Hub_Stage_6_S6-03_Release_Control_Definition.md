@@ -139,7 +139,7 @@ Every future production release must carry a captured before-state and after-sta
 
 ### 4.5 Reviewer duty
 
-An independent reviewer (not the operator) compares T0/T1, signs that every difference is explained and expected, files the diff report with the release record, and escalates any unexplained difference as a stop condition.
+On the standard route, an independent reviewer (not the operator) compares T0/T1, signs that every difference is explained and expected, files the diff report with the release record, and escalates any unexplained difference as a stop condition. Under §6.4, the maintainer may run the same machine-generated comparison and sign a self-review record for the one bounded schema release; it is not independent review and cannot close S6-03 or satisfy later cohort/legacy-retirement audit gates.
 
 ### 4.6 Optional retrospective bounding for the already-deployed release (read-only; does not close S6-03)
 
@@ -149,22 +149,22 @@ Production row-level effects of the `d939ccd`/`0e35db7` deployments remain UNKNO
 
 ### 5.1 Preconditions
 
-- S6-02 backup/restore evidence was resumed and then placed ON HOLD by the user on 2026-10-01. It remains a required precondition: snapshot content parity and restore usability must be proven before any hosted write. Do not resume provider work without explicit user authorization.
-- A fresh provider snapshot immediately before the release step, with its identifier recorded. No automatic snapshot schedule is configured today (preflight), so this is a deliberate manual step.
+- S6-02 backup/restore evidence was resumed and then placed ON HOLD by the user on 2026-10-01. For broad Stage 6, its provider snapshot/content-parity/restore criteria remain required; do not resume that provider work without explicit user authorization. For the single bounded schema release only, the 2026-10-13 pg_dump amendment substitutes its fresh dump and isolated restore for this recovery prerequisite; this does not pass S6-02.
+- A fresh provider snapshot immediately before the release step, with its identifier recorded, remains the Stage 6 default. For the bounded schema release, use the recovery procedure allowed by the pg_dump amendment instead. No automatic snapshot schedule is configured today (preflight), so either selected recovery method requires deliberate capture and evidence.
 - No `.down.sql` is ever executed against production. Down files exist only for the five prerequisites and only for disposable rehearsals.
-- The rollback decision owner is named in the approval record (§6) before execution.
+- The rollback decision owner is named in the approval record (§6) before execution; the solo-maintainer exception may assign that function to the maintainer only with its explicit risk acceptance.
 
 ### 5.2 Decision matrix
 
 | Situation | Default action | Escalation |
 |---|---|---|
 | Failure before any data write; schema additive only | Redeploy the previous known-good build (same SHA), keep additive schema, verify health, ledger, and authorization | None required |
-| Failure after a data write | Freeze further writes; prefer reviewed forward repair | Point-in-time restore only if the named rollback owner and independent reviewer assess intervening writes and accept the data-loss window; record recovery point, decision, and observed recovery time |
+| Failure after a data write | Freeze further writes; prefer reviewed forward repair | Standard route: point-in-time restore only if the named rollback owner and independent reviewer assess intervening writes and accept the data-loss window. Solo schema-only route: no cohort/data writes are permitted by the exception; do not attempt point-in-time restore without a separately authorized recovery decision and qualified review. |
 | Unexplained fingerprint difference | Stop; do not proceed to cohort or legacy work | Same as above |
 
 ### 5.3 Stop conditions
 
-Adopt the runbook §6 list and add boundary-specific conditions: checksum or ledger drift; verify-only boot failing — or worse, passing while an expected schema element is absent; a missing T0/T1 pair; missing approvals; any deviation of the applied manifest from the frozen manifest; any T1 difference not in the expected-diff table.
+Adopt the runbook §6 list and add boundary-specific conditions: checksum or ledger drift; verify-only boot failing — or worse, passing while an expected schema element is absent; a missing T0/T1 pair; missing standard approvals without a fully implemented and recorded solo exception; any deviation of the applied manifest from the frozen manifest; any T1 difference not in the expected-diff table.
 
 ### 5.4 Rollback rehearsal
 
@@ -184,13 +184,36 @@ For each release candidate, rehearse on the disposable clone: restore the pre-ch
 
 ### 6.2 Approval record (per release)
 
-Fields: release name; commit SHA; deployment ID once known; manifest hash set (the ten SHA-256 values in §2.2 plus any new artifacts); T0 reference; T1 reference; rehearsal evidence reference; and, for each role above, name, date, decision (approved / approved with amendments / rejected), and scope. The record feeds the Stage 6 acceptance table (runbook §7); a row without all five names is not approved.
+Fields: release name; commit SHA; deployment ID once known; manifest hash set (the ten SHA-256 values in §2.2 plus any new artifacts); T0 reference; T1 reference; rehearsal evidence reference; and, for each role above, name, date, decision (approved / approved with amendments / rejected), and scope. The record feeds the Stage 6 acceptance table (runbook §7). The standard multi-person route requires all five named roles.
 
 ### 6.3 Binding rules
 
 - Approvals bind to the exact manifest checksum set and commit SHA. Any artifact change after approval voids all approvals.
-- No production write or deploy occurs before every required role has been filled for that specific release.
+- No production write or deploy occurs before every required role has been filled for that specific release, or a permitted solo-maintainer exception has been fully recorded under §6.4.
 - Name fields are deliberately blank in this draft. They must be filled by the responsible people; this document cannot and does not name them.
+
+### 6.4 Solo-maintainer exception for a bounded schema release
+
+This exception exists for a project maintained by one developer when no independent reviewer or audit reviewer is available. It removes the impossible assumption that one person can independently review their own work; it does not label self-review as independent and does not waive the technical checks below.
+
+**Scope.** The exception may be used for one specifically identified additive Store Hub schema release only. The release record must bind the exact release ID, immutable commit SHA, candidate manifest SHA-256 and ordered migration checksums, Neon project/production branch/database identity, Render service/deployment identity, and a time-bounded release window. It does not cover account/business data transitions, backfills, cohort activation, role or authorization changes, runtime-gate changes, destructive data operations, broad Stage 6 rollout, or legacy retirement. Those require separate authorization and controls.
+
+**Eligibility and risk acceptance.** The sole maintainer records that they are the only project developer and that no independent reviewer/auditor is available for this release. They may fill the operator, rollback-decision, and support-recovery functions, but must explicitly disclose that the functions are held by one person. The independent-review and audit-review fields must say `UNAVAILABLE — SOLO MAINTAINER`; they must not contain the operator's name as if independent. Before a hosted write, the maintainer must sign a release-specific exception record accepting the residual risk, identifying the exact scope/window/target, and confirming that no other release scope is included. This policy exception alone is not that per-release acceptance and does not authorize a hosted write.
+
+**Required compensating checks, all PASS before the hosted write:**
+
+1. Freeze the exact release commit, candidate manifest bytes, migration order, and SHA-256 checksums; confirm the deployed application remains in database `verify` mode and is compatible with the additive schema.
+2. Require successful CI for that exact commit, including the repository's database/release checks. Preserve the workflow run URL/ID and commit SHA; a green result for another commit does not count.
+3. Restore the exact fresh production dump into a disposable isolated PostgreSQL instance, replay the exact candidate manifest there, and retain command output, schema verification, ledger results, and before/after row-content fingerprints. Any unexpected data fingerprint change, constraint failure, checksum mismatch, or restore discrepancy is a stop.
+4. Capture a read-only hosted T0 immediately before the window: target identity, schema/catalog fingerprint, migration ledger, declared checks, relevant aggregate counts, and the existing authorization/runtime-gate state. Do not export credentials or sensitive row contents into the record.
+5. Use the release runner's fail-closed preflight to validate target identity, active time window, fresh dump hash/archive listing, restore attestation, exact manifest hash, artifact checksums, migration ledger, and expected mutation boundary before it opens a hosted write connection.
+6. The maintainer completes a fixed self-review checklist against the frozen record and records each PASS/FAIL and timestamp. This is a compensating self-check only; it does not satisfy independent human review.
+7. Capture read-only T1 immediately after apply and compare it with T0. Verify only the declared schema/ledger differences occurred; verify row-content fingerprints and all unrelated authorization/runtime-gate state are unchanged. Preserve raw machine output and a concise comparison report.
+8. Keep a documented recovery point and rollback decision procedure available throughout the approved window. Stop on any unexpected T1 difference, failed health/schema check, checksum/ledger drift, migration error, missing evidence, or loss of the support/recovery path. Do not attempt an unreviewed down migration.
+
+**Record fields.** The exception record must contain maintainer identity and sole-maintainer declaration; reason independent review is unavailable; exact release ID, commit, manifest and checksums; exact target and release window; dump hash, restore evidence and freshness; CI run reference; isolated replay and T0/T1 evidence references; each compensating-check result; known limitations; explicit residual-risk acceptance; rollback/recovery point and decision; and the maintainer's dated go/no-go decision.
+
+**Implementation status (2026-10-13).** The local release runner now has a separate schemaVersion 2 evidence path for this exception, and focused acceptance/refusal tests cover its release allowlist, exact manifest/commit binding, four-hour maximum window, 15-minute hosted T0 freshness, explicit residual-risk acceptance, unavailable-review disclosure, CI/replay/self-review/recovery references, and mutation-candidate inventory. The path is limited in code to release `store-hub-stage6-s603-v3-candidate-20261013` and additive artifacts 14–16; it still requires explicit `--allow-hosted-write`, `--backup-evidence`, and `--allow-solo-maintainer-exception` flags. This local implementation is not usable for a hosted write until its changes are committed, the exact commit passes CI, and the release-specific evidence record is complete. The tests verify validator and CLI refusal behavior; they do not establish production database state, independently authenticate evidence references, or authorize execution. This policy amendment and implementation do not authorize a particular hosted write.
 
 ## 7. S6-03 closure checklist
 
@@ -200,10 +223,10 @@ S6-03 can be re-reviewed and closed only when all of the following are true, eac
 2. R1 rehearsal evidence (§3.4) recorded, including the fail-closed demonstrations.
 3. Fingerprint tooling implemented and rehearsed; T0/T1 demonstration recorded (§4).
 4. Rollback controls approved; rehearsal recorded; rollback owner named (§5).
-5. S6-02's required evidence is satisfied per its own criteria before any hosted write (S6-02 is currently ON HOLD and may resume only on explicit user direction).
-6. Named approvals recorded for the specific release (§6).
-7. The next approved release executed with T0/T1 fingerprints and the ledgered manifest; diff report signed; deployment identity (SHA, deploy ID, target branch) re-verified against the frozen record.
-8. Only then may S6-03's classification change. Stage 6 still advances only through the full runbook acceptance table, and no runtime gate opens.
+5. For the bounded schema-only release covered by the 2026-10-13 pg_dump amendment, that amendment's exact backup/restore substitute and all other release gates are satisfied; this does not pass or close S6-02. Any broader Stage 6 rollout remains subject to S6-02's own evidence and status.
+6. Standard named approvals or an implemented and completed solo-maintainer exception record recorded for the specific bounded release (§6). A solo exception does not substitute for independent audit review required to close S6-03.
+7. The next approved release executed with T0/T1 fingerprints and the ledgered manifest; diff report signed by the independent reviewer on the standard route, or marked as maintainer self-review under §6.4; deployment identity (SHA, deploy ID, target branch) re-verified against the frozen record.
+8. Only after every S6-03 closure requirement, including independent audit review, may S6-03's classification change. Stage 6 still advances only through the full runbook acceptance table, and no runtime gate opens.
 
 ## 8. Review decisions requested
 
@@ -218,6 +241,10 @@ S6-03 can be re-reviewed and closed only when all of the following are true, eac
 
 **Reviewer disposition:** **Approved as recommended** — D1: Option B implemented as the minimum enforceable control; Option C implemented for operator/prerequisite application; Option A prepared (commented in `render.yaml`) pending Render plan confirmation. D2: fingerprint method and tooling approved as written, implemented and rehearsed (§10). D3: retrospective bounding study skipped; the deployed release's row-level effects remain UNKNOWN until the next fingerprinted release. D4: rollback policy adopted. D5: approval roles and binding rules adopted. D6: confirmed — S6-02 remains on hold; no hosted write occurs until its evidence is satisfied. **Recorded:** 2026-09-30, on explicit user instruction to proceed per the recommendations. Names for the §6 roles remain PENDING; this document cannot and does not name them.
 
+The 2026-09-30 D6 decision remains controlling for general Stage 6. The 2026-10-13 pg_dump amendment and §6.4 solo-maintainer exception define a narrow release-specific alternative; neither completes S6-02 or authorizes a particular hosted write.
+
+**2026-10-13 scope clarification:** S6-02 remains ON HOLD/BLOCKED and is not passed by the release-specific pg_dump alternative. The alternative may satisfy only the backup/recovery prerequisite for one separately controlled bounded schema release; all target-specific migration, authorization, runner, monitoring, and release-window controls still apply. This clarification does not approve or execute a hosted write.
+
 Until a disposition is recorded here, these controls are proposals, not policy, and S6-03 remains BLOCKED.
 
 ## 9. Change log
@@ -227,6 +254,7 @@ Until a disposition is recorded here, these controls are proposals, not policy, 
 - 2026-10-01 — Completed the §5.4 rollback rehearsal on disposable local `trustnest_test`: captured a fresh 82-table T0, created an in-container PostgreSQL custom dump, applied the frozen manifest, restored the dump, matched all T0 catalog/data fingerprints, confirmed verify-only refusal before reapply, reapplied and verified all 10 artifacts/40 checks, booted committed `HEAD` in an isolated worktree with `/api/health` 200, and passed the Store Hub authorization/legacy-flow verifier. Evidence is retained in `_s603_rollback_t0.json`, `_s603_rollback_applied.json`, `_s603_rollback_restored.json`, and `_s603_rollback_restore-report.md`. No hosted system was contacted; S6-02, named approvals, Render plan confirmation, and S6-03 advancement remain pending.
 - 2026-10-01 — S6-02 resumed by the user. The signed-in Neon console confirmed the TrustNest project, Free plan, production default branch, four existing branches, and retained pre-migration snapshot. Multi-step restore and a one-step restore scoped to the non-default restore-check branch produced no success confirmation and did not change branch count or production/default mapping. The prior HTTP 422 `root branches limit exceeded` remains the known provider restore error; the current UI did not expose an exact failure message. S6-02 is active but BLOCKED pending provider capacity resolution, isolated restore, pre-startup SHA-256 fingerprints, restore usability, and T0/T1 comparison. No hosted data write occurred. See the Stage 6 preflight and runbook for the detailed evidence and recovery procedure.
 - 2026-10-01 — The user placed S6-02 ON HOLD after reviewing the restore-capacity limitation. S6-02 remains incomplete and a blocker for production readiness; no provider action is authorized until the user resumes it. The documented recovery procedure is retained for later use.
+- 2026-10-13 — Added §6.4, a bounded solo-maintainer exception path with explicit residual-risk acceptance and compensating checks. A corresponding allowlisted runner/evidence path and focused acceptance/refusal tests were added locally; it remains unavailable for hosted use until committed and CI-verified, and it does not authorize a specific release. Clarified that the release-specific pg_dump alternative does not pass S6-02. No hosted database or deployment was changed.
 
 ## 10. Implementation record (2026-09-30)
 
