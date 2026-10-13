@@ -327,7 +327,7 @@ async function runApply(pool, manifest, options) {
         try { await client.query('SELECT pg_advisory_unlock($1::bigint)', [ADVISORY_LOCK_KEY]); } catch { /* ignore */ }
         client.release();
     }
-    return summary;
+    return { summary, soloMutationBaseline };
 }
 
 async function runReconcile(pool, manifest, options) {
@@ -405,7 +405,15 @@ async function main() {
             process.exitCode = verification.ok ? 0 : 1;
             return;
         }
-        const summary = options.reconcile ? await runReconcile(pool, manifest, options) : await runApply(pool, manifest, options);
+        let summary;
+        let soloMutationBaseline = null;
+        if (options.reconcile) {
+            summary = await runReconcile(pool, manifest, options);
+        } else {
+            const applyResult = await runApply(pool, manifest, options);
+            summary = applyResult.summary;
+            soloMutationBaseline = applyResult.soloMutationBaseline;
+        }
         for (const line of summary) console.log(`[ReleaseRunner] ${line}`);
         if (options.dryRun) {
             console.log('[ReleaseRunner] dry run complete; no writes performed.');
