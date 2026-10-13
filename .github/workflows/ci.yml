@@ -91,6 +91,9 @@ jobs:
         run: |
           npm run lint 2>&1 | tee "$CI_ARTIFACT_DIR/lint.log"
 
+      - name: Verify solo-maintainer release guard
+        run: npm run test:release-solo 2>&1 | tee "$CI_ARTIFACT_DIR/release-solo-tests.log"
+
       - name: Unit and property tests
         run: npm run test:unit 2>&1 | tee "$CI_ARTIFACT_DIR/unit-tests.log"
 
