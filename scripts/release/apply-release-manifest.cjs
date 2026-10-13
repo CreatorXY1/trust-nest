@@ -9,7 +9,7 @@
  *   node scripts/release/apply-release-manifest.cjs --reconcile [--allow-local] [--release-id <id>]
  *   Hosted writes additionally require --allow-hosted-write --backup-evidence <json>.
  *   The bounded solo-maintainer release additionally requires --allow-solo-maintainer-exception
- *   and --manifest scripts/release/release-manifest-v3-candidate.cjs.
+ *   and --manifest scripts/release/release-manifest-v4-admin-candidate.cjs.
  *
  * Exit codes: 0 = success, 1 = control failure, 2 = usage/target refusal.
  * Never prints credentials; prints host and database only.
@@ -67,13 +67,13 @@ function parseArgs(argv) {
         process.exit(2);
     }
     if (options.allowSoloMaintainerException) {
-        const candidateManifestPath = path.resolve(__dirname, 'release-manifest-v3-candidate.cjs');
+        const candidateManifestPath = path.resolve(__dirname, 'release-manifest-v4-admin-candidate.cjs');
         if (!options.manifest) {
-            console.error('REFUSED: solo-maintainer mode requires --manifest scripts/release/release-manifest-v3-candidate.cjs; the default manifest is the active v2 runtime manifest.');
+            console.error('REFUSED: solo-maintainer mode requires --manifest scripts/release/release-manifest-v4-admin-candidate.cjs; the default manifest is the active v2 runtime manifest.');
             process.exit(2);
         }
         if (path.resolve(options.manifest) !== candidateManifestPath) {
-            console.error('REFUSED: solo-maintainer mode accepts only --manifest scripts/release/release-manifest-v3-candidate.cjs; do not pass the active v2 runtime manifest.');
+            console.error('REFUSED: solo-maintainer mode accepts only --manifest scripts/release/release-manifest-v4-admin-candidate.cjs; do not pass the active v2 runtime manifest.');
             process.exit(2);
         }
     }
@@ -99,6 +99,7 @@ function assertSoloSourceTreeClean(manifest) {
     const trackedPaths = [
         manifest.manifestPath,
         path.resolve(__dirname, 'release-manifest.cjs'),
+        path.resolve(__dirname, 'release-manifest-v3-candidate.cjs'),
         path.resolve(__dirname, 'apply-release-manifest.cjs'),
         path.resolve(__dirname, 'soloMaintainerReleaseControls.cjs'),
         ...manifest.ARTIFACTS.map((entry) => path.join(MIGRATIONS_DIR, entry.file)),
@@ -119,7 +120,7 @@ function validateHostedBackupEvidence(evidencePath, target, manifest, releaseId,
     } catch (error) {
         throw new Error(`backup evidence cannot be read as JSON (${String(error?.message ?? error).slice(0, 160)}).`);
     }
-    const soloMode = evidence.approvalMode === 'SOLO_MAINTAINER_BOUNDED_SCHEMA';
+    const soloMode = evidence.approvalMode === 'SOLO_MAINTAINER_BOUNDED_ADMIN_RECONCILIATION';
     if (evidence.approvalMode !== undefined && !soloMode) throw new Error('backup evidence approvalMode is unsupported.');
     if (soloMode !== options.allowSoloMaintainerException) {
         throw new Error(soloMode
@@ -211,7 +212,7 @@ function validateHostedBackupEvidence(evidencePath, target, manifest, releaseId,
     return { dumpSha256: actualDumpHash, archiveEntries, targetHost: target.host, targetDatabase: target.database, approvalMode: approvalSummary.mode };
 }
 
-async function runSoloSchemaPreflight(client, candidateManifest, baseManifest) {
+async function runSoloReleasePreflight(client, candidateManifest, baseManifest) {
     assertSoloEligibleManifest(candidateManifest);
     await client.query('BEGIN READ ONLY');
     try {
@@ -290,9 +291,9 @@ async function runApply(pool, manifest, options) {
         await client.query('SELECT pg_advisory_lock($1::bigint)', [ADVISORY_LOCK_KEY]);
         const baseManifest = options.allowSoloMaintainerException ? loadManifest() : null;
         if (options.allowSoloMaintainerException) {
-            soloMutationBaseline = await runSoloSchemaPreflight(client, manifest, baseManifest);
+            soloMutationBaseline = await runSoloReleasePreflight(client, manifest, baseManifest);
             for (const item of soloMutationBaseline) console.log(`[ReleaseRunner] solo mutation-candidate baseline ${item.id}=${item.count}`);
-            console.log(`[ReleaseRunner] solo schema-only preflight PASS (base artifacts ${baseManifest.ARTIFACTS.length} verified; only candidate artifacts may apply; baseline counts recorded)`);
+            console.log(`[ReleaseRunner] solo bounded reconciliation preflight PASS (base artifacts ${baseManifest.ARTIFACTS.length} verified; allowlisted candidate artifacts may apply; baseline counts recorded)`);
         }
         if (!options.dryRun && !options.allowSoloMaintainerException) await client.query(RELEASE_LEDGER_DDL);
         for (const entry of [...manifest.ARTIFACTS].sort((a, b) => a.order - b.order)) {

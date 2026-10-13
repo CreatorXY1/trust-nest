@@ -2,15 +2,16 @@
 
 const path = require('node:path');
 
-const SOLO_RELEASE_ID = 'store-hub-stage6-s603-v3-candidate-20261013';
+const SOLO_RELEASE_ID = 'trustnest-admin-team-payout-candidate-20261014';
 const MAX_RELEASE_WINDOW_MS = 4 * 60 * 60 * 1000;
 const MAX_T0_AGE_MS = 15 * 60 * 1000;
 const BASE_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest.cjs');
-const CANDIDATE_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v3-candidate.cjs');
+const CANDIDATE_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v4-admin-candidate.cjs');
+const v3 = require('./release-manifest-v3-candidate.cjs');
 const SOLO_ARTIFACTS = [
-    { order: 14, version: 2026101301, file: '20261011_store_hub_owner_manager_intake.sql', checksum: 'f05692b1675b1bbd9bf64aa5a60136cb6cd277a2fad96d8f22c0c2e3f2a4c4f1' },
-    { order: 15, version: 2026101302, file: '20261012_sensitive_documents_and_recovery_audit.sql', checksum: 'bf9076ee2dd05ca7aa18c9ebd099e34eecb5e100aa83787787bd165f2fe5068d' },
-    { order: 16, version: 2026101303, file: '20261012_store_hub_document_permanent_purge.sql', checksum: '2400685c966d13401bc206aca9deedd64dd2075f334487baa5c11790c4be570b' },
+    ...v3.ARTIFACTS.slice(13).map(({ order, version, file, checksum, ledger, handledBy, allowReconcile }) => ({ order, version, file, checksum, ledger, handledBy, allowReconcile })),
+    { order: 17, version: 2026101401, file: '20261011_admin_team_structure.sql', checksum: '1823bfecda08b0eb7075f377289cc29af40c293434ebda68119e746899411f23' },
+    { order: 18, version: 2026101402, file: '20261014_admin_finance_payout_permission_backfill.sql', checksum: '24b18833b0f96103ad8ec6d87a33581be9894e9196b45308d23a39a2c23ad60b' },
 ];
 
 function requireText(value, label) {
@@ -30,13 +31,13 @@ function sameTarget(left, right) {
 }
 
 function assertSoloEligibleManifest(manifest) {
-    if (manifest?.RELEASE_ID !== SOLO_RELEASE_ID) throw new Error('solo-maintainer mode is limited to the named v3 candidate release.');
-    if (path.resolve(manifest.manifestPath ?? '') !== CANDIDATE_MANIFEST_PATH) throw new Error('solo-maintainer mode requires the committed v3 candidate manifest path.');
+    if (manifest?.RELEASE_ID !== SOLO_RELEASE_ID) throw new Error('solo-maintainer mode is limited to the named v4 Admin reconciliation candidate release.');
+    if (path.resolve(manifest.manifestPath ?? '') !== CANDIDATE_MANIFEST_PATH) throw new Error('solo-maintainer mode requires the committed v4 Admin candidate manifest path.');
 
     const base = require(BASE_MANIFEST_PATH);
     const artifacts = manifest.ARTIFACTS;
     if (!Array.isArray(artifacts) || artifacts.length !== base.ARTIFACTS.length + SOLO_ARTIFACTS.length) {
-        throw new Error('solo-maintainer candidate artifact count does not match the approved bounded schema release.');
+        throw new Error('solo-maintainer candidate artifact count does not match the approved bounded Admin reconciliation release.');
     }
     for (let index = 0; index < base.ARTIFACTS.length; index += 1) {
         const expected = base.ARTIFACTS[index];
@@ -52,7 +53,7 @@ function assertSoloEligibleManifest(manifest) {
         const actual = artifacts[base.ARTIFACTS.length + index];
         if (actual.order !== expected.order || actual.version !== expected.version || actual.file !== expected.file || actual.checksum !== expected.checksum
             || actual.ledger !== 'release' || actual.handledBy !== 'runner' || actual.allowReconcile !== false) {
-            throw new Error(`solo-maintainer candidate artifact ${expected.order} is outside the approved schema-only scope.`);
+            throw new Error(`solo-maintainer candidate artifact ${expected.order} is outside the approved Admin reconciliation scope.`);
         }
     }
     if (JSON.stringify(manifest.MUTATIONS) !== JSON.stringify(base.MUTATIONS)
@@ -104,8 +105,8 @@ function assertMutationCandidateCountsUnchanged(beforeCounts, afterCounts) {
 function validateSoloMaintainerEvidence(evidence, context) {
     const { allowSoloFlag, releaseId, manifestHash, target, manifest, now = Date.now(), currentCommitSha, sourceTreeClean } = context;
     if (!allowSoloFlag) throw new Error('solo-maintainer evidence requires the explicit --allow-solo-maintainer-exception flag.');
-    if (evidence.schemaVersion !== 2 || evidence.approvalMode !== 'SOLO_MAINTAINER_BOUNDED_SCHEMA') {
-        throw new Error('solo-maintainer evidence must use schemaVersion 2 and the solo approvalMode.');
+    if (evidence.schemaVersion !== 2 || evidence.approvalMode !== 'SOLO_MAINTAINER_BOUNDED_ADMIN_RECONCILIATION') {
+        throw new Error('solo-maintainer evidence must use schemaVersion 2 and the bounded Admin reconciliation approvalMode.');
     }
     assertSoloEligibleManifest(manifest);
     if (evidence.releaseId !== releaseId || releaseId !== SOLO_RELEASE_ID) throw new Error('solo-maintainer evidence releaseId does not match the allowlisted release.');
@@ -186,7 +187,7 @@ function validateSoloMaintainerEvidence(evidence, context) {
     requireText(checks.recoveryPlan.recoveryPointReference, 'soloMaintainerException.compensatingChecks.recoveryPlan.recoveryPointReference');
 
     return {
-        mode: 'SOLO_MAINTAINER_BOUNDED_SCHEMA',
+        mode: 'SOLO_MAINTAINER_BOUNDED_ADMIN_RECONCILIATION',
         maintainerName,
         baseArtifactCount: manifest.ARTIFACTS.length - SOLO_ARTIFACTS.length,
         soloArtifactCount: SOLO_ARTIFACTS.length,

@@ -95,7 +95,7 @@ All trusted devices for a user are also automatically revoked server-side when t
 
 ## 3. Governed Admin Desktop Application (Electron)
 
-The TrustNest administrative client is built in **Electron 34 + React 18 + TypeScript + Vite + Tailwind CSS**, permanently superseding the legacy Python/Tkinter client. It enforces strict multi-process isolation, OS-level credential encryption via native secure storage vaults, zero raw JWT token exposure in the UI renderer, and **Governed Model A** role-based access control.
+The TrustNest administrative client is built with **Electron 44.2.0 + React 18 + TypeScript + Vite + Tailwind CSS**, superseding the legacy Python/Tkinter client. It enforces strict multi-process isolation, OS-level credential encryption via native secure storage vaults, zero raw JWT token exposure in the UI renderer, and **Governed Model A** role-based access control.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -129,9 +129,10 @@ The Electron development runner serves the renderer locally and defaults API req
 | Action | Command | Description |
 |---|---|---|
 | **Development Server** | `npm run admin:electron:dev` | Launches Vite renderer on port `5174` with hot module replacement (HMR), uses the local API by default, and spawns the Electron shell with automatic reload. |
-| **Compile Desktop Bundle** | `npm run admin:electron:build` | Compiles main and preload TypeScript via `esbuild` and bundles the React renderer SPA via `vite build` into `admin_electron/dist/`. |
-| **Run Production Binary** | `npm run admin:electron` | Launches the compiled production desktop application from `admin_electron/dist/`. |
-| **Run Desktop Test Suite** | `npm run admin:electron:test` | Executes all 19 Vitest test suites (220 tests), covering process security, allowlisted IPC channels, OS vault storage, view rendering, and operational team boundaries. |
+| **Build Desktop Bundle** | `npm run admin:electron:build` | Rebuilds the main process, preload script, and renderer into `admin_electron/dist/`. This does not create or update an installer or executable. |
+| **Run Local Compiled App** | `npm run admin:electron` | Launches Electron against `admin_electron/dist/main/index.cjs`. This runs the local compiled files without packaging them as a Windows application. |
+| **Package Desktop Installers** | `npm run admin:electron:package` | Builds the bundle, then runs Electron Builder to create Windows NSIS and portable artifacts in `admin_electron/release/`. See [Build Production Admin Installers](#5-build-production-admin-installers-windows-nsis--portable). |
+| **Run Desktop Test Suite** | `npm run admin:electron:test` | Runs the Electron Vitest suite configured in `admin_electron/vitest.config.ts`. Test totals depend on the current suite; this command does not build or package the application. |
 | **Adversarial Governance Tests** | `npm run test:admin:governance` | Verifies Model A security invariants (`INV-A`, `INV-M`, `INV-N`, `INV-O`, `INV-P`, `INV-Q`, `INV-T`) against PostgreSQL. |
 
 ---
@@ -147,13 +148,14 @@ Authority is determined by canonical mathematical intersection — even if a dat
 $$\text{Effective Permissions} = \text{Granted} \cap \text{CanonicalPolicy}(\text{team}, \text{role})$$
 $$\text{Effective Modules} = \text{Assigned} \cap \text{CANONICAL\_MODULES}[\text{team}]$$
 
-#### 1. Five Operational Teams
+#### 1. Six Administrative Teams
 Administrative personnel belong to exactly one functional operational team:
 1. **Fulfillment & Logistics (`FULFILLMENT_AND_LOGISTICS`):** Order status tracking, courier dispatch, handover exception reviews, and shipping manifest KPIs.
 2. **Trust, Safety & Resolution (`TRUST_SAFETY_AND_RESOLUTION`):** Dispute triage, buyer/seller evidence review, inquiry management, and account security enforcement.
-3. **Merchant & Catalog (`MERCHANT_AND_CATALOG`):** Seller KYC document inspection (business permits, SEC/DTI registration, government IDs), seller approvals/suspensions, and catalog moderation.
-4. **Finance & Escrow Settlement (`FINANCE_AND_ESCROW`):** Escrow management (manual release, dispute freeze, refund, partial refund, adjustment), ledger auditing, and seller payout settlements.
-5. **Platform Governance (`PLATFORM_GOVERNANCE`):** Operator roster, assignment lifecycle management, invitation issuance, and code revocation.
+3. **Marketplace & Catalog (`MARKETPLACE_AND_CATALOG`):** Legacy Seller approval and product catalog moderation.
+4. **Store Hub & Account Operations (`STORE_HUB_AND_ACCOUNT_OPERATIONS`):** Store Hub business review and Buyer/Manager account operations.
+5. **Finance & Escrow Settlement (`FINANCE_AND_ESCROW`):** Escrow management (manual release, dispute freeze, refund, partial refund, adjustment), ledger auditing, and seller payout settlements.
+6. **Platform Governance (`PLATFORM_GOVERNANCE`):** Operator roster, assignment lifecycle management, invitation issuance, and code revocation.
 
 #### 2. Three Functional Roles
 - `TEAM_MEMBER`: Base operational actions within assigned department.
@@ -201,7 +203,7 @@ Operators collaborate securely across department boundaries without ambient perm
 ### Administrative Onboarding & Operator Workflow
 
 1. **Initial Platform Administrator:** If no administrator exists yet, provision a first-Platform-Administrator enrollment out-of-band with `node scripts/provision-pa-enrollment.cjs <employeeId>`. The CLI prints a one-time 10-digit enrollment credential. Use **Register with Enrollment Credential** in the Admin app to create the account and choose its password. For an account that already exists, `node scripts/designate-platform-admin.cjs <user-email>` assigns the Platform Administrator role; it does not create an account.
-2. **Enrollment Provisioning:** A Team Leader provisions a `TEAM_MEMBER` for their own team; a Platform Administrator can provision a `TEAM_MEMBER` or `TEAM_LEADER` for any of the five teams in **Admin Team**. The legacy email-invitation flow is decommissioned; enrollment credentials are the supported onboarding path.
+2. **Enrollment Provisioning:** A Team Leader provisions a `TEAM_MEMBER` for their own team; a Platform Administrator can provision a `TEAM_MEMBER` or `TEAM_LEADER` for any of the six teams in **Admin Team**. The legacy email-invitation flow is decommissioned; enrollment credentials are the supported onboarding path.
 3. **Desktop Registration:** The operator launches the Electron client, chooses **Register with Enrollment Credential**, and completes registration with the employee ID, enrollment credential, identity details, and a new password.
 4. **Assignment Activation:** Registration consumes the credential and creates the admin's assignment; an existing unassigned account can instead be directed to **Assignment Required** (`AssignmentRequiredView.tsx`).
 5. **OS Secret Vault Storage:** Session tokens are stored exclusively in the Electron main process using `safeStorage`; the renderer never receives raw JWT credentials.

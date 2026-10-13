@@ -13,7 +13,7 @@ const {
     validateSoloMaintainerEvidence,
 } = require('../soloMaintainerReleaseControls.cjs');
 
-const candidatePath = path.resolve(__dirname, '../release-manifest-v3-candidate.cjs');
+const candidatePath = path.resolve(__dirname, '../release-manifest-v4-admin-candidate.cjs');
 const manifest = loadManifest(candidatePath);
 const now = Date.parse('2026-10-13T10:10:00.000Z');
 const manifestHash = 'b'.repeat(64);
@@ -28,7 +28,7 @@ function makeEvidence() {
     };
     return {
         schemaVersion: 2,
-        approvalMode: 'SOLO_MAINTAINER_BOUNDED_SCHEMA',
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_ADMIN_RECONCILIATION',
         releaseId: SOLO_RELEASE_ID,
         manifestSha256: manifestHash,
         releaseCommitSha: commitSha,
@@ -84,18 +84,18 @@ function validate(evidence, overrides = {}) {
     });
 }
 
-test('allows only the fixed candidate manifest and its three bounded schema artifacts', () => {
-    assert.deepEqual(assertSoloEligibleManifest(manifest), { baseArtifactCount: 13, soloArtifactCount: 3 });
+test('allows only the fixed candidate manifest and its five bounded reconciliation artifacts', () => {
+    assert.deepEqual(assertSoloEligibleManifest(manifest), { baseArtifactCount: 13, soloArtifactCount: 5 });
     const changed = { ...manifest, ARTIFACTS: manifest.ARTIFACTS.map((entry) => ({ ...entry })) };
     changed.ARTIFACTS[13].checksum = '0'.repeat(64);
-    assert.throws(() => assertSoloEligibleManifest(changed), /outside the approved schema-only scope/);
+    assert.throws(() => assertSoloEligibleManifest(changed), /outside the approved Admin reconciliation scope/);
 });
 
 test('accepts a fully bound solo-maintainer evidence record only with explicit opt-in', () => {
     const result = validate(makeEvidence());
-    assert.equal(result.mode, 'SOLO_MAINTAINER_BOUNDED_SCHEMA');
+    assert.equal(result.mode, 'SOLO_MAINTAINER_BOUNDED_ADMIN_RECONCILIATION');
     assert.equal(result.baseArtifactCount, 13);
-    assert.equal(result.soloArtifactCount, 3);
+    assert.equal(result.soloArtifactCount, 5);
 });
 
 test('refuses solo evidence without the dedicated CLI opt-in', () => {

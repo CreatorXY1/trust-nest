@@ -1,0 +1,34 @@
+directories:
+  output: D:\TrustNest Project\trust-nest\admin_electron\release
+  buildResources: build
+  app: D:\TrustNest Project\trust-nest\admin_electron
+appId: com.trustnest.admin
+productName: TrustNest Admin
+copyright: Copyright © 2026 TrustNest
+asar: true
+electronVersion: 44.2.0
+files:
+  - filter:
+      - dist/**/*
+      - '!dist/**/*.map'
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: D:\TrustNest Project\trust-nest\admin_electron\assets\icon.ico
+  requestedExecutionLevel: asInvoker
+nsis:
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  installerIcon: D:\TrustNest Project\trust-nest\admin_electron\assets\icon.ico
+  uninstallerIcon: D:\TrustNest Project\trust-nest\admin_electron\assets\icon.ico
+  installerHeaderIcon: D:\TrustNest Project\trust-nest\admin_electron\assets\icon.ico
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: TrustNest Admin
+publish: null
