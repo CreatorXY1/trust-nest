@@ -1233,16 +1233,48 @@ function Step5Payout({ acknowledged,setAcknowledged,onBack,onSubmit,busy,isDark 
     if(!acknowledged) return setError('Confirm that you are the legal business Owner and that the Manager details are your designation.');
     setError('');onSubmit();
   }
-  return <section className="rounded-2xl border border-slate-200 bg-white p-6">
-    <h2 className="text-lg font-extrabold">Step 5: Review and submit the Owner application</h2>
-    <p className="mt-2 text-sm text-slate-600">Payout details are set up later by the provisioned Manager. This application records the legal Owner and the Owner-designated Manager for Admin review.</p>
+  return <section
+    style={{
+      background: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
+      border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid #e2e8f0',
+      borderRadius: 16,
+      padding: 24,
+    }}
+  >
+    <h2 style={{ fontSize: 18, fontWeight: 800, color: isDark ? '#f8fafc' : '#0f172a', margin: 0 }}>
+      Step 5: Review and submit the Owner application
+    </h2>
+    <p style={{ margin: '8px 0 0', fontSize: 14, color: isDark ? '#cbd5e1' : '#475569', lineHeight: 1.5 }}>
+      Payout details are set up later by the provisioned Manager. This application records the legal Owner and the Owner-designated Manager for Admin review.
+    </p>
     <ErrorBanner message={error}/>
-    <form onSubmit={submit} className="mt-5 grid gap-5">
-      <label className="flex items-start gap-3 rounded-xl border border-slate-300 bg-slate-50 p-4 text-sm leading-6">
-        <input type="checkbox" checked={acknowledged} onChange={(event)=>setAcknowledged(event.target.checked)} className="mt-1"/>
-        <span>I am the legal business Owner submitting this application. The Owner information and the designated Manager employee information are accurate. I understand Admin reviews the Owner and business evidence, then provisions the Manager account after business verification. This submission does not create a Store Hub account for the Owner.</span>
+    <form onSubmit={submit} style={{ display: 'grid', gap: 20, marginTop: 20 }}>
+      <label
+        style={{
+          display: 'flex',
+          alignItems: 'flex-start',
+          gap: 12,
+          background: isDark ? 'rgba(255,255,255,0.08)' : '#f8fafc',
+          border: isDark ? '1px solid rgba(255,255,255,0.18)' : '1px solid #cbd5e1',
+          borderRadius: 12,
+          padding: 16,
+          color: isDark ? '#f8fafc' : '#1e293b',
+          fontSize: 14,
+          lineHeight: 1.5,
+          cursor: 'pointer',
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={acknowledged}
+          onChange={(event)=>setAcknowledged(event.target.checked)}
+          style={{ marginTop: 4, accentColor: '#10b981', flex: '0 0 auto' }}
+        />
+        <span>
+          I am the legal business Owner submitting this application. The Owner information and the designated Manager employee information are accurate. I understand Admin reviews the Owner and business evidence, then provisions the Manager account after business verification. This submission does not create a Store Hub account for the Owner.
+        </span>
       </label>
-      <div className="flex justify-between">
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
         <SecondaryButton onClick={onBack} disabled={busy} isDark={isDark}>← Back to verification details</SecondaryButton>
         <PrimaryButton type="submit" id="register-business-submit" busy={busy}>{busy?'Submitting Owner application…':'Submit Owner application'}</PrimaryButton>
       </div>
@@ -1252,7 +1284,7 @@ function Step5Payout({ acknowledged,setAcknowledged,onBack,onSubmit,busy,isDark 
 
 // ── REGISTRATION SUCCESS / PENDING STATE VIEW ───────────────────────────────
 
-function RegistrationSuccess({ result,isDark }) {
+function RegistrationSuccess({ result }) {
   const [resending,setResending]=useState(false);
   const [resendMessage,setResendMessage]=useState('');
   async function resendVerification() {
