@@ -5,10 +5,11 @@
  *
  * Usage:
  *   node scripts/release/apply-release-manifest.cjs --verify [--allow-local] [--manifest <path>]
- *   node scripts/release/apply-release-manifest.cjs --apply [--dry-run] [--allow-local] [--release-id <id>]
+ *   node scripts/release/apply-release-manifest.cjs --apply [--dry-run] [--allow-local] [--manifest <path>] [--release-id <id>]
  *   node scripts/release/apply-release-manifest.cjs --reconcile [--allow-local] [--release-id <id>]
  *   Hosted writes additionally require --allow-hosted-write --backup-evidence <json>.
- *   The bounded solo-maintainer release additionally requires --allow-solo-maintainer-exception.
+ *   The bounded solo-maintainer release additionally requires --allow-solo-maintainer-exception
+ *   and --manifest scripts/release/release-manifest-v3-candidate.cjs.
  *
  * Exit codes: 0 = success, 1 = control failure, 2 = usage/target refusal.
  * Never prints credentials; prints host and database only.
@@ -64,6 +65,17 @@ function parseArgs(argv) {
     if (options.allowSoloMaintainerException && (!options.apply || options.reconcile || options.dryRun)) {
         console.error('REFUSED: --allow-solo-maintainer-exception is valid only for a hosted --apply, never --verify, --reconcile, or --dry-run.');
         process.exit(2);
+    }
+    if (options.allowSoloMaintainerException) {
+        const candidateManifestPath = path.resolve(__dirname, 'release-manifest-v3-candidate.cjs');
+        if (!options.manifest) {
+            console.error('REFUSED: solo-maintainer mode requires --manifest scripts/release/release-manifest-v3-candidate.cjs; the default manifest is the active v2 runtime manifest.');
+            process.exit(2);
+        }
+        if (path.resolve(options.manifest) !== candidateManifestPath) {
+            console.error('REFUSED: solo-maintainer mode accepts only --manifest scripts/release/release-manifest-v3-candidate.cjs; do not pass the active v2 runtime manifest.');
+            process.exit(2);
+        }
     }
     return options;
 }
