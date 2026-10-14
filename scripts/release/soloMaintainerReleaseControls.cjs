@@ -49,7 +49,12 @@ const SOLO_PROFILES = [
         candidateSourceCommitSha: READINESS_SOURCE_COMMIT_SHA,
         target: READINESS_TARGET,
         artifacts: READINESS_SOLO_ARTIFACTS,
-        sourcePaths: [READINESS_MANIFEST_PATH],
+        sourceFiles: {
+            'backend/src/database/storeHubReadinessContracts.cjs': '81304d55aca36638d51c0e9c1e32e0d5bed830d44e1a22885d69164390f53b72',
+            'backend/src/database/__tests__/storeHubReadiness.test.cjs': '221166475d11a93f5001e71ab69f709070d00691ef67222fa20f7a426c184d73',
+            'scripts/migrations/20261014_store_hub_readiness_schema_reconciliation.sql': '69199c2711bc8b735823fa79b9f38d679b6322fb783f62e8b64246f71b85163f',
+            'scripts/release/release-manifest-v3-readiness-candidate.cjs': READINESS_MANIFEST_SHA256,
+        },
     },
 ];
 
@@ -59,6 +64,41 @@ function soloProfileFor({ releaseId, approvalMode, manifest }) {
         && (!approvalMode || item.approvalMode === approvalMode));
     if (!profile) throw new Error('solo-maintainer mode is limited to an explicitly allowlisted release candidate.');
     return profile;
+}
+
+function getSoloSourcePaths(manifest) {
+    const profile = soloProfileFor({ manifest });
+    return profile.sourcePaths
+        ?? Object.keys(profile.sourceFiles ?? {}).map((sourcePath) => path.resolve(__dirname, '../..', sourcePath));
+}
+
+function assertCandidateSourceIncluded({ candidateSourceCommitSha, releaseCommitSha, sourceFiles }) {
+    if (!/^[a-f0-9]{40}$/i.test(candidateSourceCommitSha) || !/^[a-f0-9]{40}$/i.test(releaseCommitSha)) {
+        throw new Error('candidate source and release-control commits must be full Git SHAs.');
+    }
+    if (!sourceFiles || typeof sourceFiles !== 'object' || Array.isArray(sourceFiles) || Object.keys(sourceFiles).length === 0) {
+        throw new Error('candidate source inclusion requires an explicit source-file hash allowlist.');
+    }
+    const repoRoot = path.resolve(__dirname, '../..');
+    for (const [sourcePath, expectedSha256] of Object.entries(sourceFiles)) {
+        const absolutePath = path.resolve(repoRoot, sourcePath);
+        const relativePath = path.relative(repoRoot, absolutePath);
+        if (relativePath === '..' || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) {
+            throw new Error('candidate source-file allowlist must remain inside the repository.');
+        }
+        if (!/^[a-f0-9]{64}$/i.test(expectedSha256)) throw new Error('candidate source-file hash allowlist is invalid.');
+        const source = spawnSync('git', ['show', `${releaseCommitSha}:${relativePath.replaceAll(path.sep, '/')}`], {
+            cwd: repoRoot, encoding: null, windowsHide: true, maxBuffer: 8 * 1024 * 1024,
+        });
+        if (source.error || source.status !== 0 || !Buffer.isBuffer(source.stdout)) {
+            throw new Error(`candidate source file is absent from the release-control commit: ${relativePath}`);
+        }
+        const actualSha256 = crypto.createHash('sha256').update(source.stdout).digest('hex');
+        if (actualSha256 !== expectedSha256.toLowerCase()) {
+            throw new Error(`candidate source file differs from the fixed candidate revision: ${relativePath}`);
+        }
+    }
+    return { contentVerified: true, fileCount: Object.keys(sourceFiles).length };
 }
 
 function requireText(value, label) {
@@ -99,7 +139,8 @@ function assertSoloEligibleManifest(manifest) {
         const expected = profile.artifacts[index];
         const actual = artifacts[base.ARTIFACTS.length + index];
         if (actual.order !== expected.order || actual.version !== expected.version || actual.file !== expected.file || actual.checksum !== expected.checksum
-            || actual.ledger !== expected.ledger || actual.handledBy !== expected.handledBy || actual.allowReconcile !== expected.allowReconcile) {
+            || actual.ledger !== (expected.ledger ?? 'release') || actual.handledBy !== (expected.handledBy ?? 'runner')
+            || actual.allowReconcile !== (expected.allowReconcile ?? false)) {
             throw new Error(`solo-maintainer candidate artifact ${expected.order} is outside its approved bounded scope.`);
         }
     }
@@ -115,7 +156,8 @@ function assertSoloEligibleManifest(manifest) {
 }
 
 function sha256File(filePath) {
-    return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+    const canonicalText = fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n');
+    return crypto.createHash('sha256').update(canonicalText, 'utf8').digest('hex');
 }
 
 function getReadOnlyMutationQueries(mutations) {
@@ -175,10 +217,11 @@ function validateSoloMaintainerEvidence(evidence, context) {
         if (String(evidence.candidateSourceCommitSha ?? '').toLowerCase() !== profile.candidateSourceCommitSha) {
             throw new Error('candidateSourceCommitSha does not match the identified readiness candidate source commit.');
         }
-        const ancestry = spawnSync('git', ['merge-base', '--is-ancestor', profile.candidateSourceCommitSha, commitSha], {
-            cwd: path.resolve(__dirname, '../..'), encoding: 'utf8', windowsHide: true,
+        assertCandidateSourceIncluded({
+            candidateSourceCommitSha: profile.candidateSourceCommitSha,
+            releaseCommitSha: commitSha,
+            sourceFiles: profile.sourceFiles,
         });
-        if (ancestry.error || ancestry.status !== 0) throw new Error('candidateSourceCommitSha must be an ancestor of the committed release-control revision.');
     }
     if (sourceTreeClean !== true) throw new Error('candidate manifest or migration source differs from the checked-out commit.');
     if (!sameTarget(evidence.target, target)) throw new Error('solo-maintainer evidence target does not match the resolved hosted target.');
@@ -267,6 +310,8 @@ module.exports = {
     READINESS_RELEASE_ID,
     READINESS_MANIFEST_SHA256,
     READINESS_SOURCE_COMMIT_SHA,
+    getSoloSourcePaths,
+    assertCandidateSourceIncluded,
     assertSoloEligibleManifest,
     assertMutationCandidateCountsUnchanged,
     getReadOnlyMutationQueries,

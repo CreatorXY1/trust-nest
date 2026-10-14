@@ -34,6 +34,7 @@ const { applyDeliveryFoundationMigration } = require('../../backend/src/database
 const { applyDeliveryDomainMigration } = require('../../backend/src/database/applyDeliveryDomainMigration.cjs');
 const {
     assertSoloEligibleManifest,
+    getSoloSourcePaths,
     READINESS_RELEASE_ID,
     assertMutationCandidateCountsUnchanged,
     getReadOnlyMutationQueries,
@@ -102,6 +103,7 @@ function getCurrentCommitSha() {
 function assertSoloSourceTreeClean(manifest) {
     const readinessMode = manifest.RELEASE_ID === READINESS_RELEASE_ID;
     const trackedPaths = [
+        ...(readinessMode ? getSoloSourcePaths(manifest) : []),
         manifest.manifestPath,
         path.resolve(__dirname, 'release-manifest.cjs'),
         ...(readinessMode ? [] : [path.resolve(__dirname, 'release-manifest-v3-candidate.cjs')]),
