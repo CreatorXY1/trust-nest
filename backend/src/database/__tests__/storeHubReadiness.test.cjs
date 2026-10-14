@@ -86,12 +86,19 @@ test('an absent or empty contract stays UNKNOWN and route middleware fails close
     });
 });
 
-test('newly isolated feature groups remain UNKNOWN until their own contracts are complete', async () => {
+test('Delivery execution and evidence groups declare their schema prerequisites', () => {
     const groups = createStoreHubReadinessContracts();
-    const pendingGroups = ['DELIVERY_EXECUTION', 'DELIVERY_EVIDENCE'];
-    assert.deepEqual(pendingGroups.filter((group) => groups[group].checks.length > 0), []);
-    const readiness = new StoreHubReadiness({ db: fakePool(), groups });
-    for (const group of pendingGroups) assert.equal((await readiness.check(group)).status, 'UNKNOWN', group);
+    for (const group of ['DELIVERY_EXECUTION', 'DELIVERY_EVIDENCE']) {
+        assert.ok(groups[group].checks.length > 0, `${group} must not remain UNKNOWN due to an empty contract`);
+    }
+    const evidenceIds = new Set(groups.DELIVERY_EVIDENCE.checks.map((check) => check.id));
+    for (const required of [
+        'relation:delivery_attempts', 'relation:delivery_evidence_access_audit',
+        'column:delivery_evidence.attempt_id', 'column:orders.buyer_id',
+        'constraint:delivery_evidence.delivery_evidence_attempt_id_task_id_business_id_fkey',
+        'trigger:trg_delivery_evidence_bounds',
+    ]) assert.equal(evidenceIds.has(required), true,
+        `missing Delivery evidence readiness prerequisite: ${required}`);
 });
 
 test('SELLER_COMMERCE declares all core query structures and immutable business identity checks', () => {

@@ -1,8 +1,8 @@
 # TrustNest — Technical Architecture
 
-**Document Version:** 1.8.0
+**Document Version:** 1.9.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-10-08
+> **Last Updated:** 2026-10-14
 > **Companion Document:** `PROJECT_OVERVIEW.md`
 
 **Admin Authentication and Startup Schema Coverage Correction (2026-10-08):** Restored the intended admin email/password compatibility path so existing admin accounts can receive an immediate admin session through the buyer portal without OTP, while the dedicated employee-ID admin portal remains unchanged. The service still enforces the existing seller and Store Hub portal restrictions before this branch. The fail-closed startup coverage inventory now checks only the operational `admin_seller_actions` table and its index; the retired `admin_invites` and `admin_codes` tables and role checks are intentionally excluded, matching the current runtime apply chain and preventing CI startup verification from rejecting a compliant database.
@@ -1324,6 +1324,24 @@ Phase 0A extracted backend slices currently include:
 | `AssignmentRequiredView` | `admin_electron/renderer/src/views/AssignmentRequiredView.tsx` | Code redemption view for unassigned administrators to enter their invitation/access code and activate their assignment. |
 | `LogisticsTab` | `admin_app.py` | Logistics summary + courier assignment form |
 
+### 4.5.1 Current Store Hub and Admin integration surface
+
+The Store Hub is implemented as a business-scoped workforce and operations portal, while Admin Electron is an authorized review/control client. They share backend and database contracts but not authority. The Electron renderer calls typed preload IPC; main-process handlers validate requests and use the authenticated backend client. Backend middleware recomputes assignment, module, permission, and business scope for every protected operation.
+
+| Concern | Implementation | Authority boundary |
+|---|---|---|
+| Owner registration and review | `backend/src/routes/storeHub.routes.cjs`, `StoreHubRegistrationController`, `StoreHubRegistrationService`, `StoreHubRegistrationRepository`; Electron `StoreHubRegistrationsView.tsx` | Owner submits; Store Hub & Account Operations reviews only submitted/in-review records. Readiness checks fail closed. |
+| Manager provisioning and workforce | `StoreHubWorkforceController/Service/Repository`; `/api/store-hub/setup/redeem*`, workforce routes; `StoreHubRegistrationsView.tsx` | Authorized Admin provisions the designated Manager after approval; one-time setup flow establishes credentials and employee identity. Manager controls business-scoped workforce. |
+| Business catalog | `StoreHubCatalogController/Service/Repository`; `/api/store-hub/catalog`; Manager/Seller Store Hub UI | Manager owns business catalog operations; Seller access is bounded by business membership and route policy. |
+| Payout destination | `StoreHubPayoutController/Service/Repository`; Store Hub payout routes and Admin payout review routes; `StoreHubPayoutsView.tsx` | Manager submits/maintains business destination; Finance view/review permission is explicit and does not authorize escrow movement. |
+| Manager recovery | Recovery routes and `StoreHubManagerRecoveryView.tsx` | Trust & Safety has explicit view/decision permissions; recovery is audited and bounded to a business. |
+| Existing-account transition | `StoreHubAccountTransitionController/Service/Repository`; account-transition case routes and view | Phase C authorization provider is absent by default; routes remain closed. Existing accounts are not silently migrated. |
+| Evidence documents | Registration document routes and repository/service | Private authenticated access, review status, soft removal/audit, and separately gated permanent purge. |
+
+Admin team policy is defined in `backend/middleware/adminPolicy.cjs`; Electron team IDs and typed channels are in `admin_electron/shared/ipc-contracts.ts`. Canonical team rename/addition is recorded by `scripts/migrations/20261011_admin_team_structure.sql`; Finance payout grants by `scripts/migrations/20261014_admin_finance_payout_permission_backfill.sql`. Other relevant Store Hub schema evolution is tracked in `scripts/migrations/20260927_store_hub_*`, `20260928_store_hub_business_data_stage4.sql`, `20260929_store_hub_product_catalog_stage4.sql`, and the `20261011_store_hub_*` / `20261012_store_hub_document_permanent_purge.sql` migrations. A committed migration is not proof of application to a particular environment.
+
+Known UI/backend state mismatch: the registration detail UI can expose approval/rejection controls for `PENDING`, while `StoreHubRegistrationService.reviewRegistration()` permits only `SUBMITTED` or `UNDER_REVIEW`. The backend guard is intentional; the UI should reflect the eligibility state. Verified records must remain discoverable through the verified/all filters and must not be mistaken for an unsubmitted review item. A verified registration also does not prove Manager setup invitation redemption.
+
 ### 4.6 Chatbot Microservice — Key Modules
 
 | Module / Function | File | Purpose |
@@ -2265,10 +2283,11 @@ ALLOW / DENY
 | Functional Team | Canonical Modules | Scope Description |
 |---|---|---|
 | `FULFILLMENT_AND_LOGISTICS` | `orders`, `logistics`, `dashboard`, `admin_team`, `cases` | Customer orders, shipment tracking, fulfillment logistics, workforce management, case collaboration |
-| `TRUST_SAFETY_AND_RESOLUTION` | `disputes`, `buyer_support`, `dashboard`, `admin_team`, `cases` | Dispute case investigation, buyer support, evidence inspection, workforce management, case collaboration |
-| `MERCHANT_AND_CATALOG` | `sellers`, `products`, `dashboard`, `admin_team`, `cases` | Seller verification review, merchant compliance, catalog reviews, workforce management, case collaboration |
-| `FINANCE_AND_ESCROW` | `payments`, `dashboard`, `admin_team`, `cases` | Payment monitoring, escrow release, refund, adjustments, workforce management, case collaboration |
-| `PLATFORM_GOVERNANCE` | `users`, `admin_team`, `dashboard`, `platform_governance`, `orders`, `logistics`, `disputes`, `buyer_support`, `sellers`, `products`, `payments`, `risk_review`, `cases` | User administration, team management, staff assignments, cross-domain governance oversight, case collaboration |
+| `TRUST_SAFETY_AND_RESOLUTION` | `disputes`, `buyer_support`, `store_hub_recovery`, `dashboard`, `admin_team`, `cases` | Dispute investigation, buyer support, Store Hub Manager recovery, workforce management, case collaboration |
+| `MARKETPLACE_AND_CATALOG` | `sellers`, `products`, `dashboard`, `admin_team`, `cases` | Seller verification review, marketplace compliance, product catalog review, workforce management, case collaboration |
+| `STORE_HUB_AND_ACCOUNT_OPERATIONS` | `store_hub`, `users`, `dashboard`, `admin_team`, `cases` | Store Hub business verification, designated-Manager provisioning, and account operations; transition decisions remain separately gated |
+| `FINANCE_AND_ESCROW` | `payments`, `dashboard`, `admin_team`, `cases` | Payment monitoring, escrow actions, and Store Hub payout-destination review under explicit permissions |
+| `PLATFORM_GOVERNANCE` | `admin_team`, `dashboard`, `platform_governance`, `risk_review`, `cases` | Platform/team governance and risk oversight; no implicit Store Hub business or financial authority |
 
 #### 8.5.4 Canonical Policy Matrix (`CANONICAL_POLICY`)
 
@@ -2334,7 +2353,7 @@ const CANONICAL_POLICY = {
             'cases.grant.manage',
         ],
     },
-    MERCHANT_AND_CATALOG: {
+    MARKETPLACE_AND_CATALOG: {
         TEAM_MEMBER: [
             'dashboard.view',
             'sellers.view',
@@ -3330,6 +3349,16 @@ Phase 0C added Helmet headers, endpoint-specific brute-force throttles, global A
 - The Docker final image now copies the active `backend/` runtime tree and uses locked `npm ci` installation. CI now runs the built image, verifies `/api/health`, executes production smoke checks against that image, and validates graceful shutdown. These workflow changes still require live CI evidence.
 - Release verdict: **NOT PRODUCTION READY**. See `docs/phase0d-v-production-readiness-verification-report.md` for the command evidence and gate matrix.
 ---
+
+## Current As-Built Record — Admin Electron and Store Hub (2026-10-14)
+
+- **Added:** six-team Admin governance, canonical modules/permissions, the `STORE_HUB_AND_ACCOUNT_OPERATIONS` team, assignment-aware Admin Team controls, and dedicated Store Hub review, payout, recovery, and transition-case views. The team roster is now separated from the prior five-team model.
+- **Replaced:** canonical `MERCHANT_AND_CATALOG` with `MARKETPLACE_AND_CATALOG`; existing assignment and related team labels are migrated rather than staff accounts being deleted. Store Hub management is assigned to its own team. Store Hub Manager/Seller/Delivery portal routing now respects server-resolved business relationships rather than relying only on `users.role`.
+- **Added:** Owner/business registration and evidence workflow, Owner-email verification, review states, Manager provisioning and single-use setup invitations, Store Hub employee IDs, business-scoped workforce/catalog/payout flows, Manager recovery, account-transition case records, and sensitive-document audit/removal/purge lifecycle.
+- **Added:** read-only readiness checks and fail-closed feature gates for Store Hub dependencies. Electron views communicate over typed IPC and the main-process API client; backend assignment/module/permission and business-scope checks remain authoritative.
+- **Not implemented/authorized by these records:** automatic conversion of legacy Seller/Buyer identities into Store Hub accounts; Phase C account-transition decisions remain fail-closed; production document purge or Manager invitation redemption for a particular registration is not implied by code presence or business verification.
+- **Known defect:** Admin registration review controls should be disabled for `PENDING` records because the backend accepts decisions only in `SUBMITTED`/`UNDER_REVIEW`.
+- **Migration evidence:** migration files define changes, but database state is environment-specific. Do not infer that every hosted or local database has applied every migration from CI success or a live web deployment alone.
 
 ## 23. Mobile-First Design
 

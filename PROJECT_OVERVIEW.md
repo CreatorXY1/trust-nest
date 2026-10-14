@@ -1,8 +1,8 @@
 # TrustNest — Project Overview
 
-> **Document Version:** 1.6.0
+> **Document Version:** 1.7.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-10-06
+> **Last Updated:** 2026-10-14
 > **Status:** Active Development
 
 ---
@@ -36,6 +36,7 @@ The platform is composed of:
 |---|---|
 | **Buyer Portal** | React SPA for browsing, purchasing, and tracking orders |
 | **Seller Portal** | React SPA for managing listings, orders, inventory, and analytics |
+| **Store Hub** | Business registration and a shared employee sign-in boundary for business-scoped Manager, Seller, and Delivery workspaces |
 | **Admin Desktop App** | Modern Electron + React + TypeScript desktop app (`admin_electron`) with OS-level credential encryption (safeStorage/DPAPI), strict IPC isolation, and Governed Model A assignment and module enforcement |
 | **Dispute Center** | Phase 4 complete: full dispute workflow, evidence, escrow freeze, and resolution engine |
 | **Chatbot** | Python + Flask microservice powered by Google Gemini (with auto-reply fallback) |
@@ -100,12 +101,13 @@ Admin accounts operate under **Governed Model A (Assignment-Governed Unified Adm
 **Admin Authorization Architecture:**
 - **Unified Identity (`users.role = 'admin'`):** Coarse platform authentication boundary. All administrative accounts share `role = 'admin'`, eliminating fragmented login gates.
 - **Operational Assignment Layer (`admin_assignments`):** Operating authority is not granted by `users.role = 'admin'` alone. Administrative capability requires an active record in `admin_assignments` binding the administrator to a functional team and role. Admins without an active assignment enter `ASSIGNMENT_REQUIRED` and are blocked from invoking operational endpoints or rendering module screens.
-- **Five Functional Teams:**
+- **Six Functional Teams (current canonical structure):**
   1. `FULFILLMENT_AND_LOGISTICS` — Orders, tracking, and courier logistics.
-  2. `TRUST_SAFETY_AND_RESOLUTION` — Customer disputes, buyer support, and investigations.
-  3. `MERCHANT_AND_CATALOG` — Seller onboarding verification, KYB compliance, and catalog review.
-  4. `FINANCE_AND_ESCROW` — Fiduciary operations: payment oversight, escrow release, refund, and adjustments.
-  5. `PLATFORM_GOVERNANCE` — User accounts, admin team roster, assignment management, and platform oversight.
+  2. `TRUST_SAFETY_AND_RESOLUTION` — Customer disputes, buyer support, investigations, and Manager-recovery adjudication.
+  3. `MARKETPLACE_AND_CATALOG` — Legacy Seller approval and marketplace Products.
+  4. `STORE_HUB_AND_ACCOUNT_OPERATIONS` — Store Hub business verification, Manager provisioning, and Buyer/Manager account administration.
+  5. `FINANCE_AND_ESCROW` — Fiduciary operations, Store Hub payout-destination review, escrow release, refund, and adjustments.
+  6. `PLATFORM_GOVERNANCE` — Internal Admin governance, assignments, and policy oversight.
 - **Three Functional Roles:**
   - `TEAM_MEMBER` — Operational viewing and task execution within assigned canonical modules. Cannot generate invitations or manage assignments.
   - `TEAM_LEADER` — Operational authority plus own-team roster visibility (`admin_team.view`) and invitation generation (`admin.invite.generate`) strictly scoped to `TEAM_MEMBER` invites on their own active team.
@@ -123,6 +125,14 @@ Admin accounts operate under **Governed Model A (Assignment-Governed Unified Adm
 - **Audit Attribution:** Actions record full actor context (`admin_id`, `resolved_by`, `reviewed_by`, `assigned_by`), preserving non-repudiation.
 
 In addition to the Electron desktop application, a web-based **Admin Escrow Center** (`/admin/escrow`) is available in the React frontend for escrow overview, ledger browsing, settlement tracking, monitoring, audit trail review, and escrow actions.
+
+### 3.4 Store Hub business and workforce users
+
+- A legal business Owner submits the business application and evidence, verifies the Owner email, and designates the employee who will operate as Manager. The Owner is not automatically given a Store Hub operating account.
+- Admin reviews business evidence separately from legacy Seller selling approval, payout-destination review, and existing-account transition decisions.
+- After business verification and Owner-email verification, an authorized Admin can provision the designated Manager. The Manager receives a single-use setup invitation, sets their own password, and uses the assigned Store Hub Employee ID to sign in.
+- The Manager controls the business-scoped Store Hub catalog and invites/manages Seller and Delivery workforce relationships. Store Hub membership does not grant Admin access, and Admin teams do not have Store Hub catalog or workforce override permissions.
+- Manager, Seller, and Delivery users enter through the Store Hub authentication boundary and receive role-specific business interfaces. Delivery authority is scoped to assigned delivery relationships and tasks.
 
 ---
 
@@ -148,6 +158,7 @@ In addition to the Electron desktop application, a web-based **Admin Escrow Cent
 - **Registration recovery hardening** — buyer signup now lands on `/buyer/dashboard`, seller signup validates every required onboarding field client-side before submit, backend registration persists `users.verification_status = 'UNVERIFIED'`, and the startup/schema reconciliation resets the `users_verification_status_check` constraint so new buyer/seller rows can be inserted safely
 - **Registration regression coverage** — `src/test/integration/registerFlow.test.jsx` now exercises buyer signup redirect, seller step validation, and the successful seller-to-onboarding handoff so the repaired flow stays covered
 - **Seller Portal boundary** — `/seller/login`, `/seller/register`, `/seller/forgot-password`, and `/seller/auth/callback` are separate seller entry points. Seller sessions carry a selected membership/business context, and every protected seller resource revalidates that context against live membership/business state.
+- **Store Hub authentication boundary** — Store Hub Manager/Seller/Delivery access is resolved from Store Hub relationships and scoped employee identity, not inferred from a Buyer or legacy Seller label. Protected Buyer routes reject Store Hub relationships; recognized Store Hub roles route to the Store Hub interface, and unknown roles do not silently become Buyer access.
 - **Business membership migration** — `businesses`, `business_memberships`, and `seller_invitations` are defined in `schema.sql`, reconciled by `ensureSellerBusinessTables()`, and available as the idempotent `scripts/migrations/20260826_seller_business_memberships.sql` migration. Existing `seller_id` commerce/finance ownership is preserved.
 
 ### 4.2 Product Catalog
@@ -253,6 +264,14 @@ The Seller Portal uses a recoverable, server-persisted five-step flow for the Da
 5. **Payout Setup** — structured bank-account details with admin verification. TrustNest currently enables only the existing supported bank payout path; future processor/e-wallet methods require a real provider integration. Currency is always PHP and is assigned/rejected server-side; sellers never select a currency.
 
 The process distinguishes `ACCOUNT_CREATED → BUSINESS_CREATED → OWNERSHIP_VERIFIED → COMPLIANCE_SUBMITTED → COMPLIANCE_APPROVED → PAYOUT_VERIFIED → SELLER_ACTIVATED`. A submitted form is not approval. The existing seller qualification guard still requires the backend to set `seller_can_sell = true` and `verification_status = 'VERIFIED'`; the new activation sync additionally requires verified business, ownership/compliance review, and payout. Employee membership does not bypass the business-level listing gate.
+
+### 4.9 Store Hub Registration and Workforce
+
+Store Hub uses a separate Owner/business-verification workflow from the legacy Seller onboarding flow. The public registration captures the legal Owner, Owner email verification, the designated Manager, business identity, compliance data, and private evidence. A registration remains `PENDING` until the application is complete and submitted; Admin review is restricted to `SUBMITTED` or `UNDER_REVIEW` registrations. Business verification is independent from Seller selling eligibility.
+
+After verification, Admin can issue a one-time Manager setup invitation tied to the designated Manager and business. The invited Manager establishes a password and receives an Employee ID. The Manager controls business catalog records (business-scoped SKU; optional barcode/GTIN) and Seller/Delivery workforce invitations and relationship lifecycle. Payout-change requests follow a separate Manager-to-Finance review workflow; business verification does not itself approve a payout destination.
+
+Store Hub business registration, document review/download, Manager setup, document removal/purge, payout review, and Manager recovery have dedicated backend services/routes and typed Admin Electron IPC/view surfaces. Existing-account transition cases are separately modeled, but their runtime route remains fail-closed until the required authorization is enabled. See the implementation record at the end of this document and `TECHNICAL_ARCHITECTURE.md` for as-built details and open limits.
 
 ### 4.10 Feedback System
 
@@ -677,7 +696,12 @@ admin_electron/
 │   │       ├── DashboardView.tsx # Overview KPIs and system pulse
 │   │       ├── OrdersView.tsx    # Order list & operational status progression
 │   │       ├── DisputesView.tsx  # Dispute investigation & evidence review
-│   │       └── UsersView.tsx     # User directory & verification management
+│   │       ├── UsersView.tsx     # User directory & verification management
+│       ├── AdminTeamView.tsx # Six-team assignment, invitation, enrollment, and lifecycle controls
+│       ├── StoreHubRegistrationsView.tsx # Registration queue, verified/all filters, evidence, Manager setup
+│       ├── StoreHubPayoutsView.tsx # Finance review of masked Store Hub destinations
+│       ├── StoreHubManagerRecoveryView.tsx # Trust & Safety recovery decisions
+│       └── StoreHubAccountTransitionsView.tsx # Fail-closed legacy transition cases
 ├── shared/
 │   └── ipc-contracts.ts          # ADMIN_CHANNELS registry, Zod schemas, sanitized renderer types
 └── tests/                        # Vitest test suite for IPC, auth, views, and security controls
@@ -700,7 +724,7 @@ The application lifecycle follows a strict Finite State Machine:
 - `ASSIGNMENT_REQUIRED` — Displayed when an administrator possesses valid platform credentials (`users.role = 'admin'`) but has no active record in `admin_assignments`. Provides an activation code redemption UI.
 - `ADMIN_SHELL` — Main operational workspace. Functional teams and module tabs are dynamically filtered to display only modules that match the user's active canonical assignments (`user.assignmentContext.modules`).
 
-### Implemented Core Modules (Wave 1)
+### Implemented Core Modules
 
 | View | Module ID | Primary Endpoint | Description & Safety Boundaries |
 |---|---|---|---|
@@ -709,6 +733,11 @@ The application lifecycle follows a strict Finite State Machine:
 | **Disputes** | `disputes` | `GET /api/admin/disputes`<br>`GET /api/admin/disputes/:id`<br>`PATCH /api/admin/disputes/:id` | Dispute case inspection, evidence file review, dispute status updates (`UNDER_REVIEW`, `INVESTIGATION`, `RESOLUTION_PENDING`). Financial resolution is deferred to authorized dispute/finance specialist flows. |
 | **Users** | `users` | `GET /api/admin/users`<br>`PATCH /api/admin/users/:id/verify` | Comprehensive user directory, filter by role/verification status, and user verification toggling. |
 | **Assignment Required** | N/A | `POST /api/admin/assignment/accept` | Code redemption interface allowing unassigned administrators to enter their 10-digit assignment code to atomically activate their operational role. |
+| **Admin Team** | `admin_team` | `/api/admin/assignments/*`, `/api/admin/enrollments/*` | Six canonical teams; assignment-aware roster, email-bound invitations, enrollment credentials, suspension, and revocation under team-scoped authorization. |
+| **Store Hub Management** | `store_hub` | `/api/admin/store-hub/business-registrations/*` | Registration queue, verified/all filters, detail and evidence review, document removal/purge controls, and eligible designated-Manager provisioning. |
+| **Store Hub Payout Review** | `payments` | `/api/admin/store-hub/payout-destinations/*` | Finance-authorized review of masked Store Hub payout destinations, separate from Manager requests and escrow execution. |
+| **Manager Recovery** | `store_hub_recovery` | `/api/admin/store-hub/business-registrations/*/recovery-code`, recovery routes | Trust & Safety recovery review with explicit decision authority and audit trail. |
+| **Account Transition Cases** | `store_hub` | `/api/admin/store-hub/account-transition-cases/*` | Case inventory and decision surfaces exist; runtime remains fail-closed pending explicit Phase C authorization. |
 
 ### Governed Model A Authorization Invariants
 
@@ -780,6 +809,38 @@ Based on internal `TODO.md` and project files:
 - [x] *(Job 2.8, 2026-09-21)* Added Governed Case Dockets & RFIs: four qualified case types, six `cases.*` permissions, 18 explicitly guarded backend routes, read-only minimized docket projections, time-bounded/revocable contextual grants, participant-scoped RFI lifecycle, private attachment validation/storage, and typed Electron IPC/UI integration. Local disposable verification passed all 46 frozen assertions; hosted provider behavior remains unverified.
 
 ---
+
+## Current As-Built Record — Admin Electron and Store Hub (2026-10-14)
+
+This record summarizes implemented repository behavior and migrations, not every recommendation in the architecture plans. Hosted evidence cited in prior release work is historical and does not establish that every later deployment or account action was independently rechecked on this date. Source plans and reconciliation references include [`Delivery/Store_Hub_Revised_Technical_Implementation_Plan.md`](Delivery/Store_Hub_Revised_Technical_Implementation_Plan.md), [`Delivery/Store_Hub_and_Workforce_Architecture_Revision.md`](Delivery/Store_Hub_and_Workforce_Architecture_Revision.md), [`docs/TrustNest_Admin_Module_Role_Architecture.md`](docs/TrustNest_Admin_Module_Role_Architecture.md), [`docs/Job_2.6_Admin_Assignment_and_Module_Access_Enforcement_Implementation_Plan.md`](docs/Job_2.6_Admin_Assignment_and_Module_Access_Enforcement_Implementation_Plan.md), and [`docs/Job_2.7_Admin_Team_and_Administrative_Governance_Implementation_Report.md`](docs/Job_2.7_Admin_Team_and_Administrative_Governance_Implementation_Report.md).
+
+### Store Hub changes
+
+- Added a business-registration flow for the legal Owner to submit business identity, ownership/compliance information, private evidence, Owner email verification, and the designated Manager identity. The Owner application is separate from legacy Seller onboarding and does not itself create an operating Manager account.
+- Added registration states and Admin review. An application is reviewable only after submission (`SUBMITTED`/`UNDER_REVIEW`); an incomplete `PENDING` application is not eligible for approval or rejection. Business verification, Owner email verification, Seller eligibility, and account activation remain separate facts.
+- Added authorized Manager provisioning after eligibility checks. A single-use setup invitation lets the designated Manager establish credentials; Store Hub Employee IDs are used for Store Hub sign-in. The Manager then manages business-scoped Seller/Delivery relationships and the Store Hub catalog.
+- Added business-scoped catalog, payout-destination/change-request workflows, Manager recovery, and existing-account transition case records. Store Hub relationships determine the Store Hub portal boundary; a legacy `users.role` value alone does not grant Store Hub or Admin authority. Buyer routes reject Store Hub relationships.
+- Added sensitive-document review, authenticated download, soft removal, audit history, and a separately guarded permanent purge path. Purge is not a general delete operation; production purge is not claimed by this documentation.
+- Added registration service-readiness checks and fail-closed route gating. Missing/incompatible schema dependencies keep registration unavailable rather than allowing a partial write.
+
+### Admin Electron changes
+
+- Expanded governed administrative workforce policy from five to six teams: `FULFILLMENT_AND_LOGISTICS`, `TRUST_SAFETY_AND_RESOLUTION`, `MARKETPLACE_AND_CATALOG`, `STORE_HUB_AND_ACCOUNT_OPERATIONS`, `FINANCE_AND_ESCROW`, and `PLATFORM_GOVERNANCE`.
+- Replaced the canonical `MERCHANT_AND_CATALOG` team label with `MARKETPLACE_AND_CATALOG` and added `STORE_HUB_AND_ACCOUNT_OPERATIONS`. The team-structure migration relabels assignment/enrollment/case metadata; it does not delete the assigned staff accounts. Store Hub registration and workforce administration moved to its own team. Trust & Safety owns Manager recovery, while Finance owns payout destination review.
+- Added Admin Team assignment/invitation/enrollment/lifecycle views, Store Hub registration queue and detail views, verified/all registration filters, evidence and document actions, designated-Manager provisioning, payout review, Manager recovery, and account-transition case views. Typed Electron IPC and main-process API handlers mediate these views; the renderer does not hold backend tokens.
+- Backend authorization remains authoritative: active assignment, canonical team/module policy, explicit permission, and business/record scope are checked server-side. Navigation visibility is not an authorization grant.
+
+### Database and migration record
+
+The implementation is represented by `schema.sql` and the Store Hub migration chain, including workforce foundation/lifecycle, business registration and verification, business data/catalog, Owner/Manager intake, Store Hub role and employee IDs, account-transition cases, sensitive-document purge controls, `20261011_admin_team_structure.sql`, and `20261014_admin_finance_payout_permission_backfill.sql`. The latter adds Finance payout view/review grants. Apply status is environment-specific; a migration file in the repository is not proof that a given database ran it.
+
+### Removed, replaced, and still open
+
+- Replaced the old Admin team key/label `MERCHANT_AND_CATALOG` with `MARKETPLACE_AND_CATALOG`; this is a team identity/assignment migration, not deletion of team members or their user accounts.
+- Removed the Store Hub flow's reliance on generic Seller onboarding and role-column-only portal selection. No legacy Owner/Seller account is automatically converted by these changes; existing-account transition decisions are held behind a fail-closed Phase C gate.
+- Added document removal and purge capabilities with separate audit and authorization controls. No production document purge is asserted here.
+- The Admin registration UI currently shows review decision controls on a `PENDING` record even though the backend correctly rejects review until submission. That UI state mismatch should be fixed by disabling/hiding decision controls and explaining the required submission state.
+- A verified business may disappear from the default review queue because the queue is state-filtered; the verified/all-registration views provide discovery. Manager provisioning remains a distinct action and must be confirmed from its resulting invitation/account record; verification alone is not proof that the Manager redeemed setup or can sign in.
 
 ## 13. Changelog / Development History
 
