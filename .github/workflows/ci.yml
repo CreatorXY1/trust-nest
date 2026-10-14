@@ -110,7 +110,11 @@ jobs:
         run: npm run verify:production-build 2>&1 | tee "$CI_ARTIFACT_DIR/build-verification.log"
 
       - name: Build Docker image
-        run: docker build --tag trustnest:${GITHUB_SHA} --build-arg VITE_API_BASE=/api --build-arg VITE_CHATBOT_API_URL=/api/chatbot . 2>&1 | tee "$CI_ARTIFACT_DIR/docker-build.log"
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --tag "trustnest:${GITHUB_SHA}" --build-arg VITE_API_BASE=/api --build-arg VITE_CHATBOT_API_URL=/api/chatbot . 2>&1 | tee "$CI_ARTIFACT_DIR/docker-build.log"
+          docker image inspect "trustnest:${GITHUB_SHA}" > /dev/null
 
       - name: Provision compliant schema baseline for verify-only boot
         # S6-03 R1 made production startup verify-only and fail-closed: the boot validates a
