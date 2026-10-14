@@ -1190,6 +1190,12 @@ async function ensureStoreHubProductCatalogStage4() {
     await db.query(migrationSql);
 }
 
+async function ensureStoreHubCatalogAuthoritativeProductData() {
+    const migrationPath = path.resolve(__dirname, 'scripts/migrations/20261014_store_hub_catalog_authoritative_product_data.sql');
+    const migrationSql = fs.readFileSync(migrationPath, 'utf8');
+    await db.query(migrationSql);
+}
+
 async function ensureDeliveryDeclineContactStage5() {
     const migrationPath = path.resolve(__dirname, 'scripts/migrations/20260929_delivery_decline_contact_stage5.sql');
     const migrationSql = fs.readFileSync(migrationPath, 'utf8');
@@ -2665,7 +2671,7 @@ async function requireQualifiedSeller(req, res, next) {
     }
 }
 
-const ORDER_PAYMENT_METHODS = new Set(['CARD', 'BANK_ACCOUNT', 'E_WALLET', 'COD']);
+const ORDER_PAYMENT_METHODS = new Set(['CARD', 'GCASH', 'MAYA', 'BANK_ACCOUNT', 'E_WALLET', 'COD']);
 
 function normalizeOrderPaymentMethod(value) {
     const normalized = String(value ?? 'CARD').trim().toUpperCase();
@@ -2940,6 +2946,7 @@ const modularRuntime = registerModularRoutes(app, {
     qrSigningSecret: QR_SIGNING_SECRET,
     qrTtlSeconds: QR_TOKEN_TTL_SECONDS,
     stripe,
+    xendit: process.env.XENDIT_SECRET_KEY ? { secretKey: process.env.XENDIT_SECRET_KEY } : null,
     uuid,
     createRateLimiter,
     createRateLimitKey,
@@ -3113,6 +3120,7 @@ async function runStartupDatabaseApplyChain() {
     await ensureSellerBusinessTables();
     await ensureStoreHubBusinessDataStage4();
     await ensureStoreHubProductCatalogStage4();
+    await ensureStoreHubCatalogAuthoritativeProductData();
     await ensureDeliveryFoundationTables();
     await ensureDeliveryDeclineContactStage5();
     await ensureSellerOnboardingTables();

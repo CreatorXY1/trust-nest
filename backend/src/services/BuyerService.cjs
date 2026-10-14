@@ -23,6 +23,7 @@ class BuyerService {
         buyerRepository,
         uuid,
         stripe,
+        xendit,
         redis,
         qrSigningSecret,
         qrTtlSeconds = 3600,
@@ -46,6 +47,7 @@ class BuyerService {
         this.buyerRepository = buyerRepository;
         this.uuid = uuid;
         this.stripe = stripe;
+        this.xendit = xendit;
         this.redis = redis;
         this.qrSigningSecret = qrSigningSecret;
         this.qrTtlSeconds = qrTtlSeconds;
@@ -170,10 +172,10 @@ class BuyerService {
         }
         const normalizedPaymentMethod = this.normalizeOrderPaymentMethod(paymentMethod);
         if (!normalizedPaymentMethod) {
-            throw new BuyerServiceError('Payment method must be Card Payment, Bank Account, E-wallet, or Cash on Delivery (COD).', 400);
+            throw new BuyerServiceError('Payment method must be Card, GCash, Maya, or Cash on Delivery (COD).', 400);
         }
-        if (!['CARD', 'COD'].includes(normalizedPaymentMethod)) {
-            throw new BuyerServiceError('Only card payment or cash on delivery is available at checkout.', 400);
+        if (!['CARD', 'GCASH', 'MAYA', 'COD'].includes(normalizedPaymentMethod)) {
+            throw new BuyerServiceError('Only card payment, GCash, Maya, or cash on delivery is available at checkout.', 400);
         }
 
         const seenProductIds = new Set();
@@ -448,7 +450,8 @@ class BuyerService {
                 status: order.status,
             };
         }
-        if (order.status !== 'PENDING') throw new BuyerServiceError(`Cannot pay an order in status: ${order.status}`, 400);
+
+            if (order.status !== 'PENDING') throw new BuyerServiceError(`Cannot pay an order in status: ${order.status}`, 400);
 
         if (this.stripe) {
             let intent = null;
@@ -509,6 +512,66 @@ class BuyerService {
             status: 'succeeded',
             mock: true,
         };
+    }
+
+    async createXenditPayment({ orderId, userId }) {
+        const order = await this.buyerRepository.findBuyerOrder(orderId, userId);
+        if (!order) throw new BuyerServiceError('Order not found', 404);
+        const channelCode = order.payment_method === 'GCASH' ? 'GCASH'
+            : order.payment_method === 'MAYA' ? 'PAYMAYA' : null;
+        if (!channelCode) throw new BuyerServiceError('This order does not use GCash or Maya.', 400);
+        if (!this.xendit?.secretKey) throw new BuyerServiceError('Xendit payments are not configured.', 503);
+        if (order.status !== 'PENDING') throw new BuyerServiceError(`Cannot pay an order in status: ${order.status}`, 400);
+        const response = await fetch('https://api.xendit.co/v3/payment_requests', {
+            method: 'POST',
+            headers: {
+                Authorization: `Basic ${Buffer.from(`${this.xendit.secretKey}:`).toString('base64')}`,
+                'Content-Type': 'application/json',
+                'api-version': '2024-11-11',
+            },
+            body: JSON.stringify({
+                reference_id: orderId,
+                type: 'PAY',
+                country: 'PH',
+                currency: 'PHP',
+                request_amount: Number(order.total),
+                capture_method: 'AUTOMATIC',
+                channel_properties: {
+                    success_return_url: `${process.env.XENDIT_SUCCESS_RETURN_URL}?orderId=${encodeURIComponent(orderId)}`,
+                    failure_return_url: `${process.env.XENDIT_FAILURE_RETURN_URL}?orderId=${encodeURIComponent(orderId)}`,
+                },
+                channel_code: channelCode,
+                metadata: { orderId, buyerId: userId },
+            }),
+        });
+        const payload = await response.json();
+        if (!response.ok || !payload.id) throw new BuyerServiceError(payload.message ?? 'Xendit payment setup failed.', 502);
+        const action = (payload.actions ?? []).find((item) => item.action === 'REDIRECT_CUSTOMER');
+        if (!action?.url) throw new BuyerServiceError('Xendit did not return a payment redirect.', 502);
+        await this.buyerRepository.updateOrderPaymentIntent(orderId, payload.id);
+        return { paymentIntentId: payload.id, redirectUrl: action.url, provider: 'XENDIT', channelCode };
+    }
+
+    async handleXenditWebhook({ body, callbackToken }) {
+        if (!callbackToken || callbackToken !== process.env.XENDIT_CALLBACK_TOKEN) throw new BuyerServiceError('Invalid Xendit callback token', 401);
+        const data = body?.data ?? body;
+        const event = body?.event ?? body?.event_type;
+        if (!['payment.capture', 'payment_request.payment.capture'].includes(event)) return { received: true, ignored: true };
+        const paymentId = data?.payment_request_id ?? data?.id;
+        const orderId = data?.reference_id ?? data?.metadata?.orderId;
+        if (!paymentId || !orderId) throw new BuyerServiceError('Invalid Xendit webhook payload', 400);
+        return this.buyerRepository.withTransaction(async (client) => {
+            const order = await this.buyerRepository.findOrderByIdOnClient(client, orderId);
+            if (!order || order.payment_intent_id !== paymentId) throw new BuyerServiceError('Payment does not match an order', 400);
+            if (Number(data.amount ?? data.request_amount) !== Number(order.total)) throw new BuyerServiceError('Payment amount does not match order', 400);
+            if (order.status === 'PAYMENT_HELD') return { received: true, idempotent: true };
+            if (order.status !== 'PENDING') throw new BuyerServiceError('Order is not payable', 409);
+            const markedOrder = await this.buyerRepository.markPaymentHeld(client, { orderId, buyerId: order.buyer_id, paymentIntentId: paymentId });
+            if (!markedOrder) return { received: true, idempotent: true };
+            await this.recordPaymentHeld(client, order, { performedBy: order.buyer_id, ip: null, userAgent: 'xendit-webhook' });
+            await this.appendOrderTrackingEvent(client, { orderId, status: 'PAYMENT_HELD', note: 'Payment secured in escrow' });
+            return { received: true, status: 'PAYMENT_HELD' };
+        });
     }
 
     async confirmPayment({ paymentIntentId, orderId, userId, ip, userAgent }) {

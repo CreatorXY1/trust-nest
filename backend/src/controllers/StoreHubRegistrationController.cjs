@@ -39,6 +39,13 @@ class StoreHubRegistrationController {
                     message: 'Private verification document storage is temporarily unavailable.',
                 });
             }
+            if (error?.code === '55P03' || error?.code === '57014') {
+                return res.status(503).json({
+                    code: 'BUSINESS_REGISTRATION_BUSY',
+                    retryable: true,
+                    message: 'Business registration is temporarily busy. Please wait a moment and try again.',
+                });
+            }
             console.error('[StoreHubRegistration]', this.formatError(error));
             return res.status(500).json({ message: 'Business registration could not be completed.' });
         }
@@ -84,6 +91,13 @@ class StoreHubRegistrationController {
             return res.status(successStatus).json(result);
         } catch(error) {
             if (error instanceof StoreHubRegistrationError) return res.status(error.status).json({message:error.message});
+            if (error?.code === '55P03' || error?.code === '57014') {
+                return res.status(503).json({
+                    code: 'BUSINESS_REGISTRATION_BUSY',
+                    retryable: true,
+                    message: 'Business registration is temporarily busy. Please wait a moment and try again.',
+                });
+            }
             console.error('[StoreHubRegistration]',this.formatError(error));
             return res.status(500).json({message:'Store Hub verification operation could not be completed.'});
         }

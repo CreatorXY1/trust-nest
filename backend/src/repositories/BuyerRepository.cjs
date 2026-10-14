@@ -286,6 +286,11 @@ class BuyerRepository {
         await this.db.query('UPDATE orders SET payment_intent_id=$1, version=version+1, updated_at=NOW() WHERE id=$2', [paymentIntentId, orderId]);
     }
 
+    async findOrderByPaymentIntentOnClient(client, paymentIntentId) {
+        const result = await client.query('SELECT * FROM orders WHERE payment_intent_id=$1 FOR UPDATE', [paymentIntentId]);
+        return result.rows[0] ?? null;
+    }
+
     async markPaymentHeld(client, { orderId, buyerId, paymentIntentId }) {
         const result = await client.query(
             "UPDATE orders SET status='PAYMENT_HELD', payment_intent_id=$1, version=version+1, updated_at=NOW() WHERE id=$2 AND buyer_id=$3 AND status='PENDING' RETURNING *",

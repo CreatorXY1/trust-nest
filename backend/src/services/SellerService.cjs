@@ -264,7 +264,14 @@ class SellerService {
         if(businessId){
             const catalog=await this.sellerRepository.findAuthorizedCatalogProduct({businessId,sellerId,catalogProductId:body?.catalogProductId});
             if(!catalog)throw new SellerServiceError('Choose an active catalog product authorized for this Business.',409);
-            normalizedBody={...body,name:catalog.name,description:catalog.description,category:catalog.category};
+            normalizedBody={
+                ...body,
+                name:catalog.name,description:catalog.description,category:catalog.category,
+                stock:catalog.stock_quantity,images:catalog.images,specs:catalog.specifications,
+                variants:catalog.variants,escrowFee:catalog.escrow_fee_percent,
+                price:catalog.final_price,originalPrice:catalog.original_price,
+                discount:catalog.discount_percent,
+            };
         }
         const input = this.normalizeProductInput(normalizedBody, user);
         this.validateProductInput(input);
@@ -286,10 +293,23 @@ class SellerService {
         const scope = typeof sellerId === 'object' && sellerId !== null ? sellerId : { sellerId };
         const existing = await this.sellerRepository.findEditableProduct(productId, scope);
         if (!existing) throw new SellerServiceError('Product not found', 404);
-        const normalizedBody=scope.businessId
+        let normalizedBody=scope.businessId
             ? {...body,name:existing.catalog_name??existing.name,description:existing.catalog_description??existing.description,
                 category:existing.catalog_category??existing.category,isActive:body?.isActive}
             : body;
+        if (scope.businessId) {
+            const catalog=await this.sellerRepository.findAuthorizedCatalogProduct({
+                businessId:scope.businessId,sellerId:scope.sellerId,catalogProductId:existing.catalog_product_id,
+            });
+            if (!catalog) throw new SellerServiceError('The catalog product is no longer active or authorized.',409);
+            normalizedBody={
+                ...normalizedBody,
+                stock:catalog.stock_quantity,images:catalog.images,specs:catalog.specifications,
+                variants:catalog.variants,escrowFee:catalog.escrow_fee_percent,
+                price:catalog.final_price,originalPrice:catalog.original_price,
+                discount:catalog.discount_percent,
+            };
+        }
         const input = this.normalizeProductInput(normalizedBody, user, existing);
         this.validateProductInput(input);
         const prices = await this.convertProductPrices(input);

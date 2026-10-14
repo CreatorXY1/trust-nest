@@ -11,6 +11,7 @@ function createBuyerController(deps) {
         buyerRepository,
         uuid: deps.uuid,
         stripe: deps.stripe,
+        xendit: deps.xendit,
         redis: deps.redis,
         qrSigningSecret: deps.qrSigningSecret,
         qrTtlSeconds: deps.qrTtlSeconds,
@@ -73,9 +74,11 @@ function registerBuyerAddressPaymentRoutes(app, deps) {
     app.put('/api/addresses/:id', auth, requireBuyerAccount, controller.updateAddress);
     app.delete('/api/addresses/:id', auth, requireBuyerAccount, controller.deleteAddress);
     app.post('/api/payments/intent', auth, requireBuyerAccount, controller.createPaymentIntent);
+    app.post('/api/payments/xendit', auth, requireBuyerAccount, controller.createXenditPayment);
     app.post('/api/payments/confirm', auth, requireBuyerAccount, controller.confirmPayment);
     app.post('/api/payments/cancel', auth, requireBuyerAccount, controller.cancelPayment);
     app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), controller.handleStripeWebhook);
+    app.post('/api/webhooks/xendit', controller.handleXenditWebhook);
 }
 
 function registerBuyerEvidenceQrRoutes(app, deps) {

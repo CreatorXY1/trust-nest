@@ -630,10 +630,22 @@ export default function SellerProductsPage() {
                 {isStoreHubSeller && !editingId ? <Field label="Business catalog product *">
                   <select required style={T.select} value={form.catalogProductId} onChange={(e) => {
                     const item = storeHubCatalog.find((catalogItem) => catalogItem.id === e.target.value);
-                    setF({ catalogProductId: e.target.value, name: item?.name ?? '', category: item?.category ?? '', description: item?.description ?? '' });
+                    setF({
+                      catalogProductId: e.target.value, name: item?.name ?? '', category: item?.category ?? '',
+                      description: item?.description ?? '', originalPrice: item?.original_price ?? '',
+                      discount: item?.discount_percent ?? 0, stock: item?.stock_quantity ?? 0,
+                      escrowFee: item?.escrow_fee_percent ?? 0, imagesText: (item?.images ?? []).join('\n'),
+                      specsText: (item?.specifications ?? []).join('\n'), variantsText: (item?.variants ?? []).join('\n'),
+                    });
                   }}>
                     <option value="">Choose an active catalog product</option>
-                    {storeHubCatalog.map((item) => <option key={item.id} value={item.id}>{item.sku} · {item.name}</option>)}
+                    {[...new Set(storeHubCatalog.map((item) => item.category))].sort().map((category) => (
+                      <optgroup key={category} label={`${category} (${storeHubCatalog.filter((item) => item.category === category).length})`}>
+                        {storeHubCatalog.filter((item) => item.category === category).map((item) => (
+                          <option key={item.id} value={item.id}>{item.sku} · {item.name} · Stock {item.stock_quantity}</option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </select>
                   {!storeHubCatalog.length && <span style={{ fontSize: 11, color: 'var(--sv-muted)' }}>No active products are available. Ask your Manager to add one to the business catalog.</span>}
                 </Field> : isStoreHubSeller ? <Field label="Business catalog product">
@@ -660,7 +672,7 @@ export default function SellerProductsPage() {
               </Field>}
               {isStoreHubSeller && (form.name || editingId) && <p style={{ margin: 0, fontSize: 12, color: 'var(--sv-muted)' }}>Catalog identity: <strong>{form.name}</strong>{form.category ? ` · ${form.category}` : ''}. Product identity is controlled by your business catalog.</p>}
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
+              {!isStoreHubSeller && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
                 <Field label="Marketplace currency">
                   <input id="seller-marketplace-currency" style={{ ...T.input, opacity: .7, cursor: 'not-allowed' }} value="PHP" readOnly aria-describedby="seller-marketplace-currency-help" />
                   <span id="seller-marketplace-currency-help" style={{ display: 'block', marginTop: 4, fontSize: 11, color: 'var(--sv-dim)' }}>TrustNest uses PHP for this Davao City marketplace.</span>
@@ -680,9 +692,9 @@ export default function SellerProductsPage() {
                 <Field label="Escrow fee %">
                   <input type="number" min="0" step="0.01" style={T.input} value={form.escrowFee} onChange={(e) => setF({ escrowFee: e.target.value })} />
                 </Field>
-              </div>
+              </div>}
 
-              <div style={{ border: '1px solid var(--sv-border-dim)', borderRadius: 12, background: 'var(--sv-surface-soft)', padding: 14 }}>
+              {!isStoreHubSeller && <div style={{ border: '1px solid var(--sv-border-dim)', borderRadius: 12, background: 'var(--sv-surface-soft)', padding: 14 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
                   <div>
                     <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)', margin: '0 0 2px' }}>Photos</p>
@@ -712,16 +724,16 @@ export default function SellerProductsPage() {
                 <Field label="Image URLs (optional, one per line)">
                   <textarea style={{ ...T.textarea, minHeight: 60 }} value={form.imagesText} onChange={(e) => setF({ imagesText: e.target.value })} />
                 </Field>
-              </div>
+              </div>}
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+              {!isStoreHubSeller && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
                 <Field label="Specifications (one per line)">
                   <textarea style={{ ...T.textarea, minHeight: 100 }} placeholder={'Material: Aluminum\nColor: Black\nWeight: 1.2 kg'} value={form.specsText} onChange={(e) => setF({ specsText: e.target.value })} />
                 </Field>
                 <Field label="Variants (one per line)">
                   <textarea style={{ ...T.textarea, minHeight: 100 }} placeholder={'Black / 128GB\nSilver / 256GB'} value={form.variantsText} onChange={(e) => setF({ variantsText: e.target.value })} />
                 </Field>
-              </div>
+              </div>}
 
               <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '11px 15px', borderRadius: 10, background: 'var(--sv-surface-soft)', border: '1px solid var(--sv-border-dim)', width: 'fit-content' }}>
                 <input type="checkbox" checked={form.isActive} onChange={(e) => setF({ isActive: e.target.checked })} style={{ accentColor: 'var(--sv-accent)', width: 15, height: 15 }} />
