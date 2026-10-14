@@ -16,6 +16,10 @@ const READINESS_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v3-rea
 const READINESS_MANIFEST_SHA256 = '8d6cc98a336eaaab3085b574538f8e6ef499eecafc6c93ee62d61a244536c3d5';
 const READINESS_SOURCE_COMMIT_SHA = '171b4d23c13965929c7eef6fbee202eba59dddd8';
 const READINESS_TARGET = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
+const CATALOG_RELEASE_ID = 'trustnest-store-hub-catalog-authoritative-candidate-20261014';
+const CATALOG_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v5-catalog-authoritative-candidate.cjs');
+const CATALOG_MANIFEST_SHA256 = 'a9068920012cf688bfc809a34b40e39e25ff593b6ea6e6b664ad6ac47da5a357';
+const CATALOG_SOURCE_COMMIT_SHA = '4339734ae307bf3de27bd5f84d4561709d03e3fb';
 const SOLO_ARTIFACTS = [
     ...v3.ARTIFACTS.slice(13).map(({ order, version, file, checksum, ledger, handledBy, allowReconcile }) => ({ order, version, file, checksum, ledger, handledBy, allowReconcile })),
     { order: 17, version: 2026101401, file: '20261011_admin_team_structure.sql', checksum: '1823bfecda08b0eb7075f377289cc29af40c293434ebda68119e746899411f23' },
@@ -27,6 +31,18 @@ const READINESS_SOLO_ARTIFACTS = [
         version: 2026101403,
         file: '20261014_store_hub_readiness_schema_reconciliation.sql',
         checksum: '69199c2711bc8b735823fa79b9f38d679b6322fb783f62e8b64246f71b85163f',
+        ledger: 'release',
+        handledBy: 'runner',
+        allowReconcile: false,
+    },
+];
+const CATALOG_SOLO_ARTIFACTS = [
+    ...READINESS_SOLO_ARTIFACTS,
+    {
+        order: 15,
+        version: 2026101404,
+        file: '20261014_store_hub_catalog_authoritative_product_data.sql',
+        checksum: 'd1dd11d9102379faad6b7e9dce65c06b496af9730f6c51c9661072c65b6468ba',
         ledger: 'release',
         handledBy: 'runner',
         allowReconcile: false,
@@ -54,6 +70,29 @@ const SOLO_PROFILES = [
             'backend/src/database/__tests__/storeHubReadiness.test.cjs': '221166475d11a93f5001e71ab69f709070d00691ef67222fa20f7a426c184d73',
             'scripts/migrations/20261014_store_hub_readiness_schema_reconciliation.sql': '69199c2711bc8b735823fa79b9f38d679b6322fb783f62e8b64246f71b85163f',
             'scripts/release/release-manifest-v3-readiness-candidate.cjs': READINESS_MANIFEST_SHA256,
+        },
+    },
+    {
+        releaseId: CATALOG_RELEASE_ID,
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_CATALOG_RECONCILIATION',
+        manifestPath: CATALOG_MANIFEST_PATH,
+        manifestSha256: CATALOG_MANIFEST_SHA256,
+        candidateSourceCommitSha: CATALOG_SOURCE_COMMIT_SHA,
+        artifacts: CATALOG_SOLO_ARTIFACTS,
+        sourceFiles: {
+            'backend/src/database/storeHubReadinessContracts.cjs': '174e1cde4d3a080b438488e34fda5a207f446c60785c622594c0200bb1257254',
+            'backend/src/repositories/SellerRepository.cjs': 'bc619b91feb37f8b153aee0872a39e83ddd7bf2587ccef189dd559fde30e1ec6',
+            'backend/src/repositories/StoreHubCatalogRepository.cjs': '36bb48990e666305befeeab9e6b788c470e1ccb2b73a056964bd2db185055703',
+            'backend/src/routes/storeHub.routes.cjs': '2a3aeecb1473c7829f3e9417f7588ff9f636211b6bfbe9b67d878040451ccc1e',
+            'backend/src/services/SellerService.cjs': 'cdfffe2ebb00779c25bf2ce69f6a8004cf1c9395e9cf79de350344759e86263f',
+            'backend/src/services/StoreHubCatalogService.cjs': '37c68a57e667eb58e94f7e6972c29572662bef626805bc3fa97653feb1eb471e',
+            'schema.sql': '0d89333385565c163d64e6fa4d84c4d330fd186a3d3a76d07eec937ba8db00c2',
+            'scripts/migrations/20261014_store_hub_readiness_schema_reconciliation.sql': '69199c2711bc8b735823fa79b9f38d679b6322fb783f62e8b64246f71b85163f',
+            'scripts/migrations/20261014_store_hub_catalog_authoritative_product_data.sql': 'd1dd11d9102379faad6b7e9dce65c06b496af9730f6c51c9661072c65b6468ba',
+            'server.cjs': '067d0ae44a496fa29bd58055b71916707ebd56dd9a767779b01ac42c63abc8ee',
+            'src/pages/seller/SellerProductsPage.jsx': '5f8e42b243b2a517a55623afbfa15205d574cc3bbf0a8612a88b66fd40d634c0',
+            'src/pages/storeHub/ManagerProductCatalogPanel.jsx': '1d42a526b86108e1603674975b6464a3b2ad21af92f9f7052c4b6995adfed410',
+            'src/services/api.js': 'a8238df74e231379803efe0d54888e3c4818f3a4225c224295dc45f21316a551',
         },
     },
 ];
