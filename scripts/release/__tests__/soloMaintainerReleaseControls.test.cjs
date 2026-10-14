@@ -7,6 +7,9 @@ const test = require('node:test');
 const { loadManifest } = require('../../../backend/src/database/releaseControls.cjs');
 const {
     SOLO_RELEASE_ID,
+    READINESS_RELEASE_ID,
+    READINESS_SOURCE_COMMIT_SHA,
+    assertCandidateSourceIncluded,
     assertMutationCandidateCountsUnchanged,
     assertSoloEligibleManifest,
     getReadOnlyMutationQueries,
@@ -15,11 +18,19 @@ const {
 
 const candidatePath = path.resolve(__dirname, '../release-manifest-v4-admin-candidate.cjs');
 const manifest = loadManifest(candidatePath);
+const readinessCandidatePath = path.resolve(__dirname, '../release-manifest-v3-readiness-candidate.cjs');
+const readinessManifest = loadManifest(readinessCandidatePath);
 const now = Date.parse('2026-10-13T10:10:00.000Z');
 const manifestHash = 'b'.repeat(64);
 const dumpHash = 'c'.repeat(64);
 const commitSha = 'a'.repeat(40);
 const target = { host: 'ep-example.neon.tech', database: 'neondb' };
+const readinessSourceFiles = {
+    'backend/src/database/storeHubReadinessContracts.cjs': '81304d55aca36638d51c0e9c1e32e0d5bed830d44e1a22885d69164390f53b72',
+    'backend/src/database/__tests__/storeHubReadiness.test.cjs': '221166475d11a93f5001e71ab69f709070d00691ef67222fa20f7a426c184d73',
+    'scripts/migrations/20261014_store_hub_readiness_schema_reconciliation.sql': '69199c2711bc8b735823fa79b9f38d679b6322fb783f62e8b64246f71b85163f',
+    'scripts/release/release-manifest-v3-readiness-candidate.cjs': '8d6cc98a336eaaab3085b574538f8e6ef499eecafc6c93ee62d61a244536c3d5',
+};
 
 function makeEvidence() {
     const releaseWindow = {
@@ -88,7 +99,92 @@ test('allows only the fixed candidate manifest and its five bounded reconciliati
     assert.deepEqual(assertSoloEligibleManifest(manifest), { baseArtifactCount: 13, soloArtifactCount: 5 });
     const changed = { ...manifest, ARTIFACTS: manifest.ARTIFACTS.map((entry) => ({ ...entry })) };
     changed.ARTIFACTS[13].checksum = '0'.repeat(64);
-    assert.throws(() => assertSoloEligibleManifest(changed), /outside the approved Admin reconciliation scope/);
+    assert.throws(() => assertSoloEligibleManifest(changed), /outside its approved bounded scope/);
+});
+
+test('binds readiness release evidence to exact candidate files present in the release-control commit', () => {
+    const releaseCommitSha = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], {
+        encoding: 'utf8', windowsHide: true,
+    }).stdout.trim();
+    const result = assertCandidateSourceIncluded({
+        candidateSourceCommitSha: READINESS_SOURCE_COMMIT_SHA,
+        releaseCommitSha,
+        sourceFiles: readinessSourceFiles,
+    });
+    assert.deepEqual(result, { contentVerified: true, fileCount: 4 });
+    assert.equal(READINESS_RELEASE_ID, 'trustnest-seller-delivery-readiness-candidate-20261014');
+});
+
+test('refuses a release-control commit that does not contain the fixed readiness candidate files', () => {
+    assert.throws(() => assertCandidateSourceIncluded({
+        candidateSourceCommitSha: READINESS_SOURCE_COMMIT_SHA,
+        releaseCommitSha: '08403255b98b6f04eb34a52888c7251492fde829',
+        sourceFiles: readinessSourceFiles,
+    }), /candidate source file is absent|candidate source file differs/);
+});
+
+test('validates the full readiness exception when the release commit contains the pinned candidate files', () => {
+    const releaseCommitSha = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], {
+        encoding: 'utf8', windowsHide: true,
+    }).stdout.trim();
+    const releaseWindow = { startAt: '2026-10-14T07:00:00.000Z', endAt: '2026-10-14T09:00:00.000Z' };
+    const readinessTarget = {
+        host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech',
+        database: 'neondb',
+    };
+    const readinessHash = '8d6cc98a336eaaab3085b574538f8e6ef499eecafc6c93ee62d61a244536c3d5';
+    const sourceDumpSha256 = 'c'.repeat(64);
+    const evidence = {
+        schemaVersion: 2,
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_SELLER_DELIVERY_READINESS',
+        releaseId: READINESS_RELEASE_ID,
+        candidateSourceCommitSha: READINESS_SOURCE_COMMIT_SHA,
+        releaseCommitSha,
+        manifestSha256: readinessHash,
+        target: readinessTarget,
+        releaseWindow,
+        backup: { sha256: sourceDumpSha256 },
+        soloMaintainerException: {
+            status: 'ACCEPTED',
+            maintainer: {
+                name: 'Sole Maintainer', soleMaintainerConfirmed: true,
+                unavailabilityReason: 'The project has one maintainer.', evidenceReference: 'restricted://maintainer',
+            },
+            riskAcceptance: {
+                decision: 'ACCEPTED', acceptedResidualRisk: true,
+                acceptedAt: '2026-10-14T06:50:00.000Z', evidenceReference: 'restricted://risk',
+                scope: { releaseId: READINESS_RELEASE_ID, manifestSha256: readinessHash, target: readinessTarget, releaseWindow },
+            },
+            roleAssignments: {
+                releaseOperator: { name: 'Sole Maintainer' },
+                rollbackDecisionOwner: { name: 'Sole Maintainer' },
+                supportRecoveryOwner: { name: 'Sole Maintainer' },
+            },
+            unavailableReviews: {
+                independentReviewer: { status: 'UNAVAILABLE', reason: 'There is no second maintainer.' },
+                auditReviewer: { status: 'UNAVAILABLE', reason: 'There is no separate audit reviewer.' },
+            },
+            compensatingChecks: {
+                ci: { status: 'PASS', commitSha: releaseCommitSha, evidenceReference: 'https://github.com/example/run/1' },
+                isolatedReplay: { status: 'PASS', sourceDumpSha256, manifestSha256: readinessHash, evidenceReference: 'restricted://replay' },
+                hostedT0: { status: 'PASS', target: readinessTarget, capturedAt: '2026-10-14T07:55:00.000Z', evidenceReference: 'restricted://t0' },
+                selfReview: { status: 'PASS', completedAt: '2026-10-14T06:55:00.000Z', evidenceReference: 'restricted://self-review' },
+                recoveryPlan: { status: 'PASS', recoveryPointReference: 'restricted://backup', evidenceReference: 'restricted://recovery' },
+            },
+        },
+    };
+    const result = validateSoloMaintainerEvidence(evidence, {
+        allowSoloFlag: true,
+        releaseId: READINESS_RELEASE_ID,
+        manifestHash: readinessHash,
+        target: readinessTarget,
+        manifest: readinessManifest,
+        now: Date.parse('2026-10-14T08:00:00.000Z'),
+        currentCommitSha: releaseCommitSha,
+        sourceTreeClean: true,
+    });
+    assert.equal(result.mode, 'SOLO_MAINTAINER_BOUNDED_SELLER_DELIVERY_READINESS');
+    assert.equal(result.soloArtifactCount, 1);
 });
 
 test('accepts a fully bound solo-maintainer evidence record only with explicit opt-in', () => {
@@ -106,7 +202,7 @@ test('refuses solo evidence without the dedicated CLI opt-in', () => {
 });
 
 test('refuses a different release ID or a non-current commit', () => {
-    assert.throws(() => validate(makeEvidence(), { releaseId: 'other-release' }), /releaseId does not match/);
+    assert.throws(() => validate(makeEvidence(), { releaseId: 'other-release' }), /limited to an explicitly allowlisted release candidate/);
     assert.throws(() => validate(makeEvidence(), { currentCommitSha: 'd'.repeat(40) }), /current checked-out commit/);
     assert.throws(() => validate(makeEvidence(), { sourceTreeClean: false }), /differs from the checked-out commit/);
 });
