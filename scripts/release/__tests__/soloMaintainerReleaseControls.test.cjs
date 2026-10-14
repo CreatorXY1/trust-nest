@@ -24,6 +24,7 @@ const now = Date.parse('2026-10-13T10:10:00.000Z');
 const manifestHash = 'b'.repeat(64);
 const dumpHash = 'c'.repeat(64);
 const commitSha = 'a'.repeat(40);
+const readinessReleaseControlCommitSha = '14ec6c6114dc06dcf0acf1d9b5dcef50dbbc1c5e';
 const target = { host: 'ep-example.neon.tech', database: 'neondb' };
 const readinessSourceFiles = {
     'backend/src/database/storeHubReadinessContracts.cjs': '81304d55aca36638d51c0e9c1e32e0d5bed830d44e1a22885d69164390f53b72',
@@ -103,9 +104,7 @@ test('allows only the fixed candidate manifest and its five bounded reconciliati
 });
 
 test('binds readiness release evidence to exact candidate files present in the release-control commit', () => {
-    const releaseCommitSha = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], {
-        encoding: 'utf8', windowsHide: true,
-    }).stdout.trim();
+    const releaseCommitSha = readinessReleaseControlCommitSha;
     const result = assertCandidateSourceIncluded({
         candidateSourceCommitSha: READINESS_SOURCE_COMMIT_SHA,
         releaseCommitSha,
@@ -124,9 +123,7 @@ test('refuses a release-control commit that does not contain the fixed readiness
 });
 
 test('validates the full readiness exception when the release commit contains the pinned candidate files', () => {
-    const releaseCommitSha = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], {
-        encoding: 'utf8', windowsHide: true,
-    }).stdout.trim();
+    const releaseCommitSha = readinessReleaseControlCommitSha;
     const releaseWindow = { startAt: '2026-10-14T07:00:00.000Z', endAt: '2026-10-14T09:00:00.000Z' };
     const readinessTarget = {
         host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech',

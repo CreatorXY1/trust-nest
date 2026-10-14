@@ -236,7 +236,7 @@ function createStoreHubReadinessContracts() {
     });
 
     const catalogColumns = [
-        ...cols('store_hub_product_catalog', [['id','uuid',false],['business_id','uuid',false],['sku','text',false],['name','text',false],['description','text',true],['category','text',false],['barcode','text',true],['gtin','text',true],['status','text',false],['images','ARRAY',false],['specifications','jsonb',false],['variants','jsonb',false],['stock_quantity','int4',false],['original_price','numeric',true],['discount_percent','int4',false],['final_price','numeric',true],['escrow_fee_percent','numeric',false],['created_by','uuid',true],['updated_by','uuid',true],['created_at','timestamptz',false],['updated_at','timestamptz',false]]),
+        ...cols('store_hub_product_catalog', [['id','uuid',false],['business_id','uuid',false],['sku','text',false],['name','text',false],['description','text',true],['category','text',false],['barcode','text',true],['gtin','text',true],['status','text',false],['images','_text',false],['specifications','jsonb',false],['variants','jsonb',false],['stock_quantity','int4',false],['original_price','numeric',true],['discount_percent','int4',false],['final_price','numeric',true],['escrow_fee_percent','numeric',false],['created_by','uuid',true],['updated_by','uuid',true],['created_at','timestamptz',false],['updated_at','timestamptz',false]]),
         ...cols('products', [['id','uuid',false],['business_id','uuid',true],['product_origin','text',false],['catalog_product_id','uuid',true]]),
         ...cols('businesses', [['id','uuid',false]]), ...cols('users', [['id','uuid',false]]),
     ];

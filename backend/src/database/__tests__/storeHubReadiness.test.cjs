@@ -128,6 +128,23 @@ test('SELLER_CATALOG declares the full product projection and governed write pre
     assert.ok(catalog.length >= 50, 'the group must include the full product projection and write checks');
 });
 
+test('CATALOG recognizes the PostgreSQL text[] type for catalog images', async () => {
+    const check = createStoreHubReadinessContracts().CATALOG.checks
+        .find((item) => item.id === 'column:store_hub_product_catalog.images');
+    assert.ok(check, 'catalog image column must be part of the readiness contract');
+
+    let parameters;
+    const result = await check.run({
+        async query(_sql, values) {
+            parameters = values;
+            return { rows: [{ ok: values[2] === '_text' && values[3] === false }] };
+        },
+    });
+
+    assert.equal(result, true);
+    assert.deepEqual(parameters, ['store_hub_product_catalog', 'images', '_text', false]);
+});
+
 test('SELLER_ORDER_MUTATION declares version fencing and atomic tracking prerequisites', () => {
     const mutation = createStoreHubReadinessContracts().SELLER_ORDER_MUTATION.checks;
     const ids = new Set(mutation.map((check) => check.id));
