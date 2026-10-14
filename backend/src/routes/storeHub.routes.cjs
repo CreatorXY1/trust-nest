@@ -52,7 +52,11 @@ function registerStoreHubRoutes(app, deps) {
     const payoutService = new StoreHubPayoutService({repository:payoutRepository,uuid:deps.uuid,sensitiveDataKey:deps.sensitiveDataKey});
     const payoutController = new StoreHubPayoutController({service:payoutService,formatError:deps.formatError});
     const catalogRepository = new StoreHubCatalogRepository({db:deps.db});
-    const catalogService = new StoreHubCatalogService({repository:catalogRepository});
+    const catalogService = new StoreHubCatalogService({
+        repository:catalogRepository,
+        uploadFile:deps.uploadFile,
+        uuid:deps.uuid,
+    });
     const catalogController = new StoreHubCatalogController({service:catalogService,formatError:deps.formatError});
     const transitionRepository=new StoreHubAccountTransitionRepository({db:deps.db});
     const transitionService=new StoreHubAccountTransitionService({repository:transitionRepository,uuid:deps.uuid});
@@ -102,6 +106,10 @@ function registerStoreHubRoutes(app, deps) {
     app.post('/api/store-hub/catalog',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,readinessGate('CATALOG'),catalogController.create);
     app.put('/api/store-hub/catalog/:catalogProductId',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,readinessGate('CATALOG'),catalogController.update);
     app.patch('/api/store-hub/catalog/:catalogProductId/status',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,readinessGate('CATALOG'),catalogController.setStatus);
+    const catalogImageUpload = deps.productImageUpload?.array?.('images', 15)
+        ?? ((_req,res)=>res.status(503).json({message:'Catalog image upload is unavailable.'}));
+    app.post('/api/store-hub/catalog/:catalogProductId/images',requireAuth,requireStoreHubRole('MANAGER'),
+        workforceManagerLimiter,readinessGate('CATALOG'),catalogImageUpload,catalogController.uploadImages);
     app.get('/api/store-hub/payout',requireAuth,requireStoreHubRole('MANAGER','SELLER'),readinessGate('PAYOUT'),payoutController.getOverview);
     app.post('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('SELLER'),readinessGate('PAYOUT'),payoutController.requestChange);
     app.get('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('PAYOUT'),payoutController.listRequests);

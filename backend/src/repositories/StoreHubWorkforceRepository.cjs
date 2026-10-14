@@ -7,6 +7,10 @@ class StoreHubWorkforceRepository {
         const client = await this.db.connect();
         try {
             await client.query('BEGIN');
+            // Do not let a blocked workforce setup request occupy a connection
+            // until the reverse proxy gives up with an HTML 504 response.
+            await client.query('SET LOCAL lock_timeout = 5000');
+            await client.query('SET LOCAL statement_timeout = 15000');
             const result = await work(client);
             await client.query('COMMIT');
             return result;

@@ -2542,6 +2542,14 @@ CREATE TABLE IF NOT EXISTS store_hub_product_catalog (
   category TEXT NOT NULL CHECK (char_length(btrim(category)) BETWEEN 1 AND 100),
   barcode TEXT CHECK (barcode IS NULL OR char_length(btrim(barcode)) BETWEEN 1 AND 128),
   gtin TEXT CHECK (gtin IS NULL OR gtin ~ '^[0-9]{8}([0-9]{4,6})?$'),
+  images TEXT[] NOT NULL DEFAULT '{}'::TEXT[],
+  specifications JSONB NOT NULL DEFAULT '[]'::JSONB,
+  variants JSONB NOT NULL DEFAULT '[]'::JSONB,
+  stock_quantity INTEGER NOT NULL DEFAULT 0 CHECK (stock_quantity >= 0),
+  original_price NUMERIC(12,2) CHECK (original_price IS NULL OR original_price >= 0),
+  discount_percent INTEGER NOT NULL DEFAULT 0 CHECK (discount_percent BETWEEN 0 AND 100),
+  final_price NUMERIC(12,2) CHECK (final_price IS NULL OR final_price >= 0),
+  escrow_fee_percent NUMERIC(5,2) NOT NULL DEFAULT 2.50 CHECK (escrow_fee_percent >= 0),
   status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','INACTIVE')),
   created_by UUID REFERENCES users(id) ON DELETE SET NULL,
   updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -2558,6 +2566,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_store_hub_product_catalog_business_gtin
   ON store_hub_product_catalog (business_id, gtin) WHERE gtin IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_store_hub_product_catalog_active
   ON store_hub_product_catalog (business_id, status, LOWER(name));
+CREATE INDEX IF NOT EXISTS idx_store_hub_product_catalog_category_active
+  ON store_hub_product_catalog (business_id, status, LOWER(category), LOWER(name));
 
 DROP TRIGGER IF EXISTS trg_store_hub_product_catalog_updated_at ON store_hub_product_catalog;
 CREATE TRIGGER trg_store_hub_product_catalog_updated_at

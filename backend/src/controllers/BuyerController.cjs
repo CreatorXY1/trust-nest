@@ -139,6 +139,29 @@ class BuyerController {
         }
     };
 
+    createXenditPayment = async (req, res) => {
+        try {
+            return res.json(await this.buyerService.createXenditPayment({ orderId: req.body.orderId, userId: req.user.id }));
+        } catch (err) {
+            if (err instanceof BuyerServiceError) return res.status(err.status).json({ message: err.message });
+            console.error('[Xendit]', this.formatError(err));
+            return res.status(500).json({ message: 'Xendit payment setup failed' });
+        }
+    };
+
+    handleXenditWebhook = async (req, res) => {
+        try {
+            return res.json(await this.buyerService.handleXenditWebhook({
+                body: req.body,
+                callbackToken: req.headers['x-callback-token'],
+            }));
+        } catch (err) {
+            if (err instanceof BuyerServiceError) return res.status(err.status).json({ message: err.message });
+            console.error('[XenditWebhook]', this.formatError(err));
+            return res.status(500).json({ message: 'Webhook processing failed' });
+        }
+    };
+
     confirmPayment = async (req, res) => {
         try {
             return res.json(await this.buyerService.confirmPayment({

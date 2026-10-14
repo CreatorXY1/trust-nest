@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authAPI } from '../../services/api';
 
-const EMPTY = { sku: '', name: '', category: '', description: '', barcode: '', gtin: '' };
+const EMPTY = { sku: '', name: '', category: '', description: '', barcode: '', gtin: '', stockQuantity: 0, originalPrice: '', discountPercent: 0, finalPrice: '', escrowFeePercent: 2.5, specificationsText: '', variantsText: '' };
 
 export default function ManagerProductCatalogPanel() {
   const [products, setProducts] = useState([]);
@@ -20,7 +20,7 @@ export default function ManagerProductCatalogPanel() {
 
   function edit(product) {
     setEditingId(product.id);
-    setForm({ sku: product.sku ?? '', name: product.name ?? '', category: product.category ?? '', description: product.description ?? '', barcode: product.barcode ?? '', gtin: product.gtin ?? '' });
+    setForm({ ...EMPTY, sku: product.sku ?? '', name: product.name ?? '', category: product.category ?? '', description: product.description ?? '', barcode: product.barcode ?? '', gtin: product.gtin ?? '', stockQuantity: product.stock_quantity ?? 0, originalPrice: product.original_price ?? '', discountPercent: product.discount_percent ?? 0, finalPrice: product.final_price ?? '', escrowFeePercent: product.escrow_fee_percent ?? 2.5, specificationsText: (product.specifications ?? []).join('\n'), variantsText: (product.variants ?? []).join('\n') });
     setError(''); setMessage('');
   }
 
@@ -28,7 +28,7 @@ export default function ManagerProductCatalogPanel() {
 
   async function submit(event) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
-    const payload = { ...form, sku: form.sku.trim(), name: form.name.trim(), category: form.category.trim(), description: form.description.trim(), barcode: form.barcode.trim() || null, gtin: form.gtin.trim() || null };
+    const payload = { ...form, sku: form.sku.trim(), name: form.name.trim(), category: form.category.trim(), description: form.description.trim(), barcode: form.barcode.trim() || null, gtin: form.gtin.trim() || null, stockQuantity: Number(form.stockQuantity), originalPrice: form.originalPrice === '' ? null : Number(form.originalPrice), discountPercent: Number(form.discountPercent), finalPrice: form.finalPrice === '' ? null : Number(form.finalPrice), escrowFeePercent: Number(form.escrowFeePercent), specifications: form.specificationsText.split('\n').map((value) => value.trim()).filter(Boolean), variants: form.variantsText.split('\n').map((value) => value.trim()).filter(Boolean) };
     try {
       if (editingId) await authAPI.updateStoreHubCatalogProduct(editingId, payload);
       else await authAPI.createStoreHubCatalogProduct(payload);
@@ -41,6 +41,18 @@ export default function ManagerProductCatalogPanel() {
     setError(''); setMessage('');
     try { await authAPI.setStoreHubCatalogProductStatus(product.id, product.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'); await refresh(); }
     catch (failure) { setError(failure.message || 'Catalog status could not be changed.'); }
+  }
+
+  async function uploadImages(productId, files) {
+    if (!files?.length) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const body = new FormData();
+      [...files].slice(0, 15).forEach((file) => body.append('images', file));
+      await authAPI.uploadStoreHubCatalogImages(productId, body);
+      setMessage('Catalog images uploaded.'); await refresh();
+    } catch (failure) { setError(failure.message || 'Catalog images could not be uploaded.'); }
+    finally { setBusy(false); }
   }
 
   const input = 'min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm';
@@ -57,12 +69,19 @@ export default function ManagerProductCatalogPanel() {
       <label className="grid gap-1 text-sm font-medium text-slate-700">Barcode (optional)<input className={input} maxLength={128} value={form.barcode} onChange={(event) => setForm((old) => ({ ...old, barcode: event.target.value }))} /></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">GTIN (optional)<input className={input} inputMode="numeric" maxLength={14} value={form.gtin} onChange={(event) => setForm((old) => ({ ...old, gtin: event.target.value }))} /></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700 sm:col-span-2">Product description<textarea className={input} rows={3} maxLength={2000} value={form.description} onChange={(event) => setForm((old) => ({ ...old, description: event.target.value }))} /></label>
+      <label className="grid gap-1 text-sm font-medium text-slate-700">Total available stock<input className={input} type="number" min="0" step="1" value={form.stockQuantity} onChange={(event) => setForm((old) => ({ ...old, stockQuantity: event.target.value }))} /></label>
+      <label className="grid gap-1 text-sm font-medium text-slate-700">Original price<input className={input} type="number" min="0" step="0.01" value={form.originalPrice} onChange={(event) => setForm((old) => ({ ...old, originalPrice: event.target.value }))} /></label>
+      <label className="grid gap-1 text-sm font-medium text-slate-700">Discount %<input className={input} type="number" min="0" max="100" step="1" value={form.discountPercent} onChange={(event) => setForm((old) => ({ ...old, discountPercent: event.target.value }))} /></label>
+      <label className="grid gap-1 text-sm font-medium text-slate-700">Final selling price<input className={input} type="number" min="0" step="0.01" value={form.finalPrice} onChange={(event) => setForm((old) => ({ ...old, finalPrice: event.target.value }))} /></label>
+      <label className="grid gap-1 text-sm font-medium text-slate-700">Escrow fee %<input className={input} type="number" min="0" step="0.01" value={form.escrowFeePercent} onChange={(event) => setForm((old) => ({ ...old, escrowFeePercent: event.target.value }))} /></label>
+      <label className="grid gap-1 text-sm font-medium text-slate-700">Specifications (one per line)<textarea className={input} rows={3} value={form.specificationsText} onChange={(event) => setForm((old) => ({ ...old, specificationsText: event.target.value }))} /></label>
+      <label className="grid gap-1 text-sm font-medium text-slate-700">Variants (one per line)<textarea className={input} rows={3} value={form.variantsText} onChange={(event) => setForm((old) => ({ ...old, variantsText: event.target.value }))} /></label>
       <div className="flex gap-2 sm:col-span-2"><button disabled={busy} className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Saving…' : editingId ? 'Save catalog product' : 'Add catalog product'}</button>{editingId && <button type="button" onClick={reset} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Cancel</button>}</div>
     </form>
     <ul className="mt-6 divide-y divide-slate-200">
       {products.map((product) => <li key={product.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
         <div><p className="font-semibold text-slate-900">{product.name} <span className="ml-1 font-mono text-xs text-slate-500">{product.sku}</span></p><p className="text-sm text-slate-600">{product.category} · {product.status}{product.gtin ? ` · GTIN ${product.gtin}` : ''}</p></div>
-        <div className="flex gap-2"><button type="button" onClick={() => edit(product)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Edit</button><button type="button" onClick={() => toggle(product)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">{product.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}</button></div>
+        <div className="flex flex-wrap gap-2"><button type="button" onClick={() => edit(product)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Edit</button><label className="cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Images<input type="file" accept="image/*" multiple className="hidden" disabled={busy} onChange={(event) => { uploadImages(product.id, event.target.files); event.target.value = ''; }} /></label><button type="button" onClick={() => toggle(product)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">{product.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}</button></div>
       </li>)}
       {!products.length && <li className="py-4 text-sm text-slate-500">No catalog products yet.</li>}
     </ul>

@@ -233,7 +233,8 @@ class SellerRepository {
 
     async listActiveStoreHubCatalog(businessId) {
         const result=await this.db.query(
-            `SELECT id,business_id,sku,name,description,category,barcode,gtin,status
+            `SELECT id,business_id,sku,name,description,category,barcode,gtin,status,images,specifications,variants,
+                    stock_quantity,original_price,discount_percent,final_price,escrow_fee_percent
                FROM store_hub_product_catalog
               WHERE business_id=$1 AND status='ACTIVE'
               ORDER BY LOWER(name),id`,[businessId]);
@@ -242,7 +243,9 @@ class SellerRepository {
 
     async findAuthorizedCatalogProduct({businessId,sellerId,catalogProductId},client=this.db) {
         const result=await client.query(
-            `SELECT cp.id,cp.business_id,cp.sku,cp.name,cp.description,cp.category,cp.barcode,cp.gtin
+            `SELECT cp.id,cp.business_id,cp.sku,cp.name,cp.description,cp.category,cp.barcode,cp.gtin,cp.images,
+                    cp.specifications,cp.variants,cp.stock_quantity,cp.original_price,cp.discount_percent,
+                    cp.final_price,cp.escrow_fee_percent
                FROM store_hub_product_catalog cp
                JOIN business_memberships bm ON bm.business_id=cp.business_id
                  AND bm.user_id=$2 AND bm.authority_model='STORE_HUB'
@@ -255,7 +258,11 @@ class SellerRepository {
     async findEditableProduct(productId, scope) {
         const { sellerId, businessId } = typeof scope === 'object' && scope !== null ? scope : { sellerId: scope };
         const result = await this.db.query(
-            `SELECT p.*,cp.sku AS catalog_sku,cp.name AS catalog_name,cp.description AS catalog_description,cp.category AS catalog_category,cp.status AS catalog_status
+            `SELECT p.*,cp.sku AS catalog_sku,cp.name AS catalog_name,cp.description AS catalog_description,cp.category AS catalog_category,cp.status AS catalog_status,
+                    cp.images AS catalog_images,cp.specifications AS catalog_specifications,cp.variants AS catalog_variants,
+                    cp.stock_quantity AS catalog_stock_quantity,cp.original_price AS catalog_original_price,
+                    cp.discount_percent AS catalog_discount_percent,cp.final_price AS catalog_final_price,
+                    cp.escrow_fee_percent AS catalog_escrow_fee_percent
                FROM products p LEFT JOIN store_hub_product_catalog cp ON cp.id=p.catalog_product_id AND cp.business_id=p.business_id
               WHERE p.id=$1 AND ${businessId ? "p.business_id=$2 AND p.product_origin='STORE_HUB_BUSINESS'" : "p.seller_id=$2 AND p.product_origin IN ('LEGACY_SELLER','UNRESOLVED')"} AND p.archived_at IS NULL AND p.purged_at IS NULL`,
             [productId, businessId || sellerId]

@@ -29,6 +29,15 @@ class StoreHubCatalogController {
         try{return res.json(await this.service.setStatus({businessId:req.storeHubContext.businessId,actorId:req.user.id,productId:req.params.catalogProductId,status:req.body?.status}));}
         catch(error){return this.sendError(res,error,'status');}
     };
+    uploadImages=async(req,res)=>{
+        try{return res.json(await this.service.uploadImages({
+            businessId:req.storeHubContext.businessId,
+            actorId:req.user.id,
+            productId:req.params.catalogProductId,
+            files:req.files??[],
+        }));}
+        catch(error){return this.sendError(res,error,'media');}
+    };
 }
 
 module.exports={StoreHubCatalogController};

@@ -10,6 +10,8 @@ class StoreHubRegistrationRepository {
         const client = await this.db.connect();
         try {
             await client.query('BEGIN');
+            await client.query('SET LOCAL lock_timeout = 5000');
+            await client.query('SET LOCAL statement_timeout = 15000');
             const result = await work(client);
             await client.query('COMMIT');
             return result;

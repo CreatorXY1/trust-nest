@@ -34,6 +34,8 @@ function formatInCurrency(amount, currencyCode) {
 
 const PAYMENT_METHODS = [
   { value: 'CARD', title: 'Card Payment', note: 'Pay securely through Stripe.' },
+  { value: 'GCASH', title: 'GCash', note: 'Pay securely through Xendit.' },
+  { value: 'MAYA', title: 'Maya', note: 'Pay securely through Xendit.' },
   { value: 'COD', title: 'Cash on Delivery', note: 'Pay in cash when your order arrives.' },
 ];
 
@@ -338,6 +340,11 @@ export default function CheckoutPage() {
         return;
       }
 
+      if (paymentMethod === 'GCASH' || paymentMethod === 'MAYA') {
+        const xendit = await paymentsAPI.createXendit(data.orderId);
+        window.location.assign(xendit.redirectUrl);
+        return;
+      }
       const intent = await paymentsAPI.createIntent(data.orderId);
       if (intent.status === 'PAYMENT_HELD') {
         finishCheckout(data.orderId);
@@ -602,7 +609,7 @@ export default function CheckoutPage() {
           ) : null}
           {paymentSession && !paymentSession.mock ? (
             <div className="mt-5 space-y-3 border-t border-gray-200 pt-4">
-              <p className="text-sm text-slate-muted">Complete the Stripe payment before the order is secured in escrow.</p>
+              <p className="text-sm text-slate-muted">Complete the payment before the order is secured in escrow.</p>
               <div id="stripe-payment-element" className="rounded-xl border border-gray-200 bg-white p-4" />
             </div>
           ) : null}

@@ -33,10 +33,21 @@ async function request(path, options = {}) {
     headers = {},
     auth = false,
     signal,
+    timeoutMs,
   } = options;
 
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const finalHeaders = { ...headers };
+  const requestTimeoutMs = timeoutMs ?? (isFormData ? 90_000 : 30_000);
+  const timeoutController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = timeoutController
+    ? setTimeout(() => timeoutController.abort(), requestTimeoutMs)
+    : null;
+  const requestSignal = timeoutController && signal
+    ? (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([signal, timeoutController.signal])
+      : signal)
+    : (signal ?? timeoutController?.signal);
 
   if (!isFormData && body !== undefined) {
     finalHeaders['Content-Type'] = finalHeaders['Content-Type'] ?? 'application/json';
@@ -51,7 +62,17 @@ async function request(path, options = {}) {
     method,
     headers: finalHeaders,
     body: body === undefined ? undefined : (isFormData ? body : JSON.stringify(body)),
-    signal,
+    signal: requestSignal,
+  }).catch((error) => {
+    if (error?.name === 'AbortError') {
+      const timeoutError = new Error('The server took too long to respond. Please check your connection and try again.');
+      timeoutError.code = 'REQUEST_TIMEOUT';
+      timeoutError.retryable = true;
+      throw timeoutError;
+    }
+    throw error;
+  }).finally(() => {
+    if (timeoutId) clearTimeout(timeoutId);
   });
 
   if (response.status === 204) return null;
@@ -63,16 +84,30 @@ async function request(path, options = {}) {
     payload = await response.json().catch(() => ({}));
   } else {
     const text = await response.text().catch(() => '');
-    if (text && /<!doctype html>/i.test(text)) {
+    if (text && /(?:<!doctype html>|<html[\s>]|504\s+Gateway\s+Time-out|openresty|APISIX)/i.test(text)) {
       const cannotMatch = text.match(/Cannot\s+\w+\s+([^\s<]+)/i);
       payload = {
         message: cannotMatch?.[1]
           ? `API route not found: ${cannotMatch[1]}. Restart the backend server and try again.`
-          : 'Server returned an HTML error page. Restart the backend server and try again.',
+          : response.status === 504
+            ? 'The server took too long to complete this request. Please wait a moment and try again.'
+            : 'The server returned an invalid error response. Please try again.',
+        retryable: response.status === 502 || response.status === 503 || response.status === 504,
       };
     } else {
       payload = text ? { message: text } : {};
     }
+  }
+
+  if (typeof payload?.message === 'string'
+      && /(?:<!doctype html>|<html[\s>]|504\s+Gateway\s+Time-out|openresty|APISIX)/i.test(payload.message)) {
+    payload = {
+      ...payload,
+      message: response.status === 504
+        ? 'The server took too long to complete this request. Please wait a moment and try again.'
+        : 'The server returned an invalid error response. Please try again.',
+      retryable: response.status === 502 || response.status === 503 || response.status === 504,
+    };
   }
 
   if (!response.ok) {
@@ -133,6 +168,7 @@ export const authAPI = {
   submitStoreHubPayoutDestination: (data) => request('/store-hub/payout-destinations', { method: 'POST', body: data, auth: true }),
   createStoreHubCatalogProduct: (data) => request('/store-hub/catalog', { method: 'POST', body: data, auth: true }),
   updateStoreHubCatalogProduct: (id, data) => request(`/store-hub/catalog/${encodeURIComponent(id)}`, { method: 'PUT', body: data, auth: true }),
+  uploadStoreHubCatalogImages: (id, formData) => request(`/store-hub/catalog/${encodeURIComponent(id)}/images`, { method: 'POST', body: formData, auth: true }),
   setStoreHubCatalogProductStatus: (id, status) => request(`/store-hub/catalog/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status }, auth: true }),
   inviteStoreHubWorker: (data) => request('/store-hub/workforce/invitations', { method: 'POST', body: data, auth: true }),
   setStoreHubWorkforceStatus: (relationshipId, status) => request(`/store-hub/workforce/${encodeURIComponent(relationshipId)}/status`, { method: 'PATCH', body: { status }, auth: true }),
@@ -333,6 +369,7 @@ export const addressesAPI = {
 
 export const paymentsAPI = {
   createIntent: (orderId) => request('/payments/intent', { method: 'POST', body: { orderId }, auth: true }),
+  createXendit: (orderId) => request('/payments/xendit', { method: 'POST', body: { orderId }, auth: true }),
   confirm: (data) => request('/payments/confirm', { method: 'POST', body: data, auth: true }),
   cancel: (orderId) => request('/payments/cancel', { method: 'POST', body: { orderId }, auth: true }),
 };
