@@ -9,6 +9,8 @@ interface Props {
   onForbidden: (message?: string) => void;
 }
 
+type RegistrationFilter = 'REVIEW_QUEUE' | 'VERIFIED' | 'ALL';
+
 function field(row: StoreHubRegistrationRecord | undefined, key: string): string {
   const value = row?.[key];
   return value == null || value === '' ? '—' : String(value);
@@ -16,6 +18,7 @@ function field(row: StoreHubRegistrationRecord | undefined, key: string): string
 
 export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, onForbidden }) => {
   const [rows, setRows] = useState<StoreHubRegistrationRecord[]>([]);
+  const [registrationFilter, setRegistrationFilter] = useState<RegistrationFilter>('REVIEW_QUEUE');
   const [selected, setSelected] = useState<AdminStoreHubRegistrationDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [openingDocument, setOpeningDocument] = useState<string | null>(null);
@@ -42,8 +45,15 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
     setError(null);
     try {
       if (!api.listStoreHubRegistrations) throw new Error('Store Hub review is unavailable in this Admin build.');
-      const result = await api.listStoreHubRegistrations();
-      setRows(result.registrations.filter((row) => ['SUBMITTED', 'UNDER_REVIEW'].includes(field(row, 'status').toUpperCase())));
+      const result = await api.listStoreHubRegistrations(
+        registrationFilter === 'VERIFIED' ? { status: 'VERIFIED' } : undefined,
+      );
+      setRows(result.registrations.filter((row) => {
+        const status = field(row, 'status').toUpperCase();
+        if (registrationFilter === 'REVIEW_QUEUE') return ['SUBMITTED', 'UNDER_REVIEW'].includes(status);
+        if (registrationFilter === 'VERIFIED') return status === 'VERIFIED';
+        return true;
+      }));
     } catch (caught) {
       if (caught instanceof AppError) {
         if (caught.code === 'AUTH_ERROR') { onAuthError(); return; }
@@ -53,7 +63,7 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
     } finally {
       setLoading(false);
     }
-  }, [api, onAuthError, onForbidden]);
+  }, [api, onAuthError, onForbidden, registrationFilter]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -222,6 +232,12 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
         <button className="btn btn-secondary" type="button" onClick={() => void load()} disabled={loading}>↻ Refresh</button>
       </div>
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
+      <div className="form-group" role="group" aria-label="Business registration list filter" style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+        <button className={`btn ${registrationFilter === 'REVIEW_QUEUE' ? 'btn-primary' : 'btn-secondary'}`} type="button" aria-pressed={registrationFilter === 'REVIEW_QUEUE'} onClick={() => { setSelected(null); setRegistrationFilter('REVIEW_QUEUE'); }}>Review queue</button>
+        <button className={`btn ${registrationFilter === 'VERIFIED' ? 'btn-primary' : 'btn-secondary'}`} type="button" aria-pressed={registrationFilter === 'VERIFIED'} onClick={() => { setSelected(null); setRegistrationFilter('VERIFIED'); }}>Verified businesses</button>
+        <button className={`btn ${registrationFilter === 'ALL' ? 'btn-primary' : 'btn-secondary'}`} type="button" aria-pressed={registrationFilter === 'ALL'} onClick={() => { setSelected(null); setRegistrationFilter('ALL'); }}>All registrations</button>
+      </div>
+      {registrationFilter === 'REVIEW_QUEUE' && <p className="text-muted">After a registration is verified, find it under Verified businesses to check its Manager setup status or provision the Owner-designated Manager.</p>}
       <div className="table-container">
         <table className="data-table">
           <thead><tr><th>Store</th><th>Legal Owner</th><th>Owner-designated Manager / legacy registrant</th><th>City</th><th>Status</th><th>Submitted</th><th /></tr></thead>
@@ -232,7 +248,7 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
               <td>{field(row, 'business_city')}</td><td>{field(row, 'status')}</td><td>{field(row, 'created_at')}</td>
               <td><button className="btn btn-secondary" type="button" onClick={() => void open(field(row, 'business_id'))}>Review details</button></td>
             </tr>)}
-            {!loading && rows.length === 0 && <tr><td colSpan={7}>No submitted Store Hub registrations.</td></tr>}
+            {!loading && rows.length === 0 && <tr><td colSpan={7}>{registrationFilter === 'VERIFIED' ? 'No verified Store Hub registrations.' : registrationFilter === 'ALL' ? 'No Store Hub registrations found.' : 'No submitted Store Hub registrations.'}</td></tr>}
           </tbody>
         </table>
       </div>
