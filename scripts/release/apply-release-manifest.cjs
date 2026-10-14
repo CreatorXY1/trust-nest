@@ -8,8 +8,8 @@
  *   node scripts/release/apply-release-manifest.cjs --apply [--dry-run] [--allow-local] [--manifest <path>] [--release-id <id>]
  *   node scripts/release/apply-release-manifest.cjs --reconcile [--allow-local] [--release-id <id>]
  *   Hosted writes additionally require --allow-hosted-write --backup-evidence <json>.
- *   The bounded solo-maintainer release additionally requires --allow-solo-maintainer-exception
- *   and --manifest scripts/release/release-manifest-v4-admin-candidate.cjs.
+ *   An allowlisted bounded solo-maintainer release additionally requires
+ *   --allow-solo-maintainer-exception and its exact candidate manifest.
  *
  * Exit codes: 0 = success, 1 = control failure, 2 = usage/target refusal.
  * Never prints credentials; prints host and database only.
@@ -34,6 +34,7 @@ const { applyDeliveryFoundationMigration } = require('../../backend/src/database
 const { applyDeliveryDomainMigration } = require('../../backend/src/database/applyDeliveryDomainMigration.cjs');
 const {
     assertSoloEligibleManifest,
+    READINESS_RELEASE_ID,
     assertMutationCandidateCountsUnchanged,
     getReadOnlyMutationQueries,
     validateSoloMaintainerEvidence,
@@ -67,13 +68,16 @@ function parseArgs(argv) {
         process.exit(2);
     }
     if (options.allowSoloMaintainerException) {
-        const candidateManifestPath = path.resolve(__dirname, 'release-manifest-v4-admin-candidate.cjs');
+        const candidateManifestPaths = [
+            path.resolve(__dirname, 'release-manifest-v4-admin-candidate.cjs'),
+            path.resolve(__dirname, 'release-manifest-v3-readiness-candidate.cjs'),
+        ];
         if (!options.manifest) {
-            console.error('REFUSED: solo-maintainer mode requires --manifest scripts/release/release-manifest-v4-admin-candidate.cjs; the default manifest is the active v2 runtime manifest.');
+            console.error('REFUSED: solo-maintainer mode requires an explicitly allowlisted candidate manifest; the default manifest is the active v2 runtime manifest.');
             process.exit(2);
         }
-        if (path.resolve(options.manifest) !== candidateManifestPath) {
-            console.error('REFUSED: solo-maintainer mode accepts only --manifest scripts/release/release-manifest-v4-admin-candidate.cjs; do not pass the active v2 runtime manifest.');
+        if (!candidateManifestPaths.includes(path.resolve(options.manifest))) {
+            console.error('REFUSED: solo-maintainer mode accepts only an explicitly allowlisted candidate manifest; do not pass the active v2 runtime manifest.');
             process.exit(2);
         }
     }
@@ -96,12 +100,16 @@ function getCurrentCommitSha() {
 }
 
 function assertSoloSourceTreeClean(manifest) {
+    const readinessMode = manifest.RELEASE_ID === READINESS_RELEASE_ID;
     const trackedPaths = [
         manifest.manifestPath,
         path.resolve(__dirname, 'release-manifest.cjs'),
-        path.resolve(__dirname, 'release-manifest-v3-candidate.cjs'),
+        ...(readinessMode ? [] : [path.resolve(__dirname, 'release-manifest-v3-candidate.cjs')]),
         path.resolve(__dirname, 'apply-release-manifest.cjs'),
         path.resolve(__dirname, 'soloMaintainerReleaseControls.cjs'),
+        path.resolve(REPO_ROOT, 'backend/src/database/releaseControls.cjs'),
+        path.resolve(REPO_ROOT, 'Delivery/Store_Hub_Stage_6_S6-03_Release_Control_Definition.md'),
+        path.resolve(REPO_ROOT, 'Delivery/Store_Hub_Hosted_Release_PgDump_Recovery_Amendment_2026-10-13.md'),
         ...manifest.ARTIFACTS.map((entry) => path.join(MIGRATIONS_DIR, entry.file)),
     ]
         .map((filePath) => path.relative(REPO_ROOT, path.resolve(filePath)));
@@ -120,7 +128,7 @@ function validateHostedBackupEvidence(evidencePath, target, manifest, releaseId,
     } catch (error) {
         throw new Error(`backup evidence cannot be read as JSON (${String(error?.message ?? error).slice(0, 160)}).`);
     }
-    const soloMode = evidence.approvalMode === 'SOLO_MAINTAINER_BOUNDED_ADMIN_RECONCILIATION';
+    const soloMode = typeof evidence.approvalMode === 'string' && evidence.approvalMode.startsWith('SOLO_MAINTAINER_BOUNDED_');
     if (evidence.approvalMode !== undefined && !soloMode) throw new Error('backup evidence approvalMode is unsupported.');
     if (soloMode !== options.allowSoloMaintainerException) {
         throw new Error(soloMode

@@ -286,7 +286,7 @@ function createStoreHubReadinessContracts() {
     // row-level data completeness, route authorization, or external services.
     const sellerCommerceRelations = ['users', 'products', 'orders', 'order_items', 'reviews'];
     const sellerCommerceColumns = [
-        ...cols('users', [['id','uuid',false],['name','text',false],['email','text',false],['phone','text',true],['avatar_url','text',true]]),
+        ...cols('users', [['id','uuid',false],['name','text',false],['email','text',true],['phone','text',true],['avatar_url','text',true]]),
         ...cols('products', [['id','uuid',false],['seller_id','uuid',false],['business_id','uuid',true],['product_origin','text',false],['name','text',false],['category','text',false],['stock','int4',false],['is_active','bool',false],['archived_at','timestamptz',true],['purged_at','timestamptz',true],['images','_text',false]]),
         ...cols('orders', [['id','text',false],['buyer_id','uuid',false],['status','text',false],['total','numeric',false],['created_at','timestamptz',false],['updated_at','timestamptz',false],['shipping_address','jsonb',false]]),
         ...cols('order_items', [['id','uuid',false],['order_id','text',false],['product_id','uuid',false],['seller_id','uuid',false],['business_id','uuid',true],['quantity','int4',false],['price','numeric',false],['created_at','timestamptz',false]]),
@@ -399,7 +399,7 @@ function createStoreHubReadinessContracts() {
     const sellerMessagingColumns = [
         ...cols('conversations', [['id','uuid',false],['buyer_id','uuid',false],['seller_id','uuid',false],['product_id','uuid',true],['created_at','timestamptz',false],['updated_at','timestamptz',false]]),
         ...cols('messages', [['id','uuid',false],['conversation_id','uuid',false],['sender_id','uuid',false],['content','text',false],['attachment_url','text',true],['is_read','bool',false],['created_at','timestamptz',false],['updated_at','timestamptz',false],['edited_at','timestamptz',true],['deleted_at','timestamptz',true]]),
-        ...cols('users', [['id','uuid',false],['name','text',false],['email','text',false],['avatar_url','text',true]]),
+        ...cols('users', [['id','uuid',false],['name','text',false],['email','text',true],['avatar_url','text',true]]),
         ...cols('products', [['id','uuid',false],['name','text',false],['images','_text',false],['business_id','uuid',true],['product_origin','text',false]]),
     ];
     const sellerMessagingObjects = objectChecks({
@@ -793,7 +793,7 @@ function createStoreHubReadinessContracts() {
         ]),
         ...cols('orders', [['id', 'text', false]]),
         ...cols('users', [
-            ['id', 'uuid', false], ['name', 'text', false], ['email', 'text', false],
+            ['id', 'uuid', false], ['name', 'text', false], ['email', 'text', true],
             ['role', 'text', false], ['deleted_at', 'timestamptz', true],
         ]),
         ...cols('businesses', [
@@ -894,6 +894,80 @@ function createStoreHubReadinessContracts() {
         ],
     });
 
+    // Delivery evidence reads and writes use the workflow schema plus its
+    // attempt, retention, legal-hold, and access-audit records. These checks
+    // establish schema availability only; authorization and private object
+    // storage remain enforced by the service and route middleware.
+    const deliveryEvidenceRelations = [
+        'delivery_attempts', 'delivery_evidence', 'delivery_evidence_retention',
+        'delivery_evidence_legal_holds', 'delivery_evidence_access_audit',
+        'delivery_provider_subjects',
+    ];
+    const deliveryEvidenceColumns = [
+        ...cols('delivery_attempts', [
+            ['id', 'uuid', false], ['task_id', 'uuid', false], ['assignment_id', 'uuid', false],
+            ['business_id', 'uuid', false], ['attempt_number', 'int4', false],
+            ['outcome', 'text', false],
+        ]),
+        ...cols('delivery_evidence', [
+            ['id', 'uuid', false], ['attempt_id', 'uuid', false], ['task_id', 'uuid', false],
+            ['business_id', 'uuid', false], ['kind', 'text', false], ['content_type', 'text', true],
+            ['size_bytes', 'int8', true], ['sha256', 'bpchar', true], ['object_key', 'varchar', true],
+            ['note', 'text', true], ['captured_at', 'timestamptz', false], ['created_at', 'timestamptz', false],
+        ]),
+        ...cols('delivery_evidence_legal_holds', [
+            ['evidence_id', 'uuid', false], ['status', 'text', false],
+        ]),
+        ...cols('orders', [['buyer_id', 'uuid', false]]),
+        ...cols('delivery_evidence_access_audit', [
+            ['id', 'uuid', false], ['evidence_id', 'uuid', false], ['business_id', 'uuid', false],
+            ['actor_subject_type', 'text', false], ['actor_user_id', 'uuid', true],
+            ['provider_subject_id', 'uuid', true], ['action', 'text', false], ['outcome', 'text', false],
+            ['request_id', 'varchar', true], ['correlation_id', 'varchar', true],
+            ['ip_address', 'inet', true], ['user_agent', 'varchar', true], ['created_at', 'timestamptz', false],
+        ]),
+    ];
+    const deliveryEvidenceObjects = objectChecks({
+        constraints: [
+            ['delivery_attempts', 'delivery_attempts_task_attempt_number_key', 'u', ['task_id', 'attempt_number']],
+            ['delivery_attempts', 'delivery_attempts_id_task_id_business_id_key', 'u', ['id', 'task_id', 'business_id']],
+            ['delivery_attempts', 'delivery_attempts_assignment_id_task_id_business_id_fkey', 'f', ['assignment_id', 'task_id', 'business_id', 'references delivery_assignments(id, task_id, business_id)', 'on delete restrict']],
+            ['delivery_attempts', 'delivery_attempts_outcome_check', 'c', ['succeeded', 'failed', 'returned', 'cancelled']],
+            ['delivery_attempts', 'delivery_attempts_actor_subject_type_check', 'c', ['internal_user', 'external_provider']],
+            ['delivery_attempts', 'delivery_attempts_check', 'c', ['actor_user_id is not null', 'provider_subject_id is null', 'actor_user_id is null', 'provider_subject_id is not null']],
+            ['delivery_evidence', 'delivery_evidence_attempt_id_task_id_business_id_fkey', 'f', ['attempt_id', 'task_id', 'business_id', 'references delivery_attempts(id, task_id, business_id)', 'on delete restrict']],
+            ['delivery_evidence', 'delivery_evidence_kind_check', 'c', ['photo', 'signature_reference', 'note']],
+            ['delivery_evidence', 'delivery_evidence_check', 'c', ['kind = \'note\'', 'kind <> \'note\'', 'sha256', 'object_key']],
+            ['delivery_evidence_retention', 'delivery_evidence_retention_evidence_id_fkey', 'f', ['evidence_id', 'references delivery_evidence(id)', 'on delete restrict']],
+            ['delivery_evidence_legal_holds', 'delivery_evidence_legal_holds_evidence_id_fkey', 'f', ['evidence_id', 'references delivery_evidence(id)', 'on delete restrict']],
+            ['delivery_evidence_access_audit', 'delivery_evidence_access_audit_evidence_id_fkey', 'f', ['evidence_id', 'references delivery_evidence(id)', 'on delete restrict']],
+            ['delivery_evidence_access_audit', 'delivery_evidence_access_audit_business_id_fkey', 'f', ['business_id', 'references businesses(id)', 'on delete restrict']],
+            ['delivery_evidence_access_audit', 'delivery_evidence_access_audit_actor_user_id_fkey', 'f', ['actor_user_id', 'references users(id)', 'on delete restrict']],
+            ['delivery_evidence_access_audit', 'delivery_evidence_access_audit_provider_subject_id_fkey', 'f', ['provider_subject_id', 'references delivery_provider_subjects(id)', 'on delete restrict']],
+            ['delivery_evidence_access_audit', 'delivery_evidence_access_audit_actor_subject_type_check', 'c', ['internal_user', 'governed_admin', 'external_provider_subject']],
+            ['delivery_evidence_access_audit', 'delivery_evidence_access_audit_check', 'c', ['actor_user_id is not null', 'provider_subject_id is null', 'actor_user_id is null', 'provider_subject_id is not null']],
+            ['delivery_evidence_access_audit', 'delivery_evidence_access_audit_action_check', 'c', ['read', 'submit', 'disposition']],
+            ['delivery_evidence_access_audit', 'delivery_evidence_access_audit_outcome_check', 'c', ['allowed', 'denied', 'failed']],
+        ],
+        indexes: [
+            ['delivery_attempts', 'idx_delivery_attempts_task_finalized', false, ['task_id', 'finalized_at desc']],
+            ['delivery_evidence', 'idx_delivery_evidence_attempt', false, ['attempt_id', 'created_at']],
+            ['delivery_evidence', 'idx_delivery_evidence_business', false, ['business_id', 'created_at desc']],
+            ['delivery_evidence_legal_holds', 'idx_delivery_evidence_active_legal_hold', true, ['evidence_id', "status = 'active'"]],
+            ['delivery_evidence_access_audit', 'idx_delivery_evidence_access_audit_item', false, ['evidence_id', 'created_at desc']],
+        ],
+        triggers: [
+            ['delivery_attempts', 'trg_delivery_attempts_immutable', 'reject_delivery_attempt_mutation', ['before update or delete']],
+            ['delivery_evidence', 'trg_delivery_evidence_bounds', 'enforce_delivery_evidence_bounds', ['before insert or update or delete']],
+            ['delivery_evidence_access_audit', 'trg_delivery_evidence_access_audit_append_only', 'reject_delivery_audit_mutation', ['before update or delete']],
+        ],
+        functions: [
+            ['reject_delivery_attempt_mutation', ['delivery_attempts are immutable and append-only']],
+            ['enforce_delivery_evidence_bounds', ['delivery_evidence is immutable and append-only', 'existing_count >= 10', 'existing_bytes + new_bytes > 26214400']],
+            ['reject_delivery_audit_mutation', ['delivery audit records are append-only']],
+        ],
+    });
+
     const accountTransitionsRelations = [
         'store_hub_account_transition_cases',
         'store_hub_account_transition_case_events',
@@ -977,6 +1051,20 @@ function createStoreHubReadinessContracts() {
         ],
     });
 
+    const deliveryWorkflowChecks = [
+        ...deliveryManagementRelations.map(relation), ...deliveryManagementColumns, ...deliveryManagementObjects,
+    ];
+    const deliveryEvidenceChecks = [
+        ...deliveryWorkflowChecks,
+        ...deliveryEvidenceRelations.map(relation), ...deliveryEvidenceColumns, ...deliveryEvidenceObjects,
+    ];
+    const deliveryEvidenceCheckIds = new Set();
+    const uniqueDeliveryEvidenceChecks = deliveryEvidenceChecks.filter((check) => {
+        if (deliveryEvidenceCheckIds.has(check.id)) return false;
+        deliveryEvidenceCheckIds.add(check.id);
+        return true;
+    });
+
     return {
         REGISTRATION: { checks: [...registrationRelations.map(relation), ...registrationColumns, ...registrationObjects] },
         WORKFORCE: { checks: [...workforceRelations.map(relation), ...workforceColumns, ...workforceObjects] },
@@ -993,8 +1081,12 @@ function createStoreHubReadinessContracts() {
         SELLER_VERIFICATION: { checks: [...sellerVerificationRelations.map(relation), ...sellerVerificationColumns, ...sellerVerificationObjects] },
         SELLER_DISPUTES: { checks: [...sellerDisputeRelations.map(relation), ...sellerDisputeColumns, ...sellerDisputeObjects] },
         DELIVERY_MANAGEMENT: { checks: [...deliveryManagementRelations.map(relation), ...deliveryManagementColumns, ...deliveryManagementObjects] },
-        DELIVERY_EXECUTION: { checks: [] },
-        DELIVERY_EVIDENCE: { checks: [] },
+        // Delivery worker execution reads and mutates the same task,
+        // assignment, worker-membership, business, order and evidence schema
+        // as management. Keep the schema contract complete for both surfaces;
+        // runtime capability gates remain separately enforced by services.
+        DELIVERY_EXECUTION: { checks: [...deliveryManagementRelations.map(relation), ...deliveryManagementColumns, ...deliveryManagementObjects] },
+        DELIVERY_EVIDENCE: { checks: uniqueDeliveryEvidenceChecks },
     };
 }
 

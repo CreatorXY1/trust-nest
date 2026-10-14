@@ -169,3 +169,18 @@ Use this shape only for the single allowlisted candidate release after the runne
 ```
 
 Do not add standard approval entries to this object or list the maintainer as an independent or audit reviewer. Preserve T1/post-apply verification as a separate result produced by the runner and operator; the pre-apply evidence object cannot attest to a future outcome.
+
+## Candidate-specific Seller and Delivery readiness exception (prepared 2026-10-14; not approved)
+
+A second schemaVersion 2 mode is being prepared only for release `trustnest-seller-delivery-readiness-candidate-20261014`:
+
+- Candidate source revision: `171b4d23c13965929c7eef6fbee202eba59dddd8`.
+- Candidate manifest: `scripts/release/release-manifest-v3-readiness-candidate.cjs`.
+- Candidate manifest SHA-256: `8d6cc98a336eaaab3085b574538f8e6ef499eecafc6c93ee62d61a244536c3d5`.
+- Allowlisted target: the recorded Neon endpoint host and database `neondb`.
+- Only new artifact: migration `20261014_store_hub_readiness_schema_reconciliation.sql`, version `2026101403`, SHA-256 `69199c2711bc8b735823fa79b9f38d679b6322fb783f62e8b64246f71b85163f`.
+- Effect boundary: add and validate two nonnegative-price checks on `products` and one non-empty-content-or-attachment check on `messages`. No row backfills, account or role changes, runtime-gate changes, deployment, cohort activation, or legacy retirement are included.
+
+The candidate-specific evidence mode is `SOLO_MAINTAINER_BOUNDED_SELLER_DELIVERY_READINESS`. It must retain schemaVersion 2 requirements for an exact current committed control revision, a clean tracked release source tree, the candidate source revision as an ancestor, exact manifest bytes, target, active window of no more than four hours, fresh dump and isolated replay, explicit release-specific residual-risk acceptance before the window, sole-maintainer assignment to operator/rollback/support roles, independent and audit reviewers recorded unavailable (never self-approved), exact-commit CI, hosted T0, completed self-review, recovery plan, and later T1/post-apply comparison. The runner must require the dedicated solo and hosted-write flags; no other release ID, manifest, artifact, or target may select this exception.
+
+This is a prepared control change only. The control implementation is uncommitted and not CI-verified; the new local evidence draft remains pending and does not claim risk acceptance, reviewer unavailability, an approved window, or completion of any compensating check. The old 2026-10-14 proposed window is not carried forward. No hosted write or deployment is authorized. Do not use this profile until its focused controls are reviewed, committed, and CI passes on that exact commit, then refresh the release-specific backup/restore/replay and all time-bound evidence.
