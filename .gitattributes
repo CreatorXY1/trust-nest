@@ -1,0 +1,2 @@
+scripts/migrations/20261014_store_hub_catalog_authoritative_product_data.sql text eol=lf
+scripts/migrations/20261014_store_hub_readiness_schema_reconciliation.sql text eol=lf
