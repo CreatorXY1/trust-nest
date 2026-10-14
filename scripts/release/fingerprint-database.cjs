@@ -5,7 +5,7 @@
  *
  * Usage:
  *   node scripts/release/fingerprint-database.cjs capture --out <file> [--allow-local] [--manifest <path>]
- *   node scripts/release/fingerprint-database.cjs compare --before <file> --after <file> [--out <report.md>]
+ *   node scripts/release/fingerprint-database.cjs compare --before <file> --after <file> [--allow-unchanged-mutation-candidates] [--out <report.md>]
  *
  * Read-only: capture runs inside BEGIN READ ONLY. Output contains only object names,
  * row counts, content/schema hashes, ledger rows, gate states, candidate counts and
@@ -33,6 +33,7 @@ function parseArgs(argv) {
         else if (arg === '--before') options.before = argv[++index];
         else if (arg === '--after') options.after = argv[++index];
         else if (arg === '--manifest') options.manifest = argv[++index];
+        else if (arg === '--allow-unchanged-mutation-candidates') options.allowUnchangedMutationCandidates = true;
         else fail(`unknown argument ${arg}`);
     }
     return options;
@@ -224,8 +225,23 @@ function compare(options) {
     const beforeMutations = new Map((before.declared_mutations ?? []).map((item) => [item.id, item]));
     const formatValue = (value) => (value === undefined ? 'n/a' : value.error ? `error(${value.error})` : value.value);
     for (const item of after.declared_mutations ?? []) {
-        lines.push(`| ${item.id} | ${formatValue(beforeMutations.get(item.id))} | ${formatValue(item)} |`);
-        if (item.error || typeof item.value !== 'number' || item.value !== 0) controlFailures.push(`declared mutation ${item.id} has an error or non-zero after-count`);
+        const previous = beforeMutations.get(item.id);
+        const sameCount = previous && !previous.error && !item.error
+            && typeof previous.value === 'number' && typeof item.value === 'number'
+            && previous.value === item.value;
+        const annotation = options.allowUnchangedMutationCandidates && sameCount && item.value !== 0
+            ? ' (unchanged pre-existing count)'
+            : '';
+        lines.push(`| ${item.id} | ${formatValue(previous)} | ${formatValue(item)}${annotation} |`);
+        if (options.allowUnchangedMutationCandidates) {
+            if (!previous || previous.error || item.error || typeof previous.value !== 'number' || typeof item.value !== 'number') {
+                controlFailures.push(`declared mutation ${item.id} is missing or unreadable in a snapshot`);
+            } else if (!sameCount) {
+                controlFailures.push(`declared mutation ${item.id} changed between snapshots (${previous.value} -> ${item.value})`);
+            }
+        } else if (item.error || typeof item.value !== 'number' || item.value !== 0) {
+            controlFailures.push(`declared mutation ${item.id} has an error or non-zero after-count`);
+        }
     }
     const beforeMutationIds = new Set((before.declared_mutations ?? []).map((item) => item.id));
     const afterMutationIds = new Set((after.declared_mutations ?? []).map((item) => item.id));
