@@ -16,6 +16,10 @@ env:
   TEST_HTTP_START_SERVER: "true"
   CI_ARTIFACT_DIR: ci-artifacts
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   quality-gates:
     name: Build, test, security, and smoke gates
