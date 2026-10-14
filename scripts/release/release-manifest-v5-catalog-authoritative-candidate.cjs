@@ -72,7 +72,7 @@ const ARTIFACTS = [
       check('original-price-check', 'catalog original price check is valid',
         constraintMatches('store_hub_product_catalog', 'store_hub_product_catalog_original_price_check', ['original_price is null', 'original_price >= 0'])),
       check('discount-percent-check', 'catalog discount percent check is valid',
-        constraintMatches('store_hub_product_catalog', 'store_hub_product_catalog_discount_percent_check', ['discount_percent between 0 and 100'])),
+        constraintMatches('store_hub_product_catalog', 'store_hub_product_catalog_discount_percent_check', ['discount_percent >= 0', 'discount_percent <= 100'])),
       check('final-price-check', 'catalog final price check is valid',
         constraintMatches('store_hub_product_catalog', 'store_hub_product_catalog_final_price_check', ['final_price is null', 'final_price >= 0'])),
       check('escrow-fee-percent-check', 'catalog escrow fee check is valid',
