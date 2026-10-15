@@ -6,8 +6,6 @@ import {
   VerifyOtpRequestSchema,
   RegisterRequestSchema,
   OpenExternalRequestSchema,
-  OrdersListRequestSchema,
-  OrdersUpdateStatusRequestSchema,
   DisputesListRequestSchema,
   DisputesGetRequestSchema,
   DisputesUpdateRequestSchema,
@@ -47,7 +45,6 @@ import {
   ProductsListRequestSchema,
   ProductsReviewRequestSchema,
   ProductsEscrowFeePolicyUpdateRequestSchema,
-  LogisticsUpdateRequestSchema,
   PaymentsLedgerRequestSchema,
   PaymentsSettlementsRequestSchema,
   PaymentsAuditRequestSchema,
@@ -71,8 +68,6 @@ import {
   SessionStatus,
   SystemInfo,
   AdminOverviewData,
-  AdminOrdersData,
-  AdminOrderUpdateResult,
   AdminDisputesData,
   AdminDisputeDetail,
   AdminDisputeUpdateResult,
@@ -111,8 +106,6 @@ import {
   AdminProductsData,
   AdminProductReviewResult,
   AdminProductsEscrowFeePolicy,
-  AdminLogisticsSummary,
-  AdminLogisticsUpdateResult,
   AdminBuyerSupportSummary,
   AdminPaymentsOverview,
   AdminPaymentsLedgerData,
@@ -585,29 +578,6 @@ export function registerIpcHandlers({
       )
   );
 
-  // 11. admin:orders:list
-  ipcMain.handle(
-    ADMIN_CHANNELS.ORDERS_LIST,
-    (_, rawPayload: unknown): Promise<IpcResult<AdminOrdersData>> =>
-      handleAuthenticated(
-        rawPayload,
-        OrdersListRequestSchema,
-        (token, query) => apiClient.listAdminOrders(token, query ?? undefined)
-      )
-  );
-
-  // 12. admin:orders:updateStatus
-  // Financial safety: Zod schema rejects COMPLETED/REFUNDED/DISPUTED/HANDOVER_VERIFIED
-  ipcMain.handle(
-    ADMIN_CHANNELS.ORDERS_UPDATE_STATUS,
-    (_, rawPayload: unknown): Promise<IpcResult<AdminOrderUpdateResult>> =>
-      handleAuthenticated(
-        rawPayload,
-        OrdersUpdateStatusRequestSchema,
-        (token, req) => apiClient.updateAdminOrderStatus(token, req.orderId, req.status, req.note)
-      )
-  );
-
   // 13. admin:disputes:list
   ipcMain.handle(
     ADMIN_CHANNELS.DISPUTES_LIST,
@@ -849,12 +819,6 @@ export function registerIpcHandlers({
     handleAuthenticated(rawPayload, null, (token) => apiClient.getProductsEscrowFeePolicy(token)));
   ipcMain.handle(ADMIN_CHANNELS.PRODUCTS_ESCROW_FEE_POLICY_UPDATE, (_, rawPayload: unknown): Promise<IpcResult<AdminProductsEscrowFeePolicy>> =>
     handleAuthenticated(rawPayload, ProductsEscrowFeePolicyUpdateRequestSchema, (token, req) => apiClient.updateProductsEscrowFeePolicy(token, req)));
-
-  // ── Wave-2 Logistics Handlers ───────────────────────────────────────────────
-  ipcMain.handle(ADMIN_CHANNELS.LOGISTICS_SUMMARY, (_, rawPayload: unknown): Promise<IpcResult<AdminLogisticsSummary>> =>
-    handleAuthenticated(rawPayload, null, (token) => apiClient.getLogisticsSummary(token)));
-  ipcMain.handle(ADMIN_CHANNELS.LOGISTICS_UPDATE, (_, rawPayload: unknown): Promise<IpcResult<AdminLogisticsUpdateResult>> =>
-    handleAuthenticated(rawPayload, LogisticsUpdateRequestSchema, (token, req) => apiClient.updateOrderLogistics(token, req)));
 
   // ── Wave-2 Buyer Support Handlers ───────────────────────────────────────────
   ipcMain.handle(ADMIN_CHANNELS.BUYER_SUPPORT_SUMMARY, (_, rawPayload: unknown): Promise<IpcResult<AdminBuyerSupportSummary>> =>

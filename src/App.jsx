@@ -46,7 +46,6 @@ import SellerSettingsPage from './pages/seller/SellerSettingsPage';
 import SellerFeedbackPage from './pages/seller/SellerFeedbackPage';
 import SellerEscrowPage from './pages/seller/SellerEscrowPage';
 import SellerDisputesPage from './pages/seller/SellerDisputesPage';
-import DeliveryWorkspacePage from './pages/seller/DeliveryWorkspacePage';
 import StoreHubLoginPage from './pages/auth/StoreHubLoginPage';
 import StoreHubBusinessRegistrationPage from './pages/storeHub/StoreHubBusinessRegistrationPage';
 import StoreHubOwnerEmailConfirmationPage from './pages/storeHub/StoreHubOwnerEmailConfirmationPage';
@@ -200,7 +199,6 @@ export default function App() {
                       <Route path="/seller/analytics" element={<SellerAnalyticsPage />} />
                       <Route path="/seller/products" element={<SellerProductsPage />} />
                       <Route path="/seller/orders" element={<SellerOrdersPage />} />
-                      <Route path="/seller/delivery" element={<DeliveryWorkspacePage />} />
                       <Route path="/seller/customers" element={<SellerCustomersPage />} />
                       <Route path="/seller/messages" element={<SellerMessagesPage />} />
                       <Route path="/seller/escrow" element={<SellerEscrowPage />} />

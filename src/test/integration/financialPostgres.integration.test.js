@@ -4,10 +4,8 @@ import pg from 'pg';
 import { EscrowRepository } from '../../../backend/src/repositories/EscrowRepository.cjs';
 import { DisputeRepository } from '../../../backend/src/repositories/DisputeRepository.cjs';
 import { BuyerRepository } from '../../../backend/src/repositories/BuyerRepository.cjs';
-import { OrderRepository } from '../../../backend/src/repositories/OrderRepository.cjs';
 import { EscrowService } from '../../../backend/src/services/EscrowService.cjs';
 import { DisputeService } from '../../../backend/src/services/DisputeService.cjs';
-import { OrderService } from '../../../backend/src/services/OrderService.cjs';
 import { OrderStateService } from '../../../backend/src/services/OrderStateService.cjs';
 import { OrderStateRepository } from '../../../backend/src/repositories/OrderStateRepository.cjs';
 import { DeliveryTaskRepository } from '../../../backend/src/repositories/DeliveryTaskRepository.cjs';
@@ -188,26 +186,6 @@ async function createBuyerIdentityFixture({ businessCount = 1, businessStatus = 
     return { ...createRuntime(), buyerId, sellerId, productId, businessIds };
 }
 
-function createOrderService({ appendOrderTrackingEvent, orderRepository, orderStateService } = {}) {
-    const repository = orderRepository ?? new OrderRepository({ db });
-    return new OrderService({
-        orderRepository: repository,
-        appendOrderTrackingEvent: appendOrderTrackingEvent ?? (async (client, { orderId, status, note }) => {
-            await client.query(
-                'INSERT INTO order_tracking (id,order_id,status,note) VALUES ($1,$2,$3,$4)',
-                [randomUUID(), orderId, status, note ?? null]
-            );
-        }),
-        releaseOrderEscrow: async () => undefined,
-        freezeOrderEscrow: async () => undefined,
-        refundOrderPayments: async () => undefined,
-        orderStateService: orderStateService ?? new OrderStateService({ repository: new OrderStateRepository() }),
-        deliveryTaskRepository: new DeliveryTaskRepository(),
-        deliveryCorrectionAuditRepository: new DeliveryCorrectionAuditRepository(),
-        uuid: randomUUID,
-    });
-}
-
 function deferred() {
     let resolve;
     let reject;
@@ -282,16 +260,7 @@ async function createOpenDisputeRow(env) {
     return disputeId;
 }
 
-async function runLegacyDeliveredCorrection(env, writer, disputeId, { orderRepository, orderStateService } = {}) {
-    if (writer === 'A') {
-        return createOrderService({ orderRepository, orderStateService }).updateAdminOrderStatus({
-            orderId: env.orderId,
-            status: 'DELIVERED',
-            note: 'Concurrency correction reason',
-            user: { id: env.adminId },
-            requestId: randomUUID(),
-        });
-    }
+async function runLegacyDeliveredCorrection(env, writer, disputeId) {
     if (writer === 'B') {
         return env.disputeService.resolveDispute({
             disputeId,
@@ -411,67 +380,15 @@ suite('Phase 0D PostgreSQL financial integration', () => {
         expect((await db.query('SELECT stock FROM products WHERE id = $1', [env.productId])).rows[0].stock).toBe(4);
     });
 
-    it('writes a fully attributed Writer A correction audit row in PostgreSQL', async () => {
-        const env = await createFixture({ status: 'SHIPPED', hold: false });
-        const requestContext = { ip: '127.0.0.1', userAgent: 'job212-audit-test', requestId: randomUUID() };
-        await createOrderService().updateAdminOrderStatus({
-            orderId: env.orderId,
-            status: 'DELIVERED',
-            note: 'Verified administrative correction basis',
-            user: { id: env.adminId },
-            ...requestContext,
-        });
-        const audit = (await db.query(
-            `SELECT user_id, action, order_id, ip_address, user_agent, metadata
-               FROM audit_trail WHERE order_id = $1 AND action = 'ORDER_DELIVERED_CORRECTION'`,
-            [env.orderId]
-        )).rows[0];
-        expect(audit).toMatchObject({
-            user_id: env.adminId,
-            action: 'ORDER_DELIVERED_CORRECTION',
-            order_id: env.orderId,
-            ip_address: requestContext.ip,
-            user_agent: requestContext.userAgent,
-            metadata: {
-                schema_version: 1,
-                writer: 'A',
-                reason: 'Verified administrative correction basis',
-                request_id: requestContext.requestId,
-            },
-        });
-    });
-
-    it('rolls back Writer A order and correction audit together in PostgreSQL', async () => {
-        const env = await createFixture({ status: 'SHIPPED', hold: false });
-        const service = createOrderService({
-            appendOrderTrackingEvent: async () => { throw new Error('forced post-audit failure'); },
-        });
-        await expect(service.updateAdminOrderStatus({
-            orderId: env.orderId,
-            status: 'DELIVERED',
-            note: 'Verified rollback correction basis',
-            user: { id: env.adminId },
-            requestId: randomUUID(),
-        })).rejects.toThrow('forced post-audit failure');
-        expect((await db.query('SELECT status FROM orders WHERE id = $1', [env.orderId])).rows[0].status).toBe('SHIPPED');
-        expect((await db.query(
-            `SELECT id FROM audit_trail WHERE order_id = $1 AND action = 'ORDER_DELIVERED_CORRECTION'`,
-            [env.orderId]
-        )).rowCount).toBe(0);
-    });
-
-    it('serializes Writers A/B/C and the task-creation lock contract in both PostgreSQL lock orderings', async () => {
-        for (const writer of ['A', 'B', 'C']) {
+    it('serializes dispute correction writers and the task-creation lock contract in both PostgreSQL lock orderings', async () => {
+        for (const writer of ['B', 'C']) {
             const correctionWins = await createFixture({ status: 'SHIPPED', hold: false });
-            const disputeId = writer === 'A' ? null : await createOpenDisputeRow(correctionWins);
+            const disputeId = await createOpenDisputeRow(correctionWins);
             if (writer === 'B') correctionWins.disputeService.escrowService.unfreezeEscrowPayment = async () => undefined;
 
-            const correctionRepository = writer === 'A'
-                ? new OrderRepository({ db })
-                : correctionWins.disputeService.disputeRepository;
+            const correctionRepository = correctionWins.disputeService.disputeRepository;
             const correctionGate = pauseTransactionCommit(correctionRepository);
             const correctionPromise = runLegacyDeliveredCorrection(correctionWins, writer, disputeId, {
-                orderRepository: writer === 'A' ? correctionRepository : undefined,
             });
             const correctionPid = await correctionGate.workFinished.promise;
 
@@ -497,7 +414,7 @@ suite('Phase 0D PostgreSQL financial integration', () => {
             expect((await db.query('SELECT id FROM delivery_tasks WHERE order_id = $1', [correctionWins.orderId])).rowCount).toBe(0);
 
             const taskWins = await createFixture({ status: 'SHIPPED', hold: false });
-            const taskDisputeId = writer === 'A' ? null : await createOpenDisputeRow(taskWins);
+            const taskDisputeId = await createOpenDisputeRow(taskWins);
             if (writer === 'B') taskWins.disputeService.escrowService.unfreezeEscrowPayment = async () => undefined;
             const taskClient = await db.connect();
             await taskClient.query('BEGIN');
@@ -516,9 +433,8 @@ suite('Phase 0D PostgreSQL financial integration', () => {
                     },
                 },
             });
-            if (writer !== 'A') taskWins.disputeService.orderStateService = observingOrderStateService;
+            taskWins.disputeService.orderStateService = observingOrderStateService;
             const correctionAfterTask = runLegacyDeliveredCorrection(taskWins, writer, taskDisputeId, {
-                orderStateService: writer === 'A' ? observingOrderStateService : undefined,
             });
             await correctionLockStarted.promise;
             await waitUntilBlocked(correctionWaitingPid, taskPid);

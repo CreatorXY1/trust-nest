@@ -43,8 +43,6 @@ describe('Preload API Surface & Renderer Isolation', () => {
       'verifyOtp',
       // Job 2.5 (operational)
       'getDashboardOverview',
-      'listOrders',
-      'updateOrderStatus',
       'listDisputes',
       'getDisputeDetail',
       'updateDisputeStatus',
@@ -71,8 +69,6 @@ describe('Preload API Surface & Renderer Isolation', () => {
       'reviewProduct',
       'getProductsEscrowFeePolicy',
       'updateProductsEscrowFeePolicy',
-      'getLogisticsSummary',
-      'updateLogistics',
       'getBuyerSupportSummary',
       'getPaymentsOverview',
       'getPaymentsLedger',
@@ -119,8 +115,6 @@ describe('Preload API Surface & Renderer Isolation', () => {
 
     // Job 2.5 methods are typed
     expect(typeof exposedApi.getDashboardOverview).toBe('function');
-    expect(typeof exposedApi.listOrders).toBe('function');
-    expect(typeof exposedApi.updateOrderStatus).toBe('function');
     expect(typeof exposedApi.listDisputes).toBe('function');
     expect(typeof exposedApi.getDisputeDetail).toBe('function');
     expect(typeof exposedApi.updateDisputeStatus).toBe('function');

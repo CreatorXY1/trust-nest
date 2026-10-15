@@ -188,7 +188,8 @@ class DeliveryEvidenceService {
                 if (row.business_id === businessId) {
                     await this.authorizationService.sellerManagementIntervention(tx, {
                         businessId, userId: actorUserId,
-                        task: { id: row.task_id, business_id: row.business_id }, allowedRoles: ['OWNER'],
+                        task: { id: row.task_id, business_id: row.business_id },
+                        allowedRoles: ['SELLER', 'OWNER', 'MANAGER'],
                     });
                     allowed = true;
                 }
@@ -202,28 +203,6 @@ class DeliveryEvidenceService {
         });
         if (result.denied) throw evidenceError('EVIDENCE_NOT_FOUND', 404);
         return this.createReadResponse(result.row, { type: 'SELLER', actorUserId, businessId });
-    }
-
-    async getGovernedAdminEvidence({ evidenceId, adminUserId, team, module, permission, auditContext = {} }) {
-        if (!UUID_PATTERN.test(String(evidenceId)) || !adminUserId
-            || team !== 'FULFILLMENT_AND_LOGISTICS' || module !== 'logistics' || permission !== 'logistics.view') {
-            throw evidenceError('EVIDENCE_ACCESS_DENIED', 403);
-        }
-        const result = await this.boundary.execute(async (tx) => {
-            const assignment = await this.repository.findGovernedAdminAssignment(tx, adminUserId);
-            if (!assignment || assignment.team !== team) throw evidenceError('EVIDENCE_ACCESS_DENIED', 403);
-            const row = await this.repository.findEvidenceAccessContext(tx, evidenceId);
-            if (!row) return { denied: true };
-            await this.repository.insertEvidenceAccessAudit(tx, {
-                evidenceId: row.id, businessId: row.business_id,
-                actorSubjectType: 'GOVERNED_ADMIN', actorUserId: adminUserId,
-                action: 'READ', outcome: 'ALLOWED', ...auditContext,
-            });
-            return { row };
-        });
-        if (result.denied) throw evidenceError('EVIDENCE_NOT_FOUND', 404);
-        return this.createReadResponse(result.row, { type: 'ADMIN', actorUserId: adminUserId,
-            businessId: result.row.business_id });
     }
 
     async redeemReadToken({ token, principal, auditContext = {} }) {
@@ -247,15 +226,10 @@ class DeliveryEvidenceService {
                 if (principal.type === 'SELLER' && row.business_id === principal.businessId) {
                     await this.authorizationService.sellerManagementIntervention(tx, {
                         businessId: principal.businessId, userId: principal.actorUserId,
-                        task: { id: row.task_id, business_id: row.business_id }, allowedRoles: ['OWNER'],
+                        task: { id: row.task_id, business_id: row.business_id },
+                        allowedRoles: ['SELLER', 'OWNER', 'MANAGER'],
                     });
                     allowed = true;
-                } else if (principal.type === 'ADMIN'
-                    && principal.team === 'FULFILLMENT_AND_LOGISTICS'
-                    && principal.module === 'logistics' && principal.permission === 'logistics.view'
-                    && grant.businessId === row.business_id) {
-                    const assignment = await this.repository.findGovernedAdminAssignment(tx, principal.actorUserId);
-                    allowed = Boolean(assignment && assignment.team === principal.team);
                 } else if (principal.type === 'ACTOR'
                     && row.actor_subject_type === 'INTERNAL_USER'
                     && row.actor_user_id === principal.actorUserId
@@ -273,7 +247,7 @@ class DeliveryEvidenceService {
             } catch { allowed = false; }
             await this.repository.insertEvidenceAccessAudit(tx, {
                 evidenceId: row.id, businessId: row.business_id,
-                actorSubjectType: principal.type === 'ADMIN' ? 'GOVERNED_ADMIN' : 'INTERNAL_USER',
+                actorSubjectType: 'INTERNAL_USER',
                 actorUserId: principal.actorUserId,
                 action: 'READ', outcome: allowed ? 'ALLOWED' : 'DENIED', ...auditContext,
             });

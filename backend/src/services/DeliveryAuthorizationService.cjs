@@ -131,29 +131,6 @@ class DeliveryAuthorizationService {
         return { predicate: 'SELLER_MANAGEMENT_GOVERNED_INTERVENTION', businessId, role: membership.business_role };
     }
 
-    async governedModelAIntervention(tx, { businessId, userId, task }) {
-        if (!businessId || !userId || !task || task.business_id !== businessId) throw denied();
-        const taskRow = await tx.query(
-            'SELECT 1 FROM delivery_tasks WHERE id = $1 AND business_id = $2', [task.id, businessId]
-        );
-        if (!taskRow.rows[0]) throw denied();
-        const assignment = await tx.query(
-            `SELECT aa.id
-               FROM admin_assignments aa
-               JOIN users u ON u.id = aa.user_id
-              WHERE aa.user_id = $1 AND aa.status = 'ACTIVE'
-                AND aa.team = 'FULFILLMENT_AND_LOGISTICS'
-                AND aa.modules @> ARRAY['logistics']::text[]
-                AND aa.permissions @> '["logistics.update"]'::jsonb
-                AND u.deleted_at IS NULL
-              FOR SHARE OF aa, u`,
-            [userId]
-        );
-        if (!assignment.rows[0]) throw denied();
-        return { predicate: 'SELLER_MANAGEMENT_GOVERNED_INTERVENTION', businessId,
-            authority: 'GOVERNED_MODEL_A', adminAssignmentId: assignment.rows[0].id };
-    }
-
     async sellerBusinessManagement(tx, { businessId, userId, allowedRoles = ['OWNER', 'MANAGER'] }) {
         if (!businessId || !userId) throw denied();
         const membership = await tx.query(

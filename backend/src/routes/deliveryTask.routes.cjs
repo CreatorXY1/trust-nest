@@ -29,10 +29,6 @@ function registerDeliveryTaskRoutes(app, deps) {
         ?? createStoreHubReadinessGuard(null, 'DELIVERY_MANAGEMENT');
     const storeHubWorkerReadiness = deps.requireStoreHubFeatureReadiness?.('DELIVERY_EXECUTION')
         ?? createStoreHubReadinessGuard(null, 'DELIVERY_EXECUTION');
-    const adminCompletionScope = deps.requireActiveAssignment && deps.requireModuleAccess
-        && deps.requirePermissionCheck ? [auth, deps.requireActiveAssignment,
-            deps.requireModuleAccess('logistics'),
-            deps.requirePermissionCheck('logistics.update', 'FULFILLMENT_AND_LOGISTICS')] : null;
     const actorUserId = (req) => req.user?.id ?? req.currentUser?.id ?? null;
     const businessId = (req) => req.currentBusiness?.business_id ?? null;
     const respond = (res, error) => res.status(Number(error?.status) || 500).json({
@@ -289,22 +285,6 @@ function registerDeliveryTaskRoutes(app, deps) {
             }));
         } catch (error) { return respond(res, error); }
     });
-
-    if (adminCompletionScope) {
-        app.post('/api/admin/delivery/tasks/:taskId/disposition', ...adminCompletionScope, async (req, res) => {
-            const input = body(req, res, ['expectedTaskVersion', ...SELLER_IDEMPOTENT_FIELDS,
-                'disposition', 'reason']);
-            if (!input) return undefined;
-            try {
-                return res.json(await service.disposeDeliveryTask({
-                    taskId: req.params.taskId, actorUserId: actorUserId(req),
-                    authorityContext: 'GOVERNED_ADMIN', disposition: input.disposition,
-                    expectedTaskVersion: input.expectedTaskVersion, reason: input.reason,
-                    idempotencyKey: input.idempotencyKey, correlationId: input.correlationId ?? req.id,
-                }));
-            } catch (error) { return respond(res, error); }
-        });
-    }
 
     return { service };
 }

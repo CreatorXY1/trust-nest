@@ -296,6 +296,8 @@ export const sellerAPI = {
   listOrders: (filters = {}) => request(`/seller/orders${toQuery(filters)}`, { auth: true }),
   updateOrderStatus: (orderId, data) =>
     request(`/seller/orders/${orderId}/status`, { method: 'PATCH', body: data, auth: true }),
+  startOrderDelivery: (orderId) =>
+    request(`/seller/orders/${orderId}/delivery`, { method: 'POST', body: {}, auth: true }),
 
   listConversations: () => request('/seller/messages/conversations', { auth: true }),
   getConversationMessages: (conversationId) =>

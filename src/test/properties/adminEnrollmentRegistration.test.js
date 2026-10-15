@@ -21,10 +21,10 @@ function enrollmentRow(overrides = {}) {
     consumed_at: null,
     revoked_at: null,
     status: 'REDEEMABLE',
-    target_team: 'FULFILLMENT_AND_LOGISTICS',
+    target_team: 'TRUST_SAFETY_AND_RESOLUTION',
     target_functional_role: 'TEAM_MEMBER',
-    target_modules: ['orders'],
-    target_permissions: ['orders.view'],
+    target_modules: ['disputes'],
+    target_permissions: ['disputes.view'],
     ...overrides,
   };
 }
@@ -280,10 +280,10 @@ describe('T20 — happy path: user + ACTIVE assignment + consumption in one tx',
     expect(result.adminContext).toEqual({
       assignmentId: 'asgn-0000-0000-0000-000000000001',
       assignmentStatus: 'ACTIVE',
-      team: 'FULFILLMENT_AND_LOGISTICS',
+      team: 'TRUST_SAFETY_AND_RESOLUTION',
       functionalRole: 'TEAM_MEMBER',
-      modules: ['orders', 'dashboard'],
-      effectivePermissions: ['orders.view'],
+      modules: ['disputes', 'dashboard'],
+      effectivePermissions: ['disputes.view'],
     });
     expect(signToken).toHaveBeenCalledTimes(1);
     // token signed strictly AFTER the transaction resolved (T27 ordering)

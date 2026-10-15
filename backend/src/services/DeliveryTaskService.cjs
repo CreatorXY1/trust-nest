@@ -26,7 +26,7 @@ class DeliveryTaskService {
     }
 
     // Internal application-boundary operation. It is called only after
-    // OrderStateService has approved the pickup transition within the
+    // OrderStateService has approved the seller delivery transition within the
     // caller-owned transaction; no route exposes this command directly.
     async createTaskForObligation(tx, { orderId, obligationKey, transition, actorUserId }) {
         if (!tx || !transition || transition.orderId !== orderId
@@ -65,7 +65,7 @@ class DeliveryTaskService {
             resultingState: 'NOT_STARTED',
             correlationId: transition.correlationId ?? null,
             governanceContext: {
-                initiatingSurface: 'ADMIN_LOGISTICS_PICKUP_REQUEST',
+                initiatingSurface: 'SELLER_ORDER_DELIVERY_HANDOFF',
                 obligationKey,
                 sourceTransitionVersion: Number(transition.version),
             },
@@ -73,7 +73,7 @@ class DeliveryTaskService {
         return this.taskResult(created, false);
     }
 
-    async findExistingTaskForPickup(tx, { orderId }) {
+    async findExistingTaskForDelivery(tx, { orderId }) {
         const existing = await this.repository.findTaskForObligation(tx, orderId, 'standard_delivery');
         if (!existing) return null;
         const businessId = await this.resolveOrderBusiness(tx, orderId);
@@ -557,7 +557,7 @@ class DeliveryTaskService {
 
     async disposeDeliveryTask({ taskId, businessId, actorUserId, authorityContext,
         disposition, expectedTaskVersion, reason, idempotencyKey, correlationId }) {
-        if (!['SELLER_MANAGEMENT', 'GOVERNED_ADMIN'].includes(authorityContext)
+        if (authorityContext !== 'SELLER_MANAGEMENT'
             || !['RETURNED', 'CANCELLED'].includes(disposition)) throw taskError('INTERVENTION_INVALID', 422);
         const normalizedReason = this.validateReason(reason);
         this.validateCommand({ taskId, businessId, actorUserId, expectedTaskVersion,
@@ -577,16 +577,10 @@ class DeliveryTaskService {
                 if (disposition === 'CANCELLED' && !NON_TERMINAL_TASK_STATES.has(task.status)) {
                     throw taskError('INVALID_STATE');
                 }
-                let authority;
-                if (authorityContext === 'SELLER_MANAGEMENT') {
-                    authority = await this.authorizationService.sellerManagementIntervention(tx, {
-                        businessId: targetBusinessId, userId: actorUserId, task, allowedRoles: ['OWNER'],
-                    });
-                } else {
-                    authority = await this.authorizationService.governedModelAIntervention(tx, {
-                        businessId: targetBusinessId, userId: actorUserId, task,
-                    });
-                }
+                const authority = await this.authorizationService.sellerManagementIntervention(tx, {
+                    businessId: targetBusinessId, userId: actorUserId, task,
+                    allowedRoles: ['SELLER', 'OWNER', 'MANAGER'],
+                });
                 const changed = await this.repository.finalizeTaskDisposition(tx, {
                     task, status: disposition, reason: normalizedReason,
                 });
@@ -609,16 +603,6 @@ class DeliveryTaskService {
                     resultingState: disposition, reason: normalizedReason, correlationId,
                     governanceContext: { authorityContext, predicate: authority.predicate },
                 });
-                if (authorityContext === 'GOVERNED_ADMIN') {
-                    await this.writeAudit(tx, {
-                        eventType: 'ADMIN_INTERVENTION', actorUserId, businessId: targetBusinessId, taskId,
-                        assignmentId: closedAssignment?.id ?? null, orderId: task.order_id,
-                        commandType: 'GOVERNED_DELIVERY_DISPOSITION', priorState: task.status,
-                        resultingState: disposition, reason: normalizedReason, correlationId,
-                        governanceContext: { team: 'FULFILLMENT_AND_LOGISTICS', module: 'logistics',
-                            permission: 'logistics.update', adminAssignmentId: authority.adminAssignmentId },
-                    });
-                }
                 return { taskId, orderId: task.order_id, taskState: disposition,
                     taskVersion: Number(changed.version), assignmentId: closedAssignment?.id ?? null,
                     correlationId: correlationId ?? null, replayed: false };

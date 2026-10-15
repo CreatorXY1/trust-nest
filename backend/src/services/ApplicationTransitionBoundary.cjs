@@ -37,16 +37,23 @@ class ApplicationTransitionBoundary {
         }
     }
 
-    async requestPickup({ orderStateService, deliveryTaskService, orderId, pickupInput,
-        actorUserId, correlationId }) {
+    async startSellerDelivery({ orderStateService, deliveryTaskService, orderId,
+        actorUserId, correlationId, validateOwnership }) {
         if (!orderStateService || !deliveryTaskService) {
-            const error = new Error('DELIVERY_PICKUP_NOT_CONFIGURED');
-            error.code = 'DELIVERY_PICKUP_NOT_CONFIGURED';
+            const error = new Error('SELLER_DELIVERY_HANDOFF_NOT_CONFIGURED');
+            error.code = 'SELLER_DELIVERY_HANDOFF_NOT_CONFIGURED';
             error.status = 503;
             throw error;
         }
         return this.execute(async (tx) => {
-            const transition = await orderStateService.requestPickup(orderId, pickupInput, tx);
+            if (typeof validateOwnership !== 'function') {
+                const error = new Error('SELLER_ORDER_OWNERSHIP_REQUIRED');
+                error.code = 'SELLER_ORDER_OWNERSHIP_REQUIRED';
+                error.status = 403;
+                throw error;
+            }
+            await validateOwnership(tx);
+            const transition = await orderStateService.startSellerDelivery(orderId, tx);
             if (!transition.found) {
                 const error = new Error('ORDER_NOT_FOUND');
                 error.code = 'ORDER_NOT_FOUND';
@@ -61,32 +68,13 @@ class ApplicationTransitionBoundary {
                 return { transition, task, replayed: task.replayed };
             }
             if (transition.status === 'SHIPPED') {
-                const task = await deliveryTaskService.findExistingTaskForPickup(tx, { orderId });
+                const task = await deliveryTaskService.findExistingTaskForDelivery(tx, { orderId });
                 if (task) return { transition, task, replayed: true };
             }
-            const error = new Error('PICKUP_REQUEST_STATE_INVALID');
-            error.code = 'PICKUP_REQUEST_STATE_INVALID';
+            const error = new Error('DELIVERY_START_STATE_INVALID');
+            error.code = 'DELIVERY_START_STATE_INVALID';
             error.status = 409;
             throw error;
-        });
-    }
-
-    async updateShippingLabel({ orderStateService, orderId, labelInput }) {
-        if (!orderStateService) {
-            const error = new Error('ORDER_STATE_SERVICE_NOT_CONFIGURED');
-            error.code = 'ORDER_STATE_SERVICE_NOT_CONFIGURED';
-            error.status = 503;
-            throw error;
-        }
-        return this.execute(async (tx) => {
-            const result = await orderStateService.applyShippingLabel(orderId, labelInput, tx);
-            if (!result) {
-                const error = new Error('ORDER_NOT_FOUND');
-                error.code = 'ORDER_NOT_FOUND';
-                error.status = 404;
-                throw error;
-            }
-            return result;
         });
     }
 

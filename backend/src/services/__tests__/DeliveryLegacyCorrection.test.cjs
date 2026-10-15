@@ -2,28 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { OrderService } = require('../OrderService.cjs');
 const { DisputeService } = require('../DisputeService.cjs');
-
-function makeOrderService({ hasTask, audit = async () => {} }) {
-    const calls = [];
-    const client = {};
-    const service = new OrderService({
-        orderRepository: {
-            withTransaction: (work) => work(client),
-            updateOrderStatus: async (...args) => calls.push(['updateOrderStatus', ...args]),
-        },
-        orderStateService: { lockOrder: async () => ({ id: 'ORD-1', payment_method: 'COD' }) },
-        deliveryTaskRepository: { hasTaskForOrder: async (tx, id) => { assert.equal(tx, client); return hasTask(id); } },
-        deliveryCorrectionAuditRepository: { insertCorrection: async (tx, data) => { assert.equal(tx, client); calls.push(['audit', data]); await audit(); } },
-        appendOrderTrackingEvent: async (...args) => calls.push(['tracking', ...args]),
-        releaseOrderEscrow: async () => {},
-        freezeOrderEscrow: async () => {},
-        refundOrderPayments: async () => {},
-        uuid: () => 'id',
-    });
-    return { service, calls };
-}
 
 function makeDisputeService({ hasTask, calls }) {
     const client = {};
@@ -53,26 +32,6 @@ function makeDisputeService({ hasTask, calls }) {
     service.disputeRepository.adjustSellerTrustScore = async (...args) => calls.push(['trust', ...args]);
     return service;
 }
-
-test('Writer A rejects DELIVERED correction when any delivery task exists before audit or mutation', async () => {
-    const { service, calls } = makeOrderService({ hasTask: () => true });
-    await assert.rejects(
-        service.updateAdminOrderStatus({ orderId: 'ORD-1', status: 'DELIVERED', note: 'verified correction', user: { id: 'admin-1' } }),
-        { status: 409 }
-    );
-    assert.deepEqual(calls, []);
-});
-
-test('Writer A requires a bounded reason and audits a taskless correction in its transaction', async () => {
-    const { service, calls } = makeOrderService({ hasTask: () => false });
-    await service.updateAdminOrderStatus({
-        orderId: 'ORD-1', status: 'DELIVERED', note: 'verified correction',
-        user: { id: 'admin-1' }, requestId: 'request-12345678',
-    });
-    assert.equal(calls[0][0], 'audit');
-    assert.equal(calls[0][1].writer, 'A');
-    assert.equal(calls[1][0], 'updateOrderStatus');
-});
 
 test('Writer B seller-wins correction rejects before resolution or escrow mutation when a task exists', async () => {
     const calls = [];

@@ -180,17 +180,6 @@ class DeliveryFoundationRepository {
         return result.rows[0] ?? null;
     }
 
-    async findGovernedAdminAssignment(client, userId) {
-        const result = await this.requireClient(client).query(
-            `SELECT id, user_id, team, functional_role, modules, permissions, status
-               FROM admin_assignments
-              WHERE user_id = $1 AND status = 'ACTIVE'
-              FOR SHARE`,
-            [userId]
-        );
-        return result.rows[0] ?? null;
-    }
-
     async listBuyerEvidenceSummary(client, orderId, buyerUserId) {
         const result = await this.requireClient(client).query(
             `SELECT e.id, e.task_id, e.business_id, e.kind, e.content_type, e.size_bytes,

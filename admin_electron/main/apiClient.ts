@@ -8,11 +8,8 @@ import {
   AssignmentStatus,
   AdminAssignmentData,
   AcceptAssignmentResult,
-  SafeOrderStatus,
   SafeDisputeStatus,
   AdminOverviewData,
-  AdminOrdersData,
-  AdminOrderUpdateResult,
   AdminDisputesData,
   AdminDisputeDetail,
   AdminDisputeUpdateResult,
@@ -93,9 +90,6 @@ import {
   AdminProductReviewResult,
   AdminProductsEscrowFeePolicy,
   ProductsEscrowFeePolicyUpdateRequest,
-  LogisticsUpdateRequest,
-  AdminLogisticsSummary,
-  AdminLogisticsUpdateResult,
   AdminBuyerSupportSummary,
   PaymentsLedgerRequest,
   PaymentsSettlementsRequest,
@@ -626,71 +620,6 @@ export class AdminApiClient {
       throw backendError(body as BackendErrorBody, 'Failed to fetch overview', response.status);
     }
     return body as AdminOverviewData;
-  }
-
-  /** GET /api/admin/orders — List admin orders with optional status/q/limit filters. */
-  public async listAdminOrders(
-    token: string,
-    query?: { status?: string; q?: string; limit?: number }
-  ): Promise<AdminOrdersData> {
-    const params = new URLSearchParams();
-    if (query?.status) params.set('status', query.status);
-    if (query?.q) params.set('q', query.q);
-    if (query?.limit != null) params.set('limit', String(query.limit));
-    const qs = params.toString();
-    const response = await this.fetchWithTimeout(
-      `${this.baseUrl}/admin/orders${qs ? `?${qs}` : ''}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/json',
-          'User-Agent': 'TrustNest-AdminElectron/1.0.0',
-        },
-      }
-    );
-    let body: AdminOrdersData | BackendErrorBody;
-    try { body = (await response.json()) as AdminOrdersData | BackendErrorBody; }
-    catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) {
-      throw backendError(body as BackendErrorBody, 'Failed to fetch orders', response.status);
-    }
-    return body as AdminOrdersData;
-  }
-
-  /**
-   * PATCH /api/admin/orders/:id/status — Update order status (safe statuses only).
-   * The SafeOrderStatus type ensures COMPLETED, REFUNDED, DISPUTED, HANDOVER_VERIFIED
-   * cannot be passed as parameters at the call-site.
-   */
-  public async updateAdminOrderStatus(
-    token: string,
-    orderId: string,
-    status: SafeOrderStatus,
-    note?: string
-  ): Promise<AdminOrderUpdateResult> {
-    const response = await this.fetchWithTimeout(
-      `${this.baseUrl}/admin/orders/${encodeURIComponent(orderId)}/status`,
-      {
-        method: 'PATCH',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'User-Agent': 'TrustNest-AdminElectron/1.0.0',
-        },
-        body: JSON.stringify({ status, ...(note ? { note } : {}) }),
-      }
-    );
-    let body: AdminOrderUpdateResult;
-    try { body = (await response.json()) as AdminOrderUpdateResult; }
-    catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) {
-      throw new ApiError(
-        (body as unknown as { message?: string }).message || 'Failed to update order status',
-        response.status
-      );
-    }
-    return body;
   }
 
   /** GET /api/admin/disputes — List admin disputes with optional status/limit filters. */
@@ -1527,36 +1456,6 @@ export class AdminApiClient {
     try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
     if (!response.ok) throw backendError(body, 'Failed to update Store Hub escrow fee policy', response.status);
     return { ...body, canUpdate: true } as AdminProductsEscrowFeePolicy;
-  }
-
-  // ── Wave-2 — Logistics (Fulfillment & Logistics) ──────────────────────────
-
-  /** GET /api/admin/logistics/summary — Logistics overview metrics. */
-  public async getLogisticsSummary(token: string): Promise<AdminLogisticsSummary> {
-    const response = await this.fetchWithTimeout(
-      `${this.baseUrl}/admin/logistics/summary`,
-      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' } }
-    );
-    let body: any;
-    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body, 'Failed to fetch logistics summary', response.status);
-    return body as AdminLogisticsSummary;
-  }
-
-  /** POST /api/admin/orders/:id/logistics — Update order logistics details. */
-  public async updateOrderLogistics(token: string, req: LogisticsUpdateRequest): Promise<AdminLogisticsUpdateResult> {
-    const response = await this.fetchWithTimeout(
-      `${this.baseUrl}/admin/orders/${encodeURIComponent(req.orderId)}/logistics`,
-      {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-        body: JSON.stringify({ action: req.action, courierPartner: req.courierPartner, trackingId: req.trackingId }),
-      }
-    );
-    let body: any;
-    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body, 'Failed to update logistics', response.status);
-    return body as AdminLogisticsUpdateResult;
   }
 
   // ── Wave-2 — Buyer Support (Trust, Safety & Resolution) ───────────────────

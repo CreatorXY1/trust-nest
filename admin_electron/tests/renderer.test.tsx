@@ -50,8 +50,6 @@ describe('React Admin Shell Component (Renderer Process)', () => {
       register: vi.fn().mockResolvedValue({ user: MOCK_ADMIN_USER }),
       // Job 2.5 stubs
       getDashboardOverview: vi.fn().mockResolvedValue({ metrics: { buyers: 0, businessSellers: 0, admins: 0, totalOrders: 0, activeOrders: 0, openDisputes: 0, pendingAccountDeletions: 0 }, recentOrders: [], recentDisputes: [] }),
-      listOrders: vi.fn().mockResolvedValue({ orders: [] }),
-      updateOrderStatus: vi.fn().mockResolvedValue({ success: true }),
       listDisputes: vi.fn().mockResolvedValue({ disputes: [] }),
       getDisputeDetail: vi.fn().mockResolvedValue({} as any),
       updateDisputeStatus: vi.fn().mockResolvedValue({ success: true }),
@@ -77,8 +75,6 @@ describe('React Admin Shell Component (Renderer Process)', () => {
       reviewProduct: vi.fn().mockResolvedValue({ success: true, productId: '', action: '' }),
       getProductsEscrowFeePolicy: vi.fn().mockResolvedValue({ policy: { fee_percent: '2.50', updated_at: '2026-10-15T00:00:00.000Z' }, canUpdate: true }),
       updateProductsEscrowFeePolicy: vi.fn().mockResolvedValue({ policy: { fee_percent: '2.50', updated_at: '2026-10-15T00:00:00.000Z' }, canUpdate: true }),
-      getLogisticsSummary: vi.fn().mockResolvedValue({ totalShipments: 0, inTransit: 0, delivered: 0, pendingPickup: 0, handoverFailures: 0, avgDeliveryDays: 0 }),
-      updateLogistics: vi.fn().mockResolvedValue({ success: true, orderId: '' }),
       getBuyerSupportSummary: vi.fn().mockResolvedValue({ totalBuyers: 0, activeBuyers: 0, pendingInquiries: 0, resolvedInquiries: 0, accountDeletionQueue: 0, recentInquiries: [] }),
       getPaymentsOverview: vi.fn().mockResolvedValue({ totalEscrowHeld: 0, totalReleased: 0, totalRefunded: 0, totalFrozen: 0, pendingSettlements: 0, currency: 'PHP' }),
       getPaymentsLedger: vi.fn().mockResolvedValue({ entries: [] }),

@@ -1,9 +1,14 @@
 # TrustNest — Technical Architecture
 
+## 2026-10-15 — Store Hub delivery readiness reconciliation
+The local readiness contract now recognizes the schema-generated `delivery_attempts_task_id_attempt_number_key` constraint and checks trigger operation/timing bits independently from `pg_get_triggerdef` event ordering. On reusable local `trustnest_test`, delivery management (189/189), execution (189/189), and evidence (253/253) pass. A fresh isolated PostgreSQL/API rehearsal passed seller confirmation, seller delivery start/task creation, assignment activation, worker acceptance, and worker start; the database was dropped afterward. All five Delivery runtime gates remain CLOSED; successful completion remains blocked by `DELIVERY_COMPLETION`.
+The maintained Job 2.14 verification command now delegates to scripts/verify-seller-delivery-handoff.cjs, which provisions and drops a fresh local schema database and exercises seller-owned task creation and worker assignment without the retired admin logistics team.
 **Document Version:** 1.9.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-10-14
+> **Last Updated:** 2026-10-15
 > **Companion Document:** `PROJECT_OVERVIEW.md`
+
+**Current seller-owned order delivery implementation (2026-10-15):** The current backend exposes seller order listing, confirmation, and delivery initiation under `/api/seller/orders`; the initiation transition and delivery task creation share one transaction and validate the active business owns the order. Only `CONFIRMED` and `PROCESSING` orders with exactly one business can begin handoff. Seller assignment and worker execution/evidence remain on the existing delivery APIs, surfaced from the Seller Orders page. Admin Orders, Logistics, admin order status/logistics mutations, and admin delivery-evidence reads were removed alongside the Fulfillment & Logistics team policy. The retirement migration was applied to local `trustnest_test` after a verified preflight and backup: four active F&L assignments were revoked, five consumed/revoked enrollment records were preserved, and no F&L RFI or attachment records existed. Hosted database state is not verified by the local rehearsal. Store Hub readiness gates remain closed unless independently opened by existing readiness policy. Older entries below describe historical architecture and are superseded where they conflict with this current-state note.
 
 **Admin Authentication and Startup Schema Coverage Correction (2026-10-08):** Restored the intended admin email/password compatibility path so existing admin accounts can receive an immediate admin session through the buyer portal without OTP, while the dedicated employee-ID admin portal remains unchanged. The service still enforces the existing seller and Store Hub portal restrictions before this branch. The fail-closed startup coverage inventory now checks only the operational `admin_seller_actions` table and its index; the retired `admin_invites` and `admin_codes` tables and role checks are intentionally excluded, matching the current runtime apply chain and preventing CI startup verification from rejecting a compliant database.
 

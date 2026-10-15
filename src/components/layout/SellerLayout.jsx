@@ -368,7 +368,6 @@ const sellerNav = [
       { to: '/seller/dashboard', label: 'Dashboard', icon: 'ti-layout-dashboard' },
       { to: '/seller/products', label: 'Products', icon: 'ti-package' },
       { to: '/seller/orders', label: 'Orders', icon: 'ti-shopping-cart' },
-      { to: '/seller/delivery', label: 'Delivery', icon: 'ti-truck-delivery' },
       { to: '/seller/escrow', label: 'Escrow', icon: 'ti-shield-lock' },
       { to: '/seller/customers', label: 'Customers', icon: 'ti-users' },
       { to: '/seller/messages', label: 'Messages', icon: 'ti-messages' },

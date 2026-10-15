@@ -55,10 +55,10 @@ const UNASSIGNED_CONTEXT = {
 const ACTIVE_ASSIGNMENT_CONTEXT = {
   assignmentId: 'asgn-101',
   assignmentStatus: 'ACTIVE',
-  team: 'FULFILLMENT_AND_LOGISTICS',
+  team: 'TRUST_SAFETY_AND_RESOLUTION',
   functionalRole: 'TEAM_MEMBER',
-  modules: ['orders', 'logistics'],
-  effectivePermissions: ['orders.view', 'orders.update_status'],
+  modules: ['disputes', 'cases'],
+  effectivePermissions: ['disputes.view'],
 };
 
 function makeSecureStore(opts: { isReady?: boolean; token?: string | null } = {}) {
@@ -90,10 +90,10 @@ function makeApiClient(overrides: Partial<Record<string, Function>> = {}) {
     getAssignment: vi.fn().mockResolvedValue({
       assignment: {
         id: 'asgn-101',
-        team: 'FULFILLMENT_AND_LOGISTICS',
+        team: 'TRUST_SAFETY_AND_RESOLUTION',
         functionalRole: 'TEAM_MEMBER',
-        modules: ['orders', 'logistics'],
-        effectivePermissions: ['orders.view', 'orders.update_status'],
+        modules: ['disputes', 'cases'],
+        effectivePermissions: ['disputes.view'],
         status: 'ACTIVE',
       },
       assignmentStatus: 'ACTIVE',
@@ -103,10 +103,10 @@ function makeApiClient(overrides: Partial<Record<string, Function>> = {}) {
       assignmentStatus: 'ACTIVE',
       assignment: {
         id: 'asgn-102',
-        team: 'FULFILLMENT_AND_LOGISTICS',
+        team: 'TRUST_SAFETY_AND_RESOLUTION',
         functionalRole: 'TEAM_MEMBER',
-        modules: ['orders'],
-        effectivePermissions: ['orders.view'],
+        modules: ['disputes'],
+        effectivePermissions: ['disputes.view'],
         status: 'ACTIVE',
       },
     }),
@@ -145,7 +145,7 @@ describe('Job 2.6 — Electron Admin Assignment IPC & Session Integration', () =
     expect(res.success).toBe(true);
     expect(apiClient.getAssignment).toHaveBeenCalledWith('active-session-jwt');
     expect(res.data.assignmentStatus).toBe('ACTIVE');
-    expect(res.data.assignment.team).toBe('FULFILLMENT_AND_LOGISTICS');
+    expect(res.data.assignment.team).toBe('TRUST_SAFETY_AND_RESOLUTION');
     expect(containsForbiddenProperty(res)).toBeNull();
   });
 
@@ -232,7 +232,7 @@ describe('Job 2.6 — Electron Admin Assignment IPC & Session Integration', () =
     expect(res.success).toBe(true);
     expect(res.data.authenticated).toBe(true);
     expect(res.data.user.assignmentContext?.assignmentStatus).toBe('ACTIVE');
-    expect(res.data.user.assignmentContext?.team).toBe('FULFILLMENT_AND_LOGISTICS');
+    expect(res.data.user.assignmentContext?.team).toBe('TRUST_SAFETY_AND_RESOLUTION');
   });
 
   it('login for unassigned admin returns status: ASSIGNMENT_REQUIRED and saves token', async () => {
@@ -267,10 +267,10 @@ describe('Job 2.6 — Electron Admin Assignment IPC & Session Integration', () =
 
     expect(extracted.role).toBe('admin');
     expect(extracted.assignmentContext).toBeDefined();
-    expect(extracted.assignmentContext?.team).toBe('FULFILLMENT_AND_LOGISTICS');
+    expect(extracted.assignmentContext?.team).toBe('TRUST_SAFETY_AND_RESOLUTION');
     expect(extracted.assignmentContext?.functionalRole).toBe('TEAM_MEMBER');
-    expect(extracted.assignmentContext?.modules).toEqual(['orders', 'logistics']);
-    expect(extracted.assignmentContext?.effectivePermissions).toEqual(['orders.view', 'orders.update_status']);
+    expect(extracted.assignmentContext?.modules).toEqual(['disputes', 'cases']);
+    expect(extracted.assignmentContext?.effectivePermissions).toEqual(['disputes.view']);
     expect(extracted.assignmentContext?.assignmentStatus).toBe('ACTIVE');
   });
 

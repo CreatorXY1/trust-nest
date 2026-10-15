@@ -2,9 +2,9 @@
 
 > **Document Version:** 1.1.0  
 > **Created:** 2026-07-21  
-> **Updated:** 2026-09-07 (Model A Unified Admin Architecture)  
-> **Status:** Active — Model A Unified Admin Architecture  
-> **Note on Model A:** Under Model A, all administrative accounts carry unified `ADMIN` authority governed solely by `users.role = 'admin'`. Department assignments and specialized roles are deprecated and no longer authorization boundaries. All 10 desktop application tabs are unconditionally mounted and accessible to any authenticated administrator.  
+> **Updated:** 2026-10-15 (Fulfillment & Logistics retirement)
+> **Status:** Historical reference — implementation details below describe the retired Python/Tkinter client.
+> **Current-state correction:** The active admin client is the Electron/React app in `admin_electron`. The current source removes Admin Orders, Logistics, their API/IPC contracts, and the Fulfillment & Logistics team. Sellers confirm eligible orders and start delivery from Seller Orders; worker assignment is embedded in that module. Delivery execution and evidence remain with seller/delivery-worker workflows. Current admin-team permissions are assignment-based in backend policy and do not match this document's older Model A description. The retirement migration has been applied to local `trustnest_test`; no hosted database operation is implied or verified.
 > **Companion Documents:** `PROJECT_OVERVIEW.md` §3.3, `TECHNICAL_ARCHITECTURE.md`, `department-structure.md`
 
 ---

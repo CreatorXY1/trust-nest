@@ -96,9 +96,32 @@ test('Delivery execution and evidence groups declare their schema prerequisites'
         'relation:delivery_attempts', 'relation:delivery_evidence_access_audit',
         'column:delivery_evidence.attempt_id', 'column:orders.buyer_id',
         'constraint:delivery_evidence.delivery_evidence_attempt_id_task_id_business_id_fkey',
+        'constraint:delivery_attempts.delivery_attempts_task_id_attempt_number_key',
         'trigger:trg_delivery_evidence_bounds',
     ]) assert.equal(evidenceIds.has(required), true,
         `missing Delivery evidence readiness prerequisite: ${required}`);
+});
+
+test('delivery trigger contracts compare PostgreSQL event bits without depending on printed event order', async () => {
+    const checks = createStoreHubReadinessContracts().DELIVERY_EVIDENCE.checks;
+    for (const [id, expectedOperations] of [
+        ['trigger:trg_delivery_attempts_immutable', 24],
+        ['trigger:trg_delivery_evidence_bounds', 28],
+        ['trigger:trg_delivery_evidence_access_audit_append_only', 24],
+    ]) {
+        const check = checks.find((item) => item.id === id);
+        assert.ok(check, `missing trigger contract ${id}`);
+        let query;
+        const outcome = await check.run({ async query(sql, values) {
+            query = { sql: String(sql), values };
+            return { rows: [{ ok: true }] };
+        } });
+        assert.equal(outcome, true);
+        assert.match(query.sql, /t\.tgtype & 60/);
+        assert.equal(query.values[3], expectedOperations);
+        assert.equal(query.values[4], 2, 'delivery guards run BEFORE');
+        assert.deepEqual(query.values[5], []);
+    }
 });
 
 test('SELLER_COMMERCE declares all core query structures and immutable business identity checks', () => {
