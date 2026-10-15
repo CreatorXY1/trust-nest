@@ -38,6 +38,21 @@ function constraint(table, name, type, fragments = []) {
         : { ok: false, category: row?.present ? 'OBJECT_INCOMPATIBLE' : 'OBJECT_MISSING' });
 }
 
+function constraintWithAliases(table, names, type, fragments = [], readinessName = names[0]) {
+    return queryCheck(`constraint:${table}.${readinessName}`, `SELECT EXISTS (
+        SELECT 1 FROM pg_constraint c JOIN pg_class r ON r.oid=c.conrelid
+        JOIN pg_namespace n ON n.oid=r.relnamespace
+        WHERE n.nspname='public' AND r.relname=$1 AND c.conname=ANY($2::text[])
+    ) AS present, EXISTS (
+        SELECT 1 FROM pg_constraint c JOIN pg_class r ON r.oid=c.conrelid
+        JOIN pg_namespace n ON n.oid=r.relnamespace
+        WHERE n.nspname='public' AND r.relname=$1 AND c.conname=ANY($2::text[])
+          AND c.contype=$3 AND c.convalidated
+          AND lower(pg_get_constraintdef(c.oid,true)) LIKE ALL($4::text[])
+    ) AS ok`, [table, names, type, fragments.map((part) => `%${part.toLowerCase()}%`)], (row) => row?.ok === true ? true
+        : { ok: false, category: row?.present ? 'OBJECT_INCOMPATIBLE' : 'OBJECT_MISSING' });
+}
+
 function index(table, name, unique, fragments = []) {
     return queryCheck(`index:${name}`, `SELECT EXISTS (
         SELECT 1 FROM pg_class r JOIN pg_namespace n ON n.oid=r.relnamespace
@@ -392,9 +407,13 @@ function createStoreHubReadinessContracts() {
         ...cols('order_tracking', [['id','uuid',false],['order_id','text',false],['status','text',false],['note','text',true],['created_at','timestamptz',false]]),
         ...cols('order_tracking_locations', [['id','uuid',false],['order_id','text',false],['status','text',false],['label','text',true],['latitude','numeric',false],['longitude','numeric',false],['created_at','timestamptz',false]]),
     ];
+    // The canonical schema and the Job 2.13 migration use different generated
+    // names for the same validated version > 0 invariant. Match the invariant
+    // by either known name so a valid production schema does not fail readiness.
+    const sellerOrderMutationVersionCheck = constraintWithAliases(
+        'orders', ['orders_version_check', 'orders_version_positive'], 'c', ['version > 0']);
     const sellerOrderMutationObjects = objectChecks({
         constraints: [
-            ['orders','orders_version_check','c',['version > 0']],
             ['orders','orders_status_check','c',['pending','payment_held','confirmed']],
             ['order_tracking','order_tracking_order_id_fkey','f',['order_id','references orders(id)','on delete cascade']],
             ['order_tracking_locations','order_tracking_locations_order_id_fkey','f',['order_id','references orders(id)','on delete cascade']],
@@ -1085,7 +1104,7 @@ function createStoreHubReadinessContracts() {
         // own repository-query contract has been inventoried and verified.
         SELLER_COMMERCE: { checks: [...sellerCommerceRelations.map(relation), ...sellerCommerceColumns, ...sellerCommerceObjects] },
         SELLER_CATALOG: { checks: [...sellerCatalogRelations.map(relation), ...sellerCatalogColumns, ...sellerCatalogObjects] },
-        SELLER_ORDER_MUTATION: { checks: [...sellerOrderMutationRelations.map(relation), ...sellerOrderMutationColumns, ...sellerOrderMutationObjects] },
+        SELLER_ORDER_MUTATION: { checks: [...sellerOrderMutationRelations.map(relation), ...sellerOrderMutationColumns, sellerOrderMutationVersionCheck, ...sellerOrderMutationObjects] },
         SELLER_MESSAGING: { checks: [...sellerMessagingRelations.map(relation), ...sellerMessagingColumns, ...sellerMessagingObjects] },
         SELLER_WALLET: { checks: [...sellerWalletRelations.map(relation), ...sellerWalletColumns, ...sellerWalletObjects] },
         SELLER_VERIFICATION: { checks: [...sellerVerificationRelations.map(relation), ...sellerVerificationColumns, ...sellerVerificationObjects] },
