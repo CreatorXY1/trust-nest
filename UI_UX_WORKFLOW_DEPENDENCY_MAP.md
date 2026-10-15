@@ -135,3 +135,69 @@ StoreHubPayoutsView is nested under the Payments module but uses store_hub.payou
 ## 9. Exit decision
 
 **Source mapping: improved but PARTIAL.** The consequential Buyer, Store Hub Seller/Delivery and Admin payments/registration paths are mapped to their backend boundaries. The source also reveals UI/API mismatches that should be resolved during design review. Rendered appearance, complete import usage, end-to-end behavior and test status remain UNKNOWN. Keep work at planning/prototype stage until unresolved items are closed or explicitly accepted as unknown.
+
+
+## 10. Targeted regression evidence to collect
+
+The repository contains tests directly related to the route and action boundaries mapped above. These tests were **not executed during this review**; the commands below are a proposed targeted verification sequence for the local checkout at the pinned source revision.
+
+### Web portal routing, auth and buyer payments
+
+From the repository root:
+
+\`\`\`bash
+npx vitest --run src/test/unit/storeHubRoleRouting.test.jsx src/test/unit/storeHubGuestLayout.test.jsx src/test/unit/storeHubAuthEntryPoints.test.jsx src/test/unit/sellerPortalAuthorization.test.js src/test/unit/sellerPortalNavigation.test.jsx src/test/unit/StoreHubPayoutPanel.test.jsx src/test/integration/buyerPaymentFlow.test.js src/test/integration/crossPortalAuth.test.jsx
+\`\`\`
+
+Relevant existing coverage includes role-specific Manager/Seller/Delivery routing, portal conflict behavior, buyer-session exclusion from Store Hub entry points, Employee ID login/reset wiring, trusted-device/OTP boundaries, seller membership scoping, Store Hub payout controls and buyer payment/idempotency/provider validation.
+
+### Backend order, payout and readiness boundaries
+
+\`\`\`bash
+node --test backend/src/services/__tests__/SellerOrderStateTransition.test.cjs backend/src/services/__tests__/StoreHubPayoutService.test.cjs backend/src/routes/__tests__/storeHubReadinessRouteMapping.test.cjs
+\`\`\`
+
+This is targeted Node test coverage for version-fenced Seller order confirmation, transition-boundary usage/idempotency, payout tenant scope and credential masking, and route readiness group mapping.
+
+### Admin Electron IPC and module navigation
+
+\`\`\`bash
+npm run admin:electron:test
+\`\`\`
+
+The configured Admin test suite includes \`admin_electron/tests/ipc.test.ts\` and \`admin_electron/tests/operationalTeamsSmoke.test.tsx\`. Those tests exercise allowlisted IPC, input validation/sanitization and navigation by role/team. The suite command does not prove every live backend permission or production behavior.
+
+### Financial integration
+
+\`\`\`bash
+npm run test:financial:service
+\`\`\`
+
+For PostgreSQL/HTTP integration only, run the repository's dedicated financial integration scripts against an explicitly approved disposable non-production test database. Do **not** point destructive/reset-oriented tests at production or a shared capstone dataset. \`npm run test:financial\` includes service, PostgreSQL and HTTP/RBAC stages and may require local DB/provider configuration.
+
+### Known test gap to address before implementation
+
+- The inspected Admin test set includes IPC and team-navigation checks, but the source search did not identify a dedicated PaymentsView assertion that action visibility matches the active assignment's per-action permissions, or an assertion explaining the undeclared-in-renderer monitoring/audit/reports tabs.
+- Add or nominate targeted tests for a Finance TEAM_MEMBER versus TEAM_LEADER: visible/disabled states for Release, Freeze, Refund and Partial Refund; server-authoritative 403 response; and whether monitoring/audit/reports are intentionally deferred or should be surfaced.
+- Tests must assert workflow semantics and access outcomes, not just CSS classes.
+
+## 11. Runtime screenshot evidence matrix
+
+Capture screenshots from a running local/test instance after confirming the database is non-production. Mask all personal/business documents, emails, addresses, order IDs, account identifiers and sensitive financial data before sharing.
+
+| Interface/role | Minimum evidence | Viewports/states |
+|---|---|---|
+| Buyer/public | Homepage, product listing/detail, cart, checkout/payment selection, order detail, dispute/evidence UI | Desktop; narrow/mobile for public discovery, cart and checkout; include loading/empty/error/success where safe |
+| Store Hub login/registration | Login, employee ID validation, business registration wizard (at least one intermediate step + validation error), owner verification/recovery/setup | Desktop and narrow web; do not include real OTPs, tokens or business documents |
+| Manager | Manager workspace with business context, verification/document status, workforce panel, catalog/payout view | Desktop and narrow web; show role-appropriate actions; mask tenant/customer information |
+| Seller | Seller dashboard, product/inventory view, order list with one eligible and one ineligible state if safe, embedded delivery-assignment panel | Desktop and narrow web; show role-specific navigation and disabled/blocked/error states |
+| Delivery Worker | Task list and task details including allowed next action/evidence state; empty/unavailable or error state if reproducible | Desktop and narrow web; no customer address or private evidence shown |
+| Admin — role/assignment | Startup/login or assignment-required state, dashboard shell/navigation with one representative assigned role | Native Admin window at its normal desktop size; include no-access and connectivity states if reproducible |
+| Admin — finance | Payments overview and action dialog with each relevant Finance role; payout destination review as a distinct screen | Native desktop; mask order/account identifiers; capture team-member and team-leader permission-visible differences |
+| Admin — operations/governance | Store Hub registration/document review, disputes detail/action dialog, account-transition blocked/unavailable state, collaboration case/RFI | Native desktop; scrub document contents, emails and case data |
+
+Each image should be labelled with route/view, role/assignment, viewport size, theme, relevant seed scenario, and whether the state was reproduced or mocked. Mocked visual states are useful for UI design but are not production/runtime verification.
+
+## 12. CI/runtime evidence available in this pass
+
+The GitHub combined commit-status endpoint returned an empty status list for the inspected \`main\` head and the documentation branch head. This means no individual status checks were reported by that endpoint; it does **not** establish that tests passed or that required CI jobs were successful. No local tests, browser session, role-specific runtime checks or screenshot capture were executed here.
