@@ -18,6 +18,45 @@ class BuyerServiceError extends Error {
     }
 }
 
+function createXenditReturnUrl(envName, orderId, fallbackEnvName = null) {
+    const configuredUrl = process.env[envName] ?? (fallbackEnvName ? process.env[fallbackEnvName] : null);
+    if (!configuredUrl) {
+        throw new BuyerServiceError(`Xendit return URL is not configured: ${envName}.`, 503);
+    }
+
+    let url;
+    try {
+        url = new URL(configuredUrl);
+    } catch {
+        throw new BuyerServiceError(`Xendit return URL is invalid: ${envName}.`, 503);
+    }
+
+    if (!['https:', 'http:'].includes(url.protocol)
+        || url.username
+        || url.password
+        || (process.env.NODE_ENV === 'production' && url.protocol !== 'https:')) {
+        throw new BuyerServiceError(`Xendit return URL is invalid: ${envName}.`, 503);
+    }
+
+    url.searchParams.set('orderId', orderId);
+    return url.toString();
+}
+
+function getXenditErrorDetails(payload) {
+    const rawMessage = typeof payload?.message === 'string' ? payload.message : '';
+    const message = rawMessage
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
+        .replace(/\b(sk|rk)_[A-Za-z0-9_-]+\b/g, '[redacted]')
+        .slice(0, 300);
+    const rawCode = payload?.error_code ?? payload?.code ?? null;
+
+    return {
+        errorCode: typeof rawCode === 'string' || typeof rawCode === 'number' ? String(rawCode).slice(0, 100) : null,
+        message: message || null,
+    };
+}
+
 class BuyerService {
     constructor({
         buyerRepository,
@@ -522,6 +561,20 @@ class BuyerService {
         if (!channelCode) throw new BuyerServiceError('This order does not use GCash or Maya.', 400);
         if (!this.xendit?.secretKey) throw new BuyerServiceError('Xendit payments are not configured.', 503);
         if (order.status !== 'PENDING') throw new BuyerServiceError(`Cannot pay an order in status: ${order.status}`, 400);
+        const successReturnUrl = createXenditReturnUrl('XENDIT_SUCCESS_RETURN_URL', orderId);
+        const failureReturnUrl = createXenditReturnUrl('XENDIT_FAILURE_RETURN_URL', orderId);
+        const channelProperties = {
+            success_return_url: successReturnUrl,
+            failure_return_url: failureReturnUrl,
+        };
+        if (channelCode === 'PAYMAYA') {
+            channelProperties.cancel_return_url = createXenditReturnUrl(
+                'XENDIT_CANCEL_RETURN_URL',
+                orderId,
+                'XENDIT_FAILURE_RETURN_URL',
+            );
+        }
+
         const response = await fetch('https://api.xendit.co/v3/payment_requests', {
             method: 'POST',
             headers: {
@@ -536,20 +589,47 @@ class BuyerService {
                 currency: 'PHP',
                 request_amount: Number(order.total),
                 capture_method: 'AUTOMATIC',
-                channel_properties: {
-                    success_return_url: `${process.env.XENDIT_SUCCESS_RETURN_URL}?orderId=${encodeURIComponent(orderId)}`,
-                    failure_return_url: `${process.env.XENDIT_FAILURE_RETURN_URL}?orderId=${encodeURIComponent(orderId)}`,
-                },
+                channel_properties: channelProperties,
                 channel_code: channelCode,
                 metadata: { orderId, buyerId: userId },
             }),
         });
-        const payload = await response.json();
-        if (!response.ok || !payload.id) throw new BuyerServiceError(payload.message ?? 'Xendit payment setup failed.', 502);
-        const action = (payload.actions ?? []).find((item) => item.action === 'REDIRECT_CUSTOMER');
-        if (!action?.url) throw new BuyerServiceError('Xendit did not return a payment redirect.', 502);
-        await this.buyerRepository.updateOrderPaymentIntent(orderId, payload.id);
-        return { paymentIntentId: payload.id, redirectUrl: action.url, provider: 'XENDIT', channelCode };
+        const payload = await response.json().catch(() => null);
+        const paymentRequestId = payload?.payment_request_id ?? payload?.id;
+        if (!response.ok || !paymentRequestId) {
+            const providerError = getXenditErrorDetails(payload);
+            console.warn(JSON.stringify({
+                event: 'xendit_payment_request_rejected',
+                channelCode,
+                httpStatus: response.status,
+                ...providerError,
+            }));
+            throw new BuyerServiceError(providerError.message ?? 'Xendit payment setup failed.', 502);
+        }
+
+        const action = (payload.actions ?? []).find((item) => (
+            item.type === 'REDIRECT_CUSTOMER' || item.action === 'REDIRECT_CUSTOMER'
+        ));
+        const redirectUrl = action?.value ?? action?.url;
+        let parsedRedirectUrl;
+        try {
+            parsedRedirectUrl = new URL(redirectUrl);
+        } catch {
+            parsedRedirectUrl = null;
+        }
+        if (!parsedRedirectUrl || parsedRedirectUrl.protocol !== 'https:') {
+            console.warn(JSON.stringify({
+                event: 'xendit_payment_request_invalid_redirect',
+                channelCode,
+                httpStatus: response.status,
+                hasPaymentRequestId: true,
+                actionType: action?.type ?? action?.action ?? null,
+            }));
+            throw new BuyerServiceError('Xendit did not return a valid payment redirect.', 502);
+        }
+
+        await this.buyerRepository.updateOrderPaymentIntent(orderId, paymentRequestId);
+        return { paymentIntentId: paymentRequestId, redirectUrl: parsedRedirectUrl.toString(), provider: 'XENDIT', channelCode };
     }
 
     async handleXenditWebhook({ body, callbackToken }) {
