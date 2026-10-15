@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authAPI } from '../../services/api';
 
-const EMPTY = { sku: '', name: '', category: '', description: '', barcode: '', gtin: '', stockQuantity: 0, originalPrice: '', discountPercent: 0, finalPrice: '', escrowFeePercent: 2.5, specificationsText: '', variantsText: '' };
+const EMPTY = { sku: '', name: '', category: '', description: '', barcode: '', gtin: '', stockQuantity: 0, originalPrice: '', discountPercent: 0, finalPrice: '', specificationsText: '', variantsText: '' };
 
 export default function ManagerProductCatalogPanel() {
   const [products, setProducts] = useState([]);
+  const [escrowFeePercent, setEscrowFeePercent] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [imageFiles, setImageFiles] = useState([]);
   const [editingId, setEditingId] = useState('');
@@ -13,15 +14,16 @@ export default function ManagerProductCatalogPanel() {
   const [message, setMessage] = useState('');
 
   const refresh = useCallback(async () => {
-    const result = await authAPI.storeHubCatalog(true);
+    const [result, feePolicy] = await Promise.all([authAPI.storeHubCatalog(true), authAPI.storeHubCatalogFeePolicy()]);
     setProducts(result.products ?? []);
+    setEscrowFeePercent(Number(feePolicy.policy.fee_percent));
   }, []);
 
   useEffect(() => { refresh().catch((failure) => setError(failure.message || 'Catalog could not be loaded.')); }, [refresh]);
 
   function edit(product) {
     setEditingId(product.id);
-    setForm({ ...EMPTY, sku: product.sku ?? '', name: product.name ?? '', category: product.category ?? '', description: product.description ?? '', barcode: product.barcode ?? '', gtin: product.gtin ?? '', stockQuantity: product.stock_quantity ?? 0, originalPrice: product.original_price ?? '', discountPercent: product.discount_percent ?? 0, finalPrice: product.final_price ?? '', escrowFeePercent: product.escrow_fee_percent ?? 2.5, specificationsText: (product.specifications ?? []).join('\n'), variantsText: (product.variants ?? []).join('\n') });
+    setForm({ ...EMPTY, sku: product.sku ?? '', name: product.name ?? '', category: product.category ?? '', description: product.description ?? '', barcode: product.barcode ?? '', gtin: product.gtin ?? '', stockQuantity: product.stock_quantity ?? 0, originalPrice: product.original_price ?? '', discountPercent: product.discount_percent ?? 0, finalPrice: product.final_price ?? '', specificationsText: (product.specifications ?? []).join('\n'), variantsText: (product.variants ?? []).join('\n') });
     setError(''); setMessage('');
   }
 
@@ -29,7 +31,7 @@ export default function ManagerProductCatalogPanel() {
 
   async function submit(event) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
-    const payload = { ...form, sku: form.sku.trim(), name: form.name.trim(), category: form.category.trim(), description: form.description.trim(), barcode: form.barcode.trim() || null, gtin: form.gtin.trim() || null, stockQuantity: Number(form.stockQuantity), originalPrice: form.originalPrice === '' ? null : Number(form.originalPrice), discountPercent: Number(form.discountPercent), finalPrice: form.finalPrice === '' ? null : Number(form.finalPrice), escrowFeePercent: Number(form.escrowFeePercent), specifications: form.specificationsText.split('\n').map((value) => value.trim()).filter(Boolean), variants: form.variantsText.split('\n').map((value) => value.trim()).filter(Boolean) };
+    const payload = { ...form, sku: form.sku.trim(), name: form.name.trim(), category: form.category.trim(), description: form.description.trim(), barcode: form.barcode.trim() || null, gtin: form.gtin.trim() || null, stockQuantity: Number(form.stockQuantity), originalPrice: form.originalPrice === '' ? null : Number(form.originalPrice), discountPercent: Number(form.discountPercent), finalPrice: form.finalPrice === '' ? null : Number(form.finalPrice), specifications: form.specificationsText.split('\n').map((value) => value.trim()).filter(Boolean), variants: form.variantsText.split('\n').map((value) => value.trim()).filter(Boolean) };
     try {
       if (editingId) await authAPI.updateStoreHubCatalogProduct(editingId, payload);
       else {
@@ -64,16 +66,19 @@ export default function ManagerProductCatalogPanel() {
   const input = 'min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm';
   return <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="manager-catalog-title">
     <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Manager controls</p>
-    <h2 id="manager-catalog-title" className="mt-1 text-xl font-bold text-slate-900">Business product catalog</h2>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 id="manager-catalog-title" className="mt-1 text-xl font-bold text-slate-900">Business product catalog</h2>
+      <button type="button" onClick={() => refresh().catch((failure) => setError(failure.message || 'Catalog could not be refreshed.'))} disabled={busy} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 disabled:opacity-60">Refresh catalog and fee</button>
+    </div>
     <p className="mt-2 text-sm text-slate-600">Add the products your business recognizes. Sellers can create listings only from active catalog products. SKU is required and unique within this business; barcode and GTIN are optional.</p>
     {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
     {message && <p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{message}</p>}
     <form className="mt-5 grid gap-3 sm:grid-cols-2" onSubmit={submit}>
-      <label className="grid gap-1 text-sm font-medium text-slate-700">Business SKU<input className={input} required maxLength={64} disabled={Boolean(editingId)} aria-describedby="catalog-sku-help" value={form.sku} onChange={(event) => setForm((old) => ({ ...old, sku: event.target.value }))} /><span id="catalog-sku-help" className="text-xs text-slate-500">SKU identifies this catalog entry and cannot be changed after creation.</span></label>
+      <label className="grid gap-1 text-sm font-medium text-slate-700">Business SKU<input className={input} required maxLength={64} disabled={Boolean(editingId)} aria-describedby="catalog-sku-help" placeholder="e.g. FNB-JDI-COF250" value={form.sku} onChange={(event) => setForm((old) => ({ ...old, sku: event.target.value }))} /><span id="catalog-sku-help" className="text-xs text-slate-500">SKU identifies this catalog entry and cannot be changed after creation. Example: FNB-JDI-COF250.</span></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">Product name<input className={input} required maxLength={180} value={form.name} onChange={(event) => setForm((old) => ({ ...old, name: event.target.value }))} /></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">Category<input className={input} required maxLength={80} value={form.category} onChange={(event) => setForm((old) => ({ ...old, category: event.target.value }))} /></label>
-      <label className="grid gap-1 text-sm font-medium text-slate-700">Barcode (optional)<input className={input} maxLength={128} value={form.barcode} onChange={(event) => setForm((old) => ({ ...old, barcode: event.target.value }))} /></label>
-      <label className="grid gap-1 text-sm font-medium text-slate-700">GTIN (optional)<input className={input} inputMode="numeric" maxLength={14} value={form.gtin} onChange={(event) => setForm((old) => ({ ...old, gtin: event.target.value }))} /></label>
+      <label className="grid gap-1 text-sm font-medium text-slate-700">Barcode (optional)<input className={input} maxLength={128} placeholder="e.g. 012345678901" value={form.barcode} onChange={(event) => setForm((old) => ({ ...old, barcode: event.target.value }))} /></label>
+      <label className="grid gap-1 text-sm font-medium text-slate-700">GTIN (optional)<input className={input} inputMode="numeric" maxLength={14} placeholder="e.g. 4801234567897" value={form.gtin} onChange={(event) => setForm((old) => ({ ...old, gtin: event.target.value }))} /><span className="text-xs text-slate-500">Enter a valid 8, 12, 13, or 14 digit GTIN. Example shown is a format sample.</span></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700 sm:col-span-2">Product description<textarea className={input} rows={3} maxLength={2000} value={form.description} onChange={(event) => setForm((old) => ({ ...old, description: event.target.value }))} /></label>
       {!editingId && <div className="grid gap-2 sm:col-span-2">
         <span className="text-sm font-medium text-slate-700">Product photos (optional, up to 15)</span>
@@ -94,7 +99,7 @@ export default function ManagerProductCatalogPanel() {
       <label className="grid gap-1 text-sm font-medium text-slate-700">Original price<input className={input} type="number" min="0" step="0.01" value={form.originalPrice} onChange={(event) => setForm((old) => ({ ...old, originalPrice: event.target.value }))} /></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">Discount %<input className={input} type="number" min="0" max="100" step="1" value={form.discountPercent} onChange={(event) => setForm((old) => ({ ...old, discountPercent: event.target.value }))} /></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">Final selling price<input className={input} type="number" min="0" step="0.01" value={form.finalPrice} onChange={(event) => setForm((old) => ({ ...old, finalPrice: event.target.value }))} /></label>
-      <label className="grid gap-1 text-sm font-medium text-slate-700">Escrow fee %<input className={input} type="number" min="0" step="0.01" value={form.escrowFeePercent} onChange={(event) => setForm((old) => ({ ...old, escrowFeePercent: event.target.value }))} /></label>
+      <label className="grid gap-1 text-sm font-medium text-slate-700">Escrow fee %<input className={input} type="number" value={escrowFeePercent ?? ''} readOnly aria-readonly="true" aria-describedby="catalog-escrow-fee-help" /><span id="catalog-escrow-fee-help" className="text-xs text-slate-500">Set by the Admin Finance &amp; Escrow team. Managers cannot change this rate.</span></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">Specifications (one per line)<textarea className={input} rows={3} value={form.specificationsText} onChange={(event) => setForm((old) => ({ ...old, specificationsText: event.target.value }))} /></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">Variants (one per line)<textarea className={input} rows={3} value={form.variantsText} onChange={(event) => setForm((old) => ({ ...old, variantsText: event.target.value }))} /></label>
       <div className="flex gap-2 sm:col-span-2"><button disabled={busy} className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Saving…' : editingId ? 'Save catalog product' : 'Add catalog product'}</button>{editingId && <button type="button" onClick={reset} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Cancel</button>}</div>

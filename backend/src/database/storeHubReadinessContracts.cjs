@@ -237,11 +237,18 @@ function createStoreHubReadinessContracts() {
 
     const catalogColumns = [
         ...cols('store_hub_product_catalog', [['id','uuid',false],['business_id','uuid',false],['sku','text',false],['name','text',false],['description','text',true],['category','text',false],['barcode','text',true],['gtin','text',true],['status','text',false],['images','_text',false],['specifications','jsonb',false],['variants','jsonb',false],['stock_quantity','int4',false],['original_price','numeric',true],['discount_percent','int4',false],['final_price','numeric',true],['escrow_fee_percent','numeric',false],['created_by','uuid',true],['updated_by','uuid',true],['created_at','timestamptz',false],['updated_at','timestamptz',false]]),
-        ...cols('products', [['id','uuid',false],['business_id','uuid',true],['product_origin','text',false],['catalog_product_id','uuid',true]]),
+        ...cols('products', [['id','uuid',false],['business_id','uuid',true],['product_origin','text',false],['catalog_product_id','uuid',true],['escrow_fee','numeric',false]]),
+        ...cols('platform_escrow_fee_policy', [['id','int2',false],['fee_percent','numeric',false],['updated_by','uuid',true],['updated_at','timestamptz',false]]),
+        ...cols('platform_escrow_fee_audit', [['id','uuid',false],['actor_user_id','uuid',true],['previous_fee_percent','numeric',false],['new_fee_percent','numeric',false],['created_at','timestamptz',false]]),
         ...cols('businesses', [['id','uuid',false]]), ...cols('users', [['id','uuid',false]]),
     ];
     const catalogObjects = objectChecks({
         constraints: [
+            ['platform_escrow_fee_policy','platform_escrow_fee_policy_pkey','p',['id']],
+            ['platform_escrow_fee_policy','platform_escrow_fee_policy_id_check','c',['id = 1']],
+            ['platform_escrow_fee_policy','platform_escrow_fee_policy_fee_percent_check','c',['fee_percent >= 0','fee_percent <= 100']],
+            ['platform_escrow_fee_audit','platform_escrow_fee_audit_pkey','p',['id']],
+            ['platform_escrow_fee_audit','platform_escrow_fee_audit_actor_user_id_fkey','f',['actor_user_id','references users(id)','on delete set null']],
             ['store_hub_product_catalog','store_hub_product_catalog_business_id_fkey','f',['business_id','references businesses(id)','on delete restrict']],
             ['store_hub_product_catalog','store_hub_product_catalog_created_by_fkey','f',['created_by','references users(id)','on delete set null']],
             ['store_hub_product_catalog','store_hub_product_catalog_updated_by_fkey','f',['updated_by','references users(id)','on delete set null']],
@@ -260,6 +267,7 @@ function createStoreHubReadinessContracts() {
             ['products','products_catalog_business_fkey','f',['catalog_product_id','business_id','store_hub_product_catalog','id','business_id']],
         ],
         indexes: [
+            ['platform_escrow_fee_audit','idx_platform_escrow_fee_audit_created',false,['created_at DESC']],
             ['store_hub_product_catalog','store_hub_product_catalog_id_business_id_key',true,['id','business_id']],
             ['store_hub_product_catalog','idx_store_hub_product_catalog_business_sku',true,['business_id','lower(btrim(sku))']],
             ['store_hub_product_catalog','idx_store_hub_product_catalog_business_barcode',true,['business_id','btrim(barcode)','barcode is not null']],
@@ -269,11 +277,13 @@ function createStoreHubReadinessContracts() {
             ['products','idx_products_catalog_product',false,['catalog_product_id','catalog_product_id is not null']],
         ],
         triggers: [
+            ['platform_escrow_fee_audit','trg_platform_escrow_fee_audit_append_only','reject_store_hub_audit_mutation',['before','delete','update']],
             ['store_hub_product_catalog','trg_store_hub_product_catalog_updated_at','set_updated_at',['before update']],
             ['products','trg_products_business_identity_immutable','prevent_product_business_identity_change',['before update of product_origin, business_id']],
             ['products','trg_store_hub_catalog_listing_guard','enforce_store_hub_catalog_listing',['before insert or update of catalog_product_id']],
         ],
         functions: [
+            ['reject_store_hub_audit_mutation',['raise exception']],
             ['prevent_product_business_identity_change',['new.product_origin is distinct from old.product_origin','new.business_id is distinct from old.business_id']],
             ['enforce_store_hub_catalog_listing',["new.product_origin = 'store_hub_business'",'new.catalog_product_id is null','catalog_status','new.business_id','active','immutable']],
             ['set_updated_at',['new.updated_at = now()']],

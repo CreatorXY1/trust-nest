@@ -2558,6 +2558,28 @@ CREATE TABLE IF NOT EXISTS store_hub_product_catalog (
   UNIQUE (id, business_id)
 );
 
+CREATE TABLE IF NOT EXISTS platform_escrow_fee_policy (
+  id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  fee_percent NUMERIC(5,2) NOT NULL CHECK (fee_percent BETWEEN 0 AND 100),
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS platform_escrow_fee_audit (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  previous_fee_percent NUMERIC(5,2) NOT NULL,
+  new_fee_percent NUMERIC(5,2) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_platform_escrow_fee_audit_created
+  ON platform_escrow_fee_audit (created_at DESC);
+DROP TRIGGER IF EXISTS trg_platform_escrow_fee_audit_append_only ON platform_escrow_fee_audit;
+CREATE TRIGGER trg_platform_escrow_fee_audit_append_only
+BEFORE UPDATE OR DELETE ON platform_escrow_fee_audit
+FOR EACH ROW EXECUTE FUNCTION reject_store_hub_audit_mutation();
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_store_hub_product_catalog_business_sku
   ON store_hub_product_catalog (business_id, LOWER(BTRIM(sku)));
 CREATE UNIQUE INDEX IF NOT EXISTS idx_store_hub_product_catalog_business_barcode

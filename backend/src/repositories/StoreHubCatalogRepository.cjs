@@ -48,6 +48,8 @@ class StoreHubCatalogRepository {
 
     async create({ businessId, actorId, product }) {
         return this.withManagerTransaction({ businessId, actorId }, async (client) => {
+            const feePolicy = await client.query('SELECT fee_percent FROM platform_escrow_fee_policy WHERE id=1 FOR SHARE');
+            if (!feePolicy.rowCount) throw new Error('Platform escrow fee policy is not configured.');
             const result = await client.query(
                 `INSERT INTO store_hub_product_catalog
                     (business_id,sku,name,description,category,barcode,gtin,images,specifications,variants,
@@ -57,7 +59,7 @@ class StoreHubCatalogRepository {
                     stock_quantity,original_price,discount_percent,final_price,escrow_fee_percent,created_at,updated_at`,
                 [businessId,product.sku,product.name,product.description,product.category,product.barcode,product.gtin,
                     product.images,JSON.stringify(product.specifications),JSON.stringify(product.variants),product.stockQuantity,
-                    product.originalPrice,product.discountPercent,product.finalPrice,product.escrowFeePercent,actorId]
+                    product.originalPrice,product.discountPercent,product.finalPrice,feePolicy.rows[0].fee_percent,actorId]
             );
             const row = result.rows[0];
             await this.writeAudit(client,{businessId,actorId,action:'STORE_HUB_CATALOG_PRODUCT_CREATED',row,
@@ -68,6 +70,8 @@ class StoreHubCatalogRepository {
 
     async update({ businessId, actorId, productId, product }) {
         return this.withManagerTransaction({ businessId, actorId }, async (client) => {
+            const feePolicy = await client.query('SELECT fee_percent FROM platform_escrow_fee_policy WHERE id=1 FOR SHARE');
+            if (!feePolicy.rowCount) throw new Error('Platform escrow fee policy is not configured.');
             const result = await client.query(
                 `UPDATE store_hub_product_catalog
                     SET name=$1,description=$2,category=$3,barcode=$4,gtin=$5,images=$6,specifications=$7::jsonb,
@@ -78,7 +82,7 @@ class StoreHubCatalogRepository {
                     stock_quantity,original_price,discount_percent,final_price,escrow_fee_percent,created_at,updated_at`,
                 [product.name,product.description,product.category,product.barcode,product.gtin,product.images,
                     JSON.stringify(product.specifications),JSON.stringify(product.variants),product.stockQuantity,
-                    product.originalPrice,product.discountPercent,product.finalPrice,product.escrowFeePercent,actorId,productId,businessId]
+                    product.originalPrice,product.discountPercent,product.finalPrice,feePolicy.rows[0].fee_percent,actorId,productId,businessId]
             );
             const row=result.rows[0];
             if (!row) return null;
