@@ -12,6 +12,8 @@ const { StoreHubPayoutController } = require('../controllers/StoreHubPayoutContr
 const { StoreHubCatalogRepository } = require('../repositories/StoreHubCatalogRepository.cjs');
 const { StoreHubCatalogService } = require('../services/StoreHubCatalogService.cjs');
 const { StoreHubCatalogController } = require('../controllers/StoreHubCatalogController.cjs');
+const { PlatformEscrowFeePolicyRepository } = require('../repositories/PlatformEscrowFeePolicyRepository.cjs');
+const { PlatformEscrowFeePolicyController } = require('../controllers/PlatformEscrowFeePolicyController.cjs');
 const { StoreHubAccountTransitionRepository } = require('../repositories/StoreHubAccountTransitionRepository.cjs');
 const { StoreHubAccountTransitionService } = require('../services/StoreHubAccountTransitionService.cjs');
 const { StoreHubAccountTransitionController } = require('../controllers/StoreHubAccountTransitionController.cjs');
@@ -58,6 +60,8 @@ function registerStoreHubRoutes(app, deps) {
         uuid:deps.uuid,
     });
     const catalogController = new StoreHubCatalogController({service:catalogService,formatError:deps.formatError});
+    const feePolicyRepository = new PlatformEscrowFeePolicyRepository({db:deps.db});
+    const feePolicyController = new PlatformEscrowFeePolicyController({repository:feePolicyRepository,formatError:deps.formatError});
     const transitionRepository=new StoreHubAccountTransitionRepository({db:deps.db});
     const transitionService=new StoreHubAccountTransitionService({repository:transitionRepository,uuid:deps.uuid});
     const transitionController=new StoreHubAccountTransitionController({service:transitionService,formatError:deps.formatError});
@@ -102,6 +106,7 @@ function registerStoreHubRoutes(app, deps) {
     app.post('/api/store-hub/setup/redeem',workforceSetupLimiter,readinessGate('WORKFORCE'),workforceController.redeemNew);
     app.post('/api/store-hub/setup/redeem-existing',requireAuth,workforceSetupLimiter,readinessGate('WORKFORCE'),workforceController.redeemExisting);
     const requireStoreHubRole=deps.requireStoreHubRole??(()=>((_req,res)=>res.status(503).json({message:'Store Hub authorization is unavailable.'})));
+    app.get('/api/store-hub/catalog/fee-policy',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('CATALOG'),feePolicyController.get);
     app.get('/api/store-hub/catalog',requireAuth,requireStoreHubRole('MANAGER','SELLER'),readinessGate('CATALOG'),catalogController.list);
     const catalogCreateUpload = deps.productImageUpload?.array?.('images', 15)
         ?? ((_req,res)=>res.status(503).json({message:'Catalog image upload is unavailable.'}));

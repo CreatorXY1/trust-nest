@@ -79,6 +79,9 @@ export default function AdminEscrowCenterPage() {
   const [settlements, setSettlements] = useState([]);
   const [monitoring, setMonitoring] = useState(null);
   const [audit, setAudit] = useState([]);
+  const [feePolicy, setFeePolicy] = useState(null);
+  const [feeDraft, setFeeDraft] = useState('');
+  const [canUpdateFeePolicy, setCanUpdateFeePolicy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -92,18 +95,22 @@ export default function AdminEscrowCenterPage() {
     try {
       setLoading(true);
       setError('');
-      const [overviewData, ledgerData, settlementsData, monitoringData, auditData] = await Promise.all([
+      const [overviewData, ledgerData, settlementsData, monitoringData, auditData, feePolicyData] = await Promise.all([
         adminEscrowAPI.overview(),
         adminEscrowAPI.ledger({ limit: 100 }),
         adminEscrowAPI.settlements({ limit: 100 }),
         adminEscrowAPI.monitoring(),
         adminEscrowAPI.audit(),
+        adminEscrowAPI.feePolicy(),
       ]);
       setOverview(overviewData.overview);
       setLedger(ledgerData.ledger ?? []);
       setSettlements(settlementsData.settlements ?? []);
       setMonitoring(monitoringData.monitoring);
       setAudit(auditData.audit ?? []);
+      setFeePolicy(feePolicyData.policy);
+      setFeeDraft(String(feePolicyData.policy.fee_percent));
+      setCanUpdateFeePolicy(feePolicyData.canUpdate === true);
     } catch (err) {
       setError(err.message ?? 'Failed to load escrow center.');
     } finally {
@@ -127,6 +134,23 @@ export default function AdminEscrowCenterPage() {
       await loadAll();
     } catch (err) {
       setError(err.message ?? 'Escrow action failed.');
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function saveFeePolicy(event) {
+    event.preventDefault();
+    setActionLoading(true);
+    setError('');
+    setSuccess('');
+    try {
+      const result = await adminEscrowAPI.updateFeePolicy({ feePercent: Number(feeDraft) });
+      setFeePolicy(result.policy);
+      setFeeDraft(String(result.policy.fee_percent));
+      setSuccess('Escrow fee rate updated for all Store Hub catalog products and linked Seller listings.');
+    } catch (err) {
+      setError(err.message ?? 'Escrow fee rate could not be updated.');
     } finally {
       setActionLoading(false);
     }
@@ -182,6 +206,22 @@ export default function AdminEscrowCenterPage() {
 
           {tab === 'Overview' && (
             <div className="space-y-6">
+              <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm" aria-labelledby="escrow-fee-policy-title">
+                <h2 id="escrow-fee-policy-title" className="text-lg font-display font-bold text-navy-950">Store Hub escrow fee rate</h2>
+                <p className="mt-1 text-sm text-slate-muted">This platform-wide rate is applied to Store Hub catalog products and their linked Seller listings. Finance &amp; Escrow team leaders can change it.</p>
+                {canUpdateFeePolicy ? (
+                  <form onSubmit={saveFeePolicy} className="mt-4 flex flex-wrap items-end gap-3">
+                    <FormField label="Escrow fee %">
+                      <TextInput type="number" min="0" max="100" step="0.01" required value={feeDraft} onChange={(event) => setFeeDraft(event.target.value)} />
+                    </FormField>
+                    <button type="submit" disabled={actionLoading || feeDraft === '' || Number(feeDraft) === Number(feePolicy?.fee_percent)} className="rounded-xl bg-navy-950 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                      {actionLoading ? 'Saving…' : 'Update Store Hub rate'}
+                    </button>
+                  </form>
+                ) : (
+                  <p className="mt-3 text-sm font-semibold text-navy-950">Current rate: {feePolicy?.fee_percent}% <span className="font-normal text-slate-muted">(read-only; Finance &amp; Escrow team leader access required to change)</span></p>
+                )}
+              </section>
               <div className="grid gap-4 md:grid-cols-4">
                 <StatCard label="Total Held Funds" value={currency(overview.totalHeldFunds)} />
                 <StatCard label="Total Released Funds" value={currency(overview.totalReleasedFunds)} />

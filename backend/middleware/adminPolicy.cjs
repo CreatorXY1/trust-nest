@@ -169,6 +169,7 @@ const CANONICAL_POLICY = {
             'escrow.refund',
             'escrow.partial_refund',
             'escrow.adjustment',
+            'escrow.settings.update',
             'cases.docket.view',
             'cases.rfi.create',
             'cases.rfi.view',

@@ -3,6 +3,8 @@
 const { EscrowRepository } = require('../repositories/EscrowRepository.cjs');
 const { EscrowService } = require('../services/EscrowService.cjs');
 const { EscrowController } = require('../controllers/EscrowController.cjs');
+const { PlatformEscrowFeePolicyRepository } = require('../repositories/PlatformEscrowFeePolicyRepository.cjs');
+const { PlatformEscrowFeePolicyController } = require('../controllers/PlatformEscrowFeePolicyController.cjs');
 
 function createEscrowController(deps) {
     const escrowService = deps.escrowService || new EscrowService({
@@ -37,12 +39,19 @@ function registerAdminEscrowRoutes(app, deps) {
 
     const paymentsModuleGuard = requireModuleAccess('payments');
     const paymentsViewGuard = requirePermissionCheck('payments.view', 'FINANCE_AND_ESCROW');
+    const feePolicyController = new PlatformEscrowFeePolicyController({
+        repository:new PlatformEscrowFeePolicyRepository({db:deps.db}),
+        formatError:deps.formatError,
+    });
 
     app.get('/api/admin/escrow', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowOverview);
     app.get('/api/admin/escrow/ledger', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowLedger);
     app.get('/api/admin/escrow/settlements', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowSettlements);
     app.get('/api/admin/escrow/monitoring', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowMonitoring);
     app.get('/api/admin/escrow/audit', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowAudit);
+    app.get('/api/admin/escrow/fee-policy',auth,paymentsModuleGuard,paymentsViewGuard,feePolicyController.get);
+    app.put('/api/admin/escrow/fee-policy',auth,paymentsModuleGuard,
+        requirePermissionCheck('escrow.settings.update','FINANCE_AND_ESCROW'),feePolicyController.update);
     app.get('/api/admin/reports/escrow', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowReports);
 
     app.post(
