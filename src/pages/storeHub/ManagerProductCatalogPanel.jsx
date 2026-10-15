@@ -6,6 +6,7 @@ const EMPTY = { sku: '', name: '', category: '', description: '', barcode: '', g
 export default function ManagerProductCatalogPanel() {
   const [products, setProducts] = useState([]);
   const [form, setForm] = useState(EMPTY);
+  const [imageFiles, setImageFiles] = useState([]);
   const [editingId, setEditingId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -24,14 +25,19 @@ export default function ManagerProductCatalogPanel() {
     setError(''); setMessage('');
   }
 
-  function reset() { setEditingId(''); setForm(EMPTY); }
+  function reset() { setEditingId(''); setForm(EMPTY); setImageFiles([]); }
 
   async function submit(event) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
     const payload = { ...form, sku: form.sku.trim(), name: form.name.trim(), category: form.category.trim(), description: form.description.trim(), barcode: form.barcode.trim() || null, gtin: form.gtin.trim() || null, stockQuantity: Number(form.stockQuantity), originalPrice: form.originalPrice === '' ? null : Number(form.originalPrice), discountPercent: Number(form.discountPercent), finalPrice: form.finalPrice === '' ? null : Number(form.finalPrice), escrowFeePercent: Number(form.escrowFeePercent), specifications: form.specificationsText.split('\n').map((value) => value.trim()).filter(Boolean), variants: form.variantsText.split('\n').map((value) => value.trim()).filter(Boolean) };
     try {
       if (editingId) await authAPI.updateStoreHubCatalogProduct(editingId, payload);
-      else await authAPI.createStoreHubCatalogProduct(payload);
+      else {
+        const body = new FormData();
+        body.append('product', JSON.stringify(payload));
+        imageFiles.forEach((file) => body.append('images', file));
+        await authAPI.createStoreHubCatalogProduct(body);
+      }
       reset(); setMessage(editingId ? 'Catalog product updated.' : 'Catalog product created.'); await refresh();
     } catch (failure) { setError(failure.message || 'Catalog product could not be saved.'); }
     finally { setBusy(false); }
@@ -69,6 +75,21 @@ export default function ManagerProductCatalogPanel() {
       <label className="grid gap-1 text-sm font-medium text-slate-700">Barcode (optional)<input className={input} maxLength={128} value={form.barcode} onChange={(event) => setForm((old) => ({ ...old, barcode: event.target.value }))} /></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">GTIN (optional)<input className={input} inputMode="numeric" maxLength={14} value={form.gtin} onChange={(event) => setForm((old) => ({ ...old, gtin: event.target.value }))} /></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700 sm:col-span-2">Product description<textarea className={input} rows={3} maxLength={2000} value={form.description} onChange={(event) => setForm((old) => ({ ...old, description: event.target.value }))} /></label>
+      {!editingId && <div className="grid gap-2 sm:col-span-2">
+        <span className="text-sm font-medium text-slate-700">Product photos (optional, up to 15)</span>
+        <label className="w-fit cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 focus-within:outline focus-within:outline-2 focus-within:outline-emerald-700">
+          Attach product photos
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple className="sr-only" disabled={busy} onChange={(event) => {
+            const selected = Array.from(event.target.files ?? []);
+            if (selected.length > 15) { setError('Choose no more than 15 product photos.'); }
+            else if (selected.some((file) => file.size > 10 * 1024 * 1024)) { setError('Each product photo must be 10 MB or smaller.'); }
+            else { setImageFiles(selected); setError(''); }
+            event.target.value = '';
+          }} />
+        </label>
+        {imageFiles.length > 0 && <p className="text-xs text-slate-600" aria-live="polite">{imageFiles.length} photo{imageFiles.length === 1 ? '' : 's'} selected: {imageFiles.map((file) => file.name).join(', ')}</p>}
+        <span className="text-xs text-slate-500">JPEG, PNG, WebP, or GIF. Maximum 10 MB per photo. Photos are uploaded with the catalog product when you select Add catalog product.</span>
+      </div>}
       <label className="grid gap-1 text-sm font-medium text-slate-700">Total available stock<input className={input} type="number" min="0" step="1" value={form.stockQuantity} onChange={(event) => setForm((old) => ({ ...old, stockQuantity: event.target.value }))} /></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">Original price<input className={input} type="number" min="0" step="0.01" value={form.originalPrice} onChange={(event) => setForm((old) => ({ ...old, originalPrice: event.target.value }))} /></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">Discount %<input className={input} type="number" min="0" max="100" step="1" value={form.discountPercent} onChange={(event) => setForm((old) => ({ ...old, discountPercent: event.target.value }))} /></label>

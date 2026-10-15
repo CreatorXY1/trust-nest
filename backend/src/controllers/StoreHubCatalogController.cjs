@@ -18,7 +18,16 @@ class StoreHubCatalogController {
         catch(error){return this.sendError(res,error,'list');}
     };
     create=async(req,res)=>{
-        try{return res.status(201).json(await this.service.create({businessId:req.storeHubContext.businessId,actorId:req.user.id,body:req.body}));}
+        try{
+            let body=req.body;
+            if(typeof req.body?.product==='string'){
+                try{body=JSON.parse(req.body.product);}
+                catch{return res.status(400).json({message:'Catalog product details are invalid.',code:'INVALID_PRODUCT_PAYLOAD'});}
+            }
+            return res.status(201).json(await this.service.create({
+                businessId:req.storeHubContext.businessId,actorId:req.user.id,body,files:req.files??[],
+            }));
+        }
         catch(error){return this.sendError(res,error,'create');}
     };
     update=async(req,res)=>{

@@ -69,8 +69,20 @@ class StoreHubCatalogService {
         return {products:await this.repository.list(businessId,{includeInactive})};
     }
 
-    async create({businessId,actorId,body}) {
+    async create({businessId,actorId,body,files=[]}) {
         const product=this.validate(body,{creating:true});
+        if(files.length){
+            if (!this.uploadFile || !this.uuid) throw new StoreHubCatalogError('Catalog image storage is unavailable.',503,'IMAGE_STORAGE_UNAVAILABLE');
+            if (files.length > 15) throw new StoreHubCatalogError('A catalog product can have at most 15 images.',400,'TOO_MANY_IMAGES');
+            const uploadedImages=[];
+            for(const file of files){
+                const imageUrl=await this.uploadFile(file.buffer,file.mimetype,
+                    `products/catalog/${businessId}/${this.uuid()}`);
+                if(typeof imageUrl!=='string'||!imageUrl.trim()) throw new StoreHubCatalogError('A catalog image could not be stored.',502,'IMAGE_UPLOAD_FAILED');
+                uploadedImages.push(imageUrl);
+            }
+            product.images=uploadedImages;
+        }
         try{return {product:await this.repository.create({businessId,actorId,product})};}
         catch(error){if(error?.code==='23505')throw new StoreHubCatalogError('This SKU, barcode, or GTIN is already used by a catalog product in this Business.',409,'CATALOG_IDENTIFIER_CONFLICT');throw error;}
     }
