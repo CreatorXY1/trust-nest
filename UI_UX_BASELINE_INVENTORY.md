@@ -263,3 +263,22 @@ The following are **UNKNOWN-RUNTIME** until directly checked:
 - [ ] Proposed design system and Stitch plan reviewed before implementation.
 
 **Current conclusion:** source topology and the principal route/component sets are identified. This is a useful initial source inventory, but it is not yet a complete visual/interaction baseline. No application files were changed and no tests were run.
+
+
+## 10. Second-pass source reconciliation
+
+The first route/component map has now been cross-referenced with the frontend service layer, current modular backend route registrations, Admin preload/IPC client and selected authorization policy.
+
+**Detailed source map:** [UI_UX_WORKFLOW_DEPENDENCY_MAP.md](https://github.com/CreatorXY1/trust-nest/blob/docs/ui-ux-baseline-inventory/UI_UX_WORKFLOW_DEPENDENCY_MAP.md).
+
+Confirmed findings at the pinned source revision:
+
+1. **Embedded screens:** SellerInventoryPage is imported into SellerProductsPage, and DeliveryWorkspacePage is imported into SellerOrdersPage as a delivery-assignment panel. They must be inventoried as nested views, not additional routes solely because they are files.
+2. **Redirected legacy auth pages:** current App.jsx redirects /seller/login to /store-hub/login and /seller/register to /store-hub/register-business. SellerLoginPage and SellerRegistrationPage are not rendered by the current route table; preserve the current redirects unless restoration is explicitly approved.
+3. **Admin Orders screen/route is absent from current source assembly:** registerModularRoutes calls registerOrderRoutes, and backend/src/routes/order.routes.cjs registers seller order routes only. The current AdminShell has no OrdersView/Logistics module. Historic documents describing an Admin Orders/Fulfillment view must be reconciled separately and must not be treated as proof of current functionality or as evidence that the historic F-01 investigation is closed.
+4. **Admin Payments tabs do not match all declared API/IPC methods:** monitoring, audit and reports methods exist in preload/IPC/apiClient, but the current PaymentsView only renders Overview, Escrow Ledger, Settlements and Store Hub Payout Review tabs. The three additional surfaces are not reachable through that view's tab list/render branches at this revision.
+5. **Admin payment action visibility does not reflect each action permission:** PaymentsView exposes Release, Full Refund, Partial Refund and Freeze buttons without receiving effectivePermissions. Backend routes enforce distinct permissions, and current policy gives Finance TEAM_MEMBER escrow.release/freeze while refund/partial-refund/adjustment are TEAM_LEADER grants. Treat this as a UI affordance/permission-feedback mismatch; it is not evidence of a backend bypass.
+6. **Payout-destination review is not escrow movement:** Store Hub payout review is nested under Admin Payments but uses store_hub payout-destination permissions, separate from escrow release/refund permissions.
+7. **Runtime proof remains outstanding:** none of these source findings proves appearance, focus behavior, responsive behavior, production authorization or whether the expected live API outcomes occur. No tests were run as part of this pass.
+
+A complete importer/reference audit, screenshot capture across role-specific live views and targeted test execution are still required before this inventory can be marked complete.
