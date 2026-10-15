@@ -106,6 +106,8 @@ import {
   AdminStoreHubTransitionCloseoutReport,
   ProductsListRequest,
   ProductsReviewRequest,
+  ProductsEscrowFeePolicyUpdateRequest,
+  AdminProductsEscrowFeePolicy,
   AdminProductsSummary,
   AdminProductsData,
   AdminProductReviewResult,
@@ -221,6 +223,8 @@ export interface AdminApi {
   getProductsSummary(): Promise<AdminProductsSummary>;
   listProducts(query?: ProductsListRequest): Promise<AdminProductsData>;
   reviewProduct(req: ProductsReviewRequest): Promise<AdminProductReviewResult>;
+  getProductsEscrowFeePolicy(): Promise<AdminProductsEscrowFeePolicy>;
+  updateProductsEscrowFeePolicy(req: ProductsEscrowFeePolicyUpdateRequest): Promise<AdminProductsEscrowFeePolicy>;
   // Wave-2 — Logistics
   getLogisticsSummary(): Promise<AdminLogisticsSummary>;
   updateLogistics(req: LogisticsUpdateRequest): Promise<AdminLogisticsUpdateResult>;
@@ -359,6 +363,8 @@ const adminApi: AdminApi = {
   getProductsSummary: () => invokeChannel<AdminProductsSummary>(ADMIN_CHANNELS.PRODUCTS_SUMMARY),
   listProducts: (query?) => invokeChannel<AdminProductsData>(ADMIN_CHANNELS.PRODUCTS_LIST, query),
   reviewProduct: (req) => invokeChannel<AdminProductReviewResult>(ADMIN_CHANNELS.PRODUCTS_REVIEW, req),
+  getProductsEscrowFeePolicy: () => invokeChannel<AdminProductsEscrowFeePolicy>(ADMIN_CHANNELS.PRODUCTS_ESCROW_FEE_POLICY_GET),
+  updateProductsEscrowFeePolicy: (req) => invokeChannel<AdminProductsEscrowFeePolicy>(ADMIN_CHANNELS.PRODUCTS_ESCROW_FEE_POLICY_UPDATE, req),
   // Wave-2 — Logistics
   getLogisticsSummary: () => invokeChannel<AdminLogisticsSummary>(ADMIN_CHANNELS.LOGISTICS_SUMMARY),
   updateLogistics: (req) => invokeChannel<AdminLogisticsUpdateResult>(ADMIN_CHANNELS.LOGISTICS_UPDATE, req),

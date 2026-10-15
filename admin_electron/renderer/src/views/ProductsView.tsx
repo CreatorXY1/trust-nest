@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import type { AdminApi } from '../../../preload/index';
-import type { AdminProductRecord, AdminProductsSummary } from '../../../shared/ipc-contracts';
+import type { AdminProductRecord, AdminProductsEscrowFeePolicy, AdminProductsSummary } from '../../../shared/ipc-contracts';
 import { AppError } from '../../../shared/ipc-contracts';
 
 interface ProductsViewProps {
@@ -26,6 +26,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
   const [statusFilter, setStatusFilter] = useState('');
   const [modal, setModal] = useState<ReviewModalState | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [feePolicy, setFeePolicy] = useState<AdminProductsEscrowFeePolicy | null>(null);
+  const [feeDraft, setFeeDraft] = useState('');
+  const [feeLoading, setFeeLoading] = useState(true);
+  const [feeSaving, setFeeSaving] = useState(false);
+  const [feeError, setFeeError] = useState<string | null>(null);
+  const [feeSuccess, setFeeSuccess] = useState<string | null>(null);
 
   const handleError = useCallback((err: unknown) => {
     if (err instanceof AppError) {
@@ -54,6 +60,46 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
   }, [api, handleError]);
 
   useEffect(() => { load(); }, [load]);
+
+  const loadFeePolicy = useCallback(async () => {
+    setFeeLoading(true);
+    setFeeError(null);
+    try {
+      const result = await api.getProductsEscrowFeePolicy();
+      setFeePolicy(result);
+      setFeeDraft(String(result.policy.fee_percent));
+    } catch (err) {
+      if (handleError(err)) return;
+      setFeeError(err instanceof Error ? err.message : 'Failed to load Store Hub escrow fee policy');
+    } finally {
+      setFeeLoading(false);
+    }
+  }, [api, handleError]);
+
+  useEffect(() => { loadFeePolicy(); }, [loadFeePolicy]);
+
+  const saveFeePolicy = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const feePercent = Number(feeDraft);
+    if (!Number.isFinite(feePercent) || feePercent < 0 || feePercent > 100 || Math.round(feePercent * 100) !== feePercent * 100) {
+      setFeeError('Enter a rate from 0 to 100 with no more than two decimal places.');
+      return;
+    }
+    setFeeSaving(true);
+    setFeeError(null);
+    setFeeSuccess(null);
+    try {
+      const result = await api.updateProductsEscrowFeePolicy({ feePercent });
+      setFeePolicy(result);
+      setFeeDraft(String(result.policy.fee_percent));
+      setFeeSuccess('Global Store Hub escrow fee rate updated. Existing orders are unchanged.');
+    } catch (err) {
+      if (handleError(err)) return;
+      setFeeError(err instanceof Error ? err.message : 'Failed to update Store Hub escrow fee policy');
+    } finally {
+      setFeeSaving(false);
+    }
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,6 +134,23 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
         <h1 className="view-title">Product Catalog</h1>
         <button id="products-refresh-btn" type="button" className="btn btn-secondary" onClick={() => load(search, statusFilter)}>↻ Refresh</button>
       </div>
+
+      <section className="metric-card" aria-labelledby="store-hub-fee-title" style={{ marginBottom: '1.5rem', padding: '1.25rem' }}>
+        <h2 id="store-hub-fee-title" className="metric-label">Global Store Hub escrow fee</h2>
+        <p className="text-sm">Applies to Store Hub catalog products and linked seller listings. Existing orders are not changed.</p>
+        {feeLoading ? <p className="text-sm">Loading current rate…</p> : feePolicy && (
+          <form onSubmit={saveFeePolicy} style={{ display: 'flex', alignItems: 'end', gap: '0.75rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label htmlFor="store-hub-escrow-fee" className="form-label">Fee rate (%)</label>
+              <input id="store-hub-escrow-fee" className="filter-input" type="number" min="0" max="100" step="0.01" value={feeDraft} onChange={(event) => setFeeDraft(event.target.value)} disabled={!feePolicy.canUpdate || feeSaving} />
+            </div>
+            {feePolicy.canUpdate && <button className="btn btn-primary" type="submit" disabled={feeSaving}>{feeSaving ? 'Saving…' : 'Update global rate'}</button>}
+            {!feePolicy.canUpdate && <span className="text-sm">Only a Marketplace &amp; Catalog Team Leader can change this rate.</span>}
+          </form>
+        )}
+        {feeError && <div className="alert alert-danger" role="alert">{feeError} <button type="button" className="btn btn-secondary" onClick={loadFeePolicy}>Retry</button></div>}
+        {feeSuccess && <div className="alert alert-success" role="status">{feeSuccess}</div>}
+      </section>
 
       {summary && (
         <div className="metrics-grid" style={{ marginBottom: '1.5rem' }}>

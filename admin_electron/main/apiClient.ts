@@ -91,6 +91,8 @@ import {
   AdminProductsSummary,
   AdminProductsData,
   AdminProductReviewResult,
+  AdminProductsEscrowFeePolicy,
+  ProductsEscrowFeePolicyUpdateRequest,
   LogisticsUpdateRequest,
   AdminLogisticsSummary,
   AdminLogisticsUpdateResult,
@@ -1503,6 +1505,28 @@ export class AdminApiClient {
     try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
     if (!response.ok) throw backendError(body, 'Failed to review product', response.status);
     return { success: true, productId: req.productId, action: req.action };
+  }
+
+  public async getProductsEscrowFeePolicy(token: string): Promise<AdminProductsEscrowFeePolicy> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/marketplace/escrow-fee-policy`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch Store Hub escrow fee policy', response.status);
+    return body as AdminProductsEscrowFeePolicy;
+  }
+
+  public async updateProductsEscrowFeePolicy(token: string, req: ProductsEscrowFeePolicyUpdateRequest): Promise<AdminProductsEscrowFeePolicy> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/marketplace/escrow-fee-policy`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify(req),
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to update Store Hub escrow fee policy', response.status);
+    return { ...body, canUpdate: true } as AdminProductsEscrowFeePolicy;
   }
 
   // ── Wave-2 — Logistics (Fulfillment & Logistics) ──────────────────────────

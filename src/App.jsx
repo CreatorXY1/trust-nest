@@ -53,8 +53,6 @@ import StoreHubOwnerEmailConfirmationPage from './pages/storeHub/StoreHubOwnerEm
 import StoreHubManagerRecoveryPage from './pages/storeHub/StoreHubManagerRecoveryPage';
 import StoreHubSetupAccountPage from './pages/storeHub/StoreHubSetupAccountPage';
 import DeliveryWorkerPortalPage from './pages/delivery/DeliveryWorkerPortalPage';
-import AdminEscrowCenterPage from './pages/admin/AdminEscrowCenterPage';
-import AdminDisputesPage from './pages/admin/AdminDisputesPage';
 
 function NotFound() {
   return (
@@ -186,8 +184,6 @@ export default function App() {
                     {/* ── Auth-required routes ── */}
                     <Route element={<ProtectedLayout />}>
                       <Route path="/messages" element={<MessagesPage />} />
-                      <Route path="/admin/escrow" element={<AdminEscrowCenterPage />} />
-                      <Route path="/admin/disputes" element={<AdminDisputesPage />} />
                       <Route path="/profile" element={<ProfilePage />} />
                       <Route path="/feedback" element={<FeedbackPage />} />
                     </Route>

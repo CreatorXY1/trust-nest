@@ -46,6 +46,7 @@ import {
   StoreHubTransitionCloseoutRequestSchema,
   ProductsListRequestSchema,
   ProductsReviewRequestSchema,
+  ProductsEscrowFeePolicyUpdateRequestSchema,
   LogisticsUpdateRequestSchema,
   PaymentsLedgerRequestSchema,
   PaymentsSettlementsRequestSchema,
@@ -109,6 +110,7 @@ import {
   AdminProductsSummary,
   AdminProductsData,
   AdminProductReviewResult,
+  AdminProductsEscrowFeePolicy,
   AdminLogisticsSummary,
   AdminLogisticsUpdateResult,
   AdminBuyerSupportSummary,
@@ -843,6 +845,10 @@ export function registerIpcHandlers({
     handleAuthenticated(rawPayload, ProductsListRequestSchema, (token, query) => apiClient.listAdminProducts(token, query ?? undefined)));
   ipcMain.handle(ADMIN_CHANNELS.PRODUCTS_REVIEW, (_, rawPayload: unknown): Promise<IpcResult<AdminProductReviewResult>> =>
     handleAuthenticated(rawPayload, ProductsReviewRequestSchema, (token, req) => apiClient.reviewProduct(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.PRODUCTS_ESCROW_FEE_POLICY_GET, (_, rawPayload: unknown): Promise<IpcResult<AdminProductsEscrowFeePolicy>> =>
+    handleAuthenticated(rawPayload, null, (token) => apiClient.getProductsEscrowFeePolicy(token)));
+  ipcMain.handle(ADMIN_CHANNELS.PRODUCTS_ESCROW_FEE_POLICY_UPDATE, (_, rawPayload: unknown): Promise<IpcResult<AdminProductsEscrowFeePolicy>> =>
+    handleAuthenticated(rawPayload, ProductsEscrowFeePolicyUpdateRequestSchema, (token, req) => apiClient.updateProductsEscrowFeePolicy(token, req)));
 
   // ── Wave-2 Logistics Handlers ───────────────────────────────────────────────
   ipcMain.handle(ADMIN_CHANNELS.LOGISTICS_SUMMARY, (_, rawPayload: unknown): Promise<IpcResult<AdminLogisticsSummary>> =>

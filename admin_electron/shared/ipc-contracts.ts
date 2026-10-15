@@ -91,6 +91,8 @@ export const ADMIN_CHANNELS = {
   PRODUCTS_SUMMARY: 'admin:products:summary',
   PRODUCTS_LIST: 'admin:products:list',
   PRODUCTS_REVIEW: 'admin:products:review',
+  PRODUCTS_ESCROW_FEE_POLICY_GET: 'admin:products:escrowFeePolicy:get',
+  PRODUCTS_ESCROW_FEE_POLICY_UPDATE: 'admin:products:escrowFeePolicy:update',
 
   // Wave-2 — Logistics (Fulfillment & Logistics Team)
   LOGISTICS_SUMMARY: 'admin:logistics:summary',
@@ -1432,6 +1434,16 @@ export const ProductsReviewRequestSchema = z.object({
   reason: z.string().max(500).optional(),
 });
 export type ProductsReviewRequest = z.infer<typeof ProductsReviewRequestSchema>;
+
+export const ProductsEscrowFeePolicyUpdateRequestSchema = z.object({
+  feePercent: z.number().finite().min(0).max(100).refine((value) => Math.round(value * 100) === value * 100, 'Use at most two decimal places'),
+});
+export type ProductsEscrowFeePolicyUpdateRequest = z.infer<typeof ProductsEscrowFeePolicyUpdateRequestSchema>;
+
+export interface AdminProductsEscrowFeePolicy {
+  policy: { fee_percent: string | number; updated_at: string };
+  canUpdate?: boolean;
+}
 
 export interface AdminProductsSummary {
   metrics: {

@@ -49,9 +49,11 @@ function registerAdminEscrowRoutes(app, deps) {
     app.get('/api/admin/escrow/settlements', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowSettlements);
     app.get('/api/admin/escrow/monitoring', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowMonitoring);
     app.get('/api/admin/escrow/audit', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowAudit);
-    app.get('/api/admin/escrow/fee-policy',auth,paymentsModuleGuard,paymentsViewGuard,feePolicyController.get);
-    app.put('/api/admin/escrow/fee-policy',auth,paymentsModuleGuard,
-        requirePermissionCheck('escrow.settings.update','FINANCE_AND_ESCROW'),feePolicyController.update);
+    const productsModuleGuard = requireModuleAccess('products');
+    app.get('/api/admin/marketplace/escrow-fee-policy', auth, productsModuleGuard,
+        requirePermissionCheck('products.view', 'MARKETPLACE_AND_CATALOG'), feePolicyController.get);
+    app.put('/api/admin/marketplace/escrow-fee-policy', auth, productsModuleGuard,
+        requirePermissionCheck('escrow.settings.update', 'MARKETPLACE_AND_CATALOG'), feePolicyController.update);
     app.get('/api/admin/reports/escrow', auth, paymentsModuleGuard, paymentsViewGuard, controller.getAdminEscrowReports);
 
     app.post(
