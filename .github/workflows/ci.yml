@@ -16,6 +16,10 @@ env:
   TEST_HTTP_START_SERVER: "true"
   CI_ARTIFACT_DIR: ci-artifacts
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   quality-gates:
     name: Build, test, security, and smoke gates
@@ -40,6 +44,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Prepare CI diagnostics
         run: |
