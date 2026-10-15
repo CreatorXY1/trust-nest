@@ -132,7 +132,7 @@ const SOLO_PROFILES = [
             'scripts/migrations/20261015_platform_escrow_fee_policy.sql': '9eb5dfd98975da797bcb61d29267560f4cfce6eef6af5dc89251d85543e2514b',
             'src/pages/admin/AdminEscrowCenterPage.jsx': '820c8725639785399356984b91cd2bcc5e8b0b8f193a9e0bf9f6e553eeaef34e',
             'src/pages/storeHub/ManagerProductCatalogPanel.jsx': 'b3bc2980426d09f306a10d2478e65bd867dabb56d504d1e631ad78dc08b8e634',
-            'src/services/api.js': '55d75672a303aa4715b12d5005963b08593ec37e7ec3fff9f4193722d1b4460b3',
+            'src/services/api.js': '55d75672a303aa4715b12d5005963b08593ec37e7ec3fff9f4193722d1b4460b',
         },
     },
 ];
