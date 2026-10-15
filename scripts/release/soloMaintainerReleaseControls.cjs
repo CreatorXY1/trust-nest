@@ -20,6 +20,10 @@ const CATALOG_RELEASE_ID = 'trustnest-store-hub-catalog-authoritative-candidate-
 const CATALOG_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v5-catalog-authoritative-candidate.cjs');
 const CATALOG_MANIFEST_SHA256 = '14cfbfd8f7fb4ff5e3cde315d1446cc0e72549c592fd389d4e0bfa4753b2a6f3';
 const CATALOG_SOURCE_COMMIT_SHA = '4339734ae307bf3de27bd5f84d4561709d03e3fb';
+const ESCROW_FEE_RELEASE_ID = 'trustnest-store-hub-global-escrow-fee-candidate-20261015';
+const ESCROW_FEE_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v6-global-escrow-fee-candidate.cjs');
+const ESCROW_FEE_MANIFEST_SHA256 = '579256c36f466ac8c399c22927a26a1f6b127a4d70778efe17771a7f0b40fd32';
+const ESCROW_FEE_SOURCE_COMMIT_SHA = 'cdf19e82f027820a1428a59b0cba440e4e75bdc4';
 const SOLO_ARTIFACTS = [
     ...v3.ARTIFACTS.slice(13).map(({ order, version, file, checksum, ledger, handledBy, allowReconcile }) => ({ order, version, file, checksum, ledger, handledBy, allowReconcile })),
     { order: 17, version: 2026101401, file: '20261011_admin_team_structure.sql', checksum: '1823bfecda08b0eb7075f377289cc29af40c293434ebda68119e746899411f23' },
@@ -43,6 +47,18 @@ const CATALOG_SOLO_ARTIFACTS = [
         version: 2026101404,
         file: '20261014_store_hub_catalog_authoritative_product_data.sql',
         checksum: 'd1dd11d9102379faad6b7e9dce65c06b496af9730f6c51c9661072c65b6468ba',
+        ledger: 'release',
+        handledBy: 'runner',
+        allowReconcile: false,
+    },
+];
+const ESCROW_FEE_SOLO_ARTIFACTS = [
+    ...CATALOG_SOLO_ARTIFACTS,
+    {
+        order: 16,
+        version: 2026101501,
+        file: '20261015_platform_escrow_fee_policy.sql',
+        checksum: '9eb5dfd98975da797bcb61d29267560f4cfce6eef6af5dc89251d85543e2514b',
         ledger: 'release',
         handledBy: 'runner',
         allowReconcile: false,
@@ -93,6 +109,30 @@ const SOLO_PROFILES = [
             'src/pages/seller/SellerProductsPage.jsx': '5f8e42b243b2a517a55623afbfa15205d574cc3bbf0a8612a88b66fd40d634c0',
             'src/pages/storeHub/ManagerProductCatalogPanel.jsx': '1d42a526b86108e1603674975b6464a3b2ad21af92f9f7052c4b6995adfed410',
             'src/services/api.js': 'a8238df74e231379803efe0d54888e3c4818f3a4225c224295dc45f21316a551',
+        },
+    },
+    {
+        releaseId: ESCROW_FEE_RELEASE_ID,
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_GLOBAL_ESCROW_FEE',
+        manifestPath: ESCROW_FEE_MANIFEST_PATH,
+        manifestSha256: ESCROW_FEE_MANIFEST_SHA256,
+        candidateSourceCommitSha: ESCROW_FEE_SOURCE_COMMIT_SHA,
+        artifacts: ESCROW_FEE_SOLO_ARTIFACTS,
+        sourceFiles: {
+            'backend/middleware/adminPolicy.cjs': '95b0fcc161a0dc942a4fceb61402c74114c4f9a34a37d9a99569db88e8c9dad6',
+            'backend/src/controllers/PlatformEscrowFeePolicyController.cjs': '3cc96b43b14665c0c6591e3fc3001ea99f3a5ad8507d648e70f373c7cce44444',
+            'backend/src/controllers/StoreHubCatalogController.cjs': 'adc48241fb9b8d03b64fb6c5901a247c5a6e01bb92f623e52c10929f58191a8c',
+            'backend/src/database/storeHubReadinessContracts.cjs': '5ecc02c879c865561c1412f9c043983eda834c488af6cc9914c34ed949d3adb5',
+            'backend/src/repositories/PlatformEscrowFeePolicyRepository.cjs': '35c9da990f8d9a518001cdf67e22867d0ca4c5145ff9e25e223831d5ed2ec3c7',
+            'backend/src/repositories/StoreHubCatalogRepository.cjs': 'bac3cb8562439e2fe2dbd886dda30a813985fb37c90f15f3927f86a999ac58e3',
+            'backend/src/routes/escrow.routes.cjs': '4b661aff366958e74d4d30c0dcc5407475c556a48608938cbd9c90128c57a95e',
+            'backend/src/routes/storeHub.routes.cjs': '89538657d9fd58c9143fe0f23aa816cad60c4743b6c73946d081ca82fea086d3',
+            'backend/src/services/StoreHubCatalogService.cjs': '50323e957ae86f4aabd01e4633a68f035fad4fadf65fe097dd97d33a11974c2f',
+            'schema.sql': 'b17abbe77f095dafcffd27751b831d344a58ce0eb9a0b495ccb63c20b160b239',
+            'scripts/migrations/20261015_platform_escrow_fee_policy.sql': '9eb5dfd98975da797bcb61d29267560f4cfce6eef6af5dc89251d85543e2514b',
+            'src/pages/admin/AdminEscrowCenterPage.jsx': '820c8725639785399356984b91cd2bcc5e8b0b8f193a9e0bf9f6e553eeaef34e',
+            'src/pages/storeHub/ManagerProductCatalogPanel.jsx': 'b3bc2980426d09f306a10d2478e65bd867dabb56d504d1e631ad78dc08b8e634',
+            'src/services/api.js': '55d75672a303aa4715b12d5005963b08593ec37e7ec3fff9f4193722d1b4460b3',
         },
     },
 ];
@@ -349,6 +389,7 @@ module.exports = {
     READINESS_RELEASE_ID,
     READINESS_MANIFEST_SHA256,
     READINESS_SOURCE_COMMIT_SHA,
+    ESCROW_FEE_RELEASE_ID,
     getSoloSourcePaths,
     assertCandidateSourceIncluded,
     assertSoloEligibleManifest,
