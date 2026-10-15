@@ -7,6 +7,7 @@ const {
 } = require('../utils/sellerHelpers.cjs');
 
 const { evaluateSellerQualification } = require('../utils/verificationHelpers.cjs');
+const { mapProductMediaUrls } = require('../utils/productMediaUrls.cjs');
 
 class SellerServiceError extends Error {
     constructor(message, status = 500, payload = null) {
@@ -68,6 +69,7 @@ class SellerService {
         });
         return {
             ...normalized,
+            images: mapProductMediaUrls(normalized.images),
             name:row.catalog_name??normalized.name,
             description:row.catalog_description??normalized.description,
             category:row.catalog_category??normalized.category,

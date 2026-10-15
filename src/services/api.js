@@ -375,35 +375,6 @@ export const paymentsAPI = {
   cancel: (orderId) => request('/payments/cancel', { method: 'POST', body: { orderId }, auth: true }),
 };
 
-export const adminDisputesAPI = {
-  list: (params) => {
-    const q = new URLSearchParams();
-    if (params?.status) q.append('status', params.status);
-    if (params?.limit) q.append('limit', params.limit);
-    return request(`/admin/disputes?${q.toString()}`, { auth: true });
-  },
-  detail: (id) => request(`/admin/disputes/${id}`, { auth: true }),
-  analytics: () => request('/admin/disputes/analytics', { auth: true }),
-  resolve: (id, data) => request(`/admin/disputes/${id}/resolve`, { method: 'POST', body: data, auth: true }),
-  resolveAppeal: (id, data) => request(`/admin/disputes/${id}/appeal/resolve`, { method: 'POST', body: data, auth: true })
-};
-
-export const adminEscrowAPI = {
-  overview: () => request('/admin/escrow', { auth: true }),
-  ledger: (params = {}) => request(`/admin/escrow/ledger${toQuery(params)}`, { auth: true }),
-  settlements: (params = {}) => request(`/admin/escrow/settlements${toQuery(params)}`, { auth: true }),
-  monitoring: () => request('/admin/escrow/monitoring', { auth: true }),
-  audit: () => request('/admin/escrow/audit', { auth: true }),
-  feePolicy: () => request('/admin/escrow/fee-policy', { auth: true }),
-  updateFeePolicy: (data) => request('/admin/escrow/fee-policy', { method: 'PUT', body: data, auth: true }),
-  release: (data) => request('/admin/escrow/release', { method: 'POST', body: data, auth: true }),
-  refund: (data) => request('/admin/escrow/refund', { method: 'POST', body: data, auth: true }),
-  partialRefund: (data) => request('/admin/escrow/partial-refund', { method: 'POST', body: data, auth: true }),
-  freeze: (data) => request('/admin/escrow/freeze', { method: 'POST', body: data, auth: true }),
-  adjustment: (data) => request('/admin/escrow/adjustment', { method: 'POST', body: data, auth: true }),
-  reports: (params = {}) => request(`/admin/reports/escrow${toQuery(params)}`, { auth: true }),
-};
-
 export const healthAPI = {
   check: () => request('/health'),
 };

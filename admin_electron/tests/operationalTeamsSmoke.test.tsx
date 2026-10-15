@@ -88,6 +88,8 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
         ],
       }),
       reviewProduct: vi.fn().mockResolvedValue({ success: true, productId: 'prod-1', action: 'APPROVE' }),
+      getProductsEscrowFeePolicy: vi.fn().mockResolvedValue({ policy: { fee_percent: '2.50', updated_at: '2026-10-15T00:00:00.000Z' }, canUpdate: true }),
+      updateProductsEscrowFeePolicy: vi.fn().mockResolvedValue({ policy: { fee_percent: '2.50', updated_at: '2026-10-15T00:00:00.000Z' }, canUpdate: true }),
       // Wave-2: Logistics
       getLogisticsSummary: vi.fn().mockResolvedValue({
         metrics: {

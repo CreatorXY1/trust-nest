@@ -1,5 +1,7 @@
 'use strict';
 
+const { mapProductMediaUrls } = require('../utils/productMediaUrls.cjs');
+
 class StoreHubCatalogError extends Error {
     constructor(message,status=500,code=null) { super(message); this.status=status; this.code=code; }
 }
@@ -66,7 +68,8 @@ class StoreHubCatalogService {
 
     async list({businessId,includeInactive=false}) {
         if(!businessId)throw new StoreHubCatalogError('Business context is required.',403,'BUSINESS_REQUIRED');
-        return {products:await this.repository.list(businessId,{includeInactive})};
+        const products = await this.repository.list(businessId,{includeInactive});
+        return {products:products.map((product)=>({...product,images:mapProductMediaUrls(product.images)}))};
     }
 
     async create({businessId,actorId,body,files=[]}) {
@@ -83,7 +86,10 @@ class StoreHubCatalogService {
             }
             product.images=uploadedImages;
         }
-        try{return {product:await this.repository.create({businessId,actorId,product})};}
+        try{
+            const created = await this.repository.create({businessId,actorId,product});
+            return {product:{...created,images:mapProductMediaUrls(created.images)}};
+        }
         catch(error){if(error?.code==='23505')throw new StoreHubCatalogError('This SKU, barcode, or GTIN is already used by a catalog product in this Business.',409,'CATALOG_IDENTIFIER_CONFLICT');throw error;}
     }
 
@@ -91,7 +97,7 @@ class StoreHubCatalogService {
         const product=this.validate(body);
         const updated=await this.repository.update({businessId,actorId,productId,product});
         if(!updated)throw new StoreHubCatalogError('Catalog product not found in this Business.',404,'CATALOG_PRODUCT_NOT_FOUND');
-        return {product:updated};
+        return {product:{...updated,images:mapProductMediaUrls(updated.images)}};
     }
 
     async setStatus({businessId,actorId,productId,status}) {
@@ -99,7 +105,7 @@ class StoreHubCatalogService {
         if(!['ACTIVE','INACTIVE'].includes(normalized))throw new StoreHubCatalogError('Catalog status must be ACTIVE or INACTIVE.',400,'INVALID_STATUS');
         const product=await this.repository.setStatus({businessId,actorId,productId,status:normalized});
         if(!product)throw new StoreHubCatalogError('Catalog product not found in this Business.',404,'CATALOG_PRODUCT_NOT_FOUND');
-        return {product};
+        return {product:{...product,images:mapProductMediaUrls(product.images)}};
     }
 
     async uploadImages({businessId,actorId,productId,files}) {
@@ -110,7 +116,7 @@ class StoreHubCatalogService {
         }
         const product=await this.repository.addImages({businessId,actorId,productId,images:urls});
         if(!product)throw new StoreHubCatalogError('Catalog product not found in this Business.',404,'CATALOG_PRODUCT_NOT_FOUND');
-        return {product};
+        return {product:{...product,images:mapProductMediaUrls(product.images)}};
     }
 }
 

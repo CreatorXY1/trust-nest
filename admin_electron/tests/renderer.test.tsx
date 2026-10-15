@@ -75,6 +75,8 @@ describe('React Admin Shell Component (Renderer Process)', () => {
       getProductsSummary: vi.fn().mockResolvedValue({ totalProducts: 0, activeProducts: 0, flaggedProducts: 0, pendingReview: 0, categories: [] }),
       listProducts: vi.fn().mockResolvedValue({ products: [] }),
       reviewProduct: vi.fn().mockResolvedValue({ success: true, productId: '', action: '' }),
+      getProductsEscrowFeePolicy: vi.fn().mockResolvedValue({ policy: { fee_percent: '2.50', updated_at: '2026-10-15T00:00:00.000Z' }, canUpdate: true }),
+      updateProductsEscrowFeePolicy: vi.fn().mockResolvedValue({ policy: { fee_percent: '2.50', updated_at: '2026-10-15T00:00:00.000Z' }, canUpdate: true }),
       getLogisticsSummary: vi.fn().mockResolvedValue({ totalShipments: 0, inTransit: 0, delivered: 0, pendingPickup: 0, handoverFailures: 0, avgDeliveryDays: 0 }),
       updateLogistics: vi.fn().mockResolvedValue({ success: true, orderId: '' }),
       getBuyerSupportSummary: vi.fn().mockResolvedValue({ totalBuyers: 0, activeBuyers: 0, pendingInquiries: 0, resolvedInquiries: 0, accountDeletionQueue: 0, recentInquiries: [] }),
