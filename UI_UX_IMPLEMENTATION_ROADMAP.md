@@ -119,3 +119,48 @@ Tests should assert workflow invariants and stable semantics instead of brittle 
 | Regression tests | UNKNOWN | Not executed for this inventory pass |
 
 **Release rule:** do not describe the redesign as implementation-ready until the inventory, workflow preservation map, visual baseline and design approval gates are complete.
+
+
+## 9. Source-grounded test and visual evidence plan
+
+The following commands are the proposed targeted baseline. They were collected from the current repository test tree, but were **not executed during this task**.
+
+### Web route, role, auth and payment tests
+
+\`\`\`bash
+npx vitest --run src/test/unit/storeHubRoleRouting.test.jsx src/test/unit/storeHubGuestLayout.test.jsx src/test/unit/storeHubAuthEntryPoints.test.jsx src/test/unit/sellerPortalAuthorization.test.js src/test/unit/sellerPortalNavigation.test.jsx src/test/unit/StoreHubPayoutPanel.test.jsx src/test/integration/buyerPaymentFlow.test.js src/test/integration/crossPortalAuth.test.jsx
+\`\`\`
+
+### Backend order, payout and readiness tests
+
+\`\`\`bash
+node --test backend/src/services/__tests__/SellerOrderStateTransition.test.cjs backend/src/services/__tests__/StoreHubPayoutService.test.cjs backend/src/routes/__tests__/storeHubReadinessRouteMapping.test.cjs
+\`\`\`
+
+### Admin Electron
+
+\`\`\`bash
+npm run admin:electron:test
+\`\`\`
+
+This runs the configured Admin Electron Vitest suite, including IPC contract and operational-team smoke tests where included by the config. It is not proof of live backend authorization.
+
+### Financial tests
+
+\`\`\`bash
+npm run test:financial:service
+\`\`\`
+
+Run database/HTTP financial integration stages only against the approved disposable non-production test environment. Never run DB reset or destructive integration commands against production or the shared capstone data.
+
+### Visual evidence checklist
+
+- [ ] Buyer: home/list/detail, cart, checkout/payment and order/dispute state.
+- [ ] Store Hub: login, registration steps, manager workforce/catalog/payout, seller products/orders/embedded assignment and delivery worker tasks.
+- [ ] Admin: startup/assignment, Dashboard, registration/review, Disputes, Payments action dialogs and payout destination review.
+- [ ] Representative role variations where action visibility differs (especially Finance TEAM_MEMBER vs TEAM_LEADER).
+- [ ] Desktop and narrow-web screenshots; native Admin window at its real desktop size.
+- [ ] Loading/empty/error/success/disabled/forbidden states where reproducible.
+- [ ] Data redacted; no OTPs, access tokens, private documents, customer addresses or full payout identifiers.
+
+The available GitHub source tooling could not render the public TrustNest domain or Render URL, and local network DNS was unavailable in the inspection environment. Therefore rendered appearance and responsive behavior remain UNKNOWN until a running local/test instance or user-provided sanitized screenshots are available.
