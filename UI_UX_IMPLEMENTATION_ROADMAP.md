@@ -24,7 +24,7 @@
 |---|---|---|---|
 | 0. Baseline pin | Freeze repository ref and identify app roots; establish evidence rules | Baseline commit and source map | PASS when all work references the same SHA |
 | 1. Route/component inventory | Map routes, guards, page components, nested subviews, reusable components and styles | `UI_UX_BASELINE_INVENTORY.md` | PASS when route and component listings are reconciled to source |
-| 2. Workflow boundary audit | Trace important click/action → handler → context/service → API/IPC → visible outcome; separate UI guard from backend policy | Workflow dependency table and regression list | PASS when high-risk actions have source paths and preservation assertions |
+| 2. Workflow boundary audit | Trace important click/action → handler → context/service → API/IPC → visible outcome; separate UI guard from backend policy | [UI_UX_WORKFLOW_DEPENDENCY_MAP.md](https://github.com/CreatorXY1/trust-nest/blob/docs/ui-ux-baseline-inventory/UI_UX_WORKFLOW_DEPENDENCY_MAP.md) plus regression list | PASS when high-risk actions have source paths and preservation assertions; runtime outcomes still need verification |
 | 3. Runtime visual baseline | Render major screens/roles, collect screenshots, states and responsive evidence; check light/dark behavior | Screen-state checklist and annotated evidence | PASS when every target screen family has evidence; otherwise UNKNOWN |
 | 4. Design system approval | Choose tokens, typography, spacing, component state patterns and theme rules | `UI_UX_DESIGN_SYSTEM.md` | PASS after owner approval and contrast/responsive review |
 | 5. Stitch exploration | Design token sheet, then one representative screen per interface; revise before bulk generation | `GOOGLE_STITCH_SCREEN_PLAN.md` plus approved screen references | PASS when representative designs approved across all interfaces |
@@ -97,10 +97,10 @@ Tests should assert workflow invariants and stable semantics instead of brittle 
 
 ## 7. Immediate tasks
 
-1. Complete the remaining source cross-reference for nested/embedded subviews and all important UI handlers.
-2. Have the project owner review the initial route/component register and the known route/role caveats.
+1. Complete whole-repository import/reference tracing for embedded and legacy candidate components; verify with tests before calling any component dead.
+2. Have the project owner review the inventory and workflow dependency map, especially the absent Admin Orders route/screen, the Payments tab/API mismatch, and per-action payment visibility.
 3. Arrange a runtime capture pass for representative roles and key screens; screenshots validate rendering but do not replace source-based authorization review.
-4. Finalize the proposed shared tokens and screen batches.
+4. Finalize the proposed shared tokens and screen batches after runtime evidence is attached.
 5. Only after gates 1–4 pass, authorize code implementation.
 
 ## 8. Current project status
@@ -110,8 +110,8 @@ Tests should assert workflow invariants and stable semantics instead of brittle 
 | Source revision pinned | PASS | Baseline SHA recorded |
 | Three application boundaries identified | PASS | Web app and Admin Electron roots verified |
 | Initial route inventory | PARTIAL | Route declarations listed; all runtime outcomes not exercised |
-| Initial component inventory | PARTIAL | Principal file sets identified; complete usage/dependency mapping not yet traced |
-| Critical workflow map | PARTIAL | Source evidence exists; complete endpoint/backend policy verification remains outstanding |
+| Initial component inventory | PARTIAL | Principal file sets and key embedded/redirected surfaces identified; complete whole-repo import/use tracing remains outstanding |
+| Critical workflow map | PARTIAL | A source-linked click/API/IPC/route map was added; runtime outcomes, all endpoints and policy behavior remain to be verified |
 | Visual baseline | UNKNOWN | Screens not rendered/captured in this pass |
 | Design system | PROPOSED | Tokens await review and rendered validation |
 | Stitch screens | NOT STARTED | No screen references generated or approved |
