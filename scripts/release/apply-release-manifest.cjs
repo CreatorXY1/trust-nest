@@ -73,6 +73,7 @@ function parseArgs(argv) {
             path.resolve(__dirname, 'release-manifest-v4-admin-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v3-readiness-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v5-catalog-authoritative-candidate.cjs'),
+            path.resolve(__dirname, 'release-manifest-v6-global-escrow-fee-candidate.cjs'),
         ];
         if (!options.manifest) {
             console.error('REFUSED: solo-maintainer mode requires an explicitly allowlisted candidate manifest; the default manifest is the active v2 runtime manifest.');
