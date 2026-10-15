@@ -52,7 +52,9 @@
     "release:reconcile": "node scripts/release/apply-release-manifest.cjs --reconcile",
     "release:fingerprint": "node scripts/release/fingerprint-database.cjs",
     "test:release-boundary": "node --test backend/src/database/__tests__/startupBoundary.test.cjs",
-    "test:release-solo": "node --test scripts/release/__tests__/soloMaintainerReleaseControls.test.cjs"
+    "test:release-solo": "node --test scripts/release/__tests__/soloMaintainerReleaseControls.test.cjs",
+    "verify:seller-delivery-handoff:postgres": "node scripts/verify-seller-delivery-handoff.cjs",
+    "verify:job214:http": "node scripts/verify-job214-http.cjs"
   },
   "dependencies": {
     "@tabler/icons-webfont": "^3.46.0",

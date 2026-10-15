@@ -12,8 +12,6 @@ import {
   LogoutResult,
   RegisterResult,
   AdminOverviewData,
-  AdminOrdersData,
-  AdminOrderUpdateResult,
   AdminDisputesData,
   AdminDisputeDetail,
   AdminDisputeUpdateResult,
@@ -54,8 +52,6 @@ import {
   CaseGrantDto,
   RfiAttachmentDto,
   CollaborationBinaryResult,
-  OrdersListRequest,
-  OrdersUpdateStatusRequest,
   DisputesListRequest,
   DisputesUpdateRequest,
   UsersListRequest,
@@ -111,9 +107,6 @@ import {
   AdminProductsSummary,
   AdminProductsData,
   AdminProductReviewResult,
-  LogisticsUpdateRequest,
-  AdminLogisticsSummary,
-  AdminLogisticsUpdateResult,
   AdminBuyerSupportSummary,
   PaymentsLedgerRequest,
   PaymentsSettlementsRequest,
@@ -157,8 +150,6 @@ export interface AdminApi {
     email?: string;
   }): Promise<RegisterResult>;
   getDashboardOverview(): Promise<AdminOverviewData>;
-  listOrders(query?: OrdersListRequest): Promise<AdminOrdersData>;
-  updateOrderStatus(req: OrdersUpdateStatusRequest): Promise<AdminOrderUpdateResult>;
   listDisputes(query?: DisputesListRequest): Promise<AdminDisputesData>;
   getDisputeDetail(disputeId: string): Promise<AdminDisputeDetail>;
   updateDisputeStatus(req: DisputesUpdateRequest): Promise<AdminDisputeUpdateResult>;
@@ -225,9 +216,6 @@ export interface AdminApi {
   reviewProduct(req: ProductsReviewRequest): Promise<AdminProductReviewResult>;
   getProductsEscrowFeePolicy(): Promise<AdminProductsEscrowFeePolicy>;
   updateProductsEscrowFeePolicy(req: ProductsEscrowFeePolicyUpdateRequest): Promise<AdminProductsEscrowFeePolicy>;
-  // Wave-2 — Logistics
-  getLogisticsSummary(): Promise<AdminLogisticsSummary>;
-  updateLogistics(req: LogisticsUpdateRequest): Promise<AdminLogisticsUpdateResult>;
   // Wave-2 — Buyer Support
   getBuyerSupportSummary(): Promise<AdminBuyerSupportSummary>;
   // Wave-2 — Payments & Escrow
@@ -269,10 +257,6 @@ const adminApi: AdminApi = {
   register: (fields) => invokeChannel<RegisterResult>(ADMIN_CHANNELS.REGISTER_ENROLLMENT, fields),
   getDashboardOverview: () =>
     invokeChannel<AdminOverviewData>(ADMIN_CHANNELS.DASHBOARD_GET_OVERVIEW),
-  listOrders: (query?) =>
-    invokeChannel<AdminOrdersData>(ADMIN_CHANNELS.ORDERS_LIST, query),
-  updateOrderStatus: (req) =>
-    invokeChannel<AdminOrderUpdateResult>(ADMIN_CHANNELS.ORDERS_UPDATE_STATUS, req),
   listDisputes: (query?) =>
     invokeChannel<AdminDisputesData>(ADMIN_CHANNELS.DISPUTES_LIST, query),
   getDisputeDetail: (disputeId) =>
@@ -365,9 +349,6 @@ const adminApi: AdminApi = {
   reviewProduct: (req) => invokeChannel<AdminProductReviewResult>(ADMIN_CHANNELS.PRODUCTS_REVIEW, req),
   getProductsEscrowFeePolicy: () => invokeChannel<AdminProductsEscrowFeePolicy>(ADMIN_CHANNELS.PRODUCTS_ESCROW_FEE_POLICY_GET),
   updateProductsEscrowFeePolicy: (req) => invokeChannel<AdminProductsEscrowFeePolicy>(ADMIN_CHANNELS.PRODUCTS_ESCROW_FEE_POLICY_UPDATE, req),
-  // Wave-2 — Logistics
-  getLogisticsSummary: () => invokeChannel<AdminLogisticsSummary>(ADMIN_CHANNELS.LOGISTICS_SUMMARY),
-  updateLogistics: (req) => invokeChannel<AdminLogisticsUpdateResult>(ADMIN_CHANNELS.LOGISTICS_UPDATE, req),
   // Wave-2 — Buyer Support
   getBuyerSupportSummary: () => invokeChannel<AdminBuyerSupportSummary>(ADMIN_CHANNELS.BUYER_SUPPORT_SUMMARY),
   // Wave-2 — Payments & Escrow

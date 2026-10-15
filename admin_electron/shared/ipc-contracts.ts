@@ -20,8 +20,6 @@ export const ADMIN_CHANNELS = {
   // NOTE: admin:disputes:resolve and admin:disputes:resolveAppeal are
   //       DEFERRED — Future Finance/Dispute Authorization Phase.
   DASHBOARD_GET_OVERVIEW: 'admin:dashboard:getOverview',
-  ORDERS_LIST: 'admin:orders:list',
-  ORDERS_UPDATE_STATUS: 'admin:orders:updateStatus',
   DISPUTES_LIST: 'admin:disputes:list',
   DISPUTES_GET: 'admin:disputes:get',
   DISPUTES_UPDATE: 'admin:disputes:update',
@@ -94,9 +92,6 @@ export const ADMIN_CHANNELS = {
   PRODUCTS_ESCROW_FEE_POLICY_GET: 'admin:products:escrowFeePolicy:get',
   PRODUCTS_ESCROW_FEE_POLICY_UPDATE: 'admin:products:escrowFeePolicy:update',
 
-  // Wave-2 — Logistics (Fulfillment & Logistics Team)
-  LOGISTICS_SUMMARY: 'admin:logistics:summary',
-  LOGISTICS_UPDATE: 'admin:logistics:update',
 
   // Wave-2 — Buyer Support (Trust, Safety & Resolution Team)
   BUYER_SUPPORT_SUMMARY: 'admin:buyerSupport:summary',
@@ -228,7 +223,6 @@ export const ASSIGNMENT_STATUSES = [
 export type AssignmentStatus = (typeof ASSIGNMENT_STATUSES)[number];
 
 export const ADMIN_TEAMS = [
-  'FULFILLMENT_AND_LOGISTICS',
   'TRUST_SAFETY_AND_RESOLUTION',
   'MARKETPLACE_AND_CATALOG',
   'STORE_HUB_AND_ACCOUNT_OPERATIONS',
@@ -295,7 +289,6 @@ export const CASE_TYPES = [
 export type CaseType = (typeof CASE_TYPES)[number];
 
 export const OPERATIONAL_TEAMS = [
-  'FULFILLMENT_AND_LOGISTICS',
   'TRUST_SAFETY_AND_RESOLUTION',
   'MARKETPLACE_AND_CATALOG',
   'STORE_HUB_AND_ACCOUNT_OPERATIONS',
@@ -671,14 +664,6 @@ export function sanitizeError(error: unknown): SanitizedError {
  * side-effects (release/refund/freeze) in OrderService.cjs:91-113.
  * Omission is defense-in-depth; backend remains the sole security boundary.
  */
-export const SAFE_ORDER_STATUSES = [
-  'PROCESSING',
-  'SHIPPED',
-  'OUT_FOR_DELIVERY',
-  'DELIVERED',
-] as const;
-export type SafeOrderStatus = (typeof SAFE_ORDER_STATUSES)[number];
-
 /**
  * Safe dispute statuses for operational investigation (non-financial).
  * RESOLVED and CLOSED are deferred pending Finance/Dispute Authorization.
@@ -689,24 +674,6 @@ export type SafeDisputeStatus = (typeof SAFE_DISPUTE_STATUSES)[number];
 // ── Job 2.5 — Zod Request Schemas ────────────────────────────────────────────
 
 export const DashboardOverviewRequestSchema = z.object({}).optional();
-
-export const OrdersListRequestSchema = z.object({
-  status: z.string().optional(),
-  q: z.string().optional(),
-  limit: z.number().int().min(1).max(200).optional(),
-}).optional();
-export type OrdersListRequest = z.infer<typeof OrdersListRequestSchema>;
-
-export const OrdersUpdateStatusRequestSchema = z.object({
-  orderId: z.string().min(1, 'Order ID is required'),
-  status: z.enum(SAFE_ORDER_STATUSES, {
-    error:
-      'Order status mutation must be one of: PROCESSING, SHIPPED, OUT_FOR_DELIVERY, DELIVERED. ' +
-      'COMPLETED, REFUNDED, DISPUTED, HANDOVER_VERIFIED are not permitted as mutation targets.',
-  }),
-  note: z.string().max(500, 'Note cannot exceed 500 characters').optional(),
-});
-export type OrdersUpdateStatusRequest = z.infer<typeof OrdersUpdateStatusRequestSchema>;
 
 export const DisputesListRequestSchema = z.object({
   status: z.string().optional(),
@@ -830,34 +797,6 @@ export interface AdminOverviewData {
   metrics: AdminOverviewMetrics;
   recentOrders: AdminRecentOrder[];
   recentDisputes: AdminRecentDispute[];
-}
-
-export interface AdminOrder {
-  id: string;
-  status: string;
-  total: number;
-  createdAt: string;
-  updatedAt?: string;
-  buyerId: string;
-  buyerName: string;
-  buyerEmail: string;
-  itemCount: number;
-  sellerCount: number;
-  sellerNames: string | null;
-  courierPartner: string | null;
-  courierTrackingId: string | null;
-  courierLabelUrl: string | null;
-  pickupRequestedAt: string | null;
-  estimatedDeliveryDate: string | null;
-}
-
-export interface AdminOrdersData {
-  orders: AdminOrder[];
-}
-
-export interface AdminOrderUpdateResult {
-  success: boolean;
-  status: string;
 }
 
 export interface AdminDispute {
@@ -1489,54 +1428,6 @@ export interface AdminProductReviewResult {
   success: boolean;
   productId: string;
   action: string;
-}
-
-// ── Wave-2 — Logistics IPC Schemas & Types ───────────────────────────────────
-
-export const LogisticsSummaryRequestSchema = z.object({}).optional();
-
-export const LogisticsUpdateRequestSchema = z.object({
-  orderId: z.string().min(1, 'Order ID is required'),
-  action: z.enum(['pickup_request', 'shipping_label']),
-  courierPartner: z.string().max(100).optional(),
-  trackingId: z.string().max(200).optional(),
-});
-export type LogisticsUpdateRequest = z.infer<typeof LogisticsUpdateRequestSchema>;
-export type LogisticsAction = LogisticsUpdateRequest['action'];
-
-export interface AdminLogisticsSummary {
-  metrics: {
-    awaitingPickup: number;
-    inTransit: number;
-    delivered: number;
-    handoverVerified: number;
-    exceptionOrders: number;
-    lowStockProducts: number;
-  };
-  recentOrders: Array<{
-    id: string;
-    status: string;
-    createdAt: string;
-    buyerName: string;
-    sellerNames: string;
-    courierPartner: string | null;
-    courierTrackingId: string | null;
-  }>;
-}
-
-export interface AdminLogisticsUpdateResult {
-  success: boolean;
-  action: LogisticsAction;
-  orderId: string;
-  status: string;
-  logistics: {
-    courierPartner: string | null;
-    courierTrackingId: string | null;
-    courierLabelUrl: string | null;
-    estimatedDeliveryDate: string | null;
-  };
-  replayed?: boolean;
-  deliveryTask?: Record<string, unknown>;
 }
 
 // ── Wave-2 — Buyer Support IPC Schemas & Types ───────────────────────────────

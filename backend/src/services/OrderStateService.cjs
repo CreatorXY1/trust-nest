@@ -91,83 +91,23 @@ class OrderStateService {
         return { orderId: order.id, status: 'DELIVERED', version: Number(result.version) };
     }
 
-    async applyPickupRequest(orderId, input, expectedVersion, tx) {
-        const order = await this.lockOrder(orderId, tx);
-        if (!order) return null;
-        if (Number(order.version) !== Number(expectedVersion)) {
-            const error = new Error('ORDER_VERSION_CONFLICT');
-            error.code = 'ORDER_VERSION_CONFLICT';
-            throw error;
-        }
-        if (!['PENDING', 'PAYMENT_HELD', 'CONFIRMED', 'PROCESSING'].includes(order.status)) return null;
-        const transitioned = await this.repository.applyPickupRequest(tx, orderId, expectedVersion, input);
-        if (!transitioned) return null;
-        await this.writeTrackingEvent(orderId, { status: 'SHIPPED', note: 'Pickup requested.' }, tx);
-        return {
-            orderId: transitioned.id,
-            obligationKey: 'standard_delivery',
-            sourceStatus: order.status,
-            status: transitioned.status,
-            version: Number(transitioned.version),
-            paymentMethod: transitioned.payment_method,
-        };
-    }
-
-    async requestPickup(orderId, input, tx) {
+    async startSellerDelivery(orderId, tx) {
         const order = await this.lockOrder(orderId, tx);
         if (!order) return { found: false };
-        if (!['PENDING', 'PAYMENT_HELD', 'CONFIRMED', 'PROCESSING'].includes(order.status)) {
+        if (!['CONFIRMED', 'PROCESSING'].includes(order.status)) {
             return { found: true, transitioned: false, orderId: order.id, status: order.status,
-                version: Number(order.version), courierPartner: order.courier_partner ?? null,
-                trackingId: order.courier_tracking_id ?? null,
-                estimatedDeliveryDate: order.estimated_delivery_date ?? null };
+                version: Number(order.version) };
         }
-        const pickupInput = {
-            ...input,
-            trackingId: input.trackingId ?? order.courier_tracking_id ?? input.generatedTrackingId ?? null,
-        };
-        const transitioned = await this.repository.applyPickupRequest(tx, orderId, order.version, pickupInput);
+        const transitioned = await this.repository.startSellerDelivery(tx, orderId, order.version);
         if (!transitioned) {
-            const error = new Error('ORDER_VERSION_CONFLICT');
-            error.code = 'ORDER_VERSION_CONFLICT';
-            error.status = 409;
-            throw error;
+            const error = new Error('ORDER_VERSION_CONFLICT'); error.code = 'ORDER_VERSION_CONFLICT'; error.status = 409; throw error;
         }
-        await this.writeTrackingEvent(orderId, {
-            status: 'SHIPPED',
-            note: `Pickup requested with ${pickupInput.courierPartner ?? 'TrustNest Logistics'}. Tracking: ${pickupInput.trackingId ?? ''}`,
-        }, tx);
+        await this.writeTrackingEvent(orderId, { status: 'SHIPPED', note: 'Seller started the delivery handoff.' }, tx);
         return {
             found: true, transitioned: true, orderId: transitioned.id,
             sourceStatus: order.status, status: transitioned.status,
             version: Number(transitioned.version), paymentMethod: transitioned.payment_method,
-            courierPartner: transitioned.courier_partner ?? null,
-            trackingId: transitioned.courier_tracking_id ?? null,
-            estimatedDeliveryDate: transitioned.estimated_delivery_date ?? null,
         };
-    }
-
-    async applyShippingLabel(orderId, input, tx) {
-        const order = await this.lockOrder(orderId, tx);
-        if (!order) return null;
-        const labelInput = {
-            ...input,
-            trackingId: input.trackingId ?? order.courier_tracking_id ?? input.generatedTrackingId ?? null,
-        };
-        const updated = await this.repository.applyShippingLabel(tx, orderId, order.version, labelInput);
-        if (!updated) {
-            const error = new Error('ORDER_VERSION_CONFLICT');
-            error.code = 'ORDER_VERSION_CONFLICT';
-            error.status = 409;
-            throw error;
-        }
-        await this.writeTrackingEvent(orderId, {
-            status: updated.status,
-            note: `Shipping label created. Label URL assigned. Tracking: ${updated.courier_tracking_id}`,
-        }, tx);
-        return { orderId: updated.id, status: updated.status, version: Number(updated.version),
-            courierPartner: updated.courier_partner, trackingId: updated.courier_tracking_id,
-            labelUrl: updated.courier_label_url, estimatedDeliveryDate: updated.estimated_delivery_date };
     }
 
     async writeTrackingEvent(orderId, event, tx) {

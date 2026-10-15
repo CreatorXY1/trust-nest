@@ -7,15 +7,14 @@ function makeApi(overrides: Partial<AdminApi> = {}): AdminApi {
   return {
     getSystemInfo: vi.fn(), getSessionStatus: vi.fn(), pingBackend: vi.fn(), openExternal: vi.fn(),
     login: vi.fn(), verifyOtp: vi.fn(), getSession: vi.fn(), logout: vi.fn(), register: vi.fn(),
-    getDashboardOverview: vi.fn(), listOrders: vi.fn(), updateOrderStatus: vi.fn(),
     listDisputes: vi.fn(), getDisputeDetail: vi.fn(), updateDisputeStatus: vi.fn(),
     listUsers: vi.fn(), verifyUser: vi.fn(), getAssignment: vi.fn(), acceptAssignment: vi.fn(),
     listAdminTeamMembers: vi.fn().mockResolvedValue({
       members: [{
         id: 'admin-1', assignmentId: 'assignment-1', name: 'Team Member', email: 'member@trustnest.com',
-        adminRole: 'ADMIN', employeeId: null, department: null, team: 'FULFILLMENT_AND_LOGISTICS',
-        functionalRole: 'TEAM_MEMBER', assignmentStatus: 'ACTIVE', modules: ['orders'],
-        effectivePermissions: ['orders.view'], createdAt: '2026-09-18T00:00:00.000Z', assignedAt: '2026-09-18T00:00:00.000Z',
+        adminRole: 'ADMIN', employeeId: null, department: null, team: 'TRUST_SAFETY_AND_RESOLUTION',
+        functionalRole: 'TEAM_MEMBER', assignmentStatus: 'ACTIVE', modules: ['disputes'],
+        effectivePermissions: ['disputes.view'], createdAt: '2026-09-18T00:00:00.000Z', assignedAt: '2026-09-18T00:00:00.000Z',
       }]
     }),
     listAdminTeamInvites: vi.fn().mockResolvedValue({ invites: [] }),
@@ -34,7 +33,7 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
         api={api}
         user={{
           assignmentContext: {
-            team: 'FULFILLMENT_AND_LOGISTICS',
+            team: 'TRUST_SAFETY_AND_RESOLUTION',
             functionalRole: 'TEAM_LEADER',
             effectivePermissions: ['admin_team.view', 'admin.enrollment.provision', 'admin.enrollment.revoke'],
           }
@@ -50,7 +49,7 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
     expect(screen.queryByText('Suspend')).toBeNull();
     expect(screen.queryByText('Revoke')).toBeNull();
     const teamSelect = screen.getByLabelText('Target team') as HTMLSelectElement;
-    expect(teamSelect.value).toBe('FULFILLMENT_AND_LOGISTICS');
+    expect(teamSelect.value).toBe('TRUST_SAFETY_AND_RESOLUTION');
     expect(Array.from(teamSelect.options)).toHaveLength(1);
     expect(api.listAdminTeamInvites).not.toHaveBeenCalled();
     expect(api.createAdminTeamInvite).not.toHaveBeenCalled();
@@ -110,9 +109,9 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
   it('provisions an enrollment credential and displays it once without persisting it in renderer state', async () => {
     const provision = vi.fn().mockResolvedValue({
       enrollment: {
-        id: 'enrollment-1', employeeId: '654321', targetTeam: 'FULFILLMENT_AND_LOGISTICS',
-        targetFunctionalRole: 'TEAM_MEMBER', targetModules: ['orders'], targetPermissions: [],
-        createdBy: 'admin-1', createdByTeam: 'FULFILLMENT_AND_LOGISTICS', createdByRole: 'TEAM_LEADER',
+        id: 'enrollment-1', employeeId: '654321', targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
+        targetFunctionalRole: 'TEAM_MEMBER', targetModules: ['disputes'], targetPermissions: [],
+        createdBy: 'admin-1', createdByTeam: 'TRUST_SAFETY_AND_RESOLUTION', createdByRole: 'TEAM_LEADER',
         status: 'REDEEMABLE', createdAt: '2026-10-07T00:00:00.000Z', expiresAt: '2026-10-08T00:00:00.000Z',
         consumedAt: null, consumedBy: null, revokedAt: null, revokedBy: null,
       },
@@ -122,9 +121,9 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
       provisionEnrollment: provision,
       listEnrollments: vi.fn().mockResolvedValue({
         enrollments: [{
-          id: 'enrollment-1', employeeId: '654321', targetTeam: 'FULFILLMENT_AND_LOGISTICS',
-          targetFunctionalRole: 'TEAM_MEMBER', targetModules: ['orders'], targetPermissions: [],
-          createdBy: 'admin-1', createdByTeam: 'FULFILLMENT_AND_LOGISTICS', createdByRole: 'TEAM_LEADER',
+          id: 'enrollment-1', employeeId: '654321', targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
+          targetFunctionalRole: 'TEAM_MEMBER', targetModules: ['disputes'], targetPermissions: [],
+          createdBy: 'admin-1', createdByTeam: 'TRUST_SAFETY_AND_RESOLUTION', createdByRole: 'TEAM_LEADER',
           status: 'REDEEMABLE', createdAt: '2026-10-07T00:00:00.000Z', expiresAt: '2026-10-08T00:00:00.000Z',
           consumedAt: null, consumedBy: null, revokedAt: null, revokedBy: null,
         }]
@@ -135,7 +134,7 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
         api={api}
         user={{
           assignmentContext: {
-            team: 'FULFILLMENT_AND_LOGISTICS', functionalRole: 'TEAM_LEADER',
+            team: 'TRUST_SAFETY_AND_RESOLUTION', functionalRole: 'TEAM_LEADER',
             effectivePermissions: ['admin_team.view', 'admin.enrollment.provision', 'admin.enrollment.revoke'],
           }
         }}
@@ -150,7 +149,7 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Provision credential' }));
 
     await waitFor(() => expect(provision).toHaveBeenCalledWith({
-      employeeId: '654321', targetTeam: 'FULFILLMENT_AND_LOGISTICS', targetFunctionalRole: 'TEAM_MEMBER',
+      employeeId: '654321', targetTeam: 'TRUST_SAFETY_AND_RESOLUTION', targetFunctionalRole: 'TEAM_MEMBER',
     }));
     expect(screen.getAllByText('1234567890')).toHaveLength(1);
     expect(screen.getByText('654321')).toBeDefined();
@@ -159,9 +158,9 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
   it('revokes only redeemable enrollment credentials with the required permission', async () => {
     const revoke = vi.fn().mockResolvedValue({
       success: true, enrollment: {
-        id: 'enrollment-1', employeeId: '654321', targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+        id: 'enrollment-1', employeeId: '654321', targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
         targetFunctionalRole: 'TEAM_MEMBER', targetModules: [], targetPermissions: [],
-        createdBy: 'admin-1', createdByTeam: 'FULFILLMENT_AND_LOGISTICS', createdByRole: 'TEAM_LEADER',
+        createdBy: 'admin-1', createdByTeam: 'TRUST_SAFETY_AND_RESOLUTION', createdByRole: 'TEAM_LEADER',
         status: 'REVOKED', createdAt: '2026-10-07T00:00:00.000Z', expiresAt: '2026-10-08T00:00:00.000Z',
         consumedAt: null, consumedBy: null, revokedAt: '2026-10-08T00:00:00.000Z', revokedBy: 'admin-1',
       }
@@ -169,9 +168,9 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
     const api = makeApi({
       listEnrollments: vi.fn().mockResolvedValue({
         enrollments: [{
-          id: 'enrollment-1', employeeId: '654321', targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+          id: 'enrollment-1', employeeId: '654321', targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
           targetFunctionalRole: 'TEAM_MEMBER', targetModules: [], targetPermissions: [],
-          createdBy: 'admin-1', createdByTeam: 'FULFILLMENT_AND_LOGISTICS', createdByRole: 'TEAM_LEADER',
+          createdBy: 'admin-1', createdByTeam: 'TRUST_SAFETY_AND_RESOLUTION', createdByRole: 'TEAM_LEADER',
           status: 'REDEEMABLE', createdAt: '2026-10-07T00:00:00.000Z', expiresAt: '2026-10-08T00:00:00.000Z',
           consumedAt: null, consumedBy: null, revokedAt: null, revokedBy: null,
         }]
@@ -183,7 +182,7 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
         api={api}
         user={{
           assignmentContext: {
-            team: 'FULFILLMENT_AND_LOGISTICS', functionalRole: 'TEAM_LEADER',
+            team: 'TRUST_SAFETY_AND_RESOLUTION', functionalRole: 'TEAM_LEADER',
             effectivePermissions: ['admin.enrollment.provision', 'admin.enrollment.revoke'],
           }
         }}

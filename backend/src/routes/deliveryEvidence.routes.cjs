@@ -10,13 +10,6 @@ function registerDeliveryEvidenceRoutes(app, deps) {
     const deliveryWorker = requireStoreHubRole('DELIVERY_WORKER');
     const storeHubEvidenceReadiness = deps.requireStoreHubFeatureReadiness?.('DELIVERY_EVIDENCE')
         ?? createStoreHubReadinessGuard(null, 'DELIVERY_EVIDENCE');
-    const requireActiveAssignment = deps.requireActiveAssignment;
-    const requireModuleAccess = deps.requireModuleAccess;
-    const requirePermissionCheck = deps.requirePermissionCheck;
-    const adminEvidenceScope = requireActiveAssignment && requireModuleAccess && requirePermissionCheck
-        ? [auth, requireActiveAssignment, requireModuleAccess('logistics'),
-            requirePermissionCheck('logistics.view', 'FULFILLMENT_AND_LOGISTICS')]
-        : null;
     const actorUserId = (req) => req.user?.id ?? req.currentUser?.id ?? null;
     const context = (req) => ({ requestId: String(req.id ?? '').slice(0, 128) || null,
         correlationId: String(req.id ?? '').slice(0, 128) || null,
@@ -53,21 +46,6 @@ function registerDeliveryEvidenceRoutes(app, deps) {
         } catch (error) { return respond(res, error); }
     });
 
-    if (adminEvidenceScope) {
-        app.get('/api/admin/delivery/evidence/:evidenceId', ...adminEvidenceScope, async (req, res) => {
-            try {
-                const evidence = await service.getGovernedAdminEvidence({
-                    evidenceId: req.params.evidenceId, adminUserId: actorUserId(req),
-                    team: req.adminAssignment?.team,
-                    module: req.effectiveModules?.has('logistics') ? 'logistics' : null,
-                    permission: req.effectivePermissions?.has('logistics.view') ? 'logistics.view' : null,
-                    auditContext: context(req),
-                });
-                return res.json({ evidence });
-            } catch (error) { return respond(res, error); }
-        });
-    }
-
     app.post('/api/delivery/evidence/retrieve', auth, deliveryWorker, storeHubEvidenceReadiness, async (req, res) => {
         if (!req.body || Object.keys(req.body).some((key) => key !== 'retrievalToken')
             || typeof req.body.retrievalToken !== 'string') {
@@ -102,28 +80,6 @@ function registerDeliveryEvidenceRoutes(app, deps) {
             return sendEvidence(res, evidence);
         } catch (error) { return respond(res, error); }
     });
-
-    if (adminEvidenceScope) {
-        app.post('/api/admin/delivery/evidence/retrieve', ...adminEvidenceScope, async (req, res) => {
-            if (!req.body || Object.keys(req.body).some((key) => key !== 'retrievalToken')
-                || typeof req.body.retrievalToken !== 'string') {
-                return respond(res, Object.assign(new Error('Request fields are invalid.'), {
-                    code: 'VALIDATION_FAILED', status: 422,
-                }));
-            }
-            try {
-                const evidence = await service.redeemReadToken({
-                    token: req.body.retrievalToken,
-                    principal: { type: 'ADMIN', actorUserId: actorUserId(req),
-                        team: req.adminAssignment?.team,
-                        module: req.effectiveModules?.has('logistics') ? 'logistics' : null,
-                        permission: req.effectivePermissions?.has('logistics.view') ? 'logistics.view' : null },
-                    auditContext: context(req),
-                });
-                return sendEvidence(res, evidence);
-            } catch (error) { return respond(res, error); }
-        });
-    }
 
     if (typeof requireBuyerAccount === 'function') {
         app.get('/api/orders/:orderId/delivery/evidence-summary', auth, requireBuyerAccount, async (req, res) => {

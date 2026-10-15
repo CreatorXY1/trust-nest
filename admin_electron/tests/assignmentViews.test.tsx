@@ -13,17 +13,17 @@ import type { AdminUser } from '../shared/ipc-contracts';
 describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () => {
   const MOCK_ASSIGNED_USER: AdminUser = {
     id: 'usr-ops-1',
-    name: 'Logistics Officer',
-    email: 'logistics@trustnest.com',
+    name: 'Disputes Specialist',
+    email: 'disputes@trustnest.com',
     role: 'admin',
     admin_role: 'ADMIN',
     admin_department: null,
     assignmentContext: {
       assignmentId: 'asgn-1',
-      team: 'FULFILLMENT_AND_LOGISTICS',
+      team: 'TRUST_SAFETY_AND_RESOLUTION',
       functionalRole: 'TEAM_MEMBER',
-      modules: ['orders'],
-      effectivePermissions: ['orders.view', 'orders.update_status'],
+      modules: ['disputes'],
+      effectivePermissions: ['disputes.view'],
       assignmentStatus: 'ACTIVE',
     },
   };
@@ -86,8 +86,6 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
         recentOrders: [],
         recentDisputes: [],
       }),
-      listOrders: vi.fn().mockResolvedValue({ orders: [] }),
-      updateOrderStatus: vi.fn().mockResolvedValue({ success: true }),
       listDisputes: vi.fn().mockResolvedValue({ disputes: [] }),
       getDisputeDetail: vi.fn().mockResolvedValue({} as any),
       updateDisputeStatus: vi.fn().mockResolvedValue({ success: true }),
@@ -99,10 +97,10 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
         assignmentStatus: 'ACTIVE',
         assignment: {
           id: 'asgn-new',
-          team: 'FULFILLMENT_AND_LOGISTICS',
+          team: 'TRUST_SAFETY_AND_RESOLUTION',
           functionalRole: 'TEAM_MEMBER',
-          modules: ['orders'],
-          effectivePermissions: ['orders.view'],
+          modules: ['disputes'],
+          effectivePermissions: ['disputes.view'],
           status: 'ACTIVE',
         },
       }),
@@ -124,8 +122,6 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
       reviewProduct: vi.fn().mockResolvedValue({ success: true, productId: '', action: '' }),
       getProductsEscrowFeePolicy: vi.fn().mockResolvedValue({ policy: { fee_percent: '2.50', updated_at: '2026-10-15T00:00:00.000Z' }, canUpdate: true }),
       updateProductsEscrowFeePolicy: vi.fn().mockResolvedValue({ policy: { fee_percent: '2.50', updated_at: '2026-10-15T00:00:00.000Z' }, canUpdate: true }),
-      getLogisticsSummary: vi.fn().mockResolvedValue({ totalShipments: 0, inTransit: 0, delivered: 0, pendingPickup: 0, handoverFailures: 0, avgDeliveryDays: 0 }),
-      updateLogistics: vi.fn().mockResolvedValue({ success: true, orderId: '' }),
       getBuyerSupportSummary: vi.fn().mockResolvedValue({ totalBuyers: 0, activeBuyers: 0, pendingInquiries: 0, resolvedInquiries: 0, accountDeletionQueue: 0, recentInquiries: [] }),
       getPaymentsOverview: vi.fn().mockResolvedValue({ totalEscrowHeld: 0, totalReleased: 0, totalRefunded: 0, totalFrozen: 0, pendingSettlements: 0, currency: 'PHP' }),
       getPaymentsLedger: vi.fn().mockResolvedValue({ entries: [] }),
@@ -156,8 +152,8 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
     // Dashboard is always present
     expect(screen.getByRole('button', { name: /dashboard/i })).toBeDefined();
 
-    // Assigned team 'Fulfillment & Logistics' should be visible
-    expect(screen.getByText('Fulfillment & Logistics')).toBeDefined();
+    // Assigned team 'Trust, Safety & Resolution' should be visible
+    expect(screen.getByText('Trust, Safety & Resolution')).toBeDefined();
     expect(screen.getByRole('button', { name: /orders/i })).toBeDefined();
 
     // Unassigned teams should NOT be rendered in navigation

@@ -37,8 +37,6 @@ function makeDeps(overrides?: any) {
     ping: vi.fn(), login: vi.fn(), verifyOtp: vi.fn(), getMe: vi.fn(),
     logout: vi.fn(), registerAdmin: vi.fn(),
     getAdminOverview: vi.fn().mockResolvedValue({}),
-    listAdminOrders: vi.fn().mockResolvedValue({ orders: [] }),
-    updateAdminOrderStatus: vi.fn().mockResolvedValue({ success: true }),
     listAdminDisputes: vi.fn().mockResolvedValue({ disputes: [] }),
     getAdminDisputeDetail: vi.fn().mockResolvedValue({ dispute: {}, evidence: [], messages: [], statusLogs: [], resolutions: [], appeals: [] }),
     updateAdminDisputeStatus: vi.fn().mockResolvedValue({ success: true }),

@@ -69,6 +69,15 @@ function index(table, name, unique, fragments = []) {
 }
 
 function trigger(table, name, functionName, eventFragments) {
+    const eventText = eventFragments.join(' ').toLowerCase();
+    const eventBits = { insert: 4, delete: 8, update: 16, truncate: 32 };
+    const operationMask = Object.entries(eventBits).reduce((mask, [event, bit]) =>
+        new RegExp(`\\b${event}\\b`).test(eventText) ? mask | bit : mask, 0);
+    const timingMask = /\binstead of\b/.test(eventText) ? 64 : /\bbefore\b/.test(eventText) ? 2 : 0;
+    const columnFragments = eventFragments.flatMap((fragment) => {
+        const match = fragment.match(/\bof\s+([a-z0-9_,\s]+)/i);
+        return match ? [`of ${match[1].trim().replace(/\s+/g, ' ')}`] : [];
+    });
     return queryCheck(`trigger:${name}`, `SELECT EXISTS (
         SELECT 1 FROM pg_trigger t JOIN pg_class r ON r.oid=t.tgrelid
         JOIN pg_namespace n ON n.oid=r.relnamespace
@@ -78,8 +87,10 @@ function trigger(table, name, functionName, eventFragments) {
         JOIN pg_namespace n ON n.oid=r.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid
         WHERE n.nspname='public' AND r.relname=$1 AND t.tgname=$2
           AND NOT t.tgisinternal AND t.tgenabled='O' AND p.proname=$3
-          AND lower(pg_get_triggerdef(t.oid,true)) LIKE ALL($4::text[])
-    ) AS ok`, [table, name, functionName, eventFragments.map((part) => `%${part.toLowerCase()}%`)], (row) => row?.ok === true ? true
+          AND (t.tgtype & 60)=$4 AND (t.tgtype & 66)=$5
+          AND lower(pg_get_triggerdef(t.oid,true)) LIKE ALL($6::text[])
+    ) AS ok`, [table, name, functionName, operationMask, timingMask,
+        columnFragments.map((part) => `%${part.toLowerCase()}%`)], (row) => row?.ok === true ? true
         : { ok: false, category: row?.present ? 'OBJECT_INCOMPATIBLE' : 'OBJECT_MISSING' });
 }
 
@@ -97,7 +108,9 @@ function fn(name, fragments) {
 
 const cols = (table, spec) => spec.map(([name, type, nullable]) => column(table, name, type, nullable));
 const objectChecks = ({ constraints = [], indexes = [], triggers = [], functions = [] }) => [
-    ...constraints.map(([table, name, type, fragments]) => constraint(table, name, type, fragments)),
+    ...constraints.map(([table, name, type, fragments, readinessName]) => Array.isArray(name)
+        ? constraintWithAliases(table, name, type, fragments, readinessName || name[0])
+        : constraint(table, name, type, fragments)),
     ...indexes.map(([table, name, unique, fragments]) => index(table, name, unique, fragments)),
     ...triggers.map(([table, name, func, events]) => trigger(table, name, func, events)),
     ...functions.map(([name, fragments]) => fn(name, fragments)),
@@ -958,7 +971,7 @@ function createStoreHubReadinessContracts() {
     ];
     const deliveryEvidenceObjects = objectChecks({
         constraints: [
-            ['delivery_attempts', 'delivery_attempts_task_attempt_number_key', 'u', ['task_id', 'attempt_number']],
+            ['delivery_attempts', ['delivery_attempts_task_id_attempt_number_key', 'delivery_attempts_task_attempt_number_key'], 'u', ['task_id', 'attempt_number'], 'delivery_attempts_task_id_attempt_number_key'],
             ['delivery_attempts', 'delivery_attempts_id_task_id_business_id_key', 'u', ['id', 'task_id', 'business_id']],
             ['delivery_attempts', 'delivery_attempts_assignment_id_task_id_business_id_fkey', 'f', ['assignment_id', 'task_id', 'business_id', 'references delivery_assignments(id, task_id, business_id)', 'on delete restrict']],
             ['delivery_attempts', 'delivery_attempts_outcome_check', 'c', ['succeeded', 'failed', 'returned', 'cancelled']],

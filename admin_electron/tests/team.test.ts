@@ -32,7 +32,7 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
   };
   const apiClient = {
     ping: vi.fn(), login: vi.fn(), verifyOtp: vi.fn(), getMe: vi.fn(), logout: vi.fn(), registerAdmin: vi.fn(),
-    getAdminOverview: vi.fn(), listAdminOrders: vi.fn(), updateAdminOrderStatus: vi.fn(),
+    getAdminOverview: vi.fn(),
     listAdminDisputes: vi.fn(), getAdminDisputeDetail: vi.fn(), updateAdminDisputeStatus: vi.fn(),
     listAdminUsers: vi.fn(), updateUserVerification: vi.fn(), getAssignment: vi.fn(), acceptAssignment: vi.fn(),
     listAdminTeamMembers: vi.fn().mockResolvedValue({ members: [] }),
@@ -75,13 +75,13 @@ describe('Job 2.7 — Admin Team IPC governance boundary', () => {
     const handler = registeredHandlers.get(ADMIN_CHANNELS.ADMIN_TEAM_INVITE_CREATE)!;
     const result = await handler({}, {
       email: 'member@trustnest.com',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
     });
     expect(result.success).toBe(true);
     expect(deps.apiClient.createAdminTeamInvite).toHaveBeenCalledWith('team-session-token', {
       email: 'member@trustnest.com',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
     });
     expect(containsForbiddenProperty({
@@ -134,7 +134,7 @@ describe('Job 2.7 — Admin Team IPC governance boundary', () => {
   });
 
   it('keeps request schemas narrow and rejects arbitrary status values', () => {
-    expect(TeamInviteCreateRequestSchema.safeParse({ email: 'a@trustnest.com', targetPermissions: ['orders.view'] }).success).toBe(true);
+    expect(TeamInviteCreateRequestSchema.safeParse({ email: 'a@trustnest.com', targetPermissions: ['disputes.view'] }).success).toBe(true);
     expect(TeamInviteRevokeRequestSchema.safeParse({ inviteId: 'not-a-uuid' }).success).toBe(false);
     expect(AssignmentStatusUpdateRequestSchema.safeParse({ assignmentId: '8f8f8d2a-7b21-4fd8-a3d2-42e9d9102b7a', status: 'PAUSED' }).success).toBe(false);
   });

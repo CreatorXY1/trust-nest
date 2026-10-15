@@ -61,43 +61,13 @@ class OrderStateRepository {
         return result.rows[0] ?? null;
     }
 
-    async applyPickupRequest(tx, orderId, expectedVersion, input = {}) {
+    async startSellerDelivery(tx, orderId, expectedVersion) {
         const result = await tx.query(
-            `UPDATE orders
-                SET status = 'SHIPPED', version = version + 1,
-                    pickup_requested_at = COALESCE(pickup_requested_at, NOW()),
-                    courier_partner = COALESCE($3, courier_partner),
-                    courier_tracking_id = COALESCE($4, courier_tracking_id),
-                    courier_label_url = COALESCE($5, courier_label_url),
-                    estimated_delivery_date = COALESCE($6::timestamptz, estimated_delivery_date),
-                    updated_at = NOW()
+            `UPDATE orders SET status = 'SHIPPED', version = version + 1, updated_at = NOW()
               WHERE id = $1 AND version = $2
                 AND status IN ('PENDING', 'PAYMENT_HELD', 'CONFIRMED', 'PROCESSING')
-            RETURNING id, status, version, payment_method, courier_partner,
-                      courier_tracking_id, estimated_delivery_date`,
-            [orderId, expectedVersion, input.courierPartner ?? null,
-                input.trackingId ?? null, input.labelUrl ?? null, input.estimatedDeliveryDate ?? null]
-        );
-        return result.rows[0] ?? null;
-    }
-
-    async applyShippingLabel(tx, orderId, expectedVersion, input = {}) {
-        const result = await tx.query(
-            `UPDATE orders
-                SET status = CASE
-                      WHEN status IN ('PENDING','PAYMENT_HELD','CONFIRMED','PROCESSING','SHIPPED')
-                      THEN 'OUT_FOR_DELIVERY' ELSE status END,
-                    version = version + 1,
-                    courier_partner = COALESCE($3, courier_partner),
-                    courier_tracking_id = COALESCE($4, courier_tracking_id),
-                    courier_label_url = COALESCE($5, courier_label_url),
-                    estimated_delivery_date = COALESCE($6::timestamptz, estimated_delivery_date),
-                    updated_at = NOW()
-              WHERE id = $1 AND version = $2
-             RETURNING id, status, version, courier_partner, courier_tracking_id,
-                       courier_label_url, estimated_delivery_date`,
-            [orderId, expectedVersion, input.courierPartner ?? null, input.trackingId ?? null,
-                input.labelUrl ?? null, input.estimatedDeliveryDate ?? null]
+            RETURNING id, status, version, payment_method`,
+            [orderId, expectedVersion]
         );
         return result.rows[0] ?? null;
     }

@@ -16,7 +16,7 @@ describe('Priority 6: Finance Payout Reviewer & Escrow Release Scope', () => {
         it('assigns payments module to FINANCE_AND_ESCROW', () => {
             assert.ok(CANONICAL_MODULES.FINANCE_AND_ESCROW.includes('payments'));
             assert.ok(!CANONICAL_MODULES.STORE_HUB_AND_ACCOUNT_OPERATIONS.includes('payments'));
-            assert.ok(!CANONICAL_MODULES.FULFILLMENT_AND_LOGISTICS.includes('payments'));
+            assert.ok(!CANONICAL_MODULES.TRUST_SAFETY_AND_RESOLUTION.includes('payments'));
         });
 
         it('grants escrow.release AND store_hub.payout_destinations.review to TEAM_MEMBER in FINANCE_AND_ESCROW', () => {
@@ -104,15 +104,10 @@ describe('Priority 6: Finance Payout Reviewer & Escrow Release Scope', () => {
             assert.strictEqual(effective.includes('escrow.refund'), false, 'escrow.refund must be stripped for TEAM_MEMBER');
         });
 
-        it('strips escrow.release from FULFILLMENT_AND_LOGISTICS even if stored in assignment row', () => {
+        it('rejects permissions for the retired Fulfillment & Logistics team', () => {
             const injected = ['orders.view', 'orders.update_status', 'escrow.release'];
             const effective = computeEffectivePermissions(injected, 'FULFILLMENT_AND_LOGISTICS', 'TEAM_LEADER');
-            assert.ok(effective.includes('orders.view'));
-            assert.strictEqual(
-                effective.includes('escrow.release'),
-                false,
-                'escrow.release must be stripped for non-finance teams'
-            );
+            assert.deepEqual(effective, []);
         });
     });
 

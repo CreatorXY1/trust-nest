@@ -166,7 +166,7 @@ function SellerTaskManagement({ tasks, eligibleWorkers, actorUserId, loading, er
   );
 }
 
-export default function DeliveryWorkspacePage() {
+function SellerDeliveryAssignmentPanel() {
   const { user } = useAuth();
   const actorUserId = user?.id ?? '';
   const [sellerTasks, setSellerTasks] = useState([]);
@@ -253,10 +253,10 @@ export default function DeliveryWorkspacePage() {
   });
 
   return (
-    <main className="delivery-workspace">
+    <section className="delivery-workspace" aria-labelledby="seller-delivery-assignments-title">
       <header className="delivery-page-header">
-        <div><h1 className="seller-portal-page-title">Delivery management</h1>
-          <p>Assign and oversee delivery work for this business.</p></div>
+        <div><h2 id="seller-delivery-assignments-title">Delivery assignments</h2>
+          <p>Assign a delivery worker to tasks started from your orders.</p></div>
         <button className="seller-btn-secondary" type="button" onClick={refreshManagement} disabled={managementLoading}>
           <i className="ti ti-refresh" aria-hidden="true" /> Refresh
         </button>
@@ -268,6 +268,8 @@ export default function DeliveryWorkspacePage() {
         loading={managementLoading} error={managementError} onRefresh={refreshManagement}
         onPropose={proposeAssignment} onActivate={activateAssignment} onRevoke={revokeAssignment}
         onCancel={cancelAssignment} onReassign={reassignAssignment} busy={busy} />
-    </main>
+    </section>
   );
 }
+
+export default SellerDeliveryAssignmentPanel;

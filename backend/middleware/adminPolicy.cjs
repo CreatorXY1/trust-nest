@@ -6,7 +6,6 @@
 const CANONICAL_MODULES = {
     // Admin Team is a governed workforce surface available only to roles that
     // also carry the explicit admin_team.* permission in CANONICAL_POLICY.
-    FULFILLMENT_AND_LOGISTICS: ['orders', 'logistics', 'dashboard', 'admin_team', 'cases'],
     TRUST_SAFETY_AND_RESOLUTION: ['disputes', 'buyer_support', 'store_hub_recovery', 'dashboard', 'admin_team', 'cases'],
     MARKETPLACE_AND_CATALOG: ['sellers', 'products', 'dashboard', 'admin_team', 'cases'],
     STORE_HUB_AND_ACCOUNT_OPERATIONS: ['store_hub', 'users', 'dashboard', 'admin_team', 'cases'],
@@ -21,38 +20,6 @@ const CANONICAL_MODULES = {
 };
 
 const CANONICAL_POLICY = {
-    FULFILLMENT_AND_LOGISTICS: {
-        TEAM_MEMBER: [
-            'dashboard.view',
-            'orders.view',
-            'orders.update_status',
-            'logistics.view',
-            'logistics.update',
-            'cases.docket.view',
-            'cases.rfi.create',
-            'cases.rfi.view',
-            'cases.rfi.respond',
-            'cases.rfi.resolve',
-        ],
-        TEAM_LEADER: [
-            'dashboard.view',
-            'orders.view',
-            'orders.update_status',
-            'logistics.view',
-            'logistics.update',
-            'admin_team.view',
-            'admin.invite.generate',
-            'admin.invite.revoke',
-            'admin.enrollment.provision',
-            'admin.enrollment.revoke',
-            'cases.docket.view',
-            'cases.rfi.create',
-            'cases.rfi.view',
-            'cases.rfi.respond',
-            'cases.rfi.resolve',
-            'cases.grant.manage',
-        ],
-    },
     TRUST_SAFETY_AND_RESOLUTION: {
         TEAM_MEMBER: [
             'dashboard.view',

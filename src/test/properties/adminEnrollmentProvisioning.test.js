@@ -16,7 +16,7 @@ const { CANONICAL_MODULES, CANONICAL_POLICY } = require('../../../backend/middle
 
 const TL = {
   functionalRole: 'TEAM_LEADER',
-  team: 'FULFILLMENT_AND_LOGISTICS',
+  team: 'TRUST_SAFETY_AND_RESOLUTION',
   userId: 'tl-0000-0000-0000-000000000001',
 };
 const PA = {
@@ -26,7 +26,7 @@ const PA = {
 };
 const TM = {
   functionalRole: 'TEAM_MEMBER',
-  team: 'FULFILLMENT_AND_LOGISTICS',
+  team: 'TRUST_SAFETY_AND_RESOLUTION',
   userId: 'tm-0000-0000-0000-000000000001',
 };
 
@@ -93,7 +93,7 @@ function conflictRow(overrides = {}) {
     revoked_at: null,
     created_by: 'someone-else',
     created_by_role: 'TEAM_LEADER',
-    target_team: 'FULFILLMENT_AND_LOGISTICS',
+    target_team: 'TRUST_SAFETY_AND_RESOLUTION',
     status: 'REDEEMABLE',
     ...overrides,
   };
@@ -104,10 +104,10 @@ describe('T1 — provision with canonical target, TL creator, own team', () => {
     const { svc, calls } = makeHarness();
     const { enrollment, plainCredential } = await svc.provisionEnrollment(TL, TL.userId, {
       employeeId: '123456',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
-      targetModules: ['orders', 'not-a-canonical-module'],
-      targetPermissions: ['orders.view', 'admin.enrollment.provision', 'bogus.permission'],
+      targetModules: ['disputes', 'not-a-canonical-module'],
+      targetPermissions: ['disputes.view', 'admin.enrollment.provision', 'bogus.permission'],
     });
 
     expect(plainCredential).toMatch(/^\d{10}$/);
@@ -121,12 +121,12 @@ describe('T1 — provision with canonical target, TL creator, own team', () => {
     expect(persisted.credentialHash).not.toContain(plainCredential);
 
     // INV-W canonical intersection (over-grant values never persist)
-    expect(persisted.targetModules).toEqual(['orders']);
-    expect(persisted.targetPermissions).toEqual(['orders.view']);
+    expect(persisted.targetModules).toEqual(['disputes']);
+    expect(persisted.targetPermissions).toEqual(['disputes.view']);
 
     // camelCase actor provenance (Gate 5 conformance — created_by_role was NULL before the fix)
     expect(persisted.createdBy).toBe(TL.userId);
-    expect(persisted.createdByTeam).toBe('FULFILLMENT_AND_LOGISTICS');
+    expect(persisted.createdByTeam).toBe('TRUST_SAFETY_AND_RESOLUTION');
     expect(persisted.createdByRole).toBe('TEAM_LEADER');
 
     // single transaction: exactly one conflict SELECT, no re-checks
@@ -139,7 +139,7 @@ describe('T2 — provision TL by non-PA creator', () => {
     const { svc, calls } = makeHarness();
     const err = await svc.provisionEnrollment(TL, TL.userId, {
       employeeId: '222222',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_LEADER',
     }).catch((e) => e);
     expect(err).toBeInstanceOf(EnrollmentServiceError);
@@ -166,12 +166,12 @@ describe('T2 — provision TL by non-PA creator', () => {
     const { svc, calls } = makeHarness();
     const { enrollment } = await svc.provisionEnrollment(PA, PA.userId, {
       employeeId: '123456',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
     });
 
     expect(calls.inserts[0].targetModules).not.toContain('admin_team');
-    expect(calls.inserts[0].targetPermissions).toEqual(CANONICAL_POLICY.FULFILLMENT_AND_LOGISTICS.TEAM_MEMBER);
+    expect(calls.inserts[0].targetPermissions).toEqual(CANONICAL_POLICY.TRUST_SAFETY_AND_RESOLUTION.TEAM_MEMBER);
     expect(enrollment.target_modules).not.toContain('admin_team');
   });
 });
@@ -243,7 +243,7 @@ describe('T5 — duplicate provisioning default rule (C-03)', () => {
     const { svc, calls } = makeHarness({ conflictRows: [existing] });
     const err = await svc.provisionEnrollment(TL, TL.userId, {
       employeeId: '123456',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
     }).catch((e) => e);
     expect(err).toBeInstanceOf(EnrollmentServiceError);
@@ -262,7 +262,7 @@ describe('T5 — duplicate provisioning default rule (C-03)', () => {
     const { svc, calls } = makeHarness({ conflictRows: [expired] });
     const err = await svc.provisionEnrollment(PA, PA.userId, {
       employeeId: '123456',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
     }).catch((e) => e);
     expect(err.status).toBe(409);
@@ -274,7 +274,7 @@ describe('T5 — duplicate provisioning default rule (C-03)', () => {
     const { svc, calls } = makeHarness({ conflictRows: [] });
     const { plainCredential } = await svc.provisionEnrollment(TL, TL.userId, {
       employeeId: '654321',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
     });
     expect(plainCredential).toMatch(/^\d{10}$/);
@@ -288,7 +288,7 @@ describe('T52 — supersession authority matrix (D-16)', () => {
     const { svc, calls } = makeHarness({ conflictRows: [paRow] });
     const err = await svc.provisionEnrollment(TL, TL.userId, {
       employeeId: '123456',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
       supersedeEnrollmentId: paRow.id,
     }).catch((e) => e);
@@ -303,7 +303,7 @@ describe('T52 — supersession authority matrix (D-16)', () => {
     const { svc, calls } = makeHarness({ conflictRows: [ownRow] });
     const { enrollment } = await svc.provisionEnrollment(TL, TL.userId, {
       employeeId: '123456',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
       supersedeEnrollmentId: ownRow.id,
     });
@@ -353,7 +353,7 @@ describe('T52 — supersession authority matrix (D-16)', () => {
     const ok = makeHarness({ conflictRows: [expiredOwn] });
     await ok.svc.provisionEnrollment(TL, TL.userId, {
       employeeId: '123456',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
       supersedeEnrollmentId: expiredOwn.id,
     });
@@ -362,7 +362,7 @@ describe('T52 — supersession authority matrix (D-16)', () => {
     const bad = makeHarness({ conflictRows: [expiredOwn] });
     const err = await bad.svc.provisionEnrollment(TL, TL.userId, {
       employeeId: '123456',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
       supersedeEnrollmentId: 'enr-different-0000-0000-000000000009',
     }).catch((e) => e);
@@ -379,7 +379,7 @@ describe('T52 — supersession authority matrix (D-16)', () => {
     const { svc } = makeHarness({ insertError: raceError });
     const err = await svc.provisionEnrollment(TL, TL.userId, {
       employeeId: '123456',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
     }).catch((e) => e);
     expect(err.status).toBe(409);
@@ -391,7 +391,7 @@ describe('T13/T6 — revoke authority (D-16) and terminal states', () => {
   it('T6 — revoking a consumed enrollment is rejected with 409 ENROLLMENT_CONSUMED', async () => {
     const consumed = {
       id: 'e-1', status: 'CONSUMED', created_by: TL.userId, created_by_role: 'TEAM_LEADER',
-      target_team: 'FULFILLMENT_AND_LOGISTICS', consumed_at: new Date(), revoked_at: null,
+      target_team: 'TRUST_SAFETY_AND_RESOLUTION', consumed_at: new Date(), revoked_at: null,
     };
     const { svc } = makeHarness({ findById: consumed });
     const err = await svc.revokeEnrollment(TL, TL.userId, 'e-1').catch((e) => e);
@@ -402,7 +402,7 @@ describe('T13/T6 — revoke authority (D-16) and terminal states', () => {
   it('TL revokes their own provision — allowed', async () => {
     const own = {
       id: 'e-2', status: 'REDEEMABLE', created_by: TL.userId, created_by_role: 'TEAM_LEADER',
-      target_team: 'FULFILLMENT_AND_LOGISTICS', consumed_at: null, revoked_at: null,
+      target_team: 'TRUST_SAFETY_AND_RESOLUTION', consumed_at: null, revoked_at: null,
     };
     const revoked = { ...own, status: 'REVOKED', revoked_at: new Date() };
     const { svc, calls } = makeHarness({ findById: own, revokeResult: revoked });
@@ -414,7 +414,7 @@ describe('T13/T6 — revoke authority (D-16) and terminal states', () => {
   it('TL cannot revoke a PA-created enrollment in their own team (authority never laundered)', async () => {
     const paRow = {
       id: 'e-3', status: 'REDEEMABLE', created_by: PA.userId, created_by_role: 'PLATFORM_ADMINISTRATOR',
-      target_team: 'FULFILLMENT_AND_LOGISTICS', consumed_at: null, revoked_at: null,
+      target_team: 'TRUST_SAFETY_AND_RESOLUTION', consumed_at: null, revoked_at: null,
     };
     const { svc, calls } = makeHarness({ findById: paRow });
     const err = await svc.revokeEnrollment(TL, TL.userId, 'e-3').catch((e) => e);
@@ -438,7 +438,7 @@ describe('T13/T6 — revoke authority (D-16) and terminal states', () => {
   it('PA revokes a TL-created enrollment — allowed', async () => {
     const tlRow = {
       id: 'e-5', status: 'REDEEMABLE', created_by: TL.userId, created_by_role: 'TEAM_LEADER',
-      target_team: 'FULFILLMENT_AND_LOGISTICS', consumed_at: null, revoked_at: null,
+      target_team: 'TRUST_SAFETY_AND_RESOLUTION', consumed_at: null, revoked_at: null,
     };
     const { svc } = makeHarness({ findById: tlRow, revokeResult: { ...tlRow, status: 'REVOKED' } });
     const result = await svc.revokeEnrollment(PA, PA.userId, 'e-5');
@@ -448,7 +448,7 @@ describe('T13/T6 — revoke authority (D-16) and terminal states', () => {
   it('operator-originated row cannot be revoked over HTTP (CLI-only)', async () => {
     const operatorRow = {
       id: 'e-6', status: 'REDEEMABLE', created_by: null, created_by_role: null,
-      target_team: 'FULFILLMENT_AND_LOGISTICS', consumed_at: null, revoked_at: null,
+      target_team: 'TRUST_SAFETY_AND_RESOLUTION', consumed_at: null, revoked_at: null,
     };
     const { svc, calls } = makeHarness({ findById: operatorRow });
     const err = await svc.revokeEnrollment(PA, PA.userId, 'e-6').catch((e) => e);
@@ -461,7 +461,7 @@ describe('T13/T6 — revoke authority (D-16) and terminal states', () => {
     const { svc, calls } = makeHarness();
     const err = await svc.provisionEnrollment(TM, TM.userId, {
       employeeId: '999999',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
     }).catch((e) => e);
     expect(err.status).toBe(403);
@@ -508,7 +508,7 @@ describe('T8 — employeeId normalization (exact-match, no silent zero-stripping
     const { svc, calls } = makeHarness();
     await svc.provisionEnrollment(TL, TL.userId, {
       employeeId: ' 012345 ',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
     });
     expect(calls.inserts[0].employeeId).toBe('012345');
@@ -519,7 +519,7 @@ describe('T8 — employeeId normalization (exact-match, no silent zero-stripping
     const { svc, calls } = makeHarness();
     const numeric = await svc.provisionEnrollment(TL, TL.userId, {
       employeeId: 123456,
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
     }).catch((e) => e);
     expect(numeric.status).toBe(400);
@@ -527,7 +527,7 @@ describe('T8 — employeeId normalization (exact-match, no silent zero-stripping
 
     const malformed = await svc.provisionEnrollment(TL, TL.userId, {
       employeeId: '1234567',
-      targetTeam: 'FULFILLMENT_AND_LOGISTICS',
+      targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',
       targetFunctionalRole: 'TEAM_MEMBER',
     }).catch((e) => e);
     expect(malformed.status).toBe(400);

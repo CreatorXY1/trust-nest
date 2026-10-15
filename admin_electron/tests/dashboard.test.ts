@@ -48,8 +48,6 @@ function makeDeps(overrides?: Partial<{
       if (opts.overviewError) throw opts.overviewError;
       return opts.overviewResult;
     }),
-    listAdminOrders: vi.fn().mockResolvedValue({ orders: [] }),
-    updateAdminOrderStatus: vi.fn().mockResolvedValue({ success: true, status: 'PROCESSING' }),
     listAdminDisputes: vi.fn().mockResolvedValue({ disputes: [] }),
     getAdminDisputeDetail: vi.fn().mockResolvedValue({ dispute: {}, evidence: [], messages: [], statusLogs: [], resolutions: [], appeals: [] }),
     updateAdminDisputeStatus: vi.fn().mockResolvedValue({ success: true, status: 'IN_REVIEW' }),

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { sellerAPI } from '../../services/api';
 import { currency, dateTime, getOrderStatus } from '../../utils/formatters';
+import SellerDeliveryAssignmentPanel from './DeliveryWorkspacePage';
 
 const NEXT_STATUS = 'CONFIRMED';
 const CONFIRMABLE = new Set(['PENDING', 'PAYMENT_HELD']);
 
 function canConfirm(status) { return CONFIRMABLE.has(String(status ?? '').toUpperCase()); }
+function canStartDelivery(status) { return ['CONFIRMED', 'PROCESSING'].includes(String(status ?? '').toUpperCase()); }
 
 /* ── Themed primitives ── */
 const T = {
@@ -92,15 +94,22 @@ export default function SellerOrdersPage() {
     finally { setSavingId(''); }
   }
 
+  async function handleStartDelivery(orderId) {
+    try {
+      setSavingId(orderId); setError(''); setSuccess('');
+      const d = await sellerAPI.startOrderDelivery(orderId);
+      setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: d.status } : o));
+      setSuccess(`Delivery started for order ${orderId}. Assign a delivery worker below.`);
+    } catch (e) { setError(e.message ?? 'Failed to start delivery.'); }
+    finally { setSavingId(''); }
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22, paddingBottom: 32 }}>
       {/* Header */}
       <div>
         <h1 className="seller-portal-page-title">Seller Orders</h1>
-        <p style={{ fontSize: 14, color: 'var(--sv-muted)', marginTop: 4 }}>Track buyer orders and confirm fulfilment.</p>
-        <p style={{ fontSize: 12.5, color: 'var(--sv-dim)', marginTop: 3 }}>
-          Sellers can only confirm orders. Logistics & Fulfilment handles subsequent status updates.
-        </p>
+        <p style={{ fontSize: 14, color: 'var(--sv-muted)', marginTop: 4 }}>Confirm buyer orders and start delivery when they are ready for handoff.</p>
       </div>
 
       {/* Alert */}
@@ -134,6 +143,8 @@ export default function SellerOrdersPage() {
           filtered.map((order) => {
             const note = drafts[order.id]?.note ?? '';
             const confirmable = canConfirm(order.status);
+            const deliveryStartable = canStartDelivery(order.status) && Number(order.seller_count ?? 1) === 1;
+            const multipleBusinesses = Number(order.seller_count ?? 1) > 1;
             return (
               <article key={order.id} style={{ padding: '20px 22px', background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border)', borderRadius: 14, boxShadow: 'var(--md-shadow-card)', transition: 'box-shadow .18s, background .25s, border-color .25s' }}>
                 {/* Top row */}
@@ -177,20 +188,37 @@ export default function SellerOrdersPage() {
                     <Btn onClick={() => handleConfirm(order.id)} loading={savingId === order.id} variant="primary" fullWidth>
                       Confirm Order
                     </Btn>
+                    {deliveryStartable && <Btn onClick={() => handleStartDelivery(order.id)} loading={savingId === order.id} variant="secondary" fullWidth>
+                      Start Delivery
+                    </Btn>}
+                  </div>
+                ) : deliveryStartable ? (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'end', paddingTop: 16, borderTop: '1px solid var(--sv-row-divider)' }}>
+                    <span style={{ flex: '1 1 240px', fontSize: 12.5, color: 'var(--sv-muted)' }}>When the order is ready, start its delivery task. You can assign a delivery worker in this Orders page.</span>
+                    <Btn onClick={() => handleStartDelivery(order.id)} loading={savingId === order.id} variant="primary">
+                      Start Delivery
+                    </Btn>
                   </div>
                 ) : (
                   <div style={{ paddingTop: 12, borderTop: '1px solid var(--sv-row-divider)', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <i className="ti ti-info-circle" style={{ fontSize: 15, color: 'var(--sv-dim)', flexShrink: 0 }} />
                     <span style={{ fontSize: 12.5, color: 'var(--sv-muted)' }}>
-                      This order is beyond seller confirmation. Logistics &amp; Fulfilment manages further status updates.
+                      This order cannot start a delivery handoff from its current status.
                     </span>
                   </div>
+                )}
+                {multipleBusinesses && canStartDelivery(order.status) && (
+                  <p role="note" style={{ margin: '10px 0 0', fontSize: 12.5, color: 'var(--sv-muted)' }}>
+                    This order contains items from multiple businesses. Delivery must be arranged separately for each business order.
+                  </p>
                 )}
               </article>
             );
           })
         )}
       </section>
+
+      <SellerDeliveryAssignmentPanel />
 
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>

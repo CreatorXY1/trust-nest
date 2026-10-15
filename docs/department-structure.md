@@ -2,10 +2,12 @@
 
 > **Document Version:** 1.1.0  
 > **Created:** 2026-07-21  
-> **Updated:** 2026-09-07 (Model A Unified Admin Architecture)  
+> **Updated:** 2026-10-15 (Fulfillment & Logistics retirement)
 > **Status:** Historical Reference / Deprecated — Superseded by Model A Unified Admin Architecture  
 > **Important Notice:** As of Model A migration, administrative permissions and access boundaries are no longer department-scoped. All authenticated administrators (`users.role = 'admin'`) possess unified platform authority. Department structures documented herein represent historical context and cosmetic taxonomy only.  
 > **Companion Documents:** `PROJECT_OVERVIEW.md` §3.3, `admin-system.md`
+
+> **Current-state correction (2026-10-15):** The active Model A administrative teams are Trust & Safety and Resolution, Marketplace & Catalog, Store Hub & Account Operations, Finance & Escrow, and Platform Governance. `FULFILLMENT_AND_LOGISTICS` is retired from current source policy and schema. Sellers initiate order delivery from Seller Orders and manage worker assignment there. The department registry and organization chart below are retained only as historical taxonomy; they do not define current teams, permissions, or product modules.
 
 ---
 

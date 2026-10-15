@@ -2,12 +2,7 @@
  * Job 2.9 — Operational Teams End-to-End Integration Smoke Tests (Electron Renderer)
  *
  * Verifies navigation filtering, boundary enforcement, and view rendering across
- * all 5 operational teams in the TrustNest Governed Admin Architecture:
- * 1. FULFILLMENT_AND_LOGISTICS (Team 1)
- * 2. TRUST_SAFETY_AND_RESOLUTION (Team 2)
- * 3. MERCHANT_AND_CATALOG (Team 3)
- * 4. FINANCE_AND_ESCROW (Team 4)
- * 5. PLATFORM_GOVERNANCE (Team 5)
+ * the operational teams retained in the TrustNest Governed Admin Architecture.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -40,9 +35,6 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
         recentOrders: [],
         recentDisputes: [],
       }),
-      // Orders
-      listOrders: vi.fn().mockResolvedValue({ orders: [] }),
-      updateOrderStatus: vi.fn().mockResolvedValue({ success: true }),
       // Disputes
       listDisputes: vi.fn().mockResolvedValue({ disputes: [] }),
       getDisputeDetail: vi.fn().mockResolvedValue({} as any),
@@ -90,19 +82,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
       reviewProduct: vi.fn().mockResolvedValue({ success: true, productId: 'prod-1', action: 'APPROVE' }),
       getProductsEscrowFeePolicy: vi.fn().mockResolvedValue({ policy: { fee_percent: '2.50', updated_at: '2026-10-15T00:00:00.000Z' }, canUpdate: true }),
       updateProductsEscrowFeePolicy: vi.fn().mockResolvedValue({ policy: { fee_percent: '2.50', updated_at: '2026-10-15T00:00:00.000Z' }, canUpdate: true }),
-      // Wave-2: Logistics
-      getLogisticsSummary: vi.fn().mockResolvedValue({
-        metrics: {
-          awaitingPickup: 5,
-          inTransit: 25,
-          delivered: 120,
-          handoverVerified: 10,
-          exceptionOrders: 0,
-          lowStockProducts: 3,
-        },
-        recentOrders: [],
-      }),
-      updateLogistics: vi.fn().mockResolvedValue({ success: true, orderId: 'ord-1' }),
+
       // Wave-2: Buyer Support
       getBuyerSupportSummary: vi.fn().mockResolvedValue({
         totalBuyers: 320,
@@ -170,39 +150,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     (window as any).adminApi = mockApi;
   });
 
-  it('Team 1 (FULFILLMENT_AND_LOGISTICS) can navigate to Orders and Logistics modules and sees operational controls', async () => {
-    const user = createTeamUser('FULFILLMENT_AND_LOGISTICS', ['orders', 'logistics', 'cases']);
-    render(<AdminShell user={user} onLogout={vi.fn()} />);
-
-    // Orders tab should be present
-    const ordersBtn = screen.getByRole('button', { name: /orders/i });
-    expect(ordersBtn).toBeDefined();
-
-    // Logistics tab should be present
-    const logisticsBtn = screen.getByRole('button', { name: /logistics/i });
-    expect(logisticsBtn).toBeDefined();
-
-    // Merchant & Catalog (Sellers/Products) and Finance (Payments) should NOT be visible
-    expect(screen.queryByRole('button', { name: /sellers/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /payments/i })).toBeNull();
-
-    // Click logistics tab
-    await act(async () => {
-      fireEvent.click(logisticsBtn);
-    });
-
-    // Logistics view should be rendered
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Logistics', level: 1 })).toBeDefined();
-    });
-    expect(mockApi.getLogisticsSummary).toHaveBeenCalled();
-    expect(screen.getByText('Awaiting Pickup')).toBeDefined();
-    expect(screen.getByText('Handover Verified')).toBeDefined();
-    expect(screen.getByText('Low Stock Products')).toBeDefined();
-    expect(screen.queryByText('Application Shell Error')).toBeNull();
-  });
-
-  it('Team 2 (TRUST_SAFETY_AND_RESOLUTION) can navigate to Disputes and Buyer Support modules', async () => {
+  it('TRUST_SAFETY_AND_RESOLUTION can navigate to Disputes and Buyer Support modules', async () => {
     const user = createTeamUser('TRUST_SAFETY_AND_RESOLUTION', ['disputes', 'buyer_support', 'cases']);
     render(<AdminShell user={user} onLogout={vi.fn()} />);
 
@@ -211,7 +159,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     expect(disputesBtn).toBeDefined();
     expect(buyerSupportBtn).toBeDefined();
 
-    // Logistics and Sellers should NOT be visible
+    // Sellers should NOT be visible
     expect(screen.queryByRole('button', { name: /logistics/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /sellers/i })).toBeNull();
 
@@ -226,7 +174,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     expect(mockApi.getBuyerSupportSummary).toHaveBeenCalled();
   });
 
-  it('Team 3 (MARKETPLACE_AND_CATALOG) can navigate to Sellers and Products moderation views', async () => {
+  it('MARKETPLACE_AND_CATALOG can navigate to Sellers and Products moderation views', async () => {
     const user = createTeamUser('MARKETPLACE_AND_CATALOG', ['sellers', 'products', 'cases']);
     render(<AdminShell user={user} onLogout={vi.fn()} />);
 
@@ -264,7 +212,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     expect(screen.queryByText('Application Shell Error')).toBeNull();
   });
 
-  it('Team 4 (FINANCE_AND_ESCROW) can navigate to Payments and escrow financial actions', async () => {
+  it('FINANCE_AND_ESCROW can navigate to Payments and escrow financial actions', async () => {
     const user = createTeamUser('FINANCE_AND_ESCROW', ['payments', 'cases']);
     render(<AdminShell user={user} onLogout={vi.fn()} />);
 
@@ -296,7 +244,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     });
   });
 
-  it('Team 5 (PLATFORM_GOVERNANCE) can navigate to Users and Admin Team management', async () => {
+  it('PLATFORM_GOVERNANCE can navigate to Users and Admin Team management', async () => {
     const user = createTeamUser('PLATFORM_GOVERNANCE', ['users', 'admin_team', 'cases'], 'TEAM_LEADER');
     render(<AdminShell user={user} onLogout={vi.fn()} />);
 
@@ -325,8 +273,8 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     });
   });
 
-  it('Cross-Team Collaboration module is accessible to all assigned teams', async () => {
-    const user = createTeamUser('FULFILLMENT_AND_LOGISTICS', ['orders', 'cases']);
+  it('Cross-Team Collaboration module is accessible to assigned teams', async () => {
+    const user = createTeamUser('TRUST_SAFETY_AND_RESOLUTION', ['disputes', 'cases']);
     render(<AdminShell user={user} onLogout={vi.fn()} />);
 
     const casesBtn = screen.getByRole('button', { name: /case dockets/i });

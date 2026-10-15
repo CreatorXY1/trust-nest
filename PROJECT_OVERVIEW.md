@@ -2,7 +2,7 @@
 
 > **Document Version:** 1.7.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-10-14
+> **Last Updated:** 2026-10-15
 > **Status:** Active Development
 
 ---
@@ -27,6 +27,8 @@
 ---
 
 ## 1. Project Summary
+
+**Current order and delivery ownership (2026-10-15):** Sellers manage order confirmation and initiate delivery handoff from the existing Seller Orders module, then assign delivery workers using its embedded assignment panel. The Fulfillment & Logistics admin team, Admin Orders and Logistics screens, and associated admin order/delivery evidence endpoints have been retired in the current source. Delivery worker execution and evidence remain in the seller/delivery-worker workflow. Delivery initiation is limited to a single-business order and eligible confirmed/processing states; multi-business task creation remains unsupported. Runtime readiness gates remain fail-closed. The retirement migration was applied to the local `trustnest_test` database after a verified preflight and backup; hosted database state is not verified by this local operation.
 
 **TrustNest** is a full-stack, escrow-protected buy-and-sell marketplace platform focused on home essentials and tools, designed primarily for the Philippine market. It provides a secure transactional environment for buyers and business sellers — backed by an escrow payment system, real-time messaging, and dispute resolution.
 

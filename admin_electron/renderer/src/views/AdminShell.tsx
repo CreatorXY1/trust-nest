@@ -3,7 +3,6 @@ import type { AdminApi } from '../../../preload/index';
 import type { AdminUser } from '../../../shared/ipc-contracts';
 import { AppError } from '../../../shared/ipc-contracts';
 import { DashboardView } from './DashboardView';
-import { OrdersView } from './OrdersView';
 import { DisputesView } from './DisputesView';
 import { UsersView } from './UsersView';
 import { AdminTeamView } from './AdminTeamView';
@@ -12,7 +11,6 @@ import { SellersView } from './SellersView';
 import { StoreHubRegistrationsView } from './StoreHubRegistrationsView';
 import { StoreHubAccountTransitionsView } from './StoreHubAccountTransitionsView';
 import { ProductsView } from './ProductsView';
-import { LogisticsView } from './LogisticsView';
 import { BuyerSupportView } from './BuyerSupportView';
 import { PaymentsView } from './PaymentsView';
 import { StoreHubManagerRecoveryView } from './StoreHubManagerRecoveryView';
@@ -26,14 +24,12 @@ interface AdminShellProps {
 
 type ModuleId =
   | 'dashboard'
-  | 'orders'
   | 'disputes'
   | 'users'
   | 'sellers'
   | 'store-hub'
   | 'store-hub-recovery'
   | 'products'
-  | 'logistics'
   | 'payments'
   | 'buyer-support'
   | 'admin-team'
@@ -50,38 +46,31 @@ interface NavModule {
 
 const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
   {
-    label: 'Fulfillment & Logistics',
-    modules: [
-      { id: 'orders',        label: 'Orders',        icon: '🗒',  team: '1', active: true, targetJob: 'Job 2.5' },
-      { id: 'logistics',     label: 'Logistics',     icon: '🚚',  team: '1', active: true, targetJob: 'Job 2.9' },
-    ],
-  },
-  {
     label: 'Trust, Safety & Resolution',
     modules: [
-      { id: 'disputes',      label: 'Disputes',      icon: '⚖',   team: '2', active: true, targetJob: 'Job 2.5' },
-      { id: 'buyer-support', label: 'Buyer Support', icon: '💬',  team: '2', active: true, targetJob: 'Job 2.9' },
-      { id: 'store-hub-recovery', label: 'Manager Recovery', icon: '🔑', team: '2', active: true, targetJob: 'Job 2.9' },
+      { id: 'disputes',      label: 'Disputes',      icon: '⚖',   team: '1', active: true, targetJob: 'Job 2.5' },
+      { id: 'buyer-support', label: 'Buyer Support', icon: '💬',  team: '1', active: true, targetJob: 'Job 2.9' },
+      { id: 'store-hub-recovery', label: 'Manager Recovery', icon: '🔑', team: '1', active: true, targetJob: 'Job 2.9' },
     ],
   },
   {
     label: 'Marketplace & Catalog',
     modules: [
-      { id: 'sellers',       label: 'Legacy Seller Approval', icon: '🏪', team: '3', active: true, targetJob: 'Job 2.9' },
-      { id: 'products',      label: 'Products',      icon: '📦',  team: '3', active: true, targetJob: 'Job 2.9' },
+      { id: 'sellers',       label: 'Legacy Seller Approval', icon: '🏪', team: '2', active: true, targetJob: 'Job 2.9' },
+      { id: 'products',      label: 'Products',      icon: '📦',  team: '2', active: true, targetJob: 'Job 2.9' },
     ],
   },
   {
     label: 'Finance & Escrow Settlement',
     modules: [
-      { id: 'payments',      label: 'Payments',      icon: '💳',  team: '4', active: true, targetJob: 'Job 2.9' },
+      { id: 'payments',      label: 'Payments',      icon: '💳',  team: '3', active: true, targetJob: 'Job 2.9' },
     ],
   },
   {
     label: 'Store Hub & Account Operations',
     modules: [
-      { id: 'store-hub',     label: 'Store Hub Management', icon: '🏬', team: '6', active: true, targetJob: 'Job 2.9' },
-      { id: 'users',         label: 'Buyer & Manager Accounts', icon: '👥', team: '6', active: true, targetJob: 'Job 2.5' },
+      { id: 'store-hub',     label: 'Store Hub Management', icon: '🏬', team: '4', active: true, targetJob: 'Job 2.9' },
+      { id: 'users',         label: 'Buyer & Manager Accounts', icon: '👥', team: '4', active: true, targetJob: 'Job 2.5' },
     ],
   },
   {
@@ -322,9 +311,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               {activeModule === 'dashboard' && api && (
                 <DashboardView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
-              {activeModule === 'orders' && api && (
-                <OrdersView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
-              )}
               {activeModule === 'disputes' && api && (
                 <DisputesView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
@@ -354,9 +340,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               )}
               {activeModule === 'products' && api && (
                 <ProductsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
-              )}
-              {activeModule === 'logistics' && api && (
-                <LogisticsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
               {activeModule === 'buyer-support' && api && (
                 <BuyerSupportView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />

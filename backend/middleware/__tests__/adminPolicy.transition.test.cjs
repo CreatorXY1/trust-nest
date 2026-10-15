@@ -15,7 +15,7 @@ describe('Priority 5 Step 1: Policy and Guardrail Audit', () => {
     describe('Canonical Policy & Module Mapping', () => {
         it('assigns store_hub module only to STORE_HUB_AND_ACCOUNT_OPERATIONS', () => {
             assert.deepEqual(CANONICAL_MODULES.STORE_HUB_AND_ACCOUNT_OPERATIONS.includes('store_hub'), true);
-            assert.deepEqual(CANONICAL_MODULES.FULFILLMENT_AND_LOGISTICS.includes('store_hub'), false);
+            assert.deepEqual(CANONICAL_MODULES.TRUST_SAFETY_AND_RESOLUTION.includes('store_hub'), false);
             assert.deepEqual(CANONICAL_MODULES.TRUST_SAFETY_AND_RESOLUTION.includes('store_hub'), false);
             assert.deepEqual(CANONICAL_MODULES.MARKETPLACE_AND_CATALOG.includes('store_hub'), false);
             assert.deepEqual(CANONICAL_MODULES.FINANCE_AND_ESCROW.includes('store_hub'), false);
