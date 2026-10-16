@@ -135,10 +135,10 @@ async function startApi() {
     throw new Error('Isolated API server did not become healthy.');
 }
 
-async function createUser({ id, email, name }) {
+async function createUser({ id, email, name, role = 'buyer' }) {
     await pool.query(
         `INSERT INTO users (id,name,email,password_hash,role)
-         VALUES ($1,$2,$3,'local-test-only','buyer')`, [id, name, email]
+         VALUES ($1,$2,$3,'local-test-only',$4)`, [id, name, email, role]
     );
 }
 
@@ -157,7 +157,7 @@ async function runSellerWorkerFlow() {
 
     await Promise.all([
         createUser({ id: ownerId, email: ownerEmail, name: 'Rehearsal Seller' }),
-        createUser({ id: workerId, email: workerEmail, name: 'Rehearsal Worker' }),
+        createUser({ id: workerId, email: workerEmail, name: 'Rehearsal Worker', role: 'store_hub' }),
         createUser({ id: buyerId, email: buyerEmail, name: 'Rehearsal Buyer' }),
     ]);
     await pool.query(
@@ -255,7 +255,7 @@ async function runSellerWorkerFlow() {
            JOIN delivery_assignments a ON a.task_id=t.id WHERE o.id=$1`, [orderId]
     );
     assert(persisted.rows.length === 1
-        && persisted.rows[0].order_status === 'SHIPPED'
+        && persisted.rows[0].order_status === 'OUT_FOR_DELIVERY'
         && persisted.rows[0].task_status === 'IN_PROGRESS'
         && persisted.rows[0].assignment_status === 'ACCEPTED',
     'Persisted seller/worker workflow states did not match the API sequence.');
