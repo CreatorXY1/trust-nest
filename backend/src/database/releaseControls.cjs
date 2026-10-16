@@ -17,6 +17,23 @@ const { COVERAGE_CHECKS } = require('./schemaCoverage.cjs');
 const MANIFEST_PATH = path.resolve(__dirname, '../../../scripts/release/release-manifest.cjs');
 const MIGRATIONS_DIR = path.resolve(__dirname, '../../../scripts/migrations');
 const RELEASE_LEDGER_TABLE = 'release_migration_history';
+const STARTUP_RUNTIME_GATE_REGISTRY_CHECK = {
+    id: 'runtime-gates-registry',
+    description: 'Exactly the five canonical Delivery runtime gates exist with valid states',
+    sql: `SELECT (
+      ARRAY(SELECT gate_id FROM delivery_runtime_gates ORDER BY gate_id)
+        = ARRAY[
+          'CAPABILITY_MANAGEMENT',
+          'DELIVERY_COMPLETION',
+          'EVIDENCE_RETENTION',
+          'EXTERNAL_PROVIDER_AUTHENTICATION',
+          'MULTI_SELLER_DELIVERY'
+        ]::text[]
+      AND NOT EXISTS (
+        SELECT 1 FROM delivery_runtime_gates WHERE state NOT IN ('CLOSED', 'OPEN')
+      )
+    ) AS ok`,
+};
 
 const RELEASE_LEDGER_DDL = `CREATE TABLE IF NOT EXISTS release_migration_history (
   version BIGINT PRIMARY KEY,
@@ -133,7 +150,15 @@ async function readLedgerRow(client, table, version) {
     }
 }
 
-async function verifyReleaseRequirements(pool, { manifest = loadManifest(), logger = console, includeCoverage = false } = {}) {
+async function verifyReleaseRequirements(pool, {
+    manifest = loadManifest(),
+    logger = console,
+    includeCoverage = false,
+    verificationProfile = 'release',
+} = {}) {
+    if (!['release', 'startup'].includes(verificationProfile)) {
+        throw new TypeError(`Invalid release verification profile "${verificationProfile}"; expected "release" or "startup".`);
+    }
     const failures = [];
     const checks = [];
     const ledger = { release: [], delivery: [] };
@@ -161,7 +186,16 @@ async function verifyReleaseRequirements(pool, { manifest = loadManifest(), logg
             }
             checks.push(...await runNamedChecks(client, entry.checks));
         }
-        checks.push(...await runNamedChecks(client, manifest.EXTRA_CHECKS));
+        // Keep the frozen all-CLOSED assertion for explicit release verification,
+        // but do not make normal service availability depend on a runtime switch.
+        // Startup still validates the exact canonical registry and legal states.
+        const extraChecks = verificationProfile === 'startup'
+            ? manifest.EXTRA_CHECKS.filter((check) => check.id !== 'runtime-gates-closed')
+            : manifest.EXTRA_CHECKS;
+        checks.push(...await runNamedChecks(client, extraChecks));
+        if (verificationProfile === 'startup') {
+            checks.push(...await runNamedChecks(client, [STARTUP_RUNTIME_GATE_REGISTRY_CHECK]));
+        }
         if (includeCoverage) {
             // Local Alpha verify-only startup: also prove every object guaranteed by
             // the legacy apply chain is present. This is the schema coverage matrix's
@@ -197,6 +231,7 @@ module.exports = {
     MIGRATIONS_DIR,
     RELEASE_LEDGER_TABLE,
     RELEASE_LEDGER_DDL,
+    STARTUP_RUNTIME_GATE_REGISTRY_CHECK,
     loadManifest,
     sha256File,
     verifyManifestArtifactHashes,
