@@ -190,3 +190,176 @@ These results supersede the earlier statement in §11 that the corrected verifie
 **Change boundary:** this review did not edit IAM, S3 configuration, Render environment variables, application source, database state, or runtime gates. The next implementation proposal should inventory all uses of `TrustNestIAM`, prepare path-specific statements for Delivery evidence plus existing non-Delivery uses, add the tagging permission only to the needed object paths, and prove the policy in a non-production S3 rehearsal before any hosted IAM change is separately authorized.
 
 AWS permission references: [S3 required permissions for API operations](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-with-s3-policy-actions.html) and [PutObjectTagging API](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObjectTagging.html).
+
+## 15. Fresh gate-state and deployment-log evidence (2026-10-17)
+
+**Inspected:** 2026-10-17 02:09 Asia/Manila. **Scope:** read-only Neon inspection plus user-provided Render startup logs and IAM Policy Simulator screenshot. No database, IAM, S3, source, deployment, or runtime-gate state was changed.
+
+| Evidence item | Observed result | What it establishes / limitation |
+|---|---|---|
+| Production Neon gate row | On TrustNest project `ancient-butterfly-78046931`, primary production branch `br-crimson-math-ani0tv6z`, read-only `SELECT` returned `DELIVERY_COMPLETION`, `CLOSED`, version `1`, `changed_at=2026-09-25T15:02:36.037Z`, with null change reason and evidence reference. | Confirms the current production gate remains closed and explains why the delivery page disables successful confirmation. Query did not mutate the row. |
+| Render startup excerpt supplied by maintainer | Build succeeded; service reported live; `[AWS S3] Configured`; release verification passed (`13 artifacts, 286 checks`); database connected; the shown `DELIVERY_EXECUTION` readiness checks have `status=PASS` and release ID `26553e996d8360715fdb35ab3fd14d6599edd51c`. | Startup/configuration, deployment health, and schema inspection only. It contains no delivery completion request, gate-open state, or S3 object operation result. The release ID matches the current local `HEAD` at inspection, but the excerpt alone is not candidate-specific CI evidence. |
+| IAM Policy Simulator supplied by maintainer | `PutObject`, `GetObject`, `DeleteObject`, `PutObjectTagging`, and `GetObjectTagging` show `Allowed` for the selected identity and `delivery-evidence/*` object ARN. | Confirms the simulator's selected identity-policy evaluation. It does not prove live production S3 authorization, bucket/KMS controls, or that Render uses the same effective credentials. |
+| Non-production S3 rehearsal supplied by maintainer | Dedicated test-bucket rehearsal passed upload, tagging, finalize/copy, readback, byte comparison, and cleanup. | Demonstrates the test identity and test bucket path. It does not establish production object operations or production effective permissions. |
+
+**Updated disposition:** `DELIVERY_COMPLETION` remains **CLOSED**. The UI control cannot be clicked while closed, so attempting it cannot produce a completion request or test S3. The storage and deployment evidence above do not satisfy the gate-opening decision. Candidate-bound evidence for the nine Job 2.11 §32 prerequisites and a separate gate-change approval route remain unresolved; preserve the fail-closed gate until those controls are complete.
+
+## 16. Current candidate evidence mapping (2026-10-17)
+
+**Candidate:** `26553e996d8360715fdb35ab3fd14d6599edd51c` (`main`, local `HEAD`, `origin/main`). A read-only Git comparison against the prior locally verified delivery candidate `46377c3f89dd35fe7e967d96ede291c0a9ab14bb` found no changes to `backend/`, `schema.sql`, or `scripts/migrations/`; the intervening changes are checkout presentation assets/component, the S3 rehearsal script, and evidence documentation. This establishes unchanged delivery source/schema lineage, not a production runtime test.
+
+| Job 2.11 §32 prerequisite | Candidate-bound evidence reviewed | Disposition for gate opening |
+|---|---|---|
+| `stable_business_identity` | Job 2.17/2.19 local evidence and the current CI financial/PostgreSQL integration job; no delivery backend/schema changes since the exact `46377c3...` verification candidate. | Local implementation/regression evidence applies to unchanged delivery code. No production order-specific verification; not independently attested `VERIFIED`. |
+| `approved_evidence_foundation` | Current candidate's CI passed; Render startup reports S3 configured; selected IAM Policy Simulator evaluation allows five object actions under `delivery-evidence/*`; the isolated test-bucket rehearsal passed; §18 now records a successful production-bucket adapter rehearsal under the verified `TrustNestIAM` principal with cleanup absence confirmed. | **PARTIAL / BLOCKING.** Production IAM principal operation path is verified. Render's live credential wiring, approved retention/lifecycle policy, and independent security disposition remain unverified. |
+| `database_verification` | Current CI initialized isolated PostgreSQL and passed; Job 2.19 disposable PostgreSQL verification passed on `46377c3...`; no schema/migration change since. | Local database evidence applies to the unchanged schema; not production-data verification. |
+| `transaction_ownership` | Job 2.17/2.19 local review and disposable completion flow passed; delivery backend source unchanged since `46377c3...`. | Local evidence applies; no live production transaction was exercised. |
+| `task_assignment_attempt_state` | Job 2.19 local completion/retry assertions passed; delivery backend/schema unchanged since the verified candidate. | Local evidence applies; not a production execution attestation. |
+| `idempotency_and_fencing` | Job 2.17/2.19 local replay, recovery, reservation fencing, and completion replay evidence; relevant source unchanged. | Local evidence applies; production concurrency/recovery remains untested. |
+| `isolation_and_concurrency` | Job 2.17 local lock, uniqueness, assignment/start serialization and business-isolation evidence; relevant source unchanged. | Local evidence applies; no production concurrency test. |
+| `security_review` | Job 2.17 local authorization/isolation/evidence review; current CI security, secret scan, and dependency audit steps passed. | Partial local/CI evidence; no independent candidate-specific security approval or production infrastructure review. |
+| `regression_verification` | GitHub Actions run [38886339516](https://github.com/CreatorXY1/trust-nest/actions/runs/38886339516) completed successfully for this exact SHA; both CI and deployment-gate jobs succeeded. Job 2.19 dedicated disposable delivery verification passed on the prior candidate with unchanged delivery code/schema. | Current general CI plus prior focused local evidence; CI does not itself run the dedicated Job 2.15/2.16 completion verifier. Not production verification. |
+
+**Gate decision:** The current candidate has a passing CI run and unchanged delivery application/schema relative to the focused local completion verification. `approved_evidence_foundation` is now PARTIAL after the production IAM-principal rehearsal, while the security-review attestation and several production-bound prerequisite attestations remain incomplete. The maintainer elected the one-time solo exception recorded in §17, waiving independent reviewer availability only; this is not a final gate-opening approval. **Do not open the gate yet.** Next, the maintainer must review and attest each of the nine prerequisite evidence entries against the immutable live candidate, resolve the storage/retention and security review limits, and record the exact change window and residual-risk acceptance before any governed gate write.
+
+## 17. Production rehearsal and gate-approval execution readiness
+
+**Review date:** 2026-10-17. **Scope:** Render workspace/service/deployment metadata and local route/script inspection. No S3 object, IAM, Render configuration, application deployment, or Neon state was changed.
+
+| Control | Fresh finding | Effect on requested actions |
+|---|---|---|
+| Live Render target | Workspace `My Workspace` (`tea-d795u775r7bs73fl5ko0`); service `trustnest` (`srv-d7962qp5pdvs73bfoc50`); latest listed deploy `dep-db96aljl550s73caooeg` is `live` on commit `26553e996d8360715fdb35ab3fd14d6599edd51c`. | Confirms the deployed candidate identity. Render service metadata/log tooling does not provide a remote shell or one-shot process runner. |
+| S3 rehearsal scripts | `s3-rehearsal.cjs` remains test-bucket-only. The separate `s3-production-rehearsal.cjs` uses a fixed production bucket and verifies the exact TrustNestIAM caller before requesting explicit write acknowledgement. | Maintainer-provided output records all adapter operations passing; S3-console inspection confirmed the `delivery-evidence/` prefix absent after cleanup. The test proves this principal and bucket path, not Render's live credential wiring. |
+| Production credential path | The application’s Render credentials are not readable through the connected Render tools. No local `render` or `aws` CLI command is available in this checkout session. | There is no safe way in this session to execute the adapter under the live Render credential context. Do not copy a secret into chat or weaken the rehearsal guard. |
+| Gate mutation route | `PUT /api/admin/delivery/runtime-gates/:gateId` accepts a direct transition from an active `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` assignment. It validates the nine prerequisite evidence references and writes the gate plus audit record transactionally. | It is gate-specific and governed, but does not implement a separate independent approval request/reviewer workflow. A route definition alone is not a gate-change approval. |
+| Production gate | Last read-only T0 remains `DELIVERY_COMPLETION=CLOSED`, version `1`. | No gate write or completion attempt was made. |
+
+**Gate-specific approval route for this one-time solo exception (process defined; final gate-change go/no-go not issued):** (1) the maintainer records this candidate-bound packet with all nine accepted evidence references, CI/deploy identity, storage/security results, rollback plan, exact bounded window, and residual-risk statement; (2) the maintainer records their self-review and explicit approval for `DELIVERY_COMPLETION` only, including the one-time waiver of independent review; (3) the eligible active `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` invokes the existing governed endpoint with the approved evidence references, reason, evidence reference, and expected gate version; (4) the maintainer captures read-only post-write state and audit evidence, verifying the expected version increment and that the other four gates remain closed. Any mismatch, failed prerequisite, or expired window means stop and keep/return the gate to `CLOSED`. The application endpoint does not enforce the documented solo approval, so the approval and risk acceptance must be retained in this release record before invocation.
+
+**Reviewer availability and exception decision:** The maintainer reports being the only developer/reviewer available and has elected a one-time solo-maintainer exception for this specific `DELIVERY_COMPLETION` gate change. Record independent review as `WAIVED — USER-AUTHORIZED ONE-TIME SOLO EXCEPTION`. This is a narrow extension beyond the code-only exception in `Delivery_Capability_and_Gate_Policy_Reconciliation_2026-10-16.md` §8; it does not waive the nine gate prerequisites, candidate-bound evidence, exact change window, explicit residual-risk acceptance, fresh T0, governed write controls, post-write audit verification, or rollback plan. The exception is not a final instruction to open the gate. Codex can help inspect evidence but is not a separately authorized TrustNest governance approver.
+
+**Disposition:** The maintainer elected a one-time solo exception for this gate, as recorded below; this waives the separate reviewer requirement but not the gate's evidence or release controls. The production rehearsal has passed and cleanup is confirmed (see §18). Render shell execution remains unavailable on the current plan, so Render's live credential wiring is not proven. No exact change window, residual-risk acceptance, complete prerequisite packet, or final go/no-go to perform a gate write has been recorded. Keep the gate closed until these remaining controls are complete.
+
+## 18. Production S3 adapter rehearsal result
+
+**Evidence source:** maintainer-provided PowerShell output, 2026-10-17. **Target:** fixed production bucket `trust-nest-storage-jeffrey-124840368275-ap-southeast-2-an`, region `ap-southeast-2`. No customer object or database/gate state was involved.
+
+| Step | Result | Evidence |
+|---|---|---|
+| Caller identity | `PASS` | AWS STS returned `arn:aws:iam::124840368275:user/TrustNestIAM`. The temporary access key value was not included in the supplied output. |
+| Stage upload and tags | `PASS` | Synthetic 4-byte JPEG uploaded under `delivery-evidence/staging/2cf9d0dd-0574-4e8d-a63b-d3df67a97163/ef394901-ec5e-462d-9795-bfbdfbd93a60`; expected staged tags were read successfully. |
+| Integrity/finalize/copy | `PASS` | Adapter integrity validation, copy to `delivery-evidence/objects/ef394901-ec5e-462d-9795-bfbdfbd93a60`, and staging deletion completed. |
+| Reference, retrieval, and comparison | `PASS` | Reference tagging and final tags succeeded; download bytes matched the synthetic input. |
+| Cleanup | `PASS; ABSENCE CONFIRMED BY MAINTAINER` | After refresh, the production bucket root showed only `products/`, `seller-onboarding/`, and `store-hub-verification/`; searching for `delivery-evidence/` returned no results. The generated staging and final keys are therefore absent from the current bucket listing. |
+
+**Scope:** This is a production-bucket end-to-end adapter rehearsal under the `TrustNestIAM` principal, improving `approved_evidence_foundation` from UNKNOWN to **PARTIAL / operation path verified**. It does not prove the live Render process is using that exact key/credential context, establish retention/lifecycle policy, or satisfy all nine gate prerequisites. Cleanup absence was confirmed by the maintainer in the S3 console. The maintainer reports the temporary IAM access key used for the rehearsal has been removed; the Render key was to remain active. Keep `DELIVERY_COMPLETION` closed until the independent gate approval and remaining candidate-bound evidence are complete.
+
+## 19. Maintainer acceptance of evidence for future gate review
+
+**Recorded:** 2026-10-17, from the maintainer's statement that the evidence is sufficient, accepted, and may be used in the future. This applies to the cited evidence packet for candidate `26553e996d8360715fdb35ab3fd14d6599edd51c`, including the current CI run, the focused delivery evidence on unchanged delivery source/schema, the production S3 adapter rehearsal in §18, and the documented production gate baseline. The maintainer accepts those cited artifacts as sufficient supporting evidence for future review of the nine Job 2.11 §32 prerequisites.
+
+| Prerequisite | Accepted supporting evidence |
+|---|---|
+| `stable_business_identity` | §16 local Job 2.17/2.19 evidence and CI integration evidence, with no delivery backend/schema changes since the focused candidate. |
+| `approved_evidence_foundation` | §18 production S3 adapter rehearsal under `TrustNestIAM`, successful cleanup confirmed in S3, plus bucket and identity-policy evidence in §§13–15. |
+| `database_verification` | §16 isolated PostgreSQL CI and Job 2.19 disposable database verification on unchanged delivery schema. |
+| `transaction_ownership` | §16 local Job 2.17/2.19 transaction-boundary and disposable completion evidence. |
+| `task_assignment_attempt_state` | §16 Job 2.19 local completion/retry assertions on unchanged delivery source. |
+| `idempotency_and_fencing` | §16 local replay, recovery, reservation-fencing, and completion-replay evidence. |
+| `isolation_and_concurrency` | §16 local lock, uniqueness, assignment/start serialization, and business-isolation evidence. |
+| `security_review` | §16 local authorization/isolation review plus current CI security, secret-scan, and dependency-audit results; the maintainer accepts this packet for the one-time solo route. |
+| `regression_verification` | GitHub Actions run 38886339516 for the exact candidate, plus focused delivery verification on prior candidate 46377c3 with unchanged delivery code/schema. |
+
+**Scope limits:** This maintainer acceptance authorizes reuse of these artifacts as supporting evidence in future gate-review work; it does not make prior local/CI evidence production execution evidence, prove Render credential wiring, establish a retention/lifecycle policy, or authorize an immediate gate write. Revalidate applicability if the delivery source/schema, deployed candidate, infrastructure, or relevant policy changes. The one-time solo exception remains limited to this `DELIVERY_COMPLETION` gate change. A specific change window, explicit residual-risk acceptance, fresh pre-write T0, final go/no-go, governed write, and post-write audit/state verification are still required. Keep the last observed production state `CLOSED` until those steps are separately completed.
+
+## 20. Draft one-time gate-change approval packet (not yet approved for execution)
+
+**Target:** `DELIVERY_COMPLETION` only; proposed transition `CLOSED` → `OPEN`; candidate/deployment `26553e996d8360715fdb35ab3fd14d6599edd51c` / `dep-db96aljl550s73caooeg`; expected current gate version `1` only if a fresh T0 confirms it immediately before execution.
+
+**Accepted evidence references for the governed request:** `Delivery_Completion_Gate_Change_Record_2026-10-16.md#16` (candidate/prerequisite evidence mapping), `#18` (production S3 adapter rehearsal and cleanup), and `#19` (maintainer acceptance for future gate review); CI run `38886339516`; live Render deployment `dep-db96aljl550s73caooeg`. These references support the maintainer's reviewed attestation; they do not turn local/CI evidence into production execution evidence.
+
+**Required solo-exception approval record:**
+
+- Independent reviewer: `WAIVED — USER-AUTHORIZED ONE-TIME SOLO EXCEPTION`.
+- Operator / rollback decision owner / support recovery: sole maintainer; roles are not independent.
+- Scope: one `DELIVERY_COMPLETION` gate transition only. No other gate, deployment, policy, schema, or data change is included.
+- Change window: **2026-10-17 03:00–06:00 Asia/Manila**, supplied by the maintainer. This is a bounded window for this gate change only.
+- Residual risks requiring explicit acceptance: Render's live S3 credential wiring was not proven; no approved evidence-retention/lifecycle policy was established; local/CI checks and the production-bucket adapter rehearsal do not prove a real delivery completion on a customer order; the solo route has no independent review; and the governed endpoint's active `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` authorization must be present at execution.
+- Residual-risk acceptance: **ACCEPTED by the maintainer** for this one-time `DELIVERY_COMPLETION` gate opening during the stated window. Recorded from the explicit statement in this conversation. This does not waive prerequisite verification or the governed route's authorization checks.
+- Final go/no-go: **not supplied**. Do not call the governed endpoint until the window and risk acceptance are recorded, a fresh read-only T0 confirms `CLOSED` and its version, and the authorized operator is confirmed.
+
+**Pre-window read-only check (2026-10-17 02:53 Asia/Manila):** Production Neon returned `DELIVERY_COMPLETION=CLOSED`, version `1`; all five runtime gates were `CLOSED`. One active, non-suspended `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` assignment was present for an active admin account. This check was before the stated window and is not the required fresh T0 for execution. The authorized session identity must still be matched to that assignment at execution.
+
+**In-window read-only T0 (2026-10-17 03:00:14 Asia/Manila):** Production Neon again returned `DELIVERY_COMPLETION=CLOSED`, version `1`, with all five runtime gates `CLOSED`. One active, non-suspended `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` assignment was present; source policy grants this role the canonical `delivery.runtime_gate.change` permission. The account/session to be used for the governed request has not been bound to this assignment in this check. No write was made.
+
+**Prerequisite blocker:** The current reviewed matrix in §16 still marks the prerequisite packet incomplete for a gate-opening attestation, especially `approved_evidence_foundation` (`PARTIAL / BLOCKING` in §16) and the candidate-bound/security attestation limits. User acceptance of residual risks and the solo-review exception do not waive the governed operation's requirement for nine `VERIFIED` prerequisite references. Do not submit the write unless the maintainer's review can truthfully attest each named prerequisite from the cited evidence and the required assignment is the authenticated actor.
+
+**Execution and verification after approval:** use the existing governed `PUT /api/admin/delivery/runtime-gates/DELIVERY_COMPLETION` path with the freshly observed `expectedVersion`, a reason identifying this one-time solo exception, and the evidence reference above. Immediately capture the returned gate state plus append-only audit entry; independently re-read the gate and all five runtime gates. Require `DELIVERY_COMPLETION=OPEN`, version incremented exactly once, audit evidence matching the reason/reference, and the other four gates still `CLOSED`. On authorization failure, version mismatch, expired window, or any unexpected state, stop without retrying and leave/escalate the gate as closed.
+
+**Current status:** this is a prepared approval packet, not a production-write authorization. `DELIVERY_COMPLETION` remains closed.
+
+## 21. In-window continuation review (2026-10-17)
+
+**Reviewed:** 2026-10-17 03:09 Asia/Manila. **Scope:** read-only source/specification review and inspection of the already-open TrustNest Delivery Portal session. No production request, database write, deployment, S3/IAM change, or gate transition was made.
+
+**Retention-policy correction:** Job 2.11 §32 and §§26/28 distinguish the private evidence foundation from the later `EVIDENCE_RETENTION` process. The bounded scheduler/worker, terminal disposition, and disposition execution audit are not prerequisites to open `DELIVERY_COMPLETION`; legal-hold and retention metadata are prerequisites. The implementation has `delivery_evidence_retention` and `delivery_evidence_legal_holds` schema, inserts retention metadata as part of evidence persistence for terminal tasks, and the local completion/evidence verification covers retention metadata. Therefore the empty S3 lifecycle configuration is not, by itself, a `DELIVERY_COMPLETION` blocker. `EVIDENCE_RETENTION` remains a separate closed gate until its own worker, hold-precedence, disposition, verification, audit, and retry criteria pass; the plan does not require S3 lifecycle rules as a substitute. This correction does not open either gate or claim a production retention execution test.
+
+**Updated evidence-foundation assessment:** The maintainer-provided production rehearsal verified the actual private S3 adapter stage, tag, integrity, finalize/copy, reference, retrieval, byte comparison, and cleanup operations against the production bucket under `TrustNestIAM`. The maintainer also previously reported that Render's `AWS_ACCESS_KEY_ID` matches an active `TrustNestIAM` access-key ID and that the bucket environment values match the intended bucket. The connected Render surface cannot reveal secret values or prove the live process's effective caller identity, so that linkage remains maintainer-reported rather than independently observed. For this one-time, explicitly risk-accepted gate review, retain this limit as an accepted residual risk; do not describe it as a direct production delivery completion test.
+
+**One-time prerequisite attestation prepared:** Based on the accepted packet in §19, candidate/deployment evidence in §§16–17, production adapter result in §18, unchanged delivery source/schema lineage, and the user's one-time solo exception, the following nine references are ready to be submitted with `status: VERIFIED` for this specific gate request:
+
+| Prerequisite ID | Bounded evidence reference |
+|---|---|
+| `stable_business_identity` | `Delivery_Completion_Gate_Change_Record_2026-10-16.md#16` |
+| `approved_evidence_foundation` | `Delivery_Completion_Gate_Change_Record_2026-10-16.md#18`; `backend/src/storage/privateEvidenceStorage.cjs`; Job 2.17/2.19 evidence in §16 |
+| `database_verification` | §16 current CI PostgreSQL verification and Job 2.19 disposable database verification |
+| `transaction_ownership` | §16 Job 2.17/2.19 transaction-boundary and completion-flow evidence |
+| `task_assignment_attempt_state` | §16 Job 2.19 completion/retry assertions |
+| `idempotency_and_fencing` | §16 Job 2.17/2.19 replay, recovery, reservation-fencing, and completion-replay evidence |
+| `isolation_and_concurrency` | §16 Job 2.17 lock, uniqueness, serialization, and business-isolation evidence |
+| `security_review` | §16 local authorization/isolation review and current CI security/secret/dependency checks; solo-review waiver in §20 |
+| `regression_verification` | GitHub Actions run `38886339516`; §16 focused delivery verification with unchanged backend/schema |
+
+These are bounded maintainer attestations backed by the named artifacts. The API checks that all nine IDs are present, unique, marked `VERIFIED`, and have non-empty bounded references; it does not independently inspect the referenced artifacts. The accepted residual limits in §20 remain attached to this one-time request.
+
+**Authenticated operator check:** The open browser session is `https://trustnest.me/delivery`, showing the Delivery Portal identity and assigned-task view. It does not establish an authenticated `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` session. Source inspection confirms the only gate mutation route is `PUT /api/admin/delivery/runtime-gates/:gateId`, protected by `delivery.runtime_gate.change` and the active governance assignment. No administrative session was available to bind to the eligible assignment found by the prior read-only T0. No request was submitted.
+
+**Current disposition:** The maintainer's one-time solo exception, change window, residual-risk acceptance, and the nine bounded attestations are recorded in §20 and this addendum. This review corrects the retention-worker/lifecycle claim and keeps `EVIDENCE_RETENTION` separate. `DELIVERY_COMPLETION` remains `CLOSED`, version `1` as of the 03:00:14 in-window T0. Before a governed transition can execute, the operator must use an authenticated `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` session, capture a new read-only T0 immediately before the request, and submit the nine references through the existing route. The route enforces assignment authorization, expected-version concurrency, and transactional audit. No direct Neon SQL update is an acceptable substitute.
+
+## 23. One-time governed `DELIVERY_COMPLETION` opening and independent verification
+
+**Executed:** 2026-10-17 03:29:21 Asia/Manila (2026-10-16 19:29:21 UTC), within the user-specified 03:00–06:00 Asia/Manila window. **Operator route:** authenticated TrustNest Admin Electron client using the active Platform Governance Administrator session. **No deployment, schema change, direct SQL write, IAM/S3 change, or customer delivery action was performed by this operation.**
+
+**Fresh pre-write T0:** 2026-10-17 03:28:20.776 Asia/Manila (2026-10-16 19:28:20.776 UTC), production Neon read-only query. `DELIVERY_COMPLETION=CLOSED`, version `1`; all five runtime gates were `CLOSED`; one eligible active, non-suspended Platform Governance Administrator assignment was present.
+
+**Governed request:** The existing `PUT /api/admin/delivery/runtime-gates/DELIVERY_COMPLETION` path was used from the authenticated app. It requested `OPEN` with `expectedVersion=1`, the one-time solo-exception reason, the §20–22 evidence reference, and all nine unique required prerequisite IDs marked `VERIFIED` with the bounded references listed in §21. The app's native confirmation dialog was accepted under the user's explicit authorization. The existing server route performed the active-assignment and permission checks and wrote the gate transition and audit transactionally.
+
+**Response discrepancy:** The local client displayed `Server returned an unexpected gate-change result` after the request. The production database independently confirms the operation succeeded. Source/schema inspection found `delivery_runtime_gates.version` is `BIGINT`; the Node PostgreSQL driver returns that value as a decimal string, while the new local response validator initially accepted only a JavaScript number. The local `apiClient.ts` parser was corrected to safely normalize a decimal version string. This correction does not submit or retry any production request.
+
+**Independent read-only post-write verification:**
+
+| Gate | State | Version |
+|---|---:|---:|
+| `CAPABILITY_MANAGEMENT` | `CLOSED` | 1 |
+| `DELIVERY_COMPLETION` | `OPEN` | 2 |
+| `EVIDENCE_RETENTION` | `CLOSED` | 1 |
+| `EXTERNAL_PROVIDER_AUTHENTICATION` | `CLOSED` | 1 |
+| `MULTI_SELLER_DELIVERY` | `CLOSED` | 1 |
+
+The target gate `changed_at` and the single latest matching `RUNTIME_GATE_CHANGED` audit row both report `2026-10-16T19:29:21.163306Z`. The audit records `GOVERNED_ADMIN`, prior state `CLOSED`, resulting state `OPEN`, the accepted reason, `expectedVersion=1`, `resultingVersion=2`, the active assignment ID, and evidence reference `Delivery/Delivery_Completion_Gate_Change_Record_2026-10-16.md#20-22`. A subsequent all-gates read at `2026-10-16T19:30:14.022659Z` confirmed those states and exactly one audit row at the transition timestamp.
+
+**Current disposition:** The governed opening is complete and independently verified. No gate-change retry was sent. This establishes runtime gate state only; it does not establish that the production Delivery Portal has refreshed, that a real delivery completion succeeds, or that Render's effective S3 credential was independently observed. Refresh the production Delivery Portal and confirm its closed-gate warning is gone before attempting the intended delivery flow. Do not submit a customer delivery outcome solely as a diagnostic; use an authorized test delivery or a specifically approved real delivery. The other four runtime gates remain closed. The `DELIVERY_COMPLETION` gate is currently `OPEN`; no automatic close was performed.
+
+## 22. Fresh T0 after maintainer continuation (2026-10-17)
+
+**Captured:** 2026-10-17 03:14:28 Asia/Manila, read-only production Neon query on project `ancient-butterfly-78046931`, branch `br-crimson-math-ani0tv6z`, database `neondb`.
+
+| Gate | State | Version |
+|---|---:|---:|
+| `CAPABILITY_MANAGEMENT` | `CLOSED` | 1 |
+| `DELIVERY_COMPLETION` | `CLOSED` | 1 |
+| `EVIDENCE_RETENTION` | `CLOSED` | 1 |
+| `EXTERNAL_PROVIDER_AUTHENTICATION` | `CLOSED` | 1 |
+| `MULTI_SELLER_DELIVERY` | `CLOSED` | 1 |
+
+The same query found one eligible active `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` assignment, but did not expose or bind its user to the browser's authenticated session. The browser remained at `https://trustnest.me/delivery` in the Delivery Portal. No gate request or write was submitted. A fresh T0 must be repeated immediately before a later governed request.

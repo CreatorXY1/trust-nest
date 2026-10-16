@@ -9,6 +9,13 @@ let mainWindow: BrowserWindow | null = null;
 let secureStore: SecureSessionStore | null = null;
 let apiClient: AdminApiClient | null = null;
 
+// A development client may reuse the installed app's already-encrypted session
+// only when the caller explicitly supplies that app-data directory. Packaged
+// builds ignore this override and retain Electron's normal userData location.
+if (process.env.NODE_ENV === 'development' && process.env.TRUSTNEST_ADMIN_USER_DATA) {
+  app.setPath('userData', process.env.TRUSTNEST_ADMIN_USER_DATA);
+}
+
 const gotTheLock = app.requestSingleInstanceLock();
 
 if (!gotTheLock) {

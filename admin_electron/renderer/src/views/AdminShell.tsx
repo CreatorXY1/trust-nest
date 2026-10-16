@@ -14,6 +14,7 @@ import { ProductsView } from './ProductsView';
 import { BuyerSupportView } from './BuyerSupportView';
 import { PaymentsView } from './PaymentsView';
 import { StoreHubManagerRecoveryView } from './StoreHubManagerRecoveryView';
+import { DeliveryCompletionGateView } from './DeliveryCompletionGateView';
 
 interface AdminShellProps {
   user: AdminUser;
@@ -25,6 +26,7 @@ interface AdminShellProps {
 type ModuleId =
   | 'dashboard'
   | 'disputes'
+  | 'delivery-gates'
   | 'users'
   | 'sellers'
   | 'store-hub'
@@ -33,6 +35,7 @@ type ModuleId =
   | 'payments'
   | 'buyer-support'
   | 'admin-team'
+  | 'delivery-gates'
   | 'cases';
 
 interface NavModule {
@@ -42,6 +45,7 @@ interface NavModule {
   team: string;
   active: boolean;
   targetJob: string;
+  moduleKey?: string;
 }
 
 const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
@@ -77,6 +81,7 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
     label: 'Platform Governance',
     modules: [
       { id: 'admin-team',    label: 'Admin Team',    icon: '🛡',  team: '5', active: true, targetJob: 'Job 2.7' },
+      { id: 'delivery-gates', label: 'Delivery Runtime Gate', icon: '🔒', team: '5', active: true, targetJob: 'Governed', moduleKey: 'platform_governance' },
     ],
   },
   {
@@ -112,20 +117,38 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
   const api = (window as unknown as { adminApi?: AdminApi }).adminApi;
   const userModules = user.assignmentContext?.modules ?? null;
+  const userPermissions = user.assignmentContext?.effectivePermissions ?? [];
 
   // Filter NAV_TEAMS: only keep teams that have at least one assigned module
   const visibleTeams = NAV_TEAMS.map((team) => {
-    if (!userModules) return team;
-    const filteredModules = team.modules.filter((m) =>
-      userModules.includes(m.id.replace(/-/g, '_'))
-    );
+    const filteredModules = team.modules.filter((m) => {
+      const moduleKey = m.moduleKey ?? m.id.replace(/-/g, '_');
+      if (m.id === 'delivery-gates') {
+        const context = user.assignmentContext;
+        return context?.team === 'PLATFORM_GOVERNANCE'
+          && context.functionalRole === 'PLATFORM_ADMINISTRATOR'
+          && context.assignmentStatus === 'ACTIVE'
+          && userModules?.includes(moduleKey) === true
+          && userPermissions.includes('delivery.runtime_gate.change');
+      }
+      return !userModules || userModules.includes(moduleKey);
+    });
     return { ...team, modules: filteredModules };
   }).filter((team) => !userModules || team.modules.length > 0);
 
   const isModuleAllowed = (modId: ModuleId): boolean => {
+    if (modId === 'delivery-gates') {
+      const context = user.assignmentContext;
+      return context?.team === 'PLATFORM_GOVERNANCE'
+        && context.functionalRole === 'PLATFORM_ADMINISTRATOR'
+        && context.assignmentStatus === 'ACTIVE'
+        && context.modules.includes('platform_governance')
+        && context.effectivePermissions.includes('delivery.runtime_gate.change');
+    }
     if (modId === 'dashboard') return true;
     if (!userModules) return true;
-    return userModules.includes(modId.replace(/-/g, '_'));
+    const module = ALL_MODULES.find((item) => item.id === modId);
+    return userModules.includes(module?.moduleKey ?? modId.replace(/-/g, '_'));
   };
 
   const handleSignOut = useCallback(async () => {
@@ -319,6 +342,9 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               )}
               {activeModule === 'admin-team' && api && (
                 <AdminTeamView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {activeModule === 'delivery-gates' && api && (
+                <DeliveryCompletionGateView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
               {activeModule === 'cases' && api && (
                 <CollaborationView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />
