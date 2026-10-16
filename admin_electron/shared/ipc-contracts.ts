@@ -109,6 +109,9 @@ export const ADMIN_CHANNELS = {
   PAYMENTS_FREEZE: 'admin:payments:freeze',
   PAYMENTS_ADJUSTMENT: 'admin:payments:adjustment',
 
+  // Platform Governance — narrowly scoped DELIVERY_COMPLETION gate change
+  DELIVERY_COMPLETION_GATE_OPEN: 'admin:delivery:completionGate:open',
+
   // Job 2.6.2 Gate 4 — Enrollment channels
   REGISTER_ENROLLMENT: 'admin:register:enrollment',        // unauthenticated — registration page
   ENROLLMENT_PROVISION: 'admin:enrollment:provision',       // TL / PA — provision a credential
@@ -1503,6 +1506,48 @@ export const PaymentsAdjustmentRequestSchema = z.object({
   reason: z.string().min(1).max(500),
 });
 export type PaymentsAdjustmentRequest = z.infer<typeof PaymentsAdjustmentRequestSchema>;
+
+export const DeliveryCompletionPrerequisiteIdSchema = z.enum([
+  'stable_business_identity',
+  'approved_evidence_foundation',
+  'database_verification',
+  'transaction_ownership',
+  'task_assignment_attempt_state',
+  'idempotency_and_fencing',
+  'isolation_and_concurrency',
+  'security_review',
+  'regression_verification',
+]);
+
+export const OpenDeliveryCompletionGateRequestSchema = z.object({
+  expectedVersion: z.number().int().positive().safe(),
+  reason: z.string().trim().min(1).max(1024),
+  evidenceReference: z.string().trim().min(1).max(512),
+  prerequisiteEvidence: z.array(z.object({
+    id: DeliveryCompletionPrerequisiteIdSchema,
+    status: z.literal('VERIFIED'),
+    evidenceReference: z.string().trim().min(1).max(512),
+  }).strict()).length(9),
+}).strict().superRefine((request, ctx) => {
+  const ids = request.prerequisiteEvidence.map((item) => item.id);
+  if (new Set(ids).size !== 9) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Each DELIVERY_COMPLETION prerequisite must appear exactly once.' });
+  }
+});
+export type OpenDeliveryCompletionGateRequest = z.infer<typeof OpenDeliveryCompletionGateRequestSchema>;
+
+export interface DeliveryCompletionGateChangeResult {
+  gate_id: 'DELIVERY_COMPLETION';
+  state: 'OPEN';
+  version: number;
+  owner_subject_type?: string | null;
+  owner_subject_id?: string | null;
+  change_reason?: string | null;
+  evidence_reference?: string | null;
+  audit_metadata?: Record<string, unknown>;
+  changed_by?: string;
+  changed_at?: string;
+}
 
 export interface AdminPaymentsOverview {
   totalEscrowHeld: number;

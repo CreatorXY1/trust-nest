@@ -1252,6 +1252,20 @@ textarea.filter-input { resize: vertical; width: 100%; box-sizing: border-box; }
 .form-label { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); }
 .form-hint { font-size: 0.73rem; color: var(--text-subtle); margin: 0; line-height: 1.5; }
 
+.delivery-gate-form { display: flex; flex-direction: column; gap: 14px; }
+.delivery-gate-form h2 { margin: 8px 0 0; font-size: 1.05rem; }
+.delivery-gate-form > p { margin: 0; color: var(--text-muted); font-size: 0.82rem; line-height: 1.5; }
+.delivery-gate-form input[type="number"] { max-width: 220px; }
+.delivery-gate-form td,
+.delivery-gate-form th { vertical-align: top; text-align: left; }
+.delivery-gate-form td:last-child { max-width: 520px; overflow-wrap: anywhere; }
+.delivery-gate-form input[type="checkbox"] { accent-color: var(--accent-blue); }
+.delivery-gate-form button[type="submit"] { align-self: flex-start; }
+
+@media (max-width: 760px) {
+  .delivery-gate-form td:last-child { min-width: 230px; }
+}
+
 /* ── Detail rows ─────────────────────────────────────────────────────────── */
 .detail-row {
   display: flex;

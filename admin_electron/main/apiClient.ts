@@ -106,6 +106,8 @@ import {
   AdminPaymentsAuditData,
   AdminPaymentsReportsData,
   AdminPaymentsActionResult,
+  OpenDeliveryCompletionGateRequest,
+  DeliveryCompletionGateChangeResult,
 } from '../shared/ipc-contracts';
 
 export const DEFAULT_BACKEND_URL = 'https://trustnest-589r.onrender.com/api';
@@ -1554,6 +1556,46 @@ export class AdminApiClient {
   public async adjustEscrow(token: string, req: PaymentsAdjustmentRequest): Promise<AdminPaymentsActionResult> {
     await this.escrowPost(token, '/admin/escrow/adjustment', { orderId: req.orderId, amount: req.amount, reason: req.reason });
     return { success: true, orderId: req.orderId, action: 'ADJUSTMENT' };
+  }
+
+  public async openDeliveryCompletionGate(
+    token: string,
+    req: OpenDeliveryCompletionGateRequest
+  ): Promise<DeliveryCompletionGateChangeResult> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/delivery/runtime-gates/DELIVERY_COMPLETION`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'User-Agent': 'TrustNest-AdminElectron/1.0.0',
+        },
+        body: JSON.stringify({ ...req, state: 'OPEN' }),
+      }
+    );
+
+    let body: { gate?: DeliveryCompletionGateChangeResult } & BackendErrorBody;
+    try {
+      body = await response.json() as typeof body;
+    } catch {
+      throw new ApiError('Server returned an invalid gate-change response', response.status);
+    }
+    if (!response.ok) {
+      throw backendError(body, 'Delivery completion gate change failed', response.status);
+    }
+    const version = typeof body.gate?.version === 'number'
+      ? body.gate.version
+      : typeof body.gate?.version === 'string' && /^\d+$/.test(body.gate.version)
+        ? Number(body.gate.version)
+        : Number.NaN;
+    if (body.gate?.gate_id !== 'DELIVERY_COMPLETION'
+      || body.gate.state !== 'OPEN'
+      || !Number.isSafeInteger(version)) {
+      throw new ApiError('Server returned an unexpected gate-change result', response.status);
+    }
+    return { ...body.gate, version };
   }
 }
 
