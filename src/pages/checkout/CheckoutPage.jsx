@@ -34,8 +34,8 @@ function formatInCurrency(amount, currencyCode) {
 
 const PAYMENT_METHODS = [
   { value: 'CARD', title: 'Card Payment', note: 'Pay securely through Stripe.' },
-  { value: 'GCASH', title: 'GCash', note: 'Pay securely through Xendit.' },
-  { value: 'MAYA', title: 'Maya', note: 'Pay securely through Xendit.' },
+  { value: 'GCASH', title: 'GCash', note: 'Pay securely through Xendit.', logo: '/payment-methods/gcash.webp' },
+  { value: 'MAYA', title: 'Maya', note: 'Pay securely through Xendit.', logo: '/payment-methods/maya.png' },
   { value: 'COD', title: 'Cash on Delivery', note: 'Pay in cash when your order arrives.' },
 ];
 
@@ -595,9 +595,19 @@ export default function CheckoutPage() {
                   disabled={Boolean(paymentSession)}
                   className="mt-1"
                 />
-                <span>
-                  <p className="font-medium">{option.title}</p>
-                  <p className="text-sm text-slate-dim">{option.note}</p>
+                <span className="flex min-w-0 flex-1 items-center gap-3">
+                  {option.logo ? (
+                    <img
+                      src={option.logo}
+                      alt=""
+                      aria-hidden="true"
+                      className="h-7 w-24 shrink-0 rounded bg-white object-contain p-1"
+                    />
+                  ) : null}
+                  <span>
+                    <p className="font-medium">{option.title}</p>
+                    <p className="text-sm text-slate-dim">{option.note}</p>
+                  </span>
                 </span>
               </label>
             ))}
