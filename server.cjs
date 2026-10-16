@@ -3158,9 +3158,12 @@ async function initializeDatabase(startupDbMode) {
     return prepareDatabaseForStartup({
         mode: startupDbMode,
         db,
-        verifySchema: (pool) => verifyReleaseRequirements(pool, { includeCoverage: true }),
+        verifySchema: (pool) => verifyReleaseRequirements(pool, {
+            includeCoverage: true,
+            verificationProfile: 'startup',
+        }),
         applySchema: runStartupDatabaseApplyChain,
-        afterVerification: () => console.log('   Release verification: passed'),
+        afterVerification: () => console.log('   Startup requirements verification: passed'),
         afterStartup: async () => {
             try {
                 await modularRuntime.storeHubReadiness.refresh();

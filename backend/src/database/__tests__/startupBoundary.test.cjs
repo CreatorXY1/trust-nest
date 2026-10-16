@@ -39,7 +39,12 @@ const testManifest = {
     EXTRA_CHECKS: [],
 };
 
-function createFakePool({ ledgerRow = true, schemaObjectExists = true } = {}) {
+function createFakePool({
+    ledgerRow = true,
+    schemaObjectExists = true,
+    runtimeGateRegistryOk = true,
+    runtimeGatesClosed = true,
+} = {}) {
     const statements = [];
     const client = {
         async query(sql) {
@@ -54,6 +59,12 @@ function createFakePool({ ledgerRow = true, schemaObjectExists = true } = {}) {
                         applied_at: '2026-09-30T00:00:00.000Z',
                     }],
                 };
+            }
+            if (sql.includes('ARRAY(SELECT gate_id FROM delivery_runtime_gates')) {
+                return { rows: [{ ok: runtimeGateRegistryOk }] };
+            }
+            if (sql.includes('(SELECT count(*) FROM delivery_runtime_gates) = 5')) {
+                return { rows: [{ ok: runtimeGatesClosed }] };
             }
             if (/SELECT EXISTS/i.test(sql)) return { rows: [{ ok: schemaObjectExists }] };
             return { rows: [] };
@@ -104,6 +115,59 @@ test('release verification passes when ledger and required schema object match',
     assert.ok(pool.statements.includes('BEGIN READ ONLY'));
     assert.ok(pool.statements.includes('ROLLBACK'));
     assert.ok(pool.statements.every((sql) => /^(BEGIN READ ONLY|SAVEPOINT|SELECT|RELEASE SAVEPOINT|ROLLBACK)/i.test(sql.trim())));
+});
+
+test('startup verification permits OPEN gates but requires the exact canonical gate registry', async () => {
+    const manifest = {
+        ...testManifest,
+        EXTRA_CHECKS: [{
+            id: 'runtime-gates-closed',
+            description: 'Release/migration verification requires all gates CLOSED',
+            sql: `SELECT ((SELECT count(*) FROM delivery_runtime_gates) = 5
+                AND NOT EXISTS (SELECT 1 FROM delivery_runtime_gates WHERE state <> 'CLOSED')) AS ok`,
+        }],
+    };
+    const pool = createFakePool({ runtimeGatesClosed: false, runtimeGateRegistryOk: true });
+    const result = await verifyReleaseRequirements(pool, {
+        manifest,
+        logger: null,
+        verificationProfile: 'startup',
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.checks.some((check) => check.id === 'runtime-gates-closed'), false);
+    assert.equal(result.checks.find((check) => check.id === 'runtime-gates-registry')?.ok, true);
+    assert.ok(pool.statements.some((sql) => sql.includes("state NOT IN ('CLOSED', 'OPEN')")));
+});
+
+test('startup verification fails when the canonical gate registry is incomplete or unexpected', async () => {
+    const pool = createFakePool({ runtimeGateRegistryOk: false });
+    const result = await verifyReleaseRequirements(pool, {
+        manifest: testManifest,
+        logger: null,
+        verificationProfile: 'startup',
+    });
+
+    assert.equal(result.ok, false);
+    assert.ok(result.failures.some((failure) => failure.includes('check runtime-gates-registry')));
+});
+
+test('release verification continues to reject an OPEN runtime gate', async () => {
+    const manifest = {
+        ...testManifest,
+        EXTRA_CHECKS: [{
+            id: 'runtime-gates-closed',
+            description: 'Release/migration verification requires all gates CLOSED',
+            sql: `SELECT ((SELECT count(*) FROM delivery_runtime_gates) = 5
+                AND NOT EXISTS (SELECT 1 FROM delivery_runtime_gates WHERE state <> 'CLOSED')) AS ok`,
+        }],
+    };
+    const pool = createFakePool({ runtimeGatesClosed: false, runtimeGateRegistryOk: true });
+    const result = await verifyReleaseRequirements(pool, { manifest, logger: null });
+
+    assert.equal(result.ok, false);
+    assert.ok(result.failures.some((failure) => failure.includes('check runtime-gates-closed')));
+    assert.ok(pool.statements.some((sql) => sql.includes('(SELECT count(*) FROM delivery_runtime_gates) = 5')));
 });
 
 test('missing release ledger row fails verification', async () => {
