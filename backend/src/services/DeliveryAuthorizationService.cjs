@@ -32,19 +32,9 @@ class DeliveryAuthorizationService {
         const identityIsLive = authority?.membership_status === 'ACTIVE'
             && authority.business_status === 'ACTIVE'
             && authority.verification_status === 'VERIFIED'
+            && authority.role === 'store_hub'
             && authority.deleted_at == null;
         if (!identityIsLive) throw denied();
-        // A revoked/suspended capability blocks acceptance immediately, while
-        // decline remains available to release an outstanding offer.
-        if (action === 'ACCEPT') {
-            const capability = await tx.query(
-                `SELECT id FROM delivery_capabilities
-                  WHERE business_id = $1 AND user_id = $2 AND status = 'ACTIVE'
-                  FOR SHARE`,
-                [task.business_id, actorUserId]
-            );
-            if (!capability.rows[0]) throw denied('AUTHORIZATION_REVOKED');
-        }
         return { predicate: 'ASSIGNMENT_RESPONSE', businessId: task.business_id };
     }
 
@@ -65,7 +55,6 @@ class DeliveryAuthorizationService {
                    JOIN delivery_worker_memberships dwm ON dwm.business_id = d.business_id AND dwm.user_id = $4
                    JOIN businesses b ON b.id = dwm.business_id
                    JOIN users u ON u.id = dwm.user_id
-                   JOIN delivery_capabilities c ON c.business_id = dwm.business_id AND c.user_id = dwm.user_id
                   WHERE a.id = $1 AND d.id = $2 AND d.business_id = $3
                     AND a.actor_subject_type = 'INTERNAL_USER' AND a.actor_user_id = $4
                     AND a.status = 'ACCEPTED'
@@ -73,9 +62,9 @@ class DeliveryAuthorizationService {
                     AND dwm.status = 'ACTIVE' AND b.status = 'ACTIVE'
                     AND COALESCE(b.verification_status, 'UNVERIFIED') = 'VERIFIED'
                     AND u.deleted_at IS NULL
+                    AND u.role = 'store_hub'
                     AND LOWER(u.email) = LOWER(dwm.email)
-                    AND c.status = 'ACTIVE'
-                  FOR SHARE OF dwm, b, u, c`,
+                  FOR SHARE OF dwm, b, u`,
                 [assignment.id, task.id, task.business_id, actor.userId, allowFailedTask]
             );
             if (!result.rows[0]) throw denied();

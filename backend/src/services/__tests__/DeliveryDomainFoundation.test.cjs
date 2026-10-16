@@ -7,6 +7,7 @@ const { ApplicationTransitionBoundary } = require('../ApplicationTransitionBound
 const { OrderStateService } = require('../OrderStateService.cjs');
 const { DeliveryAuthorizationService } = require('../DeliveryAuthorizationService.cjs');
 const { DeliveryCapabilityService } = require('../DeliveryCapabilityService.cjs');
+const { DeliveryTaskRepository } = require('../../repositories/DeliveryTaskRepository.cjs');
 const { registerDeliveryCapabilityRoutes } = require('../../routes/deliveryCapability.routes.cjs');
 
 test('TransactionContext permits domain queries but denies transaction lifecycle control', async () => {
@@ -71,9 +72,71 @@ test('assigned execution and seller management are distinct authorization predic
     assert.equal(execution.predicate, 'ASSIGNED_ACTOR_TASK_EXECUTION');
     assert.equal(management.predicate, 'SELLER_MANAGEMENT_GOVERNED_INTERVENTION');
     assert.equal(calls.length, 3);
+    assert.equal(calls.some((sql) => sql.includes('delivery_capabilities')), false,
+        'Store Hub worker execution must be authorized by its active worker relationship and assignment.');
     await assert.rejects(() => auth.assignedActorTaskExecution(tx, {
         task, assignment, actor: { type: 'INTERNAL_USER', userId: 'manager-1' },
     }), (error) => error.code === 'DELIVERY_AUTHORIZATION_DENIED');
+});
+
+test('an active Store Hub worker relationship is sufficient for an assigned offer response', async () => {
+    const auth = new DeliveryAuthorizationService();
+    const calls = [];
+    const tx = { query: async (sql) => {
+        calls.push(sql);
+        return { rows: [{ membership_status: 'ACTIVE', business_status: 'ACTIVE',
+            verification_status: 'VERIFIED', role: 'store_hub', deleted_at: null }] };
+    } };
+    const task = { id: 'task-1', business_id: 'business-1', status: 'NOT_STARTED' };
+    const assignment = {
+        id: 'assignment-1', task_id: task.id, business_id: task.business_id,
+        status: 'ASSIGNED', actor_subject_type: 'INTERNAL_USER', actor_user_id: 'worker-1',
+    };
+
+    const result = await auth.assignmentOfferResponse(tx, {
+        task, assignment, actorUserId: 'worker-1', action: 'ACCEPT',
+    });
+
+    assert.equal(result.predicate, 'ASSIGNMENT_RESPONSE');
+    assert.equal(calls.length, 1);
+    assert.equal(calls.some((sql) => sql.includes('delivery_capabilities')), false);
+});
+
+test('legacy seller identities cannot use Store Hub worker relationship authorization', async () => {
+    const auth = new DeliveryAuthorizationService();
+    let queries = 0;
+    const tx = { query: async () => {
+        queries += 1;
+        return { rows: [{ membership_status: 'ACTIVE', business_status: 'ACTIVE',
+            verification_status: 'VERIFIED', role: 'seller', deleted_at: null }] };
+    } };
+    const task = { id: 'task-1', business_id: 'business-1', status: 'NOT_STARTED' };
+    const assignment = { id: 'assignment-1', task_id: task.id, business_id: task.business_id,
+        status: 'ASSIGNED', actor_subject_type: 'INTERNAL_USER', actor_user_id: 'legacy-seller-1' };
+
+    await assert.rejects(() => auth.assignmentOfferResponse(tx, {
+        task, assignment, actorUserId: 'legacy-seller-1', action: 'ACCEPT',
+    }), (error) => error.code === 'DELIVERY_AUTHORIZATION_DENIED');
+    assert.equal(queries, 1);
+});
+
+test('Seller eligible-worker query uses the active Store Hub relationship without legacy capabilities', async () => {
+    let statement = '';
+    const repository = new DeliveryTaskRepository();
+    const worker = { user_id: 'worker-1', name: 'Worker' };
+    const rows = await repository.listEligibleInternalActors({ query: async (sql, params) => {
+        statement = sql;
+        assert.deepEqual(params, ['business-1']);
+        return { rows: [worker] };
+    } }, 'business-1');
+
+    assert.deepEqual(rows, [worker]);
+    assert.match(statement, /delivery_worker_memberships/);
+    assert.match(statement, /dwm\.status = 'ACTIVE'/);
+    assert.match(statement, /b\.verification_status = 'VERIFIED'/);
+    assert.match(statement, /u\.role = 'store_hub'/);
+    assert.match(statement, /LOWER\(u\.email\) = LOWER\(dwm\.email\)/);
+    assert.doesNotMatch(statement, /delivery_capabilities/);
 });
 
 test('assigned execution rejects an assignment whose business differs from the task business before querying membership', async () => {

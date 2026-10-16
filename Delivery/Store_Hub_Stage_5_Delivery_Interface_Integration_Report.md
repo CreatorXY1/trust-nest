@@ -44,3 +44,7 @@ The phone is the **business-recorded membership contact**. The current membershi
 ## Advancement
 
 **Stage 5 PASSED at the local repository and disposable PostgreSQL boundary.** The next planned phase is **Stage 6 — Rollout and legacy retirement**. Its production migration runbook, backup, monitoring, recovery, rollback, and audit approvals remain required; this report does not claim production readiness or open any runtime gate.
+
+## 2026-10-16 policy follow-up — Store Hub worker eligibility
+
+The user approved the policy that an active Store Hub `DELIVERY_WORKER` relationship establishes assignment eligibility and that `CAPABILITY_MANAGEMENT` remains CLOSED for legacy capability mutations. Accordingly, the historical Stage 5 capability prerequisite is superseded for Store Hub workers: active same-business worker membership, `users.role = 'store_hub'`, live matching identity, and active/verified business govern eligibility, assignment target checks, offer acceptance, and worker execution. Legacy Seller identities remain denied. Legacy capability management remains separately gated and fail-closed. Focused regression tests passed (14/14); the guarded disposable PostgreSQL verifier was unavailable because no local `TEST_DATABASE_URL` was configured. This follow-up changes no schema and makes no hosted or deployment claim. See [Delivery Capability and Runtime Gate Policy Reconciliation](Delivery_Capability_and_Gate_Policy_Reconciliation_2026-10-16.md).
