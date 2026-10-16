@@ -126,6 +126,15 @@ export function ActorTaskDetail({ task, onAction, busy }) {
         </div>
       )}
 
+      {task.assignmentState === 'ACCEPTED' && task.taskState === 'IN_PROGRESS'
+        && task.orderState === 'SHIPPED' && (
+          <div className="delivery-actions">
+            <p className="delivery-callout">This delivery was already started, but the buyer order still shows Shipped. Update its tracking status.</p>
+            <button className="seller-btn-primary" type="button" disabled={busy || !task.canExecute}
+              onClick={() => onAction(task, 'start')}>Update buyer tracking</button>
+          </div>
+        )}
+
       {task.assignmentState === 'ACCEPTED' && task.taskState === 'IN_PROGRESS' && (
         <div className="delivery-actions">
           <h3>Record an outcome</h3>
@@ -183,8 +192,17 @@ export function ActorTaskDetail({ task, onAction, busy }) {
             </button>
           </form>
           <p className="delivery-callout" role="status">
-            Successful delivery confirmation is unavailable while the Delivery Completion gate is closed.
+            {task.deliveryCompletionEnabled
+              ? 'Add a delivery note or photo/signature evidence before confirming delivery.'
+              : 'Successful delivery confirmation is unavailable while the Delivery Completion gate is closed.'}
           </p>
+          <button className="seller-btn-primary" type="button"
+            disabled={busy || !task.canExecute || !task.deliveryCompletionEnabled
+              || (!evidenceNote.trim() && evidenceFiles.length === 0)}
+            onClick={() => onAction(task, 'complete', { evidenceNote: evidenceNote.trim(),
+              evidenceKind, evidenceFiles })}>
+            Confirm delivered
+          </button>
         </div>
       )}
 

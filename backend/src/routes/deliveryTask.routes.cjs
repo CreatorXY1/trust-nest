@@ -194,12 +194,18 @@ function registerDeliveryTaskRoutes(app, deps) {
         const input = body(req, res, VERSIONED_FIELDS);
         if (!input) return undefined;
         try {
-            return res.json(await service.startDeliveryTask({
+            const result = await service.startDeliveryTask({
                 taskId: req.params.taskId, actorUserId: actorUserId(req),
                 expectedTaskVersion: input.expectedTaskVersion,
                 expectedAssignmentVersion: input.expectedAssignmentVersion,
                 idempotencyKey: input.idempotencyKey, correlationId: input.correlationId ?? req.id,
-            }));
+            });
+            if (result.orderId && result.orderState) {
+                deps.io?.to(`order:${result.orderId}`).emit('order:updated', {
+                    orderId: result.orderId, status: result.orderState,
+                });
+            }
+            return res.json(result);
         } catch (error) { return respond(res, error); }
     });
 
@@ -268,6 +274,11 @@ function registerDeliveryTaskRoutes(app, deps) {
                 evidence, files: req.files ?? [], idempotencyKey: req.body.idempotencyKey,
                 correlationId: req.body.correlationId ?? req.id,
             });
+            if (result.orderId && result.orderState) {
+                deps.io?.to(`order:${result.orderId}`).emit('order:updated', {
+                    orderId: result.orderId, status: result.orderState,
+                });
+            }
             return res.json(result);
         } catch (error) { return respond(res, error); }
     });

@@ -90,8 +90,24 @@ export default function DeliveryWorkerPortalPage() {
         form.append('evidence', JSON.stringify(evidence));
         await deliveryAPI.recordOutcome(task.taskId, form);
       }
+      if (action === 'complete') {
+        const form = new FormData();
+        form.append('expectedTaskVersion', String(common.expectedTaskVersion));
+        form.append('expectedAssignmentVersion', String(common.expectedAssignmentVersion));
+        form.append('expectedOrderVersion', String(task.orderVersion));
+        form.append('idempotencyKey', common.idempotencyKey);
+        const evidence = [];
+        if (value.evidenceNote) evidence.push({ kind: 'NOTE', note: value.evidenceNote });
+        (value.evidenceFiles ?? []).forEach((file, fileIndex) => {
+          evidence.push({ kind: value.evidenceKind, fileIndex, capturedAt: new Date().toISOString() });
+          form.append('files', file);
+        });
+        form.append('evidence', JSON.stringify(evidence));
+        await deliveryAPI.completeTask(task.taskId, form);
+      }
 
-      setNotice({ kind: 'success', text: action === 'outcome' ? 'Outcome and evidence saved.' : 'Delivery updated.' });
+      setNotice({ kind: 'success', text: action === 'outcome' ? 'Outcome and evidence saved.'
+        : action === 'complete' ? 'Delivery completed and the buyer order was updated.' : 'Delivery updated.' });
       await refreshTasks();
     } catch (error) {
       setNotice({ kind: 'error', text: errorText(error) });

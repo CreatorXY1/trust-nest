@@ -369,7 +369,10 @@ class DeliveryTaskService {
                     task: taskSnapshot, assignment: assignmentSnapshot,
                     actor: { type: 'INTERNAL_USER', userId: actorUserId },
                 });
-                if (taskSnapshot.status !== 'NOT_STARTED') throw taskError('INVALID_STATE');
+                if (!['NOT_STARTED', 'IN_PROGRESS'].includes(taskSnapshot.status)
+                    || (taskSnapshot.status === 'IN_PROGRESS' && !taskSnapshot.started_at)) {
+                    throw taskError('INVALID_STATE');
+                }
 
                 const task = await this.repository.lockTask(tx, taskId);
                 if (!task) throw taskError('NOT_FOUND', 404);
@@ -377,17 +380,35 @@ class DeliveryTaskService {
                 this.assertVersions(task, assignment, expectedTaskVersion, expectedAssignmentVersion);
                 if (assignment.actor_subject_type !== 'INTERNAL_USER'
                     || assignment.actor_user_id !== actorUserId || assignment.status !== 'ACCEPTED'
-                    || task.status !== 'NOT_STARTED') throw taskError('STALE_ASSIGNMENT');
-                const changed = await this.repository.startTask(tx, task);
+                    || !['NOT_STARTED', 'IN_PROGRESS'].includes(task.status)
+                    || (task.status === 'IN_PROGRESS' && !task.started_at)) throw taskError('STALE_ASSIGNMENT');
+                const changed = task.status === 'NOT_STARTED'
+                    ? await this.repository.startTask(tx, task) : task;
                 if (!changed) throw taskError('VERSION_CONFLICT');
-                await this.writeAudit(tx, {
-                    eventType: 'TASK_STARTED', actorUserId, businessId: task.business_id,
-                    taskId, assignmentId: assignment.id, orderId: task.order_id,
-                    commandType: 'START_DELIVERY_TASK', priorState: 'NOT_STARTED',
-                    resultingState: 'IN_PROGRESS', correlationId,
-                });
+                const order = await this.orderStateService.lockOrder(task.order_id, tx);
+                if (!order) throw taskError('ORDER_NOT_FOUND', 404);
+                let orderTransition;
+                if (order.status === 'SHIPPED') {
+                    orderTransition = await this.orderStateService.transitionLockedOrderToOutForDelivery(
+                        order, task.business_id, tx
+                    );
+                    await this.writeAudit(tx, {
+                        eventType: task.status === 'NOT_STARTED' ? 'TASK_STARTED' : 'TASK_ORDER_RECONCILED',
+                        actorUserId, businessId: task.business_id,
+                        taskId, assignmentId: assignment.id, orderId: task.order_id,
+                        commandType: 'START_DELIVERY_TASK',
+                        priorState: task.status === 'NOT_STARTED' ? 'NOT_STARTED' : 'IN_PROGRESS',
+                        resultingState: 'OUT_FOR_DELIVERY', correlationId,
+                    });
+                } else if (order.status === 'OUT_FOR_DELIVERY') {
+                    orderTransition = { orderId: order.id, status: order.status, version: Number(order.version) };
+                } else {
+                    throw taskError('ORDER_DELIVERY_SOURCE_INVALID');
+                }
                 return {
-                    taskId, assignmentId: assignment.id, taskState: changed.status,
+                    taskId, assignmentId: assignment.id, orderId: task.order_id,
+                    taskState: changed.status, orderState: orderTransition.status,
+                    orderVersion: orderTransition.version,
                     assignmentState: assignment.status, taskVersion: Number(changed.version),
                     assignmentVersion: Number(assignment.version), correlationId: correlationId ?? null,
                     replayed: false,
@@ -681,6 +702,10 @@ class DeliveryTaskService {
         if (!actorUserId) throw taskError('AUTHORIZATION_DENIED', 403);
         return this.boundary.execute(async (tx) => {
             const rows = await this.repository.listActorTasks(tx, actorUserId);
+            const completionGate = await tx.query(
+                "SELECT state FROM delivery_runtime_gates WHERE gate_id = 'DELIVERY_COMPLETION'"
+            );
+            const deliveryCompletionEnabled = completionGate.rows[0]?.state === 'OPEN';
             const tasks = [];
             for (const row of rows) {
                 const task = { id: row.task_id, order_id: row.order_id,
@@ -728,6 +753,7 @@ class DeliveryTaskService {
                     businessId: row.business_id,
                     obligationKey: row.obligation_key,
                     taskState: row.task_status,
+                    deliveryCompletionEnabled,
                     taskVersion: Number(row.task_version),
                     assignmentId: row.assignment_id,
                     assignmentState: row.assignment_status,
