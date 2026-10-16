@@ -380,3 +380,7 @@ The user approved these recommended defaults on 2026-09-27:
 **Implementation authorization:** Granted by the user on 2026-09-27. Stages 0–5 are complete at their recorded local verification boundaries. Stage 6 remains gated by its stated rollout acceptance criteria.  
 **Runtime gates:** CLOSED.  
 **Frozen roadmap:** Unchanged.
+
+### 2026-10-16 delivery capability policy clarification
+
+For Store Hub `DELIVERY_WORKER` relationships, the active same-business worker relationship is the eligibility authority when combined with `users.role = 'store_hub'`, active/verified business state, and a live matching identity. Do not require a separate legacy `delivery_capabilities` row for seller eligibility, assignment authorization, offer acceptance, or assigned-worker execution. Legacy Seller identities remain ineligible through this Store Hub predicate. Keep `CAPABILITY_MANAGEMENT` CLOSED for legacy capability mutations. This clarification was approved by the user on 2026-10-16 and is recorded with local source/test evidence in [Delivery Capability and Runtime Gate Policy Reconciliation](Delivery_Capability_and_Gate_Policy_Reconciliation_2026-10-16.md). It does not authorize opening gates, production database changes, or deployment.

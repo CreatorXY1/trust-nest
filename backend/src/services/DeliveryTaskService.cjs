@@ -876,12 +876,12 @@ class DeliveryTaskService {
                FROM delivery_worker_memberships dwm
                JOIN businesses b ON b.id = dwm.business_id
                JOIN users u ON u.id = dwm.user_id
-               JOIN delivery_capabilities c ON c.business_id = dwm.business_id AND c.user_id = dwm.user_id
               WHERE dwm.business_id = $1 AND dwm.user_id = $2 AND dwm.status = 'ACTIVE'
                 AND b.status = 'ACTIVE' AND b.verification_status = 'VERIFIED'
                 AND u.deleted_at IS NULL
-                AND LOWER(u.email) = LOWER(dwm.email) AND c.status = 'ACTIVE'
-              FOR SHARE OF dwm, b, u, c`,
+                AND u.role = 'store_hub'
+                AND LOWER(u.email) = LOWER(dwm.email)
+              FOR SHARE OF dwm, b, u`,
             [businessId, targetUserId]
         );
         if (!result.rows[0]) throw taskError('ASSIGNMENT_TARGET_NOT_AUTHORIZED', 403);
