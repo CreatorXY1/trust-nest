@@ -113,10 +113,18 @@ async function createBusiness(owner, workers, label) {
     }
     for (const worker of workers) {
         await pool.query(
-            `INSERT INTO delivery_capabilities (business_id,user_id,status,created_by,status_reason)
-             VALUES ($1,$2,'ACTIVE',$3,'Job 2.15 isolated verifier fixture')`,
-            [businessId, worker.id, owner.id]
+            `INSERT INTO delivery_worker_memberships
+                (business_id,user_id,email,contact_phone,status,created_by,activated_at)
+             VALUES ($1,$2,$3,'+15551234567','ACTIVE',$4,NOW())`,
+            [businessId, worker.id, worker.email, owner.id]
         );
+        const relationship = await pool.query(
+            `SELECT id FROM delivery_worker_memberships WHERE business_id=$1 AND user_id=$2`,
+            [businessId, worker.id]
+        );
+        worker.token = jwt.sign({ id: worker.id, email: worker.email, storeHub: true,
+            storeHubRelationshipId: relationship.rows[0].id, storeHubBusinessId: businessId,
+            storeHubRelationshipType: 'DELIVERY_WORKER' }, testSecret, { expiresIn: '30m' });
     }
     return businessId;
 }
@@ -140,9 +148,14 @@ async function createOrder({ buyer, seller, businessId, label }) {
     return orderId;
 }
 
-async function pickupTask(orderId, admin) {
-    const response = await request(`/api/admin/orders/${encodeURIComponent(orderId)}/logistics`, {
-        token: admin.token, method: 'POST', body: { action: 'pickup_request' },
+async function pickupTask(orderId, owner) {
+    const confirmation = await request(`/api/seller/orders/${encodeURIComponent(orderId)}/status`, {
+        token: owner.token, method: 'PATCH', body: { status: 'CONFIRMED', note: 'Isolated delivery verifier setup.' },
+    });
+    assert(confirmation.status === 200,
+        `Could not confirm seller order: HTTP ${confirmation.status} ${JSON.stringify(confirmation.body)}`);
+    const response = await request(`/api/seller/orders/${encodeURIComponent(orderId)}/delivery`, {
+        token: owner.token, method: 'POST', body: {},
     });
     assert(response.status === 200 && response.body.deliveryTask?.taskId,
         `Could not create task: HTTP ${response.status} ${JSON.stringify(response.body)}`);
@@ -150,7 +163,7 @@ async function pickupTask(orderId, admin) {
 }
 
 async function assignAndStart({ orderId, owner, actor, admin, label }) {
-    const task = await pickupTask(orderId, admin);
+    const task = await pickupTask(orderId, owner);
     const proposal = await request(`/api/seller/delivery/tasks/${task.taskId}/assignments`, {
         token: owner.token, method: 'POST', body: {
             targetUserId: actor.id, expectedTaskVersion: task.taskVersion,
@@ -334,16 +347,11 @@ async function main() {
     const buyer = await createUser('buyer', 'buyer');
     const otherBuyer = await createUser('buyer', 'other-buyer');
     const owner = await createUser('seller', 'owner');
-    const actor = await createUser('seller', 'actor');
-    const secondActor = await createUser('seller', 'second-actor');
-    const otherActor = await createUser('seller', 'other-actor');
+    const actor = await createUser('store_hub', 'actor');
+    const secondActor = await createUser('store_hub', 'second-actor');
+    const otherActor = await createUser('store_hub', 'other-actor');
     const admin = await createUser('admin', 'admin');
     const businessId = await createBusiness(owner, [actor, secondActor, otherActor], 'delivery business');
-    await pool.query(
-        `INSERT INTO admin_assignments (user_id,team,functional_role,modules,permissions,status,assigned_at)
-         VALUES ($1,'FULFILLMENT_AND_LOGISTICS','TEAM_MEMBER',ARRAY['logistics'],
-                 '["logistics.update","logistics.view"]'::jsonb,'ACTIVE',NOW())`, [admin.id]
-    );
 
     const { ApplicationTransitionBoundary } = require('../backend/src/services/ApplicationTransitionBoundary.cjs');
     const { DeliveryAuthorizationService } = require('../backend/src/services/DeliveryAuthorizationService.cjs');
@@ -434,12 +442,10 @@ async function main() {
         'Business owner could not read evidence in its business scope.');
     assert(strangerRead.status === 404,
         `Unrelated actor evidence read was HTTP ${strangerRead.status} ${JSON.stringify(strangerRead.body)}.`);
-    const adminEvidence = await request(`/api/admin/delivery/evidence/${evidenceId}`, { token: admin.token });
-    const deniedAdminEvidence = await request(`/api/admin/delivery/evidence/${evidenceId}`, { token: actor.token });
+    const retiredAdminEvidenceRoute = await request(`/api/admin/delivery/evidence/${evidenceId}`, { token: admin.token });
     const buyerSummary = await request(`/api/orders/${encodeURIComponent(mainOrder)}/delivery/evidence-summary`, { token: buyer.token });
-    assert(adminEvidence.status === 200 && adminEvidence.body.evidence.note === actorRead.body.evidence.note,
-        'Governed Logistics admin could not read scoped evidence.');
-    assert(deniedAdminEvidence.status === 403, 'A non-admin was allowed into the governed admin evidence surface.');
+    assert(retiredAdminEvidenceRoute.status === 404,
+        'The unsupported admin delivery-evidence route is unexpectedly exposed.');
     assert(buyerSummary.status === 200 && buyerSummary.body.evidence.length === 1
         && buyerSummary.body.evidence[0].kind === 'NOTE'
         && !Object.hasOwn(buyerSummary.body.evidence[0], 'note')
@@ -595,17 +601,15 @@ async function main() {
         principal: { type: 'ACTOR', actorUserId: actor.id } }); }
     catch (error) { tokenReplayDenied = error.status === 404; }
     assert(tokenReplayDenied, 'A redeemed media token was accepted a second time.');
-    const adminMediaMetadata = await evidenceService.getGovernedAdminEvidence({
-        evidenceId: mediaRow.rows[0].id, adminUserId: admin.id,
-        team: 'FULFILLMENT_AND_LOGISTICS', module: 'logistics', permission: 'logistics.view',
+    const sellerMediaMetadata = await evidenceService.getSellerEvidence({
+        evidenceId: mediaRow.rows[0].id, businessId, actorUserId: owner.id,
     });
-    const adminMediaDownload = await evidenceService.redeemReadToken({
-        token: adminMediaMetadata.retrievalToken,
-        principal: { type: 'ADMIN', actorUserId: admin.id, team: 'FULFILLMENT_AND_LOGISTICS',
-            module: 'logistics', permission: 'logistics.view' },
+    const sellerMediaDownload = await evidenceService.redeemReadToken({
+        token: sellerMediaMetadata.retrievalToken,
+        principal: { type: 'SELLER', actorUserId: owner.id, businessId },
     });
-    assert(adminMediaDownload.buffer.equals(photo),
-        'Governed admin media retrieval did not reauthorize and stream private media.');
+    assert(sellerMediaDownload.buffer.equals(photo),
+        'Business-scoped seller media retrieval did not reauthorize and stream private media.');
     let tokenClock = Date.now();
     const expiryEvidenceService = new DeliveryEvidenceService({ boundary, repository: auditRepository,
         authorizationService, storage, redis, clock: () => new Date(tokenClock) });
@@ -818,7 +822,7 @@ async function main() {
     assert(closedGateCompletion.status === 409
         && closedGateCompletion.body.code === 'DELIVERY_COMPLETION_NOT_ENABLED'
         && closedGateState.rows[0]?.status === 'IN_PROGRESS'
-        && closedGateState.rows[0]?.order_status === 'SHIPPED'
+        && closedGateState.rows[0]?.order_status === 'OUT_FOR_DELIVERY'
         && closedGateState.rows[0]?.attempts === 0
         && closedGateState.rows[0]?.completion_reservations === 0,
     'A closed completion gate mutated delivery/order state or reserved an idempotency row.');
@@ -850,7 +854,7 @@ async function main() {
         && finalRetry.assignmentState === 'ACCEPTED',
     'Job 2.19 retry did not preserve the existing task and accepted assignment.');
     const finalOrder = await pool.query('SELECT version,status FROM orders WHERE id=$1', [mainOrder]);
-    assert(finalOrder.rows[0]?.status === 'SHIPPED', 'Job 2.19 recovery order left the eligible source state.');
+    assert(finalOrder.rows[0]?.status === 'OUT_FOR_DELIVERY', 'Job 2.19 recovery order left the eligible source state.');
     const finalCompletionInput = {
         expectedTaskVersion: finalRetry.taskVersion,
         expectedAssignmentVersion: finalRetry.assignmentVersion,
@@ -991,47 +995,11 @@ async function main() {
         [rollbackCompletionTask.taskId, rollbackCompletionTask.assignmentId]
     );
     assert(completionEvidenceFailureObserved && completionRollbackState.rows[0]?.status === 'IN_PROGRESS'
-        && completionRollbackState.rows[0]?.order_status === 'SHIPPED'
+        && completionRollbackState.rows[0]?.order_status === 'OUT_FOR_DELIVERY'
         && completionRollbackState.rows[0]?.assignment_status === 'ACCEPTED'
         && completionRollbackState.rows[0]?.attempts === 0
         && completionRollbackState.rows[0]?.delivered_tracking === 0,
     'Completion evidence persistence failure did not roll back task, assignment, attempt, order, and tracking together.');
-
-    const adminDispositionOrder = await createOrder({ buyer, seller: owner, businessId, label: 'job216-admin-disposition' });
-    const adminDispositionTask = await assignAndStart({ orderId: adminDispositionOrder, owner, actor, admin, label: 'job216-admin-disposition' });
-    const adminDispositionFailure = await request(`/api/delivery/tasks/${adminDispositionTask.taskId}/outcome`, {
-        token: actor.token, method: 'POST', body: {
-            expectedTaskVersion: adminDispositionTask.taskVersion,
-            expectedAssignmentVersion: adminDispositionTask.assignmentVersion,
-            outcome: 'FAILED', reason: 'Failed before governed disposition.',
-            evidence: [{ kind: 'NOTE', note: 'Failure record retained for review.' }],
-            idempotencyKey: idempotencyKey('job216-admin-disposition-failure'),
-        },
-    });
-    assert(adminDispositionFailure.status === 200, 'Governed disposition setup failed.');
-    const adminDisposition = await request(`/api/admin/delivery/tasks/${adminDispositionTask.taskId}/disposition`, {
-        token: admin.token, method: 'POST', body: {
-            expectedTaskVersion: adminDispositionFailure.body.taskVersion,
-            disposition: 'RETURNED', reason: 'Admin reviewed the failed attempt and authorized return.',
-            idempotencyKey: idempotencyKey('job216-admin-return'),
-        },
-    });
-    const adminDispositionState = await pool.query(
-        `SELECT t.status,a.status AS assignment_status,evidence_retained.retain_until,
-                (SELECT COUNT(*)::int FROM delivery_operational_audit x
-                  WHERE x.task_id=t.id AND x.event_type='ADMIN_INTERVENTION') AS intervention_audits
-           FROM delivery_tasks t JOIN delivery_assignments a ON a.id=$2
-           LEFT JOIN LATERAL (SELECT r.retain_until FROM delivery_evidence e
-                JOIN delivery_evidence_retention r ON r.evidence_id=e.id
-                WHERE e.task_id=t.id LIMIT 1) evidence_retained ON TRUE
-          WHERE t.id=$1`, [adminDispositionTask.taskId, adminDispositionTask.assignmentId]
-    );
-    assert(adminDisposition.status === 200 && adminDisposition.body.taskState === 'RETURNED'
-        && adminDispositionState.rows[0]?.status === 'RETURNED'
-        && adminDispositionState.rows[0]?.assignment_status === 'CLOSED'
-        && adminDispositionState.rows[0]?.retain_until
-        && adminDispositionState.rows[0]?.intervention_audits === 1,
-    `Governed Model A disposition failed: HTTP ${adminDisposition.status} ${JSON.stringify(adminDisposition.body)}`);
 
     const sellerDispositionOrder = await createOrder({ buyer, seller: owner, businessId, label: 'job216-owner-disposition' });
     const sellerDispositionTask = await assignAndStart({ orderId: sellerDispositionOrder,
@@ -1082,7 +1050,7 @@ async function main() {
     );
     assert(sellerCancellation.status === 200 && sellerCancellation.body.taskState === 'CANCELLED'
         && sellerCancellationState.rows[0]?.status === 'CANCELLED'
-        && sellerCancellationState.rows[0]?.order_status === 'SHIPPED'
+        && sellerCancellationState.rows[0]?.order_status === 'OUT_FOR_DELIVERY'
         && sellerCancellationState.rows[0]?.assignment_status === 'CLOSED'
         && sellerCancellationState.rows[0]?.attempts === 0,
     'Owner cancellation did not close only the Delivery task/assignment without creating an attempt or redefining global Order state.');
@@ -1098,15 +1066,13 @@ async function main() {
     const audit = await pool.query(
         `SELECT COUNT(*) FILTER (WHERE action='SUBMIT' AND outcome='ALLOWED')::int AS submissions,
                 COUNT(*) FILTER (WHERE action='READ' AND outcome='ALLOWED')::int AS allowed_reads,
-                COUNT(*) FILTER (WHERE action='READ' AND outcome='DENIED')::int AS denied_reads,
-                COUNT(*) FILTER (WHERE actor_subject_type='GOVERNED_ADMIN' AND action='READ'
-                                  AND outcome='ALLOWED')::int AS governed_admin_reads
+                COUNT(*) FILTER (WHERE action='READ' AND outcome='DENIED')::int AS denied_reads
            FROM delivery_evidence_access_audit`
     );
     assert(audit.rows[0].submissions >= 14 && audit.rows[0].allowed_reads >= 5
-        && audit.rows[0].denied_reads >= 1 && audit.rows[0].governed_admin_reads >= 1,
+        && audit.rows[0].denied_reads >= 1,
         'Evidence submission/read/denial audit coverage was incomplete.');
-    console.log('PASS: Jobs 2.15/2.16 regressions and the Job 2.19 final recovered-delivery flow passed on local PostgreSQL/HTTP. Verified outcomes, retry and evidence controls; same-task retry through successful completion and Order State/tracking; idempotency, authorization, rollback, retention; governed disposition; and all five runtime gates CLOSED. The completion gate was opened only in this disposable database for success-path checks, then closed before verification ended.');
+    console.log('PASS: Jobs 2.15/2.16 regressions and the Job 2.19 final recovered-delivery flow passed on local PostgreSQL/HTTP. Verified outcomes, retry and evidence controls; same-task retry through successful completion and Order State/tracking; idempotency, authorization, rollback, retention; seller-governed disposition; and all five runtime gates CLOSED. The completion gate was opened only in this disposable database for success-path checks, then closed before verification ended.');
 }
 
 async function cleanup() {

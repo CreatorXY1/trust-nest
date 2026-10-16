@@ -174,6 +174,7 @@ const CANONICAL_POLICY = {
             'admin.enrollment.provision',
             'admin.enrollment.revoke',
             'admin.assignment.manage',
+            'delivery.runtime_gate.change',
             'cases.docket.view',
             'cases.rfi.view',
             'cases.grant.manage',

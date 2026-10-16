@@ -77,19 +77,35 @@ The existing Stage 6 §6.4 solo-maintainer exception is limited to one additive 
 | Repository / target | `CreatorXY1/trust-nest`; production application target `trustnest.me` (Render service/deployment identity **PENDING verification**) |
 | Scope | Remove the redundant legacy capability prerequisite for Store Hub Delivery Worker assignment and execution, while retaining active same-business `DELIVERY_WORKER` membership, `users.role = 'store_hub'`, live identity match, active/verified business, and assignment/action-state checks. |
 | Explicit exclusions | No schema/migration, database-row mutation, capability grant, role grant/transition, runtime-gate change, unrelated feature, or broad Stage 6 rollout. `CAPABILITY_MANAGEMENT` must remain CLOSED. |
-| Candidate commit SHA | **PENDING** — current changes are staged; no immutable candidate commit recorded. |
-| CI evidence | **PENDING** — must pass on the exact candidate SHA; no run reference recorded. |
+| Candidate commit SHA | `c92b7c85c4306d68eb36541ff52a9a5f9c7467ed` (`main`; matches local HEAD). |
+| CI evidence | PASS — [GitHub Actions run 38833780737](https://github.com/CreatorXY1/trust-nest/actions/runs/38833780737), commit `c92b7c85c4306d68eb36541ff52a9a5f9c7467ed`, conclusion `success`; 2/2 jobs succeeded, including lint, tests, PostgreSQL integration, frontend/backend build, Docker production smoke, security/dependency scan, and deployment gate. |
 | Focused regression / lint / build | Local focused tests: 14 passed, 0 failed; changed-file ESLint passed; build passed with existing large-chunk warning. Re-run and bind all required checks to the immutable candidate before release review. |
 | Disposable PostgreSQL regression | **NOT RUN** — guarded `TEST_DATABASE_URL` unavailable; hosted Neon must not be substituted. |
-| Production target and active deployment SHA | **PENDING verification**; Render live tools/log correlation unavailable in this work session. |
-| Release window (Asia/Manila) | **PENDING** — a fresh future window of no more than four hours must be approved for this exact candidate. Earlier windows/acceptances do not carry forward. |
+| Production target and active deployment SHA | Render Node service `srv-d7962qp5pdvs73bfoc50` (`trustnest`, `main`) has live deploy `dep-db8njijrjlhs73b6s26g` on commit `c92b7c85c4306d68eb36541ff52a9a5f9c7467ed`. `https://trustnest.me/api/health` returned HTTP 200 / `status: ok`. Exact custom-domain-to-service binding was not exposed by the available Render tools. A second Docker service `srv-d795vd6uk2gs73e7eso0` attempted the same SHA and reported `update_failed`; its relation to the production domain is unverified. |
+| Release window (Asia/Manila) | **NOT RECORDED before deployment.** Render auto-deployed 2026-10-16 09:11:38–09:14:12 Manila (01:11:38–01:14:12 UTC), outside any previously recorded candidate-specific window. |
 | Maintainer / operator / rollback decision / support recovery / self-review | Jeffrey; sole-maintainer functions are combined and are not independent approvals. |
 | Independent reviewer / audit reviewer | `UNAVAILABLE — SOLO MAINTAINER` |
-| Residual-risk acceptance | **PENDING for this exact candidate, target, and release window.** Prior acceptances were scoped to other candidates/windows. |
-| Gate evidence | Pre/post read-only verification that `CAPABILITY_MANAGEMENT` remains CLOSED: **PENDING**. No gate state was changed. |
-| Rollback decision | Revert application to the recorded prior deployment; no data/schema rollback required. Prior deployment identity and rollback health criteria: **PENDING**. |
-| Candidate disposition | **PREPARED FOR REVIEW — NOT RELEASE-AUTHORIZED.** No push, deployment, or hosted write has occurred. |
+| Residual-risk acceptance | **NOT RECORDED for this exact candidate, target, and release window before deployment.** Earlier acceptances were scoped to other candidates/windows. |
+| Gate evidence | Read-only Neon query on production branch `br-crimson-math-ani0tv6z`, database `neondb`, returned `CAPABILITY_MANAGEMENT = CLOSED` after deployment. No gate mutation occurred. A pre-deployment gate snapshot was not captured here. |
+| Rollback decision | Previous Node deploy `dep-db8hk16q1p3s739re240` on commit `7ba20a41045de6255bc084eb4aaafd9540680e89` is listed as deactivated. Rollback health criteria and a rehearsed rollback were not verified. |
+| Candidate disposition | **DEPLOYED BY RENDER AUTO-DEPLOY; POLICY EVIDENCE GAP.** Node service deployment completed before the GitHub run concluded, despite the CI workflow's deployment gate stating “no automatic production deployment.” Do not represent this as a release gated by successful CI or as fully compliant with the approved exception. |
 
 ### 8.2 Stop conditions
 
 Do not proceed to release unless each pending field is completed for the same immutable candidate and target. Any code change after CI invalidates candidate evidence. Stop for a failed required check, unverified deployment target, gate not CLOSED, window expiry, scope drift, or missing rollback target. This candidate record does not claim that the live website has been fixed.
+
+### 8.3 Observed deployment evidence and control deviation (2026-10-16)
+
+GitHub run `38833780737` completed successfully at 01:16:28 UTC (09:16:28 Asia/Manila). Render's Node service deployment for the same commit was live from 01:14:12 UTC (09:14:12 Manila), so production deployment preceded the successful CI conclusion by approximately 2 minutes 16 seconds. Render service metadata shows `autoDeploy: yes` on `main`; the CI job named “Deployment gate (no automatic production deployment)” does not control that Render auto-deploy setting. The external health check returned HTTP 200 from `https://trustnest.me/api/health`, and a read-only Neon query after deployment confirmed `CAPABILITY_MANAGEMENT` remained CLOSED.
+
+Render also lists a distinct Docker service for this repository whose update of the same commit ended `update_failed`; available service metadata does not establish whether it is attached to the production custom domain. The Node service is live, but the exact domain binding and the Docker service's production relevance remain unresolved. No database write, gate change, manual rollback, or manually triggered deployment was performed in this verification.
+
+The candidate-specific release window and residual-risk acceptance were not recorded before the automatic deployment. The current evidence therefore confirms code, successful CI, live health, and a CLOSED gate, but it does not establish that deployment was authorized within the approved solo-exception controls. This is a recorded control deviation; it cannot be repaired retroactively by creating a window after the deployment. Before a subsequent production release, disable or otherwise control Render auto-deploy so the candidate-specific CI result and release window can be enforced before production changes.
+
+### 8.4 Delivery completion gate-control policy (local implementation authorization)
+
+**Policy reconciliation:** The Job 2.11 §32 requirement for a verified governed assignment is interpreted through the existing Model A boundary: an active `admin_assignments` row for the authenticated user with team `PLATFORM_GOVERNANCE`, functional role `PLATFORM_ADMINISTRATOR`, the canonical `platform_governance` module, and the dedicated `delivery.runtime_gate.change` permission. The HTTP middleware enforces the module and permission; the transaction revalidates the active assignment and `users.role = 'admin'` before writing.
+
+The operation is limited to `DELIVERY_COMPLETION` and uses a version compare-and-set. The gate row and append-only `delivery_operational_audit` event commit atomically. Opening requires a bounded evidence reference plus VERIFIED references for every prerequisite named by Job 2.11 §32. This is a governance attestation mechanism: the endpoint cannot prove the truth or adequacy of external evidence links. The candidate must be independently reviewed against those references before any production use. Closing remains available as a fail-safe rollback action.
+
+**Authorization scope:** The user authorized local-only policy reconciliation and implementation of this governed operation. This does not supersede the code-only solo-maintainer release exception's exclusions and does not authorize a hosted write, deployment, or opening the production gate. `DELIVERY_COMPLETION` and the other four runtime gates remain CLOSED pending a separate exact-candidate production release decision and evidence.

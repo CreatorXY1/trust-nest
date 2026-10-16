@@ -22,6 +22,7 @@ const { registerCollaborationRoutes } = require('../routes/collaboration.routes.
 const { registerDeliveryCapabilityRoutes } = require('../routes/deliveryCapability.routes.cjs');
 const { registerDeliveryTaskRoutes } = require('../routes/deliveryTask.routes.cjs');
 const { registerDeliveryEvidenceRoutes } = require('../routes/deliveryEvidence.routes.cjs');
+const { registerDeliveryRuntimeGateRoutes } = require('../routes/deliveryRuntimeGate.routes.cjs');
 const { DeliveryCapabilityRepository } = require('../repositories/DeliveryCapabilityRepository.cjs');
 const { DeliveryTaskRepository } = require('../repositories/DeliveryTaskRepository.cjs');
 const { DeliveryFoundationRepository } = require('../repositories/DeliveryFoundationRepository.cjs');
@@ -148,6 +149,7 @@ function registerModularRoutes(app, deps) {
     const deliveryCapabilityRuntime = registerDeliveryCapabilityRoutes(app, routeDeps);
     const deliveryTaskRuntime = registerDeliveryTaskRoutes(app, routeDeps);
     const deliveryEvidenceRuntime = registerDeliveryEvidenceRoutes(app, routeDeps);
+    const deliveryRuntimeGateRuntime = registerDeliveryRuntimeGateRoutes(app, routeDeps);
 
     return {
         escrowService,
@@ -155,6 +157,7 @@ function registerModularRoutes(app, deps) {
         deliveryCapabilityRuntime,
         deliveryTaskRuntime,
         deliveryEvidenceRuntime,
+        deliveryRuntimeGateRuntime,
         applicationTransitionBoundary,
         deliveryIdempotencyService,
         deliveryAuthorizationService,
