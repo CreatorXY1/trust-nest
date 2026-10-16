@@ -56,6 +56,28 @@ class OrderStateService {
         return { orderId, status: 'DELIVERED', version: Number(result.version) };
     }
 
+    async transitionLockedOrderToOutForDelivery(order, expectedBusinessId, tx) {
+        if (!order) throw Object.assign(new Error('ORDER_NOT_FOUND'), { code: 'ORDER_NOT_FOUND', status: 404 });
+        if (order.status !== 'SHIPPED') {
+            throw Object.assign(new Error('ORDER_DELIVERY_SOURCE_INVALID'), {
+                code: 'ORDER_DELIVERY_SOURCE_INVALID', status: 409,
+            });
+        }
+        if (expectedBusinessId) {
+            const identity = await this.repository.hasSingleDeliveryBusiness(tx, order.id, expectedBusinessId);
+            if (!identity) {
+                throw Object.assign(new Error('DELIVERY_BUSINESS_IDENTITY_MISMATCH'), {
+                    code: 'DELIVERY_BUSINESS_IDENTITY_MISMATCH', status: 409,
+                });
+            }
+        }
+        const result = await this.repository.transitionToOutForDelivery(tx, order.id, Number(order.version));
+        await this.writeTrackingEvent(order.id, {
+            status: 'OUT_FOR_DELIVERY', note: 'Delivery worker started the delivery.',
+        }, tx);
+        return { orderId: order.id, status: 'OUT_FOR_DELIVERY', version: Number(result.version) };
+    }
+
     async confirmSellerOrder(orderId, tx) {
         const order = await this.lockOrder(orderId, tx);
         if (!order) return { found: false, transitioned: false };

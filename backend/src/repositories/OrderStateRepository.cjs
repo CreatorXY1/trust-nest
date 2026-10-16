@@ -51,6 +51,21 @@ class OrderStateRepository {
         return result.rows[0];
     }
 
+    async transitionToOutForDelivery(tx, orderId, expectedVersion) {
+        const result = await tx.query(
+            `UPDATE orders SET status = 'OUT_FOR_DELIVERY', version = version + 1, updated_at = NOW()
+              WHERE id = $1 AND version = $2 AND status = 'SHIPPED'
+              RETURNING id, status, version`,
+            [orderId, expectedVersion]
+        );
+        if (!result.rows[0]) {
+            const error = new Error('ORDER_VERSION_CONFLICT');
+            error.code = 'ORDER_VERSION_CONFLICT';
+            throw error;
+        }
+        return result.rows[0];
+    }
+
     async confirmSellerOrder(tx, orderId, expectedVersion) {
         const result = await tx.query(
             `UPDATE orders SET status = 'CONFIRMED', version = version + 1, updated_at = NOW()
