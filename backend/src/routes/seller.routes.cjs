@@ -68,6 +68,7 @@ function registerSellerCoreRoutes(app, deps) {
     app.post('/api/seller/products/:id/restore', auth, requireSellerType('business'), catalogReadiness, requireQualifiedSeller, controller.restoreProduct);
 
     app.get('/api/sellers/:id/profile', controller.getPublicProfile);
+    app.get('/api/stores/directory', controller.listPublicStoreDirectory);
 }
 
 function registerSellerEngagementRoutes(app, deps) {

@@ -60,11 +60,25 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
   const [enrollmentTeam, setEnrollmentTeam] = useState<AdminTeam>(team ?? 'PLATFORM_GOVERNANCE');
   const [enrollmentRole, setEnrollmentRole] = useState<AdminFunctionalRole>('TEAM_MEMBER');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [memberQuery, setMemberQuery] = useState('');
+  const [memberStatusFilter, setMemberStatusFilter] = useState('ALL');
+  const [memberPage, setMemberPage] = useState(0);
+  const MEMBERS_PER_PAGE = 10;
 
   const allowedEnrollmentTeams = useMemo(
     () => functionalRole === 'TEAM_LEADER' && team ? [team] : ADMIN_TEAMS,
     [functionalRole, team]
   );
+  const filteredMembers = useMemo(() => members.filter((member) => {
+    const searchable = `${member.name} ${member.email} ${member.employeeId ?? ''} ${member.team ?? ''} ${member.functionalRole ?? ''}`.toLowerCase();
+    return searchable.includes(memberQuery.trim().toLowerCase())
+      && (memberStatusFilter === 'ALL' || member.assignmentStatus === memberStatusFilter);
+  }), [members, memberQuery, memberStatusFilter]);
+
+  const memberPageCount = Math.max(1, Math.ceil(filteredMembers.length / MEMBERS_PER_PAGE));
+  const visibleMembers = filteredMembers.slice(memberPage * MEMBERS_PER_PAGE, (memberPage + 1) * MEMBERS_PER_PAGE);
+
+  useEffect(() => { setMemberPage(0); }, [filteredMembers.length, memberQuery, memberStatusFilter]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -114,6 +128,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
 
   const handleRevokeEnrollment = async (enrollment: AdminEnrollmentDto) => {
     if (!canRevokeEnrollment) return;
+    if (!window.confirm(`Revoke the redeemable enrollment credential for employee ${enrollment.employeeId}? This prevents it from being used to register an Admin account.`)) return;
     const request: EnrollmentRevokeRequest = { enrollmentId: enrollment.id };
     setBusyId(enrollment.id);
     setError(null);
@@ -131,6 +146,8 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
 
   const handleAssignmentStatus = async (member: AdminTeamMemberRecord, status: AssignmentStatusUpdateRequest['status']) => {
     if (!canManageAssignments || !member.assignmentId) return;
+    const action = status === 'REVOKED' ? 'revoke' : status === 'SUSPENDED' ? 'suspend' : 'reactivate';
+    if (!window.confirm(`Confirm ${action} for ${member.name}'s administrative assignment? The server will enforce your assignment-management permission.`)) return;
     setBusyId(member.assignmentId);
     setError(null);
     try {
@@ -148,7 +165,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
   if (loading) return <div className="view-loading"><div className="spinner" aria-label="Loading admin team" /><span>Loading administrative workforce…</span></div>;
 
   return (
-    <div className="view-container admin-workspace">
+    <div className="view-container admin-workspace admin-team-workspace">
       <div className="view-header">
         <div>
           <p className="workspace-eyebrow">PLATFORM GOVERNANCE</p>
@@ -166,10 +183,9 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
         {canProvisionEnrollment && <article className="workspace-stat workspace-stat--accent"><span className="workspace-stat-label">Visible enrollments</span><strong className="workspace-stat-value">{enrollments.length.toLocaleString()}</strong></article>}
       </section>
       {canProvisionEnrollment ? (
-        <section className="data-section">
-          <h2 className="section-title">Provision enrollment credential</h2>
-          <p className="view-subtitle">Issue a one-time credential for an authorized team. The employee uses it to register their Admin account.</p>
-          <form className="inline-form" onSubmit={handleProvisionEnrollment}>
+        <section className="data-section admin-team-provision-card">
+          <div className="workspace-section-heading"><div><p className="workspace-eyebrow">CONTROLLED ACCESS</p><h2 className="section-title">Provision enrollment credential</h2><p className="view-subtitle">Issue a one-time credential for an authorized team. The employee uses it to register their Admin account.</p></div><span className="workspace-count">Permission checked</span></div>
+          <form className="inline-form admin-team-enrollment-form" onSubmit={handleProvisionEnrollment}>
             <label className="form-group">
               <span className="form-label">Employee ID</span>
               <input className="input-field" inputMode="numeric" pattern="[0-9]{6}" required value={enrollmentEmployeeId} onChange={(event) => setEnrollmentEmployeeId(event.target.value.replace(/\D/g, '').slice(0, 6))} />
@@ -211,16 +227,30 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
         </div>
       )}
 
-      <section className="data-section">
-        <h2 className="section-title">Administrative directory <span className="section-count">{members.length}</span></h2>
-        {members.length === 0 ? <div className="empty-state">No administrators are visible within your governed scope.</div> : (
+      <section className="data-section admin-team-directory-card">
+        <div className="workspace-section-heading admin-team-directory-heading">
+          <div><p className="workspace-eyebrow">GOVERNED PERSONNEL</p><h2 className="section-title">Administrative directory <span className="section-count">{members.length}</span></h2><p className="workspace-panel-caption">Assignments and available actions are scoped by your active administrative permissions.</p></div>
+          <div className="admin-team-directory-filters">
+            <label className="sr-only" htmlFor="admin-team-search">Search administrators</label>
+            <input id="admin-team-search" className="filter-input" type="search" placeholder="Name, email, team or role" value={memberQuery} onChange={(event) => setMemberQuery(event.target.value)} />
+            <label className="sr-only" htmlFor="admin-team-status-filter">Filter assignments by status</label>
+            <select id="admin-team-status-filter" className="filter-input" value={memberStatusFilter} onChange={(event) => setMemberStatusFilter(event.target.value)}>
+              <option value="ALL">All assignment states</option>
+              <option value="ACTIVE">Active</option>
+              <option value="SUSPENDED">Suspended</option>
+              <option value="REVOKED">Revoked</option>
+              <option value="UNASSIGNED">Unassigned</option>
+            </select>
+          </div>
+        </div>
+        {members.length === 0 ? <div className="empty-state">No administrators are visible within your governed scope.</div> : filteredMembers.length === 0 ? <div className="empty-state">No administrators match these filters.</div> : (
           <div className="table-scroll">
             <table className="data-table">
               <thead><tr><th>Administrator</th><th>Team</th><th>Functional role</th><th>Assignment</th><th>Actions</th></tr></thead>
               <tbody>
-                {members.map((member) => (
+                {visibleMembers.map((member) => (
                   <tr key={member.id}>
-                    <td><strong>{member.name}</strong><br /><span className="muted">{member.email}</span></td>
+                    <td><strong>{member.name}</strong><br /><span className="muted">{member.email}</span>{member.employeeId && <><br /><span className="mono admin-team-directory-id">ID {member.employeeId}</span></>}{member.department && <><br /><span className="muted admin-team-directory-meta">{member.department}</span></>}</td>
                     <td>{member.team?.replace(/_/g, ' ') ?? '—'}</td>
                     <td>{member.functionalRole?.replace(/_/g, ' ') ?? '—'}</td>
                     <td><span className={`badge ${statusClass(member.assignmentStatus)}`}>{member.assignmentStatus}</span></td>
@@ -228,7 +258,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
                       {canManageAssignments && member.assignmentId && member.assignmentStatus !== 'REVOKED' && (
                         <div className="button-row">
                           {member.assignmentStatus === 'SUSPENDED' ? (
-                            <button type="button" className="btn btn-secondary" disabled={busyId === member.assignmentId} onClick={() => void handleAssignmentStatus(member, 'ACTIVE')}>Reinstate</button>
+                          <button type="button" className="btn btn-secondary" disabled={busyId === member.assignmentId} onClick={() => void handleAssignmentStatus(member, 'ACTIVE')}>Reactivate</button>
                           ) : (
                             <button type="button" className="btn btn-secondary" disabled={busyId === member.assignmentId} onClick={() => void handleAssignmentStatus(member, 'SUSPENDED')}>Suspend</button>
                           )}
@@ -242,10 +272,11 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
             </table>
           </div>
         )}
+        {members.length > 0 && <div className="dashboard-pagination"><p className="dashboard-table-count" aria-live="polite">Showing {filteredMembers.length === 0 ? 0 : memberPage * MEMBERS_PER_PAGE + 1}–{Math.min((memberPage + 1) * MEMBERS_PER_PAGE, filteredMembers.length)} of {filteredMembers.length} matching administrators ({members.length} visible)</p><div><button type="button" className="btn btn-sm btn-secondary" disabled={memberPage === 0} onClick={() => setMemberPage((page) => Math.max(0, page - 1))}>Previous</button><span aria-live="polite">Page {Math.min(memberPage + 1, memberPageCount)} of {memberPageCount}</span><button type="button" className="btn btn-sm btn-secondary" disabled={memberPage + 1 >= memberPageCount} onClick={() => setMemberPage((page) => Math.min(memberPageCount - 1, page + 1))}>Next</button></div></div>}
       </section>
 
       {canProvisionEnrollment && (
-        <section className="data-section">
+        <section className="data-section admin-team-enrollment-directory-card">
           <h2 className="section-title">Enrollment credentials <span className="section-count">{enrollments.length}</span></h2>
           {enrollments.length === 0 ? <div className="empty-state">No enrollment credentials are visible within your governed scope.</div> : (
             <div className="table-scroll"><table className="data-table"><thead><tr><th>Employee ID</th><th>Target</th><th>Status</th><th>Expires</th><th>Actions</th></tr></thead><tbody>

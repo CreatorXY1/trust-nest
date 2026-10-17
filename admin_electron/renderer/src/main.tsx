@@ -6,6 +6,7 @@ import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/700.css';
 import './styles/admin.css';
+import '@fontsource-variable/plus-jakarta-sans';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;

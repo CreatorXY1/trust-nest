@@ -38,6 +38,8 @@ function validateRegistration(body, files = []) {
         barangay: clean(body?.barangay, 120),
         city: clean(body?.city, 120),
         region: clean(body?.region, 120),
+        latitude: body?.latitude === '' || body?.latitude == null ? null : Number(body.latitude),
+        longitude: body?.longitude === '' || body?.longitude == null ? null : Number(body.longitude),
         postalCode: clean(body?.postalCode, 20),
         country: clean(body?.country, 120),
         contactNumber: clean(body?.businessContactNumber, 40),
@@ -67,6 +69,11 @@ function validateRegistration(body, files = []) {
     if (fields.city.toLowerCase() !== 'davao city' || fields.region.toLowerCase() !== 'davao del sur'
         || fields.country.toLowerCase() !== 'philippines') {
         throw new StoreHubRegistrationError('TrustNest business registration is currently limited to Davao City, Davao del Sur, Philippines.', 400);
+    }
+    if (fields.latitude === null || fields.longitude === null
+        || !Number.isFinite(fields.latitude) || !Number.isFinite(fields.longitude)
+        || fields.latitude < 6.8 || fields.latitude > 7.5 || fields.longitude < 125.1 || fields.longitude > 126.1) {
+        throw new StoreHubRegistrationError('Enter both valid map coordinates within the Davao City area.', 400);
     }
     if (fields.businessEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.businessEmail)) {
         throw new StoreHubRegistrationError('Enter a valid business email address.', 400);
@@ -125,7 +132,7 @@ function safeRegistration(row) {
         'designated_manager_name','designated_manager_email','designated_manager_phone',
         'manager_employee_id','manager_invitation_status',
         'government_id_type','registration_type','tax_not_applicable','proof_of_address_type',
-        'display_name','legal_name','business_type','business_address','barangay','business_city',
+        'display_name','legal_name','business_type','business_address','barangay','business_city','latitude','longitude',
         'business_region','postal_code','business_country','business_contact_number','business_email',
         'business_verification_status','business_status','registrant_name','registrant_email',
         'registrant_employee_id',

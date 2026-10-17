@@ -7,6 +7,7 @@ interface DisputesViewProps {
   api: AdminApi;
   onAuthError: () => void;
   onForbidden: (msg?: string) => void;
+  initialDisputeId?: string | null;
 }
 
 const STATUS_FILTER_OPTIONS = ['', 'OPEN', 'IN_REVIEW', 'RESOLVED', 'CLOSED'];
@@ -30,7 +31,7 @@ interface UpdateModalState {
   error: string | null;
 }
 
-export const DisputesView: React.FC<DisputesViewProps> = ({ api, onAuthError, onForbidden }) => {
+export const DisputesView: React.FC<DisputesViewProps> = ({ api, onAuthError, onForbidden, initialDisputeId }) => {
   const [disputes, setDisputes] = useState<AdminDispute[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +88,8 @@ export const DisputesView: React.FC<DisputesViewProps> = ({ api, onAuthError, on
       setDetailLoading(false);
     }
   }, [api, onAuthError, onForbidden]);
+
+  useEffect(() => { if (initialDisputeId) void openDetail(initialDisputeId); }, [initialDisputeId, openDetail]);
 
   const handleUpdate = async () => {
     if (!modal) return;

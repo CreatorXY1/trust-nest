@@ -1031,6 +1031,8 @@ async function ensureSellerBusinessTables() {
             ADD COLUMN IF NOT EXISTS barangay TEXT,
             ADD COLUMN IF NOT EXISTS business_city TEXT,
             ADD COLUMN IF NOT EXISTS business_region TEXT,
+            ADD COLUMN IF NOT EXISTS latitude NUMERIC(9,6),
+            ADD COLUMN IF NOT EXISTS longitude NUMERIC(9,6),
             ADD COLUMN IF NOT EXISTS postal_code TEXT,
             ADD COLUMN IF NOT EXISTS business_country TEXT,
             ADD COLUMN IF NOT EXISTS business_contact_number TEXT,
@@ -1041,6 +1043,22 @@ async function ensureSellerBusinessTables() {
             ADD COLUMN IF NOT EXISTS migration_status TEXT DEFAULT 'READY',
             ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
             ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()
+    `);
+    await db.query(`
+        DO $constraint$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.businesses'::regclass AND conname='businesses_map_coordinates_pair_check') THEN
+                ALTER TABLE public.businesses ADD CONSTRAINT businesses_map_coordinates_pair_check
+                    CHECK ((latitude IS NULL) = (longitude IS NULL)) NOT VALID;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.businesses'::regclass AND conname='businesses_map_coordinates_davao_check') THEN
+                ALTER TABLE public.businesses ADD CONSTRAINT businesses_map_coordinates_davao_check
+                    CHECK (latitude IS NULL OR (latitude BETWEEN 6.8 AND 7.5 AND longitude BETWEEN 125.1 AND 126.1)) NOT VALID;
+            END IF;
+        END;
+        $constraint$;
+        ALTER TABLE public.businesses VALIDATE CONSTRAINT businesses_map_coordinates_pair_check;
+        ALTER TABLE public.businesses VALIDATE CONSTRAINT businesses_map_coordinates_davao_check;
     `);
     await db.query(`
         UPDATE businesses

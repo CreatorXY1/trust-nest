@@ -1,8 +1,10 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AdminTeamView } from '../renderer/src/views/AdminTeamView';
 import type { AdminApi } from '../preload/index';
 import { ADMIN_TEAMS } from '../shared/ipc-contracts';
+
+afterEach(() => vi.restoreAllMocks());
 
 function makeApi(overrides: Partial<AdminApi> = {}): AdminApi {
   return {
@@ -103,7 +105,7 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
       />
     );
     await waitFor(() => expect(screen.getByText('Suspended Admin')).toBeDefined());
-    expect(screen.getByRole('button', { name: 'Reinstate' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Reactivate' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Revoke' })).toBeDefined();
   });
 
@@ -157,6 +159,7 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
   });
 
   it('revokes only redeemable enrollment credentials with the required permission', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const revoke = vi.fn().mockResolvedValue({
       success: true, enrollment: {
         id: 'enrollment-1', employeeId: '654321', targetTeam: 'TRUST_SAFETY_AND_RESOLUTION',

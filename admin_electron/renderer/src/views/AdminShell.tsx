@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import type { AdminApi } from '../../../preload/index';
 import type { AdminUser } from '../../../shared/ipc-contracts';
 import { AppError } from '../../../shared/ipc-contracts';
@@ -115,6 +115,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   connectivityWarning,
 }) => {
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
+  const [selectedDisputeId, setSelectedDisputeId] = useState<string | null>(null);
+  useEffect(() => { if (activeModule !== 'disputes') setSelectedDisputeId(null); }, [activeModule]);
   const [storeHubSurface, setStoreHubSurface] = useState<'business-review' | 'account-transitions'>('business-review');
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
@@ -358,10 +360,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           ) : (
             <>
               {activeModule === 'dashboard' && api && (
-                <DashboardView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} onNavigate={(target) => { const module = ALL_MODULES.find((entry) => entry.id === target); if (module && isModuleAllowed(module.id)) setActiveModule(module.id); }} availableModules={ALL_MODULES.filter((module) => module.active && isModuleAllowed(module.id)).map((module) => module.id)} />
+                <DashboardView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} onOpenDispute={(disputeId) => { setSelectedDisputeId(disputeId); if (isModuleAllowed('disputes')) setActiveModule('disputes'); }} onNavigate={(target) => { const module = ALL_MODULES.find((entry) => entry.id === target); if (module && isModuleAllowed(module.id)) setActiveModule(module.id); }} availableModules={ALL_MODULES.filter((module) => module.active && isModuleAllowed(module.id)).map((module) => module.id)} />
               )}
               {activeModule === 'disputes' && api && (
-                <DisputesView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+                <DisputesView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} initialDisputeId={selectedDisputeId} />
               )}
               {activeModule === 'users' && api && (
                 <UsersView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} canManageAccounts={user.assignmentContext?.effectivePermissions.includes('users.manage_accounts') ?? false} />

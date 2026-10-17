@@ -31,6 +31,8 @@ const initialBusinessForm = {
   businessType: '',
   businessAddress: '',
   barangay: '',
+  latitude: '',
+  longitude: '',
   city: 'Davao City',
   region: 'Davao del Sur',
   postalCode: '',
@@ -596,6 +598,7 @@ function Step2BusinessIdentity({
   isDark,
 }) {
   const [error, setError] = useState('');
+  const [locationStatus, setLocationStatus] = useState('');
 
   const update = (field) => (e) => setBusinessForm((prev) => ({ ...prev, [field]: e.target.value }));
 
@@ -606,6 +609,13 @@ function Step2BusinessIdentity({
     if (!businessForm.businessType) { setError('Business Entity Type is required.'); return; }
     if (!businessForm.businessAddress.trim()) { setError('Street Address is required.'); return; }
     if (!businessForm.barangay.trim()) { setError('Barangay is required.'); return; }
+    const latitude = Number(businessForm.latitude);
+    const longitude = Number(businessForm.longitude);
+    if (!businessForm.latitude || !businessForm.longitude || !Number.isFinite(latitude) || !Number.isFinite(longitude)
+        || latitude < 6.8 || latitude > 7.5 || longitude < 125.1 || longitude > 126.1) {
+      setError('Add a valid shop map pin within the Davao City area. Use this device’s location while at the shop or enter coordinates manually.');
+      return;
+    }
     if (!businessForm.postalCode.trim()) { setError('Postal Code is required.'); return; }
     if (!businessForm.businessContactNumber.trim()) { setError('Business Contact Number is required.'); return; }
     if (businessForm.businessEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(businessForm.businessEmail.trim())) {
@@ -681,6 +691,28 @@ function Step2BusinessIdentity({
               <option value="OTHER">Other</option>
             </SelectInput>
           </FieldGroup>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-slate-300/40 p-4">
+          <p className="text-sm font-semibold">Shop map pin</p>
+          <p className="mt-1 text-xs opacity-75">Set the pin while at the shop. Coordinates are only published after TrustNest verifies the business.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <FieldGroup label="Latitude" hint="Required · Davao City: 6.8–7.5" required isDark={isDark}>
+              <TextInput type="number" step="0.000001" min="6.8" max="7.5" value={businessForm.latitude} onChange={update('latitude')} placeholder="7.073100" required isDark={isDark} />
+            </FieldGroup>
+            <FieldGroup label="Longitude" hint="Required · Davao City: 125.1–126.1" required isDark={isDark}>
+              <TextInput type="number" step="0.000001" min="125.1" max="126.1" value={businessForm.longitude} onChange={update('longitude')} placeholder="125.612800" required isDark={isDark} />
+            </FieldGroup>
+          </div>
+          <button type="button" onClick={() => {
+            if (!navigator.geolocation) { setLocationStatus('Location is unavailable in this browser. Enter coordinates manually.'); return; }
+            setLocationStatus('Getting this device’s location…');
+            navigator.geolocation.getCurrentPosition(({ coords }) => {
+              setBusinessForm((current) => ({ ...current, latitude: coords.latitude.toFixed(6), longitude: coords.longitude.toFixed(6) }));
+              setLocationStatus('Location captured. Confirm that this device is at the business address.');
+            }, () => setLocationStatus('Could not read location. Allow location access or enter coordinates manually.'), { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+          }} className="mt-3 rounded-lg border px-3 py-2 text-sm font-semibold">Use this device’s location</button>
+          {locationStatus && <p role="status" className="mt-2 text-xs">{locationStatus}</p>}
         </div>
 
         <SectionHead title="Davao City Location" subtitle="TrustNest Store Hub is currently localized to Davao City, Philippines" isDark={isDark} />
@@ -1416,6 +1448,8 @@ export default function StoreHubBusinessRegistrationPage() {
         businessType: businessForm.businessType,
         businessAddress: businessForm.businessAddress.trim(),
         barangay: businessForm.barangay.trim(),
+        latitude: businessForm.latitude || undefined,
+        longitude: businessForm.longitude || undefined,
         city: 'Davao City',
         region: 'Davao del Sur',
         postalCode: businessForm.postalCode.trim(),
