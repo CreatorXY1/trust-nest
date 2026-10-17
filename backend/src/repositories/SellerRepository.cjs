@@ -670,8 +670,8 @@ class SellerRepository {
                     COALESCE(NULLIF(b.barangay, ''), NULLIF(b.business_city, ''), 'Davao City') AS district,
                     COALESCE(NULLIF(b.business_type, ''), 'Local business') AS specialty,
                     COALESCE(owner.avg_rating, 0)::numeric(3,2) AS rating,
-                    b.latitude,
-                    b.longitude
+                    NULLIF(to_jsonb(b)->>'latitude', '')::numeric AS latitude,
+                    NULLIF(to_jsonb(b)->>'longitude', '')::numeric AS longitude
                FROM businesses b
                JOIN users owner ON owner.id = b.seller_account_id
               WHERE b.status = 'ACTIVE'

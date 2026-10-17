@@ -67,16 +67,6 @@ import {
   StoreHubPayoutReviewRequest,
   StoreHubPayoutDestinationRecord,
   AdminStoreHubPayoutDestinationsData,
-  StoreHubTransitionCaseListRequest,
-  StoreHubTransitionCaseGetRequest,
-  StoreHubTransitionCaseCreateRequest,
-  StoreHubTransitionDecisionRequest,
-  StoreHubTransitionRecusalRequest,
-  AdminStoreHubTransitionCasesData,
-  AdminStoreHubTransitionCaseDetail,
-  AdminStoreHubTransitionMutationResult,
-  AdminStoreHubTransitionRecusalResult,
-  AdminStoreHubTransitionCloseoutReport,
   ProductsListRequest,
   ProductsDetailRequest,
   ProductsReviewRequest,
@@ -1236,84 +1226,6 @@ export class AdminApiClient {
     try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
     if (!response.ok) throw backendError(body, 'Failed to review Store Hub payout destination', response.status);
     return body as Record<string, unknown>;
-  }
-
-  public async listStoreHubTransitionCases(token: string, query?: StoreHubTransitionCaseListRequest): Promise<AdminStoreHubTransitionCasesData> {
-    const params = new URLSearchParams();
-    if (query?.status) params.set('status', query.status);
-    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases${params.size ? `?${params}` : ''}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-    });
-    let body: any;
-    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body, 'Failed to fetch Store Hub transition cases', response.status);
-    return {
-      cases: Array.isArray(body.cases) ? body.cases as AdminStoreHubTransitionCasesData['cases'] : [],
-      capabilities: body.capabilities as AdminStoreHubTransitionCasesData['capabilities'],
-    };
-  }
-
-  public async getStoreHubTransitionCase(token: string, req: StoreHubTransitionCaseGetRequest): Promise<AdminStoreHubTransitionCaseDetail> {
-    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases/${encodeURIComponent(req.caseId)}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-    });
-    let body: any;
-    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body, 'Failed to fetch Store Hub transition case', response.status);
-    return body as AdminStoreHubTransitionCaseDetail;
-  }
-
-  public async createStoreHubTransitionCase(token: string, req: StoreHubTransitionCaseCreateRequest): Promise<AdminStoreHubTransitionMutationResult> {
-    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases`, {
-      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' }, body: JSON.stringify(req),
-    });
-    let body: any;
-    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body, 'Failed to intake Store Hub transition case', response.status);
-    return body as AdminStoreHubTransitionMutationResult;
-  }
-
-  public async decideStoreHubTransitionCase(token: string, req: StoreHubTransitionDecisionRequest): Promise<AdminStoreHubTransitionMutationResult> {
-    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases/${encodeURIComponent(req.caseId)}/decision`, {
-      method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-      body: JSON.stringify({ outcome: req.outcome, rationale: req.rationale, conflictCheck: req.conflictCheck }),
-    });
-    let body: any;
-    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body, 'Failed to record Store Hub transition decision', response.status);
-    return body as AdminStoreHubTransitionMutationResult;
-  }
-
-  public async recuseStoreHubTransitionReviewer(token: string, req: StoreHubTransitionRecusalRequest): Promise<AdminStoreHubTransitionRecusalResult> {
-    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases/${encodeURIComponent(req.caseId)}/recuse`, {
-      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-      body: JSON.stringify({ stage: req.stage }),
-    });
-    let body: any;
-    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body, 'Failed to record Store Hub transition reviewer recusal', response.status);
-    return body as AdminStoreHubTransitionRecusalResult;
-  }
-
-  public async decideStoreHubTransitionAppeal(token: string, req: StoreHubTransitionDecisionRequest): Promise<AdminStoreHubTransitionMutationResult> {
-    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases/${encodeURIComponent(req.caseId)}/appeal-decision`, {
-      method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-      body: JSON.stringify({ outcome: req.outcome, rationale: req.rationale, conflictCheck: req.conflictCheck }),
-    });
-    let body: any;
-    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body, 'Failed to record Store Hub transition appeal decision', response.status);
-    return body as AdminStoreHubTransitionMutationResult;
-  }
-
-  public async getStoreHubTransitionCloseout(token: string): Promise<AdminStoreHubTransitionCloseoutReport> {
-    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/account-transition-cases/reconciliation-closeout`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-    });
-    let body: any;
-    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body, 'Failed to build Store Hub transition closeout report', response.status);
-    return body as AdminStoreHubTransitionCloseoutReport;
   }
 
   // ── Wave-2 — Products (Merchant & Catalog) ─────────────────────────────────

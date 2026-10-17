@@ -1010,88 +1010,6 @@ function createStoreHubReadinessContracts() {
         ],
     });
 
-    const accountTransitionsRelations = [
-        'store_hub_account_transition_cases',
-        'store_hub_account_transition_case_events',
-    ];
-    const accountTransitionsColumns = [
-        ...cols('store_hub_account_transition_cases', [
-            ['id', 'uuid', false],
-            ['dataset_id', 'text', false],
-            ['inventory_run_id', 'text', false],
-            ['inventory_query_sha256', 'text', false],
-            ['source_revision', 'text', false],
-            ['schema_revision', 'text', false],
-            ['provenance', 'text', false],
-            ['scope_reference', 'text', false],
-            ['inventory_case_key', 'text', false],
-            ['subject_user_id', 'uuid', false],
-            ['business_id', 'uuid', true],
-            ['target_relationship_type', 'text', false],
-            ['inventory_disposition', 'text', false],
-            ['inventory_reason_codes', '_text', false],
-            ['evidence_references', 'jsonb', false],
-            ['primary_outcome', 'text', true],
-            ['primary_rationale', 'text', true],
-            ['primary_reviewer_id', 'uuid', true],
-            ['primary_authority_reference', 'text', true],
-            ['primary_conflict_check', 'text', true],
-            ['primary_decided_at', 'timestamptz', true],
-            ['appeal_requested', 'bool', false],
-            ['appeal_reason', 'text', true],
-            ['appeal_evidence_references', 'jsonb', false],
-            ['appeal_reviewer_id', 'uuid', true],
-            ['appeal_authority_reference', 'text', true],
-            ['appeal_conflict_check', 'text', true],
-            ['appeal_outcome', 'text', true],
-            ['appeal_rationale', 'text', true],
-            ['appeal_decided_at', 'timestamptz', true],
-            ['status', 'text', false],
-            ['account_unchanged', 'bool', false],
-            ['created_by', 'uuid', false],
-            ['created_at', 'timestamptz', false],
-            ['updated_at', 'timestamptz', false],
-        ]),
-        ...cols('store_hub_account_transition_case_events', [
-            ['id', 'uuid', false],
-            ['case_id', 'uuid', false],
-            ['actor_user_id', 'uuid', false],
-            ['event_type', 'text', false],
-            ['authority_reference', 'text', true],
-            ['event_metadata', 'jsonb', false],
-            ['created_at', 'timestamptz', false],
-        ]),
-    ];
-    const accountTransitionsObjects = objectChecks({
-        constraints: [
-            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_pkey', 'p', ['id']],
-            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_subject_user_id_fkey', 'f', ['subject_user_id', 'references users(id)', 'on delete restrict']],
-            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_business_id_fkey', 'f', ['business_id', 'references businesses(id)', 'on delete restrict']],
-            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_primary_reviewer_id_fkey', 'f', ['primary_reviewer_id', 'references users(id)', 'on delete restrict']],
-            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_appeal_reviewer_id_fkey', 'f', ['appeal_reviewer_id', 'references users(id)', 'on delete restrict']],
-            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_created_by_fkey', 'f', ['created_by', 'references users(id)', 'on delete restrict']],
-            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_account_unchanged_check', 'c', ['account_unchanged = true']],
-            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_check2', 'c', ['appeal_reviewer_id is null', 'appeal_reviewer_id <> primary_reviewer_id']],
-            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_check4', 'c', ['primary_reviewer_id is null', 'primary_reviewer_id <> subject_user_id']],
-            ['store_hub_account_transition_cases', 'store_hub_account_transition_cases_check5', 'c', ['appeal_reviewer_id is null', 'appeal_reviewer_id <> subject_user_id']],
-            ['store_hub_account_transition_cases', 'store_hub_account_transition__dataset_id_inventory_run_id_i_key', 'u', ['dataset_id', 'inventory_run_id', 'inventory_case_key']],
-            ['store_hub_account_transition_case_events', 'store_hub_account_transition_case_events_pkey', 'p', ['id']],
-            ['store_hub_account_transition_case_events', 'store_hub_account_transition_case_events_case_id_fkey', 'f', ['case_id', 'references store_hub_account_transition_cases(id)', 'on delete restrict']],
-            ['store_hub_account_transition_case_events', 'store_hub_account_transition_case_events_actor_user_id_fkey', 'f', ['actor_user_id', 'references users(id)', 'on delete restrict']],
-        ],
-        indexes: [
-            ['store_hub_account_transition_cases', 'idx_store_hub_transition_cases_status_created', false, ['status', 'created_at', 'id']],
-            ['store_hub_account_transition_cases', 'idx_store_hub_transition_cases_subject', false, ['subject_user_id', 'created_at desc']],
-            ['store_hub_account_transition_case_events', 'idx_store_hub_transition_case_events_case', false, ['case_id', 'created_at', 'id']],
-        ],
-        triggers: [
-            ['store_hub_account_transition_cases', 'trg_store_hub_transition_cases_updated_at', 'set_updated_at', ['before update']],
-            ['store_hub_account_transition_case_events', 'trg_store_hub_transition_events_append_only', 'prevent_store_hub_transition_event_mutation', ['before', 'delete', 'update']],
-        ],
-        functions: [
-            ['prevent_store_hub_transition_event_mutation', ['store hub account-transition case events are append-only']],
-        ],
-    });
 
     const deliveryWorkflowChecks = [
         ...deliveryManagementRelations.map(relation), ...deliveryManagementColumns, ...deliveryManagementObjects,
@@ -1112,7 +1030,6 @@ function createStoreHubReadinessContracts() {
         WORKFORCE: { checks: [...workforceRelations.map(relation), ...workforceColumns, ...workforceObjects] },
         CATALOG: { checks: [...catalogRelations.map(relation), ...catalogColumns, ...catalogObjects] },
         PAYOUT: { checks: [...payoutRelations.map(relation), ...payoutColumns, ...payoutObjects] },
-        ACCOUNT_TRANSITIONS: { checks: [...accountTransitionsRelations.map(relation), ...accountTransitionsColumns, ...accountTransitionsObjects] },
         // Each compatibility surface stays independently UNKNOWN until its
         // own repository-query contract has been inventoried and verified.
         SELLER_COMMERCE: { checks: [...sellerCommerceRelations.map(relation), ...sellerCommerceColumns, ...sellerCommerceObjects] },

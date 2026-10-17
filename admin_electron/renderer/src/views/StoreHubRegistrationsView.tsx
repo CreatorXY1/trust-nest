@@ -228,7 +228,7 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
   return (
     <div className="view-container">
       <div className="view-header">
-        <div><h1 className="view-title">Store Hub Business Verification</h1><p>Separate from legacy Seller approval and account-transition review.</p></div>
+        <div><h1 className="view-title">Store Hub Business Verification</h1><p>Review registered businesses and provision their designated Managers.</p></div>
         <button className="btn btn-secondary" type="button" onClick={() => void load()} disabled={loading}>↻ Refresh</button>
       </div>
       {error && <div className="alert alert-danger" role="alert">{error}</div>}

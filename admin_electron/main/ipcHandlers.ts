@@ -33,12 +33,6 @@ import {
   StoreHubRecoveryCaseOpenAdminRequestSchema,
   StoreHubPayoutListRequestSchema,
   StoreHubPayoutReviewRequestSchema,
-  StoreHubTransitionCaseListRequestSchema,
-  StoreHubTransitionCaseGetRequestSchema,
-  StoreHubTransitionCaseCreateRequestSchema,
-  StoreHubTransitionDecisionRequestSchema,
-  StoreHubTransitionRecusalRequestSchema,
-  StoreHubTransitionCloseoutRequestSchema,
   ProductsListRequestSchema,
   ProductsDetailRequestSchema,
   ProductsReviewRequestSchema,
@@ -93,11 +87,6 @@ import {
   AdminStoreHubRecoveryDecisionResult,
   AdminStoreHubRecoveryCaseRecord,
   AdminStoreHubPayoutDestinationsData,
-  AdminStoreHubTransitionCasesData,
-  AdminStoreHubTransitionCaseDetail,
-  AdminStoreHubTransitionMutationResult,
-  AdminStoreHubTransitionRecusalResult,
-  AdminStoreHubTransitionCloseoutReport,
   AdminProductsSummary,
   AdminProductsData,
   AdminProductReviewDetail,
@@ -784,21 +773,6 @@ export function registerIpcHandlers({
     handleAuthenticated(rawPayload, StoreHubPayoutListRequestSchema, (token) => apiClient.listStoreHubPayoutDestinations(token)));
   ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_PAYOUT_REVIEW, (_, rawPayload: unknown): Promise<IpcResult<Record<string, unknown>>> =>
     handleAuthenticated(rawPayload, StoreHubPayoutReviewRequestSchema, (token, req) => apiClient.reviewStoreHubPayoutDestination(token, req)));
-  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CASES_LIST, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionCasesData>> =>
-    handleAuthenticated(rawPayload, StoreHubTransitionCaseListRequestSchema, (token, query) => apiClient.listStoreHubTransitionCases(token, query ?? undefined)));
-  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CASE_GET, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionCaseDetail>> =>
-    handleAuthenticated(rawPayload, StoreHubTransitionCaseGetRequestSchema, (token, req) => apiClient.getStoreHubTransitionCase(token, req)));
-  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CASE_CREATE, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionMutationResult>> =>
-    handleAuthenticated(rawPayload, StoreHubTransitionCaseCreateRequestSchema, (token, req) => apiClient.createStoreHubTransitionCase(token, req)));
-  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_PRIMARY_DECIDE, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionMutationResult>> =>
-    handleAuthenticated(rawPayload, StoreHubTransitionDecisionRequestSchema, (token, req) => apiClient.decideStoreHubTransitionCase(token, req)));
-  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_RECUSAL, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionRecusalResult>> =>
-    handleAuthenticated(rawPayload, StoreHubTransitionRecusalRequestSchema, (token, req) => apiClient.recuseStoreHubTransitionReviewer(token, req)));
-  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_APPEAL_DECIDE, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionMutationResult>> =>
-    handleAuthenticated(rawPayload, StoreHubTransitionDecisionRequestSchema, (token, req) => apiClient.decideStoreHubTransitionAppeal(token, req)));
-  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CLOSEOUT, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubTransitionCloseoutReport>> =>
-    handleAuthenticated(rawPayload, StoreHubTransitionCloseoutRequestSchema, (token) => apiClient.getStoreHubTransitionCloseout(token)));
-
   // ── Wave-2 Products Handlers ────────────────────────────────────────────────
   ipcMain.handle(ADMIN_CHANNELS.PRODUCTS_SUMMARY, (_, rawPayload: unknown): Promise<IpcResult<AdminProductsSummary>> =>
     handleAuthenticated(rawPayload, null, (token) => apiClient.getProductsSummary(token)));

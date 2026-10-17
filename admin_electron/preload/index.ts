@@ -84,16 +84,6 @@ import {
   AdminStoreHubRecoveryCaseRecord,
   StoreHubPayoutReviewRequest,
   AdminStoreHubPayoutDestinationsData,
-  StoreHubTransitionCaseListRequest,
-  StoreHubTransitionCaseGetRequest,
-  StoreHubTransitionCaseCreateRequest,
-  StoreHubTransitionDecisionRequest,
-  StoreHubTransitionRecusalRequest,
-  AdminStoreHubTransitionCasesData,
-  AdminStoreHubTransitionCaseDetail,
-  AdminStoreHubTransitionMutationResult,
-  AdminStoreHubTransitionRecusalResult,
-  AdminStoreHubTransitionCloseoutReport,
   ProductsListRequest,
   ProductsDetailRequest,
   ProductsReviewRequest,
@@ -197,13 +187,6 @@ export interface AdminApi {
   openAdminStoreHubRecoveryCase?(request: StoreHubRecoveryCaseOpenAdminRequest): Promise<AdminStoreHubRecoveryCaseRecord>;
   listStoreHubPayoutDestinations?(): Promise<AdminStoreHubPayoutDestinationsData>;
   reviewStoreHubPayoutDestination?(request: StoreHubPayoutReviewRequest): Promise<Record<string, unknown>>;
-  listStoreHubTransitionCases?(query?: StoreHubTransitionCaseListRequest): Promise<AdminStoreHubTransitionCasesData>;
-  getStoreHubTransitionCase?(request: StoreHubTransitionCaseGetRequest): Promise<AdminStoreHubTransitionCaseDetail>;
-  createStoreHubTransitionCase?(request: StoreHubTransitionCaseCreateRequest): Promise<AdminStoreHubTransitionMutationResult>;
-  decideStoreHubTransitionCase?(request: StoreHubTransitionDecisionRequest): Promise<AdminStoreHubTransitionMutationResult>;
-  recuseStoreHubTransitionReviewer?(request: StoreHubTransitionRecusalRequest): Promise<AdminStoreHubTransitionRecusalResult>;
-  decideStoreHubTransitionAppeal?(request: StoreHubTransitionDecisionRequest): Promise<AdminStoreHubTransitionMutationResult>;
-  getStoreHubTransitionCloseout?(): Promise<AdminStoreHubTransitionCloseoutReport>;
   // Wave-2 — Products
   getProductsSummary(): Promise<AdminProductsSummary>;
   listProducts(query?: ProductsListRequest): Promise<AdminProductsData>;
@@ -328,13 +311,6 @@ const adminApi: AdminApi = {
   openAdminStoreHubRecoveryCase: (request) => invokeChannel<AdminStoreHubRecoveryCaseRecord>(ADMIN_CHANNELS.STORE_HUB_RECOVERY_CASE_OPEN_ADMIN, request),
   listStoreHubPayoutDestinations: () => invokeChannel<AdminStoreHubPayoutDestinationsData>(ADMIN_CHANNELS.STORE_HUB_PAYOUTS_LIST),
   reviewStoreHubPayoutDestination: (request) => invokeChannel<Record<string, unknown>>(ADMIN_CHANNELS.STORE_HUB_PAYOUT_REVIEW, request),
-  listStoreHubTransitionCases: (query?) => invokeChannel<AdminStoreHubTransitionCasesData>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CASES_LIST, query),
-  getStoreHubTransitionCase: (request) => invokeChannel<AdminStoreHubTransitionCaseDetail>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CASE_GET, request),
-  createStoreHubTransitionCase: (request) => invokeChannel<AdminStoreHubTransitionMutationResult>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CASE_CREATE, request),
-  decideStoreHubTransitionCase: (request) => invokeChannel<AdminStoreHubTransitionMutationResult>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_PRIMARY_DECIDE, request),
-  recuseStoreHubTransitionReviewer: (request) => invokeChannel<AdminStoreHubTransitionRecusalResult>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_RECUSAL, request),
-  decideStoreHubTransitionAppeal: (request) => invokeChannel<AdminStoreHubTransitionMutationResult>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_APPEAL_DECIDE, request),
-  getStoreHubTransitionCloseout: () => invokeChannel<AdminStoreHubTransitionCloseoutReport>(ADMIN_CHANNELS.STORE_HUB_TRANSITION_CLOSEOUT, {}),
   // Wave-2 — Products
   getProductsSummary: () => invokeChannel<AdminProductsSummary>(ADMIN_CHANNELS.PRODUCTS_SUMMARY),
   listProducts: (query?) => invokeChannel<AdminProductsData>(ADMIN_CHANNELS.PRODUCTS_LIST, query),

@@ -73,14 +73,6 @@ export const ADMIN_CHANNELS = {
   STORE_HUB_RECOVERY_CASE_OPEN_ADMIN: 'admin:storeHub:recoveryCase:openAdmin',
   STORE_HUB_PAYOUTS_LIST: 'admin:storeHub:payouts:list',
   STORE_HUB_PAYOUT_REVIEW: 'admin:storeHub:payout:review',
-  STORE_HUB_TRANSITION_CASES_LIST: 'admin:storeHub:transitionCases:list',
-  STORE_HUB_TRANSITION_CASE_GET: 'admin:storeHub:transitionCase:get',
-  STORE_HUB_TRANSITION_CASE_CREATE: 'admin:storeHub:transitionCase:create',
-  STORE_HUB_TRANSITION_PRIMARY_DECIDE: 'admin:storeHub:transitionCase:primaryDecide',
-  STORE_HUB_TRANSITION_RECUSAL: 'admin:storeHub:transitionCase:recuse',
-  STORE_HUB_TRANSITION_APPEAL_REQUEST: 'admin:storeHub:transitionCase:appealRequest',
-  STORE_HUB_TRANSITION_APPEAL_DECIDE: 'admin:storeHub:transitionCase:appealDecide',
-  STORE_HUB_TRANSITION_CLOSEOUT: 'admin:storeHub:transitionCases:closeout',
 
   // Wave-2 — Products (Merchant & Catalog Team)
   PRODUCTS_SUMMARY: 'admin:products:summary',
@@ -1221,65 +1213,6 @@ export const StoreHubPayoutReviewRequestSchema = z.object({
 export type StoreHubPayoutReviewRequest = z.infer<typeof StoreHubPayoutReviewRequestSchema>;
 export interface StoreHubPayoutDestinationRecord { [key: string]: unknown }
 export interface AdminStoreHubPayoutDestinationsData { destinations: StoreHubPayoutDestinationRecord[] }
-
-export const StoreHubTransitionOutcomeSchema = z.enum([
-  'KEEP_LEGACY', 'APPROVE_STORE_HUB_TRANSITION', 'REJECT_TRANSITION', 'BLOCKED_CONFLICT', 'UNRESOLVED',
-]);
-export type StoreHubTransitionOutcome = z.infer<typeof StoreHubTransitionOutcomeSchema>;
-export const StoreHubTransitionCaseListRequestSchema = z.object({ status: z.enum(['OPEN', 'DECIDED', 'APPEAL_OPEN', 'APPEALED', 'CLOSED']).optional() }).optional();
-export type StoreHubTransitionCaseListRequest = z.infer<typeof StoreHubTransitionCaseListRequestSchema>;
-export const StoreHubTransitionCaseGetRequestSchema = z.object({ caseId: z.string().uuid() });
-export type StoreHubTransitionCaseGetRequest = z.infer<typeof StoreHubTransitionCaseGetRequestSchema>;
-const opaqueEvidenceReference = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/;
-export const StoreHubTransitionCaseCreateRequestSchema = z.object({
-  datasetId: z.string().min(1).max(160), inventoryRunId: z.string().min(1).max(160),
-  inventoryQuerySha256: z.string().regex(/^[0-9a-f]{64}$/i), sourceRevision: z.string().min(1).max(160),
-  schemaRevision: z.string().min(1).max(160), scopeReference: z.string().min(1).max(500),
-  inventoryCaseKey: z.string().min(1).max(200), subjectUserId: z.string().uuid(), businessId: z.string().uuid().nullable().optional(),
-  targetRelationshipType: z.enum(['MANAGER', 'SELLER', 'DELIVERY_WORKER']),
-  inventoryDisposition: z.enum(['BLOCKED_CONFLICT', 'UNRESOLVED', 'ELIGIBLE_AT_CREATION', 'REVIEWED_INVITATION_REQUIRED', 'REVIEW_REQUIRED_NO_AUTOMATIC_TRANSITION']),
-  inventoryReasonCodes: z.array(z.string().min(1).max(80)).max(30).optional(),
-  evidenceReferences: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), z.array(z.string().regex(opaqueEvidenceReference)).max(20)).refine((refs) => Object.keys(refs).length <= 20),
-});
-export type StoreHubTransitionCaseCreateRequest = z.infer<typeof StoreHubTransitionCaseCreateRequestSchema>;
-export const StoreHubTransitionDecisionRequestSchema = z.object({
-  caseId: z.string().uuid(), outcome: StoreHubTransitionOutcomeSchema, rationale: z.string().trim().min(1).max(2000), conflictCheck: z.literal('CLEAR'),
-});
-export type StoreHubTransitionDecisionRequest = z.infer<typeof StoreHubTransitionDecisionRequestSchema>;
-export const StoreHubTransitionRecusalRequestSchema = z.object({ caseId: z.string().uuid(), stage: z.enum(['primary', 'appeal']) });
-export type StoreHubTransitionRecusalRequest = z.infer<typeof StoreHubTransitionRecusalRequestSchema>;
-export const StoreHubTransitionAppealRequestSchema = z.object({
-  caseId: z.string().uuid(), reason: z.string().trim().min(1).max(2000),
-  evidenceReferences: z.array(z.string().regex(opaqueEvidenceReference)).min(1).max(30),
-});
-export type StoreHubTransitionAppealRequest = z.infer<typeof StoreHubTransitionAppealRequestSchema>;
-export interface StoreHubTransitionCaseRecord {
-  id: string; dataset_id: string; inventory_run_id: string; inventory_query_sha256: string;
-  source_revision: string; schema_revision: string; provenance: string; scope_reference: string;
-  inventory_case_key: string; subject_user_id: string; business_id: string | null;
-  target_relationship_type: string; inventory_disposition: string; inventory_reason_codes: string[];
-  evidence_references: Record<string, string[]>; primary_outcome: StoreHubTransitionOutcome | null;
-  primary_rationale: string | null; primary_reviewer_id: string | null; primary_authority_reference: string | null;
-  primary_decided_at: string | null; appeal_requested: boolean; appeal_reason: string | null;
-  appeal_evidence_references: string[]; appeal_reviewer_id: string | null;
-  appeal_outcome: StoreHubTransitionOutcome | null; appeal_rationale: string | null; appeal_decided_at: string | null;
-  status: 'OPEN' | 'DECIDED' | 'APPEAL_OPEN' | 'APPEALED' | 'CLOSED';
-  account_unchanged: true; created_at: string; updated_at: string;
-}
-export interface StoreHubTransitionCaseEvent { event_type: string; actor_user_id: string; authority_reference: string | null; event_metadata: Record<string, unknown>; created_at: string }
-export interface AdminStoreHubTransitionCapabilities { canView: boolean; canIntake: boolean; canDecidePrimary: boolean; canDecideAppeal: boolean }
-export interface AdminStoreHubTransitionCasesData { cases: StoreHubTransitionCaseRecord[]; capabilities: AdminStoreHubTransitionCapabilities }
-export interface AdminStoreHubTransitionCaseDetail { case: StoreHubTransitionCaseRecord; events: StoreHubTransitionCaseEvent[]; accountUnchanged: true }
-export interface AdminStoreHubTransitionMutationResult { case: StoreHubTransitionCaseRecord; accountUnchanged: true; transitionApplied?: false }
-export interface AdminStoreHubTransitionRecusalResult { caseId: string; stage: 'primary' | 'appeal'; accountUnchanged: true; transitionApplied: false }
-export const StoreHubTransitionCloseoutRequestSchema = z.object({}).optional();
-export interface AdminStoreHubTransitionCloseoutReport {
-  status: 'COMPLETE' | 'INCOMPLETE'; generatedAt: string; authorizationReference: string; datasetId: string;
-  inventoryRunId: string; inventoryQuerySha256: string; manifestSha256: string; appealCloseoutReference: string | null;
-  summary: { inventoryRows: number; inScopeRows: number; excludedRows: number; cases: number; settledAppeals: number; pendingAppeals: number };
-  issues: Array<{ code: string; caseKeyHash?: string; keyHash?: string }>;
-  accountUnchanged: true; transitionApplied: false; reportSha256: string;
-}
 
 // ── Wave-2 — Products IPC Schemas & Types ────────────────────────────────────
 
