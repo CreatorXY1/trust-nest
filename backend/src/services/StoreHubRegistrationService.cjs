@@ -790,7 +790,7 @@ class StoreHubRegistrationService {
             const prior=await this.repository.findPendingManagerInvitation(businessId,registration.designated_manager_email,client);
             if(prior) throw new StoreHubRegistrationError(`A Manager setup is already pending for Employee ID ${prior.employee_id}.`,409);
             const existing=await this.repository.findAccountByEmailForUpdate(registration.designated_manager_email,client);
-            if(existing) throw new StoreHubRegistrationError('The Owner-designated Manager email already belongs to a TrustNest account. Resolve the existing account through the authorized account-transition process before provisioning.',409);
+            if(existing) throw new StoreHubRegistrationError('The Owner-designated Manager email already belongs to a TrustNest account. Use a different email address for Manager setup.',409);
             const employeeId=await this.repository.allocateStoreHubEmployeeId(client);
             const invitation=await this.repository.createManagerSetupInvitation({id:this.uuid(),businessId,employeeId,
                 employeeName:registration.designated_manager_name,email:registration.designated_manager_email,

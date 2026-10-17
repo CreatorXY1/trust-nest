@@ -131,10 +131,6 @@ export const authAPI = {
     request('/auth/save-device', { method: 'POST', body: data, auth: true }),
   getGoogleRegistrationContext: (ticket) => request(`/auth/google-registration-context?ticket=${encodeURIComponent(ticket)}`),
   storeHubContext: () => request('/auth/store-hub/context', { auth: true }),
-  listMyAccountTransitionCases: () => request('/account/transition-cases', { auth: true }),
-  appealMyAccountTransitionCase: (caseId, reason, evidenceReferences) => request(`/account/transition-cases/${encodeURIComponent(caseId)}/appeal`, {
-    method: 'POST', body: { reason, evidenceReferences }, auth: true,
-  }),
   registerBusiness: (data, files, idempotencyKey) => {
     const body=new FormData();
     body.append('application',JSON.stringify(data));

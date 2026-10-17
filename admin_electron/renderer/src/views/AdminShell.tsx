@@ -8,7 +8,6 @@ import { UsersView } from './UsersView';
 import { AdminTeamView } from './AdminTeamView';
 import { CollaborationView } from './CollaborationView';
 import { StoreHubRegistrationsView } from './StoreHubRegistrationsView';
-import { StoreHubAccountTransitionsView } from './StoreHubAccountTransitionsView';
 import { ProductsView } from './ProductsView';
 import { BuyerSupportView } from './BuyerSupportView';
 import { PaymentsView } from './PaymentsView';
@@ -117,7 +116,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
   const [selectedDisputeId, setSelectedDisputeId] = useState<string | null>(null);
   useEffect(() => { if (activeModule !== 'disputes') setSelectedDisputeId(null); }, [activeModule]);
-  const [storeHubSurface, setStoreHubSurface] = useState<'business-review' | 'account-transitions'>('business-review');
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [forbiddenError, setForbiddenError] = useState<string | null>(null);
@@ -378,15 +376,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                 <CollaborationView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
               {activeModule === 'store-hub' && api && (
-                <>
-                  <div className="view-container" role="tablist" aria-label="Store Hub management area">
-                    <button className={`btn ${storeHubSurface === 'business-review' ? 'btn-primary' : 'btn-secondary'}`} role="tab" aria-selected={storeHubSurface === 'business-review'} onClick={() => setStoreHubSurface('business-review')}>Business registrations</button>
-                    <button className={`btn ${storeHubSurface === 'account-transitions' ? 'btn-primary' : 'btn-secondary'}`} role="tab" aria-selected={storeHubSurface === 'account-transitions'} onClick={() => setStoreHubSurface('account-transitions')}>Existing-account transition cases</button>
-                  </div>
-                  {storeHubSurface === 'business-review'
-                    ? <StoreHubRegistrationsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
-                    : <StoreHubAccountTransitionsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />}
-                </>
+                <StoreHubRegistrationsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
               {activeModule === 'store-hub-recovery' && api && (
                 <StoreHubManagerRecoveryView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />

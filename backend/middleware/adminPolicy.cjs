@@ -88,14 +88,10 @@ const CANONICAL_POLICY = {
         TEAM_MEMBER: [
             'dashboard.view', 'users.view', 'users.verify',
             'store_hub.business_verification.view', 'store_hub.business_verification.review',
-            'store_hub.account_transitions.view', 'store_hub.account_transitions.intake',
-            'store_hub.account_transitions.decide',
         ],
         TEAM_LEADER: [
             'dashboard.view', 'users.view', 'users.verify', 'users.manage_accounts',
             'store_hub.business_verification.view', 'store_hub.business_verification.review',
-            'store_hub.account_transitions.view', 'store_hub.account_transitions.intake',
-            'store_hub.account_transitions.decide', 'store_hub.account_transitions.appeal',
             'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke',
             'admin.enrollment.provision', 'admin.enrollment.revoke',
         ],

@@ -703,7 +703,6 @@ admin_electron/
 │       ├── StoreHubRegistrationsView.tsx # Registration queue, verified/all filters, evidence, Manager setup
 │       ├── StoreHubPayoutsView.tsx # Finance review of masked Store Hub destinations
 │       ├── StoreHubManagerRecoveryView.tsx # Trust & Safety recovery decisions
-│       └── StoreHubAccountTransitionsView.tsx # Fail-closed legacy transition cases
 ├── shared/
 │   └── ipc-contracts.ts          # ADMIN_CHANNELS registry, Zod schemas, sanitized renderer types
 └── tests/                        # Vitest test suite for IPC, auth, views, and security controls
@@ -739,7 +738,6 @@ The application lifecycle follows a strict Finite State Machine:
 | **Store Hub Management** | `store_hub` | `/api/admin/store-hub/business-registrations/*` | Registration queue, verified/all filters, detail and evidence review, document removal/purge controls, and eligible designated-Manager provisioning. |
 | **Store Hub Payout Review** | `payments` | `/api/admin/store-hub/payout-destinations/*` | Finance-authorized review of masked Store Hub payout destinations, separate from Manager requests and escrow execution. |
 | **Manager Recovery** | `store_hub_recovery` | `/api/admin/store-hub/business-registrations/*/recovery-code`, recovery routes | Trust & Safety recovery review with explicit decision authority and audit trail. |
-| **Account Transition Cases** | `store_hub` | `/api/admin/store-hub/account-transition-cases/*` | Case inventory and decision surfaces exist; runtime remains fail-closed pending explicit Phase C authorization. |
 
 ### Governed Model A Authorization Invariants
 

@@ -90,9 +90,6 @@ describe('Preload API Surface & Renderer Isolation', () => {
       'purgeStoreHubDocument',
       'listStoreHubPayoutDestinations',
       'reviewStoreHubPayoutDestination',
-      'recuseStoreHubTransitionReviewer',
-      'decideStoreHubTransitionAppeal',
-      'getStoreHubTransitionCloseout',
     ].sort();
 
     expect(exposedKeys).toEqual(expectedKeys);

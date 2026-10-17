@@ -14,9 +14,6 @@ const { StoreHubCatalogService } = require('../services/StoreHubCatalogService.c
 const { StoreHubCatalogController } = require('../controllers/StoreHubCatalogController.cjs');
 const { PlatformEscrowFeePolicyRepository } = require('../repositories/PlatformEscrowFeePolicyRepository.cjs');
 const { PlatformEscrowFeePolicyController } = require('../controllers/PlatformEscrowFeePolicyController.cjs');
-const { StoreHubAccountTransitionRepository } = require('../repositories/StoreHubAccountTransitionRepository.cjs');
-const { StoreHubAccountTransitionService } = require('../services/StoreHubAccountTransitionService.cjs');
-const { StoreHubAccountTransitionController } = require('../controllers/StoreHubAccountTransitionController.cjs');
 
 function registerStoreHubRoutes(app, deps) {
     const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -62,9 +59,6 @@ function registerStoreHubRoutes(app, deps) {
     const catalogController = new StoreHubCatalogController({service:catalogService,formatError:deps.formatError});
     const feePolicyRepository = new PlatformEscrowFeePolicyRepository({db:deps.db});
     const feePolicyController = new PlatformEscrowFeePolicyController({repository:feePolicyRepository,formatError:deps.formatError});
-    const transitionRepository=new StoreHubAccountTransitionRepository({db:deps.db});
-    const transitionService=new StoreHubAccountTransitionService({repository:transitionRepository,uuid:deps.uuid});
-    const transitionController=new StoreHubAccountTransitionController({service:transitionService,formatError:deps.formatError});
     const limiter = deps.createRateLimiter
         ? deps.createRateLimiter({
             redis: deps.redis,
@@ -164,26 +158,6 @@ function registerStoreHubRoutes(app, deps) {
     const payoutAdminReview=[deps.auth,requireModuleAccess('payments'),requirePermissionCheck('store_hub.payout_destinations.review','FINANCE_AND_ESCROW')];
     const payoutAdminView=[deps.auth,requireModuleAccess('payments'),requirePermissionCheck('store_hub.payout_destinations.view','FINANCE_AND_ESCROW')];
     app.get('/api/admin/store-hub/payout-destinations',...payoutAdminView,readinessGate('PAYOUT'),payoutController.listAdminSubmittedDestinations);
-    // No default Phase C authorization provider exists. Until an accountable authority
-    // supplies an explicit scoped authorization, every transition-case route is closed.
-    const phaseCAuthorization=deps.requirePhaseCAuthorization
-        ??((_req,res)=>res.status(503).json({code:'PHASE_C_NOT_READY',message:'Phase C account-transition review is not authorized or ready.'}));
-    const transitionReadiness=readinessGate('ACCOUNT_TRANSITIONS');
-    const transitionView=[requireAuth,requireModuleAccess('store_hub'),requirePermissionCheck('store_hub.account_transitions.view','STORE_HUB_AND_ACCOUNT_OPERATIONS'),phaseCAuthorization,transitionReadiness];
-    const transitionIntake=[requireAuth,requireModuleAccess('store_hub'),requirePermissionCheck('store_hub.account_transitions.intake','STORE_HUB_AND_ACCOUNT_OPERATIONS'),phaseCAuthorization,transitionReadiness];
-    const transitionDecision=[requireAuth,requireModuleAccess('store_hub'),requirePermissionCheck('store_hub.account_transitions.decide','STORE_HUB_AND_ACCOUNT_OPERATIONS'),phaseCAuthorization,transitionReadiness];
-    const transitionAppeal=[requireAuth,phaseCAuthorization,transitionReadiness];
-    const transitionAppealDecision=[requireAuth,requireModuleAccess('store_hub'),requirePermissionCheck('store_hub.account_transitions.appeal','STORE_HUB_AND_ACCOUNT_OPERATIONS'),phaseCAuthorization,transitionReadiness];
-    app.get('/api/admin/store-hub/account-transition-cases',...transitionView,transitionController.list);
-    app.get('/api/admin/store-hub/account-transition-cases/reconciliation-closeout',...transitionView,transitionController.closeout);
-    app.get('/api/admin/store-hub/account-transition-cases/:caseId',...transitionView,transitionController.get);
-    app.post('/api/admin/store-hub/account-transition-cases',...transitionIntake,transitionController.create);
-    app.patch('/api/admin/store-hub/account-transition-cases/:caseId/decision',...transitionDecision,transitionController.decidePrimary);
-    app.post('/api/admin/store-hub/account-transition-cases/:caseId/recuse',...transitionDecision,transitionController.recuse);
-    app.post('/api/store-hub/account-transition-cases/:caseId/appeal',...transitionAppeal,transitionController.requestAppeal);
-    app.get('/api/account/transition-cases',...transitionAppeal,transitionController.listSubject);
-    app.post('/api/account/transition-cases/:caseId/appeal',...transitionAppeal,transitionController.requestAppeal);
-    app.patch('/api/admin/store-hub/account-transition-cases/:caseId/appeal-decision',...transitionAppealDecision,transitionController.decideAppeal);
     app.get('/api/admin/store-hub/business-registrations',...adminView,readinessGate('REGISTRATION'),controller.listAdminRegistrations);
     app.get('/api/admin/store-hub/business-registrations/:businessId',...adminView,readinessGate('REGISTRATION'),controller.getAdminRegistration);
     app.get('/api/admin/store-hub/business-registrations/:businessId/documents/:documentId',...adminView,readinessGate('REGISTRATION'),controller.getAdminDocument);
@@ -199,7 +173,7 @@ function registerStoreHubRoutes(app, deps) {
     app.post('/api/store-hub/businesses/:businessId/manager-recovery',recoveryCodeLimiter,readinessGate('WORKFORCE'),controller.openOwnerRecovery);
     app.post('/api/admin/store-hub/business-registrations/:businessId/manager-recovery',...recoveryDecision,readinessGate('WORKFORCE'),controller.openAdminRecovery);
     app.patch('/api/admin/store-hub/manager-recovery/:caseId',...recoveryDecision,readinessGate('WORKFORCE'),controller.decideRecovery);
-    return { repository, service, controller, workforceRepository, workforceService, workforceController, payoutRepository, payoutService, payoutController, catalogRepository, catalogService, catalogController, transitionRepository, transitionService, transitionController };
+    return { repository, service, controller, workforceRepository, workforceService, workforceController, payoutRepository, payoutService, payoutController, catalogRepository, catalogService, catalogController };
 }
 
 module.exports = { registerStoreHubRoutes };

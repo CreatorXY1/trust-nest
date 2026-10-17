@@ -360,7 +360,7 @@ class AuthService {
 
     async _storeHubLoginResult(user, extra = {}) {
         if (String(user.role ?? '').toLowerCase() !== 'store_hub') {
-            throw new AuthServiceError('This existing account requires an approved case-specific Store Hub account transition before Store Hub access can be enabled.', 409);
+            throw new AuthServiceError('Store Hub access is limited to registered Store Hub accounts.', 403);
         }
         let hasRelationship = false;
         try {
@@ -1392,7 +1392,7 @@ class AuthService {
             throw new AuthServiceError('User not found', 404);
         }
         if (String(user.role ?? '').toLowerCase() !== 'store_hub') {
-            throw new AuthServiceError('This account has not completed an approved Store Hub account transition.', 403);
+            throw new AuthServiceError('This account is not registered for Store Hub access.', 403);
         }
 
         let relationships;
@@ -3066,7 +3066,7 @@ class AuthService {
                 throw new Error("This account hasn't been registered. Please create your seller account before signing in.");
             }
             if (portal === 'store_hub' && user && String(user.role ?? '').toLowerCase() !== 'store_hub') {
-                throw new AuthServiceError('This existing account requires an approved case-specific Store Hub account transition before Store Hub access can be enabled.', 409);
+                throw new AuthServiceError('Store Hub access is limited to registered Store Hub accounts.', 403);
             }
 
             if (user) {
