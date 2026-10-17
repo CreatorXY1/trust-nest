@@ -84,8 +84,8 @@ Products support PHP pricing with multi-currency display for buyers via live FX 
 | Seller accepts | `CONFIRMED` → `PROCESSING` | `HELD` | Seller |
 | Shipped | `SHIPPED` → `OUT_FOR_DELIVERY` | `HELD` | Seller + Logistics |
 | Delivered | `DELIVERED` | `HELD` / `PENDING_RELEASE` | Courier / buyer |
-| Handover verified | `HANDOVER_VERIFIED` | `PENDING_RELEASE` | QR scan at delivery |
-| Completed | `COMPLETED` | `RELEASED` | Buyer confirm or auto-release job |
+| Handover verified | `HANDOVER_VERIFIED` | `HELD` / `PENDING_RELEASE` | Buyer receipt confirmation, QR verification, or 72-hour review job (non-COD) |
+| Completed | `COMPLETED` | `RELEASED` | Finance & Escrow releases verified non-COD order; COD buyer confirmation completes directly |
 | Disputed | `DISPUTED` | `FROZEN` | Buyer / admin |
 | Cancelled / refunded | `CANCELLED` / `REFUNDED` | `REFUNDED` / `PARTIALLY_REFUNDED` | Admin / dispute resolution |
 
@@ -104,10 +104,10 @@ Funds release to the seller wallet when:
 
 | Trigger | Release method | Responsible surface |
 |---|---|---|
-| Buyer confirms receipt | `MANUAL` | Buyer portal |
-| QR handover verified | `MANUAL` | Buyer/seller at delivery |
-| Auto-release job (72h default after `DELIVERED`/`HANDOVER_VERIFIED`) | `AUTO` | Background job |
-| Admin force-release | `ADMIN_OVERRIDE` | Admin Escrow Center (web) |
+| Finance releases a `HANDOVER_VERIFIED` non-COD order | `MANUAL` | Finance & Escrow |
+| Buyer confirms COD receipt | No escrow release | Buyer portal completes the COD order |
+
+The scheduled 72-hour job begins from the `DELIVERED` tracking event and moves eligible non-COD orders to `HANDOVER_VERIFIED` for Finance review. It does not release funds. The Payments overview release queue refreshes every 30 seconds while open.
 
 **Responsible department:** Payments & Finance (`PAYMENT_SETTLEMENT_OFFICER`, `ESCROW_RELEASE_OFFICER`).
 
@@ -210,12 +210,12 @@ Registered at server startup via `backend/jobs/`:
 |---|---|---|
 | Account deletion processor | Hourly | Anonymize accounts past deletion grace period |
 | Product archive processor | Hourly | Purge archived products past 30-day grace |
-| Escrow auto-release | Hourly (configurable) | Release held funds after delivery grace period |
+| Escrow Finance-review transition | Every 5 minutes by default (configurable) | Move non-COD orders from `DELIVERED` to `HANDOVER_VERIFIED` after the Finance-review window; no funds are released |
 
 Env tuning:
 
-- `ESCROW_AUTO_RELEASE_HOURS` (default: 72)
-- `ESCROW_RELEASE_JOB_INTERVAL_MS` (default: 3600000)
+- `ESCROW_AUTO_RELEASE_HOURS` (default: 72; legacy name, now the Finance-review delay)
+- `ESCROW_RELEASE_JOB_INTERVAL_MS` (default: 300000)
 
 ### 3.5 Production Environment Checklist
 

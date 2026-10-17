@@ -1499,7 +1499,23 @@ export class AdminApiClient {
   }
 
   public async getPaymentsOverview(token: string): Promise<AdminPaymentsOverview> {
-    return this.escrowGet<AdminPaymentsOverview>(token, '/admin/escrow');
+    const response = await this.escrowGet<{ overview: {
+      totalHeldFunds: number;
+      totalReleasedFunds: number;
+      totalRefundedFunds: number;
+      frozenEscrowAmount: number;
+      pendingSettlements: number;
+      releaseQueue: AdminPaymentsOverview['releaseQueue'];
+    } }>(token, '/admin/escrow');
+    return {
+      totalEscrowHeld: response.overview.totalHeldFunds,
+      totalReleased: response.overview.totalReleasedFunds,
+      totalRefunded: response.overview.totalRefundedFunds,
+      totalFrozen: response.overview.frozenEscrowAmount,
+      pendingSettlements: response.overview.pendingSettlements,
+      currency: 'PHP',
+      releaseQueue: response.overview.releaseQueue,
+    };
   }
 
   public async getPaymentsLedger(token: string, query?: PaymentsLedgerRequest): Promise<AdminPaymentsLedgerData> {
@@ -1534,7 +1550,7 @@ export class AdminApiClient {
   }
 
   public async releaseEscrow(token: string, req: PaymentsReleaseRequest): Promise<AdminPaymentsActionResult> {
-    await this.escrowPost(token, '/admin/escrow/release', { orderId: req.orderId, note: req.note });
+    await this.escrowPost(token, '/admin/escrow/release', { orderId: req.orderId, reason: req.reason });
     return { success: true, orderId: req.orderId, action: 'RELEASE' };
   }
 

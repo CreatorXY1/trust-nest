@@ -277,6 +277,20 @@ The approval is for this high-level policy direction only, not final approval of
 
 ---
 
+### 5.4 Project developer clarification — buyer verification and Finance release (2026-10-17)
+
+**Decision-maker:** TrustNest project developer, by explicit direction in the current working session.
+
+The following detailed operating flow supersedes the pending choices in §5.3 for buyer verification, Finance release, the 72-hour review timer, and COD:
+
+1. **Non-COD buyer confirmation:** while an order is `DELIVERED`, buyer receipt confirmation transitions it to `HANDOVER_VERIFIED` and records a tracking event. It does not release escrow or mark the order `COMPLETED`.
+2. **Finance release:** Finance & Escrow may release non-COD escrow only after the order is `HANDOVER_VERIFIED`. The release operation records the Finance actor and reason. Frozen escrow remains ineligible for this ordinary release action. Once all order escrow payments are released, the same transaction marks the order `COMPLETED`.
+3. **72-hour review:** the clock begins at the order's `DELIVERED` tracking event. When the configured 72-hour review window expires, the scheduled job transitions eligible non-COD orders from `DELIVERED` to `HANDOVER_VERIFIED`; it does not move money. The verified-order queue in Payments & Escrow is the Finance notification surface.
+4. **COD:** Finance release and the 72-hour review job do not apply. Buyer confirmation records the verified handover and marks the COD order `COMPLETED` in one transaction.
+5. Buyer order details, Finance's release queue, seller order status, tracking events, and socket updates must reflect each committed transition. Failed financial release must leave the order `HANDOVER_VERIFIED` and funds held.
+
+The legacy `ESCROW_AUTO_RELEASE_HOURS` configuration retains its existing name for compatibility, but now defines the Finance-review delay; it no longer authorizes automatic funds release. This decision records policy direction and does not authorize a hosted deployment or production database/runtime change.
+
 ## 6. Decision 4 — Dispute Handling and Escrow Freeze (`DISPUTED`)
 
 ### 6.1 Source-level concern

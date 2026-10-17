@@ -1477,7 +1477,7 @@ export const PaymentsReportsRequestSchema = z.object({}).optional();
 
 export const PaymentsReleaseRequestSchema = z.object({
   orderId: z.string().min(1, 'Order ID is required'),
-  note: z.string().max(500).optional(),
+  reason: z.string().trim().min(1, 'A release reason is required').max(500),
 });
 export type PaymentsReleaseRequest = z.infer<typeof PaymentsReleaseRequestSchema>;
 
@@ -1556,6 +1556,17 @@ export interface AdminPaymentsOverview {
   totalFrozen: number;
   pendingSettlements: number;
   currency: string;
+  releaseQueue?: AdminPaymentsReleaseQueueItem[];
+}
+
+export interface AdminPaymentsReleaseQueueItem {
+  orderId: string;
+  orderStatus: string;
+  buyerName: string;
+  amount: number;
+  escrowState: string;
+  createdAt: string;
+  canRelease: boolean;
 }
 
 export interface AdminEscrowLedgerEntry {

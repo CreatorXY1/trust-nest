@@ -204,7 +204,7 @@ export default function SellerEscrowPage() {
             <div style={{ background: 'var(--sv-bg-card)', border: '1px solid var(--sv-border)', borderRadius: 18, overflow: 'hidden', boxShadow: 'var(--md-shadow-card)' }}>
               <div style={{ padding: '14px 20px', background: 'var(--sv-surface-soft)', borderBottom: '1px solid var(--sv-border-dim)' }}>
                 <h2 style={{ fontFamily: 'var(--md-font-display)', fontSize: 15, fontWeight: 800, color: 'var(--sv-text)', margin: 0 }}>Pending Settlements</h2>
-                <p style={{ fontSize: 12, color: 'var(--sv-muted)', margin: 0 }}>Orders awaiting automatic or manual release.</p>
+                <p style={{ fontSize: 12, color: 'var(--sv-muted)', margin: 0 }}>Funds remain held until Finance & Escrow releases them.</p>
               </div>
               <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {pendingSettlements.length === 0 ? (
@@ -217,7 +217,11 @@ export default function SellerEscrowPage() {
                     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
                       <div>
                         <p style={{ margin: '0 0 3px', fontWeight: 700, fontSize: 13.5, color: 'var(--sv-text)' }}>{item.orderId}</p>
-                        <p style={{ margin: 0, fontSize: 12, color: 'var(--sv-muted)' }}>Expected release {dateTime(item.expectedReleaseDate)}</p>
+                        <p style={{ margin: 0, fontSize: 12, color: 'var(--sv-muted)' }}>
+                          {item.orderStatus === 'HANDOVER_VERIFIED'
+                            ? 'Verified; awaiting Finance & Escrow release'
+                            : 'Finance review window begins after delivery; review expected ' + dateTime(item.expectedFinanceReviewAt)}
+                        </p>
                       </div>
                       <div style={{ textAlign: 'right' }}>
                         <p style={{ margin: '0 0 4px', fontFamily: 'var(--md-font-display)', fontWeight: 900, fontSize: 15, color: 'var(--sv-money, var(--sv-text))' }}>{currency(item.amount)}</p>

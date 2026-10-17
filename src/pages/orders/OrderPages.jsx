@@ -310,7 +310,9 @@ export function OrderDetailPage() {
       await loadOrder();
       await loadTrackingMap();
       await loadEscrow();
-      setFeedback('Receipt confirmed. The order is now marked as completed and escrow funds have been released.');
+      setFeedback(order?.payment_method === 'COD'
+        ? 'Receipt confirmed. Your cash-on-delivery order is complete.'
+        : 'Receipt verified. Finance & Escrow will review and release the held funds.');
     } catch (err) {
       setError(err.message ?? 'Failed to confirm receipt.');
     } finally {
@@ -380,7 +382,9 @@ export function OrderDetailPage() {
 
   const shippingAddress = parseShippingAddress(order);
   const currentStep = getTrackingStep(order?.status ?? '');
-  const canConfirmReceipt = ['DELIVERED', 'HANDOVER_VERIFIED'].includes(order?.status);
+  const isCodOrder = order?.payment_method === 'COD';
+  const canConfirmReceipt = order?.status === 'DELIVERED'
+    || (isCodOrder && order?.status === 'HANDOVER_VERIFIED');
   const canOpenDispute = !['DISPUTED', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(order?.status);
   const latestTrackingPoint = trackingMap?.latestPoint ?? trackingMap?.points?.[trackingMap?.points?.length - 1] ?? null;
   const trackingMapEmbedUrl = useMemo(
@@ -622,7 +626,13 @@ export function OrderDetailPage() {
                 ))}
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
                   <p className="text-sm font-semibold text-emerald-800">Funds Secured</p>
-                  <p className="text-xs text-emerald-700">Awaiting delivery and protected by Buyer Protection.</p>
+                  <p className="text-xs text-emerald-700">
+                    {order.status === 'COMPLETED'
+                      ? 'Finance & Escrow has released the funds to the seller.'
+                      : order.status === 'HANDOVER_VERIFIED'
+                      ? 'Delivery verified. Awaiting Finance & Escrow release.'
+                      : 'Funds remain held until delivery is verified and Finance & Escrow releases them.'}
+                  </p>
                 </div>
                 {(escrow.settlements ?? []).length > 0 && (
                   <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
@@ -636,7 +646,7 @@ export function OrderDetailPage() {
             <article className="glass rounded-2xl p-5">
               <h2 className="text-xl font-display font-semibold mb-2">Cash on Delivery</h2>
               <p className="text-sm text-slate-muted">
-                Payment is due in cash to the delivery partner when your order arrives. Please confirm receipt after delivery.
+                Payment is due in cash to the delivery partner when your order arrives. Confirm receipt after delivery to verify and complete the COD order.
               </p>
             </article>
           ) : null}
@@ -646,10 +656,12 @@ export function OrderDetailPage() {
             {canConfirmReceipt && (
               <div className="space-y-2">
                 <Button fullWidth loading={actionLoading} onClick={handleConfirmReceipt}>
-                  Confirmation Button
+                  Confirm receipt
                 </Button>
                 <p className="text-xs text-slate-dim">
-                  Please confirm with the shop within 24 hours after receiving your product.
+                  {isCodOrder
+                    ? 'Your confirmation verifies delivery and completes this cash-on-delivery order.'
+                    : 'Your confirmation verifies delivery. Finance & Escrow will review the order before releasing the held funds.'}
                 </p>
               </div>
             )}

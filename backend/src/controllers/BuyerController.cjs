@@ -78,7 +78,7 @@ class BuyerController {
                 ip: req.ip,
                 userAgent: req.get('user-agent'),
             });
-            this.io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status: 'COMPLETED' });
+            this.io.to(`order:${req.params.id}`).emit('order:updated', { orderId: req.params.id, status: payload.status });
             return res.json(payload);
         } catch (err) {
             if (err instanceof BuyerServiceError) return res.status(err.status).json({ message: err.message });
