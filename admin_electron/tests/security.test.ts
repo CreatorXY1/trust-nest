@@ -95,9 +95,9 @@ describe('Security Configuration & Window Policies', () => {
   });
 
   describe('Correction 2: Consistent CSP Baseline', () => {
-    it('uses the exact approved CSP baseline', () => {
+    it('allows catalog images from the exact CDN host', () => {
       expect(CSP_HEADER_VALUE).toBe(
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self';"
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' https://d3p3zgauwny08l.cloudfront.net;"
       );
     });
 

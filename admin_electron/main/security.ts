@@ -10,10 +10,10 @@ export const ALLOWED_EXTERNAL_HOSTS = new Set<string>([
 ]);
 
 /**
- * Exact CSP Baseline per Job 2.2 Correction 2.
+ * Minimal CSP baseline with the catalog CDN as the only remote image source.
  */
 export const CSP_HEADER_VALUE =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self';";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' https://d3p3zgauwny08l.cloudfront.net;";
 
 /**
  * Validates an external URL against strict HTTPS protocol and the minimal Main-controlled allowlist.
@@ -104,7 +104,7 @@ export function configureWindowSecurity(
  * Development CSP Header allowing Vite inline scripts (preamble) and HMR WebSockets.
  */
 export const DEV_CSP_HEADER_VALUE =
-  "default-src 'self' http://localhost:5174; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:5174; style-src 'self' 'unsafe-inline' http://localhost:5174; connect-src 'self' ws://localhost:5174 http://localhost:5174 ws://127.0.0.1:5174 http://127.0.0.1:5174;";
+  "default-src 'self' http://localhost:5174; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:5174; style-src 'self' 'unsafe-inline' http://localhost:5174; connect-src 'self' ws://localhost:5174 http://localhost:5174 ws://127.0.0.1:5174 http://127.0.0.1:5174; img-src 'self' https://d3p3zgauwny08l.cloudfront.net;";
 
 /**
  * Configures session-wide security headers including CSP.

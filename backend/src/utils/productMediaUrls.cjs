@@ -20,11 +20,18 @@ function toProductMediaUrl(value, { cdnDomain = configuredCdnDomain(), bucketNam
     }
 
     const bucket = String(bucketName).trim().toLowerCase();
-    const allowedHosts = new Set([
-        `${bucket}.s3.amazonaws.com`,
-        `${bucket}.s3.${String(process.env.AWS_REGION ?? '').trim().toLowerCase()}.amazonaws.com`,
-    ]);
-    if (!allowedHosts.has(source.hostname.toLowerCase()) || !source.pathname.startsWith(CATALOG_MEDIA_PREFIX)) return value;
+    const sourceHost = source.hostname.toLowerCase();
+    const s3Suffix = '.amazonaws.com';
+    const regionalHostParts = [`${bucket}.s3.`, `${bucket}.s3-`];
+    const regionalPart = regionalHostParts
+        .map((prefix) => sourceHost.startsWith(prefix) && sourceHost.endsWith(s3Suffix)
+            ? sourceHost.slice(prefix.length, -s3Suffix.length)
+            : null)
+        .find((part) => part !== null);
+    const isRegionalBucketS3Host = typeof regionalPart === 'string'
+        && /^(?:dualstack[.-])?[a-z0-9-]+$/.test(regionalPart);
+    const isBucketS3Host = sourceHost === `${bucket}.s3.amazonaws.com` || isRegionalBucketS3Host;
+    if (!isBucketS3Host || !source.pathname.startsWith(CATALOG_MEDIA_PREFIX)) return value;
 
     return `https://${cdnDomain}${source.pathname}${source.search}`;
 }

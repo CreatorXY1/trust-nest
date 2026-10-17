@@ -85,6 +85,7 @@ export const ADMIN_CHANNELS = {
   // Wave-2 — Products (Merchant & Catalog Team)
   PRODUCTS_SUMMARY: 'admin:products:summary',
   PRODUCTS_LIST: 'admin:products:list',
+  PRODUCTS_DETAIL: 'admin:products:detail',
   PRODUCTS_REVIEW: 'admin:products:review',
   PRODUCTS_ESCROW_FEE_POLICY_GET: 'admin:products:escrowFeePolicy:get',
   PRODUCTS_ESCROW_FEE_POLICY_UPDATE: 'admin:products:escrowFeePolicy:update',
@@ -1292,6 +1293,11 @@ export const ProductsListRequestSchema = z.object({
 }).optional();
 export type ProductsListRequest = z.infer<typeof ProductsListRequestSchema>;
 
+export const ProductsDetailRequestSchema = z.object({
+  productId: z.string().min(1, 'Product ID is required'),
+});
+export type ProductsDetailRequest = z.infer<typeof ProductsDetailRequestSchema>;
+
 export const ProductsReviewRequestSchema = z.object({
   productId: z.string().min(1, 'Product ID is required'),
   action: z.literal('FLAG'),
@@ -1354,6 +1360,20 @@ export interface AdminProductRecord {
 
 export interface AdminProductsData {
   products: AdminProductRecord[];
+}
+
+export interface AdminProductReviewDetail extends AdminProductRecord {
+  description: string | null;
+  condition: string;
+  conditionNote: string | null;
+  productOrigin: string | null;
+  sku: string | null;
+  barcode: string | null;
+  gtin: string | null;
+  catalogStatus: string | null;
+  specifications: unknown;
+  variants: unknown;
+  reviewsTruncated: boolean;
 }
 
 export interface AdminProductReviewResult {

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import type { AdminApi } from '../../../preload/index';
 import type { AdminProductRecord, AdminProductsEscrowFeePolicy, AdminProductsSummary } from '../../../shared/ipc-contracts';
 import { AppError } from '../../../shared/ipc-contracts';
+import { ProductReviewDetailView } from './ProductReviewDetailView';
 
 interface ProductsViewProps {
   api: AdminApi;
@@ -9,13 +10,14 @@ interface ProductsViewProps {
   onForbidden: (msg?: string) => void;
 }
 
-interface ReviewModalState {
-  product: AdminProductRecord;
-  action: 'FLAG';
-  reason: string;
-  submitting: boolean;
-  error: string | null;
-}
+const ProductThumbnail: React.FC<{ src?: string; name: string }> = ({ src, name }) => {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [src]);
+  if (!src || failed) {
+    return <div aria-label="Product image unavailable" title="Product image unavailable" style={{ width: 64, height: 64, display: 'grid', placeItems: 'center', background: 'var(--color-surface)', borderRadius: '6px', flexShrink: 0 }}>📦</div>;
+  }
+  return <img src={src} alt={`${name} product`} onError={() => setFailed(true)} style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: '6px', flexShrink: 0 }} />;
+};
 
 export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, onForbidden }) => {
   const [summary, setSummary] = useState<AdminProductsSummary | null>(null);
@@ -24,8 +26,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [modal, setModal] = useState<ReviewModalState | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [feePolicy, setFeePolicy] = useState<AdminProductsEscrowFeePolicy | null>(null);
   const [feeDraft, setFeeDraft] = useState('');
   const [feeLoading, setFeeLoading] = useState(true);
@@ -106,27 +107,20 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
     load(search, statusFilter);
   };
 
-  const openReviewModal = (product: AdminProductRecord, action: ReviewModalState['action']) => {
-    setModal({ product, action, reason: '', submitting: false, error: null });
-  };
-
-  const handleReview = async () => {
-    if (!modal) return;
-    setModal((m) => m ? { ...m, submitting: true, error: null } : m);
-    try {
-      await api.reviewProduct({ productId: modal.product.id, action: modal.action, reason: modal.reason || undefined });
-      setModal(null);
-      setSuccessMsg(`Product "${modal.product.name}" flagged for review.`);
-      setTimeout(() => setSuccessMsg(null), 3000);
-      load(search, statusFilter);
-    } catch (err) {
-      const msg = err instanceof AppError ? err.message : 'Review failed';
-      if (handleError(err)) { setModal(null); return; }
-      setModal((m) => m ? { ...m, submitting: false, error: msg } : m);
-    }
-  };
-
   const fmt = (n: number) => n.toLocaleString();
+
+  if (selectedProductId) {
+    return (
+      <ProductReviewDetailView
+        api={api}
+        productId={selectedProductId}
+        onBack={() => setSelectedProductId(null)}
+        onAuthError={onAuthError}
+        onForbidden={onForbidden}
+        onFlagged={() => { void load(search, statusFilter); }}
+      />
+    );
+  }
 
   return (
     <div className="view-container">
@@ -183,7 +177,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
         <button type="submit" className="btn btn-secondary">Search</button>
       </form>
 
-      {successMsg && <div className="alert alert-success">{successMsg}</div>}
       {error && <div className="alert alert-danger">{error} <button type="button" className="btn btn-secondary" onClick={() => load(search, statusFilter)}>Retry</button></div>}
 
       {loading ? (
@@ -199,7 +192,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
                 <th>Price</th>
                 <th>Stock</th>
                 <th>Status</th>
-                <th>Customer feedback</th>
+                <th>Rating</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -211,7 +204,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
                   <tr key={p.id}>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {p.images.length > 0 ? <img src={p.images[0]} alt={`${p.name} product`} style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: '6px', flexShrink: 0 }} /> : <div aria-label="No product image" style={{ width: 64, height: 64, display: 'grid', placeItems: 'center', background: 'var(--color-surface)', borderRadius: '6px', flexShrink: 0 }}>📦</div>}
+                        <ProductThumbnail src={p.images[0]} name={p.name} />
                         <div><span>{p.name}</span><div className="text-sm">{p.images.length} image{p.images.length === 1 ? '' : 's'}</div></div>
                       </div>
                     </td>
@@ -223,15 +216,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
                       <span className={`badge ${p.isActive && !p.isArchived ? 'badge-success' : 'badge-neutral'}`}>{p.isArchived ? 'Archived' : p.isActive ? 'Active' : 'Inactive'}</span>
                       {p.moderationFlag && <div><span className="badge badge-danger" title={p.moderationFlag.reason}>Flagged</span></div>}
                     </td>
-                    <td className="text-sm" style={{ minWidth: 220, maxWidth: 360, whiteSpace: 'normal' }}>
-                      <strong>{p.averageRating.toFixed(1)} / 5</strong> · {p.reviewCount} review{p.reviewCount === 1 ? '' : 's'}
-                      {p.reviews.length ? <ul style={{ margin: '0.4rem 0 0', paddingLeft: '1rem' }}>{p.reviews.map((review) => <li key={review.id}><strong>{review.buyerName}</strong> ({review.rating}/5): {review.body || 'No written comment'}</li>)}</ul> : <div>No customer comments yet.</div>}
-                    </td>
+                    <td className="text-sm"><strong>{p.averageRating.toFixed(1)} / 5</strong><div>{p.reviewCount} review{p.reviewCount === 1 ? '' : 's'}</div></td>
                     <td>
                       <div style={{ display: 'flex', gap: '4px' }}>
-                        {!p.moderationFlag && (
-                          <button id={`product-flag-${p.id.slice(-6)}`} type="button" className="btn btn-sm btn-danger" onClick={() => openReviewModal(p, 'FLAG')}>Flag</button>
-                        )}
+                        <button id={`product-review-${p.id.slice(-6)}`} type="button" className="btn btn-sm btn-secondary" onClick={() => setSelectedProductId(p.id)}>Review</button>
                       </div>
                     </td>
                   </tr>
@@ -242,40 +230,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
         </div>
       )}
 
-      {modal && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="product-review-title">
-          <div className="modal-card">
-            <h2 id="product-review-title" className="modal-title">Flag Product for Review</h2>
-            <p className="modal-subtitle">"{modal.product.name}" by {modal.product.sellerName}</p>
-            <p className="text-sm">Flagging records a concern for follow-up and does not approve, hide, or remove the listing.</p>
-            <div className="form-group">
-              <label htmlFor="product-review-reason" className="form-label">Reason (required)</label>
-              <textarea
-                id="product-review-reason"
-                className="form-textarea"
-                rows={3}
-                value={modal.reason}
-                onChange={(e) => setModal((m) => m ? { ...m, reason: e.target.value } : m)}
-                placeholder="Describe the suspected issue or anomaly…"
-              />
-            </div>
-            {modal.error && <div className="alert alert-danger">{modal.error}</div>}
-            <div className="modal-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setModal(null)} disabled={modal.submitting}>Cancel</button>
-              <button
-                id="confirm-product-review-btn"
-                type="button"
-                className="btn btn-danger"
-                onClick={handleReview}
-                disabled={modal.submitting || !modal.reason.trim()}
-                aria-busy={modal.submitting}
-              >
-                {modal.submitting ? 'Processing…' : 'Flag product'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

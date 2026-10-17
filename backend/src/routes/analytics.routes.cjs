@@ -92,6 +92,13 @@ function registerAnalyticsAdminRoutes(app, deps) {
         requirePermissionCheck('products.view', 'MARKETPLACE_AND_CATALOG'),
         controller.getProductCategoryProducts
     );
+    app.get(
+        '/api/admin/product-category/products/:id',
+        auth,
+        requireModuleAccess('products'),
+        requirePermissionCheck('products.view', 'MARKETPLACE_AND_CATALOG'),
+        controller.getProductCategoryProductDetail
+    );
     app.patch(
         '/api/admin/product-category/products/:id/review',
         auth,
