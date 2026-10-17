@@ -3,11 +3,12 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { useSocket } from '../../context/SocketContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../../components/ui/Button';
-import { Textarea } from '../../components/ui/Input';
+import { Select, Textarea } from '../../components/ui/Input';
 import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
 import { disputesAPI, ordersAPI } from '../../services/api';
 import { socketEvents } from '../../services/socket';
+import { DISPUTE_CATEGORIES } from '../../constants/disputes';
 import {
   date,
   dateTime,
@@ -199,7 +200,9 @@ export function OrderDetailPage() {
   const [error, setError] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [disputeCategory, setDisputeCategory] = useState('');
   const [disputeDescription, setDisputeDescription] = useState('');
+  const [disputeRequestedResolution, setDisputeRequestedResolution] = useState('');
   const [reviewForm, setReviewForm] = useState({
     productId: '',
     rating: 5,
@@ -322,15 +325,22 @@ export function OrderDetailPage() {
 
   async function handleCreateDispute(event) {
     event.preventDefault();
-    if (!disputeDescription.trim()) {
-      setError('Please describe the issue before opening a dispute.');
+    if (!disputeCategory || !disputeDescription.trim() || !disputeRequestedResolution.trim()) {
+      setError('Choose a dispute category, describe the issue, and tell us how you would like it resolved.');
       return;
     }
     try {
       setActionLoading(true);
       setError('');
-      await disputesAPI.create({ orderId: id, description: disputeDescription.trim() });
+      await disputesAPI.create({
+        orderId: id,
+        category: disputeCategory,
+        description: disputeDescription.trim(),
+        requestedResolution: disputeRequestedResolution.trim(),
+      });
+      setDisputeCategory('');
       setDisputeDescription('');
+      setDisputeRequestedResolution('');
       await loadOrder();
       await loadTrackingMap();
       setFeedback('Dispute opened successfully. Funds are now frozen for review.');
@@ -667,10 +677,30 @@ export function OrderDetailPage() {
             )}
             {canOpenDispute && (
               <form onSubmit={handleCreateDispute} className="space-y-2">
+                <Select
+                  label="Dispute category"
+                  value={disputeCategory}
+                  onChange={(event) => setDisputeCategory(event.target.value)}
+                  required
+                >
+                  <option value="">Select a category</option>
+                  {DISPUTE_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>{category.replace(/_/g, ' ')}</option>
+                  ))}
+                </Select>
                 <Textarea
+                  label="Describe the issue"
                   placeholder="Describe the issue to open a dispute..."
                   value={disputeDescription}
                   onChange={(event) => setDisputeDescription(event.target.value)}
+                  required
+                />
+                <Textarea
+                  label="Requested resolution"
+                  placeholder="For example, a refund or replacement item."
+                  value={disputeRequestedResolution}
+                  onChange={(event) => setDisputeRequestedResolution(event.target.value)}
+                  required
                 />
                 <Button type="submit" variant="danger" fullWidth loading={actionLoading}>
                   Open Dispute

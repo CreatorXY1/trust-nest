@@ -70,6 +70,7 @@ class FinancialHarness {
             id: orderId,
             buyer_id: buyerId,
             status,
+            version: 0,
             updated_at: updatedAt,
             estimated_delivery_date: null,
             total: amount,
@@ -125,11 +126,21 @@ class FinancialHarness {
             return { rows: [], rowCount: 0 };
         }
 
+        if (normalized.startsWith("UPDATE orders SET status = 'HANDOVER_VERIFIED'")
+            && normalized.includes("AND status = 'DELIVERED' RETURNING id")) {
+            const order = this.state.orders[params[0]];
+            if (!order || order.status !== 'DELIVERED') return { rows: [], rowCount: 0 };
+            order.status = 'HANDOVER_VERIFIED';
+            order.version += 1;
+            order.updated_at = new Date().toISOString();
+            return { rows: [{ id: order.id }], rowCount: 1 };
+        }
+
         if (normalized.includes('FROM orders o') && normalized.includes('releaseEscrowFundsJob') === false) {
             const hours = Number(params[0] ?? 72);
             const thresholdMs = Date.now() - hours * 60 * 60 * 1000;
             const rows = Object.values(this.state.orders)
-                .filter((order) => ['DELIVERED', 'HANDOVER_VERIFIED'].includes(order.status))
+                .filter((order) => order.status === 'DELIVERED')
                 .filter((order) => new Date(order.updated_at).getTime() <= thresholdMs)
                 .filter((order) => Object.values(this.state.payments).some((payment) => (
                     payment.order_id === order.id && ['HELD', 'PENDING_RELEASE', 'PARTIALLY_REFUNDED'].includes(payment.financial_state)
@@ -176,6 +187,18 @@ class InMemoryEscrowRepository {
 
     async getEscrowPaymentForUpdate(client, orderId, sellerId) {
         return this.state.payments[paymentKey(orderId, sellerId)] ?? null;
+    }
+
+    async getOrderEscrowPaymentsForUpdate(client, orderId) {
+        return Object.values(this.state.payments)
+            .filter((payment) => payment.order_id === orderId)
+            .sort((left, right) => left.seller_id.localeCompare(right.seller_id))
+            .map(({ seller_id, financial_state, amount, refunded_amount }) => ({
+                seller_id,
+                financial_state,
+                amount,
+                refunded_amount,
+            }));
     }
 
     async getOrderSellers(client, orderId) {
@@ -680,7 +703,12 @@ function createFinancialHarness() {
 
     const releaseEscrowFundsJob = createReleaseEscrowJob({
         db: harness.createDb(),
-        releaseOrderEscrow: escrowService.releaseOrderEscrow.bind(escrowService),
+        io: {
+            to: (room) => ({
+                emit: (event, payload) => harness.state.emittedEvents.push({ room, event, payload }),
+            }),
+        },
+        appendOrderTrackingEvent,
         formatError: (err) => err.message,
         ESCROW_AUTO_RELEASE_HOURS: 72,
     });

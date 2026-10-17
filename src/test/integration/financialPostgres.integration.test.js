@@ -543,7 +543,7 @@ suite('Phase 0D PostgreSQL financial integration', () => {
         expect(walletAfterSettlement).toMatchObject({ held_balance: '0.00', available_balance: '50.25', released_balance: '50.25', refunded_balance: '200.00' });
     });
 
-    it('validates manual release, QR release, and automatic release', async () => {
+    it('validates manual release, QR finance review, and automatic finance review', async () => {
         const manual = await createFixture({ amount: 450 });
         await manual.escrowRepository.withTransaction((client) => manual.escrowService.releaseOrderEscrow(client, manual.order, 'MANUAL', {
             performedBy: manual.buyerId, ip: '127.0.0.1', userAgent: 'manual-test',
@@ -554,8 +554,9 @@ suite('Phase 0D PostgreSQL financial integration', () => {
         const { qrData: qrPayload } = await qr.buyerService.getQr(qr.orderId, qr.buyerId);
         await qr.buyerService.verifyQr({ qrPayload, userId: qr.buyerId, ip: '127.0.0.1', userAgent: 'qr-test' });
         const qrState = await readFinancialState(qr.orderId, qr.sellerId);
-        expect(qrState.payment.financial_state).toBe('RELEASED');
-        expect(qrState.settlements[0].release_method).toBe('MANUAL');
+        expect(qrState.payment.financial_state).toBe('HELD');
+        expect(qrState.settlements).toEqual([]);
+        expect((await db.query('SELECT status FROM orders WHERE id = $1', [qr.orderId])).rows[0].status).toBe('HANDOVER_VERIFIED');
 
         const automatic = await createFixture({ amount: 700, status: 'DELIVERED' });
         const timestampClient = await db.connect();
@@ -572,19 +573,28 @@ suite('Phase 0D PostgreSQL financial integration', () => {
             timestampClient.release();
         }
         const eligible = await db.query(
-            "SELECT o.id FROM orders o JOIN escrow_payments ep ON ep.order_id = o.id WHERE o.id = $1 AND o.status IN ('DELIVERED', 'HANDOVER_VERIFIED') AND o.updated_at <= NOW() - INTERVAL '72 hours' AND ep.financial_state IN ('HELD', 'PENDING_RELEASE', 'PARTIALLY_REFUNDED')",
+            "SELECT o.id FROM orders o JOIN escrow_payments ep ON ep.order_id = o.id WHERE o.id = $1 AND o.status = 'DELIVERED' AND o.updated_at <= NOW() - INTERVAL '72 hours' AND ep.financial_state IN ('HELD', 'PENDING_RELEASE', 'PARTIALLY_REFUNDED')",
             [automatic.orderId]
         );
         expect(eligible.rows).toHaveLength(1);
         const { createReleaseEscrowJob } = await import('../../../backend/jobs/escrowRelease.cjs');
         const job = createReleaseEscrowJob({
             db,
-            releaseOrderEscrow: automatic.escrowService.releaseOrderEscrow.bind(automatic.escrowService),
+            appendOrderTrackingEvent: async (client, event) => {
+                await client.query(
+                    'INSERT INTO order_tracking (id, order_id, status, note) VALUES ($1, $2, $3, $4)',
+                    [randomUUID(), event.orderId, event.status, event.note ?? null]
+                );
+            },
             formatError: (error) => error.message,
             ESCROW_AUTO_RELEASE_HOURS: 72,
         });
         await job();
-        expect((await readFinancialState(automatic.orderId, automatic.sellerId)).settlements[0].release_method).toBe('AUTO');
+        const automaticState = await readFinancialState(automatic.orderId, automatic.sellerId);
+        expect(automaticState.payment.financial_state).toBe('HELD');
+        expect(automaticState.settlements).toEqual([]);
+        expect((await db.query('SELECT status FROM orders WHERE id = $1', [automatic.orderId])).rows[0].status).toBe('HANDOVER_VERIFIED');
+        expect((await db.query("SELECT status FROM order_tracking WHERE order_id = $1 AND status = 'HANDOVER_VERIFIED'", [automatic.orderId])).rows).toHaveLength(1);
     });
 
     it('rejects PostgreSQL-backed QR authorization attacks without financial mutation or replay effects', async () => {
@@ -616,13 +626,24 @@ suite('Phase 0D PostgreSQL financial integration', () => {
         await env.buyerService.verifyQr({ qrPayload: qrData, userId: env.buyerId });
         await expect(env.buyerService.verifyQr({ qrPayload: qrData, userId: env.buyerId }))
             .rejects.toMatchObject({ status: expect.any(Number) });
-        expect((await readFinancialState(env.orderId, env.sellerId)).settlements).toHaveLength(1);
+        const finalState = await readFinancialState(env.orderId, env.sellerId);
+        expect(finalState.payment.financial_state).toBe('HELD');
+        expect(finalState.settlements).toHaveLength(0);
+        expect((await db.query('SELECT status FROM orders WHERE id = $1', [env.orderId])).rows[0].status).toBe('HANDOVER_VERIFIED');
     });
 
-    it('validates admin force-release and duplicate release idempotency', async () => {
-        const env = await createFixture({ amount: 600 });
-        const first = await env.escrowService.releaseOrderEscrowFromAdmin({ orderId: env.orderId, sellerId: env.sellerId, userId: env.adminId, ip: '127.0.0.1', userAgent: 'admin-test' });
-        const second = await env.escrowService.releaseOrderEscrowFromAdmin({ orderId: env.orderId, sellerId: env.sellerId, userId: env.adminId, ip: '127.0.0.1', userAgent: 'admin-test' });
+    it('validates verified-order admin release and duplicate release idempotency', async () => {
+        const env = await createFixture({ amount: 600, status: 'HANDOVER_VERIFIED' });
+        const release = {
+            orderId: env.orderId,
+            sellerId: env.sellerId,
+            reason: 'Verified order release after Finance review',
+            userId: env.adminId,
+            ip: '127.0.0.1',
+            userAgent: 'admin-test',
+        };
+        const first = await env.escrowService.releaseOrderEscrowFromAdmin(release);
+        const second = await env.escrowService.releaseOrderEscrowFromAdmin(release);
         expect(first.releases[0].amount).toBe('600.00');
         expect(second.releases[0]).toBeNull();
         expect((await readFinancialState(env.orderId, env.sellerId)).settlements).toHaveLength(1);

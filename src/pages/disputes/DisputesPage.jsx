@@ -4,6 +4,7 @@ import Button from '../../components/ui/Button';
 import Input, { Select, Textarea } from '../../components/ui/Input';
 import Spinner from '../../components/ui/Spinner';
 import { disputesAPI, ordersAPI } from '../../services/api';
+import { DISPUTE_CATEGORIES } from '../../constants/disputes';
 import { dateTime, DISPUTE_STATUS } from '../../utils/formatters';
 
 function DisputeStatusBadge({ status }) {
@@ -14,12 +15,6 @@ function DisputeStatusBadge({ status }) {
     </span>
   );
 }
-
-const CATEGORIES = [
-  'WRONG_ITEM', 'DAMAGED_PRODUCT', 'MISSING_PRODUCT', 'COUNTERFEIT_PRODUCT',
-  'INCOMPLETE_ORDER', 'SELLER_MISREPRESENTATION', 'ITEM_NOT_RECEIVED',
-  'UNAUTHORIZED_TRANSACTION', 'OTHER'
-];
 
 export default function DisputesPage() {
   const [searchParams] = useSearchParams();
@@ -147,7 +142,7 @@ export default function DisputesPage() {
             required
           >
             <option value="">Select Category</option>
-            {CATEGORIES.map((cat) => (
+            {DISPUTE_CATEGORIES.map((cat) => (
               <option key={cat} value={cat}>{cat.replace(/_/g, ' ')}</option>
             ))}
           </Select>

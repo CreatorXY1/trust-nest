@@ -193,7 +193,7 @@ describe('Phase 0B escrow and wallet verification', () => {
         ]);
     });
 
-    it('releases escrow through buyer receipt confirmation exactly once', async () => {
+    it('moves buyer-confirmed receipt to finance review without releasing escrow', async () => {
         const order = await createHeldEscrow(env, { amount: 450, status: 'DELIVERED' });
 
         const result = await env.buyerService.confirmReceipt({
@@ -203,26 +203,28 @@ describe('Phase 0B escrow and wallet verification', () => {
             userAgent: 'buyer-confirm',
         });
 
-        expect(result).toEqual({ success: true, status: 'COMPLETED' });
-        expect(payment(env).financial_state).toBe('RELEASED');
+        expect(result).toEqual({ success: true, status: 'HANDOVER_VERIFIED' });
+        expect(env.state.orders[order.id].status).toBe('HANDOVER_VERIFIED');
+        expect(payment(env).financial_state).toBe('HELD');
         expect(wallet(env)).toMatchObject({
-            held_balance: 0,
-            available_balance: 450,
-            released_balance: 450,
+            held_balance: 450,
+            available_balance: 0,
+            released_balance: 0,
         });
-        expect(env.state.settlements).toMatchObject([{ release_method: 'MANUAL', amount: 450 }]);
-        expect(env.state.ledger.map((row) => row.transaction_type)).toEqual(['PAYMENT_HELD', 'RELEASE']);
+        expect(env.state.settlements).toEqual([]);
+        expect(env.state.ledger.map((row) => row.transaction_type)).toEqual(['PAYMENT_HELD']);
 
-        await env.harness.withTransaction(async (client) => {
-            const releases = await env.escrowService.releaseOrderEscrow(client, order, 'MANUAL', auditContext);
-            expect(releases).toEqual([]);
+        const repeatedConfirmation = await env.buyerService.confirmReceipt({
+            orderId: order.id,
+            userId: order.buyer_id,
+            ip: '127.0.0.1',
+            userAgent: 'buyer-confirm-retry',
         });
-
-        expect(env.state.settlements).toHaveLength(1);
-        expect(wallet(env).available_balance).toBe(450);
+        expect(repeatedConfirmation).toEqual({ success: true, status: 'HANDOVER_VERIFIED' });
+        expect(env.state.settlements).toEqual([]);
     });
 
-    it('releases escrow through QR handover verification in the same transaction', async () => {
+    it('moves QR handover verification to finance review without releasing escrow', async () => {
         const order = await createHeldEscrow(env, { amount: 275, status: 'OUT_FOR_DELIVERY' });
         const { qrData: qrPayload } = await env.buyerService.getQr(order.id, order.buyer_id);
 
@@ -234,10 +236,11 @@ describe('Phase 0B escrow and wallet verification', () => {
         });
 
         expect(result).toEqual({ success: true, status: 'HANDOVER_VERIFIED', orderId: order.id });
-        expect(payment(env).financial_state).toBe('RELEASED');
-        expect(env.state.orders[order.id].status).toBe('COMPLETED');
+        expect(payment(env).financial_state).toBe('HELD');
+        expect(env.state.orders[order.id].status).toBe('HANDOVER_VERIFIED');
+        expect(wallet(env)).toMatchObject({ held_balance: 275, available_balance: 0, released_balance: 0 });
+        expect(env.state.settlements).toEqual([]);
         expect(Object.values(env.state.handoverTokens)).toMatchObject([{ consumed_at: expect.any(String) }]);
-        expect(env.state.settlements).toMatchObject([{ release_method: 'MANUAL', amount: 275 }]);
     });
 
     it('rejects cross-user, forged, malformed, and replayed QR attempts without financial side effects', async () => {
@@ -277,12 +280,14 @@ describe('Phase 0B escrow and wallet verification', () => {
         await env.buyerService.verifyQr({ qrPayload: qrData, userId: order.buyer_id });
         await expect(env.buyerService.verifyQr({ qrPayload: qrData, userId: order.buyer_id }))
             .rejects.toMatchObject({ status: expect.any(Number) });
-        expect(env.state.settlements).toHaveLength(1);
+        expect(env.state.settlements).toHaveLength(0);
         expect(env.state.refunds).toHaveLength(0);
+        expect(env.state.orders[order.id].status).toBe('HANDOVER_VERIFIED');
+        expect(payment(env).financial_state).toBe('HELD');
     });
 
-    it('allows admin override release for frozen escrow and records settlement/audit attribution', async () => {
-        const order = await createHeldEscrow(env, { amount: 600 });
+    it('allows admin override release after a verified order freeze is resolved', async () => {
+        const order = await createHeldEscrow(env, { amount: 600, status: 'HANDOVER_VERIFIED' });
 
         await env.harness.withTransaction(async (client) => {
             await env.escrowService.freezeEscrowPayment(client, order, 'seller-1', {
@@ -291,8 +296,16 @@ describe('Phase 0B escrow and wallet verification', () => {
             });
         });
 
+        await env.harness.withTransaction(async (client) => {
+            await env.escrowService.unfreezeEscrowPayment(client, order, 'seller-1', {
+                ...auditContext,
+                reason: 'Dispute resolved in favor of the seller',
+            });
+        });
+
         await env.escrowService.releaseOrderEscrowFromAdmin({
             orderId: order.id,
+            reason: 'Verified order released after dispute review',
             userId: 'admin-1',
             ip: '127.0.0.1',
             userAgent: 'admin-release',
@@ -300,7 +313,7 @@ describe('Phase 0B escrow and wallet verification', () => {
 
         expect(payment(env).financial_state).toBe('RELEASED');
         expect(wallet(env)).toMatchObject({ held_balance: 0, available_balance: 600, released_balance: 600 });
-        expect(env.state.settlements).toMatchObject([{ release_method: 'ADMIN_OVERRIDE' }]);
+        expect(env.state.settlements).toMatchObject([{ release_method: 'MANUAL' }]);
         expect(env.state.audit.at(-1)).toMatchObject({
             action: 'FUND_RELEASED',
             user_id: 'admin-1',
@@ -308,7 +321,7 @@ describe('Phase 0B escrow and wallet verification', () => {
         });
     });
 
-    it('auto-releases eligible delivered escrow and is safe across repeated job runs', async () => {
+    it('moves eligible delivered escrow to finance review without releasing funds', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-07-24T00:00:00.000Z'));
         const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -323,10 +336,16 @@ describe('Phase 0B escrow and wallet verification', () => {
             await env.releaseEscrowFundsJob();
             await env.releaseEscrowFundsJob();
 
-            expect(payment(env).financial_state).toBe('RELEASED');
-            expect(env.state.settlements).toHaveLength(1);
-            expect(env.state.settlements[0]).toMatchObject({ release_method: 'AUTO', amount: 700 });
-            expect(wallet(env)).toMatchObject({ held_balance: 0, available_balance: 700, released_balance: 700 });
+            expect(env.state.orders['ORD-FIN-1']).toMatchObject({ status: 'HANDOVER_VERIFIED', version: 1 });
+            expect(payment(env).financial_state).toBe('HELD');
+            expect(env.state.settlements).toEqual([]);
+            expect(wallet(env)).toMatchObject({ held_balance: 700, available_balance: 0, released_balance: 0 });
+            expect(env.state.trackingEvents).toMatchObject([
+                { orderId: 'ORD-FIN-1', status: 'HANDOVER_VERIFIED' },
+            ]);
+            expect(env.state.emittedEvents).toMatchObject([
+                { room: 'order:ORD-FIN-1', event: 'order:updated', payload: { orderId: 'ORD-FIN-1', status: 'HANDOVER_VERIFIED' } },
+            ]);
         } finally {
             consoleSpy.mockRestore();
             vi.useRealTimers();
@@ -404,7 +423,7 @@ describe('Phase 0B escrow and wallet verification', () => {
 
         await expect(env.harness.withTransaction(async (client) => {
             await env.escrowService.releaseOrderEscrow(client, order, 'MANUAL', auditContext);
-        })).rejects.toThrow('Frozen escrow requires admin override to release');
+        })).rejects.toThrow('Frozen escrow cannot be released until the freeze is resolved');
     });
 
     it('releases the non-refunded remainder after a partial refund', async () => {
@@ -459,7 +478,7 @@ describe('Phase 0B escrow and wallet verification', () => {
         expect(env.state.settlements).toMatchObject([{ release_method: 'MANUAL', amount: 675 }]);
     });
 
-    it('auto-releases the non-refunded remainder after a partial refund', async () => {
+    it('moves partially refunded delivered escrow to finance review without releasing the remainder', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-07-24T00:00:00.000Z'));
         const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -477,22 +496,23 @@ describe('Phase 0B escrow and wallet verification', () => {
 
             await env.releaseEscrowFundsJob();
 
-            expect(payment(env)).toMatchObject({ financial_state: 'RELEASED', refunded_amount: 250 });
+            expect(env.state.orders[order.id].status).toBe('HANDOVER_VERIFIED');
+            expect(payment(env)).toMatchObject({ financial_state: 'PARTIALLY_REFUNDED', refunded_amount: 250 });
             expect(wallet(env)).toMatchObject({
-                held_balance: 0,
-                available_balance: 750,
-                released_balance: 750,
+                held_balance: 750,
+                available_balance: 0,
+                released_balance: 0,
                 refunded_balance: 250,
             });
-            expect(env.state.settlements).toMatchObject([{ release_method: 'AUTO', amount: 750 }]);
+            expect(env.state.settlements).toEqual([]);
         } finally {
             consoleSpy.mockRestore();
             vi.useRealTimers();
         }
     });
 
-    it('admin single-seller override release defaults to the full held amount', async () => {
-        const order = await createHeldEscrow(env, { amount: 600 });
+    it('admin single-seller override releases held funds after a verified dispute freeze is resolved', async () => {
+        const order = await createHeldEscrow(env, { amount: 600, status: 'HANDOVER_VERIFIED' });
 
         await env.harness.withTransaction(async (client) => {
             await env.escrowService.freezeEscrowPayment(client, order, 'seller-1', {
@@ -501,9 +521,17 @@ describe('Phase 0B escrow and wallet verification', () => {
             });
         });
 
+        await env.harness.withTransaction(async (client) => {
+            await env.escrowService.unfreezeEscrowPayment(client, order, 'seller-1', {
+                ...auditContext,
+                reason: 'Dispute resolved in favor of the seller',
+            });
+        });
+
         await env.escrowService.releaseOrderEscrowFromAdmin({
             orderId: order.id,
             sellerId: 'seller-1',
+            reason: 'Verified order released after dispute review',
             userId: 'admin-1',
             ip: '127.0.0.1',
             userAgent: 'admin-release',
@@ -511,7 +539,7 @@ describe('Phase 0B escrow and wallet verification', () => {
 
         expect(payment(env).financial_state).toBe('RELEASED');
         expect(wallet(env)).toMatchObject({ held_balance: 0, available_balance: 600, released_balance: 600 });
-        expect(env.state.settlements).toMatchObject([{ release_method: 'ADMIN_OVERRIDE', amount: 600 }]);
+        expect(env.state.settlements).toMatchObject([{ release_method: 'MANUAL', amount: 600 }]);
         expect(env.state.audit.at(-1)).toMatchObject({ action: 'FUND_RELEASED', user_id: 'admin-1', amount: 600 });
     });
 });
@@ -787,7 +815,7 @@ describe('Phase 0B dispute integration verification', () => {
         expect(env.state.audit.at(-1)).toMatchObject({ action: 'ESCROW_UNFROZEN', user_id: 'admin-1' });
     });
 
-    it('auto-releases escrow after seller wins a dispute and funds are unfrozen', async () => {
+    it('moves seller-wins dispute escrow to finance review after funds are unfrozen', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-07-24T00:00:00.000Z'));
         const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -821,9 +849,10 @@ describe('Phase 0B dispute integration verification', () => {
             env.state.orders[order.id].updated_at = new Date('2026-07-19T00:00:00.000Z').toISOString();
             await env.releaseEscrowFundsJob();
 
-            expect(payment(env).financial_state).toBe('RELEASED');
-            expect(wallet(env)).toMatchObject({ held_balance: 0, available_balance: 500, released_balance: 500 });
-            expect(env.state.settlements).toMatchObject([{ release_method: 'AUTO', amount: 500 }]);
+            expect(env.state.orders[order.id].status).toBe('HANDOVER_VERIFIED');
+            expect(payment(env).financial_state).toBe('HELD');
+            expect(wallet(env)).toMatchObject({ held_balance: 500, available_balance: 0, released_balance: 0 });
+            expect(env.state.settlements).toEqual([]);
         } finally {
             consoleSpy.mockRestore();
             vi.useRealTimers();
@@ -885,15 +914,22 @@ describe('Phase 0B concurrency and audit safety verification', () => {
     });
 
     it('keeps every completed financial action traceable with timestamps and actor attribution', async () => {
-        const order = await createHeldEscrow(env, { amount: 1200 });
+        const order = await createHeldEscrow(env, { amount: 1200, status: 'HANDOVER_VERIFIED' });
         await env.harness.withTransaction(async (client) => {
             await env.escrowService.freezeEscrowPayment(client, order, 'seller-1', {
                 ...auditContext,
                 reason: 'Manual compliance hold',
             });
         });
+        await env.harness.withTransaction(async (client) => {
+            await env.escrowService.unfreezeEscrowPayment(client, order, 'seller-1', {
+                ...auditContext,
+                reason: 'Dispute resolved in favor of the seller',
+            });
+        });
         await env.escrowService.releaseOrderEscrowFromAdmin({
             orderId: order.id,
+            reason: 'Verified order released after compliance review',
             userId: 'admin-1',
             ip: '127.0.0.1',
             userAgent: 'admin-release',
@@ -902,8 +938,8 @@ describe('Phase 0B concurrency and audit safety verification', () => {
         const ledgerTypes = env.state.ledger.map((row) => row.transaction_type);
         const auditActions = env.state.audit.map((row) => row.action);
 
-        expect(ledgerTypes).toEqual(['PAYMENT_HELD', 'ADJUSTMENT', 'RELEASE']);
-        expect(auditActions).toEqual(['PAYMENT_HELD', 'ESCROW_FROZEN', 'FUND_RELEASED']);
+        expect(ledgerTypes).toEqual(['PAYMENT_HELD', 'ADJUSTMENT', 'ADJUSTMENT', 'RELEASE']);
+        expect(auditActions).toEqual(['PAYMENT_HELD', 'ESCROW_FROZEN', 'ESCROW_UNFROZEN', 'FUND_RELEASED']);
 
         for (const ledger of env.state.ledger) {
             expect(ledger.order_id).toBe(order.id);
@@ -923,7 +959,7 @@ describe('Phase 0B concurrency and audit safety verification', () => {
         expect(env.state.audit.at(-1)).toMatchObject({
             user_id: 'admin-1',
             action: 'FUND_RELEASED',
-            metadata: expect.objectContaining({ sellerId: 'seller-1', releaseMethod: 'ADMIN_OVERRIDE' }),
+            metadata: expect.objectContaining({ sellerId: 'seller-1', releaseMethod: 'MANUAL' }),
         });
     });
 });
