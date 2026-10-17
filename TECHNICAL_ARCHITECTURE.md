@@ -24,6 +24,8 @@ The maintained Job 2.14 verification command now delegates to scripts/verify-sel
 
 **Merge conflict resolution (2026-09-24):** The five Job 2.11 implementation-plan and specification documents were reconciled from the merge state using their existing working-tree content; all conflict markers were absent and all five paths are staged as resolved. No runtime architecture or implementation behavior was changed.
 
+**2026-10-17 local change note:** Buyer confirmation and QR handover verification now move non-COD orders to `HANDOVER_VERIFIED` without releasing money. The 72-hour job moves eligible delivered non-COD orders into the Finance review queue; Finance & Escrow is the sole release flow and moves an order to `COMPLETED` after all escrow payments are released. COD completes after buyer receipt confirmation without escrow. These are local source changes only; they have not been deployed or validated against hosted state.
+
 **Job 2.9 architecture audit (2026-09-22):** The repository’s current live implementation includes order fulfillment metadata, buyer QR-based handover verification, and escrow release logic, but it does not include a seller-owned delivery workforce identity, assignment model, authorization boundary, or dedicated portal. The new audit report captures the repo-grounded distinction between implemented logistics infrastructure and the missing delivery-actor architecture.
 
 **Job 2.9.1 boundary investigation (2026-09-22):** The repository investigation report records the verified split between seller membership, admin logistics, buyer handover, order tracking, and escrow. It classifies seller-owned delivery assignment, delivery identity, delivery-specific authorization, and delivery client functionality as missing, and records documentation drift without rewriting historical statements.
@@ -1245,7 +1247,7 @@ The `device_token_hash` stored in `trusted_devices` is a SHA-256 hash of the pla
 | `backend/src/routes/wallet.routes.cjs` | Registered via `registerWalletRoutes(app, walletDeps)` | Seller wallet route (`/api/seller/wallet`) |
 | `backend/src/routes/seller.routes.cjs` | Registered from the modular route composition | Five-step seller onboarding/account resume, private document upload, payout review, seller dashboard, products CRUD, photo upload, customers, reviews, and public seller profile; protected operations resolve the preserved seller resource owner from the active business context |
 | `backend/src/routes/chat.routes.cjs` | Registered via `registerChatRoutes(app, chatDeps)` | All buyer and seller messaging endpoints: buyer conversations/list/detail/send/attachments/edit/delete, seller conversations/list/detail/send — 10 routes total |
-| `backend/src/routes/buyer.routes.cjs` | Registered from the original buyer route anchors in `server.cjs` | Cart, buyer marketplace orders, addresses, payments, evidence, feedback, **order escrow detail** (`/api/orders/:id/escrow`), order creation (records `PAYMENT_HELD`), **confirm-receipt** (releases escrow), QR handover verification (releases escrow), and order review submission |
+| `backend/src/routes/buyer.routes.cjs` | Registered from the original buyer route anchors in `server.cjs` | Cart, buyer marketplace orders, addresses, payments, evidence, feedback, **order escrow detail** (`/api/orders/:id/escrow`), order creation (records `PAYMENT_HELD`), buyer confirmation (non-COD handover verification; COD completion), QR handover verification (no release), and order review submission |
 | `backend/src/routes/dispute.routes.cjs` | Registered via `registerAdminDisputeRoutes(app, disputeDeps)` and `registerUserDisputeRoutes(app, disputeDeps)` | Dispute lifecycle endpoints, including file disputes, seller responses, evidence uploads, dispute messages, resolutions, and appeals — 8 user-facing + 5 admin routes |
 | `backend/src/routes/analytics.routes.cjs` | Registered via `registerAnalyticsAdminRoutes(app, analyticsDeps)` and `registerAnalyticsRiskRoutes(app, analyticsDeps)` | Admin dashboards (overview, finance, buyer-support, product-category), user administration, team management, invites, and risk dashboard/trust analytics — 16 admin + 4 risk analytics routes |
 | `server.cjs` — Socket.IO | 10600–10680 | JWT/revocation plus active seller membership/business revalidation, owner resource context, personal/business rooms, conversation/order authorization, message send, typing, order:join |
@@ -1295,17 +1297,17 @@ Phase 0A extracted backend slices currently include:
 | `appendEscrowAudit(client, entry)` | Appends a row to `audit_trail` (user, action, order, amount, IP, metadata) |
 | `recordPaymentHeld(client, order, ctx)` | On order creation: increments each seller's `held_balance`, creates `escrow_payments` (HELD), logs `PAYMENT_HELD` ledger + audit entries |
 | `releaseEscrowPayment(client, order, sellerId, amount, method, ctx)` | Moves the remaining releasable balance (`amount - refunded_amount`) from `held` to available/released, creates `settlement_releases` row, logs `RELEASE` ledger entry; guards against double release, frozen/refunded states, negative balances, and insufficient balance |
-| `releaseOrderEscrow(client, order, method, ctx)` | Releases escrow for every seller on an order; marks order `COMPLETED` once all payments are `RELEASED` |
+| `releaseOrderEscrow(client, order, method, ctx)` | Releases escrow for each seller on an order; the governed Finance caller separately marks the order `COMPLETED` after all payments are released |
 | `refundEscrowPayment(client, order, sellerId, amount, type, ctx)` | Processes FULL/PARTIAL refunds: reduces `held_balance`, increases `refunded_balance`, updates `financial_state`, logs `REFUND`/`PARTIAL_REFUND` ledger + audit entries |
 | `refundOrderPayments(client, order, type, ctx)` | Refunds escrow for every seller on an order; marks order `REFUNDED` once all payments are refunded |
 | `freezeEscrowPayment(client, order, sellerId, ctx)` / `freezeOrderEscrow(...)` | Sets `financial_state = FROZEN`, creates `escrow_freezes` row, logs an `ADJUSTMENT`-type ledger entry with zero amount delta |
 | `unfreezeEscrowPayment(client, order, sellerId, ctx)` | Resolves the active `escrow_freezes` row, restores `financial_state = HELD`, and logs zero-amount ledger/audit markers so seller-wins dispute resolution remains traceable and releasable |
 | `adjustEscrowPayment(client, order, sellerId, amount, direction, ctx)` | Admin-only CREDIT/DEBIT correction to an escrow payment's held amount; creates `escrow_adjustments` row; rejects negative-balance or zero-out results |
-| `releaseEscrowFundsJob()` | Hourly job: finds `DELIVERED`/`HANDOVER_VERIFIED` orders past `ESCROW_AUTO_RELEASE_HOURS` with `HELD`/`PENDING_RELEASE`/`PARTIALLY_REFUNDED` payments and auto-releases the remaining releasable balance (`release_method = 'AUTO'`) |
+| `releaseEscrowFundsJob()` | Every five minutes by default: finds non-COD `DELIVERED` orders past the configured window from their `DELIVERED` tracking event and moves them to `HANDOVER_VERIFIED` for Finance review; it does not release funds |
 | `loadSellerWallet(sellerId)` | Returns the seller's `seller_wallets` row |
 | `loadSellerEscrowActivity(sellerId, filters)` | Returns filtered/limited `escrow_ledger` rows joined with payment/settlement status for a seller |
-| `loadSellerPendingSettlements(sellerId)` | Returns escrow payments awaiting release with computed `expected_release_at` |
-| `loadAdminEscrowOverview()` | Aggregates total held/available/released/refunded funds, pending settlement count/amount, frozen escrow count/amount, and top-50 seller wallet breakdown |
+| `loadSellerPendingSettlements(sellerId)` | Returns escrow payments awaiting Finance release with the expected Finance-review time |
+| `loadAdminEscrowOverview()` | Aggregates escrow balances and returns verified orders awaiting Finance review in the Payments release queue |
 | `loadAdminEscrowLedger(filters)` | Returns filtered/limited ledger rows (by order, type, seller) with performer name and current financial state |
 | `loadAdminSettlements(filters)` | Returns `settlement_releases` rows with seller display name, optionally filtered by seller (reused by seller settlements endpoint) |
 | `loadAdminEscrowMonitoring()` | Returns large transactions (≥ `ESCROW_LARGE_TRANSACTION_THRESHOLD`), per-seller refund rates, open `seller_risk_flags`, and high-risk/suspended accounts |
@@ -1856,7 +1858,7 @@ Seller account contact verification is tracked separately with `email_verificati
 | `order_id` | TEXT FK → orders | NOT NULL, ON DELETE CASCADE | |
 | `seller_id` | UUID FK → users | NOT NULL | |
 | `amount` | NUMERIC(14,2) | NOT NULL, CHECK > 0 | |
-| `release_method` | TEXT | CHECK IN (`AUTO`, `MANUAL`, `ADMIN_OVERRIDE`) | `AUTO` = scheduled job, `MANUAL` = buyer confirm/QR scan, `ADMIN_OVERRIDE` = admin force-release |
+| `release_method` | TEXT | CHECK IN (`AUTO`, `MANUAL`, `ADMIN_OVERRIDE`) | Legacy values remain schema-valid; active manual release uses `MANUAL` for Finance & Escrow. The scheduled 72-hour job does not release funds. |
 | `status` | TEXT | CHECK IN (`PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`), DEFAULT `COMPLETED` | |
 | `released_at` | TIMESTAMPTZ | NOT NULL DEFAULT NOW() | |
 | `created_at` / `updated_at` | TIMESTAMPTZ | NOT NULL | |
@@ -2644,32 +2646,34 @@ Every fund movement writes exactly one row to `escrow_ledger` via `appendEscrowL
 
 Every ledger-affecting action also writes a parallel `audit_trail` entry (via `appendEscrowAudit()`) with the actor, IP address, user agent, and a JSON `metadata` blob — this powers the Admin Escrow Center's **Audit** tab and satisfies the "every action must be logged" requirement.
 
-### 10.5 Fund Release Flows
+### 10.5 Fund Release and Verification Flows
 
-Escrow release happens through **four entry points**, all of which funnel through `releaseEscrowPayment()` / `releaseOrderEscrow()`:
+For non-COD orders, buyer confirmation and the 72-hour review transition verify delivery; **only Finance & Escrow releases the held funds**:
 
 | Trigger | Endpoint / Job | `release_method` | Notes |
 |---|---|---|---|
-| Buyer clicks "Confirm Received" | `POST /api/orders/:id/confirm-receipt` | `MANUAL` | Requires order status `DELIVERED` or `HANDOVER_VERIFIED`; sets order to `COMPLETED` |
-| Buyer scans delivery QR code | `POST /api/orders/verify-qr` | `MANUAL` | Verifies QR payload, transitions order to `HANDOVER_VERIFIED`, releases escrow — now fully transactional (see §22 changelog) |
-| Admin marks order `HANDOVER_VERIFIED`/`COMPLETED` | `PATCH /api/admin/orders/:id/status` | `ADMIN_OVERRIDE` | Also handles `DISPUTED` (freeze) and `REFUNDED` (refund) transitions in the same handler |
-| No buyer action within the grace period | `releaseEscrowFundsJob()` (hourly) | `AUTO` | See §10.5.1 |
-| Admin force-release | `POST /api/admin/escrow/release` | `ADMIN_OVERRIDE` | Can target a single seller (`sellerId`) or release all sellers on an order |
+| Buyer confirms receipt on a delivered non-COD order | `POST /api/orders/:id/confirm-receipt` | No financial release | Transitions `DELIVERED` to `HANDOVER_VERIFIED` |
+| Buyer verifies handover by QR | `POST /api/orders/verify-qr` | No financial release | Transitions eligible order to `HANDOVER_VERIFIED`; escrow remains held |
+| 72-hour Finance-review window expires | `releaseEscrowFundsJob()` | No financial release | Transitions eligible non-COD `DELIVERED` orders to `HANDOVER_VERIFIED` |
+| Finance releases a verified order | `POST /api/admin/escrow/release` | `MANUAL` | Requires `HANDOVER_VERIFIED`, non-COD escrow, unfrozen payments, and a reason; completes order after all payments release |
+| Buyer confirms COD receipt | `POST /api/orders/:id/confirm-receipt` | No escrow release | Records `HANDOVER_VERIFIED` then `COMPLETED` in one transaction |
 
 Each release path is **idempotent**: `releaseEscrowPayment()` checks for an existing `settlement_releases` row with `status = 'COMPLETED'` for the `(order_id, seller_id)` pair (also enforced by a unique partial index) and returns `null` (no-op) if one already exists — this is the primary defense against **double release**.
 
-**Priority 1 financial correctness update (2026-08-04):** `releaseEscrowPayment()` derives the release amount from the locked payment row as `escrow_payments.amount - escrow_payments.refunded_amount`. Manual, QR, admin, and automatic release paths therefore release only the non-refunded remainder after one or more partial refunds, while completed settlement rows still prevent duplicate release.
+**Priority 1 financial correctness update (2026-08-04):** `releaseEscrowPayment()` derives the release amount from the locked payment row as `escrow_payments.amount - escrow_payments.refunded_amount`. Finance release still uses that remaining amount after partial refunds, while completed settlement rows prevent duplicate release.
 
-#### 10.5.1 Automatic Settlement Job
+#### 10.5.1 Automatic Finance-review Transition
 
 ```javascript
 releaseEscrowFundsJob()   // registered via setInterval(..., ESCROW_RELEASE_JOB_INTERVAL_MS)
 ```
 
-- **Schedule:** every `ESCROW_RELEASE_JOB_INTERVAL_MS` (default 1 hour / 3,600,000 ms)
-- **Selection:** orders with `status IN ('DELIVERED', 'HANDOVER_VERIFIED')`, `updated_at <= NOW() - ESCROW_AUTO_RELEASE_HOURS` (default 72h), and at least one `escrow_payments` row still `HELD`/`PENDING_RELEASE`/`PARTIALLY_REFUNDED` — up to 200 per run, oldest first
-- **Execution:** runs inside a single `BEGIN`/`COMMIT` transaction; each order's escrow is released via `releaseOrderEscrow(client, order, 'AUTO', { performedBy: null, userAgent: 'releaseEscrowFundsJob' })`
-- **Failure handling:** any error rolls back the entire batch and logs `[EscrowReleaseJob]`; the next hourly run will retry the same orders
+- **Schedule:** every `ESCROW_RELEASE_JOB_INTERVAL_MS` (default five minutes)
+- **Selection:** non-COD orders currently `DELIVERED` whose `order_tracking` `DELIVERED` event is at least `ESCROW_AUTO_RELEASE_HOURS` (default 72 hours) old and which still have escrow awaiting disposition — up to 200 per run, oldest first
+- **Execution:** runs inside one `BEGIN`/`COMMIT` transaction, locks eligible orders with `SKIP LOCKED`, transitions them to `HANDOVER_VERIFIED`, and appends a tracking event. No wallet or settlement balance is changed.
+- **Finance visibility:** `loadAdminEscrowOverview()` exposes these and buyer-verified orders in the verified release queue; the Finance Payments overview refreshes the queue every 30 seconds while open.
+- **Buyer visibility:** after commit, the job emits `order:updated` with `HANDOVER_VERIFIED` to the order room.
+- **Failure handling:** the batch rolls back and logs `[EscrowReviewJob]`; later runs retry orders that remain eligible.
 
 ### 10.6 Refund Accounting
 
@@ -2691,11 +2695,13 @@ releaseEscrowFundsJob()   // registered via setInterval(..., ESCROW_RELEASE_JOB_
 
 | Operation | Function | Effect |
 |---|---|---|
-| **Freeze** | `freezeEscrowPayment()` | Sets `financial_state = FROZEN`; creates `escrow_freezes` row (unique partial index — only one active freeze per escrow payment); logs a zero-amount `ADJUSTMENT` ledger entry as an audit marker. While frozen, `releaseEscrowPayment()` rejects everything except `ADMIN_OVERRIDE`. |
-| **Unfreeze** | `unfreezeEscrowPayment()` | Resolves the active freeze row, restores `financial_state = HELD`, and logs zero-amount `ADJUSTMENT`/`ESCROW_UNFROZEN` markers. Seller-wins dispute resolution uses this path so normal and automatic release can resume. |
+| **Freeze** | `freezeEscrowPayment()` | Sets `financial_state = FROZEN`; creates `escrow_freezes` row (unique partial index — only one active freeze per escrow payment); logs a zero-amount `ADJUSTMENT` ledger entry as an audit marker. Ordinary Finance release rejects frozen payments until the freeze is resolved. |
+| **Unfreeze** | `unfreezeEscrowPayment()` | Resolves the active freeze row, restores `financial_state = HELD`, and logs zero-amount `ADJUSTMENT`/`ESCROW_UNFROZEN` markers. Seller-wins dispute resolution uses this path so the order can again enter the Finance review and release flow. |
 | **Adjustment** | `adjustEscrowPayment()` | CREDIT (+) or DEBIT (−) correction to `escrow_payments.amount` and the seller's `held_balance`. Rejects adjustments that would: (a) drive `held_balance` negative, or (b) DEBIT the escrow payment to zero (use a refund instead). Creates an `escrow_adjustments` row and an `ADJUSTMENT` ledger entry. |
 
-Admin order-status transitions also trigger financial side effects automatically (see `PATCH /api/admin/orders/:id/status`):
+Legacy architecture note: the prior Admin status flow description below no longer describes the active escrow-release path. Current Finance release is guarded by `HANDOVER_VERIFIED`, a non-COD payment method, a required reason, and unfrozen escrow in `releaseOrderEscrowFromAdmin()`.
+
+The previous Admin order-status transition behavior was documented as:
 - → `DISPUTED`: calls `freezeOrderEscrow()` for every seller on the order.
 - → `REFUNDED`: calls `refundOrderPayments(..., 'FULL', ...)`.
 - → `HANDOVER_VERIFIED` / `COMPLETED`: calls `releaseOrderEscrow(..., 'ADMIN_OVERRIDE', ...)`.
@@ -2775,13 +2781,9 @@ Runs hourly to anonymize data of accounts with passed deletion dates.
 ### 15.2 Product Archive Processor
 Runs hourly to purge products past their 30-day archive grace period.
 
-### 15.3 Escrow Auto-Release Job *(Phase 3)*
+### 15.3 Escrow Finance-review Transition *(updated 2026-10-17)*
 
-`releaseEscrowFundsJob()` — registered via `setInterval(releaseEscrowFundsJob, ESCROW_RELEASE_JOB_INTERVAL_MS)` (default: every 1 hour).
-
-Finds orders in `DELIVERED` or `HANDOVER_VERIFIED` status whose `updated_at` is older than `ESCROW_AUTO_RELEASE_HOURS` (default: 72 hours) and which still have at least one `escrow_payments` row in `HELD`/`PENDING_RELEASE`, then releases escrow for each (`release_method = 'AUTO'`) inside a single transaction, up to 200 orders per run. See §10.5.1 for full detail.
-
-**Phase 0 Note:** The escrow job was refactored into an injectable job factory (`backend/jobs/escrowRelease.js`) which accepts dependencies (`db`, `releaseOrderEscrow`, `formatError`, `ESCROW_AUTO_RELEASE_HOURS`). At startup `server.cjs` creates the job with existing business logic injected and registers it via `setInterval` to preserve runtime behavior while avoiding code duplication.
+`releaseEscrowFundsJob()` — registered via `setInterval` using `ESCROW_RELEASE_JOB_INTERVAL_MS` (default: every five minutes). After 72 hours from the `DELIVERED` tracking event, eligible non-COD orders move to `HANDOVER_VERIFIED`; funds remain held until Finance & Escrow releases them. The Finance release queue surfaces pending orders. See §10.5.1 for full detail.
 
 ---
 
@@ -3221,8 +3223,8 @@ Production smoke checks cover `/api/health` with database status, authentication
 | `REQUIRE_IT_SERVICE_CREDENTIALS_IN_PRODUCTION` | ❌ | false | Require the optional IT service-account email/password pair during production validation |
 | `GOOGLE_API_KEY` | ❌ | — | Gemini AI key for chatbot |
 | `CHATBOT_PORT` | ❌ | 5000 | Flask chatbot service port |
-| `ESCROW_AUTO_RELEASE_HOURS` | ❌ | 72 | Hours after `DELIVERED`/`HANDOVER_VERIFIED` before `releaseEscrowFundsJob()` auto-releases held escrow *(Phase 3)* |
-| `ESCROW_RELEASE_JOB_INTERVAL_MS` | ❌ | 3600000 (1 hour) | Interval between `releaseEscrowFundsJob()` runs; minimum 60000 *(Phase 3)* |
+| `ESCROW_AUTO_RELEASE_HOURS` | ❌ | 72 | Legacy-named Finance-review delay measured from the `DELIVERED` tracking event; the job verifies the order but does not release funds |
+| `ESCROW_RELEASE_JOB_INTERVAL_MS` | ❌ | 300000 (5 minutes) | Interval between `releaseEscrowFundsJob()` runs; minimum 60000 |
 | `ESCROW_LARGE_TRANSACTION_THRESHOLD` | ❌ | 50000 | Ledger amount (₱) at/above which a transaction is surfaced in the Admin Escrow Center "Monitoring" tab *(Phase 3)* |
 
 ---
@@ -3239,7 +3241,7 @@ Production smoke checks cover `/api/health` with database status, authentication
 | Redis in-memory fallback | Infrastructure | Medium | Rate limits and sessions not persistent |
 | No database migrations tool | Database | Medium | Schema changes managed by ensure*() functions; no versioned migrations (e.g., Flyway, node-pg-migrate) |
 | `trading_routes_temp.js` | Architecture | Low | Temp file suggests in-progress route refactoring |
-| Single background job timer | Scalability | Low | `setInterval` not suitable for multi-instance deployment — includes `releaseEscrowFundsJob()` (Phase 3); a multi-instance deployment would run the auto-release job redundantly on every instance (idempotency checks make this safe but wasteful) |
+| Single background job timer | Scalability | Low | `setInterval` is not suitable for multi-instance deployment — the Finance-review job may be redundantly polled; row locks and status transitions are idempotent, but a single scheduler/worker would be more efficient |
 | Limited structured logging outside security events | Observability | Medium | General application logs still need broader structured logging conventions |
 | No APM/monitoring | Observability | Medium | No error tracking (e.g., Sentry) |
 | Windows-only admin .exe | Platform | Low | Cross-platform packaging not implemented |
@@ -3485,7 +3487,7 @@ The phase report is [`docs/phase0d-g4d1-ci-diagnostics-artifact-remediation-repo
 
 ### QR handover trust boundary
 
-`BuyerService.getQr()` issues a short-lived HMAC-signed compact payload using `QR_SIGNING_SECRET` (falling back to the existing JWT secret unless explicitly configured). The payload is not an authorization grant by itself: its SHA-256 hash, authenticated buyer ID, order ID, expiry, and consumption state are stored in `order_handover_tokens`. `verifyQr()` verifies the signature and expiry, compares the signed buyer ID with the authenticated server identity and locked order owner, locks and consumes the token, then performs the `HANDOVER_VERIFIED`/escrow release transaction. A consumed token cannot be replayed; tampering with buyer or order identity invalidates the signature.
+`BuyerService.getQr()` issues a short-lived HMAC-signed compact payload using `QR_SIGNING_SECRET` (falling back to the existing JWT secret unless explicitly configured). The payload is not an authorization grant by itself: its SHA-256 hash, authenticated buyer ID, order ID, expiry, and consumption state are stored in `order_handover_tokens`. `verifyQr()` verifies the signature and expiry, compares the signed buyer ID with the authenticated server identity and locked order owner, locks and consumes the token, then records `HANDOVER_VERIFIED`; it never releases escrow. A consumed token cannot be replayed; tampering with buyer or order identity invalidates the signature.
 
 ### Dispute authorization matrix
 

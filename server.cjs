@@ -324,7 +324,7 @@ const ACCOUNT_DELETION_CHECK_INTERVAL_MS = parseInt(process.env.ACCOUNT_DELETION
 const PRODUCT_ARCHIVE_GRACE_DAYS = parseInt(process.env.PRODUCT_ARCHIVE_GRACE_DAYS ?? '30', 10);
 const PRODUCT_ARCHIVE_CHECK_INTERVAL_MS = parseInt(process.env.PRODUCT_ARCHIVE_CHECK_INTERVAL_MS ?? '3600000', 10);
 const ESCROW_AUTO_RELEASE_HOURS = Math.max(1, Number.parseFloat(process.env.ESCROW_AUTO_RELEASE_HOURS ?? '72'));
-const ESCROW_RELEASE_JOB_INTERVAL_MS = Math.max(60 * 1000, parseInt(process.env.ESCROW_RELEASE_JOB_INTERVAL_MS ?? '3600000', 10));
+const ESCROW_RELEASE_JOB_INTERVAL_MS = Math.max(60 * 1000, parseInt(process.env.ESCROW_RELEASE_JOB_INTERVAL_MS ?? '300000', 10));
 const ESCROW_LARGE_TRANSACTION_THRESHOLD = Math.max(1, Number.parseFloat(process.env.ESCROW_LARGE_TRANSACTION_THRESHOLD ?? '50000'));
 const ADMIN_BOOTSTRAP_KEY = process.env.ADMIN_BOOTSTRAP_KEY ?? '';
 const ADMIN_COMPANY_EMAIL_DOMAIN = String(process.env.ADMIN_COMPANY_EMAIL_DOMAIN ?? '').trim().toLowerCase();
@@ -3130,7 +3130,8 @@ async function runStartupDatabaseApplyChain() {
 async function startBackgroundJobsAndLogReadiness(startupDbMode) {
     const releaseEscrowFundsJob = createReleaseEscrowJob({
                 db,
-                releaseOrderEscrow: modularRuntime.escrowService.releaseOrderEscrow.bind(modularRuntime.escrowService),
+                io,
+                appendOrderTrackingEvent,
                 formatError,
                 ESCROW_AUTO_RELEASE_HOURS,
             });

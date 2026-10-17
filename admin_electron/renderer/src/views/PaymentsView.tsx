@@ -84,12 +84,24 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
     else if (activeTab === 'settlements') loadSettlements();
   }, [activeTab, loadOverview, loadLedger, loadSettlements]);
 
+  useEffect(() => {
+    if (activeTab !== 'overview') return;
+    const timer = window.setInterval(async () => {
+      try {
+        setOverview(await api.getPaymentsOverview());
+      } catch (err) {
+        if (!handleError(err)) setError(err instanceof Error ? err.message : 'Failed to refresh release queue');
+      }
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [activeTab, api, handleError]);
+
   const handleAction = async () => {
     if (!modal) return;
     setModal((m) => m ? { ...m, submitting: true, error: null } : m);
     try {
       if (modal.action === 'RELEASE') {
-        const req: PaymentsReleaseRequest = { orderId: modal.orderId };
+        const req: PaymentsReleaseRequest = { orderId: modal.orderId, reason: modal.reason };
         await api.releaseEscrow(req);
       } else if (modal.action === 'REFUND') {
         const req: PaymentsRefundRequest = { orderId: modal.orderId, reason: modal.reason };
@@ -107,14 +119,14 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
       if (activeTab === 'ledger') loadLedger();
       else if (activeTab === 'overview') loadOverview();
     } catch (err) {
-      const msg = err instanceof AppError ? err.message : 'Action failed';
+      const msg = err instanceof Error ? err.message : 'Action failed';
       if (handleError(err)) { setModal(null); return; }
       setModal((m) => m ? { ...m, submitting: false, error: msg } : m);
     }
   };
 
-  const openActionModal = (action: EscrowAction) => {
-    setModal({ action, orderId: '', reason: '', amount: '', submitting: false, error: null });
+  const openActionModal = (action: EscrowAction, orderId = '') => {
+    setModal({ action, orderId, reason: '', amount: '', submitting: false, error: null });
   };
 
   const curr = (amount?: number | null, currency?: string) =>
@@ -174,28 +186,71 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
         <>
           {/* Overview Tab */}
           {activeTab === 'overview' && overview && (
-            <div className="metrics-grid">
-              <div className="metric-card">
-                <div className="metric-value">{curr(overview.totalEscrowHeld, overview.currency)}</div>
-                <div className="metric-label">Escrow Held</div>
+            <>
+              <div className="metrics-grid">
+                <div className="metric-card">
+                  <div className="metric-value">{curr(overview.totalEscrowHeld, overview.currency)}</div>
+                  <div className="metric-label">Escrow Held</div>
+                </div>
+                <div className="metric-card">
+                  <div className="metric-value" style={{ color: 'var(--color-success)' }}>{curr(overview.totalReleased, overview.currency)}</div>
+                  <div className="metric-label">Total Released</div>
+                </div>
+                <div className="metric-card">
+                  <div className="metric-value" style={{ color: 'var(--color-warning)' }}>{curr(overview.totalRefunded, overview.currency)}</div>
+                  <div className="metric-label">Total Refunded</div>
+                </div>
+                <div className="metric-card">
+                  <div className="metric-value" style={{ color: 'var(--color-danger)' }}>{curr(overview.totalFrozen, overview.currency)}</div>
+                  <div className="metric-label">Frozen</div>
+                </div>
+                <div className="metric-card">
+                  <div className="metric-value">{(overview.releaseQueue ?? []).length.toLocaleString()}</div>
+                  <div className="metric-label">Verified orders awaiting Finance review</div>
+                </div>
               </div>
-              <div className="metric-card">
-                <div className="metric-value" style={{ color: 'var(--color-success)' }}>{curr(overview.totalReleased, overview.currency)}</div>
-                <div className="metric-label">Total Released</div>
+              <div className="table-wrapper" style={{ marginTop: '1.5rem' }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Order ID</th>
+                      <th>Buyer</th>
+                      <th>Order status</th>
+                      <th>Escrow</th>
+                      <th>Release amount</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(overview.releaseQueue ?? []).length === 0 ? (
+                      <tr><td colSpan={6} className="empty-cell">No verified orders are waiting for escrow release.</td></tr>
+                    ) : (overview.releaseQueue ?? []).map((item) => (
+                      <tr key={item.orderId}>
+                        <td className="text-sm">{item.orderId}</td>
+                        <td>{item.buyerName}</td>
+                        <td><span className="badge badge-success">{item.orderStatus === 'HANDOVER_VERIFIED' ? 'Verified' : item.orderStatus.replaceAll('_', ' ')}</span></td>
+                        <td><span className={`badge ${item.escrowState === 'FROZEN' ? 'badge-danger' : 'badge-neutral'}`}>{item.escrowState}</span></td>
+                        <td>{curr(item.amount, overview.currency)}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            disabled={!item.canRelease}
+                            title={item.canRelease ? 'Release verified escrow' : 'Resolve the escrow freeze before release'}
+                            onClick={() => openActionModal('RELEASE', item.orderId)}
+                          >
+                            Release
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="text-sm" style={{ marginTop: '0.75rem', color: 'var(--color-text-muted)' }}>
+                  This queue refreshes every 30 seconds. Buyer-confirmed and 72-hour auto-verified orders appear here; release requires a Finance reason.
+                </p>
               </div>
-              <div className="metric-card">
-                <div className="metric-value" style={{ color: 'var(--color-warning)' }}>{curr(overview.totalRefunded, overview.currency)}</div>
-                <div className="metric-label">Total Refunded</div>
-              </div>
-              <div className="metric-card">
-                <div className="metric-value" style={{ color: 'var(--color-danger)' }}>{curr(overview.totalFrozen, overview.currency)}</div>
-                <div className="metric-label">Frozen</div>
-              </div>
-              <div className="metric-card">
-                <div className="metric-value">{(overview.pendingSettlements ?? 0).toLocaleString()}</div>
-                <div className="metric-label">Pending Settlements</div>
-              </div>
-            </div>
+            </>
           )}
 
           {/* Ledger Tab */}
@@ -279,7 +334,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
               {modal.action === 'FREEZE' && 'Freeze Escrow Funds'}
             </h2>
             <p className="modal-subtitle">
-              {modal.action === 'RELEASE' && 'Release escrow funds to the seller upon successful order completion.'}
+              {modal.action === 'RELEASE' && 'Release verified escrow funds to the seller. This completes the order. Provide the Finance review reason.'}
               {modal.action === 'REFUND' && 'Fully refund escrow funds to the buyer.'}
               {modal.action === 'PARTIAL_REFUND' && 'Partially refund a specified amount to the buyer.'}
               {modal.action === 'FREEZE' && 'Freeze escrow funds pending investigation.'}
@@ -294,10 +349,10 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
                 <input id="payments-amount" type="number" min="0.01" step="0.01" className="form-input" placeholder="0.00" value={modal.amount} onChange={(e) => setModal((m) => m ? { ...m, amount: e.target.value } : m)} />
               </div>
             )}
-            {modal.action !== 'RELEASE' && (
+            {(
               <div className="form-group">
-                <label htmlFor="payments-reason" className="form-label">Reason <span style={{ color: 'var(--color-danger)' }}>*</span></label>
-                <textarea id="payments-reason" className="form-textarea" rows={3} placeholder="Provide justification for this financial action…" value={modal.reason} onChange={(e) => setModal((m) => m ? { ...m, reason: e.target.value } : m)} />
+                <label htmlFor="payments-reason" className="form-label">{modal.action === 'RELEASE' ? 'Release reason' : 'Reason'} <span style={{ color: 'var(--color-danger)' }}>*</span></label>
+                <textarea id="payments-reason" className="form-textarea" rows={3} placeholder={modal.action === 'RELEASE' ? 'Why is this verified order being released?' : 'Provide justification for this financial action…'} value={modal.reason} onChange={(e) => setModal((m) => m ? { ...m, reason: e.target.value } : m)} />
               </div>
             )}
             {modal.error && <div className="alert alert-danger">{modal.error}</div>}
@@ -311,7 +366,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
                 disabled={
                   modal.submitting ||
                   !modal.orderId.trim() ||
-                  (modal.action !== 'RELEASE' && !modal.reason.trim()) ||
+                  !modal.reason.trim() ||
                   (modal.action === 'PARTIAL_REFUND' && (!modal.amount || parseFloat(modal.amount) <= 0))
                 }
                 aria-busy={modal.submitting}

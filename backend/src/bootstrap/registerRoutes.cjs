@@ -49,6 +49,7 @@ function createEscrowService(deps) {
         escrowRepository: new EscrowRepository({ db: deps.db }),
         uuid: deps.uuid,
         autoReleaseHours: deps.autoReleaseHours,
+        appendOrderTrackingEvent: deps.appendOrderTrackingEvent,
         largeTransactionThreshold: deps.largeTransactionThreshold,
     });
 }
@@ -105,7 +106,6 @@ function registerModularRoutes(app, deps) {
         escrowService,
         storeHubReadiness,
         recordPaymentHeld: escrowService.recordPaymentHeld.bind(escrowService),
-        releaseOrderEscrow: escrowService.releaseOrderEscrow.bind(escrowService),
         refundOrderPayments: escrowService.refundOrderPayments.bind(escrowService),
         freezeOrderEscrow: escrowService.freezeOrderEscrow.bind(escrowService),
         requireActiveAssignment: deps.requireActiveAssignment || requireActiveAssignment,

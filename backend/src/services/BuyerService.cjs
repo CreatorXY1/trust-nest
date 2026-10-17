@@ -71,7 +71,6 @@ class BuyerService {
         buildSyntheticTrackingPoint,
         appendOrderTrackingEvent,
         recordPaymentHeld,
-        releaseOrderEscrow,
         uploadFile,
         uploadSensitiveFile = uploadFile,
         downloadSensitiveFile = async () => {
@@ -95,7 +94,6 @@ class BuyerService {
         this.buildSyntheticTrackingPoint = buildSyntheticTrackingPoint;
         this.appendOrderTrackingEvent = appendOrderTrackingEvent;
         this.recordPaymentHeld = recordPaymentHeld;
-        this.releaseOrderEscrow = releaseOrderEscrow;
         this.uploadSensitiveFile = uploadSensitiveFile;
         this.downloadSensitiveFile = downloadSensitiveFile;
         this.sanitizeText = sanitizeText;
@@ -405,27 +403,32 @@ class BuyerService {
             }
 
             if (order.payment_method === 'COD') {
+                if (order.status === 'DELIVERED') {
+                    await this.buyerRepository.updateOrderStatus(client, orderId, 'HANDOVER_VERIFIED');
+                    await this.appendOrderTrackingEvent(client, {
+                        orderId,
+                        status: 'HANDOVER_VERIFIED',
+                        note: 'Buyer confirmed receipt of cash-on-delivery order.',
+                    });
+                }
                 await this.buyerRepository.updateOrderStatus(client, orderId, 'COMPLETED');
                 await this.appendOrderTrackingEvent(client, {
                     orderId,
                     status: 'COMPLETED',
-                    note: 'Cash on delivery payment received. Order completed.',
+                    note: 'Cash-on-delivery order completed after buyer receipt confirmation.',
                 });
                 return { success: true, status: 'COMPLETED' };
             }
 
-            await this.releaseOrderEscrow(client, order, 'MANUAL', {
-                performedBy: userId,
-                ip,
-                userAgent,
-            });
-            await this.buyerRepository.updateOrderStatus(client, orderId, 'COMPLETED');
-            await this.appendOrderTrackingEvent(client, {
-                orderId,
-                status: 'COMPLETED',
-                note: 'Buyer confirmed receipt. Funds released to seller.',
-            });
-            return { success: true, status: 'COMPLETED' };
+            if (order.status === 'DELIVERED') {
+                await this.buyerRepository.updateOrderStatus(client, orderId, 'HANDOVER_VERIFIED');
+                await this.appendOrderTrackingEvent(client, {
+                    orderId,
+                    status: 'HANDOVER_VERIFIED',
+                    note: 'Buyer confirmed receipt. Escrow is awaiting Finance & Escrow release.',
+                });
+            }
+            return { success: true, status: 'HANDOVER_VERIFIED' };
         });
     }
 
@@ -883,20 +886,10 @@ class BuyerService {
             if (!consumed) throw new BuyerServiceError('QR token is expired or has already been used', 409);
 
             await this.buyerRepository.updateOrderStatus(client, decoded.orderId, 'HANDOVER_VERIFIED');
-            const updatedOrder = { ...order, status: 'HANDOVER_VERIFIED' };
-
-            if (order.payment_method !== 'COD') {
-                await this.releaseOrderEscrow(client, updatedOrder, 'MANUAL', {
-                    performedBy: userId,
-                    ip,
-                    userAgent,
-                });
-            }
-
             await this.appendOrderTrackingEvent(client, {
                 orderId: decoded.orderId,
                 status: 'HANDOVER_VERIFIED',
-                note: 'Verified via QR scan',
+                note: 'Buyer verified handover via QR. Finance & Escrow release is pending when applicable.',
             });
 
             return { success: true, status: 'HANDOVER_VERIFIED', orderId: decoded.orderId };

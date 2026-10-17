@@ -301,8 +301,20 @@ class EscrowRepository {
     }
 
     async findOrderById(client, orderId) {
-        const result = await client.query('SELECT * FROM orders WHERE id = $1', [orderId]);
+        const result = await client.query('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
         return result.rows[0] ?? null;
+    }
+
+    async getOrderEscrowPaymentsForUpdate(client, orderId) {
+        const result = await client.query(
+            `SELECT seller_id, financial_state, amount, refunded_amount
+               FROM escrow_payments
+              WHERE order_id = $1
+              ORDER BY seller_id
+              FOR UPDATE`,
+            [orderId]
+        );
+        return result.rows;
     }
 
     // --- Read-only queries (using this.db) ---
@@ -362,18 +374,23 @@ class EscrowRepository {
                     ep.amount,
                     ep.financial_state,
                     o.status AS order_status,
-                    o.updated_at,
-                    o.estimated_delivery_date,
-                    COALESCE(o.estimated_delivery_date, o.updated_at) + ($1::text || ' hours')::interval AS expected_release_at,
+                    COALESCE(delivery.delivered_at, o.updated_at) AS delivered_at,
+                    COALESCE(delivery.delivered_at, o.updated_at) + ($1::text || ' hours')::interval AS expected_finance_review_at,
                     sr.status AS settlement_status,
                     sr.released_at
                FROM escrow_payments ep
                JOIN orders o ON o.id = ep.order_id
+               LEFT JOIN LATERAL (
+                 SELECT MAX(ot.created_at) AS delivered_at
+                   FROM order_tracking ot
+                  WHERE ot.order_id = o.id AND ot.status = 'DELIVERED'
+               ) delivery ON TRUE
                LEFT JOIN settlement_releases sr ON sr.order_id = ep.order_id AND sr.seller_id = ep.seller_id AND sr.status = 'COMPLETED'
               WHERE ep.seller_id = $2
-                AND ep.financial_state IN ('HELD', 'PENDING_RELEASE', 'FROZEN')
+                AND ep.financial_state IN ('HELD', 'PENDING_RELEASE', 'PARTIALLY_REFUNDED', 'FROZEN')
+                AND UPPER(COALESCE(o.payment_method, '')) <> 'COD'
                 AND o.status IN ('DELIVERED', 'HANDOVER_VERIFIED')
-              ORDER BY expected_release_at ASC`,
+              ORDER BY expected_finance_review_at ASC`,
             [String(autoReleaseHours), sellerId]
         );
         return result.rows;
@@ -437,9 +454,32 @@ class EscrowRepository {
                FROM escrow_payments ep
                JOIN orders o ON o.id = ep.order_id
               WHERE ep.financial_state IN ('HELD', 'PENDING_RELEASE', 'FROZEN')
+                AND UPPER(COALESCE(o.payment_method, '')) <> 'COD'
                 AND o.status IN ('DELIVERED', 'HANDOVER_VERIFIED')`
         );
         return result.rows[0];
+    }
+
+    async loadAdminEscrowReleaseQueue() {
+        const result = await this.db.query(
+            `SELECT o.id AS order_id,
+                    o.status AS order_status,
+                    o.created_at,
+                    COALESCE(NULLIF(buyer.name, ''), NULLIF(buyer.email, ''), '—') AS buyer_name,
+                    SUM(GREATEST(ep.amount - ep.refunded_amount, 0))::numeric(14,2) AS releasable_amount,
+                    CASE WHEN BOOL_OR(ep.financial_state = 'FROZEN') THEN 'FROZEN'
+                         ELSE 'HELD' END AS escrow_state
+               FROM orders o
+               JOIN escrow_payments ep ON ep.order_id = o.id
+               LEFT JOIN users buyer ON buyer.id = o.buyer_id
+              WHERE o.status = 'HANDOVER_VERIFIED'
+                AND UPPER(COALESCE(o.payment_method, '')) <> 'COD'
+                AND ep.financial_state IN ('HELD', 'PENDING_RELEASE', 'PARTIALLY_REFUNDED', 'FROZEN')
+              GROUP BY o.id, o.status, o.created_at, buyer.name, buyer.email
+              ORDER BY o.created_at ASC
+              LIMIT 200`
+        );
+        return result.rows;
     }
 
     async loadAdminEscrowOverviewFrozen() {

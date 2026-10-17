@@ -11,12 +11,14 @@ function createEscrowController(deps) {
         escrowRepository: new EscrowRepository({ db: deps.db }),
         uuid: deps.uuid,
         autoReleaseHours: deps.autoReleaseHours,
+        appendOrderTrackingEvent: deps.appendOrderTrackingEvent,
         largeTransactionThreshold: deps.largeTransactionThreshold,
     });
     return new EscrowController({
         escrowService,
         formatError: deps.formatError,
         toInteger: deps.toInteger,
+        io: deps.io,
     });
 }
 

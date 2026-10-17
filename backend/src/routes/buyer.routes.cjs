@@ -20,7 +20,6 @@ function createBuyerController(deps) {
         buildSyntheticTrackingPoint: deps.buildSyntheticTrackingPoint,
         appendOrderTrackingEvent: deps.appendOrderTrackingEvent,
         recordPaymentHeld: deps.recordPaymentHeld,
-        releaseOrderEscrow: deps.releaseOrderEscrow,
         uploadFile: deps.uploadFile,
         uploadSensitiveFile: deps.uploadSensitiveFile,
         downloadSensitiveFile: deps.downloadSensitiveFile,

@@ -1,10 +1,11 @@
 'use strict';
 
 class EscrowController {
-    constructor({ escrowService, formatError, toInteger }) {
+    constructor({ escrowService, formatError, toInteger, io }) {
         this.escrowService = escrowService;
         this.formatError = formatError;
         this.toInteger = toInteger;
+        this.io = io;
     }
 
     getSellerEscrow = async (req, res) => {
@@ -99,15 +100,17 @@ class EscrowController {
     };
 
     postAdminEscrowRelease = async (req, res) => {
-        const { orderId, sellerId } = req.body ?? {};
+        const { orderId, sellerId, reason } = req.body ?? {};
         try {
             const result = await this.escrowService.releaseOrderEscrowFromAdmin({
                 orderId,
                 sellerId,
+                reason,
                 userId: req.user.id,
                 ip: req.ip,
                 userAgent: req.get('user-agent'),
             });
+            this.io?.to(`order:${orderId}`).emit('order:updated', { orderId, status: result.orderStatus });
             return res.json(result);
         } catch (err) {
             console.error('[AdminEscrowRelease]', this.formatError(err));
