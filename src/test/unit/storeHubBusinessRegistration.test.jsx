@@ -59,6 +59,8 @@ function fillStep2BusinessFast() {
   fireEvent.change(select, { target: { value: 'SOLE_PROPRIETOR' } });
   fireEvent.change(screen.getByPlaceholderText(/Roxas Ave/), { target: { value: '123 Test Street' } });
   fireEvent.change(screen.getByPlaceholderText(/Barangay 1-A/), { target: { value: 'Barangay Test' } });
+  fireEvent.change(screen.getByPlaceholderText('7.073100'), { target: { value: '7.073100' } });
+  fireEvent.change(screen.getByPlaceholderText('125.612800'), { target: { value: '125.612800' } });
   fireEvent.change(screen.getByPlaceholderText('8000'), { target: { value: '8000' } });
   fireEvent.change(screen.getByPlaceholderText(/\+63 82/), { target: { value: '+6382 123 4567' } });
 }
