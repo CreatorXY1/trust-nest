@@ -122,7 +122,7 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
       reviewProduct: vi.fn().mockResolvedValue({ success: true, productId: '', action: '' }),
       getProductsEscrowFeePolicy: vi.fn().mockResolvedValue({ policy: { fee_percent: '2.50', updated_at: '2026-10-15T00:00:00.000Z' }, canUpdate: true }),
       updateProductsEscrowFeePolicy: vi.fn().mockResolvedValue({ policy: { fee_percent: '2.50', updated_at: '2026-10-15T00:00:00.000Z' }, canUpdate: true }),
-      getBuyerSupportSummary: vi.fn().mockResolvedValue({ totalBuyers: 0, activeBuyers: 0, pendingInquiries: 0, resolvedInquiries: 0, accountDeletionQueue: 0, recentInquiries: [] }),
+      getBuyerSupportSummary: vi.fn().mockResolvedValue({ metrics: { openInquiries: 0, returnRefundCases: 0, activeBuyerOrders: 0, openComplaints: 0, openBuyerFeedback: 0, resolved30Days: 0, activeBuyers: 0 }, cases: [], inquiries: [], returns: [], feedback: [] }),
       getPaymentsOverview: vi.fn().mockResolvedValue({ totalEscrowHeld: 0, totalReleased: 0, totalRefunded: 0, totalFrozen: 0, pendingSettlements: 0, currency: 'PHP' }),
       getPaymentsLedger: vi.fn().mockResolvedValue({ entries: [] }),
       getPaymentsSettlements: vi.fn().mockResolvedValue({ settlements: [] }),

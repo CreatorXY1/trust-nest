@@ -7,6 +7,8 @@ interface DashboardViewProps {
   api: AdminApi;
   onAuthError: () => void;
   onForbidden: (msg?: string) => void;
+  onNavigate: (moduleId: string) => void;
+  availableModules: string[];
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -17,7 +19,7 @@ function StatusBadge({ status }: { status: string }) {
   return <span className={`badge ${cls}`}>{status}</span>;
 }
 
-export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, onForbidden }) => {
+export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, onForbidden, onNavigate, availableModules }) => {
   const [data, setData] = useState<AdminOverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,13 +63,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, 
   const { metrics, recentOrders, recentDisputes } = data;
 
   return (
-    <div className="view-container">
+    <div className="view-container admin-workspace">
       <div className="view-header">
         <div>
+          <p className="workspace-eyebrow">TRUSTNEST ADMIN</p>
           <h1 className="view-title">Platform Overview</h1>
-          <p className="view-subtitle">
-            Global · Role-scoped team command centers are planned for a future release.
-          </p>
+          <p className="view-subtitle">A current snapshot of the marketplace data available to your account.</p>
         </div>
         <button id="dashboard-refresh-btn" type="button" className="btn btn-secondary" onClick={load}>
           ↻ Refresh
@@ -75,42 +76,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, 
       </div>
 
       {/* Metric Cards */}
-      <div className="metrics-grid">
-        <div className="metric-card">
-          <div className="metric-value">{metrics.totalOrders.toLocaleString()}</div>
-          <div className="metric-label">Total Orders</div>
-        </div>
-        <div className="metric-card metric-card--highlight">
-          <div className="metric-value">{metrics.activeOrders.toLocaleString()}</div>
-          <div className="metric-label">Active Orders</div>
-        </div>
-        <div className="metric-card metric-card--warn">
-          <div className="metric-value">{metrics.openDisputes.toLocaleString()}</div>
-          <div className="metric-label">Open Disputes</div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-value">{metrics.buyers.toLocaleString()}</div>
-          <div className="metric-label">Buyers</div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-value">{metrics.businessSellers.toLocaleString()}</div>
-          <div className="metric-label">Business Sellers</div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-value">{metrics.admins.toLocaleString()}</div>
-          <div className="metric-label">Admins</div>
-        </div>
+      <div className="workspace-stat-grid">
+        <div className="workspace-stat"><div className="workspace-stat-label">Total orders</div><div className="workspace-stat-value">{metrics.totalOrders.toLocaleString()}</div></div>
+        <div className="workspace-stat workspace-stat--accent"><div className="workspace-stat-label">Active orders</div><div className="workspace-stat-value">{metrics.activeOrders.toLocaleString()}</div></div>
+        <div className="workspace-stat workspace-stat--warning"><div className="workspace-stat-label">Open disputes</div><div className="workspace-stat-value">{metrics.openDisputes.toLocaleString()}</div></div>
+        <div className="workspace-stat"><div className="workspace-stat-label">Buyers</div><div className="workspace-stat-value">{metrics.buyers.toLocaleString()}</div></div>
+        <div className="workspace-stat"><div className="workspace-stat-label">Business sellers</div><div className="workspace-stat-value">{metrics.businessSellers.toLocaleString()}</div></div>
+        <div className="workspace-stat"><div className="workspace-stat-label">Administrators</div><div className="workspace-stat-value">{metrics.admins.toLocaleString()}</div></div>
         {metrics.pendingAccountDeletions > 0 && (
-          <div className="metric-card metric-card--danger">
-            <div className="metric-value">{metrics.pendingAccountDeletions.toLocaleString()}</div>
-            <div className="metric-label">Pending Deletions</div>
+          <div className="workspace-stat workspace-stat--critical">
+            <div className="workspace-stat-label">Pending account deletions</div>
+            <div className="workspace-stat-value">{metrics.pendingAccountDeletions.toLocaleString()}</div>
           </div>
         )}
       </div>
 
       <div className="two-col-grid">
         {/* Recent Orders */}
-        <section className="data-section">
+        <section className="data-section workspace-panel">
           <h2 className="section-title">Recent Orders</h2>
           {recentOrders.length === 0 ? (
             <div className="empty-state">No recent orders</div>
@@ -139,7 +122,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, 
         </section>
 
         {/* Recent Disputes */}
-        <section className="data-section">
+        <section className="data-section workspace-panel">
           <h2 className="section-title">Recent Disputes</h2>
           {recentDisputes.length === 0 ? (
             <div className="empty-state">No recent disputes</div>
@@ -165,6 +148,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, 
           )}
         </section>
       </div>
+      {availableModules.some((module) => ['buyer-support', 'cases', 'store-hub-recovery'].includes(module)) && (
+        <section className="data-section workspace-panel workspace-shortcuts">
+          <div><p className="workspace-eyebrow">AUTHORIZED WORKSPACES</p><h2 className="section-title">Continue to a team workflow</h2></div>
+          <div className="workspace-shortcut-list">
+            {([
+              ['buyer-support', 'Buyer Support', 'Review recent support records'],
+              ['cases', 'Case Dockets & RFIs', 'Open governed cross-team collaboration'],
+              ['store-hub-recovery', 'Manager Recovery', 'Review authorized recovery cases'],
+            ] as const).filter(([module]) => availableModules.includes(module)).map(([module, label, description]) => (
+              <button className="workspace-shortcut" type="button" key={module} onClick={() => onNavigate(module)}>
+                <span><strong>{label}</strong><small>{description}</small></span><span aria-hidden="true">↗</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

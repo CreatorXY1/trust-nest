@@ -162,9 +162,10 @@ export const StoreHubManagerRecoveryView: React.FC<Props> = ({
   const conflict = detail?.conflict;
 
   return (
-    <div className="view-container">
+    <div className="view-container admin-workspace">
       <div className="view-header">
         <div>
+          <p className="workspace-eyebrow">TRUST, SAFETY &amp; RESOLUTION</p>
           <h1 className="view-title">Store Hub Manager Recovery Cases</h1>
           <p className="text-muted">
             Governed by Trust, Safety &amp; Resolution. Adjudicates Store Hub designated Manager transfer when an Owner issues recovery credentials or provides verified identity evidence.
@@ -188,6 +189,13 @@ export const StoreHubManagerRecoveryView: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      <section className="workspace-stat-grid" aria-label="Manager recovery cases matching the selected filter">
+        <article className="workspace-stat"><span className="workspace-stat-label">Cases in current view</span><strong className="workspace-stat-value">{cases.length.toLocaleString()}</strong></article>
+        <article className="workspace-stat workspace-stat--warning"><span className="workspace-stat-label">Open in current view</span><strong className="workspace-stat-value">{cases.filter((item) => item.status === 'OPEN').length.toLocaleString()}</strong></article>
+        <article className="workspace-stat workspace-stat--success"><span className="workspace-stat-label">Approved in current view</span><strong className="workspace-stat-value">{cases.filter((item) => item.status === 'APPROVED').length.toLocaleString()}</strong></article>
+        <article className="workspace-stat workspace-stat--subtle"><span className="workspace-stat-label">Status filter</span><strong className="workspace-stat-value workspace-stat-value--text">{statusFilter}</strong></article>
+      </section>
 
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       {successMsg && <div className="alert alert-success" role="status">{successMsg}</div>}
