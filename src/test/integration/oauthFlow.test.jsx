@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
 
@@ -158,17 +158,17 @@ describe('Integration: Complete OAuth Flow', () => {
 
     it('should redirect to seller dashboard for seller portal', async () => {
         server.use(
-            http.get('/api/auth/me', () => {
+            http.get('http://localhost/api/auth/me', () => {
                 return HttpResponse.json({
                     user: {
                         id: 'seller-user-123',
-                        email: mockGoogleProfile.email,
-                        name: mockGoogleProfile.name,
+                        email: 'seller@example.com',
+                        name: 'Seller User',
                         role: 'seller',
                         seller_type: 'business',
-                        avatar_url: mockGoogleProfile.picture,
+                        avatar_url: 'https://example.com/seller-avatar.png',
                         is_verified: true,
-                        google_id: mockGoogleProfile.id
+                        google_id: 'seller-google-id'
                     }
                 });
             })
