@@ -70,6 +70,8 @@ The maintained Job 2.14 verification command now delegates to scripts/verify-sel
 
 **Governed Case Dockets & RFIs (Job 2.8, 2026-09-21):** Added `case_access_grants`, `case_rfis`, and `case_rfi_attachments` through the idempotent `scripts/migrations/20260921_job28_collaboration.sql` migration. `backend/src/routes/collaboration.routes.cjs` registers exactly 18 routes through the established `auth -> requireActiveAssignment -> requireModuleAccess('cases') -> requirePermissionCheck(...)` pipeline. `CollaborationService` performs case qualification, read-only/minimized docket projection, 14-day maximum grant issuance/revocation, participant-scoped RFI transitions, endpoint-derived attachment phases, magic-byte/10 MB/five-file validation, and private storage streaming. Electron exposes only typed collaboration channels; storage keys, signed URLs, JWTs, and generic request capabilities remain outside the renderer boundary. Disposable verification passed 46/46 assertions; external storage/provider behavior is not verified locally.
 
+**Current collaboration scope (2026-10-17):** Case Dockets & RFIs are available only to Trust, Safety & Resolution, Marketplace & Catalog, and Finance & Escrow. Store Hub & Account Operations and Platform Governance have no `cases` module, case permission, docket access, RFI participation, or contextual-grant recipient/issuer authority. Platform Governance oversight is not part of this operational module. Existing grant and RFI rows are retained as historical records; excluded teams cannot use those records to regain access. Case types remain order exception, handover failure, active dispute investigation, and merchant/catalog investigation.
+
 **Local test infrastructure update (2026-09-16):** The disposable PostgreSQL service in `docker-compose.test.yml` publishes container port `5432` on host port `15432`. The previous host port `55432` falls within a Windows excluded port range on the development machine. Local `TEST_DATABASE_URL` defaults and test helpers use the new port; the test runner also normalizes a stale local `55432` override, while CI continues to connect to PostgreSQL on its service-network port `5432`.
 
 **ERD workflow review (2026-09-14):** Section 3 updated from `schema.sql` plus spec review of all merged changes since 2026-09-13. §3.1 Core marketplace ERD now reflects the full `trusted_devices` column set (`portal`, `last_used_at`) and the complete `notifications` shape. A new §3.4 Auth Session ERD captures the as-built OTP session model across all five purposes (`login_2fa`, `registration`, `google_registration`, `google_login_2fa`, `password_reset`), the trusted-device bypass flow (Google OAuth round-trip via Redis state), and the `POST /api/auth/save-device` endpoint added by the Google save-device spec. §8.2 Google OAuth 2.0 Flow is updated to show the OTP gate for existing users, the trusted-device short-circuit, and the save-device prompt. New §8.4 documents the full OTP Authentication Flow with all purpose variants.
@@ -2289,12 +2291,12 @@ ALLOW / DENY
 
 | Functional Team | Canonical Modules | Scope Description |
 |---|---|---|
-| `FULFILLMENT_AND_LOGISTICS` | `orders`, `logistics`, `dashboard`, `admin_team`, `cases` | Customer orders, shipment tracking, fulfillment logistics, workforce management, case collaboration |
+| `FULFILLMENT_AND_LOGISTICS` | Retired | Historical team; it has no current canonical module or case access |
 | `TRUST_SAFETY_AND_RESOLUTION` | `disputes`, `buyer_support`, `store_hub_recovery`, `dashboard`, `admin_team`, `cases` | Dispute investigation, buyer support, Store Hub Manager recovery, workforce management, case collaboration |
 | `MARKETPLACE_AND_CATALOG` | `sellers`, `products`, `dashboard`, `admin_team`, `cases` | Seller verification review, marketplace compliance, product catalog review, workforce management, case collaboration |
-| `STORE_HUB_AND_ACCOUNT_OPERATIONS` | `store_hub`, `users`, `dashboard`, `admin_team`, `cases` | Store Hub business verification, designated-Manager provisioning, and account operations; transition decisions remain separately gated |
-| `FINANCE_AND_ESCROW` | `payments`, `dashboard`, `admin_team`, `cases` | Payment monitoring, escrow actions, and Store Hub payout-destination review under explicit permissions |
-| `PLATFORM_GOVERNANCE` | `admin_team`, `dashboard`, `platform_governance`, `risk_review`, `cases` | Platform/team governance and risk oversight; no implicit Store Hub business or financial authority |
+| `STORE_HUB_AND_ACCOUNT_OPERATIONS` | `store_hub`, `users`, `dashboard`, `admin_team` | Store Hub business verification, designated-Manager provisioning, and account operations; transition decisions remain separately gated |
+| `FINANCE_AND_ESCROW` | `payments`, `dashboard`, `admin_team`, `cases` | Payment monitoring, escrow actions, payout-destination review, and authorized case collaboration |
+| `PLATFORM_GOVERNANCE` | `admin_team`, `dashboard`, `platform_governance`, `risk_review` | Platform/team governance and risk oversight; no implicit Store Hub business, financial, or case access |
 
 #### 8.5.4 Canonical Policy Matrix (`CANONICAL_POLICY`)
 
@@ -2430,8 +2432,6 @@ const CANONICAL_POLICY = {
             'dashboard.view',
             'users.view',
             'users.verify',
-            'cases.docket.view',
-            'cases.rfi.view',
         ],
         TEAM_LEADER: [
             'dashboard.view',
@@ -2440,8 +2440,6 @@ const CANONICAL_POLICY = {
             'admin_team.view',
             'admin.invite.generate',
             'admin.invite.revoke',
-            'cases.docket.view',
-            'cases.rfi.view',
         ],
         PLATFORM_ADMINISTRATOR: [
             'dashboard.view',
@@ -2451,9 +2449,6 @@ const CANONICAL_POLICY = {
             'admin.invite.generate',
             'admin.invite.revoke',
             'admin.assignment.manage',
-            'cases.docket.view',
-            'cases.rfi.view',
-            'cases.grant.manage',
         ],
     },
 };
@@ -2480,17 +2475,16 @@ const CANONICAL_POLICY = {
 - **INV-T (Platform Administrator Bootstrap):** The initial Platform Administrator bootstrap is executed strictly through the server-side CLI tool (`node scripts/designate-platform-admin.cjs <email>`). It is never exposed via HTTP API or renderer IPC.
 - **INV-W (Runtime Module Authorization Contract):** `requireModuleAccess(moduleId)` validates active assignment, module in assigned list, module in canonical team modules, and module in canonical role modules.
 
-#### 8.5.7 Governed Case Dockets & Information Requests (Job 2.8 — Closed)
+#### 8.5.7 Governed Case Dockets & Information Requests (Job 2.8 — Closed; scope narrowed 2026-10-17)
 
 - **Closure Status:** `CLOSED_WITH_EXTERNAL_BOUNDARIES_UNVERIFIED`
-- **Four-Tier Access Precedence:**
-  1. Inherent Ownership (`assignment.team === resolved.owningTeam` → read-only docket)
-  2. Active Contextual Grant (`case_access_grants` active, unexpired, unrevoked → read-only, max 14d TTL)
-  3. Platform Governance Oversight (read-only oversight of docket and RFI metadata/text)
-  4. Deny / Anti-Enumeration (unauthorized and nonexistent cases return identical 404 `CASE_NOT_FOUND`)
+- **Eligible teams:** Trust, Safety & Resolution, Marketplace & Catalog, and Finance & Escrow. Store Hub & Account Operations and Platform Governance are excluded from the `cases` module, docket access, RFI participation, and contextual grants.
+- **Docket access:** Owning operational team receives read-only access; other eligible teams require an active, unexpired, unrevoked, case-specific contextual grant (maximum 14 days). All other teams are denied with anti-enumeration behavior (404 `CASE_NOT_FOUND`).
+- **Grant management:** Only the owning operational Team Leader may issue, list, or revoke contextual grants. Recipients must be active administrators in an eligible operational team with canonical docket-view authority.
 - **RFI Lifecycle & Concurrency:** Team-to-team RFIs (`case_rfis`) follow `OPEN` → `ACKNOWLEDGED` → `RESPONDED` → `RESOLVED` (or `REJECTED` / `CANCELLED`) with PostgreSQL transaction-level compare-and-set (CAS) status validation.
 - **RFI / Grant Decoupling:** RFI participation does not grant docket access; contextual docket grants do not confer RFI participant rights.
-- **Attachment Security:** Enforces magic-byte validation, 10 MB per-file limit, max 5 attachments per RFI, endpoint-derived phase, backend-proxied streaming, private storage cleanup on failure, zero key/signed-URL leakage in DTOs, and prohibition of Platform Governance attachment downloads (`403 PERMISSION_DENIED`).
+- **Attachment Security:** Enforces magic-byte validation, 10 MB per-file limit, max 5 attachments per RFI, endpoint-derived phase, backend-proxied streaming, private storage cleanup on failure, zero key/signed-URL leakage in DTOs, and operational-participant-only access.
+- **Platform Governance boundary:** No Case Dockets & RFIs access or oversight is provided. Its separate governance modules and authorities are unchanged.
 - **Electron Desktop IPC:** 18 typed channels (`collaboration:*`) mapped to dedicated preload `adminApi` methods without arbitrary HTTP tunneling.
 
 ---

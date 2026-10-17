@@ -809,6 +809,7 @@ Based on internal `TODO.md` and project files:
 - [x] *(2026-08-25 homepage redesign)* Removed the placeholder social-icon row from `Footer.jsx`; public footer links now point to supported marketplace, seller, support, and account routes.
 - [x] *(2026-08-27 seller portal UX remediation)* Added the public `/seller/register-guide`, distinct seller footer destinations, buyer-to-seller logout confirmation using the existing logout flow, accessible dialog semantics, and TrustNest-consistent seller authentication/registration surfaces. Existing seller membership, company-email Google OAuth, onboarding, verification, and buyer authentication contracts remain unchanged.
 - [x] *(Job 2.8, 2026-09-21)* Added Governed Case Dockets & RFIs: four qualified case types, six `cases.*` permissions, 18 explicitly guarded backend routes, read-only minimized docket projections, time-bounded/revocable contextual grants, participant-scoped RFI lifecycle, private attachment validation/storage, and typed Electron IPC/UI integration. Local disposable verification passed all 46 frozen assertions; hosted provider behavior remains unverified.
+- [x] *(2026-10-17 collaboration scope)* Restricted Case Dockets & RFIs to Trust, Safety & Resolution, Marketplace & Catalog, and Finance & Escrow. Store Hub & Account Operations and Platform Governance no longer receive the `cases` module, backend case permissions, docket access, RFI participation, or contextual-grant authority. Historical grant/RFI rows are retained, but excluded teams cannot use them for access.
 
 ---
 

@@ -93,6 +93,11 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
 ];
 
 const ALL_MODULES = NAV_TEAMS.flatMap((t) => t.modules);
+const CASE_COLLABORATION_TEAMS = new Set([
+  'TRUST_SAFETY_AND_RESOLUTION',
+  'MARKETPLACE_AND_CATALOG',
+  'FINANCE_AND_ESCROW',
+]);
 
 function getInitials(name: string): string {
   return name
@@ -123,6 +128,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   const visibleTeams = NAV_TEAMS.map((team) => {
     const filteredModules = team.modules.filter((m) => {
       const moduleKey = m.moduleKey ?? m.id.replace(/-/g, '_');
+      if (m.id === 'cases' && !CASE_COLLABORATION_TEAMS.has(user.assignmentContext?.team ?? '')) return false;
       if (m.id === 'delivery-gates') {
         const context = user.assignmentContext;
         return context?.team === 'PLATFORM_GOVERNANCE'
@@ -137,6 +143,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   }).filter((team) => !userModules || team.modules.length > 0);
 
   const isModuleAllowed = (modId: ModuleId): boolean => {
+    if (modId === 'cases' && !CASE_COLLABORATION_TEAMS.has(user.assignmentContext?.team ?? '')) return false;
     if (modId === 'delivery-gates') {
       const context = user.assignmentContext;
       return context?.team === 'PLATFORM_GOVERNANCE'

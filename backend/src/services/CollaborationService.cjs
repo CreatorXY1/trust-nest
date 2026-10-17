@@ -11,7 +11,6 @@ const CASE_TYPES = new Set([
 const OPERATIONAL_TEAMS = new Set([
     'TRUST_SAFETY_AND_RESOLUTION',
     'MARKETPLACE_AND_CATALOG',
-    'STORE_HUB_AND_ACCOUNT_OPERATIONS',
     'FINANCE_AND_ESCROW',
 ]);
 const TERMINAL_RFI_STATES = new Set(['RESOLVED', 'REJECTED', 'CANCELLED']);
@@ -39,16 +38,6 @@ function isUuid(value) {
 
 function normalizeText(value) {
     return String(value ?? '').trim();
-}
-
-function hasPlatformOversight(assignment) {
-    return assignment?.team === 'PLATFORM_GOVERNANCE'
-        && assignment?.functionalRole === 'PLATFORM_ADMINISTRATOR';
-}
-
-function isPlatformAdministrator(assignment) {
-    return assignment?.team === 'PLATFORM_GOVERNANCE'
-        && assignment?.functionalRole === 'PLATFORM_ADMINISTRATOR';
 }
 
 function safeFileName(value) {
@@ -124,6 +113,9 @@ class CollaborationService {
     }
 
     async resolveDocketAccess(resolved, assignment, adminId, client = this.db) {
+        if (!OPERATIONAL_TEAMS.has(assignment?.team)) {
+            throw collaborationError('CASE_NOT_FOUND', 'Case not found or access denied', 404);
+        }
         if (assignment.team === resolved.owningTeam) {
             return { accessBasis: 'OWNERSHIP', accessExpiresAt: null };
         }
@@ -138,9 +130,6 @@ class CollaborationService {
         if (historicalGrant?.revoked_at) {
             throw collaborationError('GRANT_REVOKED', 'Contextual case access has been revoked', 403);
         }
-        if (hasPlatformOversight(assignment)) {
-            return { accessBasis: 'PLATFORM_GOVERNANCE', accessExpiresAt: null };
-        }
         this.securityLogger?.warn?.('CASE_ACCESS_DENIED', { userId: adminId, caseType: resolved.caseType, caseId: resolved.caseId });
         throw collaborationError('CASE_NOT_FOUND', 'Case not found or access denied', 404);
     }
@@ -148,7 +137,7 @@ class CollaborationService {
     async getDocket({ caseType, caseId, assignment, adminId }) {
         const resolved = await this.resolveCase(caseType, caseId);
         const access = await this.resolveDocketAccess(resolved, assignment, adminId);
-        const sections = await this.buildDocketSections(resolved, assignment.team, access.accessBasis);
+        const sections = await this.buildDocketSections(resolved, assignment.team);
         const generatedAt = new Date().toISOString();
         return {
             caseType: resolved.caseType,
@@ -163,10 +152,10 @@ class CollaborationService {
         };
     }
 
-    async buildDocketSections(resolved, callerTeam, accessBasis) {
+    async buildDocketSections(resolved, callerTeam) {
         const row = resolved.row;
         if (resolved.caseType === 'ORDER_EXCEPTION' || resolved.caseType === 'HANDOVER_FAILURE') {
-            const items = callerTeam === 'FINANCE_AND_ESCROW' || (accessBasis === 'PLATFORM_GOVERNANCE' && callerTeam !== resolved.owningTeam)
+            const items = callerTeam === 'FINANCE_AND_ESCROW'
                 ? []
                 : await this.repository.getOrderItems(resolved.caseId);
             const parties = callerTeam === 'FINANCE_AND_ESCROW' ? null : await this.repository.getOrderParties(resolved.caseId);
@@ -215,7 +204,7 @@ class CollaborationService {
                 order: { id: row.order_id },
                 rfis: { available: true },
             };
-            if (callerTeam === 'TRUST_SAFETY_AND_RESOLUTION' || accessBasis === 'PLATFORM_GOVERNANCE') {
+            if (callerTeam === 'TRUST_SAFETY_AND_RESOLUTION') {
                 sections.dispute.description = row.description;
             }
             return sections;
@@ -240,15 +229,16 @@ class CollaborationService {
         if (typeof permissions === 'string') {
             try { permissions = JSON.parse(permissions); } catch { permissions = []; }
         }
-        if (!recipient || !Array.isArray(recipient.modules) || !recipient.modules.includes('cases')
+        if (!recipient || !OPERATIONAL_TEAMS.has(recipient.team)
+            || !Array.isArray(recipient.modules) || !recipient.modules.includes('cases')
             || !Array.isArray(permissions) || !permissions.includes('cases.docket.view')) return null;
         return recipient;
     }
 
     assertGrantIssuer(assignment, owningTeam) {
         const isOwningLeader = assignment.team === owningTeam && assignment.functionalRole === 'TEAM_LEADER';
-        if (!isOwningLeader && !isPlatformAdministrator(assignment)) {
-            throw collaborationError('PERMISSION_DENIED', 'Only the owning Team Leader or Platform Administrator may manage grants', 403);
+        if (!isOwningLeader) {
+            throw collaborationError('PERMISSION_DENIED', 'Only the owning operational Team Leader may manage grants', 403);
         }
     }
 
@@ -334,9 +324,9 @@ class CollaborationService {
 
     async createRfi({ resolved, assignment, actorId, input }) {
         const targetTeam = normalizeText(input.targetTeam).toUpperCase();
-        if (!OPERATIONAL_TEAMS.has(targetTeam)) throw collaborationError('INVALID_RFI_TARGET_TEAM', 'Platform Governance cannot be an RFI target', 400);
+        if (!OPERATIONAL_TEAMS.has(targetTeam)) throw collaborationError('INVALID_RFI_TARGET_TEAM', 'Target team is outside the supported case collaboration scope', 400);
         if (targetTeam === assignment.team) throw collaborationError('SAME_TEAM_RFI_DENIED', 'RFI target team must differ from requesting team', 400);
-        if (!OPERATIONAL_TEAMS.has(assignment.team)) throw collaborationError('PERMISSION_DENIED', 'Platform Governance cannot create operational RFIs', 403);
+        if (!OPERATIONAL_TEAMS.has(assignment.team)) throw collaborationError('PERMISSION_DENIED', 'This team cannot create case RFIs', 403);
         await this.resolveDocketAccess(resolved, assignment, actorId);
         const subject = normalizeText(input.subject);
         const question = normalizeText(input.question);
@@ -358,27 +348,27 @@ class CollaborationService {
     }
 
     assertRfiParticipant(rfi, assignment, action = 'view') {
-        if (isPlatformAdministrator(assignment) && action === 'view') return;
-        if (isPlatformAdministrator(assignment)) throw collaborationError('PERMISSION_DENIED', 'Platform Governance has read-only RFI oversight', 403);
+        if (!OPERATIONAL_TEAMS.has(assignment?.team)) {
+            throw collaborationError('RFI_ACCESS_DENIED', 'You are not a participating RFI team', 403);
+        }
         if (assignment.team !== rfi.requesting_team && assignment.team !== rfi.target_team) {
             throw collaborationError(action === 'attachment' ? 'RFI_ATTACHMENT_ACCESS_DENIED' : 'RFI_ACCESS_DENIED', 'You are not a participating RFI team', 403);
         }
     }
 
     async listCaseRfis({ resolved, assignment }) {
-        if (!isPlatformAdministrator(assignment)) {
-            const participant = await this.db.query(`
-                SELECT EXISTS (
-                    SELECT 1 FROM case_rfis
-                     WHERE case_type = $1 AND case_id = $2
-                       AND (requesting_team = $3 OR target_team = $3)
-                ) AS allowed`, [resolved.caseType, resolved.caseId, assignment.team]);
-            if (!participant.rows[0]?.allowed) throw collaborationError('RFI_ACCESS_DENIED', 'You are not a participating RFI team', 403);
-        }
+        if (!OPERATIONAL_TEAMS.has(assignment?.team)) throw collaborationError('RFI_ACCESS_DENIED', 'You are not a participating RFI team', 403);
+        const participant = await this.db.query(`
+            SELECT EXISTS (
+                SELECT 1 FROM case_rfis
+                 WHERE case_type = $1 AND case_id = $2
+                   AND (requesting_team = $3 OR target_team = $3)
+            ) AS allowed`, [resolved.caseType, resolved.caseId, assignment.team]);
+        if (!participant.rows[0]?.allowed) throw collaborationError('RFI_ACCESS_DENIED', 'You are not a participating RFI team', 403);
         const result = await this.db.query(`
             SELECT * FROM case_rfis
              WHERE case_type = $1 AND case_id = $2
-               AND ($3 = 'PLATFORM_GOVERNANCE' OR requesting_team = $3 OR target_team = $3)
+               AND (requesting_team = $3 OR target_team = $3)
              ORDER BY created_at DESC`, [resolved.caseType, resolved.caseId, assignment.team]);
         const output = [];
         for (const row of result.rows) output.push(this.toRfiDto(row, await this.repository.listRfiAttachments(row.id)));
@@ -395,7 +385,7 @@ class CollaborationService {
 
     async transitionRfi({ id, assignment, actorId, transition, payload = {} }) {
         if (!isUuid(id)) throw collaborationError('MALFORMED', 'RFI identifier is malformed', 400);
-        if (isPlatformAdministrator(assignment)) throw collaborationError('PERMISSION_DENIED', 'Platform Governance has read-only RFI oversight', 403);
+        if (!OPERATIONAL_TEAMS.has(assignment?.team)) throw collaborationError('PERMISSION_DENIED', 'This team cannot participate in case RFIs', 403);
         return this.repository.withTransaction(async (client) => {
             const rfi = await this.repository.getRfi(id, client, true);
             if (!rfi) throw collaborationError('RFI_NOT_FOUND', 'RFI not found', 404);
@@ -469,7 +459,7 @@ class CollaborationService {
             return await this.repository.withTransaction(async (client) => {
                 const rfi = await this.repository.getRfi(rfiId, client, true);
                 if (!rfi) throw collaborationError('RFI_NOT_FOUND', 'RFI not found', 404);
-                if (isPlatformAdministrator(assignment)) throw collaborationError('PERMISSION_DENIED', 'Platform Governance has read-only RFI oversight', 403);
+                if (!OPERATIONAL_TEAMS.has(assignment?.team)) throw collaborationError('PERMISSION_DENIED', 'This team cannot access RFI attachments', 403);
                 const expectedTeam = phase === 'REQUEST' ? rfi.requesting_team : rfi.target_team;
                 if (assignment.team !== expectedTeam) throw collaborationError('RFI_ATTACHMENT_ACCESS_DENIED', 'You are not authorized for this attachment phase', 403);
                 if (phase === 'REQUEST' && !['OPEN', 'ACKNOWLEDGED'].includes(rfi.status)) throw collaborationError('RFI_TERMINAL_STATE', 'Request attachments are closed', 409);
