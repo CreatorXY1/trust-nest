@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import BrandLogo from '../layout/BrandLogo';
 
 const EXPERIENCE_CONTENT = {
   buyer: {
@@ -34,14 +33,6 @@ export default function AuthExperienceShell({ children, experience = 'buyer' }) 
           </div>
         )}
         <div className="tn-auth__visual-content">
-          <BrandLogo
-            to="/"
-            className="tn-auth__brand"
-            imageClassName="tn-auth__brand-image"
-            imageStyle={{ borderColor: 'rgba(255,255,255,.25)', boxShadow: 'none' }}
-            nameClassName="tn-auth__brand-name"
-            subtitle=""
-          />
           <div className="tn-auth__message">
             <p className="tn-auth__eyebrow">{content.eyebrow}</p>
             <h2>{content.title}</h2>

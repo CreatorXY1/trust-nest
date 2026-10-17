@@ -58,7 +58,6 @@
 }
 .tn-auth__image-detail img { width: 100%; height: 100%; object-fit: cover; }
 .tn-auth__visual-content { z-index: 2; padding: clamp(1.75rem, 4vw, 3.25rem); }
-.tn-auth__brand-image { border: 1px solid rgba(255, 255, 255, 0.3); box-shadow: none; }
 .tn-auth__message { max-width: 34rem; padding-bottom: 2rem; }
 .tn-auth__eyebrow,
 .tn-auth__form-topline > span,
@@ -197,8 +196,6 @@
   .tn-auth__copy,
   .tn-auth__caption,
   .tn-auth__image-detail { display: none; }
-  .tn-auth__brand-image { width: 2.25rem; height: 2.25rem; }
-  .tn-auth__brand-name { font-size: 1.15rem; }
   .tn-auth__form-panel { padding: 1rem 1.2rem 1.45rem; }
   .tn-auth__form-content { padding: 0.8rem 0 0; }
   .tn-auth-card { max-width: none; }
