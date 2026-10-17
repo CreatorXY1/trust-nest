@@ -148,9 +148,10 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
   if (loading) return <div className="view-loading"><div className="spinner" aria-label="Loading admin team" /><span>Loading administrative workforce…</span></div>;
 
   return (
-    <div className="view-container">
+    <div className="view-container admin-workspace">
       <div className="view-header">
         <div>
+          <p className="workspace-eyebrow">PLATFORM GOVERNANCE</p>
           <h1 className="view-title">Admin Team</h1>
           <p className="view-subtitle">Governed administrative workforce and assignment state.</p>
         </div>
@@ -158,6 +159,12 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
       </div>
 
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
+      <section className="workspace-stat-grid" aria-label="Administrative directory summary">
+        <article className="workspace-stat"><span className="workspace-stat-label">Visible administrators</span><strong className="workspace-stat-value">{members.length.toLocaleString()}</strong></article>
+        <article className="workspace-stat workspace-stat--success"><span className="workspace-stat-label">Active assignments</span><strong className="workspace-stat-value">{members.filter((member) => member.assignmentStatus === 'ACTIVE').length.toLocaleString()}</strong></article>
+        <article className="workspace-stat workspace-stat--warning"><span className="workspace-stat-label">Suspended assignments</span><strong className="workspace-stat-value">{members.filter((member) => member.assignmentStatus === 'SUSPENDED').length.toLocaleString()}</strong></article>
+        {canProvisionEnrollment && <article className="workspace-stat workspace-stat--accent"><span className="workspace-stat-label">Visible enrollments</span><strong className="workspace-stat-value">{enrollments.length.toLocaleString()}</strong></article>}
+      </section>
       {canProvisionEnrollment ? (
         <section className="data-section">
           <h2 className="section-title">Provision enrollment credential</h2>

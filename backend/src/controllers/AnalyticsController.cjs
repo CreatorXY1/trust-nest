@@ -108,6 +108,7 @@ class AnalyticsController {
             return res.json(data);
         } catch (err) {
             console.error('[AdminProductCategoryProductReview]', this.formatError(err));
+            if (err.status === 503) return res.status(503).json({ message: err.message, code: err.code });
             return res.status(500).json({ message: 'Failed to update product review status' });
         }
     };

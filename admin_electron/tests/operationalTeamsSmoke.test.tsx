@@ -76,7 +76,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
       }),
       listProducts: vi.fn().mockResolvedValue({
         products: [
-          { id: 'prod-1', title: 'Wireless Headset', price: 99.99, isFlagged: false, isApproved: true, stock: 15, sellerId: 'sel-1' },
+          { id: 'prod-1', name: 'Wireless Headset', price: 99.99, currency: 'PHP', status: 'ACTIVE', sellerId: 'sel-1', sellerName: 'Apex Retailers', category: 'Electronics', imageUrl: null, stockQuantity: 15, createdAt: '2026-09-28T00:00:00.000Z', updatedAt: '2026-09-28T00:00:00.000Z', images: [], isActive: true, isArchived: false, averageRating: 0, reviewCount: 0, reviews: [], moderationFlag: null },
         ],
       }),
       reviewProduct: vi.fn().mockResolvedValue({ success: true, productId: 'prod-1', action: 'APPROVE' }),
@@ -85,13 +85,9 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
 
       // Wave-2: Buyer Support
       getBuyerSupportSummary: vi.fn().mockResolvedValue({
-        totalBuyers: 320,
-        activeBuyers: 110,
-        pendingInquiries: 4,
-        resolvedInquiries: 18,
-        recentInquiries: [
-          { id: 'inq-1', buyerName: 'Alice Buyer', subject: 'Late tracking update', status: 'OPEN', createdAt: '2026-09-28T00:00:00.000Z' },
-        ],
+        metrics: { openInquiries: 4, returnRefundCases: 0, activeBuyerOrders: 0, openComplaints: 0, openBuyerFeedback: 0, resolved30Days: 18, activeBuyers: 110 },
+        cases: [{ caseKey: 'dispute:inq-1', caseType: 'Complaint', id: 'inq-1', disputeId: 'inq-1', orderId: 'ord-1', buyerName: 'Alice Buyer', buyerEmail: 'alice@example.test', sellerNames: null, issueType: 'Buyer dispute', status: 'OPEN', description: 'Late tracking update', createdAt: '2026-09-28T00:00:00.000Z', updatedAt: '2026-09-28T00:00:00.000Z', escalationTarget: 'Legal & Compliance' }],
+        inquiries: [], returns: [], feedback: [],
       }),
       // Wave-2: Payments
       getPaymentsOverview: vi.fn().mockResolvedValue({
@@ -261,6 +257,25 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     });
   });
 
+  it('exposes read-only System Settings only to the Platform Governance assignment', async () => {
+    const user = createTeamUser('PLATFORM_GOVERNANCE', ['platform_governance']);
+    const { unmount } = render(<AdminShell user={user} onLogout={vi.fn()} />);
+
+    const settingsButton = screen.getByRole('button', { name: /system settings/i });
+    expect(settingsButton).toBeDefined();
+    await act(async () => { fireEvent.click(settingsButton); });
+    expect(await screen.findByRole('heading', { name: 'System Settings', level: 1 })).toBeDefined();
+    expect(await screen.findByText('Reachable')).toBeDefined();
+    expect(mockApi.getSystemInfo).toHaveBeenCalled();
+    expect(mockApi.pingBackend).toHaveBeenCalled();
+
+    unmount();
+    const otherTeam = createTeamUser('TRUST_SAFETY_AND_RESOLUTION', ['disputes']);
+    const otherRender = render(<AdminShell user={otherTeam} onLogout={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /system settings/i })).toBeNull();
+    otherRender.unmount();
+  });
+
   it('Cross-Team Collaboration module is accessible to assigned teams', async () => {
     const user = createTeamUser('TRUST_SAFETY_AND_RESOLUTION', ['disputes', 'cases']);
     render(<AdminShell user={user} onLogout={vi.fn()} />);
@@ -273,7 +288,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Case Collaboration', level: 1 })).toBeDefined();
+      expect(screen.getByRole('heading', { name: 'Case Dockets & RFIs', level: 1 })).toBeDefined();
     });
   });
 });

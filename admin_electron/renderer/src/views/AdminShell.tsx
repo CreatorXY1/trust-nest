@@ -14,6 +14,7 @@ import { BuyerSupportView } from './BuyerSupportView';
 import { PaymentsView } from './PaymentsView';
 import { StoreHubManagerRecoveryView } from './StoreHubManagerRecoveryView';
 import { DeliveryCompletionGateView } from './DeliveryCompletionGateView';
+import { SystemSettingsView } from './SystemSettingsView';
 
 interface AdminShellProps {
   user: AdminUser;
@@ -34,7 +35,8 @@ type ModuleId =
   | 'buyer-support'
   | 'admin-team'
   | 'delivery-gates'
-  | 'cases';
+  | 'cases'
+  | 'system-settings';
 
 interface NavModule {
   id: ModuleId;
@@ -79,6 +81,7 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
     modules: [
       { id: 'admin-team',    label: 'Admin Team',    icon: '🛡',  team: '5', active: true, targetJob: 'Job 2.7' },
       { id: 'delivery-gates', label: 'Delivery Runtime Gate', icon: '🔒', team: '5', active: true, targetJob: 'Governed', moduleKey: 'platform_governance' },
+      { id: 'system-settings', label: 'System Settings', icon: '⚙', team: '5', active: true, targetJob: 'Read only', moduleKey: 'platform_governance' },
     ],
   },
   {
@@ -116,6 +119,16 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [forbiddenError, setForbiddenError] = useState<string | null>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  React.useEffect(() => {
+    if (!mobileNavOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileNavOpen(false);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [mobileNavOpen]);
 
   const api = (window as unknown as { adminApi?: AdminApi }).adminApi;
   const userModules = user.assignmentContext?.modules ?? null;
@@ -134,6 +147,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           && userModules?.includes(moduleKey) === true
           && userPermissions.includes('delivery.runtime_gate.change');
       }
+      if (m.id === 'system-settings') return user.assignmentContext?.team === 'PLATFORM_GOVERNANCE' && userModules?.includes('platform_governance') === true;
       return !userModules || userModules.includes(moduleKey);
     });
     return { ...team, modules: filteredModules };
@@ -148,6 +162,11 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         && context.assignmentStatus === 'ACTIVE'
         && context.modules.includes('platform_governance')
         && context.effectivePermissions.includes('delivery.runtime_gate.change');
+    }
+    if (modId === 'system-settings') {
+      return user.assignmentContext?.team === 'PLATFORM_GOVERNANCE'
+        && user.assignmentContext.assignmentStatus === 'ACTIVE'
+        && user.assignmentContext.modules.includes('platform_governance');
     }
     if (modId === 'dashboard') return true;
     if (!userModules) return true;
@@ -202,8 +221,9 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
   return (
     <div className="shell-layout">
+      {mobileNavOpen && <button type="button" className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
       {/* ── Sidebar ─────────────────────────────────────────── */}
-      <aside className="sidebar" role="navigation" aria-label="Admin navigation">
+      <aside id="admin-sidebar" className={`sidebar${mobileNavOpen ? ' sidebar--mobile-open' : ''}`} role="navigation" aria-label="Admin navigation">
         <div className="sidebar-brand">
           <div className="sidebar-wordmark">TrustNest</div>
           <div className="sidebar-admin-badge">
@@ -211,6 +231,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               ? `${user.assignmentContext.team.replace(/_/g, ' ')}`
               : 'Model A · Unified Admin'}
           </div>
+          <button className="sidebar-close" type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}>×</button>
         </div>
 
         <nav className="sidebar-nav">
@@ -220,11 +241,11 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             id="nav-dashboard"
             type="button"
             className={`nav-item${activeModule === 'dashboard' ? ' active' : ''}`}
-            onClick={() => { setActiveModule('dashboard'); setForbiddenError(null); }}
+            onClick={() => { setActiveModule('dashboard'); setForbiddenError(null); setMobileNavOpen(false); }}
             aria-current={activeModule === 'dashboard' ? 'page' : undefined}
           >
             <span className="nav-item-icon" aria-hidden="true">⊞</span>
-            Dashboard
+            <span className="nav-item-label">Dashboard</span>
             <span className="nav-item-badge nav-item-badge--active">Job 2.5</span>
           </button>
 
@@ -238,13 +259,13 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                   id={`nav-${mod.id}`}
                   type="button"
                   className={`nav-item${activeModule === mod.id ? ' active' : ''}${!mod.active ? ' nav-item--deferred' : ''}`}
-                  onClick={() => { setActiveModule(mod.id); setForbiddenError(null); }}
+                  onClick={() => { setActiveModule(mod.id); setForbiddenError(null); setMobileNavOpen(false); }}
                   aria-current={activeModule === mod.id ? 'page' : undefined}
                   aria-disabled={!mod.active}
                   title={mod.active ? mod.label : `${mod.label} — Available in ${mod.targetJob}`}
                 >
                   <span className="nav-item-icon" aria-hidden="true">{mod.icon}</span>
-                  {mod.label}
+                  <span className="nav-item-label">{mod.label}</span>
                   <span className={`nav-item-badge${mod.active ? ' nav-item-badge--active' : ''}`}>
                     {mod.targetJob}
                   </span>
@@ -287,6 +308,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         {/* Topbar */}
         <header className="shell-topbar">
           <div className="topbar-left">
+            <button type="button" className="sidebar-toggle" aria-label="Open navigation" aria-controls="admin-sidebar" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>☰</button>
             <span className="topbar-module-title">
               {icon} {title}
             </span>
@@ -336,7 +358,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           ) : (
             <>
               {activeModule === 'dashboard' && api && (
-                <DashboardView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+                <DashboardView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} onNavigate={(target) => { const module = ALL_MODULES.find((entry) => entry.id === target); if (module && isModuleAllowed(module.id)) setActiveModule(module.id); }} availableModules={ALL_MODULES.filter((module) => module.active && isModuleAllowed(module.id)).map((module) => module.id)} />
               )}
               {activeModule === 'disputes' && api && (
                 <DisputesView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
@@ -375,6 +397,9 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               )}
               {activeModule === 'payments' && api && (
                 <PaymentsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+              )}
+              {activeModule === 'system-settings' && api && (
+                <SystemSettingsView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
               {currentMod && !currentMod.active && (
                 <div className="module-placeholder">

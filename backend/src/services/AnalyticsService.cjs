@@ -152,6 +152,7 @@ class AnalyticsService {
     }
 
     async getProductCategoryProducts({ status, category, q, limit }) {
+        const moderationFlagsAvailable = await this.analyticsRepository.hasProductModerationFlagsTable();
         const where = ['p.purged_at IS NULL'];
         const params = [];
         let idx = 1;
@@ -161,7 +162,9 @@ class AnalyticsService {
             where.push('p.is_active = TRUE');
             where.push('p.archived_at IS NULL');
         } else if (normalizedStatus === 'flagged') {
-            where.push('EXISTS (SELECT 1 FROM product_moderation_flags pmf WHERE pmf.product_id = p.id AND pmf.status = \'OPEN\')');
+            where.push(moderationFlagsAvailable
+                ? 'EXISTS (SELECT 1 FROM product_moderation_flags pmf WHERE pmf.product_id = p.id AND pmf.status = \'OPEN\')'
+                : 'FALSE');
         } else if (normalizedStatus === 'hidden' || normalizedStatus === 'inactive') {
             where.push('(p.is_active = FALSE OR p.archived_at IS NOT NULL)');
         } else if (normalizedStatus === 'archived') {
@@ -182,7 +185,7 @@ class AnalyticsService {
             idx += 1;
         }
 
-        const rows = await this.analyticsRepository.getFilteredProducts({ where, params, limit });
+        const rows = await this.analyticsRepository.getFilteredProducts({ where, params, limit, includeModerationFlags: moderationFlagsAvailable });
         return { products: rows.map((row) => ({
             ...normalizeFilteredProduct(row),
             images: mapProductMediaUrls(Array.isArray(row.images) ? row.images : []),
@@ -198,6 +201,12 @@ class AnalyticsService {
         if (!normalizedReason) {
             const error = new Error('A reason is required to flag a product.');
             error.status = 400;
+            throw error;
+        }
+        if (!await this.analyticsRepository.hasProductModerationFlagsTable()) {
+            const error = new Error('Product flagging is temporarily unavailable because the moderation schema has not been applied.');
+            error.status = 503;
+            error.code = 'PRODUCT_FLAGGING_UNAVAILABLE';
             throw error;
         }
         return this.analyticsRepository.createProductModerationFlag(productId, actorId, normalizedReason);

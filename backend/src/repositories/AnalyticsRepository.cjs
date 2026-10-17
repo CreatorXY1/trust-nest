@@ -412,7 +412,7 @@ class AnalyticsRepository {
         return result.rows;
     }
 
-    async getFilteredProducts({ where, params, limit }) {
+    async getFilteredProducts({ where, params, limit, includeModerationFlags = false }) {
         const result = await this.db.query(
             `SELECT
               p.id,
@@ -448,10 +448,12 @@ class AnalyticsRepository {
                   FROM reviews r JOIN users buyer ON buyer.id = r.buyer_id
                  WHERE r.product_id = p.id ORDER BY r.created_at DESC LIMIT 3
               ) recent), '[]'::json) AS customer_reviews,
-              (SELECT json_build_object('reason', pmf.reason, 'createdAt', pmf.created_at, 'actorName', COALESCE(actor.name, 'Marketplace & Catalog'))
-                 FROM product_moderation_flags pmf LEFT JOIN users actor ON actor.id = pmf.actor_id
-                WHERE pmf.product_id = p.id AND pmf.status = 'OPEN'
-                ORDER BY pmf.created_at DESC LIMIT 1) AS moderation_flag
+              ${includeModerationFlags
+                ? `(SELECT json_build_object('reason', pmf.reason, 'createdAt', pmf.created_at, 'actorName', COALESCE(actor.name, 'Marketplace & Catalog'))
+                     FROM product_moderation_flags pmf LEFT JOIN users actor ON actor.id = pmf.actor_id
+                    WHERE pmf.product_id = p.id AND pmf.status = 'OPEN'
+                    ORDER BY pmf.created_at DESC LIMIT 1)`
+                : 'NULL::json'} AS moderation_flag
            FROM products p
            JOIN users u ON u.id = p.seller_id
           WHERE ${where.join(' AND ')}
@@ -470,6 +472,11 @@ class AnalyticsRepository {
             [productId, actorId, reason]
         );
         return result.rows[0] ?? null;
+    }
+
+    async hasProductModerationFlagsTable() {
+        const result = await this.db.query("SELECT to_regclass('public.product_moderation_flags') IS NOT NULL AS available");
+        return Boolean(result.rows[0]?.available);
     }
 
     // ── User Administration ───────────────────────────────────

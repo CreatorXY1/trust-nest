@@ -1367,18 +1367,66 @@ export interface AdminProductReviewResult {
 export const BuyerSupportSummaryRequestSchema = z.object({}).optional();
 
 export interface AdminBuyerSupportSummary {
-  totalBuyers: number;
-  activeBuyers: number;
-  pendingInquiries: number;
-  resolvedInquiries: number;
-  accountDeletionQueue: number;
-  recentInquiries: {
+  metrics: {
+    openInquiries: number;
+    returnRefundCases: number;
+    activeBuyerOrders: number;
+    openComplaints: number;
+    openBuyerFeedback: number;
+    resolved30Days: number;
+    activeBuyers: number;
+  };
+  cases: Array<{
+    caseKey: string;
+    caseType: string;
     id: string;
-    buyerName: string;
-    subject: string;
+    disputeId?: string;
+    orderId?: string;
+    feedbackId?: string;
+    buyerName: string | null;
+    buyerEmail: string | null;
+    sellerNames?: string | null;
+    issueType: string;
     status: string;
+    orderStatus?: string;
+    description: string | null;
     createdAt: string;
-  }[];
+    updatedAt: string;
+    escalationTarget: string;
+  }>;
+  inquiries: Array<{
+    id: string;
+    orderId: string;
+    status: string;
+    description: string;
+    buyerName: string | null;
+    buyerEmail: string | null;
+    sellerNames?: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  returns: Array<{
+    id: string;
+    status: string;
+    total: number;
+    buyerName: string | null;
+    buyerEmail: string | null;
+    sellerNames?: string | null;
+    itemCount: number;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  feedback: Array<{
+    id: string;
+    title?: string | null;
+    category?: string | null;
+    message?: string | null;
+    status: string;
+    buyerName: string | null;
+    buyerEmail: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
 }
 
 // ── Wave-2 — Payments & Escrow IPC Schemas & Types ───────────────────────────
