@@ -19,14 +19,19 @@ const user = {
 describe('Admin Stitch workspace views', () => {
   it('shows real Buyer Support contract data and filters only loaded records', async () => {
     const api = { getBuyerSupportSummary: vi.fn().mockResolvedValue(summary) } as unknown as AdminApi;
-    render(<BuyerSupportView api={api} onAuthError={vi.fn()} onForbidden={vi.fn()} />);
+    render(<BuyerSupportView api={api} onAuthError={vi.fn()} onForbidden={vi.fn()} availableModules={['disputes', 'cases']} onNavigate={vi.fn()} />);
 
     expect(await screen.findByText('A Buyer')).toBeTruthy();
     expect(screen.queryByText('private@example.test')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Search loaded records'), { target: { value: 'missing' } });
+    expect(screen.getByText('Account deletion & data privacy')).toBeTruthy();
+    expect(screen.getByText(/does not expose a deletion-request queue/i)).toBeTruthy();
+    expect(screen.queryByText('100%')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Search loaded support records'), { target: { value: 'missing' } });
     expect(screen.getByText('No records match these filters')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Search loaded records'), { target: { value: 'order-1' } });
+    fireEvent.change(screen.getByLabelText('Search loaded support records'), { target: { value: 'order-1' } });
     expect(screen.getByText('A Buyer')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Returns' }));
+    expect(screen.getByText('No records match these filters')).toBeTruthy();
   });
 
   it('reports only client runtime and API reachability information in read-only settings', async () => {

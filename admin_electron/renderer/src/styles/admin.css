@@ -1214,6 +1214,72 @@ select.input-field option { background: var(--bg-card); }
 .shell-layout .workspace-shortcut strong { color: #1e293b; font-size: .75rem; }
 .shell-layout .workspace-shortcut small { margin-top: 3px; color: #64748b; font-size: .66rem; line-height: 1.4; }
 
+/* Buyer Support follows the Stitch page's five-metric, 7/5 bento hierarchy. */
+.shell-layout .buyer-support-workspace { gap: 20px; }
+.shell-layout .buyer-support-page-heading { align-items: flex-end; }
+.shell-layout .buyer-support-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.shell-layout .buyer-support-queue-state { display: inline-flex; align-items: center; gap: 8px; color: #475569; font-size: .69rem; white-space: nowrap; }
+.shell-layout .buyer-support-queue-state > span { width: 7px; height: 7px; border-radius: 50%; background: #2563eb; }
+.shell-layout .buyer-support-stat-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.shell-layout .buyer-support-stat { display: flex; min-width: 0; min-height: 137px; flex-direction: column; padding: 17px 18px 15px; border: 1px solid #e2e8f0; border-radius: 11px; background: #fff; box-shadow: var(--shadow-card); }
+.shell-layout .buyer-support-stat-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: #64748b; font-size: .64rem; font-weight: 700; letter-spacing: .065em; line-height: 1.35; text-transform: uppercase; }
+.shell-layout .buyer-support-stat-mark { width: 25px; height: 25px; flex: 0 0 25px; border: 1px solid #e2e8f0; border-radius: 7px; background: linear-gradient(135deg, #f1f5f9, #fff); }
+.shell-layout .buyer-support-stat > strong { margin-top: auto; padding-top: 17px; color: #0f172a; font-size: 1.72rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.045em; line-height: 1; }
+.shell-layout .buyer-support-stat > strong.buyer-support-stat-value--unavailable { color: #64748b; font-size: .88rem; font-weight: 600; letter-spacing: -.01em; }
+.shell-layout .buyer-support-stat-hint { margin-top: 8px; color: #64748b; font-size: .65rem; line-height: 1.35; }
+.shell-layout .buyer-support-stat--accent .buyer-support-stat-mark { background: #eff6ff; border-color: #dbeafe; }
+.shell-layout .buyer-support-stat--warning .buyer-support-stat-mark { background: #fffbeb; border-color: #fde68a; }
+.shell-layout .buyer-support-stat--success .buyer-support-stat-mark { background: #ecfdf5; border-color: #a7f3d0; }
+.shell-layout .buyer-support-main-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(290px, 5fr); align-items: stretch; gap: 20px; }
+.shell-layout .buyer-support-card { min-width: 0; padding: 20px; border: 1px solid #e2e8f0; border-radius: 11px; background: #fff; box-shadow: var(--shadow-card); }
+.shell-layout .buyer-support-inquiries { display: flex; flex-direction: column; }
+.shell-layout .buyer-support-card-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 13px; border-bottom: 1px solid #eef2f7; }
+.shell-layout .buyer-support-card-heading .workspace-eyebrow { margin-bottom: 4px; font-size: .56rem; }
+.shell-layout .buyer-support-card-heading h2 { margin: 0; color: #0f172a; font-size: .98rem; font-weight: 650; letter-spacing: -.025em; line-height: 1.35; }
+.shell-layout .buyer-support-filter-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 15px 0 12px; }
+.shell-layout .buyer-support-filter { min-height: 30px; padding: 5px 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #64748b; font: inherit; font-size: .68rem; font-weight: 550; cursor: pointer; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+.shell-layout .buyer-support-filter:hover { border-color: #e2e8f0; background: #f8fafc; color: #1e293b; }
+.shell-layout .buyer-support-filter.is-active { border-color: #1d4ed8; background: #2563eb; color: #fff; }
+.shell-layout .buyer-support-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(132px, .34fr); gap: 9px; }
+.shell-layout .buyer-support-tools .filter-input, .shell-layout .buyer-support-tools .filter-select { width: 100%; max-width: none; min-height: 38px; font-size: .72rem; }
+.shell-layout .buyer-support-table-wrap { margin-top: 15px; }
+.shell-layout .buyer-support-table-wrap .data-table { min-width: 620px; }
+.shell-layout .buyer-support-card-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: auto; padding-top: 14px; border-top: 1px solid #eef2f7; color: #64748b; font-size: .65rem; }
+.shell-layout .buyer-support-card-footer strong { color: #334155; font-family: var(--font-mono); font-size: .64rem; font-weight: 550; }
+.shell-layout .buyer-support-card-footer .tn-ui-button { min-height: 33px; padding: 6px 11px; font-size: .67rem; }
+.shell-layout .buyer-support-side-column { display: flex; flex-direction: column; gap: 16px; }
+.shell-layout .buyer-support-about > p, .shell-layout .buyer-support-privacy > p { margin: 14px 0 0; color: #475569; font-size: .73rem; line-height: 1.65; }
+.shell-layout .buyer-support-module-links { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 16px; }
+.shell-layout .buyer-support-module-links button { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 60px; padding: 10px 11px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; color: #2563eb; text-align: left; cursor: pointer; }
+.shell-layout .buyer-support-module-links button:hover:not(:disabled) { border-color: #93c5fd; background: #eff6ff; }
+.shell-layout .buyer-support-module-links button:disabled { color: #94a3b8; cursor: not-allowed; opacity: .72; }
+.shell-layout .buyer-support-module-links small, .shell-layout .buyer-support-module-links strong { display: block; }
+.shell-layout .buyer-support-module-links small { color: #64748b; font-size: .57rem; }
+.shell-layout .buyer-support-module-links strong { margin-top: 3px; color: #1e293b; font-size: .68rem; line-height: 1.3; }
+.shell-layout .buyer-support-privacy-footnote { display: grid; gap: 4px; margin-top: 14px; padding: 12px; border-radius: 8px; background: #f8fafc; }
+.shell-layout .buyer-support-privacy-footnote strong { color: #334155; font-size: .66rem; }
+.shell-layout .buyer-support-privacy-footnote span { color: #64748b; font-size: .64rem; line-height: 1.5; }
+.shell-layout .buyer-support-bottom-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.shell-layout .buyer-support-detail-metric { display: flex; align-items: baseline; gap: 8px; margin: 18px 0 13px; }
+.shell-layout .buyer-support-detail-metric strong { color: #0f172a; font-size: 1.8rem; font-variant-numeric: tabular-nums; letter-spacing: -.045em; line-height: 1; }
+.shell-layout .buyer-support-detail-metric span { color: #64748b; font-size: .7rem; }
+.shell-layout .buyer-support-detail-row { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid #f1f5f9; color: #64748b; font-size: .68rem; }
+.shell-layout .buyer-support-detail-row strong { color: #334155; font-variant-numeric: tabular-nums; }
+.shell-layout .buyer-support-detail-copy { margin: 0; color: #64748b; font-size: .7rem; line-height: 1.6; }
+.shell-layout .buyer-support-quick-actions > button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 38px; margin-top: 9px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 7px; background: #fff; color: #334155; text-align: left; font: inherit; font-size: .68rem; cursor: pointer; }
+.shell-layout .buyer-support-quick-actions > button:hover:not(:disabled) { background: #f8fafc; border-color: #bfdbfe; }
+.shell-layout .buyer-support-quick-actions > button:disabled { color: #94a3b8; cursor: not-allowed; }
+.shell-layout .buyer-support-empty { display: flex; min-height: 260px; flex-direction: column; align-items: center; justify-content: center; padding: 24px 12px; text-align: center; }
+.shell-layout .buyer-support-empty-mark { display: grid; width: 46px; height: 46px; place-items: center; margin-bottom: 12px; border: 1px solid #e2e8f0; border-radius: 13px; background: #f8fafc; color: #64748b; font-size: 1.2rem; }
+.shell-layout .buyer-support-empty h3 { margin: 0; color: #1e293b; font-size: .87rem; font-weight: 650; }
+.shell-layout .buyer-support-empty > p { max-width: 370px; margin: 6px 0 0; color: #64748b; font-size: .7rem; line-height: 1.55; }
+.shell-layout .buyer-support-activity-note { display: flex; width: min(100%, 400px); align-items: center; gap: 10px; margin-top: 21px; padding: 11px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; text-align: left; }
+.shell-layout .buyer-support-activity-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: #2563eb; }
+.shell-layout .buyer-support-activity-note > span:nth-child(2) { display: grid; gap: 3px; flex: 1; }
+.shell-layout .buyer-support-activity-note strong { color: #334155; font-size: .65rem; }
+.shell-layout .buyer-support-activity-note small { color: #64748b; font-size: .6rem; }
+.shell-layout .buyer-support-readonly { display: inline-flex; align-items: center; min-height: 22px; padding: 2px 7px; border: 1px solid #e2e8f0; border-radius: 999px; color: #64748b; background: #fff; font-size: .57rem; white-space: nowrap; }
+
 @media (max-width: 1180px) {
   .shell-layout .sidebar { width: 82px; min-width: 82px; }
   .shell-layout .sidebar-brand { padding: 20px 10px; align-items: center; }
@@ -1226,6 +1292,9 @@ select.input-field option { background: var(--bg-card); }
   .shell-layout .sidebar-user { align-items: center; padding-inline: 8px; }
   .shell-layout .sidebar-user-info { justify-content: center; }
   .shell-layout .btn-signout { padding-inline: 3px; font-size: .65rem; }
+  .shell-layout .buyer-support-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .shell-layout .buyer-support-main-grid { grid-template-columns: minmax(0, 1fr); }
+  .shell-layout .buyer-support-side-column { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   .shell-layout .sidebar { position: fixed; z-index: 1001; inset: 0 auto 0 0; width: min(300px, 86vw); min-width: 0; transform: translateX(-105%); transition: transform .2s ease; box-shadow: 12px 0 35px rgba(15,23,42,.18); }
@@ -1253,6 +1322,14 @@ select.input-field option { background: var(--bg-card); }
   .shell-layout .workspace-settings-grid { grid-template-columns: 1fr; }
   .shell-layout .workspace-shortcuts { grid-template-columns: 1fr; }
   .shell-layout .workspace-shortcut-list { grid-template-columns: 1fr; }
+  .shell-layout .buyer-support-header-actions { width: 100%; justify-content: space-between; flex-wrap: wrap; }
+  .shell-layout .buyer-support-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .shell-layout .buyer-support-stat { min-height: 112px; padding: 13px; }
+  .shell-layout .buyer-support-stat > strong { font-size: 1.45rem; }
+  .shell-layout .buyer-support-side-column, .shell-layout .buyer-support-bottom-grid { grid-template-columns: 1fr; }
+  .shell-layout .buyer-support-card { padding: 15px; }
+  .shell-layout .buyer-support-tools { grid-template-columns: 1fr; }
+  .shell-layout .buyer-support-card-footer { align-items: flex-start; flex-wrap: wrap; }
   .shell-layout .workspace-panel, .shell-layout .data-section { padding: 15px; }
   .shell-layout .workspace-filters { align-items: stretch; }
   .shell-layout .workspace-filters .filter-input { max-width: none; flex-basis: 100%; }
@@ -1266,6 +1343,9 @@ select.input-field option { background: var(--bg-card); }
   .shell-layout .workspace-stat-grid { grid-template-columns: 1fr 1fr; }
   .shell-layout .workspace-stat-label { font-size: .65rem; }
   .shell-layout .view-header .tn-ui-button { min-height: 36px; padding-inline: 10px; font-size: .7rem; }
+  .shell-layout .buyer-support-module-links { grid-template-columns: 1fr; }
+  .shell-layout .buyer-support-queue-state { font-size: .61rem; }
+  .shell-layout .buyer-support-filter { padding-inline: 7px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .shell-layout *, .shell-layout *::before, .shell-layout *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
