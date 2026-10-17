@@ -115,6 +115,23 @@ export default function StoreHubLoginPage() {
           <p className="tn-auth-card__eyebrow">Store Hub team</p>
           <h1 id="store-hub-login-title">Sign in to Store Hub</h1>
           <p className="tn-auth-card__description">Use the Employee ID assigned to you and your password. Email remains available for contact, verification, and account recovery.</p>
+          <div className="tn-auth-switch" role="group" aria-label="Choose sign-in experience">
+            <button
+              type="button"
+              onClick={() => navigate('/login', { replace: true, state: location.state })}
+              aria-pressed="false"
+              className="tn-auth-switch__option"
+            >
+              <i className="ti ti-user" aria-hidden="true" /> Customer Account
+            </button>
+            <button
+              type="button"
+              aria-pressed="true"
+              className="tn-auth-switch__option is-active"
+            >
+              <i className="ti ti-building-store" aria-hidden="true" /> Store Hub Team
+            </button>
+          </div>
           {error && <div role="alert" className="tn-auth-error">{error}</div>}
           <form className="tn-auth-form" onSubmit={handleSubmit}>
             <label className="tn-auth-field" htmlFor="store-hub-employee-id">Employee ID
