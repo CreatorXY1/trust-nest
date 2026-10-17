@@ -165,7 +165,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Buyer Support', level: 1 })).toBeDefined();
+      expect(screen.getByRole('heading', { name: 'Buyer Support Operations', level: 1 })).toBeDefined();
     });
     expect(mockApi.getBuyerSupportSummary).toHaveBeenCalled();
   });

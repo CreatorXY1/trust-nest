@@ -80,11 +80,11 @@ export const BuyerSupportView: React.FC<BuyerSupportViewProps> = ({
 
   const metrics = summary?.metrics;
   const statCards = metrics ? [
-    { label: 'Open inquiries', value: metrics.openInquiries, hint: 'Current inquiry count', tone: 'accent' },
-    { label: 'Return & refund cases', value: metrics.returnRefundCases, hint: 'Current return records', tone: 'warning' },
-    { label: 'Active buyer orders', value: metrics.activeBuyerOrders, hint: 'Orders in active states', tone: 'neutral' },
-    { label: 'Open complaints', value: metrics.openComplaints, hint: 'Current complaint count', tone: 'warning' },
-    { label: 'Resolved · 30 days', value: metrics.resolved30Days, hint: 'Recently resolved records', tone: 'success' },
+    { label: 'Total buyers', value: 'Unavailable', hint: 'Not returned by the support summary API', tone: 'neutral' },
+    { label: 'Active buyers', value: metrics.activeBuyers, hint: 'Current summary value', tone: 'accent' },
+    { label: 'Pending inquiries', value: metrics.openInquiries, hint: 'Current inquiry count', tone: 'warning' },
+    { label: 'Resolved', value: metrics.resolved30Days, hint: 'Resolved in the last 30 days', tone: 'success' },
+    { label: 'Deletion queue', value: 'Unavailable', hint: 'No deletion-request queue is exposed', tone: 'neutral' },
   ] : [];
 
   const canNavigate = (module: 'disputes' | 'cases' | 'users') => availableModules.includes(module);
@@ -117,7 +117,7 @@ export const BuyerSupportView: React.FC<BuyerSupportViewProps> = ({
             {statCards.map((stat) => (
               <article className={`buyer-support-stat buyer-support-stat--${stat.tone}`} key={stat.label}>
                 <div className="buyer-support-stat-top"><span>{stat.label}</span><span className="buyer-support-stat-mark" aria-hidden="true" /></div>
-                <strong>{stat.value.toLocaleString()}</strong>
+                <strong className={typeof stat.value === 'string' ? 'buyer-support-stat-value--unavailable' : undefined}>{typeof stat.value === 'number' ? stat.value.toLocaleString() : stat.value}</strong>
                 <span className="buyer-support-stat-hint">{stat.hint}</span>
               </article>
             ))}
@@ -162,7 +162,7 @@ export const BuyerSupportView: React.FC<BuyerSupportViewProps> = ({
                   {STATUS_OPTIONS.map((option) => <option key={option} value={option}>{option === 'ALL' ? 'All statuses' : option.replace(/_/g, ' ')}</option>)}
                 </select>
               </div>
-              <p className="workspace-note">Search and filters apply to the records returned by this summary request. Buyer email addresses are intentionally omitted.</p>
+              <p className="workspace-note">Search and filters apply to this summary response only. Priority and escalation flags are not exposed by its data contract; buyer email addresses are intentionally omitted.</p>
 
               {cases.length ? (
                 <div className="table-wrapper table-scroll buyer-support-table-wrap">
@@ -225,13 +225,15 @@ export const BuyerSupportView: React.FC<BuyerSupportViewProps> = ({
           <section className="buyer-support-bottom-grid" aria-label="Support operations">
             <article className="buyer-support-card buyer-support-signal-card">
               <div className="buyer-support-card-heading"><div><p className="workspace-eyebrow">BUYER ACTIVITY</p><h2>Support volume</h2></div><span className="workspace-readonly">Summary data</span></div>
-              <div className="buyer-support-detail-metric"><strong>{metrics.activeBuyers.toLocaleString()}</strong><span>active buyers</span></div>
-              <div className="buyer-support-detail-row"><span>Active buyer orders</span><strong>{metrics.activeBuyerOrders.toLocaleString()}</strong></div>
-              <div className="buyer-support-detail-row"><span>Open buyer feedback</span><strong>{metrics.openBuyerFeedback.toLocaleString()}</strong></div>
+              <div className="buyer-support-detail-metric"><strong>{(metrics?.activeBuyers ?? 0).toLocaleString()}</strong><span>active buyers</span></div>
+              <div className="buyer-support-detail-row"><span>Active buyer orders</span><strong>{(metrics?.activeBuyerOrders ?? 0).toLocaleString()}</strong></div>
+              <div className="buyer-support-detail-row"><span>Return &amp; refund cases</span><strong>{(metrics?.returnRefundCases ?? 0).toLocaleString()}</strong></div>
+              <div className="buyer-support-detail-row"><span>Open complaints</span><strong>{(metrics?.openComplaints ?? 0).toLocaleString()}</strong></div>
+              <div className="buyer-support-detail-row"><span>Open buyer feedback</span><strong>{(metrics?.openBuyerFeedback ?? 0).toLocaleString()}</strong></div>
             </article>
             <article className="buyer-support-card buyer-support-signal-card">
               <div className="buyer-support-card-heading"><div><p className="workspace-eyebrow">RESOLUTION ACTIVITY</p><h2>Recent outcomes</h2></div><span className="workspace-readonly">30-day count</span></div>
-              <div className="buyer-support-detail-metric"><strong>{metrics.resolved30Days.toLocaleString()}</strong><span>records resolved</span></div>
+              <div className="buyer-support-detail-metric"><strong>{(metrics?.resolved30Days ?? 0).toLocaleString()}</strong><span>records resolved</span></div>
               <p className="buyer-support-detail-copy">The support summary does not include response-time targets, median handling times, or verification rates.</p>
             </article>
             <article className="buyer-support-card buyer-support-quick-actions">
