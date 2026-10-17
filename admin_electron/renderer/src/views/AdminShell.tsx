@@ -7,7 +7,6 @@ import { DisputesView } from './DisputesView';
 import { UsersView } from './UsersView';
 import { AdminTeamView } from './AdminTeamView';
 import { CollaborationView } from './CollaborationView';
-import { SellersView } from './SellersView';
 import { StoreHubRegistrationsView } from './StoreHubRegistrationsView';
 import { StoreHubAccountTransitionsView } from './StoreHubAccountTransitionsView';
 import { ProductsView } from './ProductsView';
@@ -28,7 +27,6 @@ type ModuleId =
   | 'disputes'
   | 'delivery-gates'
   | 'users'
-  | 'sellers'
   | 'store-hub'
   | 'store-hub-recovery'
   | 'products'
@@ -60,7 +58,6 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
   {
     label: 'Marketplace & Catalog',
     modules: [
-      { id: 'sellers',       label: 'Legacy Seller Approval', icon: '🏪', team: '2', active: true, targetJob: 'Job 2.9' },
       { id: 'products',      label: 'Products',      icon: '📦',  team: '2', active: true, targetJob: 'Job 2.9' },
     ],
   },
@@ -356,7 +353,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               {activeModule === 'cases' && api && (
                 <CollaborationView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
-              {activeModule === 'sellers' && api && <SellersView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />}
               {activeModule === 'store-hub' && api && (
                 <>
                   <div className="view-container" role="tablist" aria-label="Store Hub management area">

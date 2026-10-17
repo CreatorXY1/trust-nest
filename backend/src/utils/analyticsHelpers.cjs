@@ -272,6 +272,8 @@ function normalizeRecentProduct(row) {
 }
 
 function normalizeFilteredProduct(row) {
+    const isActive = Boolean(row.is_active) && !row.archived_at;
+    const isArchived = Boolean(row.archived_at);
     return {
         id: row.id,
         name: row.name,
@@ -285,8 +287,12 @@ function normalizeFilteredProduct(row) {
         condition: row.condition ?? 'NEW',
         conditionNote: row.condition_note ?? null,
         imageCount: Array.isArray(row.images) ? row.images.length : 0,
-        isActive: Boolean(row.is_active) && !row.archived_at,
-        isArchived: Boolean(row.archived_at),
+        imageUrl: Array.isArray(row.images) ? row.images[0] ?? null : null,
+        stockQuantity: parseInt(row.stock ?? 0, 10),
+        status: isArchived ? 'archived' : isActive ? 'active' : 'inactive',
+        isActive,
+        isArchived,
+        updatedAt: row.updated_at ?? row.created_at,
         createdAt: row.created_at,
     };
 }

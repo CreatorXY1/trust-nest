@@ -41,12 +41,6 @@ import {
   RfiAttachmentDto,
   CollaborationBinaryResult,
   // Wave-2 types
-  SellersListRequest,
-  SellersUpdateApprovalRequest,
-  SellersRecordActionRequest,
-  AdminSellersData,
-  AdminSellerApprovalResult,
-  AdminSellerActionResult,
   StoreHubRegistrationListRequest,
   StoreHubRegistrationReviewRequest,
   StoreHubManagerProvisionRequest,
@@ -1088,76 +1082,6 @@ export class AdminApiClient {
 
   public async downloadDeliveryProof(token: string, caseType: CaseType, caseId: string): Promise<CollaborationBinaryResult> {
     return this.collaborationBinary(token, `/admin/cases/${encodeURIComponent(caseType)}/${encodeURIComponent(caseId)}/documents/delivery-proof`);
-  }
-
-  // ── Wave-2 — Sellers (Merchant & Catalog) ──────────────────────────────────
-
-  /** GET /api/admin/sellers — List sellers with optional filters. */
-  public async listAdminSellers(token: string, query?: SellersListRequest): Promise<AdminSellersData> {
-    const params = new URLSearchParams();
-    if (query?.q) params.set('q', query.q);
-    if (query?.status) params.set('sellerType', query.status);
-    if (query?.limit != null) params.set('limit', String(query.limit));
-    const qs = params.toString();
-    const response = await this.fetchWithTimeout(
-      `${this.baseUrl}/admin/sellers${qs ? `?${qs}` : ''}`,
-      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' } }
-    );
-    let body: any;
-    try { body = await response.json(); }
-    catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body, 'Failed to fetch sellers', response.status);
-    const users = Array.isArray(body.users) ? body.users : [];
-    return {
-      sellers: users.map((u: any) => ({
-        id: String(u.id),
-        name: String(u.name || ''),
-        email: String(u.email || ''),
-        sellerType: u.sellerType || null,
-        canSell: Boolean(u.sellerCanSell),
-        isVerified: Boolean(u.isVerified),
-        onboardingCompleted: Boolean(u.sellerOnboardingCompleted),
-        hasGovernmentId: Boolean(u.hasGovernmentId),
-        hasBusinessRegistration: Boolean(u.hasBusinessRegistration),
-        totalProducts: Number(u.totalProducts || 0),
-        totalOrders: Number(u.totalOrders || 0),
-        avgRating: Number(u.avgRating || 0),
-        createdAt: String(u.createdAt || ''),
-        suspendedAt: u.suspendedAt || null,
-      })),
-    };
-  }
-
-  /** PATCH /api/admin/sellers/:id/approval — Update seller approval status. */
-  public async updateSellerApproval(token: string, req: SellersUpdateApprovalRequest): Promise<AdminSellerApprovalResult> {
-    const response = await this.fetchWithTimeout(
-      `${this.baseUrl}/admin/sellers/${encodeURIComponent(req.sellerId)}/approval`,
-      {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-        body: JSON.stringify({ isVerified: req.isVerified, canSell: req.canSell, note: req.note }),
-      }
-    );
-    let body: any;
-    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body, 'Failed to update seller approval', response.status);
-    return body as AdminSellerApprovalResult;
-  }
-
-  /** POST /api/admin/sellers/:id/actions — Record administrative action on seller. */
-  public async recordSellerAction(token: string, req: SellersRecordActionRequest): Promise<AdminSellerActionResult> {
-    const response = await this.fetchWithTimeout(
-      `${this.baseUrl}/admin/sellers/${encodeURIComponent(req.sellerId)}/actions`,
-      {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-        body: JSON.stringify({ actionType: req.actionType, note: req.note }),
-      }
-    );
-    let body: any;
-    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body, 'Failed to record seller action', response.status);
-    return body as AdminSellerActionResult;
   }
 
   public async listStoreHubRegistrations(token: string, query?: StoreHubRegistrationListRequest): Promise<AdminStoreHubRegistrationsData> {

@@ -152,18 +152,18 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
     // Dashboard is always present
     expect(screen.getByRole('button', { name: /dashboard/i })).toBeDefined();
 
-    // Assigned team 'Trust, Safety & Resolution' should be visible
+    // The fixture is assigned to Trust, Safety & Resolution and has only the disputes module.
     expect(screen.getByText('Trust, Safety & Resolution')).toBeDefined();
-    expect(screen.getByRole('button', { name: /orders/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /disputes/i })).toBeDefined();
 
-    // Unassigned teams should NOT be rendered in navigation
-    expect(screen.queryByText('Trust, Safety & Resolution')).toBeNull();
+    // Other teams and their modules should NOT be rendered in navigation.
     expect(screen.queryByText('Marketplace & Catalog')).toBeNull();
     expect(screen.queryByText('Finance & Escrow Settlement')).toBeNull();
     expect(screen.queryByText('Platform Governance')).toBeNull();
+    expect(screen.queryByRole('button', { name: /orders|payments|admin team/i })).toBeNull();
 
-    // Badges in header and sidebar
-    expect(screen.getByText('FULFILLMENT AND LOGISTICS')).toBeDefined();
+    // Assignment team and functional role are shown in the sidebar.
+    expect(screen.getByText('TRUST SAFETY AND RESOLUTION')).toBeDefined();
     expect(screen.getByText('TEAM_MEMBER')).toBeDefined();
   });
 

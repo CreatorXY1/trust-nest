@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { mapProductMediaUrls } = require('../utils/productMediaUrls.cjs');
 const {
     normalizeOverviewMetrics,
     normalizeRecentOrder,
@@ -155,10 +156,12 @@ class AnalyticsService {
         const params = [];
         let idx = 1;
 
-        const normalizedStatus = String(status ?? 'active').trim().toLowerCase();
+        const normalizedStatus = String(status ?? '').trim().toLowerCase();
         if (normalizedStatus === 'active') {
             where.push('p.is_active = TRUE');
             where.push('p.archived_at IS NULL');
+        } else if (normalizedStatus === 'flagged') {
+            where.push('EXISTS (SELECT 1 FROM product_moderation_flags pmf WHERE pmf.product_id = p.id AND pmf.status = \'OPEN\')');
         } else if (normalizedStatus === 'hidden' || normalizedStatus === 'inactive') {
             where.push('(p.is_active = FALSE OR p.archived_at IS NOT NULL)');
         } else if (normalizedStatus === 'archived') {
@@ -180,21 +183,24 @@ class AnalyticsService {
         }
 
         const rows = await this.analyticsRepository.getFilteredProducts({ where, params, limit });
-        return { products: rows.map(normalizeFilteredProduct) };
+        return { products: rows.map((row) => ({
+            ...normalizeFilteredProduct(row),
+            images: mapProductMediaUrls(Array.isArray(row.images) ? row.images : []),
+            averageRating: Number(row.avg_rating ?? 0),
+            reviewCount: Number(row.review_count ?? 0),
+            reviews: Array.isArray(row.customer_reviews) ? row.customer_reviews : [],
+            moderationFlag: row.moderation_flag ?? null,
+        })) };
     }
 
-    async reviewProduct(productId, { isActive, reviewNote, flags }) {
-        const row = await this.analyticsRepository.updateProductActiveStatus(productId, isActive);
-        if (!row) return null;
-
-        return {
-            product: this.normalizeSellerProduct(row),
-            review: {
-                isActive,
-                note: this.sanitizeText(reviewNote, 500),
-                flags: Array.isArray(flags) ? flags.map(String) : [],
-            },
-        };
+    async reviewProduct(productId, { reason, actorId }) {
+        const normalizedReason = this.sanitizeText(reason, 500);
+        if (!normalizedReason) {
+            const error = new Error('A reason is required to flag a product.');
+            error.status = 400;
+            throw error;
+        }
+        return this.analyticsRepository.createProductModerationFlag(productId, actorId, normalizedReason);
     }
 
     // ── User Administration ───────────────────────────────────
@@ -227,100 +233,6 @@ class AnalyticsService {
         return {
             users: rows.map((row) => normalizeAdminUser(row, this.evaluateSellerQualification)),
         };
-    }
-
-    async updateSellerApproval(sellerId, { isVerified, canSell, note }, adminId) {
-        const actionType = canSell && isVerified ? 'APPROVED_FOR_LISTING' : 'SENT_BACK_FOR_REVIEW';
-        const client = await this.db.connect();
-        try {
-            await client.query('BEGIN');
-            const onboardingResult = await client.query(
-                'SELECT id FROM seller_onboarding_applications WHERE seller_id=$1 LIMIT 1 FOR UPDATE',
-                [sellerId]
-            );
-            if (onboardingResult.rows[0]) {
-                await client.query('ROLLBACK');
-                return {
-                    error: 'Five-step seller applications must be approved through verification and payout review.',
-                    status: 409,
-                };
-            }
-            const seller = await this.analyticsRepository.updateSellerApproval(sellerId, isVerified, canSell, client);
-            if (!seller) {
-                await client.query('ROLLBACK');
-                return null;
-            }
-            await this.analyticsRepository.insertSellerAction({
-                id: this.uuid(),
-                sellerId,
-                adminId,
-                actionType,
-                note: note || null,
-            }, client);
-            await client.query('COMMIT');
-            return {
-                seller: {
-                    id: seller.id,
-                    name: seller.name,
-                    email: seller.email,
-                    role: seller.role,
-                    sellerType: seller.seller_type,
-                    isVerified: Boolean(seller.is_verified),
-                    sellerCanSell: Boolean(seller.seller_can_sell),
-                    sellerOnboardingCompleted: Boolean(seller.seller_onboarding_completed),
-                },
-            };
-        } catch (err) {
-            await client.query('ROLLBACK').catch(() => { });
-            throw err;
-        } finally {
-            client.release();
-        }
-    }
-
-    async recordSellerAction(sellerId, { actionType, note }, adminId) {
-        const allowed = new Set(['TRAINING_PROVIDED', 'SUPPORT_NOTE', 'WARNING_ISSUED', 'PENALTY_APPLIED']);
-        if (!allowed.has(actionType)) {
-            return { error: 'Invalid seller action type', status: 400 };
-        }
-        if (!note) {
-            return { error: 'Action note is required', status: 400 };
-        }
-
-        const client = await this.db.connect();
-        try {
-            await client.query('BEGIN');
-            const seller = await this.analyticsRepository.findSellerById(sellerId, client);
-            if (!seller) {
-                await client.query('ROLLBACK');
-                return { error: 'Seller not found', status: 404 };
-            }
-            const action = await this.analyticsRepository.insertSellerAction({
-                id: this.uuid(),
-                sellerId,
-                adminId,
-                actionType,
-                note,
-            }, client);
-            if (actionType === 'PENALTY_APPLIED') {
-                await this.analyticsRepository.applySellPenalty(sellerId, client);
-            }
-            await client.query('COMMIT');
-            return {
-                action: {
-                    id: action.id,
-                    sellerId: action.seller_id,
-                    actionType: action.action_type,
-                    note: action.note,
-                    createdAt: action.created_at,
-                },
-            };
-        } catch (err) {
-            await client.query('ROLLBACK').catch(() => { });
-            throw err;
-        } finally {
-            client.release();
-        }
     }
 
     async updateUserVerification(userId, isVerified) {

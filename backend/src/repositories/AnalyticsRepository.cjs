@@ -429,6 +429,8 @@ class AnalyticsRepository {
               p.is_active,
               p.archived_at,
               p.created_at,
+              p.avg_rating,
+              p.review_count,
               CASE
                 WHEN u.seller_can_sell = TRUE
                  AND u.seller_type = 'business'
@@ -437,7 +439,19 @@ class AnalyticsRepository {
                 THEN u.store_name
                 ELSE u.name
               END AS seller_name,
-              u.email AS seller_email
+              u.email AS seller_email,
+              COALESCE((SELECT json_agg(json_build_object(
+                'id', recent.id, 'rating', recent.rating, 'body', recent.body,
+                'createdAt', recent.created_at, 'buyerName', recent.buyer_name
+              ) ORDER BY recent.created_at DESC) FROM (
+                SELECT r.id, r.rating, r.body, r.created_at, buyer.name AS buyer_name
+                  FROM reviews r JOIN users buyer ON buyer.id = r.buyer_id
+                 WHERE r.product_id = p.id ORDER BY r.created_at DESC LIMIT 3
+              ) recent), '[]'::json) AS customer_reviews,
+              (SELECT json_build_object('reason', pmf.reason, 'createdAt', pmf.created_at, 'actorName', COALESCE(actor.name, 'Marketplace & Catalog'))
+                 FROM product_moderation_flags pmf LEFT JOIN users actor ON actor.id = pmf.actor_id
+                WHERE pmf.product_id = p.id AND pmf.status = 'OPEN'
+                ORDER BY pmf.created_at DESC LIMIT 1) AS moderation_flag
            FROM products p
            JOIN users u ON u.id = p.seller_id
           WHERE ${where.join(' AND ')}
@@ -448,15 +462,12 @@ class AnalyticsRepository {
         return result.rows;
     }
 
-    async updateProductActiveStatus(productId, isActive) {
+    async createProductModerationFlag(productId, actorId, reason) {
         const result = await this.db.query(
-            `UPDATE products
-              SET is_active = $1,
-                  updated_at = NOW()
-            WHERE id = $2
-              AND purged_at IS NULL
-            RETURNING *`,
-            [isActive, productId]
+            `INSERT INTO product_moderation_flags (product_id, actor_id, reason)
+             SELECT id, $2, $3 FROM products WHERE id = $1 AND purged_at IS NULL
+             RETURNING id, product_id, reason, status, created_at`,
+            [productId, actorId, reason]
         );
         return result.rows[0] ?? null;
     }
@@ -521,51 +532,6 @@ class AnalyticsRepository {
             [...params, limit]
         );
         return result.rows;
-    }
-
-    async updateSellerApproval(sellerId, isVerified, canSell, client) {
-        const result = await client.query(
-            `UPDATE users
-                SET is_verified = $2,
-                    seller_can_sell = $3,
-                    seller_onboarding_completed = CASE WHEN $3 THEN TRUE ELSE seller_onboarding_completed END,
-                    updated_at = NOW()
-              WHERE id = $1
-                AND role = 'seller'
-              RETURNING id, name, email, role, seller_type, is_verified, seller_can_sell, seller_onboarding_completed`,
-            [sellerId, isVerified, canSell]
-        );
-        return result.rows[0] ?? null;
-    }
-
-    async insertSellerAction(actionData, client) {
-        const { id, sellerId, adminId, actionType, note } = actionData;
-        const result = await client.query(
-            `INSERT INTO admin_seller_actions (id, seller_id, admin_id, action_type, note)
-             VALUES ($1, $2, $3, $4, $5)
-             RETURNING id, seller_id, action_type, note, created_at`,
-            [id, sellerId, adminId, actionType, note || null]
-        );
-        return result.rows[0] ?? null;
-    }
-
-    async findSellerById(sellerId, client) {
-        const result = await client.query(
-            `SELECT id FROM users WHERE id = $1 AND role = 'seller' LIMIT 1`,
-            [sellerId]
-        );
-        return result.rows[0] ?? null;
-    }
-
-    async applySellPenalty(sellerId, client) {
-        await client.query(
-            `UPDATE users
-                SET is_verified = FALSE,
-                    seller_can_sell = FALSE,
-                    updated_at = NOW()
-              WHERE id = $1`,
-            [sellerId]
-        );
     }
 
     async updateUserVerification(userId, isVerified) {

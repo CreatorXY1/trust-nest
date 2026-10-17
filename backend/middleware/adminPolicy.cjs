@@ -7,7 +7,7 @@ const CANONICAL_MODULES = {
     // Admin Team is a governed workforce surface available only to roles that
     // also carry the explicit admin_team.* permission in CANONICAL_POLICY.
     TRUST_SAFETY_AND_RESOLUTION: ['disputes', 'buyer_support', 'store_hub_recovery', 'dashboard', 'admin_team', 'cases'],
-    MARKETPLACE_AND_CATALOG: ['sellers', 'products', 'dashboard', 'admin_team', 'cases'],
+    MARKETPLACE_AND_CATALOG: ['products', 'dashboard', 'admin_team', 'cases'],
     STORE_HUB_AND_ACCOUNT_OPERATIONS: ['store_hub', 'users', 'dashboard', 'admin_team'],
     FINANCE_AND_ESCROW: ['payments', 'dashboard', 'admin_team', 'cases'],
     PLATFORM_GOVERNANCE: [
@@ -58,9 +58,6 @@ const CANONICAL_POLICY = {
     MARKETPLACE_AND_CATALOG: {
         TEAM_MEMBER: [
             'dashboard.view',
-            'sellers.view',
-            'sellers.review_verification',
-            'sellers.record_action',
             'products.view',
             'products.review',
             'cases.docket.view',
@@ -71,15 +68,9 @@ const CANONICAL_POLICY = {
         ],
         TEAM_LEADER: [
             'dashboard.view',
-            'sellers.view',
-            'sellers.review_verification',
-            'sellers.record_action',
             'products.view',
             'products.review',
             'escrow.settings.update',
-            'sellers.suspend_verification',
-            'sellers.reinstate_verification',
-            'sellers.update_approval',
             'admin_team.view',
             'admin.invite.generate',
             'admin.invite.revoke',

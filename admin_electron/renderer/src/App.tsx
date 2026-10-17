@@ -4,7 +4,7 @@ import type { AdminUser, LoginResult } from '../../shared/ipc-contracts';
 import { SplashScreen } from './views/SplashScreen';
 import { LoginView } from './views/LoginView';
 import { OtpChallengeView } from './views/OtpChallengeView';
-import { RegisterModal } from './views/RegisterModal';
+import { RegisterView } from './views/RegisterView';
 import { AdminShell } from './views/AdminShell';
 import { AssignmentRequiredView } from './views/AssignmentRequiredView';
 
@@ -148,15 +148,7 @@ export const App: React.FC = () => {
 
     case 'REGISTER':
       return (
-        <>
-          {/* Login is behind the modal */}
-          <LoginView
-            onAuthenticated={handleAuthenticated}
-            onOtpRequired={handleOtpRequired}
-            onRegister={handleRegister}
-          />
-          <RegisterModal onRegistered={handleRegistered} onCancel={handleRegisterCancel} />
-        </>
+        <RegisterView onRegistered={handleRegistered} onCancel={handleRegisterCancel} />
       );
 
     case 'ASSIGNMENT_REQUIRED':

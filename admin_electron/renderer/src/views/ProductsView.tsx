@@ -11,7 +11,7 @@ interface ProductsViewProps {
 
 interface ReviewModalState {
   product: AdminProductRecord;
-  action: 'APPROVE' | 'REJECT' | 'FLAG';
+  action: 'FLAG';
   reason: string;
   submitting: boolean;
   error: string | null;
@@ -116,7 +116,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
     try {
       await api.reviewProduct({ productId: modal.product.id, action: modal.action, reason: modal.reason || undefined });
       setModal(null);
-      setSuccessMsg(`Product "${modal.product.name}" ${modal.action.toLowerCase()}d successfully.`);
+      setSuccessMsg(`Product "${modal.product.name}" flagged for review.`);
       setTimeout(() => setSuccessMsg(null), 3000);
       load(search, statusFilter);
     } catch (err) {
@@ -167,8 +167,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
         <select id="products-status-filter" className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status">
           <option value="">All Statuses</option>
           <option value="active">Active</option>
-          <option value="pending">Pending Review</option>
           <option value="flagged">Flagged</option>
+          <option value="inactive">Inactive</option>
           <option value="archived">Archived</option>
         </select>
         <input
@@ -199,36 +199,37 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
                 <th>Price</th>
                 <th>Stock</th>
                 <th>Status</th>
+                <th>Customer feedback</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {products.length === 0 ? (
-                <tr><td colSpan={7} className="empty-cell">No products found</td></tr>
+                <tr><td colSpan={8} className="empty-cell">No products found</td></tr>
               ) : (
                 products.map((p) => (
                   <tr key={p.id}>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {p.imageUrl && <img src={p.imageUrl} alt="" style={{ width: 32, height: 32, objectFit: 'cover', borderRadius: '4px' }} />}
-                        <span>{p.name}</span>
+                        {p.images.length > 0 ? <img src={p.images[0]} alt={`${p.name} product`} style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: '6px', flexShrink: 0 }} /> : <div aria-label="No product image" style={{ width: 64, height: 64, display: 'grid', placeItems: 'center', background: 'var(--color-surface)', borderRadius: '6px', flexShrink: 0 }}>📦</div>}
+                        <div><span>{p.name}</span><div className="text-sm">{p.images.length} image{p.images.length === 1 ? '' : 's'}</div></div>
                       </div>
                     </td>
                     <td className="text-sm">{p.sellerName}</td>
                     <td className="text-sm">{p.category}</td>
                     <td className="text-sm">{p.currency} {p.price.toFixed(2)}</td>
-                    <td className="text-sm">{p.stockQuantity}</td>
+                    <td className="text-sm">{p.stockQuantity} {p.stockQuantity === 1 ? 'unit' : 'units'}</td>
                     <td>
-                      <span className={`badge ${p.status === 'active' ? 'badge-success' : p.status === 'flagged' ? 'badge-danger' : 'badge-neutral'}`}>
-                        {p.status}
-                      </span>
+                      <span className={`badge ${p.isActive && !p.isArchived ? 'badge-success' : 'badge-neutral'}`}>{p.isArchived ? 'Archived' : p.isActive ? 'Active' : 'Inactive'}</span>
+                      {p.moderationFlag && <div><span className="badge badge-danger" title={p.moderationFlag.reason}>Flagged</span></div>}
+                    </td>
+                    <td className="text-sm" style={{ minWidth: 220, maxWidth: 360, whiteSpace: 'normal' }}>
+                      <strong>{p.averageRating.toFixed(1)} / 5</strong> · {p.reviewCount} review{p.reviewCount === 1 ? '' : 's'}
+                      {p.reviews.length ? <ul style={{ margin: '0.4rem 0 0', paddingLeft: '1rem' }}>{p.reviews.map((review) => <li key={review.id}><strong>{review.buyerName}</strong> ({review.rating}/5): {review.body || 'No written comment'}</li>)}</ul> : <div>No customer comments yet.</div>}
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '4px' }}>
-                        {p.status !== 'active' && (
-                          <button id={`product-approve-${p.id.slice(-6)}`} type="button" className="btn btn-sm btn-primary" onClick={() => openReviewModal(p, 'APPROVE')}>Approve</button>
-                        )}
-                        {p.status !== 'flagged' && (
+                        {!p.moderationFlag && (
                           <button id={`product-flag-${p.id.slice(-6)}`} type="button" className="btn btn-sm btn-danger" onClick={() => openReviewModal(p, 'FLAG')}>Flag</button>
                         )}
                       </div>
@@ -244,17 +245,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
       {modal && (
         <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="product-review-title">
           <div className="modal-card">
-            <h2 id="product-review-title" className="modal-title">{modal.action} Product</h2>
+            <h2 id="product-review-title" className="modal-title">Flag Product for Review</h2>
             <p className="modal-subtitle">"{modal.product.name}" by {modal.product.sellerName}</p>
+            <p className="text-sm">Flagging records a concern for follow-up and does not approve, hide, or remove the listing.</p>
             <div className="form-group">
-              <label htmlFor="product-review-reason" className="form-label">Reason (optional)</label>
+              <label htmlFor="product-review-reason" className="form-label">Reason (required)</label>
               <textarea
                 id="product-review-reason"
                 className="form-textarea"
                 rows={3}
                 value={modal.reason}
                 onChange={(e) => setModal((m) => m ? { ...m, reason: e.target.value } : m)}
-                placeholder="Provide a reason for this moderation action…"
+                placeholder="Describe the suspected issue or anomaly…"
               />
             </div>
             {modal.error && <div className="alert alert-danger">{modal.error}</div>}
@@ -263,12 +265,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
               <button
                 id="confirm-product-review-btn"
                 type="button"
-                className={`btn ${modal.action === 'APPROVE' ? 'btn-primary' : 'btn-danger'}`}
+                className="btn btn-danger"
                 onClick={handleReview}
-                disabled={modal.submitting}
+                disabled={modal.submitting || !modal.reason.trim()}
                 aria-busy={modal.submitting}
               >
-                {modal.submitting ? 'Processing…' : `Confirm ${modal.action}`}
+                {modal.submitting ? 'Processing…' : 'Flag product'}
               </button>
             </div>
           </div>

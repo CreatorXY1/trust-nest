@@ -94,13 +94,13 @@ class AnalyticsController {
      * PATCH /api/admin/product-category/products/:id/review
      */
     reviewProduct = async (req, res) => {
-        const isActive = this.toBoolean(req.body?.isActive, true);
+        const reason = String(req.body?.reason ?? '').trim();
+        if (!reason || reason.length > 500) return res.status(400).json({ message: 'A reason between 1 and 500 characters is required to flag a product.' });
 
         try {
             const data = await this.analyticsService.reviewProduct(req.params.id, {
-                isActive,
-                reviewNote: req.body?.reviewNote,
-                flags: req.body?.flags,
+                reason,
+                actorId: req.user?.id ?? req.user?.userId,
             });
             if (!data) {
                 return res.status(404).json({ message: 'Product not found' });
@@ -191,80 +191,6 @@ class AnalyticsController {
         } catch (err) {
             console.error('[AdminUsersList]', this.formatError(err));
             return res.status(500).json({ message: 'Failed to load admin users' });
-        }
-    };
-
-    /**
-     * GET /api/admin/sellers
-     */
-    listAdminSellers = async (req, res) => {
-        const sellerType = String(req.query?.sellerType ?? '').trim().toLowerCase();
-        const q = String(req.query?.q ?? '').trim();
-        const requestedLimit = this.toInteger(req.query?.limit, 100);
-        const limit = Math.min(Math.max(requestedLimit, 1), 300);
-
-        try {
-            const data = await this.analyticsService.listAdminUsers({
-                role: 'seller',
-                sellerType,
-                q,
-                includeDeleted: false,
-                limit,
-            });
-            return res.json(data);
-        } catch (err) {
-            console.error('[AdminSellersList]', this.formatError(err));
-            return res.status(500).json({ message: 'Failed to load sellers' });
-        }
-    };
-
-    /**
-     * PATCH /api/admin/sellers/:id/approval
-     */
-    updateSellerApproval = async (req, res) => {
-        const isVerified = this.toBoolean(req.body?.isVerified, false);
-        const canSell = this.toBoolean(req.body?.canSell, false);
-        const note = this.sanitizeText(req.body?.note, 1000);
-
-        try {
-            const data = await this.analyticsService.updateSellerApproval(
-                req.params.id,
-                { isVerified, canSell, note },
-                req.user.id
-            );
-            if (!data) {
-                return res.status(404).json({ message: 'Seller not found' });
-            }
-            if (data.error) return res.status(data.status ?? 409).json({ message: data.error });
-            this.securityLogger?.warn('admin_seller_approval_updated', req, { sellerId: req.params.id, isVerified, canSell });
-            return res.json(data);
-        } catch (err) {
-            console.error('[AdminSellerApproval]', this.formatError(err));
-            return res.status(500).json({ message: 'Failed to update seller approval' });
-        }
-    };
-
-    /**
-     * POST /api/admin/sellers/:id/actions
-     */
-    recordSellerAction = async (req, res) => {
-        const actionType = String(req.body?.actionType ?? '').trim().toUpperCase();
-        const note = this.sanitizeText(req.body?.note, 1000);
-
-        try {
-            const result = await this.analyticsService.recordSellerAction(
-                req.params.id,
-                { actionType, note },
-                req.user.id
-            );
-            if (result.error) {
-                return res.status(result.status).json({ message: result.error });
-            }
-            this.securityLogger?.warn('admin_seller_action_recorded', req, { sellerId: req.params.id, actionType });
-            return res.status(201).json(result);
-        } catch (err) {
-            console.error('[AdminSellerAction]', this.formatError(err));
-            return res.status(500).json({ message: 'Failed to record seller action' });
         }
     };
 

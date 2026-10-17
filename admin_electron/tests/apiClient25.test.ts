@@ -128,23 +128,6 @@ describe('AdminApiClient — listAdminUsers', () => {
   });
 });
 
-describe('AdminApiClient — listAdminSellers', () => {
-  it('GET /admin/sellers with seller filters, not the governance-only users route', async () => {
-    const fetch = makeFetchMock(200, { users: [] });
-    vi.stubGlobal('fetch', fetch);
-    const client = new AdminApiClient(BACKEND);
-    await client.listAdminSellers(TOKEN, { q: 'North Star', status: 'business', limit: 50 });
-    const [url] = fetch.mock.calls[0];
-    expect(url).toContain('/admin/sellers?');
-    expect(url).not.toContain('/admin/users');
-    expect(url).not.toContain('role=');
-    expect(url).toContain('sellerType=business');
-    expect(url).toContain('q=North+Star');
-    expect(url).toContain('limit=50');
-    vi.unstubAllGlobals();
-  });
-});
-
 describe('AdminApiClient — updateUserVerification', () => {
   it('PATCH /admin/users/:id/verify with isVerified only', async () => {
     const fetch = makeFetchMock(200, { user: { id: 'u1', isVerified: true } });
