@@ -78,9 +78,9 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
   {
     label: 'Platform Governance',
     modules: [
-      { id: 'admin-team',    label: 'Admin Team',    icon: '🛡',  team: '5', active: true, targetJob: 'Job 2.7' },
-      { id: 'delivery-gates', label: 'Delivery Runtime Gate', icon: '🔒', team: '5', active: true, targetJob: 'Governed', moduleKey: 'platform_governance' },
-      { id: 'system-settings', label: 'System Settings', icon: '⚙', team: '5', active: true, targetJob: 'Read only', moduleKey: 'platform_governance' },
+      { id: 'admin-team',    label: 'Admin Team',    icon: 'ti ti-shield-lock',  team: '5', active: true, targetJob: 'Job 2.7' },
+      { id: 'delivery-gates', label: 'Delivery Runtime Gate', icon: 'ti ti-lock', team: '5', active: true, targetJob: 'Governed', moduleKey: 'platform_governance' },
+      { id: 'system-settings', label: 'System Settings', icon: 'ti ti-settings', team: '5', active: true, targetJob: 'Read only', moduleKey: 'platform_governance' },
     ],
   },
   {
@@ -244,7 +244,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             onClick={() => { setActiveModule('dashboard'); setForbiddenError(null); setMobileNavOpen(false); }}
             aria-current={activeModule === 'dashboard' ? 'page' : undefined}
           >
-            <span className="nav-item-icon" aria-hidden="true">⊞</span>
+            <span className="nav-item-icon" aria-hidden="true"><i className="ti ti-layout-dashboard" /></span>
             <span className="nav-item-label">Dashboard</span>
             <span className="nav-item-badge nav-item-badge--active">Job 2.5</span>
           </button>
@@ -264,7 +264,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                   aria-disabled={!mod.active}
                   title={mod.active ? mod.label : `${mod.label} — Available in ${mod.targetJob}`}
                 >
-                  <span className="nav-item-icon" aria-hidden="true">{mod.icon}</span>
+                    <span className="nav-item-icon" aria-hidden="true"><i className={mod.icon} /></span>
                   <span className="nav-item-label">{mod.label}</span>
                   <span className={`nav-item-badge${mod.active ? ' nav-item-badge--active' : ''}`}>
                     {mod.targetJob}

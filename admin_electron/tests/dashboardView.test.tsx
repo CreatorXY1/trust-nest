@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AdminApi } from '../preload/index';
 import { DashboardView } from '../renderer/src/views/DashboardView';
 
-const orders = Array.from({ length: 7 }, (_, index) => ({
+const orders = Array.from({ length: 10 }, (_, index) => ({
   id: `order-${index + 1}`, status: index === 0 ? 'DISPUTED' : 'PENDING', total: 120 + index,
   buyerName: `Buyer ${index + 1}`, itemCount: 1, sellerCount: 1,
   createdAt: `2026-10-17T0${index}:00:00.000Z`,
@@ -26,17 +26,17 @@ describe('Platform Overview operational panels', () => {
 
     await screen.findByText('Platform Overview');
     expect(await screen.findByText('Admin API reachable')).toBeDefined();
-    expect(screen.getByText('Recent operational records')).toBeDefined();
-    expect(screen.getByText(/not an audit or state-transition timeline/)).toBeDefined();
-    expect(screen.getAllByText('1')).toHaveLength(2);
-    expect(screen.getByText(/Buyer 1.*order order-1/)).toBeDefined();
-    expect(screen.getAllByRole('row')).toHaveLength(8);
+    expect(screen.getByText('RUNTIME AUDIT SEQUENCE')).toBeDefined();
+    expect(screen.getByText(/does not provide an audit event stream or runtime gate state/)).toBeDefined();
+    expect(screen.getAllByText('1')).toHaveLength(1);
+    expect(screen.getAllByText('Buyer 1')).toHaveLength(2);
+    expect(screen.getAllByRole('row')).toHaveLength(11);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    await waitFor(() => expect(screen.getByText('Buyer 6')).toBeDefined());
+    await waitFor(() => expect(screen.getByText('Buyer 9')).toBeDefined());
     expect(screen.queryByText('Buyer 2')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open docket' }));
     expect(onOpenDispute).toHaveBeenCalledWith('dispute-1');
     expect(pingBackend).toHaveBeenCalledTimes(1);
   });

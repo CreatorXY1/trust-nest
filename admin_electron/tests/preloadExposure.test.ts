@@ -64,6 +64,7 @@ describe('Preload API Surface & Renderer Isolation', () => {
       'getProductsSummary',
       'listProducts',
       'reviewProduct',
+      'getProductReviewDetail',
       'getProductsEscrowFeePolicy',
       'updateProductsEscrowFeePolicy',
       'getBuyerSupportSummary',
