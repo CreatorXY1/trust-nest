@@ -37,6 +37,13 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
     && changeReason.trim().length > 0
     && changeReference.trim().length > 0
     && !busy;
+  const allAttested = attested.length === PREREQUISITES.length;
+
+  const copyEvidenceReferences = async () => {
+    const references = PREREQUISITES.map((id) => `${id}\t${evidenceReferences[id]?.trim() ?? ''}`).join('\n');
+    try { await navigator.clipboard.writeText(references); }
+    catch { setError('Clipboard access is unavailable. Select and copy the evidence references manually.'); }
+  };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -87,38 +94,37 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
 
   return (
     <div className="view-container admin-workspace delivery-gate-workspace" aria-labelledby="delivery-gate-title">
-      <header className="view-header">
+      <header className="view-header delivery-gate-header">
         <div>
-          <p className="workspace-eyebrow">PLATFORM GOVERNANCE · CONTROLLED OPERATION</p>
+          <p className="workspace-eyebrow">GOVERNED DEPLOYMENT / PRODUCTION</p>
           <h1 id="delivery-gate-title" className="view-title">Delivery Completion Gate</h1>
-          <p className="view-subtitle">A governed production transition that enables delivery completion runtime commands. The server remains authoritative for permissions, current state, version, and prerequisite identifiers.</p>
+          <p className="view-subtitle">Controlled state change for delivery completion runtime commands. Server authorization and row-version checks remain authoritative.</p>
         </div>
-        <span className="delivery-gate-state-tag">Gate: DELIVERY_COMPLETION</span>
+        <div className="delivery-gate-header-meta"><span className="delivery-gate-audit-mode">AUDIT METADATA RECORDED</span><span className="delivery-gate-state-tag">Gate · DELIVERY_COMPLETION</span></div>
       </header>
 
-      <section className="delivery-gate-warning" role="note" aria-label="Snapshot requirement">
-        <strong>Read-only snapshot required immediately before submission</strong>
-        <p>This screen has no snapshot endpoint and does not fetch gate state. Take a fresh production snapshot using the approved operational process, confirm the gate is CLOSED, and enter its authoritative version below. A stale version is rejected by the server; this screen will not retry it.</p>
+      <section className="delivery-gate-warning" role="note" aria-label="Critical production concurrency warning">
+        <span className="delivery-gate-warning-icon" aria-hidden="true">!</span><div>
+          <strong>Critical production change · fresh state required</strong>
+          <p>This screen cannot read the current gate state or create a snapshot. Use the approved read-only process immediately before submission, confirm the gate is CLOSED, and enter its authoritative version. The server rejects stale versions; this screen will not retry.</p>
+        </div>
       </section>
 
       <form onSubmit={handleSubmit} className="delivery-gate-form">
+        <div className="delivery-gate-control-column">
         <section className="data-section delivery-gate-version-card" aria-labelledby="delivery-gate-version-title">
           <div className="workspace-section-heading">
-            <div><p className="workspace-eyebrow">CONCURRENCY CONTROL</p><h2 id="delivery-gate-version-title" className="section-title">Gate version and change record</h2></div>
-            <div className="delivery-gate-snapshot-control"><span className="workspace-readonly">Snapshot unavailable</span><button type="button" className="btn btn-secondary" disabled title="No read-only snapshot operation is available in the current API contract">Take read-only snapshot</button></div>
+            <div><p className="workspace-eyebrow">CONCURRENCY CONTROL</p><h2 id="delivery-gate-version-title" className="section-title">Gate version</h2><p className="workspace-panel-caption">Target identifier: <code className="mono">DELIVERY_COMPLETION</code></p></div>
+            <div className="delivery-gate-snapshot-control"><span className="workspace-readonly">Snapshot action unavailable</span><button type="button" className="btn btn-secondary" disabled title="No read-only snapshot operation is available in the current API contract">Take snapshot</button></div>
           </div>
           <div className="delivery-gate-fields">
             <div className="form-field">
               <label className="form-label" htmlFor="delivery-gate-version">Authoritative version from fresh snapshot</label>
-              <input id="delivery-gate-version" className="input-field mono" type="number" min="1" step="1" inputMode="numeric" value={expectedVersion} onChange={(event) => { setExpectedVersion(event.target.value); setFreshSnapshotConfirmed(false); }} required aria-describedby="delivery-gate-version-help" />
+              <div className="delivery-gate-version-input-row"><input id="delivery-gate-version" className="input-field mono" type="number" min="1" step="1" inputMode="numeric" value={expectedVersion} onChange={(event) => { setExpectedVersion(event.target.value); setFreshSnapshotConfirmed(false); }} required aria-describedby="delivery-gate-version-help" /><div className="delivery-gate-version-stepper"><button type="button" aria-label="Decrease version" disabled={!hasValidVersion || versionValue <= 1} onClick={() => { setExpectedVersion(String(versionValue - 1)); setFreshSnapshotConfirmed(false); }}>−</button><button type="button" aria-label="Increase version" disabled={!hasValidVersion || versionValue >= Number.MAX_SAFE_INTEGER} onClick={() => { setExpectedVersion(String(versionValue + 1)); setFreshSnapshotConfirmed(false); }}>+</button></div></div>
               <p id="delivery-gate-version-help" className="form-hint">The server locks the gate row and compares this version before changing state. Snapshot retrieval is not available in the current API contract; obtain this version using the approved read-only process.</p>
             </div>
             <label className="delivery-gate-snapshot-attestation"><input type="checkbox" checked={freshSnapshotConfirmed} onChange={(event) => setFreshSnapshotConfirmed(event.target.checked)} /><span>I just obtained a fresh read-only snapshot through the approved operational process and confirmed DELIVERY_COMPLETION is CLOSED. This is my attestation; the client cannot verify the snapshot.</span></label>
-            <div className="form-field">
-              <label className="form-label" htmlFor="delivery-gate-reason">Change reason</label>
-              <textarea id="delivery-gate-reason" className="input-field delivery-gate-textarea" maxLength={1024} value={changeReason} onChange={(event) => setChangeReason(event.target.value)} required />
-              <p className="form-hint">Required audit reason, up to 1,024 characters.</p>
-            </div>
+            <div className="form-field"><label className="form-label" htmlFor="delivery-gate-reason">Change reason</label><textarea id="delivery-gate-reason" className="input-field delivery-gate-textarea" maxLength={1024} value={changeReason} onChange={(event) => setChangeReason(event.target.value)} required /><p className="form-hint">Ledger note recorded as the required audit reason, up to 1,024 characters.</p></div>
             <div className="form-field delivery-gate-reference-field">
               <label className="form-label" htmlFor="delivery-gate-reference">Change record reference</label>
               <input id="delivery-gate-reference" className="input-field mono" type="text" maxLength={512} value={changeReference} onChange={(event) => setChangeReference(event.target.value)} required />
@@ -127,16 +133,27 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
           </div>
         </section>
 
+        <section className="data-section delivery-gate-execution-card" aria-labelledby="delivery-gate-execution-title">
+          <div className="workspace-section-heading"><div><p className="workspace-eyebrow">CHANGE EXECUTION</p><h2 id="delivery-gate-execution-title" className="section-title">Readiness &amp; attestation</h2></div><span className="delivery-gate-progress-label">{completeEvidence.length}/{PREREQUISITES.length}</span></div>
+          <div className="delivery-gate-progress" role="progressbar" aria-label="Completed prerequisite evidence" aria-valuemin={0} aria-valuemax={PREREQUISITES.length} aria-valuenow={completeEvidence.length}><span style={{ width: `${(completeEvidence.length / PREREQUISITES.length) * 100}%` }} /></div>
+          <dl className="delivery-gate-operation-facts"><div><dt>Target state</dt><dd>OPEN · requires fresh CLOSED snapshot</dd></div><div><dt>Current state</dt><dd>Unavailable from this client</dd></div><div><dt>Execution status</dt><dd>{busy ? 'Submitting one governed request…' : result ? 'Accepted by server' : 'Awaiting operator attestations'}</dd></div><div><dt>Operator identity</dt><dd>Session-enforced · not surfaced here</dd></div></dl>
+          <div className="delivery-gate-zero-trust"><strong>Zero-trust prerequisite</strong><span>References are operator attestations. The backend validates IDs and records references; it does not inspect artifact contents.</span></div>
+        </section>
+
+        <section className="data-section delivery-gate-support-card"><p className="workspace-eyebrow">GOVERNED OPERATION</p><h2 className="section-title">Before opening the gate</h2><ul><li>Verify production state and version independently.</li><li>Attach the approved change record and all nine evidence references.</li><li>Confirm the action with the exact phrase below.</li></ul><p>Audit metadata is returned by the service; cryptographic ledger verification is not exposed in this client.</p></section>
+        </div>
+
         <section className="data-section delivery-gate-evidence-card" aria-labelledby="delivery-gate-evidence-title">
           <div className="workspace-section-heading">
-            <div><p className="workspace-eyebrow">OPERATOR ATTESTATION</p><h2 id="delivery-gate-evidence-title" className="section-title">Prerequisite evidence references</h2><p className="workspace-panel-caption">For each requirement, provide a reference and attest that it supports the prerequisite. The backend validates the exact IDs and records references; it does not inspect artifact contents.</p></div>
+            <div><p className="workspace-eyebrow">OPERATOR ATTESTATION</p><h2 id="delivery-gate-evidence-title" className="section-title">Prerequisite evidence</h2><p className="workspace-panel-caption">Provide one reference per requirement and attest that it supports the prerequisite. The service validates IDs, not artifact contents.</p></div>
             <span className="workspace-count" aria-live="polite">{completeEvidence.length} of {PREREQUISITES.length} complete</span>
           </div>
-          <div className="delivery-gate-evidence-list">
+          <div className="delivery-gate-evidence-toolbar"><label><input type="checkbox" checked={allAttested} ref={(element) => { if (element) element.indeterminate = attested.length > 0 && !allAttested; }} onChange={(event) => setAttested(event.target.checked ? [...PREREQUISITES] : [])} /> Select all attestations</label><button type="button" className="btn btn-secondary" onClick={() => void copyEvidenceReferences()}>Copy evidence list</button></div>
+          <div className="delivery-gate-evidence-list" role="list">
             {PREREQUISITES.map((id) => {
               const checked = attested.includes(id);
               return (
-                <div className={`delivery-gate-evidence-row${checked ? ' is-attested' : ''}`} key={id}>
+                <div className={`delivery-gate-evidence-row${checked ? ' is-attested' : ''}`} key={id} role="listitem">
                   <label className="delivery-gate-attestation">
                     <input type="checkbox" checked={checked} onChange={(event) => setAttested((current) => event.target.checked ? [...current, id] : current.filter((item) => item !== id))} />
                     <span className="sr-only">Attest that the reference supports {id.replace(/_/g, ' ')}</span>
@@ -172,6 +189,8 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
           </button>
         </section>
       </form>
+      <section className="delivery-gate-audit-footer" aria-label="Gate audit and runtime details"><span><small>AUDIT RECORD</small><strong>{result ? `Gate version ${result.version} accepted` : 'No change requested'}</strong></span><span><small>CRYPTOGRAPHIC LEDGER</small><strong>Verification unavailable in client</strong></span><span><small>RUNTIME STATE</small><strong>Not exposed by current API</strong></span><span><small>LAST CHANGE</small><strong>{result?.changedAt ? new Date(result.changedAt).toLocaleString() : 'Not available'}</strong></span></section>
+      <div className="delivery-gate-runtime-strip"><span><i aria-hidden="true" /> Runtime telemetry not exposed</span><span>Gate state unavailable</span><span>Production snapshot unavailable</span></div>
     </div>
   );
 };

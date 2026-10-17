@@ -63,6 +63,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
   const [memberQuery, setMemberQuery] = useState('');
   const [memberStatusFilter, setMemberStatusFilter] = useState('ALL');
   const [memberPage, setMemberPage] = useState(0);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const MEMBERS_PER_PAGE = 10;
 
   const allowedEnrollmentTeams = useMemo(
@@ -90,6 +91,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
       ]);
       setMembers(memberResult.members);
       setEnrollments(enrollmentResultData.enrollments);
+      setLastUpdated(new Date().toISOString());
     } catch (err) {
       if (isAuthError(err)) { onAuthError(); return; }
       if (isForbidden(err)) { onForbidden(errorMessage(err)); return; }
@@ -166,25 +168,25 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
 
   return (
     <div className="view-container admin-workspace admin-team-workspace">
-      <div className="view-header">
+      <div className="view-header admin-team-header">
         <div>
           <p className="workspace-eyebrow">PLATFORM GOVERNANCE</p>
           <h1 className="view-title">Admin Team</h1>
-          <p className="view-subtitle">Governed administrative workforce and assignment state.</p>
+          <p className="view-subtitle">Governed enrollment and assignment registry for your authorized scope.</p>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={() => void load()}>↻ Refresh</button>
+        <div className="admin-team-header-meta"><span className="admin-registry-tag"><i aria-hidden="true" /> Scoped registry loaded</span><span className="admin-team-updated">{lastUpdated ? `Updated ${new Date(lastUpdated).toLocaleTimeString()}` : 'Not yet refreshed'}</span><button type="button" className="btn btn-secondary" disabled={loading} onClick={() => void load()}>{loading ? 'Refreshing…' : '↻ Refresh'}</button></div>
       </div>
 
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      <section className="workspace-stat-grid" aria-label="Administrative directory summary">
-        <article className="workspace-stat"><span className="workspace-stat-label">Visible administrators</span><strong className="workspace-stat-value">{members.length.toLocaleString()}</strong></article>
-        <article className="workspace-stat workspace-stat--success"><span className="workspace-stat-label">Active assignments</span><strong className="workspace-stat-value">{members.filter((member) => member.assignmentStatus === 'ACTIVE').length.toLocaleString()}</strong></article>
-        <article className="workspace-stat workspace-stat--warning"><span className="workspace-stat-label">Suspended assignments</span><strong className="workspace-stat-value">{members.filter((member) => member.assignmentStatus === 'SUSPENDED').length.toLocaleString()}</strong></article>
-        {canProvisionEnrollment && <article className="workspace-stat workspace-stat--accent"><span className="workspace-stat-label">Visible enrollments</span><strong className="workspace-stat-value">{enrollments.length.toLocaleString()}</strong></article>}
+      <section className="workspace-stat-grid admin-team-summary-grid" aria-label="Administrative directory summary">
+        <article className="workspace-stat"><span className="workspace-stat-label">Administrators in scope</span><strong className="workspace-stat-value">{members.length.toLocaleString()}</strong><small>Authorized directory response</small></article>
+        <article className="workspace-stat workspace-stat--success"><span className="workspace-stat-label">Active assignments</span><strong className="workspace-stat-value">{members.filter((member) => member.assignmentStatus === 'ACTIVE').length.toLocaleString()}</strong><small>Current assignment state</small></article>
+        <article className="workspace-stat workspace-stat--warning"><span className="workspace-stat-label">Non-active assignments</span><strong className="workspace-stat-value">{members.filter((member) => member.assignmentStatus !== 'ACTIVE').length.toLocaleString()}</strong><small>Suspended, revoked or unassigned</small></article>
       </section>
+      <p className="admin-team-governance-note"><strong>Governance:</strong> Enrollment and assignment operations remain permission-checked by the Admin service. This view reflects returned records and does not indicate live synchronization or MFA status.</p>
       {canProvisionEnrollment ? (
         <section className="data-section admin-team-provision-card">
-          <div className="workspace-section-heading"><div><p className="workspace-eyebrow">CONTROLLED ACCESS</p><h2 className="section-title">Provision enrollment credential</h2><p className="view-subtitle">Issue a one-time credential for an authorized team. The employee uses it to register their Admin account.</p></div><span className="workspace-count">Permission checked</span></div>
+          <div className="workspace-section-heading"><div><p className="workspace-eyebrow">CONTROLLED ACCESS</p><h2 className="section-title">Provision enrollment credential</h2><p className="view-subtitle">Issue a one-time credential for an authorized team. The employee uses it to register their Admin account; server policy controls expiry.</p></div><span className="workspace-count">Permission checked</span></div>
           <form className="inline-form admin-team-enrollment-form" onSubmit={handleProvisionEnrollment}>
             <label className="form-group">
               <span className="form-label">Employee ID</span>

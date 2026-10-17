@@ -35,7 +35,16 @@ describe('Delivery Completion Gate governed UI', () => {
     container.querySelectorAll<HTMLInputElement>('.delivery-gate-attestation input[type="checkbox"]').forEach((checkbox) => fireEvent.click(checkbox));
     expect(openDeliveryCompletionGate).not.toHaveBeenCalled();
     expect((screen.getByRole('button', { name: 'Open DELIVERY_COMPLETION' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/has no snapshot endpoint and does not fetch gate state/)).toBeDefined();
+    expect(screen.getByText(/cannot read the current gate state or create a snapshot/)).toBeDefined();
+  });
+
+  it('provides bulk attestation without fabricating evidence references or enabling submission', () => {
+    renderGate();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all attestations' }));
+    expect((screen.getByRole('checkbox', { name: 'Select all attestations' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText(`0 of ${PREREQUISITES.length} complete`)).toBeDefined();
+    expect((screen.getByRole('button', { name: 'Open DELIVERY_COMPLETION' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Verification unavailable in client')).toBeDefined();
   });
 
   it('submits operator-entered attestations once after explicit confirmation', async () => {

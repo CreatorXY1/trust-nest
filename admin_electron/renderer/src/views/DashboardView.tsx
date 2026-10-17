@@ -20,7 +20,7 @@ function StatusBadge({ status }: { status: string }) {
   return <span className={`badge ${cls}`}>{status}</span>;
 }
 
-const ORDERS_PER_PAGE = 5;
+const ORDERS_PER_PAGE = 8;
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, onForbidden, onNavigate, onOpenDispute, availableModules }) => {
   const [data, setData] = useState<AdminOverviewData | null>(null);
@@ -89,11 +89,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, 
   });
   const orderPageCount = Math.max(1, Math.ceil(filteredOrders.length / ORDERS_PER_PAGE));
   const visibleOrders = filteredOrders.slice(orderPage * ORDERS_PER_PAGE, (orderPage + 1) * ORDERS_PER_PAGE);
-  const activeRecentDisputes = recentDisputes.filter((dispute) => dispute.status === 'OPEN' || dispute.status === 'IN_REVIEW');
-  const operationalRecords = [
-    ...recentOrders.map((order) => ({ id: `order-${order.id}`, kind: 'Order' as const, detail: `${order.status.replace(/_/g, ' ')}·${order.buyerName}`, createdAt: order.createdAt })),
-    ...recentDisputes.map((dispute) => ({ id: `dispute-${dispute.id}`, kind: 'Dispute' as const, detail: `${dispute.status.replace(/_/g, ' ')}·order ${dispute.orderId.slice(-8)}`, createdAt: dispute.createdAt })),
-  ].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 8);
   const copyOrderId = async (orderId: string) => {
     try { await navigator.clipboard.writeText(orderId); setCopyMessage(`Copied order ID ${orderId}`); }
     catch { setCopyMessage('Clipboard access is unavailable. Select the order ID to copy it manually.'); }
@@ -101,49 +96,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, 
 
   return (
     <div className="view-container admin-workspace dashboard-workspace">
-      <div className="view-header">
+      <div className="view-header dashboard-header">
         <div>
-          <p className="workspace-eyebrow">TRUSTNEST ADMIN</p>
+          <p className="workspace-eyebrow">PLATFORM GOVERNANCE / OVERVIEW</p>
           <h1 className="view-title">Platform Overview</h1>
-          <p className="view-subtitle">A current snapshot of the marketplace data available to your account.</p>
+          <p className="view-subtitle">Operational records available within your assigned Admin scope.</p>
         </div>
-        <button id="dashboard-refresh-btn" type="button" className="btn btn-secondary" onClick={load}>
-          ↻ Refresh
-        </button>
+        <div className="dashboard-header-actions">
+          <div className="dashboard-header-signals" aria-label="Platform governance data availability">
+            <span><small>ESCROW INTEGRITY</small><strong>Not exposed by API</strong></span>
+            <span><small>SYNC_ID</small><strong>Unavailable</strong></span>
+          </div>
+          <button id="dashboard-refresh-btn" type="button" className="btn btn-secondary" onClick={load}>↻ Refresh</button>
+        </div>
       </div>
 
       {/* Metric Cards */}
       <div className="workspace-stat-grid dashboard-stat-grid">
-        <div className="workspace-stat"><div className="workspace-stat-label">Total orders</div><div className="workspace-stat-value">{metrics.totalOrders.toLocaleString()}</div></div>
-        <div className="workspace-stat workspace-stat--accent"><div className="workspace-stat-label">Active orders</div><div className="workspace-stat-value">{metrics.activeOrders.toLocaleString()}</div></div>
-        <div className="workspace-stat workspace-stat--warning"><div className="workspace-stat-label">Open disputes</div><div className="workspace-stat-value">{metrics.openDisputes.toLocaleString()}</div></div>
-        <div className="workspace-stat"><div className="workspace-stat-label">Buyers</div><div className="workspace-stat-value">{metrics.buyers.toLocaleString()}</div></div>
-        <div className="workspace-stat"><div className="workspace-stat-label">Business sellers</div><div className="workspace-stat-value">{metrics.businessSellers.toLocaleString()}</div></div>
-        <div className="workspace-stat"><div className="workspace-stat-label">Administrators</div><div className="workspace-stat-value">{metrics.admins.toLocaleString()}</div></div>
-        {metrics.pendingAccountDeletions > 0 && (
-          <div className="workspace-stat workspace-stat--critical">
-            <div className="workspace-stat-label">Pending account deletions</div>
-            <div className="workspace-stat-value">{metrics.pendingAccountDeletions.toLocaleString()}</div>
-          </div>
-        )}
+        <div className="workspace-stat dashboard-stat--orders"><div className="workspace-stat-label">Total orders</div><div className="workspace-stat-value">{metrics.totalOrders.toLocaleString()}</div><small>Marketplace records</small></div>
+        <div className="workspace-stat workspace-stat--accent"><div className="workspace-stat-label">Active orders</div><div className="workspace-stat-value">{metrics.activeOrders.toLocaleString()}</div><small>Current order state</small></div>
+        <div className="workspace-stat workspace-stat--warning"><div className="workspace-stat-label">Open disputes</div><div className="workspace-stat-value">{metrics.openDisputes.toLocaleString()}</div><small>Current dispute state</small></div>
+        <div className="workspace-stat"><div className="workspace-stat-label">Buyers</div><div className="workspace-stat-value">{metrics.buyers.toLocaleString()}</div><small>Registered accounts</small></div>
+        <div className="workspace-stat"><div className="workspace-stat-label">Business sellers</div><div className="workspace-stat-value">{metrics.businessSellers.toLocaleString()}</div><small>Registered accounts</small></div>
+        <div className="workspace-stat"><div className="workspace-stat-label">Administrators</div><div className="workspace-stat-value">{metrics.admins.toLocaleString()}</div><small>Admin directory</small></div>
       </div>
 
-      <div className="dashboard-operations-grid">
-        <section className="data-section workspace-panel dashboard-runtime-panel" aria-labelledby="dashboard-runtime-title">
-          <div className="workspace-section-heading"><div><p className="workspace-eyebrow">LIVE CONNECTIVITY CHECK</p><h2 id="dashboard-runtime-title" className="section-title">Operational status</h2><p className="workspace-panel-caption">API reachability only; this does not establish service health or delivery-runtime readiness.</p></div><button type="button" className="btn btn-secondary dashboard-compact-action" disabled={reachabilityLoading} onClick={() => void checkReachability()}>{reachabilityLoading ? 'Checking…' : 'Check API'}</button></div>
-          <div className="dashboard-runtime-state" role="status"><span className={`dashboard-state-dot${reachability?.ok ? ' is-ok' : ''}`} />{reachabilityLoading ? 'Checking API reachability' : reachability?.ok ? 'Admin API reachable' : 'API reachability unavailable'}</div>
-          {reachability?.ok && <p className="workspace-panel-caption">HTTP {reachability.status}·{reachability.latencyMs.toLocaleString()} ms·checked {new Date(reachability.timestamp).toLocaleTimeString()}</p>}
-          <p className="workspace-note">Delivery gate state and infrastructure health are not exposed by this overview.</p>
-        </section>
-        <section className="data-section workspace-panel dashboard-escalations-panel" aria-labelledby="dashboard-escalations-title">
-          <div className="workspace-section-heading"><div><p className="workspace-eyebrow">RECENT OVERVIEW RECORDS</p><h2 id="dashboard-escalations-title" className="section-title">Active dispute escalations</h2><p className="workspace-panel-caption">Open and in-review disputes in the recent response only.</p></div><span className="section-count">{activeRecentDisputes.length}</span></div>
-          {activeRecentDisputes.length === 0 ? <div className="empty-state">No active disputes in the recent records returned.</div> : <ul className="dashboard-escalation-list">{activeRecentDisputes.slice(0, 4).map((dispute) => <li key={dispute.id}><span className="dashboard-escalation-marker" /><div className="dashboard-escalation-copy"><strong>{dispute.status.replace(/_/g, ' ')}</strong><span>{dispute.buyerName}·order {dispute.orderId.slice(-8)}</span></div>{canOpenDisputes && <button type="button" className="btn btn-sm btn-secondary" onClick={() => onOpenDispute(dispute.id)}>Open</button>}</li>)}</ul>}
-        </section>
-      </div>
-      <section className="data-section workspace-panel dashboard-activity-panel" aria-labelledby="dashboard-activity-title">
-        <div className="workspace-section-heading"><div><p className="workspace-eyebrow">CREATION TIMES·CURRENT STATES</p><h2 id="dashboard-activity-title" className="section-title">Recent operational records</h2><p className="workspace-panel-caption">A record-creation feed from this overview response, not an audit or state-transition timeline.</p></div></div>
-        {operationalRecords.length === 0 ? <div className="empty-state">No recent activity records are available.</div> : <ol className="dashboard-activity-list">{operationalRecords.map((record) => <li key={record.id}><span className="dashboard-activity-marker" /><div className="dashboard-activity-main"><strong>{record.kind} created</strong><span>{record.detail}</span></div><time dateTime={record.createdAt}>{Number.isNaN(Date.parse(record.createdAt)) ? 'Time unavailable' : new Date(record.createdAt).toLocaleString()}</time></li>)}</ol>}
-      </section>
       <div className="two-col-grid dashboard-content-grid">
         {/* Recent Orders */}
         <section className="data-section workspace-panel dashboard-orders-panel">
@@ -170,6 +147,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, 
                   <th>Order ID</th>
                   <th>Buyer</th>
                   <th>Status</th>
+                  <th>Items / shops</th>
                   <th>Total</th>
                   <th>Action</th>
                 </tr>
@@ -180,6 +158,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, 
                     <td className="mono">{o.id.slice(-8)}</td>
                     <td>{o.buyerName}</td>
                     <td><StatusBadge status={o.status} /></td>
+                    <td>{o.itemCount} items · {o.sellerCount} shops</td>
                     <td>₱{Number(o.total).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td>
                     <td><button type="button" className="btn btn-sm btn-secondary" onClick={() => void copyOrderId(o.id)}>Copy ID</button></td>
                   </tr>
@@ -193,7 +172,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, 
 
         {/* Recent Disputes */}
         <section className="data-section workspace-panel dashboard-disputes-panel">
-          <div className="workspace-section-heading"><div><p className="workspace-eyebrow">TRUST &amp; SAFETY</p><h2 className="section-title">Recent Disputes</h2><p className="workspace-panel-caption">Current dispute records available to your account.</p></div><span className="section-count">{recentDisputes.length}</span></div>
+          <div className="workspace-section-heading"><div><p className="workspace-eyebrow">TRUST &amp; SAFETY</p><h2 className="section-title">Recent Disputes</h2><p className="workspace-panel-caption">Current dispute records returned by the overview service.</p></div><span className="section-count">{recentDisputes.length}</span></div>
           {recentDisputes.length === 0 ? (
             <div className="empty-state">No recent disputes</div>
           ) : (
@@ -210,34 +189,49 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ api, onAuthError, 
               <tbody>
                 {recentDisputes.map((d: AdminRecentDispute) => (
                   <tr key={d.id}>
-                    <td className="mono">{d.id.slice(-8)}</td>
+                    <td className="mono">{d.id.slice(-8)}<small className="dashboard-record-subline">Order {d.orderId.slice(-8)}</small></td>
                     <td>{d.buyerName}</td>
                     <td><StatusBadge status={d.status} /></td>
                     <td>{Number.isNaN(Date.parse(d.createdAt)) ? '—' : new Date(d.createdAt).toLocaleDateString()}</td>
-                    {canOpenDisputes && <td><button type="button" className="btn btn-sm btn-secondary" onClick={() => onOpenDispute(d.id)}>Details</button></td>}
+                    {canOpenDisputes && <td><button type="button" className="btn btn-sm btn-secondary" onClick={() => onOpenDispute(d.id)}>Open docket</button></td>}
                   </tr>
                 ))}
               </tbody>
             </table></div>
           )}
+          <div className="dashboard-dispute-tools">
+            <div><strong>Case tools</strong><span>RFI creation and escrow holds require a case-specific authorized workflow.</span></div>
+            {availableModules.includes('cases') ? <button type="button" className="btn btn-sm btn-secondary" onClick={() => onNavigate('cases')}>Open Case Dockets &amp; RFIs</button> : <span className="dashboard-unavailable-action">Case workspace outside your scope</span>}
+            <span className="dashboard-unavailable-action">Escrow hold action unavailable in overview</span>
+          </div>
+          <div className="dashboard-dispute-audit-note"><span aria-hidden="true">◷</span><div><strong>Audit sequence unavailable</strong><small>The dashboard overview service returns current dispute state and creation time only. It does not provide audit events or evidence history.</small></div></div>
         </section>
       </div>
-      {availableModules.some((module) => ['buyer-support', 'cases', 'store-hub-recovery'].includes(module)) && (
-        <section className="data-section workspace-panel workspace-shortcuts">
-          <div><p className="workspace-eyebrow">AUTHORIZED WORKSPACES</p><h2 className="section-title">Continue to a team workflow</h2></div>
-          <div className="workspace-shortcut-list">
-            {([
-              ['buyer-support', 'Buyer Support', 'Review recent support records'],
-              ['cases', 'Case Dockets & RFIs', 'Open governed cross-team collaboration'],
-              ['store-hub-recovery', 'Manager Recovery', 'Review authorized recovery cases'],
-            ] as const).filter(([module]) => availableModules.includes(module)).map(([module, label, description]) => (
-              <button className="workspace-shortcut" type="button" key={module} onClick={() => onNavigate(module)}>
-                <span><strong>{label}</strong><small>{description}</small></span><span aria-hidden="true">↗</span>
-              </button>
-            ))}
-          </div>
+      <section className="dashboard-lower-grid" aria-label="Governance status and authorized navigation">
+        <section className="data-section workspace-panel dashboard-runtime-panel" aria-labelledby="dashboard-runtime-title">
+          <div className="workspace-section-heading"><div><p className="workspace-eyebrow">RUNTIME AUDIT SEQUENCE</p><h2 id="dashboard-runtime-title" className="section-title">Operational status</h2><p className="workspace-panel-caption">The overview API does not provide an audit event stream or runtime gate state.</p></div><button type="button" className="btn btn-secondary dashboard-compact-action" disabled={reachabilityLoading} onClick={() => void checkReachability()}>{reachabilityLoading ? 'Checking…' : 'Check API'}</button></div>
+          <div className="dashboard-runtime-state" role="status"><span className={`dashboard-state-dot${reachability?.ok ? ' is-ok' : ''}`} />{reachabilityLoading ? 'Checking Admin API reachability' : reachability?.ok ? 'Admin API reachable' : 'Admin API reachability unavailable'}</div>
+          {reachability?.ok && <p className="workspace-panel-caption">HTTP {reachability.status} · {reachability.latencyMs.toLocaleString()} ms · checked {new Date(reachability.timestamp).toLocaleTimeString()}</p>}
+          <p className="workspace-note">Escrow integrity, sync identifier, delivery gate state, and infrastructure health are not exposed here.</p>
         </section>
-      )}
+        {availableModules.some((module) => ['buyer-support', 'cases', 'store-hub-recovery'].includes(module)) && (
+          <section className="data-section workspace-panel workspace-shortcuts">
+            <div><p className="workspace-eyebrow">AUTHORIZED WORKSPACES</p><h2 className="section-title">Continue to a team workflow</h2></div>
+            <div className="workspace-shortcut-list">
+              {([
+                ['buyer-support', 'Buyer Support', 'Review available support records'],
+                ['cases', 'Case Dockets & RFIs', 'Open governed cross-team collaboration'],
+                ['store-hub-recovery', 'Manager Recovery', 'Review authorized recovery cases'],
+              ] as const).filter(([module]) => availableModules.includes(module)).map(([module, label, description]) => (
+                <button className="workspace-shortcut" type="button" key={module} onClick={() => onNavigate(module)}>
+                  <span><strong>{label}</strong><small>{description}</small></span><span aria-hidden="true">↗</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+      </section>
+      <p className="dashboard-feed-note">Recent order list: {recentOrders.length} records returned · recent disputes: {recentDisputes.length} records returned. KPI totals come from the overview service.</p>
     </div>
   );
 };

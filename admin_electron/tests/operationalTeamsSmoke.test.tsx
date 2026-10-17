@@ -246,6 +246,8 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     expect(screen.queryByRole('button', { name: /legacy seller approval/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /products/i })).toBeNull();
     expect(screen.getByRole('button', { name: /dashboard/i })).toBeDefined();
+    expect(adminTeamBtn.querySelector('.nav-item-icon i')?.classList.contains('ti-shield-lock')).toBe(true);
+    expect(screen.getByRole('button', { name: /dashboard/i }).querySelector('.nav-item-icon i')?.classList.contains('ti-layout-dashboard')).toBe(true);
 
     // Navigate to Admin Team view
     await act(async () => {
@@ -259,10 +261,14 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
 
   it('exposes read-only System Settings only to the Platform Governance assignment', async () => {
     const user = createTeamUser('PLATFORM_GOVERNANCE', ['platform_governance']);
+    if (user.assignmentContext) user.assignmentContext.functionalRole = 'PLATFORM_ADMINISTRATOR';
+    user.assignmentContext?.effectivePermissions?.push('delivery.runtime_gate.change');
     const { unmount } = render(<AdminShell user={user} onLogout={vi.fn()} />);
 
     const settingsButton = screen.getByRole('button', { name: /system settings/i });
     expect(settingsButton).toBeDefined();
+    expect(settingsButton.querySelector('.nav-item-icon i')?.classList.contains('ti-settings')).toBe(true);
+    expect(screen.getByRole('button', { name: /delivery runtime gate/i }).querySelector('.nav-item-icon i')?.classList.contains('ti-lock')).toBe(true);
     await act(async () => { fireEvent.click(settingsButton); });
     expect(await screen.findByRole('heading', { name: 'System Settings', level: 1 })).toBeDefined();
     expect(await screen.findByText('Reachable')).toBeDefined();
