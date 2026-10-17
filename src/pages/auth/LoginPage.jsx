@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
@@ -7,6 +7,7 @@ import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
 import OtpVerificationModal from '../../components/auth/OtpVerificationModal';
 import { PageLoader } from '../../components/ui/Spinner';
 import { getPortalHome as getAuthenticatedHome } from '../../utils/authSession';
+import AuthExperienceShell from '../../components/auth/AuthExperienceShell';
 import {
   getErrorDisplayInfo,
   getErrorSeverityClasses,
@@ -62,7 +63,7 @@ function portalFromPath(path) {
 // Helper function to get user-friendly error messages
 function getPortalDisplayName(portal) {
   const portalConfig = LOGIN_PORTALS.find(p => p.value === portal);
-  return portalConfig ? portalConfig.title : portal === 'seller' ? 'Seller Portal' : portal;
+  return portalConfig ? portalConfig.title : portal === 'seller' ? 'Store Hub Team' : portal;
 }
 
 export default function LoginPage() {
@@ -83,17 +84,8 @@ export default function LoginPage() {
     expiresIn: OTP_EXPIRES_IN_SECONDS,
   });
   const [submitting, setSubmitting] = useState(false);
-  const [portalLoading, setPortalLoading] = useState(false);
   const [error, setError] = useState('');
   const [errorDetails, setErrorDetails] = useState(null);
-  const portalRedirectTimer = useRef(null);
-
-  useEffect(() => {
-    return () => {
-      if (portalRedirectTimer.current) clearTimeout(portalRedirectTimer.current);
-    };
-  }, []);
-
   // Enhanced OAuth callback error handling from URL parameters
   useEffect(() => {
     const error = searchParams.get('error');
@@ -149,11 +141,7 @@ export default function LoginPage() {
 
   function choosePortal(portal) {
     if (portal === 'seller') {
-      setPortalLoading(true);
-      if (portalRedirectTimer.current) clearTimeout(portalRedirectTimer.current);
-      portalRedirectTimer.current = setTimeout(() => {
-        navigate('/seller/login', { replace: true, state: { from: location.state?.from } });
-      }, 500);
+      navigate('/store-hub/login', { replace: true, state: { from: location.state?.from } });
       return;
     }
     navigate(`/login?portal=${portal}`, { replace: true, state: location.state });
@@ -279,16 +267,6 @@ export default function LoginPage() {
 
   return (
     <>
-      {portalLoading && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 backdrop-blur-sm">
-          <div className="rounded-2xl border border-sky-200 bg-white px-6 py-5 text-center shadow-xl">
-            <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-sky-200 border-t-sky-600" aria-hidden="true" />
-            <p className="text-sm font-semibold text-slate-700">Preparing seller sign in...</p>
-            <p className="mt-1 text-xs text-slate-500">Please wait a moment.</p>
-          </div>
-        </div>
-      )}
-
       <OtpVerificationModal
         isOpen={otpState.isOpen}
         onClose={() => setOtpState((prev) => ({ ...prev, isOpen: false }))}
@@ -301,40 +279,36 @@ export default function LoginPage() {
         subtitle="For your security, enter the 6-digit verification code sent to your email to complete sign in."
       />
 
-      <div className="max-w-md mx-auto">
-        <article className="glass rounded-2xl p-6 md:p-7">
-          <div className="flex items-center justify-between gap-3 mb-2">
-            <h1 className="text-3xl font-display font-bold">Sign In</h1>
-          </div>
+      <AuthExperienceShell experience="buyer">
+        <article className="tn-auth-card" aria-labelledby="buyer-login-title">
+          <p className="tn-auth-card__eyebrow">Customer account</p>
+          <h1 id="buyer-login-title">Sign In</h1>
+          <p className="tn-auth-card__description">Pick up where you left off with your marketplace account.</p>
 
-          <div className="mb-5 rounded-xl border border-sky-200 bg-sky-50/70 p-1">
-            <div className="grid grid-cols-2 gap-1">
+          <div className="tn-auth-switch" role="group" aria-label="Choose sign-in experience">
               <button
                 type="button"
                 onClick={() => choosePortal('buyer')}
                 aria-pressed={selectedPortal === 'buyer'}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${selectedPortal === 'buyer'
-                  ? 'bg-white text-sky-700 shadow-sm ring-1 ring-sky-200'
-                  : 'text-slate-600 hover:text-sky-700'
+                className={`tn-auth-switch__option ${selectedPortal === 'buyer'
+                  ? 'is-active'
+                  : ''
                   }`}
               >
-                Sign in as customer
+                <i className="ti ti-user" aria-hidden="true" /> Customer Account
               </button>
               <button
                 type="button"
                 onClick={() => choosePortal('seller')}
                 aria-pressed={selectedPortal === 'seller'}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${selectedPortal === 'seller'
-                  ? 'bg-white text-sky-700 shadow-sm ring-1 ring-sky-200'
-                  : 'text-slate-600 hover:text-sky-700'
+                className={`tn-auth-switch__option ${selectedPortal === 'seller'
+                  ? 'is-active'
+                  : ''
                   }`}
               >
-                Sign in as Seller
+                <i className="ti ti-building-store" aria-hidden="true" /> Store Hub Team
               </button>
-            </div>
           </div>
-
-          <p className="text-slate-muted mb-6">Access your buyer account and continue shopping securely.</p>
 
           {error && (
             <div className="space-y-3 mb-4">
@@ -343,7 +317,7 @@ export default function LoginPage() {
                 const errorClasses = getErrorSeverityClasses(errorInfo.severity);
 
                 return (
-                  <div className={errorClasses}>
+                  <div className={errorClasses} role="alert">
                     <div className="flex items-start gap-2">
                       <div className="flex-1">
                         <p>{errorInfo.message}</p>
@@ -398,7 +372,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-3">
+          <form onSubmit={handleSubmit} className="tn-auth-form">
             <Input
               type="email"
               label="Email"
@@ -415,48 +389,38 @@ export default function LoginPage() {
               value={form.password}
               onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
             />
-            <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-600 dark:text-slate-300 select-none">
+            <div className="tn-auth-utility-row">
+              <label className="tn-auth-remember">
                 <input
                   type="checkbox"
                   checked={form.rememberMe}
                   onChange={(e) => setForm((prev) => ({ ...prev, rememberMe: e.target.checked }))}
-                  className="rounded border-slate-300 text-brand-600 focus:ring-brand-500/20"
+                  className="tn-auth-checkbox"
                 />
                 <span>Remember me</span>
               </label>
-              <Link to="/forgot-password" className="text-xs text-gold-500 hover:text-gold-600">
+              <Link to="/forgot-password" className="tn-auth-link">
                 Forgot password?
               </Link>
             </div>
-            <Button type="submit" fullWidth loading={submitting}>
-              Sign In
+            <Button type="submit" fullWidth loading={submitting} className="tn-auth-primary">
+              Sign in <i className="ti ti-arrow-right" aria-hidden="true" />
             </Button>
           </form>
 
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-200"></div>
-            </div>
-            <div className="relative flex justify-center text-sm">
-              <span className="px-3 bg-white text-gray-400">or</span>
-            </div>
+          <div className="tn-auth-divider" aria-hidden="true"><span>or continue with</span></div>
+          <div className="tn-auth-google">
+            <GoogleSignInButton
+              portal="buyer"
+              disabled={submitting}
+              fullWidth
+              className="tn-auth-google__button"
+            />
           </div>
 
-          <GoogleSignInButton
-            portal="buyer"
-            disabled={submitting}
-            fullWidth
-          />
-
-          <p className="text-sm text-slate-muted mt-5 text-center">
-            New to TrustNest?{' '}
-            <Link to="/register?type=buyer" className="text-gold-500 hover:text-gold-600">
-              Create an account
-            </Link>
-          </p>
+          <p className="tn-auth-signup">New to TrustNest? <Link to="/register?type=buyer" className="tn-auth-link">Create an account</Link></p>
         </article>
-      </div>
+      </AuthExperienceShell>
     </>
   );
 }

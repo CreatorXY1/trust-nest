@@ -50,7 +50,7 @@ const Input = forwardRef(function Input(
             aria-label={passwordVisible ? 'Hide password' : 'Show password'}
             aria-pressed={passwordVisible}
             className="password-toggle"
-            tabIndex={-1}
+            tabIndex={0}
           >
             <i className={`ti ${passwordVisible ? 'ti-eye-off' : 'ti-eye'}`} aria-hidden="true" />
           </button>
