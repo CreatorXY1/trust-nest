@@ -550,6 +550,10 @@ class SellerService {
             products,
         };
     }
+
+    async listPublicStoreDirectory() {
+        return { shops: await this.sellerRepository.listPublicStoreDirectory() };
+    }
 }
 
 
