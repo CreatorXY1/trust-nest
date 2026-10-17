@@ -303,15 +303,18 @@ describe('Phase 0B escrow and wallet verification', () => {
             });
         });
 
-        await env.escrowService.releaseOrderEscrowFromAdmin({
+        const releaseRequest = {
             orderId: order.id,
             reason: 'Verified order released after dispute review',
             userId: 'admin-1',
             ip: '127.0.0.1',
             userAgent: 'admin-release',
-        });
+        };
+        await env.escrowService.releaseOrderEscrowFromAdmin(releaseRequest);
+        const retry = await env.escrowService.releaseOrderEscrowFromAdmin(releaseRequest);
 
         expect(payment(env).financial_state).toBe('RELEASED');
+        expect(retry).toEqual({ success: true, releases: [null], orderStatus: 'COMPLETED' });
         expect(wallet(env)).toMatchObject({ held_balance: 0, available_balance: 600, released_balance: 600 });
         expect(env.state.settlements).toMatchObject([{ release_method: 'MANUAL' }]);
         expect(env.state.audit.at(-1)).toMatchObject({

@@ -716,9 +716,6 @@ class EscrowService {
         return this.escrowRepository.withTransaction(async (client) => {
             const order = await this.escrowRepository.findOrderById(client, orderId);
             if (!order) throw new Error('Order not found');
-            if (order.status !== 'HANDOVER_VERIFIED') {
-                throw new Error('Escrow can only be released after the order is verified');
-            }
             if (order.payment_method === 'COD') {
                 throw new Error('Cash-on-delivery orders do not have escrow funds to release');
             }
@@ -728,6 +725,24 @@ class EscrowService {
 
             const payments = await this.escrowRepository.getOrderEscrowPaymentsForUpdate(client, order.id);
             if (!payments.length) throw new Error('No escrow payments found for this order');
+
+            if (order.status !== 'HANDOVER_VERIFIED') {
+                const requestedPayments = sellerId
+                    ? payments.filter((payment) => String(payment.seller_id) === String(sellerId))
+                    : payments;
+                const releaseAlreadyCompleted = order.status === 'COMPLETED'
+                    && requestedPayments.length > 0
+                    && requestedPayments.every((payment) => payment.financial_state === 'RELEASED');
+                if (releaseAlreadyCompleted) {
+                    return {
+                        success: true,
+                        releases: requestedPayments.map(() => null),
+                        orderStatus: order.status,
+                    };
+                }
+                throw new Error('Escrow can only be released after the order is verified');
+            }
+
             if (payments.some((payment) => payment.financial_state === 'FROZEN')) {
                 throw new Error('Frozen escrow cannot be released; resolve the freeze first');
             }
