@@ -180,6 +180,7 @@ async function main() {
         [admin.id]
     );
     const { orderId } = await createHeldEscrow(seller.id, buyer.id, 640);
+    await pool.query("UPDATE orders SET status='HANDOVER_VERIFIED' WHERE id=$1", [orderId]);
     const [buyerToken, sellerToken, adminToken] = await Promise.all([login(buyer), login(seller), login(admin)]);
 
     const buyerAttempt = await request('/api/admin/escrow/release', { method: 'POST', headers: { authorization: `Bearer ${buyerToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ orderId, sellerId: seller.id }) });
@@ -188,7 +189,7 @@ async function main() {
     const sellerAttempt = await request('/api/admin/escrow/release', { method: 'POST', headers: { authorization: `Bearer ${sellerToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ orderId, sellerId: seller.id }) });
     if (sellerAttempt.status !== 403) throw new Error(`Seller RBAC restriction failed: HTTP ${sellerAttempt.status}`);
 
-    const adminRelease = await request('/api/admin/escrow/release', { method: 'POST', headers: { authorization: `Bearer ${adminToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ orderId, sellerId: seller.id }) });
+    const adminRelease = await request('/api/admin/escrow/release', { method: 'POST', headers: { authorization: `Bearer ${adminToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ orderId, sellerId: seller.id, reason: 'Verified order release after Finance review' }) });
     if (adminRelease.status !== 200 || adminRelease.body?.success !== true) throw new Error(`Admin release failed: HTTP ${adminRelease.status} - ${JSON.stringify(adminRelease.body)}`);
 
     const releaseCount = await pool.query('SELECT COUNT(*)::int AS count FROM settlement_releases WHERE order_id=$1 AND status=\'COMPLETED\'', [orderId]);
