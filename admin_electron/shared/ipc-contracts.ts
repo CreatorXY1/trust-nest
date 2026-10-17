@@ -294,7 +294,6 @@ export type CaseType = (typeof CASE_TYPES)[number];
 export const OPERATIONAL_TEAMS = [
   'TRUST_SAFETY_AND_RESOLUTION',
   'MARKETPLACE_AND_CATALOG',
-  'STORE_HUB_AND_ACCOUNT_OPERATIONS',
   'FINANCE_AND_ESCROW',
 ] as const;
 export type OperationalTeam = (typeof OPERATIONAL_TEAMS)[number];
@@ -320,7 +319,7 @@ export interface CaseDocketDto {
   caseType: CaseType;
   caseId: string;
   owningTeam: OperationalTeam;
-  accessBasis: 'OWNERSHIP' | 'CONTEXTUAL_GRANT' | 'PLATFORM_GOVERNANCE';
+  accessBasis: 'OWNERSHIP' | 'CONTEXTUAL_GRANT';
   accessExpiresAt: string | null;
   generatedAt: string;
   freshness: { generatedAt: string; sourceTimestamps: Record<string, string | null> };
@@ -332,8 +331,10 @@ export interface RfiDto {
   id: string;
   caseType: CaseType;
   caseId: string;
-  requestingTeam: OperationalTeam;
-  targetTeam: OperationalTeam;
+  // Keep team labels readable on retained historical RFIs even when a team
+  // is no longer eligible to participate in new case collaboration.
+  requestingTeam: AdminTeam | 'FULFILLMENT_AND_LOGISTICS';
+  targetTeam: AdminTeam | 'FULFILLMENT_AND_LOGISTICS';
   subject: string;
   question: string;
   priority: RfiPriority;

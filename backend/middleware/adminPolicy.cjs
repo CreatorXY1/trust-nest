@@ -8,14 +8,13 @@ const CANONICAL_MODULES = {
     // also carry the explicit admin_team.* permission in CANONICAL_POLICY.
     TRUST_SAFETY_AND_RESOLUTION: ['disputes', 'buyer_support', 'store_hub_recovery', 'dashboard', 'admin_team', 'cases'],
     MARKETPLACE_AND_CATALOG: ['sellers', 'products', 'dashboard', 'admin_team', 'cases'],
-    STORE_HUB_AND_ACCOUNT_OPERATIONS: ['store_hub', 'users', 'dashboard', 'admin_team', 'cases'],
+    STORE_HUB_AND_ACCOUNT_OPERATIONS: ['store_hub', 'users', 'dashboard', 'admin_team'],
     FINANCE_AND_ESCROW: ['payments', 'dashboard', 'admin_team', 'cases'],
     PLATFORM_GOVERNANCE: [
         'admin_team',
         'dashboard',
         'platform_governance',
         'risk_review',
-        'cases',
     ],
 };
 
@@ -100,7 +99,6 @@ const CANONICAL_POLICY = {
             'store_hub.business_verification.view', 'store_hub.business_verification.review',
             'store_hub.account_transitions.view', 'store_hub.account_transitions.intake',
             'store_hub.account_transitions.decide',
-            'cases.docket.view', 'cases.rfi.create', 'cases.rfi.view', 'cases.rfi.respond', 'cases.rfi.resolve',
         ],
         TEAM_LEADER: [
             'dashboard.view', 'users.view', 'users.verify', 'users.manage_accounts',
@@ -109,8 +107,6 @@ const CANONICAL_POLICY = {
             'store_hub.account_transitions.decide', 'store_hub.account_transitions.appeal',
             'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke',
             'admin.enrollment.provision', 'admin.enrollment.revoke',
-            'cases.docket.view', 'cases.rfi.create', 'cases.rfi.view', 'cases.rfi.respond',
-            'cases.rfi.resolve', 'cases.grant.manage',
         ],
     },
     FINANCE_AND_ESCROW: {
@@ -153,8 +149,6 @@ const CANONICAL_POLICY = {
     PLATFORM_GOVERNANCE: {
         TEAM_MEMBER: [
             'dashboard.view',
-            'cases.docket.view',
-            'cases.rfi.view',
         ],
         TEAM_LEADER: [
             'dashboard.view',
@@ -163,8 +157,6 @@ const CANONICAL_POLICY = {
             'admin.invite.revoke',
             'admin.enrollment.provision',
             'admin.enrollment.revoke',
-            'cases.docket.view',
-            'cases.rfi.view',
         ],
         PLATFORM_ADMINISTRATOR: [
             'dashboard.view',
@@ -175,9 +167,6 @@ const CANONICAL_POLICY = {
             'admin.enrollment.revoke',
             'admin.assignment.manage',
             'delivery.runtime_gate.change',
-            'cases.docket.view',
-            'cases.rfi.view',
-            'cases.grant.manage',
         ],
     },
 };

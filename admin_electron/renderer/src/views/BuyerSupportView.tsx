@@ -116,7 +116,7 @@ export const BuyerSupportView: React.FC<BuyerSupportViewProps> = ({ api, onAuthE
               This module provides Trust, Safety &amp; Resolution team members with an overview of buyer activity,
               pending support inquiries, and the account deletion queue.
               For dispute resolution and evidence review, use the <strong>Disputes</strong> module.
-              For cross-team case investigations, use the <strong>Case Dockets &amp; RFIs</strong> module.
+              For supported cross-team case investigations, use the <strong>Case Dockets &amp; RFIs</strong> module.
             </p>
           </div>
         </>
