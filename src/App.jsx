@@ -74,12 +74,13 @@ function NotFound() {
 function PortalAwareChrome({ isDeliveryHost }) {
   const location = useLocation();
   const isDeliveryPortal = isDeliveryHost || location.pathname.startsWith('/delivery');
+  const isLoginPage = ['/login', '/store-hub/login'].includes(location.pathname);
 
   useEffect(() => {
     document.title = isDeliveryPortal ? 'TrustNest Store Hub' : 'TrustNest — Shop with Confidence';
   }, [isDeliveryPortal]);
 
-  return isDeliveryPortal ? null : <Chatbot />;
+  return isDeliveryPortal || isLoginPage ? null : <Chatbot />;
 }
 
 export default function App() {

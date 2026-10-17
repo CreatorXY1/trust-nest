@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import OtpVerificationModal from '../../components/auth/OtpVerificationModal';
+import AuthExperienceShell from '../../components/auth/AuthExperienceShell';
+import Button from '../../components/ui/Button';
 
 const OTP_EXPIRES_IN_SECONDS = 5 * 60;
 
@@ -108,56 +110,48 @@ export default function StoreHubLoginPage() {
         title="Store Hub sign-in verification"
         subtitle="Enter the verification code sent to your account email."
       />
-      <section className="seller-auth-card" aria-labelledby="store-hub-login-title">
-        <p className="seller-auth-card__eyebrow">Store Hub</p>
-        <h1 id="store-hub-login-title">Sign in to Store Hub</h1>
-        <p className="seller-auth-card__description">Sign in with the Employee ID assigned to you and your password. Email is used for contact, verification, and account recovery.</p>
-        {error && <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-        <form className="mt-6 grid gap-4" onSubmit={handleSubmit}>
-          <label className="grid gap-2 text-sm font-medium text-slate-700">
-            Employee ID
-            <input autoComplete="username" type="text" required maxLength={12} placeholder="SH-000000001" value={form.employeeId}
-              onChange={(event) => setForm((current) => ({ ...current, employeeId: event.target.value.toUpperCase() }))}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100" />
-          </label>
-          <label className="grid gap-2 text-sm font-medium text-slate-700">
-            Password
-            <div className="relative flex items-center">
-              <input autoComplete="current-password" type={showPassword ? 'text' : 'password'} required value={form.password}
-                onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 pr-12 text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100" />
-              <button type="button" onClick={() => setShowPassword((current) => !current)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                aria-pressed={showPassword}
-                className="password-toggle" tabIndex={-1}>
-                <i className={`ti ${showPassword ? 'ti-eye-off' : 'ti-eye'}`} aria-hidden="true" />
-              </button>
-            </div>
-          </label>
-          <div className="flex items-center justify-between gap-3">
-            <label className="flex items-center gap-2 cursor-pointer select-none text-sm text-slate-600">
+      <AuthExperienceShell experience="storeHub">
+        <section className="tn-auth-card tn-auth-card--store-hub" aria-labelledby="store-hub-login-title">
+          <p className="tn-auth-card__eyebrow">Store Hub team</p>
+          <h1 id="store-hub-login-title">Sign in to Store Hub</h1>
+          <p className="tn-auth-card__description">Use the Employee ID assigned to you and your password. Email remains available for contact, verification, and account recovery.</p>
+          {error && <div role="alert" className="tn-auth-error">{error}</div>}
+          <form className="tn-auth-form" onSubmit={handleSubmit}>
+            <label className="tn-auth-field" htmlFor="store-hub-employee-id">Employee ID
+              <input id="store-hub-employee-id" name="employeeId" autoComplete="username" type="text" required maxLength={12} placeholder="SH-000000001" value={form.employeeId}
+                onChange={(event) => setForm((current) => ({ ...current, employeeId: event.target.value.toUpperCase() }))}
+                className="form-input tn-auth-input" />
+            </label>
+            <label className="tn-auth-field" htmlFor="store-hub-password">Password
+              <span className="tn-auth-password-wrap">
+                <input id="store-hub-password" name="password" autoComplete="current-password" type={showPassword ? 'text' : 'password'} required value={form.password}
+                  onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
+                  className="form-input tn-auth-input" />
+                <button type="button" onClick={() => setShowPassword((current) => !current)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className="password-toggle">
+                  <i className={`ti ${showPassword ? 'ti-eye-off' : 'ti-eye'}`} aria-hidden="true" />
+                </button>
+              </span>
+            </label>
+            <div className="tn-auth-utility-row">
+              <label className="tn-auth-remember">
               <input type="checkbox" checked={form.rememberMe}
                 onChange={(event) => setForm((current) => ({ ...current, rememberMe: event.target.checked }))}
-                className="h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-500/30" />
+                className="tn-auth-checkbox" />
               <span>Remember me</span>
             </label>
-            <Link to="/store-hub/forgot-password" className="text-sm font-semibold text-emerald-800 hover:underline">Forgot password?</Link>
+            <Link to="/store-hub/forgot-password" className="tn-auth-link">Forgot password?</Link>
           </div>
-          <button type="submit" disabled={busy}
-            className="rounded-xl bg-emerald-700 px-5 py-3 font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">
-            {busy ? 'Signing in…' : 'Sign in'}
-          </button>
-        </form>
-        <p className="mt-5 text-sm text-slate-600">
-          Registering a new business? <Link to="/store-hub/register-business" className="font-semibold text-emerald-800 hover:underline">Start Business Shop Registration</Link>
-        </p>
-        <p className="mt-2 text-sm text-slate-600">
-          Invited to a business? <Link to="/store-hub/setup-account" className="font-semibold text-emerald-800 hover:underline">Set up your Seller or Delivery account</Link>
-        </p>
-        <p className="mt-2 text-sm text-slate-600">
-          Lost Manager access? <Link to="/store-hub/manager-recovery" className="font-semibold text-emerald-800 hover:underline">Request Owner-authorized Admin review</Link>
-        </p>
-      </section>
+            <Button type="submit" fullWidth loading={busy} className="tn-auth-primary">Sign in <i className="ti ti-arrow-right" aria-hidden="true" /></Button>
+          </form>
+          <nav className="tn-auth-pathways" aria-label="Other Store Hub access options">
+            <p className="tn-auth-pathways__heading">Need a different kind of access?</p>
+            <Link to="/store-hub/register-business" className="tn-auth-pathway"><i className="ti ti-building-store" aria-hidden="true" /><span><strong>Start Business Shop Registration</strong><small>Register a business for TrustNest.</small></span><i className="ti ti-arrow-up-right" aria-hidden="true" /></Link>
+            <Link to="/store-hub/setup-account" className="tn-auth-pathway"><i className="ti ti-mail-check" aria-hidden="true" /><span><strong>Set up an invited account</strong><small>For Seller or Delivery team invitations.</small></span><i className="ti ti-arrow-up-right" aria-hidden="true" /></Link>
+            <Link to="/store-hub/manager-recovery" className="tn-auth-pathway"><i className="ti ti-key" aria-hidden="true" /><span><strong>Recover Manager access</strong><small>Request owner-authorized Admin review.</small></span><i className="ti ti-arrow-up-right" aria-hidden="true" /></Link>
+          </nav>
+        </section>
+      </AuthExperienceShell>
     </>
   );
 }
