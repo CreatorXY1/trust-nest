@@ -59,9 +59,6 @@ export const ADMIN_CHANNELS = {
   COLLABORATION_DOWNLOAD_DELIVERY_PROOF: 'collaboration:downloadDeliveryProof',
 
   // Wave-2 — Sellers (Merchant & Catalog Team)
-  SELLERS_LIST: 'admin:sellers:list',
-  SELLERS_UPDATE_APPROVAL: 'admin:sellers:updateApproval',
-  SELLERS_RECORD_ACTION: 'admin:sellers:recordAction',
   STORE_HUB_REGISTRATIONS_LIST: 'admin:storeHub:registrations:list',
   STORE_HUB_REGISTRATION_GET: 'admin:storeHub:registration:get',
   STORE_HUB_REGISTRATION_REVIEW: 'admin:storeHub:registration:review',
@@ -1016,82 +1013,6 @@ export interface AdminAssignmentStatusUpdateResult {
   assignment: AdminAssignmentRecord;
 }
 
-// ── Wave-2 — Sellers IPC Schemas & Types ─────────────────────────────────────
-
-export const SellersListRequestSchema = z.object({
-  q: z.string().optional(),
-  status: z.string().optional(),
-  limit: z.number().int().min(1).max(300).optional(),
-}).optional();
-export type SellersListRequest = z.infer<typeof SellersListRequestSchema>;
-
-export const SellersUpdateApprovalRequestSchema = z.object({
-  sellerId: z.string().min(1, 'Seller ID is required'),
-  isVerified: z.boolean(),
-  canSell: z.boolean(),
-  note: z.string().max(1000).optional(),
-});
-export type SellersUpdateApprovalRequest = z.infer<typeof SellersUpdateApprovalRequestSchema>;
-
-export const SellerRecordActionSchema = z.enum([
-  'TRAINING_PROVIDED',
-  'SUPPORT_NOTE',
-  'WARNING_ISSUED',
-  'PENALTY_APPLIED',
-]);
-export type SellerRecordAction = z.infer<typeof SellerRecordActionSchema>;
-
-export const SellersRecordActionRequestSchema = z.object({
-  sellerId: z.string().min(1, 'Seller ID is required'),
-  actionType: SellerRecordActionSchema,
-  note: z.string().trim().min(1).max(1000),
-});
-export type SellersRecordActionRequest = z.infer<typeof SellersRecordActionRequestSchema>;
-
-export interface AdminSellerRecord {
-  id: string;
-  name: string;
-  email: string;
-  sellerType: string | null;
-  canSell: boolean;
-  isVerified: boolean;
-  onboardingCompleted: boolean;
-  hasGovernmentId: boolean;
-  hasBusinessRegistration: boolean;
-  totalProducts: number;
-  totalOrders: number;
-  avgRating: number;
-  createdAt: string;
-  suspendedAt: string | null;
-}
-
-export interface AdminSellersData {
-  sellers: AdminSellerRecord[];
-}
-
-export interface AdminSellerApprovalResult {
-  seller: {
-    id: string;
-    name: string;
-    email: string;
-    role: string;
-    sellerType: string | null;
-    isVerified: boolean;
-    sellerCanSell: boolean;
-    sellerOnboardingCompleted: boolean;
-  };
-}
-
-export interface AdminSellerActionResult {
-  action: {
-    id: string;
-    sellerId: string;
-    actionType: SellerRecordAction;
-    note: string | null;
-    createdAt: string;
-  };
-}
-
 export const StoreHubRegistrationListRequestSchema = z.object({
   status: z.string().optional(),
 }).optional();
@@ -1373,8 +1294,8 @@ export type ProductsListRequest = z.infer<typeof ProductsListRequestSchema>;
 
 export const ProductsReviewRequestSchema = z.object({
   productId: z.string().min(1, 'Product ID is required'),
-  action: z.enum(['APPROVE', 'REJECT', 'FLAG']),
-  reason: z.string().max(500).optional(),
+  action: z.literal('FLAG'),
+  reason: z.string().trim().min(1, 'A flag reason is required').max(500),
 });
 export type ProductsReviewRequest = z.infer<typeof ProductsReviewRequestSchema>;
 
@@ -1422,6 +1343,13 @@ export interface AdminProductRecord {
   stockQuantity: number;
   createdAt: string;
   updatedAt: string;
+  images: string[];
+  isActive: boolean;
+  isArchived: boolean;
+  averageRating: number;
+  reviewCount: number;
+  reviews: Array<{ id: string; rating: number; body: string | null; createdAt: string; buyerName: string }>;
+  moderationFlag: { reason: string; createdAt: string; actorName: string } | null;
 }
 
 export interface AdminProductsData {

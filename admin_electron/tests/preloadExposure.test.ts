@@ -61,9 +61,6 @@ describe('Preload API Surface & Renderer Isolation', () => {
       'getEnrollment',
       'revokeEnrollment',
       // Wave-2 methods
-      'listSellers',
-      'updateSellerApproval',
-      'recordSellerAction',
       'getProductsSummary',
       'listProducts',
       'reviewProduct',

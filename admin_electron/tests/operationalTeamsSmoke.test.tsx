@@ -174,30 +174,18 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     expect(mockApi.getBuyerSupportSummary).toHaveBeenCalled();
   });
 
-  it('MARKETPLACE_AND_CATALOG can navigate to Sellers and Products moderation views', async () => {
-    const user = createTeamUser('MARKETPLACE_AND_CATALOG', ['sellers', 'products', 'cases']);
+  it('MARKETPLACE_AND_CATALOG can navigate to Products and has no legacy seller approval module', async () => {
+    const user = createTeamUser('MARKETPLACE_AND_CATALOG', ['products', 'cases']);
     render(<AdminShell user={user} onLogout={vi.fn()} />);
 
-    const sellersBtn = screen.getByRole('button', { name: /legacy seller approval/i });
+    expect(screen.queryByRole('button', { name: /legacy seller approval/i })).toBeNull();
     const productsBtn = screen.getByRole('button', { name: /products/i });
-    expect(sellersBtn).toBeDefined();
     expect(productsBtn).toBeDefined();
 
     // Payments and Orders should NOT be visible
     expect(screen.queryByRole('button', { name: /payments/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /orders/i })).toBeNull();
 
-    // Navigate to sellers
-    await act(async () => {
-      fireEvent.click(sellersBtn);
-    });
-
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Legacy Seller Approval', level: 1 })).toBeDefined();
-    });
-    expect(mockApi.listSellers).toHaveBeenCalled();
-
-    // Navigate to products
     await act(async () => {
       fireEvent.click(productsBtn);
     });

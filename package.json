@@ -57,10 +57,14 @@
     "verify:job214:http": "node scripts/verify-job214-http.cjs"
   },
   "dependencies": {
+    "@radix-ui/react-label": "^2.1.17",
+    "@radix-ui/react-slot": "^1.5.0",
     "@tabler/icons-webfont": "^3.46.0",
     "@tailwindcss/vite": "^4.3.3",
     "aws-sdk": "^2.1693.0",
     "bcryptjs": "^2.4.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^5.2.1",
@@ -76,6 +80,7 @@
     "socket.io": "^4.8.3",
     "socket.io-client": "^4.8.3",
     "stripe": "^17.7.0",
+    "tailwind-merge": "^3.7.0",
     "tailwindcss": "^4.2.1",
     "tus-js-client": "^4.3.1",
     "uuid": "^11.1.1"

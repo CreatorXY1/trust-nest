@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AdminTeamView } from '../renderer/src/views/AdminTeamView';
 import type { AdminApi } from '../preload/index';
+import { ADMIN_TEAMS } from '../shared/ipc-contracts';
 
 function makeApi(overrides: Partial<AdminApi> = {}): AdminApi {
   return {
@@ -73,7 +74,7 @@ describe('Job 2.7 — Admin Team renderer governance workflow', () => {
 
     await waitFor(() => expect(screen.getByText('Provision enrollment credential')).toBeDefined());
     const teamSelect = screen.getByLabelText('Target team') as HTMLSelectElement;
-    expect(Array.from(teamSelect.options)).toHaveLength(6);
+    expect(Array.from(teamSelect.options, (option) => option.value)).toEqual(ADMIN_TEAMS);
     expect(screen.queryByText('Create governed invitation')).toBeNull();
   });
 

@@ -19,9 +19,6 @@ import {
   TeamInviteRevokeRequestSchema,
   AssignmentStatusUpdateRequestSchema,
   // Wave-2 schemas (payload-bearing only)
-  SellersListRequestSchema,
-  SellersUpdateApprovalRequestSchema,
-  SellersRecordActionRequestSchema,
   StoreHubRegistrationListRequestSchema,
   StoreHubRegistrationGetRequestSchema,
   StoreHubRegistrationReviewRequestSchema,
@@ -83,9 +80,6 @@ import {
   AdminTeamInviteRevokeResult,
   AdminAssignmentStatusUpdateResult,
   // Wave-2 response types
-  AdminSellersData,
-  AdminSellerApprovalResult,
-  AdminSellerActionResult,
   AdminStoreHubRegistrationsData,
   AdminStoreHubRegistrationDetail,
   AdminStoreHubRegistrationReviewResult,
@@ -760,13 +754,6 @@ export function registerIpcHandlers({
   ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_DELIVERY_PROOF, (_, rawPayload: unknown): Promise<IpcResult<CollaborationBinaryResult>> =>
     handleAuthenticated(rawPayload, DownloadCaseDocumentIpcSchema, (token, req) => apiClient.downloadDeliveryProof(token, req.caseType, req.caseId)));
 
-  // ── Wave-2 Sellers Handlers ─────────────────────────────────────────────────
-  ipcMain.handle(ADMIN_CHANNELS.SELLERS_LIST, (_, rawPayload: unknown): Promise<IpcResult<AdminSellersData>> =>
-    handleAuthenticated(rawPayload, SellersListRequestSchema, (token, query) => apiClient.listAdminSellers(token, query ?? undefined)));
-  ipcMain.handle(ADMIN_CHANNELS.SELLERS_UPDATE_APPROVAL, (_, rawPayload: unknown): Promise<IpcResult<AdminSellerApprovalResult>> =>
-    handleAuthenticated(rawPayload, SellersUpdateApprovalRequestSchema, (token, req) => apiClient.updateSellerApproval(token, req)));
-  ipcMain.handle(ADMIN_CHANNELS.SELLERS_RECORD_ACTION, (_, rawPayload: unknown): Promise<IpcResult<AdminSellerActionResult>> =>
-    handleAuthenticated(rawPayload, SellersRecordActionRequestSchema, (token, req) => apiClient.recordSellerAction(token, req)));
   ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_REGISTRATIONS_LIST, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubRegistrationsData>> =>
     handleAuthenticated(rawPayload, StoreHubRegistrationListRequestSchema, (token, query) => apiClient.listStoreHubRegistrations(token, query ?? undefined)));
   ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_REGISTRATION_GET, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubRegistrationDetail>> =>

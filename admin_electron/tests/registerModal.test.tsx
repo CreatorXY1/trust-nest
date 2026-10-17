@@ -1,31 +1,31 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AdminApi } from '../preload/index';
-import { RegisterModal } from '../renderer/src/views/RegisterModal';
+import { RegisterView } from '../renderer/src/views/RegisterView';
 
-describe('RegisterModal', () => {
+describe('RegisterView', () => {
   it('submits the calculated age with enrollment registration', async () => {
     const register = vi.fn().mockResolvedValue({ user: { id: 'admin-1' } });
     window.adminApi = { register } as unknown as AdminApi;
 
-    render(<RegisterModal onRegistered={vi.fn()} onCancel={vi.fn()} />);
+    render(<RegisterView onRegistered={vi.fn()} onCancel={vi.fn()} />);
 
-    const values: Array<[RegExp, string]> = [
-      [/Full Name/, 'Jeffrey Autentico'],
-      [/Contact Email/, 'new-admin@example.test'],
-      [/^Password/, 'a-secure-password'],
-      [/Confirm Password/, 'a-secure-password'],
-      [/Employee ID/, '069505'],
-      [/Enrollment Credential/, '7118970230'],
-      [/Date of Birth/, '1990-01-01'],
-      [/Sex/, 'male'],
-      [/Full Address/, '123 Example Street, Davao City'],
+    const values: Array<[string, string]> = [
+      ['reg-name', 'Jeffrey Autentico'],
+      ['reg-email', 'new-admin@example.test'],
+      ['reg-password', 'a-secure-password'],
+      ['reg-confirm-password', 'a-secure-password'],
+      ['reg-employee-id', '069505'],
+      ['reg-credential', '7118970230'],
+      ['reg-birthdate', '1990-01-01'],
+      ['reg-sex', 'male'],
+      ['reg-address', '123 Example Street, Davao City'],
     ];
-    for (const [label, value] of values) {
-      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    for (const [id, value] of values) {
+      fireEvent.change(document.getElementById(id)!, { target: { value } });
     }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Register Account' }));
+    fireEvent.click(screen.getByRole('button', { name: /Register account/ }));
 
     const birthdate = new Date('1990-01-01T00:00:00');
     const today = new Date();
@@ -51,16 +51,16 @@ describe('RegisterModal', () => {
       }),
     } as unknown as AdminApi;
 
-    render(<RegisterModal onRegistered={vi.fn()} onCancel={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText(/Full Name/), { target: { value: 'Jeffrey Autentico' } });
-    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'a-secure-password' } });
-    fireEvent.change(screen.getByLabelText(/Confirm Password/), { target: { value: 'a-secure-password' } });
-    fireEvent.change(screen.getByLabelText(/Employee ID/), { target: { value: '069505' } });
-    fireEvent.change(screen.getByLabelText(/Enrollment Credential/), { target: { value: '7118970230' } });
-    fireEvent.change(screen.getByLabelText(/Date of Birth/), { target: { value: '1990-01-01' } });
-    fireEvent.change(screen.getByLabelText(/Sex/), { target: { value: 'male' } });
-    fireEvent.change(screen.getByLabelText(/Full Address/), { target: { value: '123 Example Street, Davao City' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Register Account' }));
+    render(<RegisterView onRegistered={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.change(document.getElementById('reg-name')!, { target: { value: 'Jeffrey Autentico' } });
+    fireEvent.change(document.getElementById('reg-password')!, { target: { value: 'a-secure-password' } });
+    fireEvent.change(document.getElementById('reg-confirm-password')!, { target: { value: 'a-secure-password' } });
+    fireEvent.change(document.getElementById('reg-employee-id')!, { target: { value: '069505' } });
+    fireEvent.change(document.getElementById('reg-credential')!, { target: { value: '7118970230' } });
+    fireEvent.change(document.getElementById('reg-birthdate')!, { target: { value: '1990-01-01' } });
+    fireEvent.change(document.getElementById('reg-sex')!, { target: { value: 'male' } });
+    fireEvent.change(document.getElementById('reg-address')!, { target: { value: '123 Example Street, Davao City' } });
+    fireEvent.click(screen.getByRole('button', { name: /Register account/ }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('The enrollment credential is invalid.');

@@ -122,27 +122,6 @@ function registerAnalyticsAdminRoutes(app, deps) {
         requirePermissionCheck('users.view', 'STORE_HUB_AND_ACCOUNT_OPERATIONS'),
         controller.listAdminUsers
     );
-    app.get(
-        '/api/admin/sellers',
-        auth,
-        requireModuleAccess('sellers'),
-        requirePermissionCheck('sellers.view', 'MARKETPLACE_AND_CATALOG'),
-        controller.listAdminSellers
-    );
-    app.patch(
-        '/api/admin/sellers/:id/approval',
-        auth,
-        requireModuleAccess('sellers'),
-        requirePermissionCheck('sellers.update_approval', 'MARKETPLACE_AND_CATALOG'),
-        controller.updateSellerApproval
-    );
-    app.post(
-        '/api/admin/sellers/:id/actions',
-        auth,
-        requireModuleAccess('sellers'),
-        requirePermissionCheck('sellers.record_action', 'MARKETPLACE_AND_CATALOG'),
-        controller.recordSellerAction
-    );
     app.patch(
         '/api/admin/users/:id/verify',
         auth,

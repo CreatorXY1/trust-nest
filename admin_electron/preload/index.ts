@@ -59,12 +59,6 @@ import {
   UsersAccountStatusRequest,
   AppError,
   // Wave-2 types
-  SellersListRequest,
-  SellersUpdateApprovalRequest,
-  SellersRecordActionRequest,
-  AdminSellersData,
-  AdminSellerApprovalResult,
-  AdminSellerActionResult,
   StoreHubRegistrationListRequest,
   StoreHubRegistrationGetRequest,
   StoreHubRegistrationReviewRequest,
@@ -187,10 +181,6 @@ export interface AdminApi {
   uploadRfiResponseAttachment?(request: UploadRfiAttachmentIpcRequest): Promise<RfiAttachmentDto>;
   downloadCourierLabel?(caseType: CaseType, caseId: string): Promise<CollaborationBinaryResult>;
   downloadDeliveryProof?(caseType: CaseType, caseId: string): Promise<CollaborationBinaryResult>;
-  // Wave-2 — Sellers
-  listSellers(query?: SellersListRequest): Promise<AdminSellersData>;
-  updateSellerApproval(req: SellersUpdateApprovalRequest): Promise<AdminSellerApprovalResult>;
-  recordSellerAction(req: SellersRecordActionRequest): Promise<AdminSellerActionResult>;
   listStoreHubRegistrations?(query?: StoreHubRegistrationListRequest): Promise<AdminStoreHubRegistrationsData>;
   getStoreHubRegistration?(request: StoreHubRegistrationGetRequest): Promise<AdminStoreHubRegistrationDetail>;
   reviewStoreHubRegistration?(request: StoreHubRegistrationReviewRequest): Promise<AdminStoreHubRegistrationReviewResult>;
@@ -321,10 +311,6 @@ const adminApi: AdminApi = {
     invokeChannel<CollaborationBinaryResult>(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_COURIER_LABEL, { caseType, caseId }),
   downloadDeliveryProof: (caseType, caseId) =>
     invokeChannel<CollaborationBinaryResult>(ADMIN_CHANNELS.COLLABORATION_DOWNLOAD_DELIVERY_PROOF, { caseType, caseId }),
-  // Wave-2 — Sellers
-  listSellers: (query?) => invokeChannel<AdminSellersData>(ADMIN_CHANNELS.SELLERS_LIST, query),
-  updateSellerApproval: (req) => invokeChannel<AdminSellerApprovalResult>(ADMIN_CHANNELS.SELLERS_UPDATE_APPROVAL, req),
-  recordSellerAction: (req) => invokeChannel<AdminSellerActionResult>(ADMIN_CHANNELS.SELLERS_RECORD_ACTION, req),
   listStoreHubRegistrations: (query?) => invokeChannel<AdminStoreHubRegistrationsData>(ADMIN_CHANNELS.STORE_HUB_REGISTRATIONS_LIST, query),
   getStoreHubRegistration: (request) => invokeChannel<AdminStoreHubRegistrationDetail>(ADMIN_CHANNELS.STORE_HUB_REGISTRATION_GET, request),
   reviewStoreHubRegistration: (request) => invokeChannel<AdminStoreHubRegistrationReviewResult>(ADMIN_CHANNELS.STORE_HUB_REGISTRATION_REVIEW, request),
