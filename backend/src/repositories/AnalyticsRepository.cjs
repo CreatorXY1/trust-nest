@@ -464,6 +464,77 @@ class AnalyticsRepository {
         return result.rows;
     }
 
+    async getProductCategoryProductDetail(productId, { includeModerationFlags = false } = {}) {
+        const result = await this.db.query(
+            `SELECT
+              p.id,
+              p.seller_id,
+              p.product_origin,
+              p.name,
+              COALESCE(cp.description, p.description) AS description,
+              COALESCE(cp.category, p.category) AS category,
+              cp.sku,
+              cp.barcode,
+              cp.gtin,
+              p.condition,
+              p.condition_note,
+              p.price,
+              p.seller_price,
+              p.seller_currency,
+              p.stock,
+              COALESCE(p.images, ARRAY[]::text[]) AS images,
+              CASE WHEN p.product_origin = 'STORE_HUB_BUSINESS' AND cp.id IS NOT NULL
+                   THEN COALESCE(cp.specifications, '[]'::jsonb)
+                   ELSE COALESCE(p.specs, '[]'::jsonb)
+              END AS specifications,
+              CASE WHEN p.product_origin = 'STORE_HUB_BUSINESS' AND cp.id IS NOT NULL
+                   THEN COALESCE(cp.variants, '[]'::jsonb)
+                   ELSE COALESCE(p.variants, '[]'::jsonb)
+              END AS variants,
+              cp.status AS catalog_status,
+              p.is_active,
+              p.archived_at,
+              p.created_at,
+              p.updated_at,
+              CASE
+                WHEN u.seller_can_sell = TRUE
+                 AND u.seller_type = 'business'
+                 AND u.store_name IS NOT NULL
+                 AND trim(u.store_name) != ''
+                THEN u.store_name
+                ELSE u.name
+              END AS seller_name,
+              COALESCE((SELECT AVG(r.rating)::numeric(3,2) FROM reviews r WHERE r.product_id=p.id), 0) AS avg_rating,
+              (SELECT COUNT(*)::int FROM reviews r WHERE r.product_id=p.id) AS review_count,
+              COALESCE((SELECT json_agg(recent.review ORDER BY recent.created_at DESC) FROM (
+                SELECT json_build_object(
+                  'id', r.id, 'rating', r.rating, 'body', r.body,
+                  'createdAt', r.created_at, 'buyerName', buyer.name
+                ) AS review, r.created_at
+                  FROM reviews r
+                  JOIN users buyer ON buyer.id=r.buyer_id
+                 WHERE r.product_id=p.id
+                 ORDER BY r.created_at DESC
+                 LIMIT 100
+              ) recent), '[]'::json) AS customer_reviews,
+              ${includeModerationFlags
+                ? `(SELECT json_build_object('reason', pmf.reason, 'createdAt', pmf.created_at, 'actorName', COALESCE(actor.name, 'Marketplace & Catalog'))
+                     FROM product_moderation_flags pmf LEFT JOIN users actor ON actor.id=pmf.actor_id
+                    WHERE pmf.product_id=p.id AND pmf.status='OPEN'
+                    ORDER BY pmf.created_at DESC LIMIT 1)`
+                : 'NULL::json'} AS moderation_flag,
+              (SELECT COUNT(*) > 100 FROM reviews r WHERE r.product_id=p.id) AS reviews_truncated
+             FROM products p
+             JOIN users u ON u.id=p.seller_id
+             LEFT JOIN store_hub_product_catalog cp
+               ON cp.id=p.catalog_product_id AND cp.business_id=p.business_id
+            WHERE p.id=$1 AND p.purged_at IS NULL
+            LIMIT 1`,
+            [productId]
+        );
+        return result.rows[0] ?? null;
+    }
+
     async createProductModerationFlag(productId, actorId, reason) {
         const result = await this.db.query(
             `INSERT INTO product_moderation_flags (product_id, actor_id, reason)

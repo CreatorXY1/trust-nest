@@ -78,9 +78,11 @@ import {
   AdminStoreHubTransitionRecusalResult,
   AdminStoreHubTransitionCloseoutReport,
   ProductsListRequest,
+  ProductsDetailRequest,
   ProductsReviewRequest,
   AdminProductsSummary,
   AdminProductsData,
+  AdminProductReviewDetail,
   AdminProductReviewResult,
   AdminProductsEscrowFeePolicy,
   ProductsEscrowFeePolicyUpdateRequest,
@@ -1344,6 +1346,18 @@ export class AdminApiClient {
     try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
     if (!response.ok) throw backendError(body, 'Failed to fetch products', response.status);
     return body as AdminProductsData;
+  }
+
+  /** GET /api/admin/product-category/products/:id — Full product review context. */
+  public async getProductReviewDetail(token: string, request: ProductsDetailRequest): Promise<AdminProductReviewDetail> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/product-category/products/${encodeURIComponent(request.productId)}`,
+      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' } }
+    );
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch product review details', response.status);
+    return body as AdminProductReviewDetail;
   }
 
   /** PATCH /api/admin/product-category/products/:id/review — Review/moderate product. */

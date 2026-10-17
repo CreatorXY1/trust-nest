@@ -393,7 +393,13 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                 <ProductsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
               {activeModule === 'buyer-support' && api && (
-                <BuyerSupportView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+                <BuyerSupportView
+                  api={api}
+                  onAuthError={handleAuthError}
+                  onForbidden={handleForbidden}
+                  onNavigate={(target) => { const module = ALL_MODULES.find((entry) => entry.id === target); if (module && isModuleAllowed(module.id)) setActiveModule(module.id); }}
+                  availableModules={ALL_MODULES.filter((module) => module.active && isModuleAllowed(module.id)).map((module) => module.id).filter((id): id is 'disputes' | 'cases' | 'users' => ['disputes', 'cases', 'users'].includes(id))}
+                />
               )}
               {activeModule === 'payments' && api && (
                 <PaymentsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />

@@ -196,6 +196,37 @@ class AnalyticsService {
         })) };
     }
 
+    async getProductCategoryProductDetail(productId) {
+        const moderationFlagsAvailable = await this.analyticsRepository.hasProductModerationFlagsTable();
+        const row = await this.analyticsRepository.getProductCategoryProductDetail(productId, {
+            includeModerationFlags: moderationFlagsAvailable,
+        });
+        if (!row) return null;
+
+        const images = mapProductMediaUrls(Array.isArray(row.images) ? row.images : []);
+        return {
+            ...normalizeFilteredProduct(row),
+            sellerId: row.seller_id,
+            productOrigin: row.product_origin ?? null,
+            description: row.description ?? null,
+            condition: row.condition ?? 'NEW',
+            conditionNote: row.condition_note ?? null,
+            sku: row.sku ?? null,
+            barcode: row.barcode ?? null,
+            gtin: row.gtin ?? null,
+            catalogStatus: row.catalog_status ?? null,
+            specifications: row.specifications ?? [],
+            variants: row.variants ?? [],
+            images,
+            imageUrl: images[0] ?? null,
+            averageRating: Number(row.avg_rating ?? 0),
+            reviewCount: Number(row.review_count ?? 0),
+            reviews: Array.isArray(row.customer_reviews) ? row.customer_reviews : [],
+            reviewsTruncated: Boolean(row.reviews_truncated),
+            moderationFlag: row.moderation_flag ?? null,
+        };
+    }
+
     async reviewProduct(productId, { reason, actorId }) {
         const normalizedReason = this.sanitizeText(reason, 500);
         if (!normalizedReason) {

@@ -91,6 +91,20 @@ class AnalyticsController {
     };
 
     /**
+     * GET /api/admin/product-category/products/:id — Full read-only review context.
+     */
+    getProductCategoryProductDetail = async (req, res) => {
+        try {
+            const data = await this.analyticsService.getProductCategoryProductDetail(req.params.id);
+            if (!data) return res.status(404).json({ message: 'Product not found' });
+            return res.json(data);
+        } catch (err) {
+            console.error('[AdminProductCategoryProductDetail]', this.formatError(err));
+            return res.status(500).json({ message: 'Failed to load product review details' });
+        }
+    };
+
+    /**
      * PATCH /api/admin/product-category/products/:id/review
      */
     reviewProduct = async (req, res) => {
