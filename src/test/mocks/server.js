@@ -58,7 +58,7 @@ export const handlers = [
     }),
 
     // User profile endpoint
-    http.get('/api/auth/me', ({ request }) => {
+    http.get('http://localhost/api/auth/me', ({ request }) => {
         const authHeader = request.headers.get('Authorization');
 
         if (!authHeader || !authHeader.startsWith('Bearer ')) {

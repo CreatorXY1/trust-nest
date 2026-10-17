@@ -120,10 +120,12 @@ describe('Seller Portal public authentication UI', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Sign in to Store Hub' })).toBeInTheDocument();
-    expect(screen.getByText(/Sign in with the Employee ID assigned to you/i)).toBeInTheDocument();
+    expect(screen.getByText(/Use the Employee ID assigned to you and your password/i)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Employee ID' })).toBeInTheDocument();
     expect(document.querySelector('input[type="password"]')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign in with Google' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /register/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Start Business Shop Registration/i })).toHaveAttribute('href', '/store-hub/register-business');
+    expect(screen.getByRole('link', { name: /Set up an invited account/i })).toHaveAttribute('href', '/store-hub/setup-account');
+    expect(screen.getByRole('link', { name: /Recover Manager access/i })).toHaveAttribute('href', '/store-hub/manager-recovery');
   });
 });

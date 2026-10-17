@@ -6,8 +6,8 @@ const EXPERIENCE_CONTENT = {
     eyebrow: 'A more thoughtful way to shop',
     title: 'Find the good in every local purchase.',
     copy: 'Discover Davao businesses and shop with the confidence of a marketplace built around trust.',
-    image: '/trustnest-family-kitchen-hero.jpg',
-    imageAlt: 'Family gathered together in a bright home kitchen',
+    image: '/images/auth/trustnest-living-room.webp',
+    detailImage: '/images/auth/trustnest-dining-room.webp',
     marker: 'Made for the moments that matter',
   },
   storeHub: {
@@ -15,6 +15,8 @@ const EXPERIENCE_CONTENT = {
     title: 'Your business workspace starts here.',
     copy: 'One secure entry for the people invited to manage a business, serve customers, and fulfill deliveries.',
     marker: 'Business access · TrustNest',
+    image: '/images/auth/trustnest-dining-room.webp',
+    detailImage: '/images/auth/trustnest-bedroom.webp',
   },
 };
 
@@ -24,10 +26,13 @@ export default function AuthExperienceShell({ children, experience = 'buyer' }) 
   return (
     <div className={`tn-auth ${experience === 'storeHub' ? 'tn-auth--store-hub' : 'tn-auth--buyer'}`}>
       <aside className="tn-auth__visual" aria-label={`${experience === 'storeHub' ? 'Store Hub' : 'TrustNest'} introduction`}>
-        {content.image && (
-          <img className="tn-auth__image" src={content.image} alt={content.imageAlt} />
-        )}
+        {content.image && <img className="tn-auth__image" src={content.image} alt="" />}
         <div className="tn-auth__shade" />
+        {content.detailImage && (
+          <div className="tn-auth__image-detail" aria-hidden="true">
+            <img src={content.detailImage} alt="" loading="lazy" />
+          </div>
+        )}
         <div className="tn-auth__visual-content">
           <BrandLogo
             to="/"

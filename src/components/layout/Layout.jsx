@@ -44,18 +44,15 @@ function getAuthenticatedUserPortal(user, storeHubContext) {
 function Shell({ children }) {
   const location = useLocation();
   const isSellerGuide = location.pathname === '/seller/register-guide';
+  const isAuthEntry = ['/login', '/store-hub/login'].includes(location.pathname);
 
   return (
-    <div className="buyer-shell min-h-screen flex flex-col bg-white">
-      <Navbar />
-      <main className="flex-1 pt-6 pb-16">
-        {isSellerGuide ? (
-          children
-        ) : (
-          <div className="page-container">{children}</div>
-        )}
+    <div className={`buyer-shell min-h-screen flex flex-col bg-white${isAuthEntry ? ' tn-auth-route' : ''}`}>
+      {!isAuthEntry && <Navbar />}
+      <main className={`flex-1${isAuthEntry ? ' tn-auth-route__main' : ' pt-6 pb-16'}`}>
+        {isSellerGuide || isAuthEntry ? children : <div className="page-container">{children}</div>}
       </main>
-      <Footer />
+      {!isAuthEntry && <Footer />}
     </div>
   );
 }
