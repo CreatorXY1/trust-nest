@@ -1,0 +1,587 @@
+<!DOCTYPE html><html class="h-full dark" lang="en" style="width: 1280px; height: 1718px; overflow: hidden; position: relative;"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Business Product Catalog - TrustNest Hub Manager</title>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-dim": "#0b1326",
+            "surface-container-lowest": "#060e20",
+            "surface": "#0b1326",
+            "on-surface": "#dae2fd",
+            "surface-container-low": "#131b2e",
+            "surface-container": "#171f33",
+            "surface-variant": "#1e293b",
+            "surface-bright": "#222a3d",
+            "surface-container-highest": "#2d3449",
+            "inverse-surface": "#dae2fd",
+            "outline": "#8c909f",
+            "primary": "#3b82f6",
+            "outline-variant": "#334155",
+            "surface-container-high": "#1e293b",
+            "secondary": "#94a3b8",
+            "background": "#0b1326"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1.25rem",
+            "space-xl": "2rem",
+            "margin": "1rem",
+            "space-md": "1rem",
+            "gutter-desktop": "1.5rem",
+            "margin-desktop": "2rem",
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "body-md": ["Inter"],
+            "headline-xl": ["Plus Jakarta Sans"],
+            "headline-xl-mobile": ["Plus Jakarta Sans"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "label-md": ["Inter"],
+            "body-lg": ["Inter"],
+            "label-sm": ["Inter"],
+            "body-sm": ["Inter"],
+            "eyebrow-sm": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-md": ["13px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "eyebrow-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+  :root {
+    --sidebar-w: 260px;
+  }
+  #sidebar {
+    width: var(--sidebar-w);
+  }
+  #main-content {
+    margin-left: var(--sidebar-w);
+  }
+  #sidebar-resizer:hover, #sidebar-resizer.is-resizing {
+    background-color: #3b82f6;
+    box-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
+  }
+</style>
+</head>
+<body class="bg-[#0b1326] text-[#dae2fd] antialiased min-h-screen flex selection:bg-blue-600 selection:text-white overflow-x-hidden">
+<!-- SIDEBAR (Interactive Resizable Sidebar) -->
+<aside class="fixed top-0 left-0 h-full flex flex-col justify-between py-6 px-4 z-40 bg-[#060e20] border-r border-slate-700/50 select-none transition-none shadow-xl" id="sidebar">
+<!-- Draggable Resize Handle -->
+<div class="absolute top-0 right-0 w-1.5 h-full cursor-col-resize hover:w-1.5 transition-colors z-50 group flex items-center justify-center" id="sidebar-resizer" title="Drag to resize sidebar">
+<div class="w-0.5 h-8 rounded-full bg-slate-600 group-hover:bg-blue-300 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+</div>
+<div class="flex flex-col gap-6 overflow-hidden">
+<!-- Brand & Hub Context -->
+<div class="px-2 flex items-center justify-between">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-10 h-10 shrink-0 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shadow-blue-500/20">
+<span class="material-symbols-outlined text-[24px]">verified_user</span>
+</div>
+<div class="min-w-0">
+<div class="text-headline-md font-headline-md text-white tracking-tight truncate">TrustNest</div>
+<div class="text-body-sm font-body-sm text-slate-400 truncate">Hub Manager Portal</div>
+</div>
+</div>
+</div>
+<!-- Store Switcher Context Box -->
+
+<!-- Navigation Links -->
+<nav class="flex flex-col gap-1.5 mt-1">
+<!-- Overview -->
+<a class="text-slate-400 hover:text-white hover:bg-slate-800/60 px-3.5 py-2.5 flex items-center gap-3 font-body-md text-body-md rounded-lg transition-colors truncate" href="#">
+<span class="material-symbols-outlined text-[20px] shrink-0">dashboard</span>
+<span class="truncate">Overview</span>
+</a>
+<!-- Verification -->
+<a class="text-slate-400 hover:text-white hover:bg-slate-800/60 px-3.5 py-2.5 flex items-center gap-3 font-body-md text-body-md rounded-lg transition-colors truncate" href="#">
+<span class="material-symbols-outlined text-[20px] shrink-0">verified_user</span>
+<span class="truncate">Verification</span>
+</a>
+<!-- Workforce -->
+<a class="text-slate-400 hover:text-white hover:bg-slate-800/60 px-3.5 py-2.5 flex items-center gap-3 font-body-md text-body-md rounded-lg transition-colors truncate" href="#">
+<span class="material-symbols-outlined text-[20px] shrink-0">group</span>
+<span class="truncate">Workforce</span>
+</a>
+<!-- Catalog (ACTIVE) -->
+<a class="text-white font-label-md text-label-md bg-blue-600/20 border-l-4 border-[#3b82f6] px-3.5 py-2.5 flex items-center gap-3 rounded-r-lg transition-all truncate shadow-sm" href="#">
+<span class="material-symbols-outlined text-[20px] text-[#3b82f6] shrink-0" style="font-variation-settings: &quot;FILL&quot; 1;">inventory_2</span>
+<span class="truncate">Catalog</span>
+</a>
+<!-- Payouts -->
+<a class="text-slate-400 hover:text-white hover:bg-slate-800/60 px-3.5 py-2.5 flex items-center gap-3 font-body-md text-body-md rounded-lg transition-colors truncate" href="#">
+<span class="material-symbols-outlined text-[20px] shrink-0">account_balance_wallet</span>
+<span class="truncate">Payouts</span>
+</a>
+</nav>
+</div>
+<!-- Manager Profile & Support Links -->
+<div class="flex flex-col gap-3 pt-4 border-t border-slate-700/50 overflow-hidden">
+<div class="flex flex-col gap-1">
+<a class="text-slate-400 hover:text-white px-3.5 py-2 flex items-center gap-3 font-body-md text-body-md transition-colors rounded-lg hover:bg-slate-800/40 truncate" href="#">
+<span class="material-symbols-outlined text-[18px] shrink-0">settings</span>
+<span class="truncate">Settings</span>
+</a>
+<a class="text-slate-400 hover:text-white px-3.5 py-2 flex items-center gap-3 font-body-md text-body-md transition-colors rounded-lg hover:bg-slate-800/40 truncate" href="#">
+<span class="material-symbols-outlined text-[18px] shrink-0">help</span>
+<span class="truncate">Support</span>
+</a>
+<div class="border border-slate-700/50 bg-[#131b2e] rounded-lg p-2.5 flex items-center justify-between text-body-sm font-body-sm text-slate-400 mt-2"><div class="flex items-center gap-2 min-w-0"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span><span class="text-slate-300 font-medium truncate">System Online</span></div><span class="text-label-sm font-label-sm px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-mono shrink-0">v4.2.1-prod</span></div></div>
+<!-- Manager Profile -->
+
+</div>
+</aside>
+<!-- MAIN CONTENT CANVAS -->
+<main class="flex-1 flex flex-col min-w-0 bg-[#0b1326] transition-none" id="main-content">
+<!-- TOP NAV BAR -->
+<header class="sticky top-0 z-30 flex justify-between items-center w-full px-8 py-3.5 bg-[#060e20] border-b border-slate-700/50 shadow-sm backdrop-blur-md">
+<div class="flex items-center gap-6">
+<!-- Breadcrumbs Navigation -->
+<nav aria-label="Breadcrumb" class="flex items-center gap-2 text-body-sm font-body-sm text-slate-400">
+
+
+<span class="text-[#f8fafc] font-semibold text-body-md font-body-md">Product Catalog</span>
+</nav>
+<!-- Search Bar -->
+<div class="relative w-80 max-w-xs md:max-w-sm hidden sm:block">
+<span class="material-symbols-outlined absolute left-3 top-2.5 text-[18px] text-slate-400">search</span>
+<input class="w-full bg-[#0a101d] border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-body-sm font-body-sm text-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent transition-all placeholder:text-[#64748b]" placeholder="Search catalog by SKU, GTIN, or name..." type="search">
+</div>
+</div>
+<!-- Action Cluster -->
+<div class="flex items-center gap-3">
+<!-- Store Hub Context Tag -->
+
+
+<button class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-700 bg-[#131b2e] text-[#f8fafc] hover:bg-[#1e293b] text-label-md font-label-md transition-all active:scale-[0.98]" type="button">
+<span class="material-symbols-outlined text-[18px] text-blue-400">monitoring</span>
+<span class="">Live Metrics</span>
+</button><button class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-700 bg-[#131b2e] text-[#f8fafc] hover:bg-[#1e293b] text-label-md font-label-md transition-all active:scale-[0.98]" type="button">
+<span class="material-symbols-outlined text-[18px] text-slate-400">upload_file</span>
+<span class="">Batch Import</span>
+</button>
+<button aria-label="Toggle Theme" class="w-9 h-9 rounded-xl border border-slate-700 bg-[#131b2e] flex items-center justify-center text-slate-400 hover:text-white hover:bg-[#1e293b] transition-colors" type="button"><span class="material-symbols-outlined text-[20px]">light_mode</span></button><div class="h-6 w-px bg-slate-700/60 mx-1"></div>
+<button aria-label="Notifications" class="w-9 h-9 rounded-xl border border-slate-700 bg-[#131b2e] flex items-center justify-center text-slate-400 hover:text-white hover:bg-[#1e293b] transition-colors relative" type="button">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+<span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-blue-500"></span>
+</button>
+
+<!-- Profile Avatar in Topbar -->
+<div class="w-9 h-9 rounded-full bg-slate-800 shrink-0 flex items-center justify-center overflow-hidden ring-1 ring-slate-600 cursor-pointer">
+<img class="w-full h-full object-cover" data-alt="Maria Santos small avatar" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBAE80rC_QrN3haAry_1My-goRP9yJCiw0edDVAwv_N51c7M96qoAOpBz3QS7_ugwrJXxSLfGQTwZiPHDn3shOgprblRBjMuqQepmrz637JF-I5OBNMqk8psOEHW8DLpRmwhIChfh3f63nhllVihM-7fCeMuHYxuh4MeFNQMb5jQA5jXpZ2CfsfzjGkozB-8VWNKDml7BDpvJi5gZHA0EJtwoDReDcv0BA8e1xDH1MqUvug2AJLL3j7">
+</div>
+</div>
+</header>
+<!-- CONTENT BODY CONTAINER -->
+<div class="p-8 max-w-7xl mx-auto w-full flex flex-col gap-6">
+<!-- PAGE HEADER MODULE -->
+<div class="flex flex-col gap-1.5">
+
+<h1 class="text-headline-xl font-headline-xl text-[#f8fafc]">Business Product Catalog</h1>
+<p class="text-body-md font-body-md text-slate-400 max-w-4xl leading-relaxed">
+        Add the products your business recognizes. Sellers can create listings only from active catalog products. SKU is required and unique within this business; barcode and GTIN are optional.
+      </p>
+</div>
+<!-- BENTO CARD 1: REGISTER NEW CATALOG ITEM -->
+<div class="bg-[#131b2e] rounded-xl border border-slate-700/50 p-6 shadow-sm hover:border-slate-600 transition-all">
+<div class="flex items-center justify-between pb-5 border-b border-slate-700/50 mb-6">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-lg bg-[#1e293b] border border-slate-700 flex items-center justify-center text-blue-400">
+<span class="material-symbols-outlined text-[20px]">add_box</span>
+</div>
+<div>
+<h2 class="text-headline-md font-headline-md text-[#f8fafc]">Register New Catalog Item</h2>
+<p class="text-body-sm font-body-sm text-slate-400">Define core master data. Stock levels and escrow policies sync across store networks.</p>
+</div>
+</div>
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-label-sm bg-blue-950/50 text-blue-300 border border-blue-800/60">
+<span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>
+          Syncs to Seller App
+        </span>
+</div>
+<form class="space-y-6">
+<!-- Row 1: SKU, Product Name, Category -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-5">
+<div class="md:col-span-4 flex flex-col gap-1.5">
+<label class="text-label-md font-label-md text-[#dae2fd] flex items-center justify-between" for="sku">
+<span class="">Business SKU <span class="text-rose-400">*</span></span>
+<span class="text-label-sm font-label-sm text-[#64748b]">Unique identifier</span>
+</label>
+<input class="w-full bg-[#060e20] border border-slate-700 rounded-xl px-3.5 py-2.5 text-body-md font-body-md text-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent transition-all font-mono placeholder:text-[#64748b]" id="sku" placeholder="e.g. FNB-JDI-COF250" type="text" value="FNB-JDI-COF250">
+</div>
+<div class="md:col-span-5 flex flex-col gap-1.5">
+<label class="text-label-md font-label-md text-[#dae2fd]" for="pname">
+              Product Name <span class="text-rose-400">*</span>
+</label>
+<input class="w-full bg-[#060e20] border border-slate-700 rounded-xl px-3.5 py-2.5 text-body-md font-body-md text-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent transition-all placeholder:text-[#64748b]" id="pname" placeholder="e.g. Ergonomic Office Desk" type="text" value="Ergonomic Office Desk">
+</div>
+<div class="md:col-span-3 flex flex-col gap-1.5">
+<label class="text-label-md font-label-md text-[#dae2fd]" for="category">Category</label>
+<select class="w-full bg-[#060e20] border border-slate-700 rounded-xl px-3.5 py-2.5 text-body-md font-body-md text-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent transition-all" id="category">
+<option class="bg-[#060e20] text-[#f8fafc]" selected="" value="furniture">Furniture</option>
+<option class="bg-[#060e20] text-[#f8fafc]" value="kitchen">Kitchen</option>
+<option class="bg-[#060e20] text-[#f8fafc]" value="dining">Kitchen &amp; Dining</option>
+<option class="bg-[#060e20] text-[#f8fafc]" value="footwear">Footwear &amp; Apparel</option>
+</select>
+</div>
+</div>
+<!-- Row 2: Barcode, GTIN, Stock, Price, Escrow -->
+<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-5">
+<div class="flex flex-col gap-1.5">
+<label class="text-label-md font-label-md text-[#dae2fd]" for="barcode">Barcode (optional)</label>
+<input class="w-full bg-[#060e20] border border-slate-700 rounded-xl px-3.5 py-2.5 text-body-md font-body-md text-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent transition-all placeholder:text-[#64748b]" id="barcode" placeholder="e.g. 012345678901" type="text">
+</div>
+<div class="flex flex-col gap-1.5">
+<label class="text-label-md font-label-md text-[#dae2fd]" for="gtin">GTIN (optional)</label>
+<input class="w-full bg-[#060e20] border border-slate-700 rounded-xl px-3.5 py-2.5 text-body-md font-body-md text-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent transition-all placeholder:text-[#64748b]" id="gtin" placeholder="e.g. 4801234567897" type="text">
+</div>
+<div class="flex flex-col gap-1.5">
+<label class="text-label-md font-label-md text-[#dae2fd]" for="stock">Total available stock</label>
+<input class="w-full bg-[#060e20] border border-slate-700 rounded-xl px-3.5 py-2.5 text-body-md font-body-md text-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent transition-all placeholder:text-[#64748b]" id="stock" placeholder="0" type="number" value="25">
+</div>
+<div class="flex flex-col gap-1.5">
+<label class="text-label-md font-label-md text-[#dae2fd]" for="price">Original price (PHP)</label>
+<div class="relative">
+<span class="absolute left-3 top-2.5 text-body-md font-body-md text-slate-400">₱</span>
+<input class="w-full bg-[#060e20] border border-slate-700 rounded-xl pl-8 pr-3.5 py-2.5 text-body-md font-body-md text-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent transition-all font-mono placeholder:text-[#64748b]" id="price" placeholder="0.00" type="text" value="12,499.00">
+</div>
+</div>
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between">
+<label class="text-label-md font-label-md text-[#dae2fd]" for="escrow">Escrow fee %</label>
+<span class="material-symbols-outlined text-[16px] text-amber-400" title="Platform guarantee fee">lock</span>
+</div>
+<div class="relative">
+<input class="w-full bg-[#1e293b]/70 border border-slate-700 rounded-xl px-3.5 py-2.5 text-body-md font-body-md text-slate-300 cursor-not-allowed font-medium" disabled="" id="escrow" type="text" value="2.5%">
+</div>
+<span class="text-label-sm font-label-sm text-slate-400">Set by Admin Finance team.</span>
+</div>
+</div>
+<!-- Row 3: Product Description -->
+<div class="flex flex-col gap-1.5">
+<label class="text-label-md font-label-md text-[#dae2fd]" for="description">Product description</label>
+<textarea class="w-full bg-[#060e20] border border-slate-700 rounded-xl p-3.5 text-body-md font-body-md text-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent transition-all leading-relaxed placeholder:text-[#64748b]" id="description" placeholder="Provide a comprehensive operational and customer-facing summary of the item..." rows="3">Heavy-duty, dual-motor motorized sit-stand office workstation engineered for retail back-offices and premium enterprise workspaces. Anti-collision sensor integrated.</textarea>
+</div>
+<!-- Row 4: Specifications &amp; Variants -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+<div class="flex flex-col gap-1.5">
+<label class="text-label-md font-label-md text-[#dae2fd] flex items-center justify-between" for="specs">
+<span class="">Specifications (one per line)</span>
+<span class="text-label-sm font-label-sm text-[#64748b]">Key: Value format</span>
+</label>
+<textarea class="w-full bg-[#060e20] border border-slate-700 rounded-xl p-3.5 text-body-md font-body-md font-mono text-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent transition-all leading-relaxed placeholder:text-[#64748b]" id="specs" rows="4">Material: Cold-Rolled Carbon Steel
+Finish: Matte Black Powder Coat
+Origin: Cebu Regional Logistics Hub
+Max Load: 120 kg</textarea>
+</div>
+<div class="flex flex-col gap-1.5">
+<label class="text-label-md font-label-md text-[#dae2fd] flex items-center justify-between" for="variants">
+<span class="">Variants (one per line)</span>
+<span class="text-label-sm font-label-sm text-[#64748b]">Attribute pairings</span>
+</label>
+<textarea class="w-full bg-[#060e20] border border-slate-700 rounded-xl p-3.5 text-body-md font-body-md font-mono text-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent transition-all leading-relaxed placeholder:text-[#64748b]" id="variants" rows="4">Size: Standard 120cm / Color: Black
+Size: Standard 120cm / Color: Natural Oak
+Size: Executive 160cm / Color: Black
+Size: Executive 160cm / Color: Walnut</textarea>
+</div>
+</div>
+<!-- Row 5: Photo Upload Container -->
+<div class="flex flex-col gap-2">
+<span class="text-label-md font-label-md text-[#dae2fd]">Product Photos</span>
+<div class="border-2 border-dashed border-slate-700/80 rounded-xl p-6 bg-[#0a101d] hover:bg-[#131b2e] hover:border-[#3b82f6] transition-all flex flex-col items-center justify-center text-center cursor-pointer group">
+<div class="w-12 h-12 rounded-xl bg-[#1e293b] border border-slate-700/70 flex items-center justify-center text-blue-400 mb-2 group-hover:scale-105 transition-transform">
+<span class="material-symbols-outlined text-[28px]">add_photo_alternate</span>
+</div>
+<p class="text-label-md font-label-md text-[#f8fafc]">Attach product photos (up to 15)</p>
+<p class="text-body-sm font-body-sm text-slate-400 mt-0.5">JPEG, PNG, WebP or GIF (Max 10 MB per photo)</p>
+<div class="mt-4 flex gap-2">
+<span class="inline-flex items-center px-3 py-1 rounded-lg bg-[#1e293b] border border-slate-700 text-label-sm font-label-sm text-slate-200 shadow-sm hover:border-slate-600 transition-colors">
+                Browse Files
+              </span>
+</div>
+</div>
+</div>
+<!-- Submit Action -->
+<div class="pt-4 flex items-center justify-end border-t border-slate-700/50">
+<button class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#3b82f6] hover:bg-[#2563eb] text-white text-label-md font-label-md transition-all active:scale-[0.98] shadow-sm shadow-blue-500/20 font-medium" type="button">
+<span class="material-symbols-outlined text-[18px]">add_circle</span>
+<span class="">Add catalog product</span>
+</button>
+</div>
+</form>
+</div>
+<!-- BENTO CARD 2: REGISTERED MASTER CATALOG PRODUCTS TABLE CARD -->
+<div class="bg-[#131b2e] rounded-xl border border-slate-700/50 shadow-sm overflow-hidden mb-8">
+<!-- Table Header & Filter Row -->
+<div class="p-6 border-b border-slate-700/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#131b2e]">
+<div class="flex items-center gap-3">
+<h2 class="text-headline-md font-headline-md text-[#f8fafc]">Registered Master Catalog Products</h2>
+<span class="px-2.5 py-0.5 rounded-full text-label-sm font-label-sm bg-blue-950/60 text-blue-300 border border-blue-800/50 font-bold">
+            3 items listed
+          </span>
+</div>
+<!-- Table-level Quick Search -->
+<div class="flex items-center gap-3">
+<div class="relative w-64">
+<span class="material-symbols-outlined absolute left-3 top-2 text-[16px] text-slate-400">filter_list</span>
+<input class="w-full bg-[#060e20] border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-body-sm font-body-sm text-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] transition-all placeholder:text-[#64748b]" placeholder="Filter by SKU or category..." type="text">
+</div>
+<button class="p-2 rounded-lg border border-slate-700 bg-[#060e20] text-slate-400 hover:text-[#f8fafc] hover:bg-[#1e293b] transition-colors" title="Export CSV" type="button">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</div>
+<!-- Master Data Table -->
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-[#0a101d] border-b border-slate-700/50 text-label-sm font-label-sm text-slate-400">
+<th class="py-3.5 px-6" scope="col">Product &amp; SKU</th>
+<th class="py-3.5 px-6" scope="col">Category</th>
+<th class="py-3.5 px-6" scope="col">Catalog Status</th>
+<th class="py-3.5 px-6" scope="col">Escrow Fee</th>
+<th class="py-3.5 px-6 text-right" scope="col">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-slate-700/50 text-body-md font-body-md">
+<!-- ITEM 1: Cooking Pot Set -->
+<tr class="hover:bg-slate-800/30 transition-colors">
+<td class="py-4 px-6">
+<div class="flex items-center gap-3.5">
+<div class="w-12 h-12 rounded-lg bg-[#060e20] border border-slate-700 flex items-center justify-center shrink-0 overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="A clean studio catalog shot of a heavy-duty 8-piece stainless steel cooking pot set with tempered glass lids, arranged elegantly under bright, soft neutral photography lights." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCweEdWJpuVXm0468-_qL2yt51xd9c5qBXrTXpHjhLZJNy-zMCMEYPah_WUlHjpxdVf65Th5-qJao6fWwQNh8VumVIsTO7Yotu1eCCbWZC31_Aw9KWZgrspN1Tq9TCpeGnFv15cny7EqF0b1V61HopzVo7wpDpTL8zE0dLGlJ4gYflW1d_tifyQq_GPsfVmYjr2RSwSehGAvBbqUDZQvEyAX_V2QNm8j_XP9jAai1Gq9nKM9bADFWws">
+</div>
+<div class="flex flex-col min-w-0">
+<span class="text-label-md font-label-md text-[#f8fafc] font-semibold truncate">8-Piece Stainless Steel Cooking Pot Set</span>
+<span class="text-body-sm font-body-sm text-slate-400 font-mono tracking-tight">SKU: KIT-SS-CPS8-001</span>
+</div>
+</div>
+</td>
+<td class="py-4 px-6">
+<span class="inline-flex items-center gap-1.5 text-body-sm font-body-sm text-slate-300">
+<span class="material-symbols-outlined text-[16px] text-slate-400">skillet</span>
+                  Kitchen &amp; Dining
+                </span>
+</td>
+<td class="py-4 px-6">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-label-sm bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 font-medium">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  ACTIVE
+                </span>
+</td>
+<td class="py-4 px-6">
+<span class="text-body-sm font-body-sm font-mono text-[#f8fafc] font-medium">2.5%</span>
+<span class="text-label-sm font-label-sm text-slate-400 block">Admin locked</span>
+</td>
+<td class="py-4 px-6 text-right">
+<div class="inline-flex items-center gap-1.5 justify-end">
+<button class="px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-700/60 text-slate-200 text-label-sm font-label-sm transition-colors" type="button">
+                    Edit
+                  </button>
+<button class="px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-700/60 text-slate-200 text-label-sm font-label-sm transition-colors" type="button">
+                    Images
+                  </button>
+<button class="px-2.5 py-1 rounded-lg border border-rose-900/60 text-rose-400 hover:bg-rose-950/40 text-label-sm font-label-sm transition-colors" type="button">
+                    Deactivate
+                  </button>
+</div>
+</td>
+</tr>
+<!-- ITEM 2: Addidas Shoes -->
+<tr class="hover:bg-slate-800/30 transition-colors">
+<td class="py-4 px-6">
+<div class="flex items-center gap-3.5">
+<div class="w-12 h-12 rounded-lg bg-[#060e20] border border-slate-700 flex items-center justify-center shrink-0 overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="A pristine high-key product showcase photograph of classic white athletic sneakers on a matte slate pedestal with crisp shadows and minimal background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBWhYBR_-wGyUJQ0voTYuXZqxzuQ6WeeAtvV0k7bweDjEPeOGnJzP0CvdRTD0lusOW_-9EcWoNjqaPUXdtpcxVLZftM7VIaaEttYXHMsiDT_3IWrFPx0gyRP0hYnwItIWUOW_hN8nc9BsjpszsH2KDUrJ37SKnIIdv7aUiWM4rSLecQ6n7ubpw3tF1Bha4QJw_YkchVNByYQoj7aMdXVssxnM6dKmb5lFuWA3S1vCZJ-QT0AAH02SAv">
+</div>
+<div class="flex flex-col min-w-0">
+<span class="text-label-md font-label-md text-[#f8fafc] font-semibold truncate">Addidas Shoes</span>
+<span class="text-body-sm font-body-sm text-slate-400 font-mono tracking-tight">SKU: SHOE-ADDIDAS-WHITE-43</span>
+</div>
+</div>
+</td>
+<td class="py-4 px-6">
+<span class="inline-flex items-center gap-1.5 text-body-sm font-body-sm text-slate-300">
+<span class="material-symbols-outlined text-[16px] text-slate-400">drive_file_move_outline</span>
+                  Shoe
+                </span>
+</td>
+<td class="py-4 px-6">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-label-sm bg-slate-800/80 text-slate-400 border border-slate-700">
+<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                  INACTIVE
+                </span>
+</td>
+<td class="py-4 px-6">
+<span class="text-body-sm font-body-sm font-mono text-[#f8fafc] font-medium">2.5%</span>
+<span class="text-label-sm font-label-sm text-slate-400 block">Admin locked</span>
+</td>
+<td class="py-4 px-6 text-right">
+<div class="inline-flex items-center gap-1.5 justify-end">
+<button class="px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-700/60 text-slate-200 text-label-sm font-label-sm transition-colors" type="button">
+                    Edit
+                  </button>
+<button class="px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-700/60 text-slate-200 text-label-sm font-label-sm transition-colors" type="button">
+                    Images
+                  </button>
+<button class="px-2.5 py-1 rounded-lg border border-blue-800/60 text-blue-400 hover:bg-blue-950/40 text-label-sm font-label-sm transition-colors" type="button">
+                    Activate
+                  </button>
+</div>
+</td>
+</tr>
+<!-- ITEM 3: Brighton Budget Sofa Bed -->
+<tr class="hover:bg-slate-800/30 transition-colors">
+<td class="py-4 px-6">
+<div class="flex items-center gap-3.5">
+<div class="w-12 h-12 rounded-lg bg-[#060e20] border border-slate-700 flex items-center justify-center shrink-0 overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="A contemporary interior catalog photograph of a charcoal gray foldable sofa bed placed in a brightly lit modern living showroom setting with warm minimalist decor." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCPMkBid7E1u8sFqwNj9gKIYE_jy18Z03r-PeMpT6Jhlz1Klwn9GkPMZijo6OIyl0YCL3IHMGt6x3RwjMQeIYLTV18rQP5mr3PVR9tVyAF284S5q807GrEAD5086lL2AovoZGRf0vGM9ezslYuDZRnSAGsQVh7b_vgAdXdJO5t5wcmHWrvyktTc6eKdJK04b-OJNHEo9_Dm3QJUV3kZVp_-Ds8yIC7ua5XryQLwTVWKWmgnVeeiZWlg">
+</div>
+<div class="flex flex-col min-w-0">
+<span class="text-label-md font-label-md text-[#f8fafc] font-semibold truncate">Brighton Budget Sofa Bed</span>
+<span class="text-body-sm font-body-sm text-slate-400 font-mono tracking-tight">SKU: FUR-SFB-BBS-001</span>
+</div>
+</div>
+</td>
+<td class="py-4 px-6">
+<span class="inline-flex items-center gap-1.5 text-body-sm font-body-sm text-slate-300">
+<span class="material-symbols-outlined text-[16px] text-slate-400">chair</span>
+                  Furniture
+                </span>
+</td>
+<td class="py-4 px-6">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-label-sm bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 font-medium">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  ACTIVE
+                </span>
+</td>
+<td class="py-4 px-6">
+<span class="text-body-sm font-body-sm font-mono text-[#f8fafc] font-medium">2.5%</span>
+<span class="text-label-sm font-label-sm text-slate-400 block">Admin locked</span>
+</td>
+<td class="py-4 px-6 text-right">
+<div class="inline-flex items-center gap-1.5 justify-end">
+<button class="px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-700/60 text-slate-200 text-label-sm font-label-sm transition-colors" type="button">
+                    Edit
+                  </button>
+<button class="px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-700/60 text-slate-200 text-label-sm font-label-sm transition-colors" type="button">
+                    Images
+                  </button>
+<button class="px-2.5 py-1 rounded-lg border border-rose-900/60 text-rose-400 hover:bg-rose-950/40 text-label-sm font-label-sm transition-colors" type="button">
+                    Deactivate
+                  </button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Table Footer / Pagination Notice -->
+<div class="px-6 py-4 bg-[#0a101d] border-t border-slate-700/50 flex items-center justify-between text-body-sm font-body-sm text-slate-400">
+<span class="">Showing 3 of 3 business-registered items</span>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1 rounded border border-slate-800 bg-[#060e20] text-slate-600 text-label-sm font-label-sm cursor-not-allowed" disabled="" type="button">Previous</button>
+<button class="px-3 py-1 rounded border border-slate-800 bg-[#060e20] text-slate-600 text-label-sm font-label-sm cursor-not-allowed" disabled="" type="button">Next</button>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- Resizer Script with LocalStorage Persistence -->
+<script>
+  (function initSidebarResize() {
+    const resizer = document.getElementById('sidebar-resizer');
+    const sidebar = document.getElementById('sidebar');
+    const mainContent = document.getElementById('main-content');
+    if (!resizer || !sidebar || !mainContent) return;
+
+    const MIN_WIDTH = 200;
+    const MAX_WIDTH = 420;
+    const DEFAULT_WIDTH = 260;
+    const STORAGE_KEY = 'trustnest_sidebar_width';
+
+    // Restore saved width if available
+    const savedWidth = localStorage.getItem(STORAGE_KEY);
+    const initialWidth = savedWidth ? Math.min(Math.max(parseInt(savedWidth, 10), MIN_WIDTH), MAX_WIDTH) : DEFAULT_WIDTH;
+    
+    function setSidebarWidth(width) {
+      document.documentElement.style.setProperty('--sidebar-w', width + 'px');
+      sidebar.style.width = width + 'px';
+      mainContent.style.marginLeft = width + 'px';
+    }
+
+    setSidebarWidth(initialWidth);
+
+    let isDragging = false;
+
+    resizer.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+      isDragging = true;
+      resizer.classList.add('is-resizing');
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+    });
+
+    window.addEventListener('mousemove', function (e) {
+      if (!isDragging) return;
+      let newWidth = e.clientX;
+      if (newWidth < MIN_WIDTH) newWidth = MIN_WIDTH;
+      if (newWidth > MAX_WIDTH) newWidth = MAX_WIDTH;
+      
+      setSidebarWidth(newWidth);
+    });
+
+    window.addEventListener('mouseup', function () {
+      if (isDragging) {
+        isDragging = false;
+        resizer.classList.remove('is-resizing');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        const currentW = sidebar.getBoundingClientRect().width;
+        localStorage.setItem(STORAGE_KEY, Math.round(currentW));
+      }
+    });
+  })();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</body></html>

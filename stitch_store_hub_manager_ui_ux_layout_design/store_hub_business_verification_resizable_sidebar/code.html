@@ -1,0 +1,751 @@
+<!DOCTYPE html><html class="h-full dark" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Business Verification | TrustNest Hub Manager Portal</title>
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Inter & Plus Jakarta Sans Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-dim": "#0b1326",
+            "surface-container-lowest": "#060e20",
+            "surface": "#0b1326",
+            "on-surface": "#dae2fd",
+            "surface-container-low": "#131b2e",
+            "surface-container": "#171f33",
+            "surface-container-high": "#1e293b",
+            "surface-container-highest": "#2d3449",
+            "primary": "#3b82f6",
+            "primary-container": "#2563eb",
+            "secondary": "#94a3b8",
+            "tertiary": "#10b981",
+            "outline": "#64748b",
+            "outline-variant": "#334155",
+            "background": "#0b1326"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1.25rem",
+            "space-xl": "2rem",
+            "margin": "1rem",
+            "space-md": "1rem",
+            "gutter-desktop": "1.5rem",
+            "margin-desktop": "2rem",
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "body-md": ["Inter", "sans-serif"],
+            "headline-xl": ["Plus Jakarta Sans", "sans-serif"],
+            "headline-xl-mobile": ["Plus Jakarta Sans", "sans-serif"],
+            "headline-lg": ["Plus Jakarta Sans", "sans-serif"],
+            "headline-md": ["Plus Jakarta Sans", "sans-serif"],
+            "label-md": ["Inter", "sans-serif"],
+            "body-lg": ["Inter", "sans-serif"],
+            "label-sm": ["Inter", "sans-serif"],
+            "body-sm": ["Inter", "sans-serif"],
+            "eyebrow-sm": ["Plus Jakarta Sans", "sans-serif"]
+          },
+          "fontSize": {
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-md": ["13px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "eyebrow-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+  /* Custom scrollbar and resizer transitions */
+  #sidebar-resizer:hover .resizer-indicator,
+  #sidebar-resizer.is-dragging .resizer-indicator {
+    opacity: 1;
+    background-color: #3b82f6;
+    box-shadow: 0 0 10px rgba(59, 130, 246, 0.7);
+  }
+  .resizing-active {
+    user-select: none !important;
+    cursor: col-resize !important;
+  }
+  .resizing-active * {
+    user-select: none !important;
+    cursor: col-resize !important;
+  }
+</style>
+</head>
+<body class="bg-[#0b1326] text-slate-100 antialiased min-h-screen flex selection:bg-blue-600 selection:text-white overflow-x-hidden">
+<!-- ================= RESIZABLE SIDE NAVIGATION BAR ================= -->
+<aside class="fixed top-0 left-0 h-full flex flex-col justify-between py-6 px-3 z-40 bg-[#060e20] border-r border-slate-800 shrink-0 select-none" id="sidebar" style="width: 260px; min-width: 200px; max-width: 420px;">
+<div class="flex flex-col gap-5 overflow-hidden">
+<!-- Brand & Hub Header -->
+<div class="px-2.5 flex items-center justify-between">
+<div class="flex items-center gap-3 overflow-hidden">
+<div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 shrink-0">
+<span class="material-symbols-outlined text-[24px]" style="font-variation-settings: &quot;FILL&quot; 1;">shield_with_heart</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="text-headline-md font-headline-md text-white tracking-tight truncate">TrustNest</span>
+<span class="text-label-sm font-label-sm text-slate-400 truncate">Hub Manager Portal</span>
+</div>
+</div>
+</div>
+<!-- Active Store Switcher / Context Badge -->
+<div class="mx-0.5 px-3 py-2.5 rounded-lg bg-[#131b2e] border border-slate-700/60 flex items-center justify-between gap-2 overflow-hidden">
+<div class="flex items-center gap-2.5 min-w-0">
+<div class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0 animate-pulse"></div>
+<div class="min-w-0">
+<div class="text-label-sm font-label-sm text-slate-400 truncate leading-tight">Node: MF-CEB-091</div>
+<div class="text-label-md font-label-md text-white truncate leading-tight font-semibold">Mandaue Foam Hub</div>
+</div>
+</div>
+<button class="text-label-sm font-label-sm text-blue-400 hover:text-white transition-colors flex items-center gap-1 shrink-0 p-1 hover:bg-slate-800 rounded" title="Switch Store">
+
+
+</button>
+</div>
+<!-- Main Navigation Menu -->
+<nav class="flex flex-col gap-1 mt-1">
+<!-- Overview (Inactive) -->
+<a class="text-slate-400 hover:text-white px-3 py-2.5 flex items-center gap-3 font-body-md transition-colors hover:bg-slate-800/50 rounded-lg group" href="#">
+<span class="material-symbols-outlined text-[20px] text-slate-400 group-hover:text-slate-200 shrink-0">dashboard</span>
+<span class="text-body-md font-body-md truncate">Overview</span>
+</a>
+<!-- Verification (Active Match) -->
+<a class="text-white font-label-md bg-blue-600/20 border-l-4 border-blue-500 px-3 py-2.5 flex items-center gap-3 rounded-r-lg group" href="#">
+<span class="material-symbols-outlined text-[20px] text-blue-400 shrink-0" style="font-variation-settings: &quot;FILL&quot; 1;">verified_user</span>
+<span class="text-label-md font-label-md text-white truncate">Verification</span>
+<span class="ml-auto inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 tracking-wider shrink-0">OK</span>
+</a>
+<!-- Workforce (Inactive) -->
+<a class="text-slate-400 hover:text-white px-3 py-2.5 flex items-center gap-3 font-body-md transition-colors hover:bg-slate-800/50 rounded-lg group" href="#">
+<span class="material-symbols-outlined text-[20px] text-slate-400 group-hover:text-slate-200 shrink-0">group</span>
+<span class="text-body-md font-body-md truncate">Workforce</span>
+</a>
+<!-- Catalog (Inactive) -->
+<a class="text-slate-400 hover:text-white px-3 py-2.5 flex items-center gap-3 font-body-md transition-colors hover:bg-slate-800/50 rounded-lg group" href="#">
+<span class="material-symbols-outlined text-[20px] text-slate-400 group-hover:text-slate-200 shrink-0">inventory_2</span>
+<span class="text-body-md font-body-md truncate">Catalog</span>
+</a>
+<!-- Payouts (Inactive) -->
+<a class="text-slate-400 hover:text-white px-3 py-2.5 flex items-center gap-3 font-body-md transition-colors hover:bg-slate-800/50 rounded-lg group" href="#">
+<span class="material-symbols-outlined text-[20px] text-slate-400 group-hover:text-slate-200 shrink-0">account_balance_wallet</span>
+<span class="text-body-md font-body-md truncate">Payouts</span>
+</a>
+</nav>
+</div>
+<!-- Sidebar Bottom Utilities -->
+<div class="flex flex-col gap-1 pt-3 border-t border-slate-800 overflow-hidden">
+<a class="text-slate-400 hover:text-white px-3 py-2 flex items-center gap-3 font-body-md transition-colors hover:bg-slate-800/50 rounded-lg group" href="#">
+<span class="material-symbols-outlined text-[20px] text-slate-400 group-hover:text-slate-200 shrink-0">settings</span>
+<span class="text-body-md font-body-md truncate">Settings</span>
+</a>
+<a class="text-slate-400 hover:text-white px-3 py-2 flex items-center gap-3 font-body-md transition-colors hover:bg-slate-800/50 rounded-lg group" href="#">
+<span class="material-symbols-outlined text-[20px] text-slate-400 group-hover:text-slate-200 shrink-0">help</span>
+<span class="text-body-md font-body-md truncate">Support</span>
+</a>
+<!-- Identity Mini-card -->
+
+<div class="mt-2 pt-3 border-t border-slate-800/80 px-3 py-2 flex items-center justify-between bg-[#131b2e]/50 rounded-lg border border-slate-700/50"><div class="flex items-center gap-2"><span class="relative flex h-2 w-2"><span class="animate-pulse absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span></span><span class="text-label-sm font-label-sm text-slate-300 font-medium">System Online</span></div><span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/60">v4.2.1-prod</span></div></div>
+<!-- Draggable Resize Handle -->
+<div class="absolute top-0 right-0 w-2.5 h-full cursor-col-resize hover:w-3 transition-all z-50 flex items-center justify-center group" id="sidebar-resizer" title="Drag to resize sidebar (Double click to reset)">
+<div class="resizer-indicator w-[3px] h-10 rounded-full bg-slate-700/60 opacity-40 group-hover:opacity-100 transition-all"></div>
+</div>
+</aside>
+<!-- ================= MAIN CONTENT WRAPPER ================= -->
+<div class="flex-1 flex flex-col min-h-screen bg-[#0b1326] transition-[margin-left] duration-75" id="main-content" style="margin-left: 260px;">
+<!-- Top Navigation Bar -->
+<header class="sticky top-0 z-30 flex justify-between items-center w-full px-8 py-3 bg-[#0f172a] shadow-md border-b border-slate-800">
+<div class="flex items-center gap-4 min-w-0">
+<!-- Store Hub Identifier and Breadcrumbs -->
+<div class="flex items-center gap-2.5 truncate">
+
+
+<div class="flex items-center gap-1.5 text-body-sm font-body-sm text-slate-400 shrink-0">
+
+
+<span class="text-blue-400 font-label-md">Verification</span>
+</div>
+</div>
+</div>
+<!-- Center / Right Functional Cluster -->
+<div class="flex items-center gap-4 shrink-0">
+<!-- Search within Verification module -->
+<div class="relative w-64 md:w-72">
+<span class="material-symbols-outlined absolute left-3 top-2.5 text-slate-400 text-[18px]">search</span>
+<input class="w-full bg-[#131b2e] border border-slate-700/70 rounded-lg pl-9 pr-3 py-1.5 text-body-sm font-body-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" placeholder="Search submitted records..." type="text">
+</div>
+<!-- Navigation Context Links -->
+<nav class="hidden lg:flex items-center gap-4 text-body-md font-body-md text-slate-400">
+<a class="text-blue-400 font-bold border-b-2 border-blue-500 pb-0.5" href="#">Live Metrics</a>
+
+
+</nav>
+<div class="h-5 w-[1px] bg-slate-800 mx-1 hidden sm:block"></div>
+<!-- Actions -->
+<div class="flex items-center gap-2">
+
+<!-- Theme Toggle Button -->
+<button aria-label="Toggle theme" class="w-9 h-9 rounded-lg border border-slate-700/70 text-slate-300 hover:text-white hover:bg-slate-800 flex items-center justify-center transition-colors">
+<span class="material-symbols-outlined text-[18px]">dark_mode</span>
+</button>
+<!-- Notification Bell -->
+<button aria-label="Notifications" class="w-9 h-9 rounded-lg border border-slate-700/70 text-slate-300 hover:text-white hover:bg-slate-800 flex items-center justify-center transition-colors relative">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-500"></span>
+</button>
+<!-- Avatar Image & Manager Shield -->
+<div class="flex items-center gap-2 pl-1">
+<div class="w-9 h-9 rounded-full ring-2 ring-blue-500/40 overflow-hidden bg-slate-800 flex items-center justify-center">
+<img class="w-full h-full object-cover" data-alt="Close up professional headshot of Maria Santos, a confident Filipina store operations manager in business formal navy attire, warm ambient retail studio lighting, crisp digital portrait." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCgxx5JP8xSiW02GHpZJJSOG3aIo67IFVrj8LVARkpgMok9n81BT3ZrVZH5vNIGxui3XrJuOJXrVxCQsYu9AAuXFnfIIqht72UN2WjKFzZzcmsry4R8sh_JcvwW4lK0_OwIQGKZFdGbPvRzxNw5Sc51pz7aCZc6uP7xotVGktPTHgxlIyKGLkqw9Mgkpegk0msZChYMtzQ5hc7rgvCdKPJYpf9wx4P201I6YXm7DQCqYHPvXXILJ9OR">
+</div>
+</div>
+</div>
+</div>
+</header>
+<!-- Page Body Canvas: Bento Grid Structure -->
+<main class="flex-1 p-6 md:p-8 bg-[#0b1326] space-y-6 max-w-7xl mx-auto w-full">
+<!-- ================= PAGE INTRO / HEADER ================= -->
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2">
+<div>
+
+<h1 class="text-headline-xl font-headline-xl text-white mt-1 tracking-tight">Business Verification</h1>
+<p class="text-body-md font-body-md text-slate-400 max-w-3xl mt-1">
+          Status: <strong class="text-emerald-400">VERIFIED</strong>. Keep legal identity and business evidence current; only TrustNest Admin can approve or update shop credentials.
+        </p>
+</div>
+<div class="flex items-center gap-3 shrink-0">
+<button class="px-4 py-2.5 rounded-xl border border-slate-700 text-slate-200 font-label-md text-label-md hover:bg-slate-800 transition-all flex items-center gap-2 shadow-sm">
+<span class="material-symbols-outlined text-[18px]">download</span>
+<span class="">Export Proof Package</span>
+</button>
+<button class="px-4 py-2.5 rounded-xl bg-blue-600 text-white font-label-md text-label-md hover:bg-blue-500 transition-all flex items-center gap-2 shadow-md shadow-blue-600/20 active:scale-[0.98]">
+<span class="material-symbols-outlined text-[18px]">contact_support</span>
+<span class="">Request Re-verification</span>
+</button>
+</div>
+</div>
+<!-- ================= 12-COLUMN BENTO GRID ================= -->
+<div class="grid grid-cols-12 gap-6">
+<!-- BENTO CARD 1: Large Verification Status Banner (col-span-12) -->
+<div class="col-span-12 bg-[#131b2e] border border-slate-700/50 rounded-xl p-6 shadow-sm relative overflow-hidden">
+<!-- Subtle decorative background badge accent -->
+<div class="absolute -right-12 -top-12 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
+<div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 relative z-10">
+<div class="flex items-start sm:items-center gap-5">
+<div class="w-16 h-16 rounded-2xl bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0 shadow-inner">
+<span class="material-symbols-outlined text-[36px]" style="font-variation-settings: &quot;FILL&quot; 1;">verified</span>
+</div>
+<div>
+<div class="flex flex-wrap items-center gap-3">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-label-sm font-label-sm bg-emerald-950/70 text-emerald-400 border border-emerald-500/40">
+<span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                  Business Status: VERIFIED
+                </span>
+<span class="text-body-sm font-body-sm text-slate-400">Accreditation ID: <span class="font-mono text-slate-200 font-medium">TN-MF-84920-CEB</span></span>
+<span class="inline-flex items-center text-body-sm font-body-sm text-slate-400 gap-1">
+<span class="material-symbols-outlined text-[15px] text-emerald-400">event_available</span>
+                  Valid through Oct 2026
+                </span>
+</div>
+<h2 class="text-headline-lg font-headline-lg text-white mt-1.5">Mandaue Foam Industries, Inc. (Store #104)</h2>
+<p class="text-body-md font-body-md text-slate-400 mt-0.5">
+                Full statutory clearance active. Licensed for high-volume home furniture dispatch, verified merchant settlement, and institutional invoicing.
+              </p>
+</div>
+</div>
+<!-- Metric Quick-Pillars -->
+<div class="flex items-center gap-6 w-full lg:w-auto pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-700/50">
+<div class="flex flex-col">
+<span class="text-label-sm font-label-sm text-slate-400 uppercase tracking-wider">Trust Score</span>
+<div class="flex items-baseline gap-1 mt-0.5">
+<span class="text-headline-xl font-headline-xl text-white">99.8</span>
+<span class="text-label-md font-label-md text-emerald-400">/ 100</span>
+</div>
+<span class="text-[11px] text-emerald-400 font-medium">Top 1% Tier Merchant</span>
+</div>
+<div class="h-10 w-[1px] bg-slate-700/60"></div>
+<div class="flex flex-col">
+<span class="text-label-sm font-label-sm text-slate-400 uppercase tracking-wider">Last Review</span>
+<span class="text-headline-md font-headline-md text-white mt-0.5">Oct 14, 2024</span>
+<span class="text-[11px] text-slate-400">By Officer R. Delgado</span>
+</div>
+</div>
+</div>
+<!-- Officer Notes Bar -->
+<div class="mt-5 pt-4 border-t border-slate-700/50 flex flex-col md:flex-row md:items-center justify-between gap-3 text-body-sm font-body-sm bg-[#0e1628] -mx-6 -mb-6 px-6 py-3.5">
+<div class="flex items-center gap-2 text-slate-300">
+<span class="material-symbols-outlined text-blue-400 text-[18px]">verified_user</span>
+<span class=""><strong class="text-white">TrustNest Compliance Audit Note:</strong> "All primary BIR 2303, DTI franchise documentation, and physical warehouse lease deeds verified via SEC registry integration."</span>
+</div>
+<a class="text-blue-400 hover:text-blue-300 hover:underline font-label-md shrink-0 flex items-center gap-1" href="#">
+<span class="">View Audit Certificate</span>
+<span class="material-symbols-outlined text-[14px]">open_in_new</span>
+</a>
+</div>
+</div>
+<!-- BENTO CARD 2: Submitted Evidence Documents Repository (col-span-8) -->
+<div class="col-span-12 lg:col-span-8 bg-[#131b2e] border border-slate-700/50 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between pb-4 border-b border-slate-700/50">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center text-blue-400">
+<span class="material-symbols-outlined text-[20px]">folder_special</span>
+</div>
+<div>
+<h3 class="text-headline-md font-headline-md text-white">Submitted Evidence Documents</h3>
+<p class="text-body-sm font-body-sm text-slate-400">5 canonical legal documents on file with TrustNest Trust &amp; Safety</p>
+</div>
+</div>
+<span class="px-2.5 py-1 rounded-full text-label-sm font-label-sm bg-slate-800 text-slate-200 border border-slate-700/70 font-semibold">
+              5 of 5 Verified
+            </span>
+</div>
+<!-- Documents Table / High-Density List -->
+<div class="divide-y divide-slate-800/80 mt-2">
+<!-- Item 1: Govt ID Front -->
+<div class="py-3.5 flex items-center justify-between gap-4 hover:bg-[#1a233a] px-2 rounded-lg transition-colors">
+<div class="flex items-center gap-3.5 min-w-0">
+<div class="w-10 h-10 rounded-lg bg-slate-800/80 border border-slate-700/60 flex items-center justify-center text-slate-300 shrink-0">
+<span class="material-symbols-outlined text-[22px]">badge</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-slate-100 truncate">National ID - Maria Santos (Front).jpg</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-950/60 text-emerald-400 border border-emerald-500/30 shrink-0">
+<span class="material-symbols-outlined text-[12px]">check_circle</span> Verified
+                    </span>
+</div>
+<div class="flex items-center gap-3 text-body-sm font-body-sm text-slate-400 mt-0.5 truncate">
+<span class="">GOVERNMENT ID FRONT</span>
+<span class="">•</span>
+<span class="">Uploaded Oct 12, 2024</span>
+<span class="">•</span>
+<span class="">2.4 MB</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<button class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors" title="View Document">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+<button class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors" title="Download Record">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</div>
+<!-- Item 2: Tax Document (BIR 2303) -->
+<div class="py-3.5 flex items-center justify-between gap-4 hover:bg-[#1a233a] px-2 rounded-lg transition-colors">
+<div class="flex items-center gap-3.5 min-w-0">
+<div class="w-10 h-10 rounded-lg bg-slate-800/80 border border-slate-700/60 flex items-center justify-center text-slate-300 shrink-0">
+<span class="material-symbols-outlined text-[22px]">receipt_long</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-slate-100 truncate">BIR_Certificate_Registration_Form2303.pdf</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-950/60 text-emerald-400 border border-emerald-500/30 shrink-0">
+<span class="material-symbols-outlined text-[12px]">check_circle</span> Verified
+                    </span>
+</div>
+<div class="flex items-center gap-3 text-body-sm font-body-sm text-slate-400 mt-0.5 truncate">
+<span class="">TAX DOCUMENT · BIR Form 2303</span>
+<span class="">•</span>
+<span class="">TIN: 004-921-382-000</span>
+<span class="">•</span>
+<span class="">3.8 MB</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<button class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors" title="View Document">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+<button class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors" title="Download Record">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</div>
+<!-- Item 3: Govt ID Back -->
+<div class="py-3.5 flex items-center justify-between gap-4 hover:bg-[#1a233a] px-2 rounded-lg transition-colors">
+<div class="flex items-center gap-3.5 min-w-0">
+<div class="w-10 h-10 rounded-lg bg-slate-800/80 border border-slate-700/60 flex items-center justify-center text-slate-300 shrink-0">
+<span class="material-symbols-outlined text-[22px]">badge</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-slate-100 truncate">National ID - Maria Santos (Back).jpg</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-950/60 text-emerald-400 border border-emerald-500/30 shrink-0">
+<span class="material-symbols-outlined text-[12px]">check_circle</span> Verified
+                    </span>
+</div>
+<div class="flex items-center gap-3 text-body-sm font-body-sm text-slate-400 mt-0.5 truncate">
+<span class="">GOVERNMENT ID BACK</span>
+<span class="">•</span>
+<span class="">Uploaded Oct 12, 2024</span>
+<span class="">•</span>
+<span class="">2.1 MB</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<button class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors" title="View Document">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+<button class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors" title="Download Record">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</div>
+<!-- Item 4: Business Registration SEC/DTI -->
+<div class="py-3.5 flex items-center justify-between gap-4 hover:bg-[#1a233a] px-2 rounded-lg transition-colors">
+<div class="flex items-center gap-3.5 min-w-0">
+<div class="w-10 h-10 rounded-lg bg-slate-800/80 border border-slate-700/60 flex items-center justify-center text-slate-300 shrink-0">
+<span class="material-symbols-outlined text-[22px]">domain_verification</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-slate-100 truncate">SEC_Registration_Certificate_MandaueFoam.pdf</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-950/60 text-emerald-400 border border-emerald-500/30 shrink-0">
+<span class="material-symbols-outlined text-[12px]">check_circle</span> Verified
+                    </span>
+</div>
+<div class="flex items-center gap-3 text-body-sm font-body-sm text-slate-400 mt-0.5 truncate">
+<span class="">BUSINESS REGISTRATION · Valid until 2028</span>
+<span class="">•</span>
+<span class="">CS200914820</span>
+<span class="">•</span>
+<span class="">4.6 MB</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<button class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors" title="View Document">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+<button class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors" title="Download Record">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</div>
+<!-- Item 5: Proof of Address / Lease -->
+<div class="py-3.5 flex items-center justify-between gap-4 hover:bg-[#1a233a] px-2 rounded-lg transition-colors">
+<div class="flex items-center gap-3.5 min-w-0">
+<div class="w-10 h-10 rounded-lg bg-slate-800/80 border border-slate-700/60 flex items-center justify-center text-slate-300 shrink-0">
+<span class="material-symbols-outlined text-[22px]">location_away</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-slate-100 truncate">Commercial_Lease_Agreement_HernanCortes_Hub.pdf</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-950/60 text-emerald-400 border border-emerald-500/30 shrink-0">
+<span class="material-symbols-outlined text-[12px]">check_circle</span> Verified
+                    </span>
+</div>
+<div class="flex items-center gap-3 text-body-sm font-body-sm text-slate-400 mt-0.5 truncate">
+<span class="">PROOF OF ADDRESS · Mandaue City, Cebu Hub</span>
+<span class="">•</span>
+<span class="">5.2 MB</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<button class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors" title="View Document">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+<button class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors" title="Download Record">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Lock Notice -->
+<div class="mt-4 pt-3 border-t border-slate-700/50 flex items-center gap-2 text-body-sm font-body-sm text-slate-400">
+<span class="material-symbols-outlined text-[16px] text-slate-500">lock</span>
+<span class="">Documents are encrypted with AES-256 and only accessible to accredited TrustNest regulatory signers.</span>
+</div>
+</div>
+<!-- BENTO CARD 3: Supplementary File Upload Zone (col-span-4) -->
+<div class="col-span-12 lg:col-span-4 bg-[#131b2e] border border-slate-700/50 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between pb-3 border-b border-slate-700/50">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-blue-400 text-[20px]">cloud_upload</span>
+<h3 class="text-headline-md font-headline-md text-white">Submit Updates</h3>
+</div>
+<span class="text-label-sm font-label-sm text-slate-400">Optional renewal</span>
+</div>
+<p class="text-body-sm font-body-sm text-slate-400 mt-3">
+            Need to append updated mayor’s permits, renewed sanitary licenses, or updated corporate bylaws? Submit supplementary documentation here.
+          </p>
+<!-- Document Category Select -->
+<div class="mt-4">
+<label class="block text-label-sm font-label-sm text-slate-300 mb-1">Document Category</label>
+<select class="w-full bg-[#1e293b] border border-slate-700 rounded-lg px-3 py-2 text-body-sm font-body-sm text-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+<option>Annual Mayor's Business Permit (Renewed)</option>
+<option>Updated BIR Form 2303 Certificate</option>
+<option>Corporate Secretary Certificate</option>
+<option>Additional Store Branch Authorization</option>
+</select>
+</div>
+<!-- Drag & Drop Zone -->
+<div class="mt-4 border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-xl p-6 text-center bg-[#1e293b]/50 hover:bg-[#1e293b] transition-colors cursor-pointer group">
+<div class="w-12 h-12 mx-auto rounded-full bg-blue-950/70 border border-blue-500/30 flex items-center justify-center text-blue-400 group-hover:scale-105 transition-transform">
+<span class="material-symbols-outlined text-[24px]">upload_file</span>
+</div>
+<p class="text-label-md font-label-md text-slate-200 mt-2.5">
+              Click to browse or drop file here
+            </p>
+<p class="text-body-sm font-body-sm text-slate-400 mt-1">
+              PDF, JPG, PNG up to 15MB
+            </p>
+</div>
+</div>
+<div class="mt-4 pt-3 border-t border-slate-700/50">
+<button class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-label-md text-label-md transition-colors flex items-center justify-center gap-2">
+<span class="material-symbols-outlined text-[18px]">send</span>
+<span class="">Send to Compliance Officer</span>
+</button>
+<p class="text-[11px] text-center text-slate-400 mt-2">
+            Typical validation turnaround: 2 to 4 business hours.
+          </p>
+</div>
+</div>
+<!-- BENTO CARD 4: Verification Audit Trail & Security Timeline (col-span-7) -->
+<div class="col-span-12 lg:col-span-7 bg-[#131b2e] border border-slate-700/50 rounded-xl p-6 shadow-sm">
+<div class="flex items-center justify-between pb-4 border-b border-slate-700/50">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center text-blue-400">
+<span class="material-symbols-outlined text-[20px]">history_edu</span>
+</div>
+<div>
+<h3 class="text-headline-md font-headline-md text-white">Verification Audit Trail</h3>
+<p class="text-body-sm font-body-sm text-slate-400">Immutable ledger recording compliance events &amp; signing authorizations</p>
+</div>
+</div>
+<span class="text-label-sm font-label-sm text-slate-400 font-mono">HASH: #8F9A-4C21</span>
+</div>
+<!-- Timeline Items -->
+<div class="mt-5 space-y-4 relative before:absolute before:left-3.5 before:top-3 before:bottom-3 before:w-[2px] before:bg-slate-800">
+<!-- Timeline 1 -->
+<div class="relative pl-9 flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+<div class="absolute left-2 top-1.5 w-3.5 h-3.5 rounded-full bg-emerald-400 ring-4 ring-emerald-500/20"></div>
+<div>
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-white">Annual Re-accreditation Sealed</span>
+<span class="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-950/70 text-emerald-400 border border-emerald-500/30">Verified</span>
+</div>
+<p class="text-body-sm font-body-sm text-slate-400 mt-0.5">
+                Officer R. Delgado (TrustNest Senior Auditor) signed off on Store #104 status following corporate registry verification.
+              </p>
+</div>
+<span class="text-label-sm font-label-sm text-slate-400 shrink-0 font-mono">Oct 14, 2024 · 14:32 PHT</span>
+</div>
+<!-- Timeline 2 -->
+<div class="relative pl-9 flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+<div class="absolute left-2.5 top-1.5 w-2.5 h-2.5 rounded-full bg-blue-400 ring-2 ring-blue-500/30"></div>
+<div>
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-white">BIR Form 2303 &amp; Tax Identification Validated</span>
+</div>
+<p class="text-body-sm font-body-sm text-slate-400 mt-0.5">
+                Philippine Bureau of Internal Revenue database sync matched corporate TIN 004-921-382-000 to registered legal entity.
+              </p>
+</div>
+<span class="text-label-sm font-label-sm text-slate-400 shrink-0 font-mono">Oct 13, 2024 · 11:18 PHT</span>
+</div>
+<!-- Timeline 3 -->
+<div class="relative pl-9 flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+<div class="absolute left-2.5 top-1.5 w-2.5 h-2.5 rounded-full bg-blue-400 ring-2 ring-blue-500/30"></div>
+<div>
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-white">Manager Identity Biometrics Completed</span>
+</div>
+<p class="text-body-sm font-body-sm text-slate-400 mt-0.5">
+                Maria Santos submitted PhilSys National ID with facial match confidence score 99.4%.
+              </p>
+</div>
+<span class="text-label-sm font-label-sm text-slate-400 shrink-0 font-mono">Oct 12, 2024 · 09:45 PHT</span>
+</div>
+<!-- Timeline 4 -->
+<div class="relative pl-9 flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+<div class="absolute left-2.5 top-1.5 w-2.5 h-2.5 rounded-full bg-slate-500 ring-2 ring-slate-700"></div>
+<div>
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-white">Hub Onboarding Package Initialized</span>
+</div>
+<p class="text-body-sm font-body-sm text-slate-400 mt-0.5">
+                Store hub workspace provisioned under parent franchise Mandaue Foam Industries.
+              </p>
+</div>
+<span class="text-label-sm font-label-sm text-slate-400 shrink-0 font-mono">Oct 10, 2024 · 16:02 PHT</span>
+</div>
+</div>
+</div>
+<!-- BENTO CARD 5: Compliance Health & Institutional Checklist (col-span-5) -->
+<div class="col-span-12 lg:col-span-5 bg-[#131b2e] border border-slate-700/50 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between pb-4 border-b border-slate-700/50">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center text-blue-400">
+<span class="material-symbols-outlined text-[20px]">fact_check</span>
+</div>
+<div>
+<h3 class="text-headline-md font-headline-md text-white">Compliance Health</h3>
+<p class="text-body-sm font-body-sm text-slate-400">Statutory operational eligibility checklist</p>
+</div>
+</div>
+<span class="text-label-md font-label-md text-emerald-400 font-bold">100% PASS</span>
+</div>
+<!-- Checklist Items -->
+<div class="mt-4 space-y-3">
+<div class="p-3 rounded-lg bg-[#1e293b]/70 flex items-center justify-between border border-slate-700/60">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-emerald-400 text-[20px]" style="font-variation-settings: &quot;FILL&quot; 1;">check_circle</span>
+<div>
+<span class="text-label-md font-label-md text-white">Store Operator Legal Age &amp; Residency</span>
+<p class="text-body-sm font-body-sm text-slate-400">Verified Philippine Citizen</p>
+</div>
+</div>
+<span class="text-label-sm font-label-sm text-emerald-400 font-semibold">CONFIRMED</span>
+</div>
+<div class="p-3 rounded-lg bg-[#1e293b]/70 flex items-center justify-between border border-slate-700/60">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-emerald-400 text-[20px]" style="font-variation-settings: &quot;FILL&quot; 1;">check_circle</span>
+<div>
+<span class="text-label-md font-label-md text-white">Wholesale &amp; Retail Merchant Clearance</span>
+<p class="text-body-sm font-body-sm text-slate-400">Cebu Provincial Trade Division</p>
+</div>
+</div>
+<span class="text-label-sm font-label-sm text-emerald-400 font-semibold">ACTIVE</span>
+</div>
+<div class="p-3 rounded-lg bg-[#1e293b]/70 flex items-center justify-between border border-slate-700/60">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-emerald-400 text-[20px]" style="font-variation-settings: &quot;FILL&quot; 1;">check_circle</span>
+<div>
+<span class="text-label-md font-label-md text-white">Anti-Fraud &amp; Escrow Guarantee Seal</span>
+<p class="text-body-sm font-body-sm text-slate-400">TrustNest Institutional Backing</p>
+</div>
+</div>
+<span class="text-label-sm font-label-sm text-emerald-400 font-semibold">BONDED</span>
+</div>
+<div class="p-3 rounded-lg bg-[#1e293b]/70 flex items-center justify-between border border-slate-700/60">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-emerald-400 text-[20px]" style="font-variation-settings: &quot;FILL&quot; 1;">check_circle</span>
+<div>
+<span class="text-label-md font-label-md text-white">Direct Merchant Settlement Payout Link</span>
+<p class="text-body-sm font-body-sm text-slate-400">BDO Corporate Account •••• 4892</p>
+</div>
+</div>
+<span class="text-label-sm font-label-sm text-emerald-400 font-semibold">LINKED</span>
+</div>
+</div>
+</div>
+<div class="mt-4 pt-3 border-t border-slate-700/50 flex items-center justify-between">
+<span class="text-body-sm font-body-sm text-slate-400">Next scheduled audit cycle:</span>
+<span class="text-label-md font-label-md text-white font-medium">October 2025</span>
+</div>
+</div>
+</div>
+</main>
+</div>
+<!-- ================= RESIZABLE SIDEBAR CONTROLLER SCRIPT ================= -->
+<script>
+  (function () {
+    const sidebar = document.getElementById('sidebar');
+    const mainContent = document.getElementById('main-content');
+    const resizer = document.getElementById('sidebar-resizer');
+    if (!sidebar || !mainContent || !resizer) return;
+
+    const MIN_WIDTH = 200;
+    const MAX_WIDTH = 420;
+    const DEFAULT_WIDTH = 260;
+    const STORAGE_KEY = 'trustnest_sidebar_width';
+
+    function setSidebarWidth(width, persist = true) {
+      const clampedWidth = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, width));
+      sidebar.style.width = clampedWidth + 'px';
+      mainContent.style.marginLeft = clampedWidth + 'px';
+      if (persist) {
+        try {
+          localStorage.setItem(STORAGE_KEY, clampedWidth.toString());
+        } catch (e) {
+          /* ignore storage errors */
+        }
+      }
+    }
+
+    // Initialize from storage or default
+    try {
+      const savedWidth = localStorage.getItem(STORAGE_KEY);
+      if (savedWidth !== null) {
+        const parsed = parseInt(savedWidth, 10);
+        if (!isNaN(parsed)) {
+          setSidebarWidth(parsed, false);
+        } else {
+          setSidebarWidth(DEFAULT_WIDTH, false);
+        }
+      } else {
+        setSidebarWidth(DEFAULT_WIDTH, false);
+      }
+    } catch (e) {
+      setSidebarWidth(DEFAULT_WIDTH, false);
+    }
+
+    let isDragging = false;
+
+    resizer.addEventListener('mousedown', function (e) {
+      isDragging = true;
+      resizer.classList.add('is-dragging');
+      document.body.classList.add('resizing-active');
+      e.preventDefault();
+    });
+
+    window.addEventListener('mousemove', function (e) {
+      if (!isDragging) return;
+      setSidebarWidth(e.clientX, true);
+    });
+
+    window.addEventListener('mouseup', function () {
+      if (isDragging) {
+        isDragging = false;
+        resizer.classList.remove('is-dragging');
+        document.body.classList.remove('resizing-active');
+      }
+    });
+
+    // Double-click to reset width to standard 260px
+    resizer.addEventListener('dblclick', function () {
+      setSidebarWidth(DEFAULT_WIDTH, true);
+    });
+  })();
+</script>
+
+
+
+
+
+
+
+
+</body></html>

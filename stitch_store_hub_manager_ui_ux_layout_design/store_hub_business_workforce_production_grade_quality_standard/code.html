@@ -1,0 +1,663 @@
+<!DOCTYPE html><html class="h-full" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>TrustNest Hub Manager Portal - Business Workforce</title>
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-lowest": "#ffffff",
+            "surface-dim": "#cbdbf5",
+            "primary-fixed-dim": "#b4c5ff",
+            "tertiary-fixed-dim": "#4edea3",
+            "error-container": "#ffdad6",
+            "on-tertiary-fixed": "#002113",
+            "on-tertiary-fixed-variant": "#005236",
+            "background": "#f8f9ff",
+            "surface-variant": "#d3e4fe",
+            "on-tertiary": "#ffffff",
+            "secondary-container": "#dae2fd",
+            "surface-container-high": "#dce9ff",
+            "on-primary-fixed-variant": "#003ea8",
+            "surface-container": "#e5eeff",
+            "surface-bright": "#f8f9ff",
+            "surface-container-low": "#eff4ff",
+            "on-background": "#0b1c30",
+            "on-primary-fixed": "#00174b",
+            "tertiary-fixed": "#6ffbbe",
+            "tertiary-container": "#007d55",
+            "surface-tint": "#0053db",
+            "secondary": "#565e74",
+            "secondary-fixed": "#dae2fd",
+            "surface": "#f8f9ff",
+            "outline-variant": "#c3c6d7",
+            "on-error-container": "#93000a",
+            "on-primary-container": "#eeefff",
+            "secondary-fixed-dim": "#bec6e0",
+            "inverse-surface": "#213145",
+            "tertiary": "#006242",
+            "outline": "#737686",
+            "inverse-on-surface": "#eaf1ff",
+            "primary-container": "#2563eb",
+            "on-primary": "#ffffff",
+            "error": "#ba1a1a",
+            "on-secondary-container": "#5c647a",
+            "on-secondary-fixed": "#131b2e",
+            "on-surface": "#0b1c30",
+            "primary": "#004ac6",
+            "surface-container-highest": "#d3e4fe",
+            "primary-fixed": "#dbe1ff",
+            "on-tertiary-container": "#bdffdb",
+            "on-error": "#ffffff",
+            "on-secondary-fixed-variant": "#3f465c",
+            "inverse-primary": "#b4c5ff",
+            "on-secondary": "#ffffff",
+            "on-surface-variant": "#434655"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "1rem",
+            "gutter": "1.25rem",
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "gutter-desktop": "1.5rem",
+            "space-sm": "0.5rem",
+            "margin-desktop": "2rem",
+            "space-xl": "2rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "eyebrow-sm": ["Plus Jakarta Sans"],
+            "body-sm": ["Inter"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "label-md": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "headline-xl": ["Plus Jakarta Sans"],
+            "body-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "headline-xl-mobile": ["Plus Jakarta Sans"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "eyebrow-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-md": ["13px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "label-sm": ["11px", { "lineHeight": "16px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    .resizer-line:hover {
+      background-color: #2563eb;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface h-full flex overflow-hidden antialiased select-none font-body-md text-body-md">
+<!-- ================= SIDEBAR (Shared Component) ================= -->
+<aside class="bg-on-surface text-secondary-fixed-dim fixed top-0 bottom-0 left-0 z-40 flex flex-col justify-between py-6 px-4 border-r border-outline-variant/20 transition-[width] duration-75 select-none" id="app-sidebar" style="width: 260px;"><div class="absolute top-0 right-0 w-1.5 h-full cursor-col-resize hover:bg-primary-container/80 transition-colors z-50 group flex items-center justify-center" id="drag-handle">
+<div class="w-0.5 h-8 bg-outline-variant/40 group-hover:bg-primary-container rounded"></div>
+</div>
+<div class="flex flex-col gap-6">
+<div class="flex items-center justify-between px-2">
+<div class="flex items-center gap-3 overflow-hidden">
+<div class="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center text-surface-container-lowest shadow-md flex-shrink-0">
+<span class="material-symbols-outlined" style="font-variation-settings: &quot;FILL&quot; 1;">shield_with_heart</span>
+</div>
+<div class="flex flex-col truncate">
+<span class="text-headline-md font-headline-md text-surface-container-lowest tracking-tight truncate leading-tight">TrustNest</span>
+<span class="text-label-sm font-label-sm text-secondary-fixed-dim truncate">Hub Manager Portal</span>
+</div>
+</div>
+</div>
+<button class="w-full bg-inverse-surface/60 hover:bg-inverse-surface text-surface-container-lowest px-3.5 py-2.5 rounded-lg border border-outline-variant/20 flex items-center justify-between transition-all duration-150 active:scale-[0.99] text-left">
+<div class="flex flex-col truncate">
+<div class="flex items-center gap-2 truncate">
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed-dim animate-pulse"></span>
+<span class="font-label-md text-label-md text-surface-container-lowest truncate">Mandaue Foam Hub</span>
+</div>
+<span class="text-label-sm font-label-sm text-secondary-fixed-dim pl-4">Node ID: MF-CEB-091</span>
+</div>
+<span class="material-symbols-outlined text-outline text-[18px]">unfold_more</span>
+</button>
+<nav class="flex flex-col gap-1 mt-1">
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest px-4 py-3 flex items-center gap-3 font-body-md transition-colors rounded-lg hover:bg-inverse-surface/40" href="#overview">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span class="font-label-md text-label-md truncate">Overview</span>
+</a>
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest px-4 py-3 flex items-center gap-3 font-body-md transition-colors rounded-lg hover:bg-inverse-surface/40" href="#verification">
+<span class="material-symbols-outlined text-[20px]">verified_user</span>
+<span class="font-label-md text-label-md truncate">Verification</span>
+</a>
+<a class="text-surface-container-lowest font-label-md bg-primary-container/20 border-l-4 border-primary-container px-4 py-3 flex items-center gap-3 rounded-r-lg" href="#workforce">
+<span class="material-symbols-outlined text-[20px] text-primary-fixed" style="font-variation-settings: &quot;FILL&quot; 1;">group</span>
+<span class="font-label-md text-label-md text-surface-container-lowest truncate">Workforce</span>
+<span class="ml-auto bg-primary-container text-surface-container-lowest text-label-sm font-label-sm px-2 py-0.5 rounded-full font-bold">3</span>
+</a>
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest px-4 py-3 flex items-center gap-3 font-body-md transition-colors rounded-lg hover:bg-inverse-surface/40" href="#catalog">
+<span class="material-symbols-outlined text-[20px]">inventory_2</span>
+<span class="font-label-md text-label-md truncate">Catalog</span>
+</a>
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest px-4 py-3 flex items-center gap-3 font-body-md transition-colors rounded-lg hover:bg-inverse-surface/40" href="#payouts">
+<span class="material-symbols-outlined text-[20px]">account_balance_wallet</span>
+<span class="font-label-md text-label-md truncate">Payouts</span>
+</a>
+</nav>
+</div>
+<div class="border-t border-outline-variant/20 pt-4 flex flex-col gap-1">
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest px-4 py-2.5 flex items-center gap-3 font-body-md transition-colors rounded-lg hover:bg-inverse-surface/40" href="#settings">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span class="font-label-md text-label-md truncate">Settings</span>
+</a>
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest px-4 py-2.5 flex items-center gap-3 font-body-md transition-colors rounded-lg hover:bg-inverse-surface/40" href="#support">
+<span class="material-symbols-outlined text-[20px]">help</span>
+<span class="font-label-md text-label-md truncate">Support</span>
+</a>
+<div class="px-4 pt-3 mt-1 flex items-center justify-between text-secondary-fixed-dim">
+<span class="text-label-sm font-label-sm">System Online v4.2.1-prod</span>
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed"></span>
+</div>
+</div></aside>
+<!-- ================= MAIN CONTENT WRAPPER ================= -->
+<div class="flex-1 flex flex-col h-full overflow-hidden transition-[margin-left] duration-75 ml-[260px]" id="main-canvas">
+<!-- TOP BAR (Shared Component) -->
+<header class="bg-surface-container-lowest border-b border-outline-variant/30 sticky top-0 z-30 shadow-sm flex items-center justify-between px-8 py-3.5">
+<nav class="hidden lg:flex items-center gap-6"><a class="text-on-surface hover:text-primary font-semibold text-body-md font-body-md transition-colors flex items-center gap-1.5" href="#workforce"><span class="material-symbols-outlined text-[18px] text-primary">group</span>Workforce</a></nav><div class="hidden md:flex items-center relative w-72 lg:w-96"><span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px] pointer-events-none">search</span><input class="w-full pl-9 pr-3.5 py-1.5 bg-surface-container-low border border-outline-variant/30 rounded-lg text-body-sm font-body-sm text-on-surface placeholder:text-secondary/60 focus:outline-none focus:ring-1 focus:ring-primary-container focus:border-transparent transition-all" placeholder="Search staff, roles, or employee ID..." type="text"></div>
+<div class="flex items-center gap-3">
+<a class="text-primary font-bold border-b-2 border-primary pb-1 text-body-md font-body-md mr-1.5 transition-colors" href="#metrics">Live Metrics</a><button class="w-9 h-9 rounded-lg border border-outline-variant/30 flex items-center justify-center text-secondary hover:text-on-surface hover:bg-surface-container transition-colors" title="Toggle theme">
+<span class="material-symbols-outlined text-[20px]">light_mode</span>
+</button>
+<button class="w-9 h-9 rounded-lg border border-outline-variant/30 flex items-center justify-center text-secondary hover:text-on-surface hover:bg-surface-container transition-colors relative" title="Notifications">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error"></span>
+</button>
+
+<div class="h-5 w-px bg-outline-variant/40 hidden sm:block"></div>
+<div class="flex items-center gap-3 pl-1 pr-2 py-1 rounded-full border border-outline-variant/30 bg-surface-container-low hover:bg-surface-container transition-colors cursor-pointer">
+<div class="w-8 h-8 rounded-full bg-primary-container text-surface-container-lowest flex items-center justify-center font-bold text-label-sm font-label-sm">
+JM
+</div>
+<div class="flex flex-col text-left pr-2 hidden sm:block">
+<span class="text-label-md font-label-md font-semibold text-on-surface leading-tight">Jose Manuel</span>
+<span class="text-label-sm font-label-sm text-secondary leading-tight">Regional Hub Dir.</span>
+</div>
+</div>
+</div></header>
+<!-- ================= SCROLLABLE BENTO WORKSPACE CANVAS ================= -->
+<main class="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-8 bg-background">
+<div class="max-w-7xl mx-auto space-y-6">
+<!-- Page Header & Operational Actions -->
+<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-2">
+<div>
+
+<h1 class="text-headline-xl font-headline-xl text-on-surface tracking-tight mt-0.5">Business Workforce</h1>
+<p class="text-body-md font-body-md text-secondary mt-1 max-w-3xl">
+              Manage staff accounts, invitations, roles (Sellers, Delivery Workers), and security access for Mandaue Foam Central Inventory Node.
+            </p>
+</div>
+<div class="flex items-center gap-3 self-start md:self-auto">
+<button class="inline-flex items-center gap-2 px-4 py-2 bg-surface-container-lowest border border-outline-variant text-on-surface font-label-md text-label-md rounded-lg hover:bg-surface-container hover:border-outline transition-all active:scale-[0.98] shadow-sm">
+<span class="material-symbols-outlined text-[18px] text-secondary">download</span>
+              Export Roster
+            </button>
+<button class="inline-flex items-center gap-2 px-4 py-2 bg-primary-container text-surface-container-lowest font-label-md text-label-md rounded-lg hover:bg-primary transition-all active:scale-[0.98] shadow-sm">
+<span class="material-symbols-outlined text-[18px]">add</span>
+              Invite Worker
+            </button>
+</div>
+</div>
+<!-- ================= OPERATIONAL KPI METRICS ROW (4 BENTO CARDS) ================= -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+<!-- Card 1: TOTAL ACTIVE STAFF -->
+<div class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-5 shadow-sm hover:shadow-md transition-all duration-200 hover:border-outline">
+<div class="flex items-center justify-between mb-3">
+<span class="font-eyebrow-sm text-eyebrow-sm uppercase text-secondary font-bold tracking-wider">Total Active Staff</span>
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[18px]">badge</span>
+</div>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="text-headline-xl font-headline-xl text-on-surface font-bold">3</span>
+<span class="text-label-sm font-label-sm text-tertiary font-semibold flex items-center">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary-fixed-dim mr-1.5 inline-block"></span>
+                Active
+              </span>
+</div>
+<p class="text-body-sm font-body-sm text-secondary mt-1">Full compliance rate 100%</p>
+<div class="w-full bg-surface-container rounded-full h-1.5 mt-3 overflow-hidden">
+<div class="bg-primary-container h-full rounded-full" style="width: 100%;"></div>
+</div>
+</div>
+<!-- Card 2: SELLERS -->
+<div class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-5 shadow-sm hover:shadow-md transition-all duration-200 hover:border-outline">
+<div class="flex items-center justify-between mb-3">
+<span class="font-eyebrow-sm text-eyebrow-sm uppercase text-secondary font-bold tracking-wider">Sellers</span>
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[18px]">storefront</span>
+</div>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="text-headline-xl font-headline-xl text-on-surface font-bold">2</span>
+<span class="text-body-sm font-body-sm text-secondary">Allocated to showroom</span>
+</div>
+<p class="text-body-sm font-body-sm text-secondary mt-1">Floor order processing</p>
+<div class="w-full bg-surface-container rounded-full h-1.5 mt-3 overflow-hidden">
+<div class="bg-primary-container h-full rounded-full" style="width: 66%;"></div>
+</div>
+</div>
+<!-- Card 3: DELIVERY WORKERS -->
+<div class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-5 shadow-sm hover:shadow-md transition-all duration-200 hover:border-outline">
+<div class="flex items-center justify-between mb-3">
+<span class="font-eyebrow-sm text-eyebrow-sm uppercase text-secondary font-bold tracking-wider">Delivery Workers</span>
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[18px]">local_shipping</span>
+</div>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="text-headline-xl font-headline-xl text-on-surface font-bold">1</span>
+<span class="text-body-sm font-body-sm text-secondary">Assigned route</span>
+</div>
+<p class="text-body-sm font-body-sm text-secondary mt-1">Fleet tracking enabled</p>
+<div class="w-full bg-surface-container rounded-full h-1.5 mt-3 overflow-hidden">
+<div class="bg-primary-container h-full rounded-full" style="width: 33%;"></div>
+</div>
+</div>
+<!-- Card 4: PENDING INVITATIONS -->
+<div class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-5 shadow-sm hover:shadow-md transition-all duration-200 hover:border-outline">
+<div class="flex items-center justify-between mb-3">
+<span class="font-eyebrow-sm text-eyebrow-sm uppercase text-secondary font-bold tracking-wider">Pending Invitations</span>
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[18px]">mark_email_unread</span>
+</div>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="text-headline-xl font-headline-xl text-on-surface font-bold">0</span>
+<span class="text-body-sm font-body-sm text-secondary">Queued</span>
+</div>
+<p class="text-body-sm font-body-sm text-tertiary mt-1 font-medium">All invitations accepted</p>
+<div class="w-full bg-surface-container rounded-full h-1.5 mt-3 overflow-hidden">
+<div class="bg-tertiary-container h-full rounded-full" style="width: 100%;"></div>
+</div>
+</div>
+</div>
+<!-- ================= SECTION 1: CREATE SETUP INVITATION BENTO MODULE ================= -->
+<div class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-6 lg:p-7 shadow-sm">
+<div class="flex items-start justify-between border-b border-outline-variant/20 pb-4 mb-6">
+<div>
+<div class="flex items-center gap-2 mb-1">
+<span class="font-eyebrow-sm text-eyebrow-sm text-primary uppercase font-bold tracking-wider">Staff Onboarding</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container text-primary font-label-sm text-label-sm font-medium">Single Invitation</span>
+</div>
+<h2 class="text-headline-md font-headline-md text-on-surface">Create setup invitation</h2>
+<p class="text-body-md font-body-md text-secondary mt-0.5">
+                Create one new Seller or Delivery Worker account for this business. The system assigns a unique Employee ID.
+              </p>
+</div>
+<span class="material-symbols-outlined text-outline-variant hidden sm:block text-[28px]">person_add_alt</span>
+</div>
+<!-- Informational Callout Box -->
+<div class="bg-surface-container-low border border-primary-container/20 rounded-lg p-4 mb-6 flex items-start gap-3">
+<span class="material-symbols-outlined text-primary-container text-[20px] mt-0.5">info</span>
+<div class="text-body-sm font-body-sm text-on-surface-variant leading-relaxed">
+<span class="font-semibold text-on-surface">Verification Policy:</span> The employee sets their own password at <code class="bg-surface-container px-1.5 py-0.5 rounded text-primary font-mono text-label-sm">/store-hub/setup-account</code>. Give the Employee ID and one-time setup code directly to that employee. Email is for contact and recovery, not sign-in.
+            </div>
+</div>
+<!-- Form Fields Grid -->
+<form class="space-y-6" onsubmit="event.preventDefault();">
+<div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+<!-- Field 1: Account type -->
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-2">
+                  Account type <span class="text-error">*</span>
+</label>
+<div class="relative">
+<select class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg py-2.5 px-3.5 pr-10 text-body-md font-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container focus:border-transparent appearance-none transition-all">
+<option value="seller">Seller (Showroom &amp; POS access)</option>
+<option value="delivery">Delivery Worker (Fleet &amp; Handover)</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-outline pointer-events-none text-[20px]">expand_more</span>
+</div>
+<span class="text-body-sm font-body-sm text-secondary mt-1.5 block">Determines store floor POS permission scope</span>
+</div>
+<!-- Field 2: Employee full name -->
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-2">
+                  Employee full name <span class="text-error">*</span>
+</label>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg py-2.5 px-3.5 text-body-md font-body-md text-on-surface placeholder:text-secondary/60 focus:outline-none focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all" placeholder="e.g. Maria Clara Santos" type="text">
+<span class="text-body-sm font-body-sm text-secondary mt-1.5 block">Official government name for payroll validation</span>
+</div>
+<!-- Field 3: Contact and recovery email -->
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-2">
+                  Contact and recovery email <span class="text-error">*</span>
+</label>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg py-2.5 px-3.5 text-body-md font-body-md text-on-surface placeholder:text-secondary/60 focus:outline-none focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all" placeholder="e.g. employee@mandauefoam.ph" type="email">
+<span class="text-body-sm font-body-sm text-secondary mt-1.5 block">Used for one-time recovery tokens &amp; incident audits</span>
+</div>
+</div>
+<!-- Form Action Footer -->
+<div class="flex items-center justify-between pt-2">
+<div class="flex items-center gap-2 text-secondary text-body-sm font-body-sm">
+<span class="material-symbols-outlined text-[16px] text-tertiary">check_circle</span>
+                Auto-assigned prefix <code class="font-mono text-label-sm text-on-surface font-semibold">SH-000000010</code> reserved
+              </div>
+<button class="inline-flex items-center gap-2 px-5 py-2.5 bg-primary-container hover:bg-primary text-surface-container-lowest font-label-md text-label-md rounded-lg shadow-sm transition-all active:scale-[0.98]" type="submit">
+<span class="material-symbols-outlined text-[18px]">send</span>
+                Create setup invitation
+              </button>
+</div>
+</form>
+</div>
+<!-- ================= SECTION 2: PERSONNEL ROSTER BENTO TABLE CARD ================= -->
+<div class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-6 lg:p-7 shadow-sm">
+<!-- Roster Header & Search Filtering -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-outline-variant/20">
+<div>
+<div class="flex items-center gap-2.5">
+<h2 class="text-headline-md font-headline-md text-on-surface">People and pending invitations</h2>
+<span class="px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm font-semibold">
+                  Showing 3 Staff Members
+                </span>
+</div>
+<p class="text-body-md font-body-md text-secondary mt-0.5">
+                Active certified operators with authenticated hub credentials
+              </p>
+</div>
+<div class="flex items-center gap-2">
+<div class="relative">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]">filter_list</span>
+<input class="pl-9 pr-3 py-1.5 bg-surface-container-low border border-outline-variant/40 rounded-lg text-body-sm font-body-sm text-on-surface placeholder:text-secondary focus:outline-none focus:ring-1 focus:ring-primary-container" placeholder="Filter roster..." type="text">
+</div>
+<button class="p-2 border border-outline-variant/40 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container transition-colors">
+<span class="material-symbols-outlined text-[18px]">swap_vert</span>
+</button>
+</div>
+</div>
+<!-- Personnel List Items -->
+<div class="divide-y divide-outline-variant/20">
+<!-- Item 1: Laurence Relatado -->
+<div class="py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-background/50 rounded-lg px-2 -mx-2 transition-colors">
+<div class="flex items-start gap-4">
+<div class="w-11 h-11 rounded-full bg-primary-container/10 border border-primary-container/20 flex items-center justify-center text-primary flex-shrink-0 font-headline-md text-[16px] font-bold">
+                  LR
+                </div>
+<div class="space-y-1">
+<div class="flex flex-wrap items-center gap-2.5">
+<span class="text-headline-md font-headline-md text-on-surface font-semibold text-[17px]">Laurence Relatado</span>
+<!-- Role badge: SELLER (blue) -->
+<span class="px-2.5 py-0.5 rounded bg-primary-container/10 text-primary border border-primary-container/30 text-label-sm font-label-sm font-bold uppercase tracking-wide">
+                      SELLER
+                    </span>
+<!-- Status badge: ACTIVE (green) -->
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-label-sm font-label-sm font-medium">
+<span class="w-1.5 h-1.5 rounded-full bg-[#059669]"></span>
+                      ACTIVE
+                    </span>
+</div>
+<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm font-body-sm text-secondary">
+<span class="flex items-center gap-1">
+<span class="font-medium text-on-surface">Employee ID:</span>
+<code class="font-mono text-on-surface bg-surface-container-low px-1.5 py-0.5 rounded text-label-sm">SH-000000009</code>
+</span>
+<span class="">•</span>
+<span class="flex items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined text-[15px] text-outline">mail</span>
+                      relatadoje@gmail.com
+                    </span>
+<span class="">•</span>
+<span class="flex items-center gap-1 text-secondary">
+<span class="material-symbols-outlined text-[15px] text-outline">schedule</span>
+                      Last active: Today, 09:42 AM
+                    </span>
+</div>
+</div>
+</div>
+<!-- Action Cluster -->
+<div class="flex items-center gap-2.5 self-end lg:self-center flex-shrink-0">
+<button class="px-3.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-on-surface font-label-md text-label-md transition-all active:scale-[0.98]">
+                  Suspend
+                </button>
+<button class="px-3.5 py-1.5 rounded-lg border border-error-container text-error hover:bg-error-container/40 font-label-md text-label-md transition-all active:scale-[0.98]">
+                  Revoke access
+                </button>
+</div>
+</div>
+<!-- Item 2: Jonny L. Autentico -->
+<div class="py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-background/50 rounded-lg px-2 -mx-2 transition-colors">
+<div class="flex items-start gap-4">
+<div class="w-11 h-11 rounded-full bg-secondary-container/40 border border-secondary-container flex items-center justify-center text-on-secondary-fixed-variant flex-shrink-0 font-headline-md text-[16px] font-bold">
+                  JA
+                </div>
+<div class="space-y-1">
+<div class="flex flex-wrap items-center gap-2.5">
+<span class="text-headline-md font-headline-md text-on-surface font-semibold text-[17px]">Jonny L. Autentico</span>
+<!-- Role badge: DELIVERY WORKER (indigo) -->
+<span class="px-2.5 py-0.5 rounded bg-surface-container text-primary-container border border-surface-container-high text-label-sm font-label-sm font-bold uppercase tracking-wide">
+                      DELIVERY WORKER
+                    </span>
+<!-- Status badge: ACTIVE (green) -->
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-label-sm font-label-sm font-medium">
+<span class="w-1.5 h-1.5 rounded-full bg-[#059669]"></span>
+                      ACTIVE
+                    </span>
+</div>
+<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm font-body-sm text-secondary">
+<span class="flex items-center gap-1">
+<span class="font-medium text-on-surface">Employee ID:</span>
+<code class="font-mono text-on-surface bg-surface-container-low px-1.5 py-0.5 rounded text-label-sm">SH-000000005</code>
+</span>
+<span class="">•</span>
+<span class="flex items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined text-[15px] text-outline">mail</span>
+                      johnyautentico@gmail.com
+                    </span>
+<span class="">•</span>
+<span class="flex items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined text-[15px] text-outline">call</span>
+                      +639279754843
+                    </span>
+<span class="">•</span>
+<span class="flex items-center gap-1 text-secondary">
+<span class="material-symbols-outlined text-[15px] text-outline">navigation</span>
+                      Cebu IT Park Corridor
+                    </span>
+</div>
+</div>
+</div>
+<!-- Action Cluster -->
+<div class="flex items-center gap-2.5 self-end lg:self-center flex-shrink-0">
+<button class="px-3.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-on-surface font-label-md text-label-md transition-all active:scale-[0.98]">
+                  Suspend
+                </button>
+<button class="px-3.5 py-1.5 rounded-lg border border-error-container text-error hover:bg-error-container/40 font-label-md text-label-md transition-all active:scale-[0.98]">
+                  Revoke access
+                </button>
+</div>
+</div>
+<!-- Item 3: Cylbert John U. Guiritan -->
+<div class="py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-background/50 rounded-lg px-2 -mx-2 transition-colors">
+<div class="flex items-start gap-4">
+<div class="w-11 h-11 rounded-full bg-primary-container/10 border border-primary-container/20 flex items-center justify-center text-primary flex-shrink-0 font-headline-md text-[16px] font-bold">
+                  CG
+                </div>
+<div class="space-y-1">
+<div class="flex flex-wrap items-center gap-2.5">
+<span class="text-headline-md font-headline-md text-on-surface font-semibold text-[17px]">Cylbert John U. Guiritan</span>
+<!-- Role badge: SELLER (blue) -->
+<span class="px-2.5 py-0.5 rounded bg-primary-container/10 text-primary border border-primary-container/30 text-label-sm font-label-sm font-bold uppercase tracking-wide">
+                      SELLER
+                    </span>
+<!-- Status badge: ACTIVE (green) -->
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-label-sm font-label-sm font-medium">
+<span class="w-1.5 h-1.5 rounded-full bg-[#059669]"></span>
+                      ACTIVE
+                    </span>
+</div>
+<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm font-body-sm text-secondary">
+<span class="flex items-center gap-1">
+<span class="font-medium text-on-surface">Employee ID:</span>
+<code class="font-mono text-on-surface bg-surface-container-low px-1.5 py-0.5 rounded text-label-sm">SH-000000004</code>
+</span>
+<span class="">•</span>
+<span class="flex items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined text-[15px] text-outline">mail</span>
+                      guiritancylbertj@gmail.com
+                    </span>
+<span class="">•</span>
+<span class="flex items-center gap-1 text-secondary">
+<span class="material-symbols-outlined text-[15px] text-outline">schedule</span>
+                      Last active: Yesterday, 05:15 PM
+                    </span>
+</div>
+</div>
+</div>
+<!-- Action Cluster -->
+<div class="flex items-center gap-2.5 self-end lg:self-center flex-shrink-0">
+<button class="px-3.5 py-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest hover:bg-surface-container text-on-surface font-label-md text-label-md transition-all active:scale-[0.98]">
+                  Suspend
+                </button>
+<button class="px-3.5 py-1.5 rounded-lg border border-error-container text-error hover:bg-error-container/40 font-label-md text-label-md transition-all active:scale-[0.98]">
+                  Revoke access
+                </button>
+</div>
+</div>
+</div>
+<!-- Roster Footer Info Bar -->
+<div class="mt-4 pt-4 border-t border-outline-variant/20 flex flex-col sm:flex-row items-center justify-between text-body-sm font-body-sm text-secondary gap-2">
+<span class="">Security audit hash: <code class="font-mono text-label-sm text-on-surface-variant">sha256-4b91f0c2a8e1</code> verified by TrustNest Gateway</span>
+<span class="text-tertiary flex items-center gap-1 font-medium">
+<span class="material-symbols-outlined text-[16px]">verified</span>
+              Compliant with Retail Workforce Audit 2024
+            </span>
+</div>
+</div>
+</div>
+</main>
+</div>
+<!-- ================= INLINE JAVASCRIPT: RESIZABLE SIDEBAR & LOCALSTORAGE ================= -->
+<script>
+    (function initSidebarResizer() {
+      const STORAGE_KEY = 'trustnest_sidebar_width';
+      const DEFAULT_WIDTH = 260;
+      const MIN_WIDTH = 200;
+      const MAX_WIDTH = 420;
+
+      const sidebar = document.getElementById('app-sidebar');
+      const mainCanvas = document.getElementById('main-canvas');
+      const dragHandle = document.getElementById('drag-handle');
+
+      if (!sidebar || !mainCanvas || !dragHandle) return;
+
+      // Restore saved width from localStorage
+      const savedWidth = localStorage.getItem(STORAGE_KEY);
+      if (savedWidth) {
+        const parsed = parseInt(savedWidth, 10);
+        if (!isNaN(parsed) && parsed >= MIN_WIDTH && parsed <= MAX_WIDTH) {
+          applyWidth(parsed);
+        }
+      }
+
+      function applyWidth(width) {
+        sidebar.style.width = width + 'px';
+        mainCanvas.style.marginLeft = width + 'px';
+      }
+
+      let isDragging = false;
+      let startX = 0;
+      let startWidth = DEFAULT_WIDTH;
+
+      dragHandle.addEventListener('mousedown', function (e) {
+        isDragging = true;
+        startX = e.clientX;
+        startWidth = parseInt(sidebar.getBoundingClientRect().width, 10);
+
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+
+        function onMouseMove(moveEvent) {
+          if (!isDragging) return;
+          const delta = moveEvent.clientX - startX;
+          let newWidth = startWidth + delta;
+          if (newWidth < MIN_WIDTH) newWidth = MIN_WIDTH;
+          if (newWidth > MAX_WIDTH) newWidth = MAX_WIDTH;
+
+          applyWidth(newWidth);
+        }
+
+        function onMouseUp() {
+          if (isDragging) {
+            isDragging = false;
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+            
+            const currentWidth = parseInt(sidebar.getBoundingClientRect().width, 10);
+            localStorage.setItem(STORAGE_KEY, currentWidth.toString());
+
+            window.removeEventListener('mousemove', onMouseMove);
+            window.removeEventListener('mouseup', onMouseUp);
+          }
+        }
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+      });
+
+      // Double-click resets to default width (260px)
+      dragHandle.addEventListener('dblclick', function () {
+        applyWidth(DEFAULT_WIDTH);
+        localStorage.setItem(STORAGE_KEY, DEFAULT_WIDTH.toString());
+      });
+    })();
+  </script>
+
+
+
+
+
+
+
+
+
+
+</body></html>

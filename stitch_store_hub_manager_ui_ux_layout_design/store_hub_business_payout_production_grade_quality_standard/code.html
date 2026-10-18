@@ -1,0 +1,676 @@
+<!DOCTYPE html><html class="h-full" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>TrustNest Hub Manager Portal - Business Payout</title>
+<!-- Google Fonts: Plus Jakarta Sans & Inter -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Tailwind CSS CDN with forms & container queries -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Configuration verbatim from Design System -->
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-lowest": "#ffffff",
+            "surface-dim": "#cbdbf5",
+            "primary-fixed-dim": "#b4c5ff",
+            "tertiary-fixed-dim": "#4edea3",
+            "error-container": "#ffdad6",
+            "on-tertiary-fixed": "#002113",
+            "on-tertiary-fixed-variant": "#005236",
+            "background": "#f8f9ff",
+            "surface-variant": "#d3e4fe",
+            "on-tertiary": "#ffffff",
+            "secondary-container": "#dae2fd",
+            "surface-container-high": "#dce9ff",
+            "on-primary-fixed-variant": "#003ea8",
+            "surface-container": "#e5eeff",
+            "surface-bright": "#f8f9ff",
+            "surface-container-low": "#eff4ff",
+            "on-background": "#0b1c30",
+            "on-primary-fixed": "#00174b",
+            "tertiary-fixed": "#6ffbbe",
+            "tertiary-container": "#007d55",
+            "surface-tint": "#0053db",
+            "secondary": "#565e74",
+            "secondary-fixed": "#dae2fd",
+            "surface": "#f8f9ff",
+            "outline-variant": "#c3c6d7",
+            "on-error-container": "#93000a",
+            "on-primary-container": "#eeefff",
+            "secondary-fixed-dim": "#bec6e0",
+            "inverse-surface": "#213145",
+            "tertiary": "#006242",
+            "outline": "#737686",
+            "inverse-on-surface": "#eaf1ff",
+            "primary-container": "#2563eb",
+            "on-primary": "#ffffff",
+            "error": "#ba1a1a",
+            "on-secondary-container": "#5c647a",
+            "on-secondary-fixed": "#131b2e",
+            "on-surface": "#0b1c30",
+            "primary": "#004ac6",
+            "surface-container-highest": "#d3e4fe",
+            "primary-fixed": "#dbe1ff",
+            "on-tertiary-container": "#bdffdb",
+            "on-error": "#ffffff",
+            "on-secondary-fixed-variant": "#3f465c",
+            "inverse-primary": "#b4c5ff",
+            "on-secondary": "#ffffff",
+            "on-surface-variant": "#434655"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "1rem",
+            "gutter": "1.25rem",
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "gutter-desktop": "1.5rem",
+            "space-sm": "0.5rem",
+            "margin-desktop": "2rem",
+            "space-xl": "2rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "eyebrow-sm": ["Plus Jakarta Sans"],
+            "body-sm": ["Inter"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "label-md": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "headline-xl": ["Plus Jakarta Sans"],
+            "body-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "headline-xl-mobile": ["Plus Jakarta Sans"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "eyebrow-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-md": ["13px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "label-sm": ["11px", { "lineHeight": "16px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    /* Subtle custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface font-body-md antialiased min-h-screen flex selection:bg-primary selection:text-on-primary">
+<!-- ========================================================================= -->
+<!-- SIDEBAR NAVIGATION (Shared Component: SideNavBar)                        -->
+<!-- ========================================================================= -->
+<aside class="bg-on-surface text-secondary-fixed-dim fixed top-0 left-0 h-full w-64 flex flex-col justify-between py-6 px-4 z-40 border-r border-outline-variant/20 select-none transition-none shadow-none" id="app-sidebar"><!-- Top Brand & Header Section -->
+<div class="flex flex-col gap-6">
+<div class="flex items-center justify-between px-2">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center text-on-primary shadow-sm">
+<span class="material-symbols-outlined text-2xl" data-icon="shield_with_heart" style="font-variation-settings: &quot;FILL&quot; 1;">shield_with_heart</span>
+</div>
+<div>
+<div class="text-headline-md font-headline-md text-surface-container-lowest tracking-tight">TrustNest</div>
+<div class="text-label-sm font-label-sm text-secondary-fixed-dim tracking-wide">Hub Manager Portal</div>
+</div>
+</div>
+</div>
+<!-- Quick Store Switcher CTA Pill -->
+<div class="px-2">
+<div class="bg-inverse-surface/60 border border-outline/20 rounded-xl p-3 flex items-center justify-between text-body-sm font-body-sm hover:border-outline-variant/40 transition-colors cursor-pointer group">
+<div class="flex items-center gap-2.5 overflow-hidden">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary-fixed shrink-0"></span>
+<div class="truncate">
+<span class="text-surface-container-lowest font-label-md block truncate">Mandaue Foam Hub</span>
+<span class="text-secondary-fixed-dim text-label-sm block">Node ID: MF-CEB-091</span>
+</div>
+</div>
+
+</div>
+</div>
+<!-- Navigation Tabs -->
+<nav aria-label="Main Navigation" class="flex flex-col gap-1.5 mt-2">
+<!-- Tab 1: Overview -->
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest px-4 py-3 flex items-center gap-3 font-body-md transition-colors rounded-lg hover:bg-inverse-surface/40" href="#overview">
+<span class="material-symbols-outlined" data-icon="dashboard">dashboard</span>
+<span class="font-label-md">Overview</span>
+</a>
+<!-- Tab 2: Verification -->
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest px-4 py-3 flex items-center gap-3 font-body-md transition-colors rounded-lg hover:bg-inverse-surface/40" href="#verification">
+<span class="material-symbols-outlined" data-icon="verified_user">verified_user</span>
+<span class="font-label-md">Verification</span>
+</a>
+<!-- Tab 3: Workforce -->
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest px-4 py-3 flex items-center gap-3 font-body-md transition-colors rounded-lg hover:bg-inverse-surface/40" href="#workforce">
+<span class="material-symbols-outlined" data-icon="group">group</span>
+<span class="font-label-md">Workforce</span>
+</a>
+<!-- Tab 4: Catalog -->
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest px-4 py-3 flex items-center gap-3 font-body-md transition-colors rounded-lg hover:bg-inverse-surface/40" href="#catalog">
+<span class="material-symbols-outlined" data-icon="inventory_2">inventory_2</span>
+<span class="font-label-md">Catalog</span>
+</a>
+<!-- Tab 5: Payouts (ACTIVE TAB) -->
+<a class="text-surface-container-lowest font-label-md bg-primary-container/20 border-l-4 border-primary-container px-4 py-3 flex items-center gap-3 rounded-r-lg" href="#payouts">
+<span class="material-symbols-outlined text-primary-fixed-dim" data-icon="account_balance_wallet" style="font-variation-settings: &quot;FILL&quot; 1;">account_balance_wallet</span>
+<span class="font-label-md">Payouts</span>
+<span class="ml-auto text-label-sm font-label-sm px-2 py-0.5 rounded-full bg-primary-container text-on-primary">Active</span>
+</a>
+</nav>
+</div>
+<!-- Footer Utility Tabs -->
+<div class="flex flex-col gap-1 pt-4 border-t border-outline-variant/15">
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest px-4 py-2.5 flex items-center gap-3 font-body-md rounded-lg hover:bg-inverse-surface/40 transition-colors" href="#settings">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+<span class="font-label-md">Settings</span>
+</a>
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest px-4 py-2.5 flex items-center gap-3 font-body-md rounded-lg hover:bg-inverse-surface/40 transition-colors" href="#support">
+<span class="material-symbols-outlined" data-icon="help">help</span>
+<span class="font-label-md">Support</span>
+</a>
+<!-- Quick Session Badge -->
+<div class="mt-3 px-3 py-2.5 bg-inverse-surface/30 rounded-lg flex items-center justify-between text-body-sm font-body-sm text-secondary-fixed-dim">
+<div class="flex items-center gap-2">
+<span class="inline-block w-2 h-2 rounded-full bg-tertiary-fixed"></span>
+<span class="text-label-sm font-label-sm text-secondary-fixed-dim">System Online v4.2.1-prod</span>
+</div>
+<button class="hover:text-surface-container-lowest transition-colors text-label-sm font-label-sm" title="Session details">Info</button>
+</div>
+</div></aside>
+<!-- Drag Handle for Resizable Sidebar -->
+<div class="fixed top-0 z-50 h-full w-1.5 cursor-col-resize hover:bg-primary-container active:bg-primary transition-colors hidden md:block" id="sidebar-resizer" style="left: 260px;" title="Drag to resize sidebar (double-click to reset)"></div>
+<!-- ========================================================================= -->
+<!-- MAIN WORKSPACE & TOP BAR                                                  -->
+<!-- ========================================================================= -->
+<div class="flex-1 min-w-0 flex flex-col transition-none" id="main-content" style="margin-left: 260px;">
+<!-- TOP NAVBAR (Shared Component: TopNavBar) -->
+<header class="bg-surface-container-lowest sticky top-0 z-30 flex justify-between items-center w-full px-8 py-3.5 border-b border-outline-variant/30 shadow-sm"><!-- Left side: Hub Title, Badge & Search -->
+
+<!-- Center links -->
+<div class="flex items-center gap-3"><h2 class="text-headline-md font-headline-md text-on-surface tracking-tight">Payouts</h2></div><div class="flex-1 max-w-md mx-6 hidden md:block"><div class="relative flex items-center w-full"><span class="material-symbols-outlined absolute left-3 text-outline pointer-events-none text-xl" data-icon="search">search</span><input class="w-full bg-surface-container-low text-on-surface placeholder:text-outline text-body-sm font-body-sm rounded-lg border border-outline-variant/40 py-2 pl-9 pr-4 focus:ring-2 focus:ring-primary-container focus:outline-none transition-all" placeholder="Search payouts, transfers, ref ID, or accounts..." type="search"></div></div>
+<!-- Right side: Theme toggle, notifications, shield, profile -->
+<div class="flex items-center gap-3">
+<!-- Theme Toggle Icon Button -->
+<a class="text-on-surface-variant hover:text-on-surface text-body-md font-body-md transition-colors px-2 py-1" href="#metrics">Live Metrics</a><button class="p-2 text-secondary hover:text-on-surface rounded-lg hover:bg-surface-container transition-colors" title="Toggle light/dark theme" type="button">
+<span class="material-symbols-outlined text-xl" data-icon="light_mode">light_mode</span>
+</button>
+<!-- Notifications -->
+<button class="relative p-2 text-secondary hover:text-on-surface rounded-lg hover:bg-surface-container transition-colors" title="Notifications" type="button">
+<span class="material-symbols-outlined text-xl" data-icon="notifications">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error ring-2 ring-surface-container-lowest"></span>
+</button>
+<!-- Shield / Security status icon -->
+<button class="p-2 text-secondary hover:text-on-surface rounded-lg hover:bg-surface-container transition-colors" title="Security Status" type="button">
+<span class="material-symbols-outlined text-xl text-tertiary" data-icon="shield">shield</span>
+</button>
+<div class="h-6 w-px bg-outline-variant/30 hidden sm:block"></div>
+<!-- Profile Pill: Jose Manuel -->
+<div class="flex items-center gap-2.5 pl-1 py-1 pr-2 rounded-full hover:bg-surface-container transition-colors cursor-pointer">
+<div class="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-label-md font-bold text-xs ring-2 ring-primary-container/20">
+JM
+</div>
+<div class="hidden md:block text-left pr-1">
+<span class="block text-label-md font-label-md text-on-surface leading-tight">Jose Manuel</span>
+<span class="block text-label-sm font-label-sm text-secondary">Regional Hub Dir.</span>
+</div>
+<span class="material-symbols-outlined text-sm text-secondary hidden md:block" data-icon="expand_more">expand_more</span>
+</div>
+</div></header>
+<!-- ========================================================================= -->
+<!-- MAIN CONTENT CANVAS                                                       -->
+<!-- ========================================================================= -->
+<main class="flex-1 p-6 md:p-8 max-w-7xl w-full mx-auto space-y-6">
+<!-- Page Header with Subtitle matching exact specs & reference image -->
+<section class="space-y-1.5"><div class="flex flex-wrap items-center justify-between gap-4">
+<div>
+
+<h1 class="text-headline-xl font-headline-xl text-on-surface tracking-tight">Business payout</h1>
+</div>
+<!-- Page Header Actions & State Indicators -->
+<div class="flex flex-wrap items-center gap-2.5">
+<div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 shadow-xs">
+<span class="material-symbols-outlined text-tertiary text-lg" data-icon="lock" style="font-variation-settings: &quot;FILL&quot; 1;">lock</span>
+<span class="text-label-sm font-label-sm text-on-surface">Escrow Sandbox: Ready</span>
+</div>
+<div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container text-on-surface-variant text-label-sm font-label-sm">
+<span class="material-symbols-outlined text-base" data-icon="schedule">schedule</span>
+<span class="">Batch Cadence: 1st &amp; 15th</span>
+</div>
+<button class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border border-outline-variant/60 text-on-surface font-label-md hover:bg-surface-container transition-all active:scale-95 text-body-sm" type="button">
+<span class="material-symbols-outlined text-lg text-secondary" data-icon="download">download</span>
+<span class="">Payout History Statement</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-md hover:bg-primary transition-all active:scale-98 shadow-sm" type="button">
+<span class="material-symbols-outlined text-lg" data-icon="add_circle">add_circle</span>
+<span class="">Create Worker</span>
+</button>
+</div>
+</div>
+<p class="text-body-md font-body-md text-secondary max-w-4xl leading-relaxed">
+Payout destination changes are reviewed and versioned. Only masked account details are shown here. This workspace does not provide escrow or payment controls.
+</p></section>
+<!-- Institutional Security Banner -->
+<div class="bg-surface-container-lowest border border-outline-variant/50 rounded-xl p-4.5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
+<div class="flex items-start gap-3.5">
+<div class="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-2xl" data-icon="verified_user" style="font-variation-settings: &quot;FILL&quot; 1;">verified_user</span>
+</div>
+<div>
+<div class="flex items-center gap-2.5">
+<span class="font-label-md text-on-surface">Finance &amp; Escrow Security Lock Active</span>
+<span class="px-2 py-0.5 rounded text-label-sm font-label-sm bg-tertiary-fixed/40 text-on-tertiary-fixed-variant font-bold border border-tertiary-fixed-dim">PCI DSS COMPLIANT</span>
+</div>
+<p class="text-body-sm font-body-sm text-secondary mt-0.5">
+              Bank transfers are batched on the 1st and 15th of each month under verified commercial seller authorization. Last verified: <strong class="text-on-surface font-label-sm">Today, 08:30 UTC</strong>
+</p>
+</div>
+</div>
+<div class="flex items-center gap-3 self-end md:self-auto shrink-0">
+<button class="text-body-sm font-label-md text-primary hover:text-on-primary-fixed-variant flex items-center gap-1">
+<span class="">Audit Key Log</span>
+<span class="material-symbols-outlined text-sm" data-icon="open_in_new">open_in_new</span>
+</button>
+</div>
+</div>
+<!-- Bento Grid Multi-Column Layout (60% Left / 40% Right) -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+<!-- ================================================================= -->
+<!-- LEFT COLUMN: OPERATIONAL CONTROLS & FORMS (7 cols ~ 58-60%)        -->
+<!-- ================================================================= -->
+<div class="lg:col-span-7 space-y-6">
+<!-- BENTO CARD 1: Active Payout Destination -->
+<div class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-6 shadow-xs relative overflow-hidden transition-all hover:border-outline-variant/80">
+<div class="flex items-center justify-between pb-4 border-b border-outline-variant/20">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary-container text-xl" data-icon="account_balance">account_balance</span>
+<h2 class="text-headline-md font-headline-md text-on-surface">Active Payout Destination</h2>
+</div>
+<div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-tertiary text-label-sm font-label-sm">
+<span class="w-2 h-2 rounded-full bg-tertiary-container animate-pulse"></span>
+<span class="font-semibold text-emerald-800">ACTIVE / ENCRYPTED</span>
+</div>
+</div>
+<!-- Account Details Container -->
+<div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-5">
+<div class="space-y-1">
+<span class="text-label-sm font-label-sm text-secondary uppercase tracking-wider block">Financial Institution</span>
+<div class="text-body-lg font-label-md text-on-surface flex items-center gap-2">
+<span class="">Bank of the Philippine Islands (BPI)</span>
+<span class="material-symbols-outlined text-sm text-primary" data-icon="verified" style="font-variation-settings: &quot;FILL&quot; 1;">verified</span>
+</div>
+<span class="text-body-sm font-body-sm text-secondary">Commercial Corporate Banking Group</span>
+</div>
+<div class="space-y-1">
+<span class="text-label-sm font-label-sm text-secondary uppercase tracking-wider block">Masked Account Number</span>
+<div class="font-mono text-body-lg font-bold text-on-surface tracking-wider">
+                  •••• •••• 4821 <span class="text-label-sm font-label-sm font-sans font-normal text-secondary">(PHP Account)</span>
+</div>
+<span class="text-body-sm font-body-sm text-secondary">Auto-authorized for batch payouts</span>
+</div>
+<div class="space-y-1">
+<span class="text-label-sm font-label-sm text-secondary uppercase tracking-wider block">Account Holder Name</span>
+<div class="text-body-md font-label-md text-on-surface">Mandaue Foam Industries Inc.</div>
+<span class="text-body-sm font-body-sm text-secondary">Registration: SEC #CS200412891</span>
+</div>
+<div class="space-y-1">
+<span class="text-label-sm font-label-sm text-secondary uppercase tracking-wider block">Escrow Release Policy</span>
+<div class="text-body-md font-label-md text-on-surface">Bi-weekly auto-deposit</div>
+<span class="text-body-sm font-body-sm text-secondary">Escrow holding time: 48 hrs post-delivery</span>
+</div>
+</div>
+<!-- Key Metadata Badges -->
+<div class="mt-6 pt-5 border-t border-outline-variant/20 flex flex-wrap items-center gap-2">
+<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface text-on-surface-variant border border-outline-variant/30 text-label-sm font-label-sm">
+<span class="material-symbols-outlined text-sm text-primary" data-icon="lock_clock">lock_clock</span>
+<span class="">Verification Tier: Corporate L3 Verified</span>
+</div>
+<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface text-on-surface-variant border border-outline-variant/30 text-label-sm font-label-sm">
+<span class="material-symbols-outlined text-sm text-secondary" data-icon="token">token</span>
+<span class="">Direct Settlement: Philippine Clearing House</span>
+</div>
+<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface text-on-surface-variant border border-outline-variant/30 text-label-sm font-label-sm">
+<span class="material-symbols-outlined text-sm text-secondary" data-icon="key">key</span>
+<span class="">Encryption Type: AES-256 GCM Key</span>
+</div>
+</div>
+<!-- Security Note -->
+<div class="mt-4 bg-surface rounded-lg p-3 flex items-center justify-between text-body-sm font-body-sm text-secondary">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-base text-secondary" data-icon="shield">shield</span>
+<span class="">Routing identifier tokenized &amp; stored in secure hardware vault.</span>
+</div>
+<a class="text-primary hover:underline font-label-sm text-body-sm" href="#certificate">View Certificate</a>
+</div>
+</div>
+<!-- BENTO CARD 2: Seller Change Requests -->
+<div class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-6 shadow-xs">
+<div class="flex items-center justify-between mb-3">
+<div>
+<h3 class="text-headline-md font-headline-md text-on-surface">Seller change requests</h3>
+<p class="text-body-sm font-body-sm text-secondary mt-0.5">Authorization queue for modifying banking credentials</p>
+</div>
+<span class="px-2.5 py-1 rounded-full text-label-sm font-label-sm bg-surface-container text-on-surface-variant font-medium">0 In Review</span>
+</div>
+<div class="bg-surface rounded-lg border border-dashed border-outline-variant/60 p-6 text-center">
+<div class="w-10 h-10 rounded-full bg-surface-container-high mx-auto flex items-center justify-center text-secondary mb-2">
+<span class="material-symbols-outlined text-xl" data-icon="history_toggle_off">history_toggle_off</span>
+</div>
+<p class="text-body-md font-body-md text-on-surface font-medium">No pending payout destination change requests.</p>
+<p class="text-body-sm font-body-sm text-secondary mt-1 max-w-md mx-auto">
+                Any modifications to the active account must be initiated through the verified Store Owner portal and approved by Finance.
+              </p>
+<button class="mt-4 px-4 py-1.5 rounded-lg border border-outline-variant/50 text-body-sm font-label-md text-on-surface hover:bg-surface-container transition-colors" type="button">
+                View Request History
+              </button>
+</div>
+</div>
+<!-- BENTO CARD 3: Submit Replacement Destination Form -->
+<div class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-6 shadow-xs">
+<div class="flex items-center justify-between mb-2">
+<div>
+<div class="flex items-center gap-2">
+<h3 class="text-headline-md font-headline-md text-on-surface">Submit replacement destination</h3>
+<span class="px-2 py-0.5 rounded text-label-sm font-label-sm bg-surface-container text-secondary">Step 2 of 2</span>
+</div>
+<p class="text-body-sm font-body-sm text-secondary mt-1">
+                  Only an approved Seller request can authorize this submission. The account identifier is encrypted by the server and returned only in masked form.
+                </p>
+</div>
+</div>
+<form class="space-y-4.5 mt-5" onsubmit="event.preventDefault()">
+<!-- Row 1: Approved Request & Method -->
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+<div>
+<label class="block text-label-md font-label-md text-on-surface mb-1.5">Approved request</label>
+<div class="relative">
+<select class="w-full bg-surface text-secondary text-body-sm font-body-sm rounded-lg border border-outline-variant/40 py-2.5 px-3 appearance-none cursor-not-allowed" disabled="">
+<option>Select approved request</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-2.5 text-outline pointer-events-none" data-icon="expand_more">expand_more</span>
+</div>
+<span class="text-label-sm font-label-sm text-secondary mt-1 block">Awaiting seller initiation from primary vault</span>
+</div>
+<div>
+<label class="block text-label-md font-label-md text-on-surface mb-1.5">Method</label>
+<div class="relative">
+<input class="w-full bg-surface-container-low text-on-surface font-label-md text-body-sm rounded-lg border border-outline-variant/40 py-2.5 px-3" readonly="" type="text" value="Bank account">
+<span class="material-symbols-outlined absolute right-3 top-2.5 text-tertiary" data-icon="lock" style="font-variation-settings: &quot;FILL&quot; 1;">lock</span>
+</div>
+<span class="text-label-sm font-label-sm text-secondary mt-1 block">Electronic Clearing / ACH only</span>
+</div>
+</div>
+<!-- Row 2: Account Holder Name & Bank or Provider -->
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+<div>
+<label class="block text-label-md font-label-md text-on-surface mb-1.5">Account holder name</label>
+<input class="w-full bg-surface-container-lowest text-on-surface placeholder:text-outline text-body-sm font-body-sm rounded-lg border border-outline-variant/50 py-2.5 px-3 focus:ring-2 focus:ring-primary-container focus:outline-none transition-all" placeholder="e.g. Mandaue Foam Industries Inc." type="text">
+<span class="text-label-sm font-label-sm text-secondary mt-1 block">Must exactly match registered corporate tax name</span>
+</div>
+<div>
+<label class="block text-label-md font-label-md text-on-surface mb-1.5">Bank or provider</label>
+<input class="w-full bg-surface-container-lowest text-on-surface placeholder:text-outline text-body-sm font-body-sm rounded-lg border border-outline-variant/50 py-2.5 px-3 focus:ring-2 focus:ring-primary-container focus:outline-none transition-all" placeholder="e.g. BDO Unibank, Metrobank, BPI" type="text">
+<span class="text-label-sm font-label-sm text-secondary mt-1 block">Select from licensed BSP clearing institutions</span>
+</div>
+</div>
+<!-- Row 3: Account Identifier -->
+<div>
+<label class="block text-label-md font-label-md text-on-surface mb-1.5">Account identifier</label>
+<div class="relative">
+<input class="w-full bg-surface-container-lowest text-on-surface placeholder:text-outline text-body-sm font-body-sm rounded-lg border border-outline-variant/50 py-2.5 px-3 pr-10 focus:ring-2 focus:ring-primary-container focus:outline-none transition-all" placeholder="Enter IBAN or local account number" type="text">
+<span class="material-symbols-outlined absolute right-3 top-2.5 text-outline text-lg" data-icon="pin">pin</span>
+</div>
+<p class="text-body-sm font-body-sm text-secondary mt-1.5">
+                  Enter 6–34 letters or digits (spaces and hyphens are ignored). Never enter a PIN, password, or OTP.
+                </p>
+</div>
+<!-- Action Submission Button -->
+<div class="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<button class="px-5 py-2.5 rounded-lg bg-surface-container-highest text-secondary-fixed font-label-md cursor-not-allowed transition-all opacity-80 flex items-center justify-center gap-2" disabled="" type="button">
+<span class="material-symbols-outlined text-lg" data-icon="send">send</span>
+<span class="">Submit for Admin/Finance verification</span>
+</button>
+<div class="flex items-center gap-1.5 text-label-sm font-label-sm text-secondary">
+<span class="material-symbols-outlined text-sm text-secondary" data-icon="info">info</span>
+<span class="">No approved Seller request is available to authorize a destination change.</span>
+</div>
+</div>
+</form>
+</div>
+</div>
+<!-- ================================================================= -->
+<!-- RIGHT COLUMN: FINANCIAL HEALTH & SETTLEMENT STATS (5 cols ~ 40%)   -->
+<!-- ================================================================= -->
+<div class="lg:col-span-5 space-y-6">
+<!-- BENTO CARD 4: Settlement Summary & Financial Health -->
+<div class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-6 shadow-xs space-y-5">
+<div class="flex items-center justify-between pb-3 border-b border-outline-variant/20">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-xl" data-icon="monitoring">monitoring</span>
+<h3 class="text-headline-md font-headline-md text-on-surface">Settlement Summary</h3>
+</div>
+<span class="text-label-sm font-label-sm px-2.5 py-0.5 rounded-md bg-surface text-secondary border border-outline-variant/30">Q2 Cycle</span>
+</div>
+<!-- Metric Tile: Net Payout Volume -->
+<div class="bg-surface rounded-xl p-4.5 border border-outline-variant/20">
+<div class="flex items-center justify-between text-label-sm font-label-sm text-secondary mb-1">
+<span class="">Total Settled (Current Quarter)</span>
+<span class="text-tertiary font-bold flex items-center gap-0.5">
+<span class="material-symbols-outlined text-sm" data-icon="trending_up">trending_up</span> +8.4%
+                </span>
+</div>
+<div class="text-headline-xl font-headline-xl text-on-surface tracking-tight">₱3,428,950<span class="text-headline-md text-secondary">.00</span></div>
+<div class="flex items-center justify-between mt-3 pt-3 border-t border-outline-variant/20 text-body-sm font-body-sm text-secondary">
+<span class="">Next scheduled disbursement:</span>
+<strong class="text-on-surface font-label-md">July 15, 2025</strong>
+</div>
+</div>
+<!-- Ledger: Completed Disbursements -->
+<div>
+<div class="flex items-center justify-between mb-3">
+<span class="text-label-md font-label-md text-on-surface">Completed Disbursements</span>
+<a class="text-label-sm font-label-sm text-primary hover:underline" href="#all">View All (18)</a>
+</div>
+<div class="space-y-2.5">
+<!-- Ledger Item 1 -->
+<div class="p-3.5 rounded-lg border border-outline-variant/30 bg-surface/50 hover:bg-surface transition-colors flex items-center justify-between">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-md bg-emerald-100 text-tertiary flex items-center justify-center">
+<span class="material-symbols-outlined text-lg" data-icon="check_circle">check_circle</span>
+</div>
+<div>
+<div class="font-label-md text-on-surface">₱1,842,500.00</div>
+<div class="text-label-sm font-label-sm text-secondary">Ref: TN-PAY-98421 • Jun 30, 2025</div>
+</div>
+</div>
+<div class="text-right">
+<span class="px-2 py-0.5 rounded text-label-sm font-label-sm bg-emerald-50 text-emerald-700 border border-emerald-200">Cleared</span>
+<span class="block text-label-sm font-label-sm text-secondary mt-1">BPI Direct</span>
+</div>
+</div>
+<!-- Ledger Item 2 -->
+<div class="p-3.5 rounded-lg border border-outline-variant/30 bg-surface/50 hover:bg-surface transition-colors flex items-center justify-between">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-md bg-emerald-100 text-tertiary flex items-center justify-center">
+<span class="material-symbols-outlined text-lg" data-icon="check_circle">check_circle</span>
+</div>
+<div>
+<div class="font-label-md text-on-surface">₱1,586,450.00</div>
+<div class="text-label-sm font-label-sm text-secondary">Ref: TN-PAY-94109 • Jun 15, 2025</div>
+</div>
+</div>
+<div class="text-right">
+<span class="px-2 py-0.5 rounded text-label-sm font-label-sm bg-emerald-50 text-emerald-700 border border-emerald-200">Cleared</span>
+<span class="block text-label-sm font-label-sm text-secondary mt-1">BPI Direct</span>
+</div>
+</div>
+</div>
+<p class="text-body-sm font-body-sm text-secondary mt-3">
+                Disbursement calculations reflect post-commission escrow releases.
+              </p>
+</div>
+<!-- Quick Action CTA Link -->
+<div class="pt-3 border-t border-outline-variant/20">
+<a class="w-full py-2.5 px-4 rounded-lg border border-outline-variant/40 bg-surface hover:bg-surface-container text-on-surface text-body-sm font-label-md flex items-center justify-center gap-2 transition-colors" href="#statements">
+<span class="material-symbols-outlined text-lg text-secondary" data-icon="receipt_long">receipt_long</span>
+<span class="">View full financial trail &amp; tax invoice ledger</span>
+</a>
+</div>
+</div>
+<!-- BENTO CARD 5: Escrow Protocol Guidelines -->
+<div class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-6 shadow-xs space-y-4">
+<div class="flex items-center gap-2 text-headline-md font-headline-md text-on-surface">
+<span class="material-symbols-outlined text-primary" data-icon="gavel">gavel</span>
+<h4 class="">Escrow &amp; Release Policy</h4>
+</div>
+<div class="space-y-3 text-body-sm font-body-sm text-secondary">
+<div class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-base text-primary mt-0.5" data-icon="check">check</span>
+<span class="">All customer payments remain in licensed banking escrow until store dispatch is confirmed by logistics carrier.</span>
+</div>
+<div class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-base text-primary mt-0.5" data-icon="check">check</span>
+<span class="">Hub Manager may submit destination updates, which require two-party authorization before the 28th of each billing cycle.</span>
+</div>
+<div class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-base text-primary mt-0.5" data-icon="check">check</span>
+<span class="">Instant payment overrides are restricted under TrustNest Institutional Tier regulations.</span>
+</div>
+</div>
+<div class="p-3 rounded-lg bg-surface-container-low border border-outline-variant/30 flex items-center justify-between">
+<div class="text-label-sm font-label-sm text-on-surface">Compliance Officer Hotline:</div>
+<span class="text-label-sm font-label-sm text-primary font-mono">+63 (2) 8891-NEST</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Quick Session Footer Action Bar -->
+<footer class="pt-6 pb-12 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-outline-variant/30 text-body-sm font-body-sm text-secondary">
+<div class="flex items-center gap-4">
+
+<span class="text-label-sm font-label-sm text-outline">Session Token ID: tn_sess_094982a8</span>
+</div>
+<div class="flex items-center gap-6">
+<a class="hover:text-on-surface transition-colors" href="#terms">Commercial Terms</a>
+<a class="hover:text-on-surface transition-colors" href="#security">Security Whitepaper</a>
+<a class="hover:text-on-surface transition-colors" href="#help">Help Center</a>
+<span class="text-label-sm font-label-sm text-outline">© 2025 TrustNest Inc.</span>
+</div>
+</footer>
+</main>
+</div>
+<!-- ========================================================================= -->
+<!-- JAVASCRIPT: RESIZABLE SIDEBAR & LOCALSTORAGE PERSISTENCE                  -->
+<!-- ========================================================================= -->
+<script>
+    (function initSidebarResizer() {
+      const sidebar = document.getElementById('app-sidebar');
+      const resizer = document.getElementById('sidebar-resizer');
+      const mainContent = document.getElementById('main-content');
+      const STORAGE_KEY = 'trustnest_sidebar_width';
+      const DEFAULT_WIDTH = 260;
+      const MIN_WIDTH = 200;
+      const MAX_WIDTH = 420;
+
+      if (!sidebar || !resizer || !mainContent) return;
+
+      // Load saved width from localStorage
+      const savedWidth = localStorage.getItem(STORAGE_KEY);
+      if (savedWidth) {
+        const width = parseInt(savedWidth, 10);
+        if (width >= MIN_WIDTH && width <= MAX_WIDTH) {
+          applySidebarWidth(width);
+        }
+      }
+
+      function applySidebarWidth(w) {
+        sidebar.style.width = `${w}px`;
+        resizer.style.left = `${w}px`;
+        mainContent.style.marginLeft = `${w}px`;
+      }
+
+      let isResizing = false;
+
+      resizer.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+        isResizing = true;
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+
+        function onMouseMove(e) {
+          if (!isResizing) return;
+          let newWidth = e.clientX;
+          if (newWidth < MIN_WIDTH) newWidth = MIN_WIDTH;
+          if (newWidth > MAX_WIDTH) newWidth = MAX_WIDTH;
+
+          applySidebarWidth(newWidth);
+        }
+
+        function onMouseUp() {
+          if (isResizing) {
+            isResizing = false;
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+            const finalWidth = parseInt(sidebar.style.width, 10);
+            localStorage.setItem(STORAGE_KEY, finalWidth);
+            window.removeEventListener('mousemove', onMouseMove);
+            window.removeEventListener('mouseup', onMouseUp);
+          }
+        }
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+      });
+
+      // Double-click resizer to reset to 260px standard width
+      resizer.addEventListener('dblclick', function () {
+        applySidebarWidth(DEFAULT_WIDTH);
+        localStorage.setItem(STORAGE_KEY, DEFAULT_WIDTH);
+      });
+    })();
+  </script>
+
+
+
+
+
+
+
+
+</body></html>
