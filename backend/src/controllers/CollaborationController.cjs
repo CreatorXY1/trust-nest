@@ -10,6 +10,7 @@ class CollaborationController {
             'createGrant', 'revokeGrant', 'listCaseGrants', 'downloadRfiAttachment',
             'downloadCaseEvidence', 'uploadRfiRequestAttachment',
             'uploadRfiResponseAttachment', 'downloadCourierLabel', 'downloadDeliveryProof',
+            'updateDisputedBusinessStatus',
         ]) this[method] = this[method].bind(this);
     }
 
@@ -36,6 +37,17 @@ class CollaborationController {
             caseType: req.params.caseType,
             caseId: req.params.caseId,
             ...this.actor(req),
+        })));
+    }
+
+    async updateDisputedBusinessStatus(req, res) {
+        return this.execute(req, res, async () => res.json(await this.collaborationService.updateDisputedBusinessStatus({
+            caseId: req.params.caseId,
+            assignment: req.adminAssignment,
+            actorId: req.user.id,
+            status: req.body?.status,
+            contactOutcome: req.body?.contactOutcome,
+            reason: req.body?.reason,
         })));
     }
 

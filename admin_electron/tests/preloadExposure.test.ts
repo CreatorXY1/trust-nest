@@ -46,6 +46,7 @@ describe('Preload API Surface & Renderer Isolation', () => {
       'listDisputes',
       'getDisputeDetail',
       'updateDisputeStatus',
+      'updateDisputedBusinessStatus',
       'listUsers',
       'verifyUser',
       // Job 2.6 (assignment)

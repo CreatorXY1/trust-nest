@@ -1,0 +1,719 @@
+<!DOCTYPE html><html class="h-full" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>TrustNest Admin System — Admin Team</title>
+<!-- Material Symbols & Typography -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Tailwind CSS v3 -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Theme Configuration Verbatim -->
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-primary-fixed-variant": "#003ea8",
+            "on-surface": "#0b1c30",
+            "tertiary": "#006242",
+            "primary-container": "#2563eb",
+            "inverse-on-surface": "#eaf1ff",
+            "inverse-surface": "#213145",
+            "surface-bright": "#f8f9ff",
+            "secondary-fixed-dim": "#bec6e0",
+            "on-primary": "#ffffff",
+            "primary-fixed": "#dbe1ff",
+            "primary": "#004ac6",
+            "surface-container": "#e5eeff",
+            "on-secondary-fixed-variant": "#3f465c",
+            "on-primary-container": "#eeefff",
+            "on-surface-variant": "#434655",
+            "surface-variant": "#d3e4fe",
+            "tertiary-container": "#007d55",
+            "secondary-container": "#dae2fd",
+            "on-tertiary-fixed": "#002113",
+            "tertiary-fixed-dim": "#4edea3",
+            "background": "#f8f9ff",
+            "surface-tint": "#0053db",
+            "primary-fixed-dim": "#b4c5ff",
+            "surface": "#f8f9ff",
+            "on-background": "#0b1c30",
+            "on-secondary-fixed": "#131b2e",
+            "surface-dim": "#cbdbf5",
+            "on-secondary-container": "#5c647a",
+            "surface-container-low": "#eff4ff",
+            "on-tertiary-fixed-variant": "#005236",
+            "error": "#ba1a1a",
+            "secondary": "#565e74",
+            "surface-container-high": "#dce9ff",
+            "on-error-container": "#93000a",
+            "surface-container-highest": "#d3e4fe",
+            "error-container": "#ffdad6",
+            "surface-container-lowest": "#ffffff",
+            "inverse-primary": "#b4c5ff",
+            "on-tertiary": "#ffffff",
+            "on-primary-fixed": "#00174b",
+            "on-tertiary-container": "#bdffdb",
+            "on-secondary": "#ffffff",
+            "secondary-fixed": "#dae2fd",
+            "tertiary-fixed": "#6ffbbe",
+            "outline-variant": "#c3c6d7",
+            "on-error": "#ffffff",
+            "outline": "#737686"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "2rem",
+            "space-xs": "0.25rem",
+            "space-xl": "2rem",
+            "space-sm": "0.5rem",
+            "space-md": "1rem",
+            "space-lg": "1.5rem",
+            "gutter-bento": "1rem",
+            "gutter": "1.25rem",
+            "space-2xl": "2.5rem"
+          },
+          "fontFamily": {
+            "stat-counter": [
+              "Plus Jakarta Sans"
+            ],
+            "body-sm": [
+              "Inter"
+            ],
+            "headline-xl": [
+              "Plus Jakarta Sans"
+            ],
+            "body-md": [
+              "Inter"
+            ],
+            "label-badge": [
+              "Plus Jakarta Sans"
+            ],
+            "body-lg": [
+              "Inter"
+            ],
+            "headline-md": [
+              "Plus Jakarta Sans"
+            ],
+            "label-code": [
+              "JetBrains Mono"
+            ],
+            "label-md": [
+              "Inter"
+            ],
+            "headline-lg": [
+              "Plus Jakarta Sans"
+            ]
+          },
+          "fontSize": {
+            "stat-counter": [
+              "28px",
+              {
+                "lineHeight": "34px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "700"
+              }
+            ],
+            "body-sm": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-xl": [
+              "32px",
+              {
+                "lineHeight": "40px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "700"
+              }
+            ],
+            "body-md": [
+              "14px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "400"
+              }
+            ],
+            "label-badge": [
+              "11px",
+              {
+                "lineHeight": "14px",
+                "letterSpacing": "0.06em",
+                "fontWeight": "700"
+              }
+            ],
+            "body-lg": [
+              "16px",
+              {
+                "lineHeight": "24px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-md": [
+              "18px",
+              {
+                "lineHeight": "26px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "600"
+              }
+            ],
+            "label-code": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "500"
+              }
+            ],
+            "label-md": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "letterSpacing": "0.04em",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-lg": [
+              "24px",
+              {
+                "lineHeight": "32px",
+                "letterSpacing": "-0.015em",
+                "fontWeight": "700"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+</head>
+<body class="bg-surface font-body-md text-on-surface antialiased min-h-screen flex flex-col">
+<!-- SHARED COMPONENT: SideNavBar (Fixed Sidebar) -->
+<aside class="fixed top-0 left-0 h-screen w-64 z-40 flex flex-col px-4 py-5 bg-on-surface border-r border-outline-variant/30 shadow-md justify-between">
+<!-- Top Branding & Navigation -->
+<div class="flex flex-col space-y-6">
+<!-- Brand Logo / Header -->
+<div class="flex items-center space-x-3 px-2 pt-1">
+<div class="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center text-on-primary shadow-sm">
+<span class="material-symbols-outlined text-headline-lg">shield_person</span>
+</div>
+<div>
+<span class="text-headline-lg font-headline-lg text-primary-fixed tracking-tight block">TrustNest</span>
+<span class="text-label-badge font-label-badge tracking-wider text-secondary-fixed-dim block">PLATFORM GOVERNANCE</span>
+</div>
+</div>
+<!-- Section Title -->
+<div class="px-3 pt-2">
+<span class="text-label-badge font-label-badge text-secondary-fixed-dim/70 uppercase">Governance Modules</span>
+</div>
+<!-- Main Navigation Menu -->
+<nav class="flex flex-col space-y-1.5">
+<!-- 1: Dashboard (Inactive) -->
+<a class="flex items-center justify-between px-3 py-2.5 rounded-lg text-secondary-fixed-dim hover:text-on-primary hover:bg-surface-container-highest/10 transition-colors duration-150 cursor-pointer active:scale-[0.99] transition-all group" href="#">
+<div class="flex items-center space-x-3">
+<span class="material-symbols-outlined text-body-lg text-secondary-fixed-dim group-hover:text-primary-fixed transition-colors">dashboard</span>
+<span class="text-body-md font-body-md">Dashboard</span>
+</div>
+<span class="px-2 py-0.5 rounded text-label-code font-label-code bg-surface-container-highest/10 text-secondary-fixed-dim">Job 2.5</span>
+</a>
+<!-- 2: Admin Team (ACTIVE - Directly mapped from page scope) -->
+<a class="flex items-center justify-between px-3 py-2.5 rounded-lg bg-surface-container-highest/20 text-on-primary-container font-medium hover:bg-surface-container-highest/10 transition-colors duration-150 cursor-pointer active:scale-[0.99] transition-all" href="#">
+<div class="flex items-center space-x-3">
+<span class="material-symbols-outlined text-body-lg text-inverse-primary" style="font-variation-settings: 'FILL' 1;">shield_person</span>
+<span class="text-body-md font-headline-md text-on-primary-container">Admin Team</span>
+</div>
+<span class="px-2 py-0.5 rounded text-label-code font-label-code bg-primary-container/30 text-inverse-primary">Job 2.7</span>
+</a>
+<!-- 3: Delivery Runtime Gate (Inactive) -->
+<a class="flex items-center justify-between px-3 py-2.5 rounded-lg text-secondary-fixed-dim hover:text-on-primary hover:bg-surface-container-highest/10 transition-colors duration-150 cursor-pointer active:scale-[0.99] transition-all group" href="#">
+<div class="flex items-center space-x-3">
+<span class="material-symbols-outlined text-body-lg text-secondary-fixed-dim group-hover:text-primary-fixed transition-colors">lock</span>
+<span class="text-body-md font-body-md">Delivery Runtime Gate</span>
+</div>
+<span class="px-2 py-0.5 rounded text-label-code font-label-code bg-tertiary-container/30 text-tertiary-fixed">Governed</span>
+</a><a class="flex items-center justify-between px-3 py-2.5 rounded-lg text-secondary-fixed-dim hover:text-on-primary hover:bg-surface-container-highest/10 transition-colors duration-150 cursor-pointer active:scale-[0.99] transition-all group" href="#"><div class="flex items-center space-x-3"><span class="material-symbols-outlined text-body-lg text-secondary-fixed-dim group-hover:text-primary-fixed transition-colors">settings</span><span class="text-body-md font-body-md">System Settings</span></div><span class="px-2 py-0.5 rounded text-label-code font-label-code bg-surface-container-highest/10 text-secondary-fixed-dim">Config</span></a>
+</nav>
+</div>
+<!-- Sidebar Footer Details -->
+<div class="pt-4 border-t border-outline-variant/20 flex flex-col space-y-2">
+<div class="flex items-center space-x-3 px-3 py-2 rounded-lg bg-surface-container-highest/10">
+<span class="material-symbols-outlined text-headline-md text-primary-fixed">account_circle</span>
+<div class="flex flex-col min-w-0">
+<span class="text-body-sm font-label-md text-inverse-on-surface truncate">Jay Mark L. Autentico</span>
+<span class="text-label-code font-label-code text-secondary-fixed-dim text-[10px]">AUTH_ID: #OP-8821</span>
+</div>
+</div>
+<button class="flex items-center space-x-3 px-3 py-2 rounded-lg text-secondary-fixed-dim hover:text-error-container hover:bg-error/10 transition-colors duration-150 text-left w-full cursor-pointer">
+<span class="material-symbols-outlined text-body-lg">logout</span>
+<span class="text-label-md font-label-md">Sign Out</span>
+</button>
+</div>
+</aside>
+<!-- SHARED COMPONENT: TopNavBar (Docked Web Top Header) -->
+<header class="sticky top-0 right-0 z-30 flex items-center justify-between px-8 py-3.5 ml-64 bg-surface-container-lowest border-b border-outline-variant/40 shadow-sm backdrop-blur">
+<!-- Breadcrumb & Area Anchor -->
+<div class="flex items-center space-x-3">
+<div class="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-body-lg">shield_person</span>
+</div>
+<div class="flex items-center space-x-2">
+<span class="text-label-md font-label-md text-on-surface-variant">TrustNest Admin System</span>
+<span class="text-on-surface-variant/40">/</span>
+<span class="text-headline-md font-headline-md text-on-surface">Admin Team</span>
+</div>
+</div>
+<!-- Actions & Administrator Role Badge -->
+<div class="flex items-center space-x-3">
+<button class="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-outline-variant/60 bg-surface-container-lowest hover:bg-surface-container-low text-on-surface transition-colors duration-150 text-label-md font-label-md cursor-pointer active:scale-95 shadow-sm" id="refreshBtn">
+<span class="material-symbols-outlined text-body-sm">refresh</span>
+<span class="">Refresh</span>
+</button>
+<div class="h-4 w-[1px] bg-outline-variant/50"></div>
+<div class="inline-flex items-center px-3 py-1 rounded-full bg-surface-container text-on-secondary-fixed-variant border border-outline-variant/40">
+<span class="w-2 h-2 rounded-full bg-primary-container mr-2 animate-pulse"></span>
+<span class="text-label-badge font-label-badge text-primary tracking-wider">PLATFORM_ADMINISTRATOR</span>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas (Minimalist + Bento Grid) -->
+<main class="ml-64 flex-1 p-8 bg-surface space-y-6 max-w-[1600px]">
+<!-- HEADER BENTO ROW: Title & Stat Pills -->
+<section class="grid grid-cols-12 gap-gutter-bento items-stretch"><!-- Title & Governance Scope -->
+<div class="col-span-12 lg:col-span-6 bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/40 shadow-sm flex flex-col justify-between">
+  <div>
+    <div class="flex items-center space-x-2.5 mb-2">
+      <h1 class="text-headline-xl font-headline-xl font-bold text-on-surface tracking-tight">Admin Team</h1>
+      <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-fixed text-primary border border-outline-variant/30">Active Registry</span>
+    </div>
+    <p class="text-body-md font-body-md text-on-surface-variant leading-relaxed max-w-xl">
+      Governed administrative workforce and assignment state. Audit-grade controls for operator credential issuance and privilege revocation.
+    </p>
+  </div>
+  <div class="flex items-center space-x-5 pt-4 mt-3 border-t border-outline-variant/20 text-body-sm font-body-sm text-on-surface-variant">
+    <span class="flex items-center space-x-1.5">
+      <span class="material-symbols-outlined text-[16px] text-tertiary">verified_user</span>
+      <span class="font-medium">Security Policy: Multi-Factor Enforced</span>
+    </span>
+    <span class="flex items-center space-x-1.5">
+      <span class="material-symbols-outlined text-[16px] text-primary">schedule</span>
+      <span class="font-medium">Sync: Real-Time</span>
+    </span>
+  </div>
+</div>
+<!-- Bento Stat Pillar: Total Admins -->
+<div class="col-span-4 lg:col-span-2 bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/40 shadow-sm flex flex-col justify-between hover:border-primary-container/40 transition-all">
+  <div class="flex items-center justify-between">
+    <span class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Total Admins</span>
+    <div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+      <span class="material-symbols-outlined text-body-md">groups</span>
+    </div>
+  </div>
+  <div class="mt-3">
+    <div class="text-3xl font-stat-counter font-bold text-on-surface tracking-tight">8</div>
+    <span class="inline-block text-xs font-medium text-secondary mt-1">Authorized seats</span>
+  </div>
+</div>
+<!-- Bento Stat Pillar: Active Operators -->
+<div class="col-span-4 lg:col-span-2 bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/40 shadow-sm flex flex-col justify-between hover:border-primary-container/40 transition-all">
+  <div class="flex items-center justify-between">
+    <span class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Active Status</span>
+    <div class="w-8 h-8 rounded-lg bg-tertiary-container/20 flex items-center justify-center text-tertiary">
+      <span class="material-symbols-outlined text-body-md">check_circle</span>
+    </div>
+  </div>
+  <div class="mt-3">
+    <div class="text-3xl font-stat-counter font-bold text-tertiary tracking-tight">7</div>
+    <span class="inline-flex items-center text-xs font-semibold text-tertiary bg-tertiary-container/20 px-2.5 py-0.5 rounded-full mt-1">
+      87.5% Operational
+    </span>
+  </div>
+</div>
+<!-- Bento Stat Pillar: Revoked Credentials -->
+<div class="col-span-4 lg:col-span-2 bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/40 shadow-sm flex flex-col justify-between hover:border-error/40 transition-all">
+  <div class="flex items-center justify-between">
+    <span class="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Revoked</span>
+    <div class="w-8 h-8 rounded-lg bg-error-container/40 flex items-center justify-center text-error">
+      <span class="material-symbols-outlined text-body-md">gpp_bad</span>
+    </div>
+  </div>
+  <div class="mt-3">
+    <div class="text-3xl font-stat-counter font-bold text-error tracking-tight">1</div>
+    <span class="inline-flex items-center text-xs font-semibold text-error bg-error-container/40 px-2.5 py-0.5 rounded-full mt-1">
+      Immediate freeze
+    </span>
+  </div>
+</div></section>
+<!-- BENTO ACTION CARD: Provision Enrollment Credential -->
+<section class="bg-surface-container-lowest rounded-xl p-space-lg border border-outline-variant/40 shadow-sm"><div class="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-outline-variant/30 gap-2">
+  <div class="flex items-center space-x-3">
+    <div class="w-9 h-9 rounded-xl bg-primary-fixed flex items-center justify-center text-primary">
+      <span class="material-symbols-outlined text-headline-md">key</span>
+    </div>
+    <div>
+      <h2 class="text-sm font-bold text-on-surface tracking-wider uppercase">PROVISION ENROLLMENT CREDENTIAL</h2>
+      <p class="text-xs text-on-surface-variant mt-0.5">Issue a one-time credential for an authorized team. The employee uses it to register their Admin account.</p>
+    </div>
+  </div>
+  <div class="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-surface-container text-xs font-label-code text-on-surface-variant border border-outline-variant/30">
+    <span class="material-symbols-outlined text-body-sm text-primary">lock_clock</span>
+    <span class="font-medium">TTL: 24h Expiry</span>
+  </div>
+</div>
+<!-- Responsive Provisioning Form Grid -->
+<form class="grid grid-cols-1 md:grid-cols-12 gap-4 pt-5 items-end" onsubmit="event.preventDefault(); showProvisionSuccess();">
+  <!-- Field 1: Employee ID -->
+  <div class="md:col-span-4 flex flex-col space-y-1.5">
+    <label class="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant" for="empId">Employee ID</label>
+    <div class="relative">
+      <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-on-surface-variant">
+        <span class="material-symbols-outlined text-body-sm">badge</span>
+      </div>
+      <input class="w-full h-10 pl-9 pr-3 py-2 bg-surface-container-lowest border border-outline-variant/60 rounded-lg text-sm font-label-code text-on-surface placeholder-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all" id="empId" placeholder="e.g. TN-EMP-9042" required="" type="text">
+    </div>
+  </div>
+  <!-- Field 2: Target Team -->
+  <div class="md:col-span-3 flex flex-col space-y-1.5">
+    <label class="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant" for="targetTeam">Target team</label>
+    <div class="relative">
+      <select class="w-full h-10 px-3 py-2 bg-surface-container-lowest border border-outline-variant/60 rounded-lg text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all appearance-none cursor-pointer" id="targetTeam">
+        <option value="PLATFORM GOVERNANCE">PLATFORM GOVERNANCE</option>
+        <option value="TRUST SAFETY AND RESOLUTION">TRUST SAFETY AND RESOLUTION</option>
+        <option value="FULFILLMENT AND LOGISTICS">FULFILLMENT AND LOGISTICS</option>
+        <option value="STORE HUB AND ACCOUNT OPERATIONS">STORE HUB AND ACCOUNT OPERATIONS</option>
+        <option value="FINANCE AND ESCROW">FINANCE AND ESCROW</option>
+        <option value="MARKETPLACE AND CATALOG">MARKETPLACE AND CATALOG</option>
+      </select>
+      <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-on-surface-variant">
+        <span class="material-symbols-outlined text-body-sm">expand_more</span>
+      </div>
+    </div>
+  </div>
+  <!-- Field 3: Functional Role -->
+  <div class="md:col-span-3 flex flex-col space-y-1.5">
+    <label class="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant" for="role">Functional role</label>
+    <div class="relative">
+      <select class="w-full h-10 px-3 py-2 bg-surface-container-lowest border border-outline-variant/60 rounded-lg text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all appearance-none cursor-pointer" id="role">
+        <option value="TEAM MEMBER">TEAM MEMBER</option>
+        <option value="TEAM LEADER">TEAM LEADER</option>
+      </select>
+      <div class="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-on-surface-variant">
+        <span class="material-symbols-outlined text-body-sm">expand_more</span>
+      </div>
+    </div>
+  </div>
+  <!-- Submit Button -->
+  <div class="md:col-span-2">
+    <button class="w-full h-10 px-5 rounded-lg bg-primary-container text-on-primary font-semibold text-sm hover:bg-primary transition-all shadow-sm flex items-center justify-center space-x-2 cursor-pointer active:scale-95 whitespace-nowrap" type="submit">
+      <span class="material-symbols-outlined text-body-sm">send</span>
+      <span class="whitespace-nowrap">Provision credential</span>
+    </button>
+  </div>
+</form>
+<!-- Feedback Banner -->
+<div class="hidden mt-4 p-3 bg-surface-container border border-primary/20 rounded-lg flex items-center justify-between text-body-sm font-body-sm text-primary" id="provisionAlert">
+  <div class="flex items-center space-x-2">
+    <span class="material-symbols-outlined text-body-lg">check_circle</span>
+    <span class="">Credential generated successfully. Delivery token dispatched to secure directory.</span>
+  </div>
+  <span class="font-label-code text-label-code bg-surface-container-lowest px-2 py-0.5 rounded border border-outline-variant/40">TOKEN: TN-CRD-829910</span>
+</div></section>
+<!-- BENTO DIRECTORY CARD: Administrative Directory -->
+<section class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 shadow-sm overflow-hidden"><!-- Section Header with Search & Filter -->
+<div class="p-6 border-b border-outline-variant/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+  <div>
+    <div class="flex items-center space-x-2">
+      <h2 class="text-sm font-bold tracking-wider uppercase text-on-surface">ADMINISTRATIVE DIRECTORY</h2>
+      <span class="px-2 py-0.5 rounded-full text-xs font-bold font-label-code bg-surface-container text-primary">8</span>
+    </div>
+    <p class="text-xs text-on-surface-variant mt-1">Enrolled personnel with delegated system rights and team authority scopes.</p>
+  </div>
+  <!-- Filter & Search Controls -->
+  <div class="flex items-center space-x-3">
+    <div class="relative w-64">
+      <input class="w-full pl-9 pr-3 py-2 text-xs bg-surface-container-lowest border border-outline-variant/60 rounded-lg text-on-surface placeholder-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary" id="directorySearch" placeholder="Search administrator..." type="text">
+      <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-on-surface-variant">
+        <span class="material-symbols-outlined text-body-sm">search</span>
+      </div>
+    </div>
+    <button class="p-2 border border-outline-variant/60 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low transition-colors">
+      <span class="material-symbols-outlined text-body-md">filter_list</span>
+    </button>
+  </div>
+</div>
+<!-- Data Table -->
+<div class="overflow-x-auto">
+  <table class="w-full text-left border-collapse">
+    <thead>
+      <tr class="bg-surface border-b border-outline-variant/30 text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">
+        <th class="py-3.5 px-6" scope="col">ADMINISTRATOR</th>
+        <th class="py-3.5 px-6" scope="col">TEAM</th>
+        <th class="py-3.5 px-6" scope="col">FUNCTIONAL ROLE</th>
+        <th class="py-3.5 px-6" scope="col">ASSIGNMENT</th>
+        <th class="py-3.5 px-6 text-right min-w-[170px] whitespace-nowrap" scope="col">ACTIONS</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-surface-container-low" id="operatorRows">
+      <!-- Row 1: Trust A. Safety -->
+      <tr class="hover:bg-surface-container-low/50 transition-colors duration-150">
+        <td class="py-3.5 px-6">
+          <div class="flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-full bg-primary-fixed flex items-center justify-center text-primary font-bold text-xs">
+              TS
+            </div>
+            <div>
+              <span class="text-sm font-semibold text-on-surface block leading-snug">Trust A. Safety</span>
+              <span class="text-xs font-label-code text-on-surface-variant font-normal tracking-tight">trust@trustnest.me</span>
+            </div>
+          </div>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="text-xs font-medium text-on-surface tracking-tight leading-snug">TRUST SAFETY AND RESOLUTION</span>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-surface-container text-on-surface">
+            TEAM LEADER
+          </span>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-tertiary-container/20 text-tertiary space-x-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+            <span class="">ACTIVE</span>
+          </span>
+        </td>
+        <td class="py-3.5 px-6 text-right">
+          <div class="inline-flex items-center justify-end space-x-2 whitespace-nowrap">
+            <button class="px-3 py-1.5 rounded-lg border border-outline-variant/60 text-xs font-semibold text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap cursor-pointer" onclick="handleAction('Suspend', 'Trust A. Safety')">Suspend</button>
+            <button class="px-3 py-1.5 rounded-lg border border-error/30 text-xs font-semibold text-error hover:bg-error-container/30 transition-colors whitespace-nowrap cursor-pointer" onclick="handleAction('Revoke', 'Trust A. Safety')">Revoke</button>
+          </div>
+        </td>
+      </tr>
+      <!-- Row 2: Relatado Laurence (REVOKED) -->
+      <tr class="hover:bg-surface-container-low/50 transition-colors duration-150 bg-error-container/5">
+        <td class="py-3.5 px-6">
+          <div class="flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-full bg-error-container flex items-center justify-center text-error font-bold text-xs">
+              RL
+            </div>
+            <div>
+              <span class="text-sm font-semibold text-on-surface block leading-snug">Relatado Laurence</span>
+              <span class="text-xs font-label-code text-on-surface-variant font-normal tracking-tight">mandue@trustnest.me</span>
+            </div>
+          </div>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="text-xs font-medium text-on-surface tracking-tight leading-snug">FULFILLMENT AND LOGISTICS</span>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-surface-container text-on-surface">
+            TEAM LEADER
+          </span>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-error-container/40 text-error space-x-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-error"></span>
+            <span class="">REVOKED</span>
+          </span>
+        </td>
+        <td class="py-3.5 px-6 text-right">
+          <div class="inline-flex items-center justify-end space-x-2 whitespace-nowrap">
+            <button class="px-3 py-1.5 rounded-lg border border-outline-variant/60 text-xs font-semibold text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap cursor-pointer" onclick="handleAction('Reactivate', 'Relatado Laurence')">Reactivate</button>
+            <button class="px-3 py-1.5 rounded-lg border border-error/20 text-xs font-semibold text-error/40 cursor-not-allowed whitespace-nowrap" disabled="">Revoked</button>
+          </div>
+        </td>
+      </tr>
+      <!-- Row 3: Cylbert John U. Guiritan -->
+      <tr class="hover:bg-surface-container-low/50 transition-colors duration-150">
+        <td class="py-3.5 px-6">
+          <div class="flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-full bg-secondary-container flex items-center justify-center text-on-secondary-fixed font-bold text-xs">
+              CG
+            </div>
+            <div>
+              <span class="text-sm font-semibold text-on-surface block leading-snug">Cylbert John U. Guiritan</span>
+              <span class="text-xs font-label-code text-on-surface-variant font-normal tracking-tight">cylbert@trustnest.me</span>
+            </div>
+          </div>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="text-xs font-medium text-on-surface tracking-tight leading-snug">STORE HUB AND ACCOUNT OPERATIONS</span>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-surface-container text-on-surface">
+            TEAM LEADER
+          </span>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-tertiary-container/20 text-tertiary space-x-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+            <span class="">ACTIVE</span>
+          </span>
+        </td>
+        <td class="py-3.5 px-6 text-right">
+          <div class="inline-flex items-center justify-end space-x-2 whitespace-nowrap">
+            <button class="px-3 py-1.5 rounded-lg border border-outline-variant/60 text-xs font-semibold text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap cursor-pointer" onclick="handleAction('Suspend', 'Cylbert John U. Guiritan')">Suspend</button>
+            <button class="px-3 py-1.5 rounded-lg border border-error/30 text-xs font-semibold text-error hover:bg-error-container/30 transition-colors whitespace-nowrap cursor-pointer" onclick="handleAction('Revoke', 'Cylbert John U. Guiritan')">Revoke</button>
+          </div>
+        </td>
+      </tr>
+      <!-- Row 4: Emcil Joy U. Guiritan -->
+      <tr class="hover:bg-surface-container-low/50 transition-colors duration-150">
+        <td class="py-3.5 px-6">
+          <div class="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center text-on-surface font-bold text-xs">
+            EG
+          </div>
+          <div>
+            <span class="text-sm font-semibold text-on-surface block leading-snug">Emcil Joy U. Guiritan</span>
+            <span class="text-xs font-label-code text-on-surface-variant font-normal tracking-tight">emcil@trustnest.me</span>
+          </div>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="text-xs font-medium text-on-surface tracking-tight leading-snug">FINANCE AND ESCROW</span>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-surface-container text-on-surface">
+            TEAM MEMBER
+          </span>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-tertiary-container/20 text-tertiary space-x-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+            <span class="">ACTIVE</span>
+          </span>
+        </td>
+        <td class="py-3.5 px-6 text-right">
+          <div class="inline-flex items-center justify-end space-x-2 whitespace-nowrap">
+            <button class="px-3 py-1.5 rounded-lg border border-outline-variant/60 text-xs font-semibold text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap cursor-pointer" onclick="handleAction('Suspend', 'Emcil Joy U. Guiritan')">Suspend</button>
+            <button class="px-3 py-1.5 rounded-lg border border-error/30 text-xs font-semibold text-error hover:bg-error-container/30 transition-colors whitespace-nowrap cursor-pointer" onclick="handleAction('Revoke', 'Emcil Joy U. Guiritan')">Revoke</button>
+          </div>
+        </td>
+      </tr>
+      <!-- Row 5: Teffanny U. Guiritan -->
+      <tr class="hover:bg-surface-container-low/50 transition-colors duration-150">
+        <td class="py-3.5 px-6">
+          <div class="flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-full bg-surface-variant flex items-center justify-center text-primary font-bold text-xs">
+              TG
+            </div>
+            <div>
+              <span class="text-sm font-semibold text-on-surface block leading-snug">Teffanny U. Guiritan</span>
+              <span class="text-xs font-label-code text-on-surface-variant font-normal tracking-tight">tefanny@trustnest.me</span>
+            </div>
+          </div>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="text-xs font-medium text-on-surface tracking-tight leading-snug">FINANCE AND ESCROW</span>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-surface-container text-on-surface">
+            TEAM LEADER
+          </span>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-tertiary-container/20 text-tertiary space-x-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+            <span class="">ACTIVE</span>
+          </span>
+        </td>
+        <td class="py-3.5 px-6 text-right">
+          <div class="inline-flex items-center justify-end space-x-2 whitespace-nowrap">
+            <button class="px-3 py-1.5 rounded-lg border border-outline-variant/60 text-xs font-semibold text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap cursor-pointer" onclick="handleAction('Suspend', 'Teffanny U. Guiritan')">Suspend</button>
+            <button class="px-3 py-1.5 rounded-lg border border-error/30 text-xs font-semibold text-error hover:bg-error-container/30 transition-colors whitespace-nowrap cursor-pointer" onclick="handleAction('Revoke', 'Teffanny U. Guiritan')">Revoke</button>
+          </div>
+        </td>
+      </tr>
+      <!-- Row 6: Thirdy U. Guiritan -->
+      <tr class="hover:bg-surface-container-low/50 transition-colors duration-150">
+        <td class="py-3.5 px-6">
+          <div class="flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-full bg-secondary-fixed flex items-center justify-center text-on-surface font-bold text-xs">
+              TG
+            </div>
+            <div>
+              <span class="text-sm font-semibold text-on-surface block leading-snug">Thirdy U. Guiritan</span>
+              <span class="text-xs font-label-code text-on-surface-variant font-normal tracking-tight">thirdy@trustnest.me</span>
+            </div>
+          </div>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="text-xs font-medium text-on-surface tracking-tight leading-snug">MARKETPLACE AND CATALOG</span>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-surface-container text-on-surface">
+            TEAM MEMBER
+          </span>
+        </td>
+        <td class="py-3.5 px-6">
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-tertiary-container/20 text-tertiary space-x-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+            <span class="">ACTIVE</span>
+          </span>
+        </td>
+        <td class="py-3.5 px-6 text-right">
+          <div class="inline-flex items-center justify-end space-x-2 whitespace-nowrap">
+            <button class="px-3 py-1.5 rounded-lg border border-outline-variant/60 text-xs font-semibold text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap cursor-pointer" onclick="handleAction('Suspend', 'Thirdy U. Guiritan')">Suspend</button>
+            <button class="px-3 py-1.5 rounded-lg border border-error/30 text-xs font-semibold text-error hover:bg-error-container/30 transition-colors whitespace-nowrap cursor-pointer" onclick="handleAction('Revoke', 'Thirdy U. Guiritan')">Revoke</button>
+          </div>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+<!-- Table Footer / Pagination -->
+<div class="p-4 border-t border-outline-variant/30 bg-surface flex items-center justify-between">
+  <span class="text-xs font-medium text-on-surface-variant">Showing 6 of 8 total personnel</span>
+  <div class="flex items-center space-x-1.5">
+    <button class="px-3 py-1.5 rounded-lg border border-outline-variant/60 text-xs font-semibold text-on-surface-variant hover:bg-surface-container-lowest disabled:opacity-50 whitespace-nowrap cursor-not-allowed" disabled="">Previous</button>
+    <button class="px-3 py-1.5 rounded-lg bg-primary-container text-on-primary text-xs font-semibold shadow-sm">1</button>
+    <button class="px-3 py-1.5 rounded-lg border border-outline-variant/60 text-xs font-semibold text-on-surface-variant hover:bg-surface-container-lowest transition-colors">2</button>
+    <button class="px-3 py-1.5 rounded-lg border border-outline-variant/60 text-xs font-semibold text-on-surface hover:bg-surface-container-lowest whitespace-nowrap transition-colors">Next</button>
+  </div>
+</div></section>
+</main>
+<!-- Interactive JavaScript logic -->
+<script>
+    function showProvisionSuccess() {
+      const banner = document.getElementById('provisionAlert');
+      banner.classList.remove('hidden');
+      setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 5000);
+      document.getElementById('empId').value = '';
+    }
+
+    function handleAction(actionType, name) {
+      if (confirm(`Confirm ${actionType} access privileges for ${name}?`)) {
+        alert(`Privilege operation [${actionType}] executed for ${name}. Audit record logged.`);
+      }
+    }
+
+    document.getElementById('refreshBtn')?.addEventListener('click', function() {
+      const icon = this.querySelector('.material-symbols-outlined');
+      icon.classList.add('animate-spin');
+      setTimeout(() => {
+        icon.classList.remove('animate-spin');
+      }, 800);
+    });
+
+    // Client-side quick filter
+    document.getElementById('directorySearch')?.addEventListener('input', function(e) {
+      const query = e.target.value.toLowerCase();
+      const rows = document.querySelectorAll('#operatorRows tr');
+      rows.forEach(row => {
+        const text = row.innerText.toLowerCase();
+        row.style.display = text.includes(query) ? '' : 'none';
+      });
+    });
+  </script>
+
+
+</body></html>

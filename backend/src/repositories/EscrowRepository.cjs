@@ -54,6 +54,45 @@ class EscrowRepository {
         return result.rows[0] ?? null;
     }
 
+    async getReviewTimerForUpdate(client, orderId) {
+        const result = await client.query(
+            'SELECT * FROM escrow_review_timers WHERE order_id = $1 FOR UPDATE',
+            [orderId]
+        );
+        return result.rows[0] ?? null;
+    }
+
+    async getLatestDeliveredAt(client, orderId) {
+        const result = await client.query(
+            `SELECT COALESCE(MAX(created_at), (SELECT updated_at FROM orders WHERE id = $1)) AS delivered_at
+               FROM order_tracking WHERE order_id = $1 AND status = 'DELIVERED'`,
+            [orderId]
+        );
+        return result.rows[0]?.delivered_at ?? null;
+    }
+
+    async saveReviewTimer(client, { orderId, remainingSeconds, runningSince = null, pausedAt = null, completedAt = null }) {
+        await client.query(
+            `INSERT INTO escrow_review_timers (order_id, remaining_seconds, running_since, paused_at, completed_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, NOW())
+             ON CONFLICT (order_id) DO UPDATE
+               SET remaining_seconds = EXCLUDED.remaining_seconds,
+                   running_since = EXCLUDED.running_since,
+                   paused_at = EXCLUDED.paused_at,
+                   completed_at = EXCLUDED.completed_at,
+                   updated_at = NOW()`,
+            [orderId, remainingSeconds, runningSince, pausedAt, completedAt]
+        );
+    }
+
+    async hasActiveEscrowFreezes(client, orderId) {
+        const result = await client.query(
+            "SELECT EXISTS (SELECT 1 FROM escrow_freezes WHERE order_id = $1 AND status = 'FROZEN') AS active",
+            [orderId]
+        );
+        return Boolean(result.rows[0]?.active);
+    }
+
     async getOrderSellers(client, orderId) {
         const result = await client.query(
             `SELECT oi.seller_id,
@@ -375,7 +414,12 @@ class EscrowRepository {
                     ep.financial_state,
                     o.status AS order_status,
                     COALESCE(delivery.delivered_at, o.updated_at) AS delivered_at,
-                    COALESCE(delivery.delivered_at, o.updated_at) + ($1::text || ' hours')::interval AS expected_finance_review_at,
+                    CASE
+                      WHEN ert.completed_at IS NOT NULL THEN ert.completed_at
+                      WHEN ert.paused_at IS NOT NULL THEN NOW() + (ert.remaining_seconds * INTERVAL '1 second')
+                      WHEN ert.order_id IS NOT NULL THEN ert.running_since + (ert.remaining_seconds * INTERVAL '1 second')
+                      ELSE COALESCE(delivery.delivered_at, o.updated_at) + ($1::text || ' hours')::interval
+                    END AS expected_finance_review_at,
                     sr.status AS settlement_status,
                     sr.released_at
                FROM escrow_payments ep
@@ -385,6 +429,7 @@ class EscrowRepository {
                    FROM order_tracking ot
                   WHERE ot.order_id = o.id AND ot.status = 'DELIVERED'
                ) delivery ON TRUE
+               LEFT JOIN escrow_review_timers ert ON ert.order_id = o.id
                LEFT JOIN settlement_releases sr ON sr.order_id = ep.order_id AND sr.seller_id = ep.seller_id AND sr.status = 'COMPLETED'
               WHERE ep.seller_id = $2
                 AND ep.financial_state IN ('HELD', 'PENDING_RELEASE', 'PARTIALLY_REFUNDED', 'FROZEN')

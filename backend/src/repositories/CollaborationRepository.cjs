@@ -87,10 +87,15 @@ class CollaborationRepository {
                 SELECT d.id, d.order_id, d.buyer_id, d.seller_id, d.status,
                        d.category, d.description, d.requested_resolution,
                        d.created_at, d.updated_at,
-                       d.status IN (
+                       (d.status IN (
                          'OPEN', 'UNDER_REVIEW', 'WAITING_FOR_SELLER_RESPONSE',
                          'INVESTIGATION', 'RESOLUTION_PENDING', 'APPEALED'
-                       ) AS qualified
+                       ) OR EXISTS (
+                         SELECT 1 FROM case_rfis cr
+                          WHERE cr.case_type = 'DISPUTE_INVESTIGATION'
+                            AND cr.case_id = d.id::text
+                            AND cr.status IN ('OPEN', 'ACKNOWLEDGED', 'RESPONDED')
+                       )) AS qualified
                   FROM disputes d
                  WHERE d.id = $1`, [caseId]);
             if (result.rows.length === 0) return null;
@@ -142,6 +147,59 @@ class CollaborationRepository {
              WHERE oi.order_id = $1
              ORDER BY oi.created_at ASC`, [orderId]);
         return result.rows;
+    }
+
+    async getDisputeProductFlags(disputeId, client = this.db) {
+        const available = await client.query("SELECT to_regclass('public.product_moderation_flags') IS NOT NULL AS available");
+        if (!available.rows[0]?.available) return [];
+        const result = await client.query(`
+            SELECT pmf.id, pmf.product_id, p.name AS product_name,
+                   pmf.category, pmf.reason, pmf.status, pmf.created_at
+              FROM product_moderation_flags pmf
+              JOIN products p ON p.id = pmf.product_id
+             WHERE pmf.dispute_id = $1
+             ORDER BY pmf.created_at DESC`, [disputeId]);
+        return result.rows;
+    }
+
+    async getDisputeBusiness(orderId, client = this.db) {
+        const result = await client.query(`
+            SELECT b.id AS business_id, b.display_name, b.legal_name,
+                   b.status AS business_status,
+                   r.designated_manager_name, r.designated_manager_email,
+                   r.designated_manager_phone, b.business_contact_number, b.business_email
+              FROM order_items oi
+              JOIN businesses b ON b.id = oi.business_id
+              LEFT JOIN store_hub_business_registrations r ON r.business_id = b.id
+             WHERE oi.order_id = $1 AND oi.business_id IS NOT NULL
+             GROUP BY b.id, r.designated_manager_name, r.designated_manager_email,
+                      r.designated_manager_phone, b.business_contact_number, b.business_email
+             ORDER BY b.display_name`, [orderId]);
+        return result.rows.length === 1 ? result.rows[0] : null;
+    }
+
+    async hasActiveTsrBusinessReferral(disputeId, client = this.db) {
+        const result = await client.query(`
+            SELECT EXISTS (
+                SELECT 1 FROM case_rfis
+                 WHERE case_type = 'DISPUTE_INVESTIGATION' AND case_id = $1
+                   AND requesting_team = 'TRUST_SAFETY_AND_RESOLUTION'
+                   AND target_team = 'STORE_HUB_AND_ACCOUNT_OPERATIONS'
+                   AND status IN ('OPEN', 'ACKNOWLEDGED', 'RESPONDED')
+            ) AS active`, [disputeId]);
+        return Boolean(result.rows[0]?.active);
+    }
+
+    async getDisputeBusinessForUpdate(client, orderId) {
+        const ids = await client.query(
+            `SELECT DISTINCT business_id FROM order_items
+              WHERE order_id = $1 AND business_id IS NOT NULL`, [orderId]
+        );
+        if (ids.rows.length !== 1) return null;
+        const result = await client.query(`
+            SELECT b.id AS business_id, b.display_name, b.status AS business_status
+              FROM businesses b WHERE b.id = $1 FOR UPDATE`, [ids.rows[0].business_id]);
+        return result.rows[0] ?? null;
     }
 
     async getOrderParties(orderId, client = this.db) {

@@ -76,3 +76,53 @@ test('admin escrow ledger preserves rows whose order was deleted', async () => {
     assert.equal(result.entries[0].orderId, null);
     assert.equal(result.entries[0].status, 'adjustment');
 });
+
+test('a dispute freeze pauses the delivered review timer with only the remaining seconds', async () => {
+    let saved;
+    const repository = {
+        getReviewTimerForUpdate: async () => ({
+            remaining_seconds: 7200,
+            running_since: new Date(Date.now() - 120_000),
+            paused_at: null,
+            completed_at: null,
+        }),
+        saveReviewTimer: async (_client, timer) => { saved = timer; },
+    };
+    const service = new EscrowService({ escrowRepository: repository, uuid: () => 'unused' });
+
+    await service.pauseReviewTimer({}, 'order-1');
+
+    assert.ok(saved.remainingSeconds >= 7078 && saved.remainingSeconds <= 7080);
+    assert.ok(saved.pausedAt instanceof Date);
+    assert.equal(saved.runningSince, undefined);
+});
+
+test('a resolved freeze resumes the timer with the persisted remainder', async () => {
+    let saved;
+    const repository = {
+        getReviewTimerForUpdate: async () => ({ remaining_seconds: 3600, paused_at: new Date(), completed_at: null }),
+        saveReviewTimer: async (_client, timer) => { saved = timer; },
+    };
+    const service = new EscrowService({ escrowRepository: repository, uuid: () => 'unused' });
+
+    await service.resumeReviewTimer({}, 'order-1');
+
+    assert.equal(saved.remainingSeconds, 3600);
+    assert.ok(saved.runningSince instanceof Date);
+    assert.equal(saved.pausedAt, undefined);
+});
+
+test('unfreezing a delivered order without a timer starts a fresh review window', async () => {
+    let saved;
+    const repository = {
+        getReviewTimerForUpdate: async () => null,
+        getLatestDeliveredAt: async () => new Date(Date.now() - 86_400_000),
+        saveReviewTimer: async (_client, timer) => { saved = timer; },
+    };
+    const service = new EscrowService({ escrowRepository: repository, uuid: () => 'unused', autoReleaseHours: 72 });
+
+    await service.resumeReviewTimer({}, 'order-1');
+
+    assert.equal(saved.remainingSeconds, 72 * 60 * 60);
+    assert.ok(saved.runningSince instanceof Date);
+});

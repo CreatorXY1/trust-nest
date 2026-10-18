@@ -11,6 +11,7 @@ class ProductRepository {
             `(p.product_origin <> 'STORE_HUB_BUSINESS' OR (
                 p.catalog_product_id IS NOT NULL
                 AND cp.status='ACTIVE'
+                AND b.status='ACTIVE'
                 AND EXISTS (SELECT 1 FROM business_memberships bm WHERE bm.business_id=p.business_id
                     AND bm.user_id=p.seller_id AND bm.authority_model='STORE_HUB'
                     AND bm.business_role='SELLER' AND bm.status='ACTIVE')
@@ -51,7 +52,7 @@ class ProductRepository {
         const queryParams = [...params, limit, offset];
         const [rows, countRow] = await Promise.all([
             this.db.query(sql, queryParams),
-            this.db.query(`SELECT COUNT(*) FROM products p LEFT JOIN store_hub_product_catalog cp ON cp.id=p.catalog_product_id AND cp.business_id=p.business_id WHERE ${where.join(' AND ')}`, params),
+            this.db.query(`SELECT COUNT(*) FROM products p LEFT JOIN businesses b ON b.id=p.business_id LEFT JOIN store_hub_product_catalog cp ON cp.id=p.catalog_product_id AND cp.business_id=p.business_id WHERE ${where.join(' AND ')}`, params),
         ]);
 
         return {
@@ -79,7 +80,7 @@ class ProductRepository {
                  AND p.archived_at IS NULL
                  AND p.purged_at IS NULL
                  AND (p.product_origin <> 'STORE_HUB_BUSINESS' OR (
-                    p.catalog_product_id IS NOT NULL AND cp.status='ACTIVE'
+                    p.catalog_product_id IS NOT NULL AND cp.status='ACTIVE' AND b.status='ACTIVE'
                     AND EXISTS (SELECT 1 FROM business_memberships bm WHERE bm.business_id=p.business_id
                         AND bm.user_id=p.seller_id AND bm.authority_model='STORE_HUB'
                         AND bm.business_role='SELLER' AND bm.status='ACTIVE')

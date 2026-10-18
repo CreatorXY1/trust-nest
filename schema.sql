@@ -519,6 +519,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_escrow_freezes_unique_frozen
 CREATE INDEX IF NOT EXISTS idx_escrow_freezes_order_seller ON escrow_freezes (order_id, seller_id);
 CREATE INDEX IF NOT EXISTS idx_escrow_freezes_status ON escrow_freezes (status);
 
+CREATE TABLE IF NOT EXISTS escrow_review_timers (
+  order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+  remaining_seconds INTEGER NOT NULL CHECK (remaining_seconds >= 0),
+  running_since TIMESTAMPTZ,
+  paused_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT escrow_review_timer_one_state CHECK (
+    (completed_at IS NOT NULL AND running_since IS NULL AND paused_at IS NULL)
+    OR (completed_at IS NULL AND running_since IS NOT NULL AND paused_at IS NULL)
+    OR (completed_at IS NULL AND running_since IS NULL AND paused_at IS NOT NULL)
+  )
+);
+CREATE INDEX IF NOT EXISTS idx_escrow_review_timers_running
+  ON escrow_review_timers (running_since) WHERE completed_at IS NULL AND paused_at IS NULL;
+
 CREATE TABLE IF NOT EXISTS escrow_adjustments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -870,6 +886,9 @@ CREATE TABLE IF NOT EXISTS product_moderation_flags (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
   actor_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  dispute_id UUID REFERENCES disputes(id) ON DELETE SET NULL,
+  category TEXT NOT NULL DEFAULT 'OTHER'
+    CHECK (category IN ('LISTING_DELIVERED_MISMATCH','DESCRIPTION_INACCURATE','IMAGE_MISMATCH','SPECIFICATION_MISMATCH','REPEATED_BUYER_DISPUTES','OTHER')),
   reason TEXT NOT NULL CHECK (length(trim(reason)) BETWEEN 1 AND 500),
   status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'RESOLVED')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -878,6 +897,8 @@ CREATE TABLE IF NOT EXISTS product_moderation_flags (
 
 CREATE INDEX IF NOT EXISTS idx_product_moderation_flags_open
   ON product_moderation_flags (product_id, created_at DESC) WHERE status = 'OPEN';
+CREATE INDEX IF NOT EXISTS idx_product_moderation_flags_dispute
+  ON product_moderation_flags (dispute_id, created_at DESC) WHERE dispute_id IS NOT NULL;
 
 -- ============================================================
 --  Conversations and Messages

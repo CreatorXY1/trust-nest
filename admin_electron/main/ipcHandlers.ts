@@ -125,7 +125,9 @@ import {
   DownloadCaseEvidenceIpcSchema,
   DownloadCaseDocumentIpcSchema,
   UploadRfiAttachmentIpcSchema,
+  DisputedBusinessStatusUpdateIpcSchema,
   CaseDocketDto,
+  DisputedBusinessStatusUpdateResult,
   RfiDto,
   CaseGrantDto,
   RfiAttachmentDto,
@@ -710,6 +712,8 @@ export function registerIpcHandlers({
   // ── Job 2.8 Collaboration Handlers ──────────────────────────────────────
   ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_GET_CASE_DOCKET, (_, rawPayload: unknown): Promise<IpcResult<CaseDocketDto>> =>
     handleAuthenticated(rawPayload, GetCaseDocketIpcSchema, (token, req) => apiClient.getCaseDocket(token, req.caseType, req.caseId)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_UPDATE_DISPUTED_BUSINESS_STATUS, (_, rawPayload: unknown): Promise<IpcResult<DisputedBusinessStatusUpdateResult>> =>
+    handleAuthenticated(rawPayload, DisputedBusinessStatusUpdateIpcSchema, (token, req) => apiClient.updateDisputedBusinessStatus(token, req)));
   ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_CREATE_RFI, (_, rawPayload: unknown): Promise<IpcResult<RfiDto>> =>
     handleAuthenticated(rawPayload, CreateRfiIpcSchema, (token, req) => apiClient.createRfi(token, req)));
   ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_LIST_CASE_RFIS, (_, rawPayload: unknown): Promise<IpcResult<RfiDto[]>> =>

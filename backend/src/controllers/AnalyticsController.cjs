@@ -109,11 +109,21 @@ class AnalyticsController {
      */
     reviewProduct = async (req, res) => {
         const reason = String(req.body?.reason ?? '').trim();
+        const category = String(req.body?.category ?? '').trim().toUpperCase();
+        const disputeId = String(req.body?.disputeId ?? '').trim();
         if (!reason || reason.length > 500) return res.status(400).json({ message: 'A reason between 1 and 500 characters is required to flag a product.' });
+        if (!['LISTING_DELIVERED_MISMATCH', 'DESCRIPTION_INACCURATE', 'IMAGE_MISMATCH', 'SPECIFICATION_MISMATCH', 'REPEATED_BUYER_DISPUTES', 'OTHER'].includes(category)) {
+            return res.status(400).json({ message: 'Choose a valid product concern category.' });
+        }
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(disputeId)) {
+            return res.status(400).json({ message: 'The linked dispute identifier is invalid.' });
+        }
 
         try {
             const data = await this.analyticsService.reviewProduct(req.params.id, {
                 reason,
+                category,
+                disputeId,
                 actorId: req.user?.id ?? req.user?.userId,
             });
             if (!data) {
@@ -123,6 +133,8 @@ class AnalyticsController {
         } catch (err) {
             console.error('[AdminProductCategoryProductReview]', this.formatError(err));
             if (err.status === 503) return res.status(503).json({ message: err.message, code: err.code });
+            if (err.status === 422) return res.status(422).json({ message: err.message, code: err.code });
+            if (err.status === 400) return res.status(400).json({ message: err.message, code: err.code });
             return res.status(500).json({ message: 'Failed to update product review status' });
         }
     };
