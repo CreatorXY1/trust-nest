@@ -11,6 +11,7 @@ const CASE_TYPES = new Set([
 const OPERATIONAL_TEAMS = new Set([
     'TRUST_SAFETY_AND_RESOLUTION',
     'MARKETPLACE_AND_CATALOG',
+    'STORE_HUB_AND_ACCOUNT_OPERATIONS',
     'FINANCE_AND_ESCROW',
 ]);
 const TERMINAL_RFI_STATES = new Set(['RESOLVED', 'REJECTED', 'CANCELLED']);
@@ -123,12 +124,24 @@ class CollaborationService {
         if (grant && new Date(grant.expires_at).getTime() > Date.now()) {
             return { accessBasis: 'CONTEXTUAL_GRANT', accessExpiresAt: grant.expires_at };
         }
-        if (grant && new Date(grant.expires_at).getTime() <= Date.now()) {
-            throw collaborationError('GRANT_EXPIRED', 'Contextual case access has expired', 403);
-        }
         const historicalGrant = await this.findGrant(adminId, resolved.caseType, resolved.caseId, client, true);
         if (historicalGrant?.revoked_at) {
             throw collaborationError('GRANT_REVOKED', 'Contextual case access has been revoked', 403);
+        }
+        const participation = await this.db.query(
+            `SELECT EXISTS (
+               SELECT 1 FROM case_rfis
+                WHERE case_type = $1 AND case_id = $2
+                  AND $3 IN (requesting_team, target_team)
+                  AND status IN ('OPEN', 'ACKNOWLEDGED', 'RESPONDED')
+             ) AS active`,
+            [resolved.caseType, resolved.caseId, assignment.team]
+        );
+        if (participation.rows[0]?.active) {
+            return { accessBasis: 'RFI_PARTICIPATION', accessExpiresAt: null };
+        }
+        if (grant && new Date(grant.expires_at).getTime() <= Date.now()) {
+            throw collaborationError('GRANT_EXPIRED', 'Contextual case access has expired', 403);
         }
         this.securityLogger?.warn?.('CASE_ACCESS_DENIED', { userId: adminId, caseType: resolved.caseType, caseId: resolved.caseId });
         throw collaborationError('CASE_NOT_FOUND', 'Case not found or access denied', 404);
@@ -193,6 +206,7 @@ class CollaborationService {
             return sections;
         }
         if (resolved.caseType === 'DISPUTE_INVESTIGATION') {
+            const products = await this.repository.getOrderItems(row.order_id);
             const sections = {
                 dispute: {
                     id: row.id,
@@ -201,9 +215,17 @@ class CollaborationService {
                     requestedResolution: row.requested_resolution,
                     createdAt: row.created_at,
                 },
-                order: { id: row.order_id },
+                order: { id: row.order_id, products: products.map((item) => ({ productId: item.product_id, productName: item.product_name, quantity: item.quantity, unitPrice: item.price })) },
                 rfis: { available: true },
             };
+            if (callerTeam !== 'FINANCE_AND_ESCROW') {
+                sections.productFlags = await this.repository.getDisputeProductFlags(resolved.caseId);
+            }
+            if (callerTeam === 'STORE_HUB_AND_ACCOUNT_OPERATIONS'
+                && await this.repository.hasActiveTsrBusinessReferral(resolved.caseId)) {
+                const business = await this.repository.getDisputeBusiness(row.order_id);
+                if (business) sections.business = business;
+            }
             if (callerTeam === 'TRUST_SAFETY_AND_RESOLUTION') {
                 sections.dispute.description = row.description;
             }
@@ -344,6 +366,57 @@ class CollaborationService {
                 RETURNING *`, [resolved.caseType, resolved.caseId, assignment.team, targetTeam, subject, question, priority, dueAt, actorId]);
             await this.insertAudit(client, actorId, 'RFI_CREATED', { rfiId: result.rows[0].id, caseType: resolved.caseType, caseId: resolved.caseId, targetTeam });
             return this.toRfiDto(result.rows[0], []);
+        });
+    }
+
+    async updateDisputedBusinessStatus({ caseId, assignment, actorId, status, contactOutcome, reason }) {
+        if (assignment?.team !== 'STORE_HUB_AND_ACCOUNT_OPERATIONS'
+            || assignment?.functionalRole !== 'TEAM_LEADER') {
+            throw collaborationError('PERMISSION_DENIED', 'Only a Store Hub & Account Operations Team Leader can change business status from a dispute referral', 403);
+        }
+        const nextStatus = normalizeText(status).toUpperCase();
+        if (!['ACTIVE', 'SUSPENDED'].includes(nextStatus)) {
+            throw collaborationError('INVALID_BUSINESS_STATUS', 'Business status must be ACTIVE or SUSPENDED', 400);
+        }
+        const normalizedOutcome = normalizeText(contactOutcome).toUpperCase();
+        const allowedOutcomes = nextStatus === 'SUSPENDED' ? ['NO_RESPONSE', 'IGNORED'] : ['ISSUE_RESOLVED'];
+        if (!allowedOutcomes.includes(normalizedOutcome)) {
+            throw collaborationError('INVALID_BUSINESS_CONTACT_OUTCOME', nextStatus === 'SUSPENDED'
+                ? 'Record a no-response or ignored contact outcome before suspension'
+                : 'Confirm the issue was resolved before reactivation', 400);
+        }
+        const normalizedReason = normalizeText(reason);
+        if (normalizedReason.length < 10 || normalizedReason.length > 500) {
+            throw collaborationError('INVALID_BUSINESS_ACTION_REASON', 'Provide a reason between 10 and 500 characters', 400);
+        }
+        const resolved = await this.resolveCase('DISPUTE_INVESTIGATION', caseId);
+        await this.resolveDocketAccess(resolved, assignment, actorId);
+        return this.repository.withTransaction(async (client) => {
+            const referral = await client.query(
+                `SELECT id FROM case_rfis
+                  WHERE case_type = 'DISPUTE_INVESTIGATION' AND case_id = $1
+                    AND requesting_team = 'TRUST_SAFETY_AND_RESOLUTION'
+                    AND target_team = 'STORE_HUB_AND_ACCOUNT_OPERATIONS'
+                    AND status IN ('OPEN', 'ACKNOWLEDGED', 'RESPONDED')
+                  ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [caseId]
+            );
+            if (!referral.rowCount) throw collaborationError('SHAO_REFERRAL_REQUIRED', 'A live TSR referral to Store Hub & Account Operations is required for a business action', 409);
+            const business = await this.repository.getDisputeBusinessForUpdate(client, resolved.row.order_id);
+            if (!business) throw collaborationError('BUSINESS_NOT_FOUND', 'The dispute order does not resolve to exactly one registered business', 409);
+            if (business.business_status === nextStatus) throw collaborationError('BUSINESS_STATUS_UNCHANGED', `Business is already ${nextStatus}`, 409);
+            if (nextStatus === 'ACTIVE' && business.business_status !== 'SUSPENDED') {
+                throw collaborationError('BUSINESS_NOT_SUSPENDED', 'Only a suspended business can be reactivated from a dispute referral', 409);
+            }
+            if (nextStatus === 'SUSPENDED' && business.business_status !== 'ACTIVE') {
+                throw collaborationError('BUSINESS_NOT_ACTIVE', 'Only an active business can be suspended from a dispute referral', 409);
+            }
+            await client.query('UPDATE businesses SET status = $2, updated_at = NOW() WHERE id = $1', [business.business_id, nextStatus]);
+            await this.insertAudit(client, actorId, nextStatus === 'SUSPENDED' ? 'DISPUTE_BUSINESS_SUSPENDED' : 'DISPUTE_BUSINESS_REACTIVATED', {
+                caseType: 'DISPUTE_INVESTIGATION', caseId, businessId: business.business_id,
+                previousStatus: business.business_status, newStatus: nextStatus,
+                contactOutcome: normalizedOutcome, reason: normalizedReason,
+            });
+            return { businessId: business.business_id, businessName: business.display_name, status: nextStatus };
         });
     }
 

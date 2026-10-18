@@ -48,6 +48,8 @@ import {
   CancelRfiIpcRequest,
   UploadRfiAttachmentIpcRequest,
   CaseDocketDto,
+  DisputedBusinessStatusUpdateIpcRequest,
+  DisputedBusinessStatusUpdateResult,
   RfiDto,
   CaseGrantDto,
   RfiAttachmentDto,
@@ -156,6 +158,7 @@ export interface AdminApi {
   getEnrollment(request: EnrollmentGetRequest): Promise<EnrollmentGetResult>;
   revokeEnrollment(request: EnrollmentRevokeRequest): Promise<EnrollmentRevokeResult>;
   getCaseDocket?(caseType: CaseType, caseId: string): Promise<CaseDocketDto>;
+  updateDisputedBusinessStatus?(request: DisputedBusinessStatusUpdateIpcRequest): Promise<DisputedBusinessStatusUpdateResult>;
   createRfi?(request: CreateRfiIpcRequest): Promise<RfiDto>;
   listCaseRfis?(caseType: CaseType, caseId: string): Promise<RfiDto[]>;
   getRfi?(rfiId: string): Promise<RfiDto>;
@@ -272,6 +275,7 @@ const adminApi: AdminApi = {
     invokeChannel<EnrollmentRevokeResult>(ADMIN_CHANNELS.ENROLLMENT_REVOKE, request),
   getCaseDocket: (caseType, caseId) =>
     invokeChannel<CaseDocketDto>(ADMIN_CHANNELS.COLLABORATION_GET_CASE_DOCKET, { caseType, caseId }),
+  updateDisputedBusinessStatus: (request) => invokeChannel<DisputedBusinessStatusUpdateResult>(ADMIN_CHANNELS.COLLABORATION_UPDATE_DISPUTED_BUSINESS_STATUS, request),
   createRfi: (request) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_CREATE_RFI, request),
   listCaseRfis: (caseType, caseId) =>
     invokeChannel<RfiDto[]>(ADMIN_CHANNELS.COLLABORATION_LIST_CASE_RFIS, { caseType, caseId }),

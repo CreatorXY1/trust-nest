@@ -28,6 +28,7 @@ function registerCollaborationRoutes(app, deps) {
     const casesModule = requireModuleAccess('cases');
 
     app.get('/api/admin/cases/:caseType/:caseId/docket', auth, requireActiveAssignment, casesModule, requirePermissionCheck('cases.docket.view'), controller.getCaseDocket);
+    app.patch('/api/admin/cases/DISPUTE_INVESTIGATION/:caseId/business-status', auth, requireActiveAssignment, casesModule, requirePermissionCheck('store_hub.business_incident.manage', 'STORE_HUB_AND_ACCOUNT_OPERATIONS'), controller.updateDisputedBusinessStatus);
     app.post('/api/admin/cases/:caseType/:caseId/rfis', auth, requireActiveAssignment, casesModule, requirePermissionCheck('cases.rfi.create'), controller.createRfi);
     app.get('/api/admin/cases/:caseType/:caseId/rfis', auth, requireActiveAssignment, casesModule, requirePermissionCheck('cases.rfi.view'), controller.listCaseRfis);
     app.get('/api/admin/rfis/:id', auth, requireActiveAssignment, casesModule, requirePermissionCheck('cases.rfi.view'), controller.getRfiDetails);

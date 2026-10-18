@@ -8,7 +8,7 @@ const CANONICAL_MODULES = {
     // also carry the explicit admin_team.* permission in CANONICAL_POLICY.
     TRUST_SAFETY_AND_RESOLUTION: ['disputes', 'buyer_support', 'store_hub_recovery', 'dashboard', 'admin_team', 'cases'],
     MARKETPLACE_AND_CATALOG: ['products', 'dashboard', 'admin_team', 'cases'],
-    STORE_HUB_AND_ACCOUNT_OPERATIONS: ['store_hub', 'users', 'dashboard', 'admin_team'],
+    STORE_HUB_AND_ACCOUNT_OPERATIONS: ['store_hub', 'users', 'dashboard', 'admin_team', 'cases'],
     FINANCE_AND_ESCROW: ['payments', 'dashboard', 'admin_team', 'cases'],
     PLATFORM_GOVERNANCE: [
         'admin_team',
@@ -88,12 +88,15 @@ const CANONICAL_POLICY = {
         TEAM_MEMBER: [
             'dashboard.view', 'users.view', 'users.verify',
             'store_hub.business_verification.view', 'store_hub.business_verification.review',
+            'cases.docket.view', 'cases.rfi.create', 'cases.rfi.view', 'cases.rfi.respond', 'cases.rfi.resolve',
         ],
         TEAM_LEADER: [
             'dashboard.view', 'users.view', 'users.verify', 'users.manage_accounts',
             'store_hub.business_verification.view', 'store_hub.business_verification.review',
             'admin_team.view', 'admin.invite.generate', 'admin.invite.revoke',
             'admin.enrollment.provision', 'admin.enrollment.revoke',
+            'cases.docket.view', 'cases.rfi.create', 'cases.rfi.view', 'cases.rfi.respond', 'cases.rfi.resolve',
+            'store_hub.business_incident.manage',
         ],
     },
     FINANCE_AND_ESCROW: {
@@ -202,6 +205,14 @@ function computeEffectiveModules(assignedModules = [], team, functionalRole) {
         !effective.includes('admin_team')
     ) {
         effective.push('admin_team');
+    }
+
+    if (
+        canonicalSet.has('cases') &&
+        rolePermissions.includes('cases.docket.view') &&
+        !effective.includes('cases')
+    ) {
+        effective.push('cases');
     }
 
     return effective;

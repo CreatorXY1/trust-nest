@@ -57,6 +57,7 @@ export const ADMIN_CHANNELS = {
   COLLABORATION_UPLOAD_RFI_RESPONSE_ATTACHMENT: 'collaboration:uploadRfiResponseAttachment',
   COLLABORATION_DOWNLOAD_COURIER_LABEL: 'collaboration:downloadCourierLabel',
   COLLABORATION_DOWNLOAD_DELIVERY_PROOF: 'collaboration:downloadDeliveryProof',
+  COLLABORATION_UPDATE_DISPUTED_BUSINESS_STATUS: 'collaboration:updateDisputedBusinessStatus',
 
   // Wave-2 — Sellers (Merchant & Catalog Team)
   STORE_HUB_REGISTRATIONS_LIST: 'admin:storeHub:registrations:list',
@@ -284,6 +285,7 @@ export type CaseType = (typeof CASE_TYPES)[number];
 export const OPERATIONAL_TEAMS = [
   'TRUST_SAFETY_AND_RESOLUTION',
   'MARKETPLACE_AND_CATALOG',
+  'STORE_HUB_AND_ACCOUNT_OPERATIONS',
   'FINANCE_AND_ESCROW',
 ] as const;
 export type OperationalTeam = (typeof OPERATIONAL_TEAMS)[number];
@@ -309,12 +311,25 @@ export interface CaseDocketDto {
   caseType: CaseType;
   caseId: string;
   owningTeam: OperationalTeam;
-  accessBasis: 'OWNERSHIP' | 'CONTEXTUAL_GRANT';
+  accessBasis: 'OWNERSHIP' | 'CONTEXTUAL_GRANT' | 'RFI_PARTICIPATION';
   accessExpiresAt: string | null;
   generatedAt: string;
   freshness: { generatedAt: string; sourceTimestamps: Record<string, string | null> };
   readOnly: true;
   sections: Record<string, unknown>;
+}
+
+export const DisputedBusinessStatusUpdateIpcSchema = z.object({
+  caseId: z.string().uuid(),
+  status: z.enum(['ACTIVE', 'SUSPENDED']),
+  contactOutcome: z.enum(['NO_RESPONSE', 'IGNORED', 'ISSUE_RESOLVED']),
+  reason: z.string().trim().min(10).max(500),
+});
+export type DisputedBusinessStatusUpdateIpcRequest = z.infer<typeof DisputedBusinessStatusUpdateIpcSchema>;
+export interface DisputedBusinessStatusUpdateResult {
+  businessId: string;
+  businessName: string;
+  status: 'ACTIVE' | 'SUSPENDED';
 }
 
 export interface RfiDto {
@@ -1234,7 +1249,9 @@ export type ProductsDetailRequest = z.infer<typeof ProductsDetailRequestSchema>;
 export const ProductsReviewRequestSchema = z.object({
   productId: z.string().min(1, 'Product ID is required'),
   action: z.literal('FLAG'),
+  category: z.enum(['LISTING_DELIVERED_MISMATCH', 'DESCRIPTION_INACCURATE', 'IMAGE_MISMATCH', 'SPECIFICATION_MISMATCH', 'REPEATED_BUYER_DISPUTES', 'OTHER']),
   reason: z.string().trim().min(1, 'A flag reason is required').max(500),
+  disputeId: z.string().uuid('A linked buyer dispute is required'),
 });
 export type ProductsReviewRequest = z.infer<typeof ProductsReviewRequestSchema>;
 
@@ -1288,7 +1305,7 @@ export interface AdminProductRecord {
   averageRating: number;
   reviewCount: number;
   reviews: Array<{ id: string; rating: number; body: string | null; createdAt: string; buyerName: string }>;
-  moderationFlag: { reason: string; createdAt: string; actorName: string } | null;
+  moderationFlag: { reason: string; category: string; disputeId: string | null; createdAt: string; actorName: string } | null;
 }
 
 export interface AdminProductsData {

@@ -36,6 +36,8 @@ import {
   CancelRfiIpcRequest,
   UploadRfiAttachmentIpcRequest,
   CaseDocketDto,
+  DisputedBusinessStatusUpdateIpcRequest,
+  DisputedBusinessStatusUpdateResult,
   RfiDto,
   CaseGrantDto,
   RfiAttachmentDto,
@@ -986,6 +988,17 @@ export class AdminApiClient {
     return body.docket;
   }
 
+  public async updateDisputedBusinessStatus(token: string, request: DisputedBusinessStatusUpdateIpcRequest): Promise<DisputedBusinessStatusUpdateResult> {
+    const response = await this.fetchWithTimeout(
+      `${this.baseUrl}/admin/cases/DISPUTE_INVESTIGATION/${encodeURIComponent(request.caseId)}/business-status`,
+      { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' }, body: JSON.stringify({ status: request.status, contactOutcome: request.contactOutcome, reason: request.reason }) }
+    );
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to update business status', response.status);
+    return body as DisputedBusinessStatusUpdateResult;
+  }
+
   public async createRfi(token: string, request: CreateRfiIpcRequest): Promise<RfiDto> {
     const body = await this.collaborationJson<{ rfi: RfiDto }>(token, `/admin/cases/${encodeURIComponent(request.caseType)}/${encodeURIComponent(request.caseId)}/rfis`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
@@ -1279,7 +1292,7 @@ export class AdminApiClient {
       {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
-        body: JSON.stringify({ action: req.action, reason: req.reason }),
+        body: JSON.stringify({ action: req.action, category: req.category, reason: req.reason, disputeId: req.disputeId }),
       }
     );
     let body: any;

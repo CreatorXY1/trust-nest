@@ -227,8 +227,9 @@ class AnalyticsService {
         };
     }
 
-    async reviewProduct(productId, { reason, actorId }) {
+    async reviewProduct(productId, { reason, category, disputeId = null, actorId }) {
         const normalizedReason = this.sanitizeText(reason, 500);
+        const allowedCategories = new Set(['LISTING_DELIVERED_MISMATCH', 'DESCRIPTION_INACCURATE', 'IMAGE_MISMATCH', 'SPECIFICATION_MISMATCH', 'REPEATED_BUYER_DISPUTES', 'OTHER']);
         if (!normalizedReason) {
             const error = new Error('A reason is required to flag a product.');
             error.status = 400;
@@ -240,7 +241,18 @@ class AnalyticsService {
             error.code = 'PRODUCT_FLAGGING_UNAVAILABLE';
             throw error;
         }
-        return this.analyticsRepository.createProductModerationFlag(productId, actorId, normalizedReason);
+        const normalizedCategory = String(category ?? '').trim().toUpperCase();
+        if (!allowedCategories.has(normalizedCategory)) {
+            const error = new Error('Choose a valid product concern category.');
+            error.status = 400;
+            throw error;
+        }
+        if (!disputeId || !await this.analyticsRepository.productAppearsInDispute(productId, disputeId)) {
+            const error = new Error('The selected product is not part of the linked dispute order.');
+            error.status = 422;
+            throw error;
+        }
+        return this.analyticsRepository.createProductModerationFlag(productId, actorId, normalizedCategory, normalizedReason, disputeId);
     }
 
     // ── User Administration ───────────────────────────────────

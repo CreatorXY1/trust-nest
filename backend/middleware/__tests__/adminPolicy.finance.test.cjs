@@ -76,6 +76,21 @@ describe('Priority 6: Finance Payout Reviewer & Escrow Release Scope', () => {
         });
     });
 
+    describe('Canonical Policy for STORE_HUB_AND_ACCOUNT_OPERATIONS', () => {
+        it('grants SHAO governed case docket and RFI access without case grant management', () => {
+            const memberPerms = CANONICAL_POLICY.STORE_HUB_AND_ACCOUNT_OPERATIONS.TEAM_MEMBER;
+            const leaderPerms = CANONICAL_POLICY.STORE_HUB_AND_ACCOUNT_OPERATIONS.TEAM_LEADER;
+            assert.ok(CANONICAL_MODULES.STORE_HUB_AND_ACCOUNT_OPERATIONS.includes('cases'));
+            for (const permission of ['cases.docket.view', 'cases.rfi.create', 'cases.rfi.view', 'cases.rfi.respond', 'cases.rfi.resolve']) {
+                assert.ok(memberPerms.includes(permission), `SHAO TEAM_MEMBER must possess ${permission}`);
+                assert.ok(leaderPerms.includes(permission), `SHAO TEAM_LEADER must possess ${permission}`);
+            }
+            assert.ok(!leaderPerms.includes('cases.grant.manage'), 'SHAO does not own cases or manage cross-team grants');
+            assert.ok(leaderPerms.includes('store_hub.business_incident.manage'));
+            assert.ok(computeEffectiveModules([], 'STORE_HUB_AND_ACCOUNT_OPERATIONS', 'TEAM_MEMBER').includes('cases'));
+        });
+    });
+
     describe('computeEffectivePermissions for Finance & Escrow', () => {
         it('preserves escrow.release for FINANCE_AND_ESCROW TEAM_MEMBER when granted', () => {
             const granted = [

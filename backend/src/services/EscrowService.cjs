@@ -314,6 +314,7 @@ class EscrowService {
         });
 
         await this.escrowRepository.updateEscrowPaymentState(client, order.id, sellerId, 'FROZEN');
+        if (order.status === 'DELIVERED') await this.pauseReviewTimer(client, order.id);
 
         const ledgerId = this.uuid();
         await this.escrowRepository.appendEscrowLedger(client, {
@@ -364,6 +365,9 @@ class EscrowService {
         });
 
         await this.escrowRepository.updateEscrowPaymentState(client, order.id, sellerId, 'HELD');
+        if (!await this.escrowRepository.hasActiveEscrowFreezes(client, order.id)) {
+            await this.resumeReviewTimer(client, order.id);
+        }
 
         const ledgerId = this.uuid();
         await this.escrowRepository.appendEscrowLedger(client, {
@@ -395,6 +399,51 @@ class EscrowService {
         });
 
         return { freezeId: freeze?.id ?? null, amount: heldBalance };
+    }
+
+    async pauseReviewTimer(client, orderId) {
+        const timer = await this.escrowRepository.getReviewTimerForUpdate(client, orderId);
+        if (timer?.completed_at || timer?.paused_at) return;
+        const now = Date.now();
+        if (timer) {
+            const elapsed = timer.running_since ? Math.max(0, Math.floor((now - new Date(timer.running_since).getTime()) / 1000)) : 0;
+            await this.escrowRepository.saveReviewTimer(client, {
+                orderId,
+                remainingSeconds: Math.max(0, Number(timer.remaining_seconds) - elapsed),
+                pausedAt: new Date(now),
+            });
+            return;
+        }
+        const deliveredAt = await this.escrowRepository.getLatestDeliveredAt(client, orderId);
+        if (!deliveredAt) return;
+        const elapsed = Math.max(0, Math.floor((now - new Date(deliveredAt).getTime()) / 1000));
+        const configuredSeconds = Math.max(0, Math.floor(Number(this.autoReleaseHours) * 3600));
+        await this.escrowRepository.saveReviewTimer(client, {
+            orderId,
+            remainingSeconds: Math.max(0, configuredSeconds - elapsed),
+            pausedAt: new Date(now),
+        });
+    }
+
+    async resumeReviewTimer(client, orderId) {
+        const timer = await this.escrowRepository.getReviewTimerForUpdate(client, orderId);
+        if (timer?.completed_at) return;
+        if (!timer) {
+            const deliveredAt = await this.escrowRepository.getLatestDeliveredAt(client, orderId);
+            if (!deliveredAt) return;
+            await this.escrowRepository.saveReviewTimer(client, {
+                orderId,
+                remainingSeconds: Math.max(0, Math.floor(Number(this.autoReleaseHours) * 3600)),
+                runningSince: new Date(),
+            });
+            return;
+        }
+        if (!timer.paused_at) return;
+        await this.escrowRepository.saveReviewTimer(client, {
+            orderId,
+            remainingSeconds: Number(timer.remaining_seconds),
+            runningSince: new Date(),
+        });
     }
 
     async freezeOrderEscrow(client, order, auditContext) {

@@ -2,22 +2,25 @@ import { describe, expect, it } from 'vitest';
 import {
   ADMIN_CHANNELS,
   CASE_TYPES,
+  OPERATIONAL_TEAMS,
   CreateGrantIpcSchema,
   CreateRfiIpcSchema,
   RFI_PRIORITIES,
   RFI_STATUSES,
   UploadRfiAttachmentIpcSchema,
+  ProductsReviewRequestSchema,
+  DisputedBusinessStatusUpdateIpcSchema,
 } from '../shared/ipc-contracts';
 
 describe('Job 2.8 — Governed Case Dockets & RFIs', () => {
-  it('exposes exactly the 18 explicit collaboration channels', () => {
+  it('exposes the explicit collaboration channels', () => {
     const channels = Object.entries(ADMIN_CHANNELS)
       .filter(([key]) => key.startsWith('COLLABORATION_'))
       .map(([, value]) => value)
       .sort();
 
-    expect(channels).toHaveLength(18);
-    expect(new Set(channels).size).toBe(18);
+    expect(channels).toHaveLength(19);
+    expect(new Set(channels).size).toBe(19);
     expect(channels.every((channel) => channel.startsWith('collaboration:'))).toBe(true);
   });
 
@@ -30,6 +33,27 @@ describe('Job 2.8 — Governed Case Dockets & RFIs', () => {
     ]);
     expect(RFI_PRIORITIES).toEqual(['LOW', 'MEDIUM', 'HIGH', 'URGENT']);
     expect(RFI_STATUSES).toEqual(['OPEN', 'ACKNOWLEDGED', 'RESPONDED', 'RESOLVED', 'REJECTED', 'CANCELLED']);
+  });
+
+  it('includes Store Hub & Account Operations in the four-team RFI scope', () => {
+    expect(OPERATIONAL_TEAMS).toContain('STORE_HUB_AND_ACCOUNT_OPERATIONS');
+  });
+
+  it('requires product flags to identify a valid buyer dispute', () => {
+    const base = {
+      productId: 'product-1',
+      action: 'FLAG',
+      category: 'LISTING_DELIVERED_MISMATCH',
+      reason: 'Buyer report indicates received item differs from listing',
+    };
+    expect(ProductsReviewRequestSchema.safeParse({ ...base, disputeId: '00000000-0000-4000-8000-000000000001' }).success).toBe(true);
+    expect(ProductsReviewRequestSchema.safeParse(base).success).toBe(false);
+  });
+
+  it('requires a recorded contact outcome for a SHAO business status action', () => {
+    const base = { caseId: '00000000-0000-4000-8000-000000000001', status: 'SUSPENDED', reason: 'No response after the documented contact attempt.' };
+    expect(DisputedBusinessStatusUpdateIpcSchema.safeParse({ ...base, contactOutcome: 'IGNORED' }).success).toBe(true);
+    expect(DisputedBusinessStatusUpdateIpcSchema.safeParse(base).success).toBe(false);
   });
 
   it('enforces the 14-day grant TTL at the IPC boundary', () => {

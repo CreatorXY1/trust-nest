@@ -343,7 +343,7 @@ function buildCoverageChecks() {
   // ensureEscrowFinancialTables (server.cjs:859).
   [
     'seller_wallets', 'escrow_payments', 'escrow_ledger', 'settlement_releases',
-    'escrow_refunds', 'escrow_freezes', 'escrow_adjustments', 'audit_trail',
+    'escrow_refunds', 'escrow_freezes', 'escrow_review_timers', 'escrow_adjustments', 'audit_trail',
   ].forEach((tbl) => checks.push({
     id: `escrow.table.${tbl}`, description: `${tbl} exists`,
     sql: tableExists(tbl),
@@ -372,6 +372,7 @@ function buildCoverageChecks() {
     ['escrow_refunds', 'idx_escrow_refunds_created'],
     ['escrow_freezes', 'idx_escrow_freezes_order_seller'],
     ['escrow_freezes', 'idx_escrow_freezes_status'],
+    ['escrow_review_timers', 'idx_escrow_review_timers_running'],
     ['escrow_adjustments', 'idx_escrow_adjustments_order_seller'],
     ['escrow_adjustments', 'idx_escrow_adjustments_created'],
     ['audit_trail', 'idx_audit_trail_user'],

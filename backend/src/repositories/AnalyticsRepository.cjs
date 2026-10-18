@@ -449,7 +449,7 @@ class AnalyticsRepository {
                  WHERE r.product_id = p.id ORDER BY r.created_at DESC LIMIT 3
               ) recent), '[]'::json) AS customer_reviews,
               ${includeModerationFlags
-                ? `(SELECT json_build_object('reason', pmf.reason, 'createdAt', pmf.created_at, 'actorName', COALESCE(actor.name, 'Marketplace & Catalog'))
+                ? `(SELECT json_build_object('reason', pmf.reason, 'category', pmf.category, 'disputeId', pmf.dispute_id, 'createdAt', pmf.created_at, 'actorName', COALESCE(actor.name, 'Marketplace & Catalog'))
                      FROM product_moderation_flags pmf LEFT JOIN users actor ON actor.id = pmf.actor_id
                     WHERE pmf.product_id = p.id AND pmf.status = 'OPEN'
                     ORDER BY pmf.created_at DESC LIMIT 1)`
@@ -518,7 +518,7 @@ class AnalyticsRepository {
                  LIMIT 100
               ) recent), '[]'::json) AS customer_reviews,
               ${includeModerationFlags
-                ? `(SELECT json_build_object('reason', pmf.reason, 'createdAt', pmf.created_at, 'actorName', COALESCE(actor.name, 'Marketplace & Catalog'))
+                ? `(SELECT json_build_object('reason', pmf.reason, 'category', pmf.category, 'disputeId', pmf.dispute_id, 'createdAt', pmf.created_at, 'actorName', COALESCE(actor.name, 'Marketplace & Catalog'))
                      FROM product_moderation_flags pmf LEFT JOIN users actor ON actor.id=pmf.actor_id
                     WHERE pmf.product_id=p.id AND pmf.status='OPEN'
                     ORDER BY pmf.created_at DESC LIMIT 1)`
@@ -535,12 +535,25 @@ class AnalyticsRepository {
         return result.rows[0] ?? null;
     }
 
-    async createProductModerationFlag(productId, actorId, reason) {
+    async productAppearsInDispute(productId, disputeId) {
         const result = await this.db.query(
-            `INSERT INTO product_moderation_flags (product_id, actor_id, reason)
-             SELECT id, $2, $3 FROM products WHERE id = $1 AND purged_at IS NULL
-             RETURNING id, product_id, reason, status, created_at`,
-            [productId, actorId, reason]
+            `SELECT EXISTS (
+               SELECT 1
+                 FROM disputes d
+                 JOIN order_items oi ON oi.order_id = d.order_id
+                WHERE d.id = $1 AND oi.product_id = $2
+             ) AS valid`,
+            [disputeId, productId]
+        );
+        return Boolean(result.rows[0]?.valid);
+    }
+
+    async createProductModerationFlag(productId, actorId, category, reason, disputeId = null) {
+        const result = await this.db.query(
+            `INSERT INTO product_moderation_flags (product_id, actor_id, category, reason, dispute_id)
+             SELECT id, $2, $3, $4, $5 FROM products WHERE id = $1 AND purged_at IS NULL
+             RETURNING id, product_id, category, reason, dispute_id, status, created_at`,
+            [productId, actorId, category, reason, disputeId]
         );
         return result.rows[0] ?? null;
     }

@@ -185,9 +185,11 @@ class BuyerRepository {
     async findActiveProductsForOrder(client, productIds) {
         const result = await client.query(
             `SELECT p.* FROM products p
+              LEFT JOIN businesses b ON b.id=p.business_id
               WHERE p.id = ANY($1) AND p.is_active = true AND p.archived_at IS NULL AND p.purged_at IS NULL
                 AND (p.product_origin <> 'STORE_HUB_BUSINESS' OR (
                     p.catalog_product_id IS NOT NULL
+                    AND b.status='ACTIVE'
                     AND EXISTS (SELECT 1 FROM store_hub_product_catalog cp WHERE cp.id=p.catalog_product_id
                         AND cp.business_id=p.business_id AND cp.status='ACTIVE')
                     AND EXISTS (SELECT 1 FROM business_memberships bm WHERE bm.business_id=p.business_id

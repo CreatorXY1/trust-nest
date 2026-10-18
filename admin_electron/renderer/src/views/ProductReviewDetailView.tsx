@@ -52,6 +52,8 @@ export const ProductReviewDetailView: React.FC<Props> = ({
   const [selectedImage, setSelectedImage] = useState(0);
   const [brokenImages, setBrokenImages] = useState<Set<string>>(() => new Set());
   const [flagReason, setFlagReason] = useState('');
+  const [flagCategory, setFlagCategory] = useState<'LISTING_DELIVERED_MISMATCH' | 'DESCRIPTION_INACCURATE' | 'IMAGE_MISMATCH' | 'SPECIFICATION_MISMATCH' | 'REPEATED_BUYER_DISPUTES' | 'OTHER'>('LISTING_DELIVERED_MISMATCH');
+  const [disputeId, setDisputeId] = useState('');
   const [flagError, setFlagError] = useState<string | null>(null);
   const [flagging, setFlagging] = useState(false);
 
@@ -85,8 +87,9 @@ export const ProductReviewDetailView: React.FC<Props> = ({
     setFlagging(true);
     setFlagError(null);
     try {
-      await api.reviewProduct({ productId: product.id, action: 'FLAG', reason: flagReason.trim() });
+      await api.reviewProduct({ productId: product.id, action: 'FLAG', category: flagCategory, reason: flagReason.trim(), disputeId: disputeId.trim() });
       setFlagReason('');
+      setDisputeId('');
       await loadDetail();
       onFlagged();
     } catch (caught) {
@@ -204,14 +207,29 @@ export const ProductReviewDetailView: React.FC<Props> = ({
             <h2 className="metric-label">Marketplace &amp; Catalog review</h2>
             <p className="text-sm">Review the product and buyer feedback. Flagging records an anomaly for follow-up; it does not approve, hide, or remove the listing.</p>
             {product.moderationFlag
-              ? <div className="alert alert-danger" role="status"><strong>Flagged</strong> · {product.moderationFlag.reason}</div>
+              ? <div className="alert alert-danger" role="status"><strong>Flagged</strong> · {product.moderationFlag.category.replaceAll('_', ' ')} · Dispute {product.moderationFlag.disputeId || 'not linked'} · {product.moderationFlag.reason}</div>
               : <form onSubmit={submitFlag}>
                   <div className="form-group">
+                    <label htmlFor="product-review-flag-category" className="form-label">Concern type</label>
+                    <select id="product-review-flag-category" className="filter-select" value={flagCategory} onChange={(event) => setFlagCategory(event.target.value as typeof flagCategory)}>
+                      <option value="LISTING_DELIVERED_MISMATCH">Listing may differ from item received</option>
+                      <option value="DESCRIPTION_INACCURATE">Description may be inaccurate</option>
+                      <option value="IMAGE_MISMATCH">Images may not match the item</option>
+                      <option value="SPECIFICATION_MISMATCH">Specifications may be inconsistent</option>
+                      <option value="REPEATED_BUYER_DISPUTES">Repeated buyer disputes about this product</option>
+                      <option value="OTHER">Other product concern</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="product-review-dispute-id" className="form-label">Buyer dispute ID (required)</label>
+                    <input id="product-review-dispute-id" className="filter-input" value={disputeId} onChange={(event) => setDisputeId(event.target.value)} placeholder="Enter the TSR dispute linked to this product" required />
+                  </div>
+                  <div className="form-group">
                     <label htmlFor="product-review-flag-reason" className="form-label">Flag reason (required)</label>
-                    <textarea id="product-review-flag-reason" className="form-textarea" rows={3} maxLength={500} value={flagReason} onChange={(event) => setFlagReason(event.target.value)} placeholder="Describe the suspected issue or anomaly…" />
+                    <textarea id="product-review-flag-reason" className="filter-input" rows={3} maxLength={500} value={flagReason} onChange={(event) => setFlagReason(event.target.value)} placeholder="Describe the suspected issue or anomaly…" />
                   </div>
                   {flagError && <div className="alert alert-danger" role="alert">{flagError}</div>}
-                  <button type="submit" className="btn btn-danger" disabled={flagging || !flagReason.trim()}>{flagging ? 'Flagging…' : 'Flag product'}</button>
+                  <button type="submit" className="btn btn-danger" disabled={flagging || !flagReason.trim() || !disputeId.trim()}>{flagging ? 'Flagging…' : 'Flag product'}</button>
                 </form>}
           </section>
         </>

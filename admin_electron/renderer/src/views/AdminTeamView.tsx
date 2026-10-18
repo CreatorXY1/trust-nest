@@ -35,11 +35,24 @@ function isForbidden(error: unknown): boolean {
   );
 }
 
-function statusClass(status: string): string {
-  if (status === 'ACTIVE') return 'badge-success';
-  if (status === 'SUSPENDED') return 'badge-warning';
-  if (status === 'REVOKED') return 'badge-danger';
-  return 'badge-neutral';
+function getInitials(name: string): string {
+  return name.split(' ').map((w) => w[0] ?? '').slice(0, 2).join('').toUpperCase();
+}
+
+function AssignmentStatusBadge({ status }: { status: string }) {
+  const cls = status === 'ACTIVE'
+    ? 'bento-status-badge--active'
+    : status === 'SUSPENDED'
+      ? 'bento-status-badge--pending'
+      : status === 'REVOKED'
+        ? 'bento-status-badge--disputed'
+        : 'bento-status-badge--neutral';
+  return <span className={`bento-status-badge ${cls}`}>{status}</span>;
+}
+
+function EnrollmentStatusBadge({ status }: { status: string }) {
+  const cls = status === 'REDEEMABLE' ? 'bento-status-badge--active' : 'bento-status-badge--neutral';
+  return <span className={`bento-status-badge ${cls}`}>{status}</span>;
 }
 
 export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthError, onForbidden }) => {
@@ -64,12 +77,15 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
   const [memberStatusFilter, setMemberStatusFilter] = useState('ALL');
   const [memberPage, setMemberPage] = useState(0);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [copiedToken, setCopiedToken] = useState(false);
+
   const MEMBERS_PER_PAGE = 10;
 
   const allowedEnrollmentTeams = useMemo(
     () => functionalRole === 'TEAM_LEADER' && team ? [team] : ADMIN_TEAMS,
     [functionalRole, team]
   );
+
   const filteredMembers = useMemo(() => members.filter((member) => {
     const searchable = `${member.name} ${member.email} ${member.employeeId ?? ''} ${member.team ?? ''} ${member.functionalRole ?? ''}`.toLowerCase();
     return searchable.includes(memberQuery.trim().toLowerCase())
@@ -80,6 +96,9 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
   const visibleMembers = filteredMembers.slice(memberPage * MEMBERS_PER_PAGE, (memberPage + 1) * MEMBERS_PER_PAGE);
 
   useEffect(() => { setMemberPage(0); }, [filteredMembers.length, memberQuery, memberStatusFilter]);
+
+  const activeCount = members.filter((m) => m.assignmentStatus === 'ACTIVE').length;
+  const nonActiveCount = members.filter((m) => m.assignmentStatus !== 'ACTIVE').length;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -130,7 +149,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
 
   const handleRevokeEnrollment = async (enrollment: AdminEnrollmentDto) => {
     if (!canRevokeEnrollment) return;
-    if (!window.confirm(`Revoke the redeemable enrollment credential for employee ${enrollment.employeeId}? This prevents it from being used to register an Admin account.`)) return;
+    if (!window.confirm(`Revoke the redeemable enrollment credential for employee ${enrollment.employeeId}?`)) return;
     const request: EnrollmentRevokeRequest = { enrollmentId: enrollment.id };
     setBusyId(enrollment.id);
     setError(null);
@@ -149,7 +168,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
   const handleAssignmentStatus = async (member: AdminTeamMemberRecord, status: AssignmentStatusUpdateRequest['status']) => {
     if (!canManageAssignments || !member.assignmentId) return;
     const action = status === 'REVOKED' ? 'revoke' : status === 'SUSPENDED' ? 'suspend' : 'reactivate';
-    if (!window.confirm(`Confirm ${action} for ${member.name}'s administrative assignment? The server will enforce your assignment-management permission.`)) return;
+    if (!window.confirm(`Confirm ${action} for ${member.name}'s administrative assignment?`)) return;
     setBusyId(member.assignmentId);
     setError(null);
     try {
@@ -164,129 +183,521 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
     }
   };
 
-  if (loading) return <div className="view-loading"><div className="spinner" aria-label="Loading admin team" /><span>Loading administrative workforce…</span></div>;
+  const copyCredential = async (token: string) => {
+    try {
+      await navigator.clipboard.writeText(token);
+      setCopiedToken(true);
+      setTimeout(() => setCopiedToken(false), 2000);
+    } catch { /* clipboard unavailable */ }
+  };
+
+  if (loading) {
+    return (
+      <div className="bento-view">
+        <div className="bento-loading">
+          <div className="bento-spinner" aria-label="Loading admin team" />
+          <span>Loading administrative workforce…</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="view-container admin-workspace admin-team-workspace">
-      <div className="view-header admin-team-header">
-        <div>
-          <p className="workspace-eyebrow">PLATFORM GOVERNANCE</p>
-          <h1 className="view-title">Admin Team</h1>
-          <p className="view-subtitle">Governed enrollment and assignment registry for your authorized scope.</p>
-        </div>
-        <div className="admin-team-header-meta"><span className="admin-registry-tag"><i aria-hidden="true" /> Scoped registry loaded</span><span className="admin-team-updated">{lastUpdated ? `Updated ${new Date(lastUpdated).toLocaleTimeString()}` : 'Not yet refreshed'}</span><button type="button" className="btn btn-secondary" disabled={loading} onClick={() => void load()}>{loading ? 'Refreshing…' : '↻ Refresh'}</button></div>
-      </div>
-
-      {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      <section className="workspace-stat-grid admin-team-summary-grid" aria-label="Administrative directory summary">
-        <article className="workspace-stat"><span className="workspace-stat-label">Administrators in scope</span><strong className="workspace-stat-value">{members.length.toLocaleString()}</strong><small>Authorized directory response</small></article>
-        <article className="workspace-stat workspace-stat--success"><span className="workspace-stat-label">Active assignments</span><strong className="workspace-stat-value">{members.filter((member) => member.assignmentStatus === 'ACTIVE').length.toLocaleString()}</strong><small>Current assignment state</small></article>
-        <article className="workspace-stat workspace-stat--warning"><span className="workspace-stat-label">Non-active assignments</span><strong className="workspace-stat-value">{members.filter((member) => member.assignmentStatus !== 'ACTIVE').length.toLocaleString()}</strong><small>Suspended, revoked or unassigned</small></article>
-      </section>
-      <p className="admin-team-governance-note"><strong>Governance:</strong> Enrollment and assignment operations remain permission-checked by the Admin service. This view reflects returned records and does not indicate live synchronization or MFA status.</p>
-      {canProvisionEnrollment ? (
-        <section className="data-section admin-team-provision-card">
-          <div className="workspace-section-heading"><div><p className="workspace-eyebrow">CONTROLLED ACCESS</p><h2 className="section-title">Provision enrollment credential</h2><p className="view-subtitle">Issue a one-time credential for an authorized team. The employee uses it to register their Admin account; server policy controls expiry.</p></div><span className="workspace-count">Permission checked</span></div>
-          <form className="inline-form admin-team-enrollment-form" onSubmit={handleProvisionEnrollment}>
-            <label className="form-group">
-              <span className="form-label">Employee ID</span>
-              <input className="input-field" inputMode="numeric" pattern="[0-9]{6}" required value={enrollmentEmployeeId} onChange={(event) => setEnrollmentEmployeeId(event.target.value.replace(/\D/g, '').slice(0, 6))} />
-            </label>
-            <label className="form-group">
-              <span className="form-label">Target team</span>
-              <select className="input-field" value={enrollmentTeam} onChange={(event) => {
-                const nextTeam = event.target.value as AdminTeam;
-                setEnrollmentTeam(nextTeam);
-                if (enrollmentRole === 'PLATFORM_ADMINISTRATOR' && nextTeam !== 'PLATFORM_GOVERNANCE') {
-                  setEnrollmentRole('TEAM_MEMBER');
-                }
-              }}>
-                {allowedEnrollmentTeams.map((candidate) => <option key={candidate} value={candidate}>{candidate.replace(/_/g, ' ')}</option>)}
-              </select>
-            </label>
-            <label className="form-group">
-              <span className="form-label">Functional role</span>
-              <select className="input-field" value={enrollmentRole} onChange={(event) => setEnrollmentRole(event.target.value as AdminFunctionalRole)}>
-                {ADMIN_FUNCTIONAL_ROLES.filter((candidate) =>
-                  (functionalRole !== 'TEAM_LEADER' || candidate === 'TEAM_MEMBER') &&
-                  (candidate !== 'PLATFORM_ADMINISTRATOR' || enrollmentTeam === 'PLATFORM_GOVERNANCE')
-                ).map((candidate) => <option key={candidate} value={candidate}>{candidate.replace(/_/g, ' ')}</option>)}
-              </select>
-            </label>
-            <button type="submit" className="btn btn-primary" disabled={busyId === enrollmentEmployeeId}>Provision credential</button>
-          </form>
-        </section>
-      ) : (
-        <div className="alert alert-info" role="status">
-          Enrollment creation is available to authorized Team Leaders and Platform Administrators. Sign out and back in after your assignment permissions are updated.
-        </div>
-      )}
-
-      {enrollmentResult && (
-        <div className="alert alert-success" role="status">
-          <strong>Enrollment credential issued for {enrollmentResult.enrollment.employeeId}.</strong>{' '}
-          Share this one-time credential securely: <span className="mono">{enrollmentResult.credential}</span>
-        </div>
-      )}
-
-      <section className="data-section admin-team-directory-card">
-        <div className="workspace-section-heading admin-team-directory-heading">
-          <div><p className="workspace-eyebrow">GOVERNED PERSONNEL</p><h2 className="section-title">Administrative directory <span className="section-count">{members.length}</span></h2><p className="workspace-panel-caption">Assignments and available actions are scoped by your active administrative permissions.</p></div>
-          <div className="admin-team-directory-filters">
-            <label className="sr-only" htmlFor="admin-team-search">Search administrators</label>
-            <input id="admin-team-search" className="filter-input" type="search" placeholder="Name, email, team or role" value={memberQuery} onChange={(event) => setMemberQuery(event.target.value)} />
-            <label className="sr-only" htmlFor="admin-team-status-filter">Filter assignments by status</label>
-            <select id="admin-team-status-filter" className="filter-input" value={memberStatusFilter} onChange={(event) => setMemberStatusFilter(event.target.value)}>
-              <option value="ALL">All assignment states</option>
-              <option value="ACTIVE">Active</option>
-              <option value="SUSPENDED">Suspended</option>
-              <option value="REVOKED">Revoked</option>
-              <option value="UNASSIGNED">Unassigned</option>
-            </select>
+    <div className="bento-view">
+      {/* ── Topbar ── */}
+      <header className="bento-topbar">
+        <div className="bento-topbar-left">
+          <span style={{ fontSize: '1.25rem', color: 'var(--bento-primary-container)', display: 'flex', alignItems: 'center' }}>
+            <i className="ti ti-shield-lock" />
+          </span>
+          <div className="bento-topbar-breadcrumb">
+            <span className="bento-topbar-breadcrumb-system">Platform Governance</span>
+            <span className="bento-topbar-breadcrumb-sep">/</span>
+            <span className="bento-topbar-breadcrumb-page">Admin Team</span>
           </div>
         </div>
-        {members.length === 0 ? <div className="empty-state">No administrators are visible within your governed scope.</div> : filteredMembers.length === 0 ? <div className="empty-state">No administrators match these filters.</div> : (
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead><tr><th>Administrator</th><th>Team</th><th>Functional role</th><th>Assignment</th><th>Actions</th></tr></thead>
-              <tbody>
-                {visibleMembers.map((member) => (
-                  <tr key={member.id}>
-                    <td><strong>{member.name}</strong><br /><span className="muted">{member.email}</span>{member.employeeId && <><br /><span className="mono admin-team-directory-id">ID {member.employeeId}</span></>}{member.department && <><br /><span className="muted admin-team-directory-meta">{member.department}</span></>}</td>
-                    <td>{member.team?.replace(/_/g, ' ') ?? '—'}</td>
-                    <td>{member.functionalRole?.replace(/_/g, ' ') ?? '—'}</td>
-                    <td><span className={`badge ${statusClass(member.assignmentStatus)}`}>{member.assignmentStatus}</span></td>
-                    <td>
-                      {canManageAssignments && member.assignmentId && member.assignmentStatus !== 'REVOKED' && (
-                        <div className="button-row">
-                          {member.assignmentStatus === 'SUSPENDED' ? (
-                          <button type="button" className="btn btn-secondary" disabled={busyId === member.assignmentId} onClick={() => void handleAssignmentStatus(member, 'ACTIVE')}>Reactivate</button>
-                          ) : (
-                            <button type="button" className="btn btn-secondary" disabled={busyId === member.assignmentId} onClick={() => void handleAssignmentStatus(member, 'SUSPENDED')}>Suspend</button>
-                          )}
-                          <button type="button" className="btn btn-danger" disabled={busyId === member.assignmentId} onClick={() => void handleAssignmentStatus(member, 'REVOKED')}>Revoke</button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="bento-topbar-right">
+          <span style={{ fontFamily: 'var(--bento-font-mono)', fontSize: '0.6875rem', color: 'var(--bento-text-muted)' }}>
+            {lastUpdated ? `Updated ${new Date(lastUpdated).toLocaleTimeString()}` : ''}
+          </span>
+          <button type="button" className="bento-refresh-btn" disabled={loading} onClick={() => void load()}>
+            <span className="bento-refresh-btn-icon"><i className="ti ti-refresh" /></span>
+            Refresh
+          </button>
+          <div className="bento-topbar-divider" />
+          <div className="bento-role-badge">
+            <span className="bento-role-dot" />
+            PLATFORM_ADMINISTRATOR
+          </div>
+        </div>
+      </header>
+
+      {/* ── Canvas ── */}
+      <div className="bento-canvas">
+
+        {/* ── Error Banner ── */}
+        {error && (
+          <div className="bento-connectivity-banner" role="alert">
+            <i className="ti ti-alert-triangle" />
+            {error}
           </div>
         )}
-        {members.length > 0 && <div className="dashboard-pagination"><p className="dashboard-table-count" aria-live="polite">Showing {filteredMembers.length === 0 ? 0 : memberPage * MEMBERS_PER_PAGE + 1}–{Math.min((memberPage + 1) * MEMBERS_PER_PAGE, filteredMembers.length)} of {filteredMembers.length} matching administrators ({members.length} visible)</p><div><button type="button" className="btn btn-sm btn-secondary" disabled={memberPage === 0} onClick={() => setMemberPage((page) => Math.max(0, page - 1))}>Previous</button><span aria-live="polite">Page {Math.min(memberPage + 1, memberPageCount)} of {memberPageCount}</span><button type="button" className="btn btn-sm btn-secondary" disabled={memberPage + 1 >= memberPageCount} onClick={() => setMemberPage((page) => Math.min(memberPageCount - 1, page + 1))}>Next</button></div></div>}
-      </section>
 
-      {canProvisionEnrollment && (
-        <section className="data-section admin-team-enrollment-directory-card">
-          <h2 className="section-title">Enrollment credentials <span className="section-count">{enrollments.length}</span></h2>
-          {enrollments.length === 0 ? <div className="empty-state">No enrollment credentials are visible within your governed scope.</div> : (
-            <div className="table-scroll"><table className="data-table"><thead><tr><th>Employee ID</th><th>Target</th><th>Status</th><th>Expires</th><th>Actions</th></tr></thead><tbody>
-              {enrollments.map((enrollment) => <tr key={enrollment.id}><td><span className="mono">{enrollment.employeeId}</span></td><td>{enrollment.targetTeam.replace(/_/g, ' ')} · {enrollment.targetFunctionalRole.replace(/_/g, ' ')}</td><td><span className={`badge ${statusClass(enrollment.status)}`}>{enrollment.status}</span></td><td>{new Date(enrollment.expiresAt).toLocaleString()}</td><td>{canRevokeEnrollment && enrollment.status === 'REDEEMABLE' && <button type="button" className="btn btn-danger" disabled={busyId === enrollment.id} onClick={() => void handleRevokeEnrollment(enrollment)}>Revoke</button>}</td></tr>)}
-            </tbody></table></div>
-          )}
+        {/* ── Header Grid: Title + 3 Stat Pillars ── */}
+        <section className="bento-admin-team-header-grid" aria-label="Administrative directory summary">
+          {/* Title card */}
+          <div className="bento-admin-team-title-card">
+            <div>
+              <div className="bento-admin-team-title-row">
+                <h1 className="bento-admin-team-title">Admin Team</h1>
+                <span className="bento-active-registry-badge">Active Registry</span>
+              </div>
+              <p className="bento-admin-team-desc">
+                Governed enrollment and assignment registry for your authorized scope.
+                Assignment operations remain permission-checked by the Admin service.
+              </p>
+            </div>
+            <div className="bento-admin-team-footer-meta">
+              <span className="bento-admin-team-meta-item">
+                <i className="ti ti-shield-check bento-admin-team-meta-icon" style={{ color: 'var(--bento-tertiary)' }} />
+                Scope: {context?.team?.replace(/_/g, ' ') ?? 'All teams'}
+              </span>
+              <span className="bento-admin-team-meta-item">
+                <i className="ti ti-key bento-admin-team-meta-icon bento-admin-team-meta-icon--primary" />
+                {canProvisionEnrollment ? 'Provision permitted' : 'Read-only'}
+              </span>
+            </div>
+          </div>
+
+          {/* Stat: Administrators in scope */}
+          <div className="bento-stat-pillar">
+            <div className="bento-stat-pillar-top">
+              <span className="bento-stat-pillar-label">In Scope</span>
+              <div className="bento-stat-pillar-icon-wrap">
+                <i className="ti ti-users" />
+              </div>
+            </div>
+            <div className="bento-stat-pillar-value">{members.length.toLocaleString()}</div>
+            <p className="bento-stat-pillar-sub">Directory response</p>
+          </div>
+
+          {/* Stat: Active assignments */}
+          <div className="bento-stat-pillar">
+            <div className="bento-stat-pillar-top">
+              <span className="bento-stat-pillar-label">Active</span>
+              <div className="bento-stat-pillar-icon-wrap bento-stat-pillar-icon-wrap--success">
+                <i className="ti ti-circle-check" />
+              </div>
+            </div>
+            <div className="bento-stat-pillar-value bento-stat-pillar-value--success">{activeCount.toLocaleString()}</div>
+            <span className="bento-stat-pillar-tag bento-stat-pillar-tag--success">
+              <i className="ti ti-check" />
+              Assignments active
+            </span>
+          </div>
+
+          {/* Stat: Non-active */}
+          <div className={`bento-stat-pillar${nonActiveCount > 0 ? ' bento-stat-pillar--danger' : ''}`}>
+            <div className="bento-stat-pillar-top">
+              <span className="bento-stat-pillar-label">Non-Active</span>
+              <div className={`bento-stat-pillar-icon-wrap${nonActiveCount > 0 ? ' bento-stat-pillar-icon-wrap--danger' : ''}`}>
+                <i className="ti ti-circle-x" />
+              </div>
+            </div>
+            <div className={`bento-stat-pillar-value${nonActiveCount > 0 ? ' bento-stat-pillar-value--danger' : ''}`}>
+              {nonActiveCount.toLocaleString()}
+            </div>
+            {nonActiveCount > 0 ? (
+              <span className="bento-stat-pillar-tag bento-stat-pillar-tag--danger">
+                Suspended / Revoked
+              </span>
+            ) : (
+              <p className="bento-stat-pillar-sub">All assignments active</p>
+            )}
+          </div>
         </section>
-      )}
+
+        {/* ── Enrollment Credential Provisioning ── */}
+        {canProvisionEnrollment ? (
+          <div className="bento-provision-card">
+            <div className="bento-provision-header">
+              <div className="bento-provision-header-left">
+                <div className="bento-provision-icon-wrap">
+                  <i className="ti ti-key" />
+                </div>
+                <div>
+                  <p className="bento-provision-title">Enrollment Credential Provisioning</p>
+                  <p className="bento-provision-desc">
+                    Issue a one-time credential for an authorized team. Server policy controls expiry.
+                  </p>
+                </div>
+              </div>
+              <span className="bento-ttl-badge">
+                <i className="ti ti-clock bento-ttl-icon" />
+                TTL: Server-enforced
+              </span>
+            </div>
+
+            <form className="bento-provision-form" onSubmit={(e) => void handleProvisionEnrollment(e)}>
+              <div className="bento-form-field">
+                <label className="bento-form-label" htmlFor="enrollment-employee-id">Employee ID</label>
+                <div className="bento-form-input-wrap">
+                  <i className="bento-form-input-icon ti ti-id-badge" />
+                  <input
+                    id="enrollment-employee-id"
+                    className="bento-form-input bento-form-input--icon"
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    placeholder="000000"
+                    required
+                    value={enrollmentEmployeeId}
+                    onChange={(e) => setEnrollmentEmployeeId(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  />
+                </div>
+              </div>
+
+              <div className="bento-form-field">
+                <label className="bento-form-label" htmlFor="enrollment-team">Target Team</label>
+                <div className="bento-select-wrap">
+                  <select
+                    id="enrollment-team"
+                    className="bento-form-select"
+                    value={enrollmentTeam}
+                    onChange={(e) => {
+                      const nextTeam = e.target.value as AdminTeam;
+                      setEnrollmentTeam(nextTeam);
+                      if (enrollmentRole === 'PLATFORM_ADMINISTRATOR' && nextTeam !== 'PLATFORM_GOVERNANCE') {
+                        setEnrollmentRole('TEAM_MEMBER');
+                      }
+                    }}
+                  >
+                    {allowedEnrollmentTeams.map((t) => (
+                      <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
+                    ))}
+                  </select>
+                  <i className="bento-select-icon ti ti-chevron-down" />
+                </div>
+              </div>
+
+              <div className="bento-form-field">
+                <label className="bento-form-label" htmlFor="enrollment-role">Functional Role</label>
+                <div className="bento-select-wrap">
+                  <select
+                    id="enrollment-role"
+                    className="bento-form-select"
+                    value={enrollmentRole}
+                    onChange={(e) => setEnrollmentRole(e.target.value as AdminFunctionalRole)}
+                  >
+                    {ADMIN_FUNCTIONAL_ROLES.filter((r) =>
+                      (functionalRole !== 'TEAM_LEADER' || r === 'TEAM_MEMBER') &&
+                      (r !== 'PLATFORM_ADMINISTRATOR' || enrollmentTeam === 'PLATFORM_GOVERNANCE')
+                    ).map((r) => (
+                      <option key={r} value={r}>{r.replace(/_/g, ' ')}</option>
+                    ))}
+                  </select>
+                  <i className="bento-select-icon ti ti-chevron-down" />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="bento-provision-submit-btn"
+                disabled={busyId === enrollmentEmployeeId || !enrollmentEmployeeId.trim()}
+              >
+                <i className="ti ti-plus" />
+                {busyId === enrollmentEmployeeId ? 'Provisioning…' : 'Provision'}
+              </button>
+            </form>
+
+            {/* Enrollment result */}
+            {enrollmentResult && (
+              <div className="bento-provision-alert" role="status">
+                <div className="bento-provision-alert-left">
+                  <i className="ti ti-circle-check" style={{ color: 'var(--bento-tertiary)', fontSize: '1rem' }} />
+                  <span>
+                    Credential issued for <strong style={{ fontFamily: 'var(--bento-font-mono)' }}>{enrollmentResult.enrollment.employeeId}</strong>.
+                    Share securely:
+                  </span>
+                  <span className="bento-provision-alert-token">{enrollmentResult.credential}</span>
+                </div>
+                <button
+                  type="button"
+                  className="bento-btn-secondary"
+                  style={{ padding: '0.25rem 0.75rem', whiteSpace: 'nowrap' }}
+                  onClick={() => void copyCredential(enrollmentResult.credential)}
+                >
+                  {copiedToken ? <><i className="ti ti-check" /> Copied!</> : <><i className="ti ti-copy" /> Copy</>}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="bento-connectivity-banner" role="status" style={{ background: 'var(--bento-surface-low)', borderColor: 'var(--bento-border-muted)', color: 'var(--bento-text-body)' }}>
+            <i className="ti ti-info-circle" />
+            Enrollment creation is available to authorized Team Leaders and Platform Administrators.
+          </div>
+        )}
+
+        {/* ── Administrative Directory ── */}
+        <div className="bento-directory-section">
+          {/* Table header */}
+          <div className="bento-table-header">
+            <div>
+              <div className="bento-table-title-row">
+                <h2 className="bento-table-title">Administrative Directory</h2>
+                <span className="bento-table-count-badge">{members.length}</span>
+              </div>
+              <p className="bento-table-desc">
+                Assignments and actions scoped by your active administrative permissions.
+              </p>
+            </div>
+            <div className="bento-table-controls">
+              <div className="bento-search-wrap">
+                <span className="bento-search-icon"><i className="ti ti-search" /></span>
+                <input
+                  id="admin-team-search"
+                  className="bento-search-input"
+                  type="search"
+                  placeholder="Name, email, team or role…"
+                  value={memberQuery}
+                  onChange={(e) => setMemberQuery(e.target.value)}
+                  aria-label="Search administrators"
+                />
+              </div>
+              <label className="sr-only" htmlFor="admin-team-status-filter">Filter by assignment status</label>
+              <select
+                id="admin-team-status-filter"
+                className="bento-filter-btn"
+                value={memberStatusFilter}
+                onChange={(e) => setMemberStatusFilter(e.target.value)}
+                style={{ fontFamily: 'var(--bento-font-body)', cursor: 'pointer' }}
+              >
+                <option value="ALL">All states</option>
+                <option value="ACTIVE">Active</option>
+                <option value="SUSPENDED">Suspended</option>
+                <option value="REVOKED">Revoked</option>
+                <option value="UNASSIGNED">Unassigned</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Table */}
+          {members.length === 0 ? (
+            <div className="bento-empty">
+              <span className="bento-empty-icon"><i className="ti ti-users-off" /></span>
+              No administrators visible within your governed scope.
+            </div>
+          ) : filteredMembers.length === 0 ? (
+            <div className="bento-empty">
+              <span className="bento-empty-icon"><i className="ti ti-search-off" /></span>
+              No administrators match these filters.
+            </div>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="bento-data-table">
+                <thead>
+                  <tr>
+                    <th>Administrator</th>
+                    <th>Team</th>
+                    <th>Functional Role</th>
+                    <th>Assignment</th>
+                    {canManageAssignments && <th className="text-right">Actions</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleMembers.map((member) => (
+                    <tr
+                      key={member.id}
+                      className={member.assignmentStatus === 'REVOKED' ? 'bento-table-revoked-row' : ''}
+                    >
+                      <td>
+                        <div className="bento-admin-cell">
+                          <div className={`bento-admin-avatar${member.assignmentStatus === 'REVOKED' ? ' bento-admin-avatar--revoked' : member.assignmentStatus !== 'ACTIVE' ? ' bento-admin-avatar--secondary' : ''}`}>
+                            {getInitials(member.name)}
+                          </div>
+                          <div>
+                            <p className="bento-admin-name">{member.name}</p>
+                            <p className="bento-admin-email">{member.email}</p>
+                            {member.employeeId && (
+                              <p style={{ fontFamily: 'var(--bento-font-mono)', fontSize: '0.6875rem', color: 'var(--bento-text-muted)', marginTop: '0.0625rem' }}>
+                                ID {member.employeeId}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="bento-role-chip">
+                          {member.team?.replace(/_/g, ' ') ?? '—'}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="bento-role-chip">
+                          {member.functionalRole?.replace(/_/g, ' ') ?? '—'}
+                        </span>
+                      </td>
+                      <td>
+                        <AssignmentStatusBadge status={member.assignmentStatus} />
+                      </td>
+                      {canManageAssignments && (
+                        <td className="text-right">
+                          {member.assignmentId && member.assignmentStatus !== 'REVOKED' ? (
+                            <div className="bento-admin-actions">
+                              {member.assignmentStatus === 'SUSPENDED' ? (
+                                <button
+                                  type="button"
+                                  className="bento-action-btn-reactivate"
+                                  disabled={busyId === member.assignmentId}
+                                  onClick={() => void handleAssignmentStatus(member, 'ACTIVE')}
+                                >
+                                  {busyId === member.assignmentId ? '…' : 'Reactivate'}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="bento-action-btn-suspend"
+                                  disabled={busyId === member.assignmentId}
+                                  onClick={() => void handleAssignmentStatus(member, 'SUSPENDED')}
+                                >
+                                  {busyId === member.assignmentId ? '…' : 'Suspend'}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className={`bento-action-btn-revoke${busyId === member.assignmentId ? ' bento-action-btn-revoke--disabled' : ''}`}
+                                disabled={busyId === member.assignmentId}
+                                onClick={() => void handleAssignmentStatus(member, 'REVOKED')}
+                              >
+                                {busyId === member.assignmentId ? '…' : 'Revoke'}
+                              </button>
+                            </div>
+                          ) : (
+                            <span style={{ fontFamily: 'var(--bento-font-mono)', fontSize: '0.6875rem', color: 'var(--bento-text-muted)' }}>
+                              {member.assignmentStatus === 'REVOKED' ? 'Revoked' : '—'}
+                            </span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Pagination */}
+          {members.length > 0 && (
+            <div className="bento-table-footer">
+              <p className="bento-table-showing" aria-live="polite">
+                Showing <strong>
+                  {filteredMembers.length === 0 ? 0 : memberPage * MEMBERS_PER_PAGE + 1}–{Math.min((memberPage + 1) * MEMBERS_PER_PAGE, filteredMembers.length)}
+                </strong> of <strong>{filteredMembers.length}</strong> administrators
+              </p>
+              <div className="bento-pagination">
+                <button
+                  type="button"
+                  className="bento-page-btn"
+                  disabled={memberPage === 0}
+                  onClick={() => setMemberPage((p) => Math.max(0, p - 1))}
+                >
+                  ← Prev
+                </button>
+                <button type="button" className="bento-page-btn bento-page-btn--active" aria-current="page">
+                  {memberPage + 1} / {memberPageCount}
+                </button>
+                <button
+                  type="button"
+                  className="bento-page-btn"
+                  disabled={memberPage + 1 >= memberPageCount}
+                  onClick={() => setMemberPage((p) => Math.min(memberPageCount - 1, p + 1))}
+                >
+                  Next →
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ── Enrollment Credentials Directory ── */}
+        {canProvisionEnrollment && (
+          <div className="bento-directory-section">
+            <div className="bento-table-header">
+              <div>
+                <div className="bento-table-title-row">
+                  <h2 className="bento-table-title">Enrollment Credentials</h2>
+                  <span className="bento-table-count-badge">{enrollments.length}</span>
+                </div>
+                <p className="bento-table-desc">
+                  One-time credentials issued under your governed scope. Redeemable credentials can be revoked.
+                </p>
+              </div>
+            </div>
+
+            {enrollments.length === 0 ? (
+              <div className="bento-empty">
+                <span className="bento-empty-icon"><i className="ti ti-key-off" /></span>
+                No enrollment credentials visible within your governed scope.
+              </div>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table className="bento-data-table">
+                  <thead>
+                    <tr>
+                      <th>Employee ID</th>
+                      <th>Target Team</th>
+                      <th>Functional Role</th>
+                      <th>Status</th>
+                      <th>Expires</th>
+                      {canRevokeEnrollment && <th className="text-right">Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {enrollments.map((enrollment) => (
+                      <tr key={enrollment.id}>
+                        <td>
+                          <span style={{ fontFamily: 'var(--bento-font-mono)', fontWeight: 600, fontSize: '0.875rem' }}>
+                            {enrollment.employeeId}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="bento-role-chip">
+                            {enrollment.targetTeam.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="bento-role-chip">
+                            {enrollment.targetFunctionalRole.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                        <td><EnrollmentStatusBadge status={enrollment.status} /></td>
+                        <td style={{ fontFamily: 'var(--bento-font-mono)', fontSize: '0.75rem', color: 'var(--bento-text-body)' }}>
+                          {new Date(enrollment.expiresAt).toLocaleString()}
+                        </td>
+                        {canRevokeEnrollment && (
+                          <td className="text-right">
+                            {enrollment.status === 'REDEEMABLE' ? (
+                              <button
+                                type="button"
+                                className="bento-action-btn-revoke"
+                                disabled={busyId === enrollment.id}
+                                onClick={() => void handleRevokeEnrollment(enrollment)}
+                              >
+                                {busyId === enrollment.id ? '…' : 'Revoke'}
+                              </button>
+                            ) : (
+                              <span style={{ fontFamily: 'var(--bento-font-mono)', fontSize: '0.6875rem', color: 'var(--bento-text-muted)' }}>—</span>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };
