@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
@@ -9,6 +11,7 @@ const {
     SOLO_RELEASE_ID,
     READINESS_RELEASE_ID,
     READINESS_SOURCE_COMMIT_SHA,
+    TIMER_RELEASE_ID,
     assertCandidateSourceIncluded,
     assertMutationCandidateCountsUnchanged,
     assertSoloEligibleManifest,
@@ -20,6 +23,9 @@ const candidatePath = path.resolve(__dirname, '../release-manifest-v4-admin-cand
 const manifest = loadManifest(candidatePath);
 const readinessCandidatePath = path.resolve(__dirname, '../release-manifest-v3-readiness-candidate.cjs');
 const readinessManifest = loadManifest(readinessCandidatePath);
+const timerCandidatePath = path.resolve(__dirname, '../release-manifest-v10-escrow-review-timer-candidate.cjs');
+const timerManifest = loadManifest(timerCandidatePath);
+const timerManifestHash = crypto.createHash('sha256').update(fs.readFileSync(timerCandidatePath)).digest('hex');
 const now = Date.parse('2026-10-13T10:10:00.000Z');
 const manifestHash = 'b'.repeat(64);
 const dumpHash = 'c'.repeat(64);
@@ -182,6 +188,82 @@ test('validates the full readiness exception when the release commit contains th
     });
     assert.equal(result.mode, 'SOLO_MAINTAINER_BOUNDED_SELLER_DELIVERY_READINESS');
     assert.equal(result.soloArtifactCount, 1);
+});
+
+test('allows only the escrow timer migration appended to the active base manifest', () => {
+    assert.deepEqual(assertSoloEligibleManifest(timerManifest), { baseArtifactCount: 13, soloArtifactCount: 1 });
+    const changed = { ...timerManifest, ARTIFACTS: timerManifest.ARTIFACTS.map((entry) => ({ ...entry })) };
+    changed.ARTIFACTS[13].checksum = '0'.repeat(64);
+    assert.throws(() => assertSoloEligibleManifest(changed), /outside its approved bounded scope/);
+});
+
+test('validates a solo escrow timer exception only for the pinned production target', () => {
+    const timerTarget = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
+    const releaseWindow = { startAt: '2026-10-18T10:00:00.000Z', endAt: '2026-10-18T11:00:00.000Z' };
+    const timerCommitSha = 'f'.repeat(40);
+    const sourceDumpSha256 = 'e'.repeat(64);
+    const evidence = {
+        schemaVersion: 2,
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_ESCROW_REVIEW_TIMER',
+        releaseId: TIMER_RELEASE_ID,
+        releaseCommitSha: timerCommitSha,
+        manifestSha256: timerManifestHash,
+        target: timerTarget,
+        releaseWindow,
+        backup: { sha256: sourceDumpSha256 },
+        soloMaintainerException: {
+            status: 'ACCEPTED',
+            maintainer: {
+                name: 'Sole Maintainer', soleMaintainerConfirmed: true,
+                unavailabilityReason: 'There is one project maintainer.', evidenceReference: 'restricted://maintainer',
+            },
+            riskAcceptance: {
+                decision: 'ACCEPTED', acceptedResidualRisk: true,
+                acceptedAt: '2026-10-18T09:55:00.000Z', evidenceReference: 'restricted://risk',
+                scope: { releaseId: TIMER_RELEASE_ID, manifestSha256: timerManifestHash, target: timerTarget, releaseWindow },
+            },
+            roleAssignments: {
+                releaseOperator: { name: 'Sole Maintainer' },
+                rollbackDecisionOwner: { name: 'Sole Maintainer' },
+                supportRecoveryOwner: { name: 'Sole Maintainer' },
+            },
+            unavailableReviews: {
+                independentReviewer: { status: 'UNAVAILABLE', reason: 'No independent project reviewer is available.' },
+                auditReviewer: { status: 'UNAVAILABLE', reason: 'No independent audit reviewer is available.' },
+            },
+            compensatingChecks: {
+                ci: { status: 'PASS', commitSha: timerCommitSha, evidenceReference: 'https://github.com/example/run/2' },
+                isolatedReplay: { status: 'PASS', sourceDumpSha256, manifestSha256: timerManifestHash, evidenceReference: 'restricted://replay' },
+                hostedT0: { status: 'PASS', target: timerTarget, capturedAt: '2026-10-18T10:05:00.000Z', evidenceReference: 'restricted://t0' },
+                selfReview: { status: 'PASS', completedAt: '2026-10-18T09:58:00.000Z', evidenceReference: 'restricted://self-review' },
+                recoveryPlan: { status: 'PASS', recoveryPointReference: 'restricted://backup', evidenceReference: 'restricted://recovery-plan' },
+            },
+        },
+    };
+    const result = validateSoloMaintainerEvidence(evidence, {
+        allowSoloFlag: true,
+        releaseId: TIMER_RELEASE_ID,
+        manifestHash: timerManifestHash,
+        target: timerTarget,
+        manifest: timerManifest,
+        now: Date.parse('2026-10-18T10:10:00.000Z'),
+        currentCommitSha: timerCommitSha,
+        sourceTreeClean: true,
+    });
+    assert.equal(result.mode, 'SOLO_MAINTAINER_BOUNDED_ESCROW_REVIEW_TIMER');
+    assert.equal(result.baseArtifactCount, 13);
+    assert.equal(result.soloArtifactCount, 1);
+
+    assert.throws(() => validateSoloMaintainerEvidence(evidence, {
+        allowSoloFlag: true,
+        releaseId: TIMER_RELEASE_ID,
+        manifestHash: timerManifestHash,
+        target: { ...timerTarget, database: 'otherdb' },
+        manifest: timerManifest,
+        now: Date.parse('2026-10-18T10:10:00.000Z'),
+        currentCommitSha: timerCommitSha,
+        sourceTreeClean: true,
+    }), /does not match the resolved hosted target/);
 });
 
 test('accepts a fully bound solo-maintainer evidence record only with explicit opt-in', () => {
