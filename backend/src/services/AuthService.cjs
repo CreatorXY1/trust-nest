@@ -2795,7 +2795,7 @@ class AuthService {
             await this._ensureOAuthDataCleanup(state, null);
 
             if (result.isNewUser && result.googleTicket) {
-                console.log(`[GoogleAuth] New Google user detected for ${result.email}. Redirecting to registration with ticket (Portal: ${portal})`);
+                console.log(`[GoogleAuth] New Google user detected. Redirecting to registration with ticket (Portal: ${portal})`);
                 const redirectParams = new URLSearchParams({
                     googleTicket: result.googleTicket,
                     portal: portal,
@@ -2806,7 +2806,7 @@ class AuthService {
 
             // Direct token (e.g. trusted device bypass): redirect with session token
             if (result.token) {
-                console.log(`[GoogleAuth] Direct token issued for ${result.user?.email || googleProfile.email} (Portal: ${portal})`);
+                console.log(`[GoogleAuth] Direct token issued (Portal: ${portal})`);
                 const redirectParams = new URLSearchParams({
                     token: result.token,
                     portal: portal,

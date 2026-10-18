@@ -262,11 +262,11 @@ export default function SellerOnboardingPage() {
 
   function validateStep(step) {
     if (step === 2) {
-      if (!String(form.business.latitude ?? '').trim() || !String(form.business.longitude ?? '').trim()) return 'Confirm the shop location on the map before continuing.';
       if (verifiedBusiness) return '';
       const required = ['businessType', 'legalBusinessName', 'storeBrandName', 'businessAddress', 'barangay', 'postalCode', 'businessContactNumber'];
       if (required.some((field) => !String(form.business[field] ?? '').trim())) return 'Complete all required Business Identity fields.';
       if (form.business.city !== 'Davao City' || form.business.country !== 'Philippines' || form.business.region !== 'Davao del Sur') return 'TrustNest seller businesses must operate in Davao City, Davao del Sur, Philippines.';
+      if (!String(form.business.latitude ?? '').trim() || !String(form.business.longitude ?? '').trim()) return 'Confirm the shop location on the map before continuing.';
     }
     if (step === 3) {
       const ownership = form.ownership;

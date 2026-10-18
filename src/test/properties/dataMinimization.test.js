@@ -204,7 +204,7 @@ describe('Property 15: Data Minimization Compliance', () => {
                             // Store only the URL, strip any query parameters that might contain metadata
                             processedPictureUrl = `${url.protocol}//${url.hostname}${url.pathname}`;
                         }
-                    } catch (error) {
+                    } catch {
                         // Invalid URL, don't store
                         processedPictureUrl = null;
                     }
@@ -380,8 +380,8 @@ describe('Property 15: Data Minimization Compliance', () => {
                     // Simulate processing with potential logging
                     const safeLogData = {
                         action: 'google_oauth_processing',
-                        userId: googleProfile.id ? 'user_' + googleProfile.id.substring(0, 8) + '***' : null,
-                        email: googleProfile.email ? googleProfile.email.replace(/(.{1}).*@/, '$1***@') : null,
+                        hasGoogleId: Boolean(googleProfile.id),
+                        hasEmail: Boolean(googleProfile.email),
                         hasProfilePicture: !!googleProfile.picture,
                         timestamp: new Date().toISOString()
                     };
@@ -397,7 +397,6 @@ describe('Property 15: Data Minimization Compliance', () => {
                     // Log error without sensitive data
                     console.error('OAuth processing failed:', {
                         error: error.message,
-                        userId: googleProfile.id ? 'user_***' : null,
                         timestamp: new Date().toISOString()
                     });
 
@@ -408,25 +407,12 @@ describe('Property 15: Data Minimization Compliance', () => {
                 const errorCalls = errorSpy.mock.calls;
 
                 [...logCalls, ...errorCalls].forEach(call => {
-                    const logMessage = JSON.stringify(call);
-
-                    // Should not contain sensitive OAuth data
-                    SENSITIVE_FIELDS.forEach(sensitiveField => {
-                        if (googleProfile[sensitiveField]) {
-                            expect(logMessage).not.toContain(googleProfile[sensitiveField]);
-                        }
+                    const payloads = call.filter(value => value && typeof value === 'object' && !Array.isArray(value));
+                    payloads.forEach(payload => {
+                        ['id', 'userId', 'googleId', 'email', ...SENSITIVE_FIELDS].forEach(field => {
+                            expect(payload).not.toHaveProperty(field);
+                        });
                     });
-
-
-                    // Should not contain full email addresses
-                    if (googleProfile.email) {
-                        expect(logMessage).not.toContain(googleProfile.email);
-                    }
-
-                    // Should not contain full Google IDs
-                    if (googleProfile.id && googleProfile.id.length > 8) {
-                        expect(logMessage).not.toContain(googleProfile.id);
-                    }
                 });
 
 
