@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { authAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
-import { getLocationMapEmbedUrl, requestCurrentPosition, reverseGeocode } from '../../utils/location';
 
 const emptyBusiness = {
-  display_name: '', business_address: '', barangay: '', latitude: '', longitude: '',
+  display_name: '', business_address: '', barangay: '',
   business_contact_number: '', business_email: '', website_social: '', legal_name: '', business_type: '',
 };
 
@@ -15,7 +14,6 @@ export default function StoreHubManagerSettingsPanel() {
   const [loading, setLoading] = useState(true);
   const [savingPersonal, setSavingPersonal] = useState(false);
   const [savingBusiness, setSavingBusiness] = useState(false);
-  const [locating, setLocating] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
@@ -41,27 +39,6 @@ export default function StoreHubManagerSettingsPanel() {
     } finally { setSavingPersonal(false); }
   }
 
-  async function confirmLocation() {
-    setLocating(true);
-    setError('');
-    setMessage('');
-    try {
-      const position = await requestCurrentPosition();
-      const latitude = Number(position.coords.latitude.toFixed(6));
-      const longitude = Number(position.coords.longitude.toFixed(6));
-      const address = await reverseGeocode(latitude, longitude);
-      if (address.city.toLowerCase() !== 'davao city'
-          || !['davao del sur', 'davao region'].includes(address.region.toLowerCase())
-          || address.country.toLowerCase() !== 'philippines') {
-        throw new Error('The detected point could not be confirmed as a Davao City location.');
-      }
-      setBusiness((current) => ({ ...current, latitude: String(latitude), longitude: String(longitude) }));
-      setMessage('Shop location confirmed. Save Business Information to publish the pin.');
-    } catch (locationError) {
-      setError(locationError.message ?? 'Could not confirm the shop location.');
-    } finally { setLocating(false); }
-  }
-
   async function saveBusiness(event) {
     event.preventDefault();
     setSavingBusiness(true);
@@ -72,20 +49,17 @@ export default function StoreHubManagerSettingsPanel() {
         displayName: business.display_name,
         address: business.business_address,
         barangay: business.barangay,
-        latitude: business.latitude,
-        longitude: business.longitude,
         contactNumber: business.business_contact_number,
         email: business.business_email,
         website: business.website_social,
       });
       setBusiness({ ...emptyBusiness, ...saved });
-      setMessage('Business information and shop map pin were updated.');
+      setMessage('Business information was updated.');
     } catch (saveError) {
       setError(saveError.message ?? 'Could not update business information.');
     } finally { setSavingBusiness(false); }
   }
 
-  const mapUrl = getLocationMapEmbedUrl({ latitude: business.latitude, longitude: business.longitude });
   const inputClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900';
 
   if (loading) return <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">Loading Manager settings…</section>;
@@ -116,7 +90,7 @@ export default function StoreHubManagerSettingsPanel() {
 
       <form onSubmit={saveBusiness} className="mt-6">
         <h3 className="text-lg font-semibold text-slate-900">Business Information</h3>
-        <p className="mt-1 text-sm text-slate-600">Verified legal identity and registration details are read-only here. Address text is kept private; the confirmed map pin is shown on the public Stores page.</p>
+        <p className="mt-1 text-sm text-slate-600">Verified legal identity and registration details are read-only here. Address text is kept private.</p>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <label className="text-sm font-medium text-slate-700">Public business name
             <input className={inputClass} required maxLength={180} value={business.display_name} onChange={(event) => setBusiness((value) => ({ ...value, display_name: event.target.value }))} />
@@ -139,17 +113,6 @@ export default function StoreHubManagerSettingsPanel() {
           <label className="text-sm font-medium text-slate-700 md:col-span-2">Website or social page
             <input className={inputClass} type="url" maxLength={240} placeholder="https://…" value={business.website_social ?? ''} onChange={(event) => setBusiness((value) => ({ ...value, website_social: event.target.value }))} />
           </label>
-        </div>
-        <div className="mt-6 rounded-xl border border-slate-200 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h4 className="font-semibold text-slate-900">Shop map location</h4>
-              <p className="text-sm text-slate-600">Confirm the pin while at the business. Location must resolve to Davao City.</p>
-            </div>
-            <button type="button" onClick={confirmLocation} disabled={locating} className="rounded-lg border border-blue-700 px-4 py-2 font-semibold text-blue-800 disabled:opacity-60">{locating ? 'Checking location…' : 'Use this device’s location'}</button>
-          </div>
-          <p className="mt-3 text-sm text-slate-700">{business.latitude && business.longitude ? `Confirmed coordinates: ${business.latitude}, ${business.longitude}` : 'No shop pin has been confirmed yet.'}</p>
-          {mapUrl && <iframe title="Business map pin preview" src={mapUrl} className="mt-3 h-56 w-full rounded-lg border border-slate-200" loading="lazy" referrerPolicy="no-referrer" />}
         </div>
         <button className="mt-4 rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-60" disabled={savingBusiness}>{savingBusiness ? 'Saving…' : 'Save Business Information'}</button>
       </form>

@@ -104,8 +104,6 @@ function safeBusiness(business) {
         legalBusinessName: business.legal_name,
         storeBrandName: business.display_name,
         businessAddress: business.business_address,
-        latitude: business.latitude == null ? '' : String(business.latitude),
-        longitude: business.longitude == null ? '' : String(business.longitude),
         barangay: business.barangay,
         city: business.business_city,
         region: business.business_region,
@@ -244,14 +242,11 @@ class SellerOnboardingService {
         if (text(data.region, 120).toLowerCase() !== 'davao del sur') {
             throw new SellerOnboardingServiceError('Use Davao del Sur for the Davao City marketplace address.', 400);
         }
-        const { latitude, longitude } = this.validateBusinessLocation(data.latitude, data.longitude);
         return {
             businessType,
             legalBusinessName: text(data.legalBusinessName, 180),
             storeBrandName: text(data.storeBrandName, 180),
             businessAddress: text(data.businessAddress),
-            latitude,
-            longitude,
             barangay: text(data.barangay, 120),
             city: 'Davao City',
             region: 'Davao del Sur',
@@ -261,17 +256,6 @@ class SellerOnboardingService {
             businessEmail: text(data.businessEmail, 254),
             websiteSocial: text(data.websiteSocial, 240),
         };
-    }
-
-    validateBusinessLocation(latitudeInput, longitudeInput) {
-        const latitude = Number(latitudeInput);
-        const longitude = Number(longitudeInput);
-        if (latitudeInput === '' || latitudeInput == null || longitudeInput === '' || longitudeInput == null
-            || !Number.isFinite(latitude) || !Number.isFinite(longitude)
-            || latitude < 6.8 || latitude > 7.5 || longitude < 125.1 || longitude > 126.1) {
-            throw new SellerOnboardingServiceError('Confirm the business location on the map within Davao City before saving.', 400);
-        }
-        return { latitude, longitude };
     }
 
     validateOwnership(data, existingOwnerIdNumber = null) {
@@ -465,14 +449,10 @@ class SellerOnboardingService {
                 const businessIsVerified = ['VERIFIED', 'SELLER_ACTIVATED'].includes(String(business?.verification_status ?? '').toUpperCase())
                     || ['VERIFIED', 'SELLER_ACTIVATED'].includes(String(application.overall_status ?? '').toUpperCase());
                 if (businessIsVerified && !business) {
-                    throw new SellerOnboardingServiceError('The verified business owner link could not be confirmed. Contact TrustNest support to update the shop map location.', 409);
+                    throw new SellerOnboardingServiceError('The verified business owner link could not be confirmed. Contact TrustNest support for assistance.', 409);
                 }
                 if (business && businessIsVerified) {
-                    const { latitude, longitude } = this.validateBusinessLocation(data.latitude, data.longitude);
-                    const updatedBusiness = await this.repository.updateBusinessLocation(business.id, userId, latitude, longitude, client);
-                    if (!updatedBusiness) throw new SellerOnboardingServiceError('Only the registered business owner can update this map location.', 403);
-                    await this.writeAudit(client, auditContext, userId, business.id, 'SELLER_BUSINESS_MAP_LOCATION_UPDATED', 'LOCATION_UPDATED');
-                    return;
+                    throw new SellerOnboardingServiceError('This verified business cannot be edited through seller onboarding. Contact its Store Hub Manager to update business information.', 409);
                 }
                 const businessData = this.validateBusiness(data);
                 business = business

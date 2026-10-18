@@ -4,7 +4,6 @@ import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/ui/Button';
 import Input, { Select, Textarea } from '../../components/ui/Input';
 import { authAPI, sellerOnboardingAPI } from '../../services/api';
-import { getLocationMapEmbedUrl, requestCurrentPosition, reverseGeocode } from '../../utils/location';
 
 const STEPS = [
   { number: 1, title: 'Account Setup', short: 'Account' },
@@ -41,7 +40,6 @@ const emptyForm = {
   business: {
     businessType: '', legalBusinessName: '', storeBrandName: '', businessAddress: '', barangay: '',
     city: 'Davao City', region: 'Davao del Sur', postalCode: '', country: 'Philippines',
-    latitude: '', longitude: '',
     businessContactNumber: '', businessEmail: '', websiteSocial: '',
   },
   ownership: {
@@ -103,43 +101,12 @@ export default function SellerOnboardingPage() {
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [requestingEmailVerification, setRequestingEmailVerification] = useState(false);
-  const [locatingBusiness, setLocatingBusiness] = useState(false);
 
   const documents = payload?.documents ?? [];
   const currentStatus = payload?.onboarding ?? {};
   const account = payload?.user ?? user ?? {};
   const verifiedBusiness = ['VERIFIED', 'SELLER_ACTIVATED'].includes(String(currentStatus.overallStatus ?? '').toUpperCase())
     || ['VERIFIED', 'SELLER_ACTIVATED'].includes(String(payload?.business?.verificationStatus ?? '').toUpperCase());
-  const businessMapPreviewUrl = getLocationMapEmbedUrl({
-    latitude: form.business.latitude,
-    longitude: form.business.longitude,
-  });
-
-  async function confirmBusinessLocation() {
-    setLocatingBusiness(true);
-    setError('');
-    try {
-      const position = await requestCurrentPosition();
-      const latitude = Number(position.coords.latitude.toFixed(6));
-      const longitude = Number(position.coords.longitude.toFixed(6));
-      const address = await reverseGeocode(latitude, longitude);
-      if (address.city.toLowerCase() !== 'davao city'
-          || !['davao del sur', 'davao region'].includes(address.region.toLowerCase())
-          || address.country.toLowerCase() !== 'philippines') {
-        throw new Error('The detected point could not be confirmed as a Davao City, Philippines location.');
-      }
-      setForm((previous) => ({
-        ...previous,
-        business: { ...previous.business, latitude: String(latitude), longitude: String(longitude) },
-      }));
-      setMessage('Map location confirmed in Davao City. Save Step 2 to publish the shop pin.');
-    } catch (locationError) {
-      setError(locationError.message ?? 'Unable to confirm the business map location.');
-    } finally {
-      setLocatingBusiness(false);
-    }
-  }
-
   function applyPayload(nextPayload) {
     setPayload(nextPayload);
     if (nextPayload?.business) {
@@ -266,7 +233,6 @@ export default function SellerOnboardingPage() {
       const required = ['businessType', 'legalBusinessName', 'storeBrandName', 'businessAddress', 'barangay', 'postalCode', 'businessContactNumber'];
       if (required.some((field) => !String(form.business[field] ?? '').trim())) return 'Complete all required Business Identity fields.';
       if (form.business.city !== 'Davao City' || form.business.country !== 'Philippines' || form.business.region !== 'Davao del Sur') return 'TrustNest seller businesses must operate in Davao City, Davao del Sur, Philippines.';
-      if (!String(form.business.latitude ?? '').trim() || !String(form.business.longitude ?? '').trim()) return 'Confirm the shop location on the map before continuing.';
     }
     if (step === 3) {
       const ownership = form.ownership;
@@ -494,18 +460,8 @@ export default function SellerOnboardingPage() {
 
         {activeStep === 2 && (
           <section className="space-y-4">
-            <p className="text-sm text-slate-muted">{verifiedBusiness ? 'Add or refresh your shop map pin. Your verified business identity and approval will not change.' : 'Tell buyers and TrustNest which legal business operates the store. Confirm its physical map location so buyers can find the shop.'}</p>
-            <div className="rounded-xl border border-slate-200 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-semibold">Shop map location</h3>
-                  <p className="text-sm text-slate-muted">Stand at the business location and confirm it with your device. The reverse lookup must identify Davao City.</p>
-                  {form.business.latitude && form.business.longitude && <p className="mt-2 text-xs text-emerald-700">Confirmed coordinates: {Number(form.business.latitude).toFixed(6)}, {Number(form.business.longitude).toFixed(6)}</p>}
-                </div>
-                <Button type="button" variant="secondary" loading={locatingBusiness} onClick={confirmBusinessLocation}>Confirm current location</Button>
-              </div>
-              {businessMapPreviewUrl && <iframe title="Confirmed shop map location" src={businessMapPreviewUrl} className="mt-4 h-48 w-full rounded-lg border border-slate-200" loading="lazy" referrerPolicy="no-referrer" />}
-            </div>
+            <p className="text-sm text-slate-muted">{verifiedBusiness ? 'Your verified business identity and approval are managed by Store Hub.' : 'Tell buyers and TrustNest which legal business operates the store. Provide its business address and barangay.'}</p>
+            {verifiedBusiness && <div className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600">This business is already verified. Contact your Store Hub Manager to update its business profile.</div>}
             {verifiedBusiness ? null : <>
             <div className="grid gap-3 md:grid-cols-2">
               <Select label="Business Type" required value={form.business.businessType} onChange={(event) => update('business', 'businessType', event.target.value)}><option value="">Select business type</option><option value="SOLE_PROPRIETOR">Sole Proprietor / Individual</option><option value="PARTNERSHIP">Partnership</option><option value="CORPORATION">Corporation / Company</option><option value="COOPERATIVE">Cooperative</option><option value="OTHER">Other</option></Select>

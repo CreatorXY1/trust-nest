@@ -278,14 +278,14 @@ export default function SellerSettingsPage() {
                       </div>
                       <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13, lineHeight: 1.6 }}>
                         {verifiedBusiness
-                          ? 'Your verified business identity stays protected. Open Step 2 to add or update only its public map pin.'
+                          ? 'Your verified business identity stays protected. Contact Store Hub support if its business information needs correction.'
                           : 'Use the onboarding flow to resume business registration or respond to a resubmission request.'}
                       </p>
-                      <div>
+                      {!verifiedBusiness && <div>
                         <Button type="button" variant="primary" onClick={() => navigate('/seller/onboarding?step=2')}>
-                          {verifiedBusiness ? 'Update shop map location' : 'Open business identity'}
+                          Open business identity
                         </Button>
-                      </div>
+                      </div>}
                     </>
                   );
                 })() : (

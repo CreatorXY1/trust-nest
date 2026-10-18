@@ -37,7 +37,7 @@ class StoreHubSettingsRepository {
         return this.withManagerBusiness({ businessId, actorId }, async (client) => {
             const result = await client.query(
                 `SELECT id, display_name, legal_name, business_type, business_address, barangay,
-                        business_city, business_region, latitude, longitude, postal_code, business_country,
+                        business_city, business_region, postal_code, business_country,
                         business_contact_number, business_email, website_social
                    FROM businesses WHERE id=$1`,
                 [businessId]
@@ -49,7 +49,7 @@ class StoreHubSettingsRepository {
     async updateBusinessSettings({ businessId, actorId, settings, requestId }) {
         return this.withManagerBusiness({ businessId, actorId }, async (client) => {
             const currentResult = await client.query(
-                `SELECT display_name, business_address, barangay, latitude, longitude,
+                `SELECT display_name, business_address, barangay,
                         business_contact_number, business_email, website_social
                    FROM businesses WHERE id=$1 FOR UPDATE`,
                 [businessId]
@@ -64,8 +64,6 @@ class StoreHubSettingsRepository {
                 display_name: ['displayName', settings.displayName],
                 business_address: ['address', settings.address],
                 barangay: ['barangay', settings.barangay],
-                latitude: ['latitude', settings.latitude],
-                longitude: ['longitude', settings.longitude],
                 business_contact_number: ['contactNumber', settings.contactNumber],
                 business_email: ['email', settings.email],
                 website_social: ['website', settings.website],
@@ -76,14 +74,13 @@ class StoreHubSettingsRepository {
             const result = await client.query(
                 `UPDATE businesses
                     SET display_name=$1, business_address=$2, barangay=$3,
-                        latitude=$4, longitude=$5, business_contact_number=$6,
-                        business_email=$7, website_social=$8, updated_at=NOW()
-                  WHERE id=$9 AND status='ACTIVE' AND verification_status='VERIFIED'
+                        business_contact_number=$4, business_email=$5, website_social=$6, updated_at=NOW()
+                  WHERE id=$7 AND status='ACTIVE' AND verification_status='VERIFIED'
                   RETURNING id, display_name, legal_name, business_type, business_address, barangay,
-                            business_city, business_region, latitude, longitude, postal_code, business_country,
+                            business_city, business_region, postal_code, business_country,
                             business_contact_number, business_email, website_social`,
-                [settings.displayName, settings.address, settings.barangay, settings.latitude,
-                    settings.longitude, settings.contactNumber, settings.email, settings.website, businessId]
+                [settings.displayName, settings.address, settings.barangay, settings.contactNumber,
+                    settings.email, settings.website, businessId]
             );
             if (!result.rowCount) {
                 const error = new Error('The verified business profile could not be updated.');

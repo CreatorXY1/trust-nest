@@ -1216,8 +1216,6 @@ CREATE TABLE IF NOT EXISTS businesses (
   barangay TEXT,
   business_city TEXT,
   business_region TEXT,
-  latitude NUMERIC(9,6),
-  longitude NUMERIC(9,6),
   postal_code TEXT,
   business_country TEXT,
   business_contact_number TEXT,
@@ -1230,11 +1228,7 @@ CREATE TABLE IF NOT EXISTS businesses (
   migration_status TEXT NOT NULL DEFAULT 'READY'
     CHECK (migration_status IN ('READY','REVIEW_REQUIRED')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  CONSTRAINT businesses_map_coordinates_pair_check
-    CHECK ((latitude IS NULL) = (longitude IS NULL)),
-  CONSTRAINT businesses_map_coordinates_davao_check
-    CHECK (latitude IS NULL OR (latitude BETWEEN 6.8 AND 7.5 AND longitude BETWEEN 125.1 AND 126.1))
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_businesses_legacy_source_user

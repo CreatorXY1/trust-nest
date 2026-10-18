@@ -107,18 +107,18 @@ class StoreHubRegistrationRepository {
     }
 
     async createPendingBusiness({ businessId, displayName, legalName, businessType,
-        address, barangay, city, region, latitude, longitude, postalCode, country, contactNumber, businessEmail, website }, client) {
+        address, barangay, city, region, postalCode, country, contactNumber, businessEmail, website }, client) {
         const result = await client.query(
             `INSERT INTO businesses (
                 id, seller_account_id, display_name, legal_name, business_type,
-                business_address, barangay, business_city, business_region, latitude, longitude,
+                business_address, barangay, business_city, business_region,
                 postal_code, business_country, business_contact_number,
                 business_email, website_social, verification_status, status, migration_status
-             ) VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+             ) VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
                        'PENDING', 'ACTIVE', 'READY')
              RETURNING id, display_name, verification_status, status`,
             [businessId, displayName, legalName, businessType, address, barangay, city,
-                region, latitude, longitude, postalCode, country, contactNumber, businessEmail, website]
+                region, postalCode, country, contactNumber, businessEmail, website]
         );
         return result.rows[0] ?? null;
     }
@@ -179,7 +179,7 @@ class StoreHubRegistrationRepository {
 
     async findManagerRegistration(businessId, userId, client, forUpdate = false) {
         const result = await client.query(
-            `SELECT r.*, b.display_name, b.latitude, b.longitude, b.verification_status AS business_verification_status,
+            `SELECT r.*, b.display_name, b.verification_status AS business_verification_status,
                     b.status AS business_status, bm.id AS manager_relationship_id
                FROM store_hub_business_registrations r
                JOIN businesses b ON b.id = r.business_id
@@ -586,7 +586,7 @@ class StoreHubRegistrationRepository {
         const result = await client.query(
             `SELECT r.*, b.display_name, b.legal_name, b.business_type, b.business_address,
                     b.barangay, b.business_city, b.business_region, b.postal_code,
-                    b.business_country, b.business_contact_number, b.business_email, b.latitude, b.longitude,
+                    b.business_country, b.business_contact_number, b.business_email,
                     b.verification_status AS business_verification_status,
                     u.name AS registrant_name, u.email AS registrant_email,
                     u.store_hub_employee_id AS registrant_employee_id,
