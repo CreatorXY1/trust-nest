@@ -27,6 +27,9 @@ const ESCROW_FEE_SOURCE_COMMIT_SHA = 'cdf19e82f027820a1428a59b0cba440e4e75bdc4';
 const AUDIT_ACTOR_RELEASE_ID = 'trustnest-store-hub-audit-actor-fk-candidate-20261016';
 const AUDIT_ACTOR_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v7-store-hub-audit-actor-fk-candidate.cjs');
 const AUDIT_ACTOR_MANIFEST_SHA256 = '29ccb6424673d931723850a6a89563503bc965d7269d2037e79bd79ea2af3148';
+const TIMER_RELEASE_ID = 'trustnest-escrow-review-timer-candidate-20261018';
+const TIMER_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs');
+const TIMER_TARGET = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
 const SOLO_ARTIFACTS = [
     ...v3.ARTIFACTS.slice(13).map(({ order, version, file, checksum, ledger, handledBy, allowReconcile }) => ({ order, version, file, checksum, ledger, handledBy, allowReconcile })),
     { order: 17, version: 2026101401, file: '20261011_admin_team_structure.sql', checksum: '1823bfecda08b0eb7075f377289cc29af40c293434ebda68119e746899411f23' },
@@ -74,6 +77,17 @@ const AUDIT_ACTOR_SOLO_ARTIFACTS = [
         version: 2026101601,
         file: '20261016_store_hub_audit_actor_user_fk.sql',
         checksum: '678bb798595de1ada20d6110cb6c1423cdd0a10c38244e728b1c6b2e166e11cc',
+        ledger: 'release',
+        handledBy: 'runner',
+        allowReconcile: false,
+    },
+];
+const TIMER_SOLO_ARTIFACTS = [
+    {
+        order: 14,
+        version: 2026101803,
+        file: '20261018_escrow_review_timer_pause_resume.sql',
+        checksum: '8906f4474a74c8cc2e7b605596ea84af3da135bf708bc930183edfea59b7ffec',
         ledger: 'release',
         handledBy: 'runner',
         allowReconcile: false,
@@ -157,6 +171,13 @@ const SOLO_PROFILES = [
         manifestSha256: AUDIT_ACTOR_MANIFEST_SHA256,
         target: { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' },
         artifacts: AUDIT_ACTOR_SOLO_ARTIFACTS,
+    },
+    {
+        releaseId: TIMER_RELEASE_ID,
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_ESCROW_REVIEW_TIMER',
+        manifestPath: TIMER_MANIFEST_PATH,
+        target: TIMER_TARGET,
+        artifacts: TIMER_SOLO_ARTIFACTS,
     },
 ];
 
@@ -413,6 +434,7 @@ module.exports = {
     READINESS_MANIFEST_SHA256,
     READINESS_SOURCE_COMMIT_SHA,
     ESCROW_FEE_RELEASE_ID,
+    TIMER_RELEASE_ID,
     getSoloSourcePaths,
     assertCandidateSourceIncluded,
     assertSoloEligibleManifest,
