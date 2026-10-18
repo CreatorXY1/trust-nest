@@ -35,6 +35,8 @@ const { applyDeliveryDomainMigration } = require('../../backend/src/database/app
 const {
     assertSoloEligibleManifest,
     getSoloSourcePaths,
+    getSoloReleaseProfile,
+    TIMER_RELEASE_ID,
     READINESS_RELEASE_ID,
     assertMutationCandidateCountsUnchanged,
     getReadOnlyMutationQueries,
@@ -106,8 +108,9 @@ function getCurrentCommitSha() {
 
 function assertSoloSourceTreeClean(manifest) {
     const readinessMode = manifest.RELEASE_ID === READINESS_RELEASE_ID;
+    const timerMode = manifest.RELEASE_ID === TIMER_RELEASE_ID;
     const trackedPaths = [
-        ...(readinessMode ? getSoloSourcePaths(manifest) : []),
+        ...(readinessMode || timerMode ? getSoloSourcePaths(manifest) : []),
         manifest.manifestPath,
         path.resolve(__dirname, 'release-manifest.cjs'),
         ...(readinessMode ? [] : [path.resolve(__dirname, 'release-manifest-v3-candidate.cjs')]),
@@ -228,6 +231,7 @@ function validateHostedBackupEvidence(evidencePath, target, manifest, releaseId,
 
 async function runSoloReleasePreflight(client, candidateManifest, baseManifest) {
     assertSoloEligibleManifest(candidateManifest);
+    const profile = getSoloReleaseProfile(candidateManifest);
     await client.query('BEGIN READ ONLY');
     try {
         for (const entry of baseManifest.ARTIFACTS) {
@@ -241,7 +245,8 @@ async function runSoloReleasePreflight(client, candidateManifest, baseManifest) 
             const failed = checkResults.filter((check) => !check.ok);
             if (failed.length) throw new Error(`solo preflight base checks failed for artifact ${entry.order}: ${failed.map((check) => check.id).join(', ')}.`);
         }
-        const extraFailures = (await runNamedChecks(client, baseManifest.EXTRA_CHECKS)).filter((check) => !check.ok);
+        const extraChecks = profile.extraChecks ?? baseManifest.EXTRA_CHECKS;
+        const extraFailures = (await runNamedChecks(client, extraChecks)).filter((check) => !check.ok);
         if (extraFailures.length) throw new Error(`solo preflight base extra checks failed: ${extraFailures.map((check) => check.id).join(', ')}.`);
         const counts = await readMutationCandidateCounts(client, candidateManifest);
         await client.query('COMMIT');
