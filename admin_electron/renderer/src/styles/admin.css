@@ -2906,6 +2906,52 @@ textarea.filter-input { resize: vertical; width: 100%; box-sizing: border-box; }
 
 .bento-filter-btn:hover { background: var(--bento-surface-low); }
 
+.bento-filter-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.bento-filter-select-icon {
+  position: absolute;
+  left: 0.625rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.875rem;
+  color: var(--bento-text-muted);
+  pointer-events: none;
+}
+
+.bento-filter-select {
+  height: 2.25rem;
+  padding: 0 1.75rem 0 2rem;
+  border: 1px solid var(--bento-border-strong);
+  border-radius: 0.5rem;
+  background: var(--bento-canvas);
+  color: var(--bento-text-strong);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-family: var(--bento-font-body);
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23737686' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.625rem center;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  box-shadow: var(--bento-shadow-card);
+}
+
+.bento-filter-select:hover {
+  background-color: var(--bento-surface-low);
+  border-color: rgba(37, 99, 235, 0.4);
+}
+
+.bento-filter-select:focus {
+  outline: none;
+  border-color: var(--bento-primary-container);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+}
+
 /* ── Bento Table ─────────────────────────────────────────────────────────── */
 .bento-data-table {
   width: 100%;
@@ -5036,6 +5082,10 @@ textarea.filter-input { resize: vertical; width: 100%; box-sizing: border-box; }
   background: var(--bento-canvas);
 }
 
+.shell-layout .shell-main:has(.bento-view) .shell-topbar {
+  display: none;
+}
+
 .shell-layout .shell-main:has(.bento-view) .shell-content {
   padding: 0;
   align-items: stretch;
@@ -5058,5 +5108,55 @@ textarea.filter-input { resize: vertical; width: 100%; box-sizing: border-box; }
   flex: 1;
   overflow-y: auto;
 }
+
+/* ── Bento Directory Table Header Styles ── */
+.bento-table-header {
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid var(--bento-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.bento-table-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.bento-table-title {
+  font-family: var(--bento-font-display);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--bento-text-strong);
+  margin: 0;
+}
+
+.bento-table-desc {
+  font-family: var(--bento-font-body);
+  font-size: 0.75rem;
+  color: var(--bento-text-body);
+  margin: 0.25rem 0 0;
+}
+
+.bento-table-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: var(--bento-radius-full);
+  background: var(--bento-surface-container);
+  border: 1px solid var(--bento-border-muted);
+  font-family: var(--bento-font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--bento-primary-container);
+}
+
 
 

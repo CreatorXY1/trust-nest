@@ -80,7 +80,7 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
     modules: [
       { id: 'admin-team',    label: 'Admin Team',    icon: 'ti ti-shield-lock',  team: '5', active: true, targetJob: 'Job 2.7' },
       { id: 'delivery-gates', label: 'Delivery Runtime Gate', icon: 'ti ti-lock', team: '5', active: true, targetJob: 'Governed', moduleKey: 'platform_governance' },
-      { id: 'system-settings', label: 'System Settings', icon: 'ti ti-settings', team: '5', active: true, targetJob: 'Read only', moduleKey: 'platform_governance' },
+      { id: 'system-settings', label: 'System Settings', icon: 'ti ti-settings', team: '5', active: true, targetJob: 'Config', moduleKey: 'platform_governance' },
     ],
   },
   {
@@ -228,198 +228,100 @@ export const AdminShell: React.FC<AdminShellProps> = ({
       {/* ── Sidebar ─────────────────────────────────────────── */}
       <aside id="admin-sidebar" className={`sidebar${mobileNavOpen ? ' sidebar--mobile-open' : ''}${isBentoModule ? ' bento-sidebar' : ''}`} role="navigation" aria-label="Admin navigation">
         <div className="sidebar-brand">
-          {isBentoModule ? (
-            <div className="bento-brand">
-              <div className="bento-brand-icon"><i className="ti ti-shield-lock" /></div>
-              <div className="bento-brand-text">
-                <span className="bento-brand-name">TrustNest</span>
-                <span className="bento-brand-subtitle">Platform Governance</span>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="sidebar-wordmark">TrustNest</div>
-              <div className="sidebar-admin-badge">
-                {user.assignmentContext?.team
-                  ? `${user.assignmentContext.team.replace(/_/g, ' ')}`
-                  : 'Model A · Unified Admin'}
-              </div>
-            </>
-          )}
+          <div className="sidebar-wordmark">TrustNest</div>
+          <div className="sidebar-admin-badge">
+            {user.assignmentContext?.team
+              ? `${user.assignmentContext.team.replace(/_/g, ' ')}`
+              : 'Model A · Unified Admin'}
+          </div>
           <button className="sidebar-close" type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}>×</button>
         </div>
 
         <nav className="sidebar-nav">
-          {isBentoModule ? (
-            /* ── Bento-styled nav for Platform Governance modules ── */
-            <>
-              {/* Platform Overview */}
-              <button
-                id="nav-dashboard"
-                type="button"
-                className={`bento-nav-item${activeModule === 'dashboard' ? ' is-active' : ''}`}
-                onClick={() => { setActiveModule('dashboard'); setForbiddenError(null); setMobileNavOpen(false); }}
-                aria-current={activeModule === 'dashboard' ? 'page' : undefined}
-              >
-                <span className="bento-nav-item-left">
-                  <span className="bento-nav-item-icon"><i className="ti ti-layout-dashboard" /></span>
-                  <span className="bento-nav-item-label">Platform Overview</span>
-                </span>
-                <span className={`bento-nav-badge${activeModule === 'dashboard' ? ' bento-nav-badge--active' : ''}`}>2.5</span>
-              </button>
+          {/* Dashboard — standalone top item */}
+          <button
+            key="dashboard"
+            id="nav-dashboard"
+            type="button"
+            className={`nav-item${activeModule === 'dashboard' ? ' active' : ''}`}
+            onClick={() => { setActiveModule('dashboard'); setForbiddenError(null); setMobileNavOpen(false); }}
+            aria-current={activeModule === 'dashboard' ? 'page' : undefined}
+          >
+            <span className="nav-item-icon" aria-hidden="true"><i className="ti ti-layout-dashboard" /></span>
+            <span className="nav-item-label">Dashboard</span>
+            <span className="nav-item-badge nav-item-badge--active">Job 2.5</span>
+          </button>
 
-              {/* Platform Governance section */}
-              <div className="bento-nav-section-label">Governance</div>
-              {visibleTeams.map((team) => (
-                <React.Fragment key={team.label}>
-                  {team.modules.map((mod) => (
-                    <button
-                      key={mod.id}
-                      id={`nav-${mod.id}`}
-                      type="button"
-                      className={`bento-nav-item${activeModule === mod.id ? ' is-active' : ''}`}
-                      onClick={() => { setActiveModule(mod.id); setForbiddenError(null); setMobileNavOpen(false); }}
-                      aria-current={activeModule === mod.id ? 'page' : undefined}
-                      aria-disabled={!mod.active}
-                      title={mod.active ? mod.label : `${mod.label} — Available in ${mod.targetJob}`}
-                    >
-                      <span className="bento-nav-item-left">
-                        <span className="bento-nav-item-icon"><i className={mod.icon} /></span>
-                        <span className="bento-nav-item-label">{mod.label}</span>
-                      </span>
-                      {mod.id === 'delivery-gates' ? (
-                        <span className="bento-nav-badge bento-nav-badge--governed">Governed</span>
-                      ) : (
-                        <span className={`bento-nav-badge${activeModule === mod.id ? ' bento-nav-badge--active' : ''}`}>
-                          {mod.targetJob}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </React.Fragment>
+          {/* Assigned Teams */}
+          {visibleTeams.map((team) => (
+            <div key={team.label} className="nav-team-group">
+              <div className="nav-team-label">{team.label}</div>
+              {team.modules.map((mod) => (
+                <button
+                  key={mod.id}
+                  id={`nav-${mod.id}`}
+                  type="button"
+                  className={`nav-item${activeModule === mod.id ? ' active' : ''}${!mod.active ? ' nav-item--deferred' : ''}`}
+                  onClick={() => { setActiveModule(mod.id); setForbiddenError(null); setMobileNavOpen(false); }}
+                  aria-current={activeModule === mod.id ? 'page' : undefined}
+                  aria-disabled={!mod.active}
+                  title={mod.active ? mod.label : `${mod.label} — Available in ${mod.targetJob}`}
+                >
+                  <span className="nav-item-icon" aria-hidden="true"><i className={mod.icon} /></span>
+                  <span className="nav-item-label">{mod.label}</span>
+                  <span className={`nav-item-badge${mod.active ? ' nav-item-badge--active' : ''}`}>
+                    {mod.id === 'delivery-gates' ? 'Governed' : mod.targetJob}
+                  </span>
+                </button>
               ))}
-            </>
-          ) : (
-            /* ── Standard nav for all other modules ── */
-            <>
-              {/* Dashboard — standalone top item */}
-              <button
-                key="dashboard"
-                id="nav-dashboard"
-                type="button"
-                className={`nav-item${activeModule === 'dashboard' ? ' active' : ''}`}
-                onClick={() => { setActiveModule('dashboard'); setForbiddenError(null); setMobileNavOpen(false); }}
-                aria-current={activeModule === 'dashboard' ? 'page' : undefined}
-              >
-                <span className="nav-item-icon" aria-hidden="true"><i className="ti ti-layout-dashboard" /></span>
-                <span className="nav-item-label">Dashboard</span>
-                <span className="nav-item-badge nav-item-badge--active">Job 2.5</span>
-              </button>
-
-              {/* Assigned Teams */}
-              {visibleTeams.map((team) => (
-                <div key={team.label} className="nav-team-group">
-                  <div className="nav-team-label">{team.label}</div>
-                  {team.modules.map((mod) => (
-                    <button
-                      key={mod.id}
-                      id={`nav-${mod.id}`}
-                      type="button"
-                      className={`nav-item${activeModule === mod.id ? ' active' : ''}${!mod.active ? ' nav-item--deferred' : ''}`}
-                      onClick={() => { setActiveModule(mod.id); setForbiddenError(null); setMobileNavOpen(false); }}
-                      aria-current={activeModule === mod.id ? 'page' : undefined}
-                      aria-disabled={!mod.active}
-                      title={mod.active ? mod.label : `${mod.label} — Available in ${mod.targetJob}`}
-                    >
-                      <span className="nav-item-icon" aria-hidden="true"><i className={mod.icon} /></span>
-                      <span className="nav-item-label">{mod.label}</span>
-                      <span className={`nav-item-badge${mod.active ? ' nav-item-badge--active' : ''}`}>
-                        {mod.targetJob}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ))}
-            </>
-          )}
+            </div>
+          ))}
         </nav>
 
-        {isBentoModule ? (
-          /* ── Bento user card footer ── */
-          <div className="bento-sidebar-footer">
-            <div className="bento-user-card">
-              <div className="bento-user-avatar" aria-hidden="true">{getInitials(user.name)}</div>
-              <div className="bento-user-info">
-                <span className="bento-user-name" title={user.name}>{user.name}</span>
-                <span className="bento-user-sub" title={user.email}>{user.email}</span>
-              </div>
+        <div className="sidebar-user">
+          <div className="sidebar-user-info">
+            <div className="user-avatar" aria-hidden="true">
+              {getInitials(user.name)}
             </div>
-            <button
-              id="sign-out-btn"
-              type="button"
-              className="bento-signout-btn"
-              onClick={() => void handleSignOut()}
-              disabled={isSigningOut}
-              aria-busy={isSigningOut}
-            >
-              <i className="ti ti-logout" />
-              {isSigningOut ? 'Signing out…' : 'Sign Out'}
-            </button>
-            {logoutError && (
-              <div className="bento-connectivity-banner" style={{ fontSize: '0.75rem' }}>
-                {logoutError}
-              </div>
-            )}
-          </div>
-        ) : (
-          /* ── Standard user block ── */
-          <div className="sidebar-user">
-            <div className="sidebar-user-info">
-              <div className="user-avatar" aria-hidden="true">
-                {getInitials(user.name)}
-              </div>
-              <div className="user-info-text">
-                <div className="user-name" title={user.name}>{user.name}</div>
-                <div className="user-email" title={user.email}>{user.email}</div>
-              </div>
+            <div className="user-info-text">
+              <div className="user-name" title={user.name}>{user.name}</div>
+              <div className="user-email" title={user.email}>{user.email}</div>
             </div>
-            <button
-              id="sign-out-btn"
-              type="button"
-              className="btn-signout"
-              onClick={() => void handleSignOut()}
-              disabled={isSigningOut}
-              aria-busy={isSigningOut}
-            >
-              {isSigningOut ? 'Signing out…' : '⬡ Sign Out'}
-            </button>
-            {logoutError && (
-              <div className="alert alert-warning" style={{ fontSize: '0.73rem' }}>
-                {logoutError}
-              </div>
-            )}
           </div>
-        )}
+          <button
+            id="sign-out-btn"
+            type="button"
+            className="btn-signout"
+            onClick={() => void handleSignOut()}
+            disabled={isSigningOut}
+            aria-busy={isSigningOut}
+          >
+            {isSigningOut ? 'Signing out…' : '⬡ Sign Out'}
+          </button>
+          {logoutError && (
+            <div className="alert alert-warning" style={{ fontSize: '0.73rem' }}>
+              {logoutError}
+            </div>
+          )}
+        </div>
       </aside>
 
       {/* ── Shell Main ──────────────────────────────────────── */}
       <div className="shell-main">
-        {/* Topbar — hidden for Bento modules that render their own topbar */}
-        {!isBentoModule && (
-          <header className="shell-topbar">
-            <div className="topbar-left">
-              <button type="button" className="sidebar-toggle" aria-label="Open navigation" aria-controls="admin-sidebar" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>☰</button>
-              <span className="topbar-module-title">
-                {icon} {title}
-              </span>
-            </div>
-            <div className="topbar-right">
-              <span className="model-a-badge" style={{ fontSize: '0.65rem' }}>
-                {user.assignmentContext?.functionalRole || 'ADMIN'}
-              </span>
-            </div>
-          </header>
-        )}
+        {/* Topbar */}
+        <header className="shell-topbar">
+          <div className="topbar-left">
+            <button type="button" className="sidebar-toggle" aria-label="Open navigation" aria-controls="admin-sidebar" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>☰</button>
+            <span className="topbar-module-title">
+              {icon} {title}
+            </span>
+          </div>
+          <div className="topbar-right">
+            <span className="model-a-badge" style={{ fontSize: '0.65rem' }}>
+              {user.assignmentContext?.functionalRole || 'ADMIN'}
+            </span>
+          </div>
+        </header>
 
         {/* Connectivity Banner */}
         {connectivityWarning && (

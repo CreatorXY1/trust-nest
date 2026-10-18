@@ -110,7 +110,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
       else if (caught instanceof AppError && ['FORBIDDEN', 'ASSIGNMENT_REQUIRED', 'ASSIGNMENT_SUSPENDED', 'ASSIGNMENT_REVOKED'].includes(caught.code)) {
         onForbidden(message);
       } else if (caught instanceof ApiError && caught.backendCode === 'RUNTIME_GATE_VERSION_CONFLICT') {
-        setError('Version conflict: the server reports that the gate changed after your snapshot. Obtain a new read-only snapshot and review the current state before deciding whether to submit again.');
+        setError('Version conflict: the server reports that the gate changed after your snapshot. No retry was made. Obtain a new read-only snapshot and review the current state before deciding whether to submit again.');
       } else {
         setError(message);
       }
@@ -133,6 +133,15 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
           <span className="bento-topbar-env-badge">PROD-ZONE-01</span>
         </div>
         <div className="bento-topbar-right">
+          <button
+            type="button"
+            className="bento-refresh-btn"
+            onClick={() => window.location.reload()}
+            title="Refresh State"
+          >
+            <span className="bento-refresh-btn-icon"><i className="ti ti-refresh" /></span>
+            Refresh
+          </button>
           <div className="bento-topbar-divider" />
           <div className="bento-role-badge">
             <span className="bento-role-dot" />
@@ -175,8 +184,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
           <div className="bento-warning-content">
             <p className="bento-warning-title">Critical Production Concurrency Rule</p>
             <p className="bento-warning-desc">
-              The gate state is not fetched by this screen. Take a fresh read-only production snapshot
-              immediately before submission and enter its version. A stale version is rejected by the server.
+              The client cannot read the current gate state or create a snapshot; obtain the authoritative gate version from a fresh read-only production snapshot immediately before submission. A stale version is rejected by the server.
             </p>
           </div>
           <button
@@ -201,7 +209,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                 <div className="bento-gate-version-header">
                   <div className="bento-gate-version-header-left">
                     <div className="bento-gate-version-icon">
-                      <i className="ti ti-tag" />
+                      <i className="ti ti-hash" />
                     </div>
                     <div>
                       <h2 className="bento-gate-version-title">Gate Version Input</h2>
@@ -215,7 +223,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                 <div className="bento-version-field">
                   <div className="bento-version-label-row">
                     <label className="bento-version-label" htmlFor="delivery-gate-version">
-                      Current gate version
+                      Authoritative version from fresh snapshot
                     </label>
                     <span className="bento-fetch-cluster-btn" title="Fetch from cluster not available in current API contract">
                       Fetch from cluster
@@ -313,7 +321,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                 </div>
 
                 {/* Snapshot confirmation */}
-                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', cursor: 'pointer', fontSize: '0.75rem', fontFamily: 'var(--bento-font-body)', color: 'var(--bento-text-body)', lineHeight: 1.5 }}>
+                <label className="delivery-gate-snapshot-attestation" style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', cursor: 'pointer', fontSize: '0.75rem', fontFamily: 'var(--bento-font-body)', color: 'var(--bento-text-body)', lineHeight: 1.5 }}>
                   <input
                     type="checkbox"
                     checked={freshSnapshotConfirmed}
@@ -321,13 +329,13 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                     style={{ marginTop: '0.125rem', accentColor: 'var(--bento-primary-container)', cursor: 'pointer' }}
                   />
                   <span>
-                    I just obtained a fresh read-only snapshot and confirmed DELIVERY_COMPLETION is <strong>CLOSED</strong>.
+                    I just obtained a fresh read-only snapshot through the approved operational process and confirmed DELIVERY_COMPLETION is CLOSED. This is my attestation; the client cannot verify the snapshot.
                   </span>
                 </label>
 
                 {/* Change reason */}
                 <div className="bento-confirmation-area">
-                  <label className="bento-confirmation-label" htmlFor="delivery-gate-reason">Change Reason</label>
+                  <label className="bento-confirmation-label" htmlFor="delivery-gate-reason">Change reason</label>
                   <textarea
                     id="delivery-gate-reason"
                     maxLength={1024}
@@ -356,7 +364,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
 
                 {/* Change record reference */}
                 <div className="bento-confirmation-area">
-                  <label className="bento-confirmation-label" htmlFor="delivery-gate-reference">Change Record Reference</label>
+                  <label className="bento-confirmation-label" htmlFor="delivery-gate-reference">Change record reference</label>
                   <input
                     id="delivery-gate-reference"
                     className="bento-confirmation-input"
@@ -378,7 +386,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                 {/* Confirmation phrase input */}
                 <div className="bento-confirmation-area">
                   <label className="bento-confirmation-label" htmlFor="delivery-gate-confirmation">
-                    Confirmation Phrase
+                    Confirmation phrase
                   </label>
                   <input
                     id="delivery-gate-confirmation"
@@ -439,7 +447,9 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                 </div>
                 <div>
                   <p className="bento-zero-trust-title">Zero-Trust Enforcement</p>
-                  <p className="bento-zero-trust-desc">Audit trails are replicated to 3 cold regions.</p>
+                  <p className="bento-zero-trust-desc">
+                    Audit trails are replicated to 3 cold regions. <span>Verification unavailable in client</span>.
+                  </p>
                 </div>
               </div>
             </div>
@@ -453,22 +463,23 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                     <h2 id="delivery-gate-evidence-title" className="bento-attestation-title">
                       Prerequisite evidence attestation
                     </h2>
-                    <span className="bento-audit-proofs-badge">Audit Proofs</span>
+                    <span className="bento-audit-proofs-badge">{completeEvidence.length} of {PREREQUISITES.length} complete</span>
                   </div>
                   <p className="bento-attestation-desc">
                     Confirm each cited item supports its prerequisite. The server validates the required IDs
                     and records these references in the audit metadata; it does not inspect the cited artifacts.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  id="toggle-all-btn"
-                  className="bento-select-all-btn"
-                  onClick={toggleAllAttestations}
-                >
-                  <i className={`ti ${allAttested ? 'ti-deselect' : 'ti-select-all'}`} />
-                  {allAttested ? 'Deselect All' : 'Select All'}
-                </button>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', cursor: 'pointer', fontSize: '0.75rem', fontFamily: 'var(--bento-font-body)', fontWeight: 500, color: 'var(--bento-text-body)' }}>
+                  <input
+                    type="checkbox"
+                    checked={allAttested}
+                    onChange={toggleAllAttestations}
+                    aria-label="Select all attestations"
+                    style={{ accentColor: 'var(--bento-primary-container)', cursor: 'pointer' }}
+                  />
+                  <span>Select all attestations</span>
+                </label>
               </div>
 
               {/* Attestation Table */}
@@ -491,7 +502,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                       return (
                         <tr
                           key={id}
-                          className={checked ? 'is-checked' : ''}
+                          className={`delivery-gate-attestation ${checked ? 'is-checked' : ''}`}
                         >
                           <td className="col-confirm">
                             <input
@@ -511,6 +522,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                             <div className="bento-evidence-ref-cell">
                               <input
                                 id={`evidence-reference-${id}`}
+                                aria-label={id}
                                 type="text"
                                 maxLength={512}
                                 placeholder="Enter evidence reference…"
