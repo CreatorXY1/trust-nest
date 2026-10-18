@@ -10,6 +10,7 @@ import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/600.css';
 import './styles/admin.css';
 import '@fontsource-variable/plus-jakarta-sans';
+import './styles/admin-theme.css';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
