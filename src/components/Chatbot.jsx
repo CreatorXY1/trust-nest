@@ -556,7 +556,7 @@ function ChatFAB({ onClick, unread }) {
 }
 
 // ─── Root component (exported) ─────────────────────────────────────────────
-const Chatbot = () => {
+const Chatbot = ({ storeHubManager = false }) => {
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(1);
 
@@ -570,7 +570,7 @@ const Chatbot = () => {
       {/* Scoped styles — avoids polluting global CSS */}
       <style>{STYLES}</style>
 
-      <div className="tn-root" aria-label="Kiana customer assistant chat widget">
+      <div className={`tn-root${storeHubManager ? ' tn-root--storehub' : ''}`} aria-label="Kiana customer assistant chat widget">
         {open
           ? <ChatPanel onClose={() => setOpen(false)} />
           : <ChatFAB onClick={handleOpen} unread={unread} />
@@ -595,6 +595,11 @@ const STYLES = /* css */ `
     align-items: flex-end;
     gap: 14px;
     font-family: 'DM Sans', system-ui, sans-serif;
+  }
+
+  .tn-root--storehub {
+    right: max(24px, env(safe-area-inset-right));
+    bottom: max(24px, env(safe-area-inset-bottom));
   }
 
   /* Animations */
@@ -692,6 +697,10 @@ const STYLES = /* css */ `
     flex-direction: column;
     border: 1px solid #e3e6e6;
     animation: tn-slide-up 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  .tn-root--storehub .tn-panel {
+    max-height: calc(100dvh - 48px);
   }
   .tn-panel--closing { animation: tn-slide-down 0.2s ease-in both; }
 
@@ -914,6 +923,7 @@ const STYLES = /* css */ `
   @media (max-width: 400px) {
     .tn-root { bottom: 16px; right: 16px; }
     .tn-panel { width: calc(100vw - 32px); }
+    .tn-root--storehub { bottom: max(16px, env(safe-area-inset-bottom)); right: max(16px, env(safe-area-inset-right)); }
   }
 
   /* Dark mode */

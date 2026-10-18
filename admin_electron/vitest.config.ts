@@ -15,6 +15,9 @@ export default defineConfig({
     fileParallelism: false,
     maxWorkers: 1,
     minWorkers: 1,
+    forks: {
+      execArgv: ['--max-old-space-size=4096'],
+    },
     setupFiles: [],
   },
   resolve: {

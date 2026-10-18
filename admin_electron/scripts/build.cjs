@@ -46,7 +46,8 @@ esbuild.buildSync({
 // 3. Bundle React Renderer with Vite
 console.log('[Build] Bundling React Renderer with Vite...');
 const viteConfigPath = path.join(rootDir, 'vite.config.ts');
-execSync(`npx vite build --config "${viteConfigPath}"`, {
+const viteBin = path.resolve(rootDir, '../node_modules/vite/bin/vite.js');
+execSync(`node "${viteBin}" build --config "${viteConfigPath}"`, {
   cwd: path.resolve(rootDir, '..'),
   stdio: 'inherit',
 });

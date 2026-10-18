@@ -67,9 +67,9 @@ function Alert({ type = 'error', children }) {
 }
 
 // ── Form field wrapper ───────────────────────────────────────────────────────
-function Field({ label, hint, required, children }) {
+function Field({ label, hint, required, className = '', children }) {
   return (
-    <label style={{ display: 'grid', gap: 6 }}>
+    <label className={`hub-field${className ? ` ${className}` : ''}`}>
       <span className="hub-label" style={{ display: 'flex', gap: 4 }}>
         {label}
         {required && <span style={{ color: '#EF4444' }}>*</span>}
@@ -80,8 +80,17 @@ function Field({ label, hint, required, children }) {
   );
 }
 
+function SummaryField({ label, value, mono = false }) {
+  return (
+    <div className="hub-summary-field">
+      <p className="hub-label-sm">{label}</p>
+      <p className={`hub-summary-value${mono ? ' hub-mono' : ' hub-label'}`} title={String(value ?? '')}>{value}</p>
+    </div>
+  );
+}
+
 // ── KPI card ─────────────────────────────────────────────────────────────────
-function KpiCard({ eyebrow, metric, metricSuffix, badge, subgrid, footerLeft, footerRight, footerHref, onClick }) {
+function KpiCard({ eyebrow, metric, metricSuffix, badge, subgrid, footerLeft, footerRight, onClick }) {
   return (
     <div className="hub-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -622,8 +631,6 @@ function VerificationModule({ ctx }) {
   }
 
   const editable = ['PENDING', 'NEEDS_RESUBMISSION'].includes(status);
-  const statusVariant = status === 'APPROVED' || status === 'VERIFIED' ? 'success' : status === 'REJECTED' || status === 'NEEDS_RESUBMISSION' ? 'danger' : 'warning';
-
   if (loading) return <div className="hub-body" style={{ padding: 24 }}>Loading verification status…</div>;
 
   return (
@@ -658,17 +665,14 @@ function VerificationModule({ ctx }) {
           </div>
           <StatusBadge status={status}>{status?.replace(/_/g, ' ') || 'Unknown'}</StatusBadge>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, background: '#F8F9FF', padding: 16, borderRadius: 10, border: '1px solid var(--hub-border)' }}>
+        <div className="hub-summary-grid">
           {[
-            { label: 'Business ID', value: businessId?.slice(0, 16) + '…', mono: true },
+            { label: 'Business ID', value: businessId ? `${businessId.slice(0, 16)}…` : 'Not available', mono: true },
             { label: 'Verification Status', value: status || 'Pending', mono: false },
             { label: 'Business Type', value: form.registrationType?.replace(/_/g, ' ') || 'Not set', mono: false },
             { label: 'Legal Owner', value: form.legalOwnerName || 'Not set', mono: false },
           ].map(f => (
-            <div key={f.label}>
-              <p className="hub-label-sm">{f.label}</p>
-              <p className={f.mono ? 'hub-mono' : 'hub-label'} style={{ marginTop: 2 }}>{f.value}</p>
-            </div>
+            <SummaryField key={f.label} {...f} />
           ))}
         </div>
         {(status === 'REJECTED' || status === 'NEEDS_RESUBMISSION') && (
@@ -771,7 +775,7 @@ function VerificationModule({ ctx }) {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {docs.map(doc => (
-              <div key={doc.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--hub-border)', background: '#F8F9FF' }}>
+              <div key={doc.id} className="hub-document-row">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
                   <div style={{ width: 32, height: 32, borderRadius: 6, background: '#EFF4FF', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563EB', flexShrink: 0 }}>
                     <Icon name="description" size={16} />
@@ -959,11 +963,11 @@ function WorkforceModule({ ctx }) {
       {/* Invite Form */}
       <div className="hub-card">
         <h3 className="hub-section-title" style={{ marginBottom: 4 }}>Create Setup Invitation</h3>
-        <p className="hub-body" style={{ marginBottom: 16 }}>
+        <p className="hub-body hub-workforce-invite-description" style={{ marginBottom: 16 }}>
           The system assigns a unique Employee ID. The new employee sets their own password at <code>/store-hub/setup-account</code> using their Employee ID and the one-time code.
           Email is for contact and account recovery only — it is not used for sign-in.
         </p>
-        <form onSubmit={invite} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
+        <form onSubmit={invite} className="hub-form-grid hub-workforce-invite-grid">
           <Field label="Account Type" required>
             <select className="hub-select" value={form.accountType} onChange={e => setForm(f => ({ ...f, accountType: e.target.value }))}>
               <option value="SELLER">Seller (Showroom & POS access)</option>
@@ -981,7 +985,7 @@ function WorkforceModule({ ctx }) {
               <input className="hub-input" type="tel" required minLength={5} maxLength={40} autoComplete="tel" value={form.contactPhone} onChange={e => setForm(f => ({ ...f, contactPhone: e.target.value }))} />
             </Field>
           )}
-          <div style={{ gridColumn: '1 / -1' }}>
+          <div className="hub-form-actions">
             <button type="submit" className="hub-btn-primary" disabled={busy}>
               {busy ? 'Creating…' : <><Icon name="person_add" size={15} /> Create Setup Invitation</>}
             </button>
@@ -1230,11 +1234,11 @@ function CatalogModule({ ctx }) {
             <Icon name="info" size={14} /> Escrow fee rate: <strong>{escrowFeePercent}%</strong> — set by the TrustNest Admin Finance team. This rate cannot be modified by managers.
           </div>
         )}
-        <form onSubmit={submit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
-          <Field label="Business SKU" required hint={editingId ? 'SKU cannot be changed after creation.' : 'Unique identifier, e.g. FNB-JDI-COF250'}>
+        <form onSubmit={submit} className="hub-form-grid hub-catalog-grid">
+          <Field className="hub-catalog-sku" label="Business SKU" required hint={editingId ? 'SKU cannot be changed after creation.' : 'Unique identifier, e.g. FNB-JDI-COF250'}>
             <input className="hub-input" type="text" required maxLength={64} disabled={!!editingId} value={form.sku} onChange={e => setForm(f => ({ ...f, sku: e.target.value }))} />
           </Field>
-          <Field label="Product Name" required>
+          <Field className="hub-catalog-name" label="Product Name" required>
             <input className="hub-input" type="text" required maxLength={180} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
           </Field>
           <Field label="Category" required>
@@ -1263,19 +1267,19 @@ function CatalogModule({ ctx }) {
           <Field label="Discount %" hint="Leave 0 for no discount">
             <input className="hub-input" type="number" min={0} max={100} step={1} value={form.discountPercent} onChange={e => setForm(f => ({ ...f, discountPercent: e.target.value }))} />
           </Field>
-          <Field label="Product Description" hint="Maximum 2000 characters">
-            <textarea className="hub-textarea" rows={3} maxLength={2000} value={form.description} style={{ gridColumn: '1 / -1' }} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
+          <Field className="hub-catalog-description" label="Product Description" hint="Maximum 2000 characters">
+            <textarea className="hub-textarea" rows={4} maxLength={2000} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
           </Field>
-          <Field label="Specifications" hint="One key: value per line">
+          <Field className="hub-catalog-textarea" label="Specifications" hint="One key: value per line">
             <textarea className="hub-textarea" rows={3} value={form.specificationsText} onChange={e => setForm(f => ({ ...f, specificationsText: e.target.value }))} />
           </Field>
-          <Field label="Variants" hint="One variant per line, e.g. Size: Large / Color: Blue">
+          <Field className="hub-catalog-textarea" label="Variants" hint="One variant per line, e.g. Size: Large / Color: Blue">
             <textarea className="hub-textarea" rows={3} value={form.variantsText} onChange={e => setForm(f => ({ ...f, variantsText: e.target.value }))} />
           </Field>
 
           {/* Photo Upload */}
           {!editingId && (
-            <div style={{ gridColumn: '1 / -1' }}>
+            <div className="hub-catalog-photos">
               <p className="hub-label" style={{ marginBottom: 8 }}>Product Photos (optional, up to 15)</p>
               <div
                 className="hub-dropzone"
@@ -1747,17 +1751,14 @@ function SettingsModule({ ctx, onLogout }) {
       </div>
       <div className="hub-card">
         <h3 className="hub-section-title" style={{ marginBottom: 12 }}>Business Information</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
+        <div className="hub-summary-grid">
           {[
             { label: 'Business Name', value: ctx?.businessName ?? '—' },
-            { label: 'Business ID', value: ctx?.businessId?.slice(0, 16) + '…' ?? '—', mono: true },
+            { label: 'Business ID', value: ctx?.businessId ? `${ctx.businessId.slice(0, 16)}…` : 'Not available', mono: true },
             { label: 'Access Mode', value: ctx?.accessMode?.replace(/_/g, ' ') ?? '—' },
             { label: 'Verification Status', value: ctx?.businessVerificationStatus?.replace(/_/g, ' ') ?? '—' },
           ].map(f => (
-            <div key={f.label} style={{ padding: '10px 14px', background: '#F8F9FF', borderRadius: 8, border: '1px solid var(--hub-border)' }}>
-              <p className="hub-label-sm">{f.label}</p>
-              <p className={f.mono ? 'hub-mono' : 'hub-label'} style={{ marginTop: 4 }}>{f.value}</p>
-            </div>
+            <SummaryField key={f.label} {...f} />
           ))}
         </div>
       </div>
@@ -1869,7 +1870,7 @@ function Sidebar({ ctx, activeModule, onNavigate, sidebarWidth, onResizerMouseDo
 // ═══════════════════════════════════════════════════════════════════════════
 // TOP BAR
 // ═══════════════════════════════════════════════════════════════════════════
-function TopBar({ ctx, user, activeModule, theme, onToggleTheme, onMobileMenuOpen, onLogout }) {
+function TopBar({ user, activeModule, theme, onToggleTheme, onMobileMenuOpen, onLogout }) {
   const moduleTitle = NAV_ITEMS.find(n => n.id === activeModule)?.label ?? 'Settings';
   const initials = user?.firstName
     ? `${user.firstName[0]}${user.lastName?.[0] ?? ''}`.toUpperCase()
@@ -1878,7 +1879,7 @@ function TopBar({ ctx, user, activeModule, theme, onToggleTheme, onMobileMenuOpe
 
   return (
     <header className="hub-topbar">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+      <div className="hub-topbar-start">
         {/* Mobile menu toggle */}
         <button
           type="button"
@@ -1889,20 +1890,20 @@ function TopBar({ ctx, user, activeModule, theme, onToggleTheme, onMobileMenuOpe
         >
           <Icon name="menu" size={20} />
         </button>
-        <p style={{ fontFamily: 'var(--font-hub-heading)', fontSize: 17, fontWeight: 600, color: 'var(--hub-text-primary)', letterSpacing: '-0.01em' }}>
+        <p className="hub-topbar-title">
           {moduleTitle}
         </p>
-        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-          <Icon name="search" size={16} style={{ position: 'absolute', left: 10, color: 'var(--hub-text-muted)' }} />
+        <div className="hub-topbar-search">
+          <Icon name="search" size={16} className="hub-topbar-search-icon" />
           <input
             type="search"
+            aria-label="Search orders, staff, and SKUs"
             placeholder="Search orders, staff, SKUs…"
             className="hub-input"
-            style={{ paddingLeft: 32, width: 280, fontSize: 13 }}
           />
         </div>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+      <div className="hub-topbar-actions">
         {/* Theme toggle */}
         <button
           type="button"
@@ -1921,11 +1922,11 @@ function TopBar({ ctx, user, activeModule, theme, onToggleTheme, onMobileMenuOpe
           <Icon name="notifications" size={18} />
         </button>
         {/* User avatar */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingLeft: 12, borderLeft: '1px solid var(--hub-border)' }}>
+        <div className="hub-topbar-profile">
           <div style={{ width: 34, height: 34, borderRadius: '50%', background: '#DBE1FF', color: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-hub-heading)', fontWeight: 700, fontSize: 13, border: '1px solid rgba(37,99,235,0.2)' }}>
             {initials}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div className="hub-topbar-profile-copy">
             <p className="hub-label" style={{ lineHeight: 1.3 }}>{displayName}</p>
             <p className="hub-body-sm">Hub Manager</p>
           </div>
@@ -2037,7 +2038,6 @@ export default function StoreHubManagerPage() {
         style={{ marginLeft: `${sidebarWidth}px` }}
       >
         <TopBar
-          ctx={ctx}
           user={user}
           activeModule={activeModule}
           theme={theme}

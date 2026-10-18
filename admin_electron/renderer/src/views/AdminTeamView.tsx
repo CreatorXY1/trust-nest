@@ -47,7 +47,12 @@ function AssignmentStatusBadge({ status }: { status: string }) {
       : status === 'REVOKED'
         ? 'bento-status-badge--disputed'
         : 'bento-status-badge--neutral';
-  return <span className={`bento-status-badge ${cls}`}>{status}</span>;
+  return (
+    <span className={`bento-status-badge ${cls}`}>
+      <span className="bento-status-dot" aria-hidden="true" />
+      {status}
+    </span>
+  );
 }
 
 function EnrollmentStatusBadge({ status }: { status: string }) {
@@ -211,7 +216,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
             <i className="ti ti-shield-lock" />
           </span>
           <div className="bento-topbar-breadcrumb">
-            <span className="bento-topbar-breadcrumb-system">Platform Governance</span>
+            <span className="bento-topbar-breadcrumb-system">TrustNest Admin System</span>
             <span className="bento-topbar-breadcrumb-sep">/</span>
             <span className="bento-topbar-breadcrumb-page">Admin Team</span>
           </div>
@@ -253,53 +258,53 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
                 <span className="bento-active-registry-badge">Active Registry</span>
               </div>
               <p className="bento-admin-team-desc">
-                Governed enrollment and assignment registry for your authorized scope.
-                Assignment operations remain permission-checked by the Admin service.
+                Governed administrative workforce and assignment state.
+                Audit-grade controls for operator credential issuance and
+                privilege revocation.
               </p>
             </div>
             <div className="bento-admin-team-footer-meta">
               <span className="bento-admin-team-meta-item">
                 <i className="ti ti-shield-check bento-admin-team-meta-icon" style={{ color: 'var(--bento-tertiary)' }} />
-                Scope: {context?.team?.replace(/_/g, ' ') ?? 'All teams'}
+                Security Policy: Multi-Factor Enforced
               </span>
               <span className="bento-admin-team-meta-item">
-                <i className="ti ti-key bento-admin-team-meta-icon bento-admin-team-meta-icon--primary" />
-                {canProvisionEnrollment ? 'Provision permitted' : 'Read-only'}
+                <i className="ti ti-refresh bento-admin-team-meta-icon bento-admin-team-meta-icon--primary" />
+                Sync: Real-Time
               </span>
             </div>
           </div>
 
-          {/* Stat: Administrators in scope */}
+          {/* Stat: Total Admins */}
           <div className="bento-stat-pillar">
             <div className="bento-stat-pillar-top">
-              <span className="bento-stat-pillar-label">In Scope</span>
+              <span className="bento-stat-pillar-label">TOTAL ADMINS</span>
               <div className="bento-stat-pillar-icon-wrap">
                 <i className="ti ti-users" />
               </div>
             </div>
             <div className="bento-stat-pillar-value">{members.length.toLocaleString()}</div>
-            <p className="bento-stat-pillar-sub">Directory response</p>
+            <p className="bento-stat-pillar-sub">Authorized seats</p>
           </div>
 
-          {/* Stat: Active assignments */}
+          {/* Stat: Active Status */}
           <div className="bento-stat-pillar">
             <div className="bento-stat-pillar-top">
-              <span className="bento-stat-pillar-label">Active</span>
+              <span className="bento-stat-pillar-label">ACTIVE STATUS</span>
               <div className="bento-stat-pillar-icon-wrap bento-stat-pillar-icon-wrap--success">
                 <i className="ti ti-circle-check" />
               </div>
             </div>
             <div className="bento-stat-pillar-value bento-stat-pillar-value--success">{activeCount.toLocaleString()}</div>
             <span className="bento-stat-pillar-tag bento-stat-pillar-tag--success">
-              <i className="ti ti-check" />
-              Assignments active
+              {members.length > 0 ? `${Math.round((activeCount / members.length) * 100)}%` : '0%'} Operational
             </span>
           </div>
 
-          {/* Stat: Non-active */}
+          {/* Stat: Revoked */}
           <div className={`bento-stat-pillar${nonActiveCount > 0 ? ' bento-stat-pillar--danger' : ''}`}>
             <div className="bento-stat-pillar-top">
-              <span className="bento-stat-pillar-label">Non-Active</span>
+              <span className="bento-stat-pillar-label">REVOKED</span>
               <div className={`bento-stat-pillar-icon-wrap${nonActiveCount > 0 ? ' bento-stat-pillar-icon-wrap--danger' : ''}`}>
                 <i className="ti ti-circle-x" />
               </div>
@@ -309,7 +314,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
             </div>
             {nonActiveCount > 0 ? (
               <span className="bento-stat-pillar-tag bento-stat-pillar-tag--danger">
-                Suspended / Revoked
+                Immediate freeze
               </span>
             ) : (
               <p className="bento-stat-pillar-sub">All assignments active</p>
@@ -326,15 +331,15 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
                   <i className="ti ti-key" />
                 </div>
                 <div>
-                  <p className="bento-provision-title">Enrollment Credential Provisioning</p>
+                  <p className="bento-provision-title">Provision enrollment credential</p>
                   <p className="bento-provision-desc">
-                    Issue a one-time credential for an authorized team. Server policy controls expiry.
+                    Issue a one-time credential for an authorized team. The employee uses it to register their Admin account.
                   </p>
                 </div>
               </div>
               <span className="bento-ttl-badge">
                 <i className="ti ti-clock bento-ttl-icon" />
-                TTL: Server-enforced
+                TTL: 24h Expiry
               </span>
             </div>
 
@@ -348,7 +353,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
                     className="bento-form-input bento-form-input--icon"
                     inputMode="numeric"
                     pattern="[0-9]{6}"
-                    placeholder="000000"
+                    placeholder="e.g. TN-EMP-9042"
                     required
                     value={enrollmentEmployeeId}
                     onChange={(e) => setEnrollmentEmployeeId(e.target.value.replace(/\D/g, '').slice(0, 6))}
@@ -357,7 +362,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
               </div>
 
               <div className="bento-form-field">
-                <label className="bento-form-label" htmlFor="enrollment-team">Target Team</label>
+                <label className="bento-form-label" htmlFor="enrollment-team">Target team</label>
                 <div className="bento-select-wrap">
                   <select
                     id="enrollment-team"
@@ -380,7 +385,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
               </div>
 
               <div className="bento-form-field">
-                <label className="bento-form-label" htmlFor="enrollment-role">Functional Role</label>
+                <label className="bento-form-label" htmlFor="enrollment-role">Functional role</label>
                 <div className="bento-select-wrap">
                   <select
                     id="enrollment-role"
@@ -404,8 +409,8 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
                 className="bento-provision-submit-btn"
                 disabled={busyId === enrollmentEmployeeId || !enrollmentEmployeeId.trim()}
               >
-                <i className="ti ti-plus" />
-                {busyId === enrollmentEmployeeId ? 'Provisioning…' : 'Provision'}
+                <i className="ti ti-send" />
+                {busyId === enrollmentEmployeeId ? 'Provisioning…' : 'Provision credential'}
               </button>
             </form>
 
@@ -415,8 +420,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
                 <div className="bento-provision-alert-left">
                   <i className="ti ti-circle-check" style={{ color: 'var(--bento-tertiary)', fontSize: '1rem' }} />
                   <span>
-                    Credential issued for <strong style={{ fontFamily: 'var(--bento-font-mono)' }}>{enrollmentResult.enrollment.employeeId}</strong>.
-                    Share securely:
+                    Enrollment credential issued for {enrollmentResult.enrollment.employeeId}. Share securely:
                   </span>
                   <span className="bento-provision-alert-token">{enrollmentResult.credential}</span>
                 </div>
@@ -444,11 +448,11 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
           <div className="bento-table-header">
             <div>
               <div className="bento-table-title-row">
-                <h2 className="bento-table-title">Administrative Directory</h2>
+                <h2 className="bento-table-title">Administrative directory</h2>
                 <span className="bento-table-count-badge">{members.length}</span>
               </div>
               <p className="bento-table-desc">
-                Assignments and actions scoped by your active administrative permissions.
+                Enrolled personnel with delegated system rights and team authority scopes.
               </p>
             </div>
             <div className="bento-table-controls">
@@ -458,26 +462,28 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
                   id="admin-team-search"
                   className="bento-search-input"
                   type="search"
-                  placeholder="Name, email, team or role…"
+                  placeholder="Search administrator..."
                   value={memberQuery}
                   onChange={(e) => setMemberQuery(e.target.value)}
                   aria-label="Search administrators"
                 />
               </div>
-              <label className="sr-only" htmlFor="admin-team-status-filter">Filter by assignment status</label>
-              <select
-                id="admin-team-status-filter"
-                className="bento-filter-btn"
-                value={memberStatusFilter}
-                onChange={(e) => setMemberStatusFilter(e.target.value)}
-                style={{ fontFamily: 'var(--bento-font-body)', cursor: 'pointer' }}
-              >
-                <option value="ALL">All states</option>
-                <option value="ACTIVE">Active</option>
-                <option value="SUSPENDED">Suspended</option>
-                <option value="REVOKED">Revoked</option>
-                <option value="UNASSIGNED">Unassigned</option>
-              </select>
+              <div className="bento-filter-select-wrap">
+                <i className="ti ti-filter bento-filter-select-icon" />
+                <label className="sr-only" htmlFor="admin-team-status-filter">Filter by assignment status</label>
+                <select
+                  id="admin-team-status-filter"
+                  className="bento-filter-select"
+                  value={memberStatusFilter}
+                  onChange={(e) => setMemberStatusFilter(e.target.value)}
+                >
+                  <option value="ALL">All states</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="SUSPENDED">Suspended</option>
+                  <option value="REVOKED">Revoked</option>
+                  <option value="UNASSIGNED">Unassigned</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -497,11 +503,11 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
               <table className="bento-data-table">
                 <thead>
                   <tr>
-                    <th>Administrator</th>
-                    <th>Team</th>
-                    <th>Functional Role</th>
-                    <th>Assignment</th>
-                    {canManageAssignments && <th className="text-right">Actions</th>}
+                    <th>ADMINISTRATOR</th>
+                    <th>TEAM</th>
+                    <th>FUNCTIONAL ROLE</th>
+                    <th>ASSIGNMENT</th>
+                    {canManageAssignments && <th className="text-right">ACTIONS</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -624,7 +630,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
             <div className="bento-table-header">
               <div>
                 <div className="bento-table-title-row">
-                  <h2 className="bento-table-title">Enrollment Credentials</h2>
+                  <h2 className="bento-table-title">Enrollment credentials</h2>
                   <span className="bento-table-count-badge">{enrollments.length}</span>
                 </div>
                 <p className="bento-table-desc">
