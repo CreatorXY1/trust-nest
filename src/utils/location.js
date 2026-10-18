@@ -19,12 +19,13 @@ export function resolveLocationString(location) {
 }
 
 export function getLocationMapEmbedUrl(location) {
-  if (location?.latitude == null || location?.longitude == null) return '';
+  if (location?.latitude == null || location?.longitude == null
+      || String(location.latitude).trim() === '' || String(location.longitude).trim() === '') return '';
 
   const latitude = Number(location.latitude);
   const longitude = Number(location.longitude);
 
-  if (Number.isNaN(latitude) || Number.isNaN(longitude)) return '';
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return '';
 
   const latSpan = 0.03;
   const lonSpan = 0.05;

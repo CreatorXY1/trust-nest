@@ -170,7 +170,7 @@ function createSecurityHeaderMiddleware({ helmet, clientOrigin, clientOrigins = 
                 fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
                 imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
                 connectSrc,
-                frameSrc: ["'self'", 'https://js.stripe.com', 'https://hooks.stripe.com', 'https://accounts.google.com'],
+                frameSrc: ["'self'", 'https://www.openstreetmap.org', 'https://js.stripe.com', 'https://hooks.stripe.com', 'https://accounts.google.com'],
                 formAction: ["'self'", 'https://accounts.google.com'],
                 upgradeInsecureRequests: isProduction ? [] : null,
             },

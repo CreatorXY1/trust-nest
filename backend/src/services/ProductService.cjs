@@ -75,7 +75,8 @@ class ProductService {
             condition: row.condition ?? 'NEW',
             conditionNote: row.condition_note ?? null,
             sellerId: row.seller_id,
-            sellerName: row.seller_name,
+            businessName: row.business_name,
+            sellerName: row.business_name,
             sellerVerified: row.seller_verified ?? false,
             escrowFee: parseFloat(row.escrow_fee ?? 2.50),
         };

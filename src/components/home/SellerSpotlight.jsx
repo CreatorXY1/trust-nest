@@ -40,7 +40,7 @@ export default function SellerSpotlight({ product }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="truncate text-lg font-display font-semibold text-navy-950">
-              {product.sellerName}
+              {product.businessName || 'Verified business'}
             </h3>
             <TrustBadge
               isVerified={product.sellerVerified}

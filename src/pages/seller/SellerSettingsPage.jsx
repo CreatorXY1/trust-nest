@@ -250,6 +250,8 @@ export default function SellerSettingsPage() {
                     return map[String(s ?? 'NOT_STARTED').toUpperCase()] ?? String(s).replaceAll('_', ' ');
                   };
                   const overallStatus = ob.overallStatus ?? ob.status ?? 'INCOMPLETE';
+                  const verifiedBusiness = ['VERIFIED', 'SELLER_ACTIVATED'].includes(String(overallStatus).toUpperCase())
+                    || ['VERIFIED', 'SELLER_ACTIVATED'].includes(String(onboarding?.business?.verificationStatus ?? '').toUpperCase());
                   const oc = statusColor(overallStatus);
                   return (
                     <>
@@ -275,11 +277,13 @@ export default function SellerSettingsPage() {
                         })}
                       </div>
                       <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13, lineHeight: 1.6 }}>
-                        Verified business identity cannot be changed through ordinary profile settings. Use the onboarding flow to resume incomplete registration or respond to a resubmission request.
+                        {verifiedBusiness
+                          ? 'Your verified business identity stays protected. Open Step 2 to add or update only its public map pin.'
+                          : 'Use the onboarding flow to resume business registration or respond to a resubmission request.'}
                       </p>
                       <div>
                         <Button type="button" variant="primary" onClick={() => navigate('/seller/onboarding?step=2')}>
-                          Open business identity
+                          {verifiedBusiness ? 'Update shop map location' : 'Open business identity'}
                         </Button>
                       </div>
                     </>
@@ -287,11 +291,11 @@ export default function SellerSettingsPage() {
                 })() : (
                   <>
                     <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13.5, lineHeight: 1.6 }}>
-                      Verified business identity cannot be changed through ordinary profile settings. Use the onboarding flow to resume incomplete registration or review the status of a submitted application.
+                      Use the secure onboarding flow to resume business registration or review the status of a submitted application.
                     </p>
                     <div>
                       <Button type="button" variant="primary" onClick={() => navigate('/seller/onboarding?step=2')}>
-                        Open business identity
+                        Open business registration
                       </Button>
                     </div>
                   </>
