@@ -63,28 +63,28 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
   {
     label: 'Trust, Safety & Resolution',
     modules: [
-      { id: 'disputes',      label: 'Disputes',      icon: '⚖',   team: '1', active: true, targetJob: 'Job 2.5' },
-      { id: 'buyer-support', label: 'Buyer Support', icon: '💬',  team: '1', active: true, targetJob: 'Job 2.9' },
-      { id: 'store-hub-recovery', label: 'Manager Recovery', icon: '🔑', team: '1', active: true, targetJob: 'Job 2.9' },
+      { id: 'disputes',      label: 'Disputes',      icon: 'ti ti-scale',   team: '1', active: true, targetJob: 'Job 2.5' },
+      { id: 'buyer-support', label: 'Buyer Support', icon: 'ti ti-message-circle',  team: '1', active: true, targetJob: 'Job 2.9' },
+      { id: 'store-hub-recovery', label: 'Manager Recovery', icon: 'ti ti-key', team: '1', active: true, targetJob: 'Job 2.9' },
     ],
   },
   {
     label: 'Marketplace & Catalog',
     modules: [
-      { id: 'products',      label: 'Products',      icon: '📦',  team: '2', active: true, targetJob: 'Job 2.9' },
+      { id: 'products',      label: 'Products',      icon: 'ti ti-package',  team: '2', active: true, targetJob: 'Job 2.9' },
     ],
   },
   {
     label: 'Finance & Escrow Settlement',
     modules: [
-      { id: 'payments',      label: 'Payments',      icon: '💳',  team: '3', active: true, targetJob: 'Job 2.9' },
+      { id: 'payments',      label: 'Payments',      icon: 'ti ti-credit-card',  team: '3', active: true, targetJob: 'Job 2.9' },
     ],
   },
   {
     label: 'Store Hub & Account Operations',
     modules: [
-      { id: 'store-hub',     label: 'Store Hub Management', icon: '🏬', team: '4', active: true, targetJob: 'Job 2.9' },
-      { id: 'users',         label: 'Buyer & Manager Accounts', icon: '👥', team: '4', active: true, targetJob: 'Job 2.5' },
+      { id: 'store-hub',     label: 'Store Hub Management', icon: 'ti ti-building-store', team: '4', active: true, targetJob: 'Job 2.9' },
+      { id: 'users',         label: 'Buyer & Manager Accounts', icon: 'ti ti-users', team: '4', active: true, targetJob: 'Job 2.5' },
     ],
   },
   {
@@ -97,7 +97,7 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
   {
     label: 'Cross-Team Collaboration',
     modules: [
-      { id: 'cases', label: 'Case Dockets & RFIs', icon: '🗂', team: 'all', active: true, targetJob: 'Job 2.8' },
+      { id: 'cases', label: 'Case Dockets & RFIs', icon: 'ti ti-folder', team: 'all', active: true, targetJob: 'Job 2.8' },
     ],
   },
   {
@@ -241,7 +241,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   );
 
   const currentMod = ALL_MODULES.find((m) => m.id === activeModule);
-  const icon = currentMod?.icon ?? '⊞';
+  const icon = currentMod?.icon ?? 'ti ti-layout-dashboard';
   const title = activeModule === 'dashboard' ? 'Dashboard' : currentMod?.label ?? 'Dashboard';
 
   const isBentoModule = ['dashboard', 'admin-team', 'delivery-gates'].includes(activeModule);
@@ -345,7 +345,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           <div className="topbar-left">
             <button type="button" className="sidebar-toggle" aria-label="Open navigation" aria-controls="admin-sidebar" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)}>☰</button>
             <span className="topbar-module-title">
-              {icon} {title}
+              <i className={icon} aria-hidden="true" /> {title}
             </span>
           </div>
           <div className="topbar-right">
