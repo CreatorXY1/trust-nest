@@ -223,14 +223,6 @@ class SellerController {
         }
     };
 
-    listPublicStoreDirectory = async (_req, res) => {
-        try {
-            return res.json(await this.sellerService.listPublicStoreDirectory());
-        } catch (err) {
-            console.error('[ListPublicStoreDirectory]', this.formatError(err));
-            return res.status(500).json({ message: 'Failed to load the store directory.' });
-        }
-    };
 }
 
 
