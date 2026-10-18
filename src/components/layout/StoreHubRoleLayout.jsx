@@ -6,6 +6,7 @@ import StoreHubVerificationPanel from '../../pages/storeHub/StoreHubVerification
 import ManagerWorkforcePanel from '../../pages/storeHub/ManagerWorkforcePanel';
 import ManagerProductCatalogPanel from '../../pages/storeHub/ManagerProductCatalogPanel';
 import StoreHubPayoutPanel from '../../pages/storeHub/StoreHubPayoutPanel';
+import StoreHubManagerSettingsPanel from '../../pages/storeHub/StoreHubManagerSettingsPanel';
 
 const roleHomes = { manager: '/manager', seller: '/seller/dashboard', delivery: '/delivery' };
 
@@ -96,6 +97,7 @@ export function ManagerPortalPage() {
       <h1 className="mt-2 text-3xl font-bold text-slate-900">{storeHubContext?.businessName ?? 'Manager workspace'}</h1>
       <StoreHubVerificationPanel businessId={storeHubContext?.businessId} />
       <ManagerWorkforcePanel businessId={storeHubContext?.businessId} />
+      {storeHubContext?.accessMode === 'OPERATIONAL' && <StoreHubManagerSettingsPanel />}
       {storeHubContext?.accessMode === 'OPERATIONAL' && <>
         <ManagerProductCatalogPanel />
         <StoreHubPayoutPanel role="MANAGER" />
