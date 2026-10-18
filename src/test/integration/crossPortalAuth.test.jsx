@@ -16,7 +16,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
 import { server } from '../mocks/server.js';
 import { AuthProvider } from '../../context/AuthContext';
@@ -130,7 +130,7 @@ function renderCustomerSite({ token = null, initialPath = '/' } = {}) {
           <Route element={<Layout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/products" element={<div data-testid="products-page">Products</div>} />
-            <Route path="/stores"   element={<div data-testid="stores-page">Stores</div>} />
+            <Route path="/stores"   element={<Navigate to="/products" replace />} />
             <Route path="/about"    element={<div data-testid="about-page">About</div>} />
           </Route>
           <Route path="/seller/dashboard" element={<div data-testid="seller-dashboard">Seller Dashboard</div>} />
@@ -185,6 +185,11 @@ describe('Unauthenticated access: both portals remain open', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('seller-dashboard')).not.toBeInTheDocument();
     });
+  });
+
+  it('E-4: legacy /stores URL redirects to products', async () => {
+    renderCustomerSite({ token: null, initialPath: '/stores' });
+    expect(await screen.findByTestId('products-page')).toBeInTheDocument();
   });
 
   it('E-3: unauthenticated → /seller/login renders seller auth shell', async () => {
@@ -593,7 +598,7 @@ describe('Account integrity: navigation never provisions accounts (all routes)',
               <Route element={<Layout />}>
                 <Route path="/"        element={<div>Home</div>} />
                 <Route path="/products" element={<div>Products</div>} />
-                <Route path="/stores"   element={<div>Stores</div>} />
+                <Route path="/stores"   element={<Navigate to="/products" replace />} />
                 <Route path="/about"    element={<div>About</div>} />
               </Route>
               <Route path="/seller/dashboard" element={<div data-testid="seller-dash">Dash</div>} />

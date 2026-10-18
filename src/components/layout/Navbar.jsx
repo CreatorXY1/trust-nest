@@ -56,7 +56,6 @@ export default function Navbar() {
   const navLinks = [
     { to: '/', label: 'Home' },
     { to: '/products', label: 'Products' },
-    { to: '/stores', label: 'Stores' },
     { to: '/about', label: 'About us' },
   ];
   if (portalLink) {

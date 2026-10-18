@@ -27,7 +27,6 @@ import OAuthCallbackPage from './pages/auth/OAuthCallbackPage';
 import SellerRegistrationGuidePage from './pages/seller/SellerRegistrationGuidePage';
 import ProductListPage from './pages/products/ProductListPage';
 import ProductDetailPage from './pages/products/ProductDetailPage';
-import StoreSearchPage from './pages/stores/StoreSearchPage';
 import CartPage from './pages/cart/CartPage';
 import CheckoutPage from './pages/checkout/CheckoutPage';
 import { OrderListPage, OrderDetailPage } from './pages/orders/OrderPages';
@@ -102,7 +101,7 @@ export default function App() {
                       <Route path="/about" element={<AboutPage />} />
                       <Route path="/products" element={<ProductListPage />} />
                       <Route path="/products/:id" element={<ProductDetailPage />} />
-                      <Route path="/stores" element={<StoreSearchPage />} />
+                      <Route path="/stores" element={<Navigate to="/products" replace />} />
                       <Route path="/cart" element={<CartPage />} />
                       {/* On the delivery host /login IS the Store Hub login.
                           Buyer sessions are bounced by the Store Hub guest

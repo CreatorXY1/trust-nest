@@ -663,23 +663,6 @@ class SellerRepository {
         return result.rows[0] ?? null;
     }
 
-    async listPublicStoreDirectory() {
-        const result = await this.db.query(
-            `SELECT b.id,
-                    COALESCE(NULLIF(BTRIM(b.legal_name), ''), NULLIF(BTRIM(b.display_name), '')) AS name,
-                    COALESCE(NULLIF(b.barangay, ''), NULLIF(b.business_city, ''), 'Davao City') AS district,
-                    COALESCE(NULLIF(b.business_type, ''), 'Local business') AS specialty,
-                    COALESCE(owner.avg_rating, 0)::numeric(3,2) AS rating
-               FROM businesses b
-               LEFT JOIN users owner ON owner.id = b.seller_account_id
-              WHERE b.status = 'ACTIVE'
-                AND b.verification_status = 'VERIFIED'
-                AND LOWER(COALESCE(b.business_city, '')) IN ('davao city', 'davao')
-              ORDER BY b.display_name ASC, b.id ASC`
-        );
-        return result.rows;
-    }
-
     async getSellerActiveBadges(sellerId) {
         const result = await this.db.query(
             `SELECT badge_type FROM seller_badges WHERE seller_id = $1 AND is_active = TRUE`,
