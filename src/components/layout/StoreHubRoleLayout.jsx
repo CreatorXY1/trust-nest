@@ -2,11 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { isBuyerUser } from '../../utils/authSession';
 import { PageLoader } from '../ui/Spinner';
-import StoreHubVerificationPanel from '../../pages/storeHub/StoreHubVerificationPanel';
-import ManagerWorkforcePanel from '../../pages/storeHub/ManagerWorkforcePanel';
-import ManagerProductCatalogPanel from '../../pages/storeHub/ManagerProductCatalogPanel';
-import StoreHubPayoutPanel from '../../pages/storeHub/StoreHubPayoutPanel';
-import StoreHubManagerSettingsPanel from '../../pages/storeHub/StoreHubManagerSettingsPanel';
+import StoreHubManagerPage from '../../pages/storeHub/StoreHubManagerPage';
 
 const roleHomes = { manager: '/manager', seller: '/seller/dashboard', delivery: '/delivery' };
 
@@ -90,19 +86,5 @@ export function StoreHubStatusPage() {
 }
 
 export function ManagerPortalPage() {
-  const { storeHubContext, logout } = useAuth();
-  return (
-    <main className="mx-auto max-w-5xl px-5 py-10">
-      <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Store Hub · Manager</p>
-      <h1 className="mt-2 text-3xl font-bold text-slate-900">{storeHubContext?.businessName ?? 'Manager workspace'}</h1>
-      <StoreHubVerificationPanel businessId={storeHubContext?.businessId} />
-      <ManagerWorkforcePanel businessId={storeHubContext?.businessId} />
-      {storeHubContext?.accessMode === 'OPERATIONAL' && <StoreHubManagerSettingsPanel />}
-      {storeHubContext?.accessMode === 'OPERATIONAL' && <>
-        <ManagerProductCatalogPanel />
-        <StoreHubPayoutPanel role="MANAGER" />
-      </>}
-      <button type="button" className="mt-6 rounded-xl border border-slate-300 px-4 py-2 font-semibold text-slate-700" onClick={logout}>Sign out</button>
-    </main>
-  );
+  return <StoreHubManagerPage />;
 }

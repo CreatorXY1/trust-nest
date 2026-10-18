@@ -1,0 +1,739 @@
+<!DOCTYPE html><html lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>TrustNest Hub Manager Portal - Business Product Catalog</title>
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-lowest": "#ffffff",
+            "surface-dim": "#cbdbf5",
+            "primary-fixed-dim": "#b4c5ff",
+            "tertiary-fixed-dim": "#4edea3",
+            "error-container": "#ffdad6",
+            "on-tertiary-fixed": "#002113",
+            "on-tertiary-fixed-variant": "#005236",
+            "background": "#f8f9ff",
+            "surface-variant": "#d3e4fe",
+            "on-tertiary": "#ffffff",
+            "secondary-container": "#dae2fd",
+            "surface-container-high": "#dce9ff",
+            "on-primary-fixed-variant": "#003ea8",
+            "surface-container": "#e5eeff",
+            "surface-bright": "#f8f9ff",
+            "surface-container-low": "#eff4ff",
+            "on-background": "#0b1c30",
+            "on-primary-fixed": "#00174b",
+            "tertiary-fixed": "#6ffbbe",
+            "tertiary-container": "#007d55",
+            "surface-tint": "#0053db",
+            "secondary": "#565e74",
+            "secondary-fixed": "#dae2fd",
+            "surface": "#f8f9ff",
+            "outline-variant": "#c3c6d7",
+            "on-error-container": "#93000a",
+            "on-primary-container": "#eeefff",
+            "secondary-fixed-dim": "#bec6e0",
+            "inverse-surface": "#213145",
+            "tertiary": "#006242",
+            "outline": "#737686",
+            "inverse-on-surface": "#eaf1ff",
+            "primary-container": "#2563eb",
+            "on-primary": "#ffffff",
+            "error": "#ba1a1a",
+            "on-secondary-container": "#5c647a",
+            "on-secondary-fixed": "#131b2e",
+            "on-surface": "#0b1c30",
+            "primary": "#004ac6",
+            "surface-container-highest": "#d3e4fe",
+            "primary-fixed": "#dbe1ff",
+            "on-tertiary-container": "#bdffdb",
+            "on-error": "#ffffff",
+            "on-secondary-fixed-variant": "#3f465c",
+            "inverse-primary": "#b4c5ff",
+            "on-secondary": "#ffffff",
+            "on-surface-variant": "#434655"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "1rem",
+            "gutter": "1.25rem",
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "gutter-desktop": "1.5rem",
+            "space-sm": "0.5rem",
+            "margin-desktop": "2rem",
+            "space-xl": "2rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "eyebrow-sm": ["Plus Jakarta Sans"],
+            "body-sm": ["Inter"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "label-md": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "headline-xl": ["Plus Jakarta Sans"],
+            "body-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "headline-xl-mobile": ["Plus Jakarta Sans"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "eyebrow-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-md": ["13px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "label-sm": ["11px", { "lineHeight": "16px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .resizer-line {
+      cursor: col-resize;
+      user-select: none;
+      touch-action: none;
+    }
+    .resizer-line:hover, .resizer-active {
+      background-color: #2563eb !important;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface antialiased min-h-screen flex selection:bg-primary selection:text-on-primary">
+<!-- Fixed Resizable SideNav Bar -->
+<aside class="bg-on-surface fixed top-0 left-0 h-full flex flex-col justify-between py-6 px-4 z-40 border-r border-outline-variant/20 transition-none select-none text-surface-container-lowest" id="sidebar-container" style="width: 260px;"><!-- Top Brand & Store Selector -->
+<div class="flex flex-col gap-6">
+  <!-- Brand Anchor -->
+  <div class="flex items-center gap-3 px-2">
+    <div class="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center text-surface-container-lowest shadow-md">
+      <span class="material-symbols-outlined text-headline-md" data-icon="shield_with_heart" style="font-variation-settings: &quot;FILL&quot; 1;">shield_with_heart</span>
+    </div>
+    <div class="flex flex-col overflow-hidden">
+      <span class="font-headline-md text-headline-md text-surface-container-lowest tracking-tight truncate leading-tight">TrustNest</span>
+      <span class="font-body-sm text-body-sm text-secondary-fixed-dim truncate">Hub Manager Portal</span>
+    </div>
+  </div>
+  <!-- Store Switcher CTA Button -->
+  <button class="flex items-center justify-between w-full px-3 py-2.5 rounded-lg bg-inverse-surface/60 border border-outline/30 text-surface-container-lowest hover:bg-inverse-surface/90 transition-colors duration-150 text-left" type="button">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <span class="material-symbols-outlined text-primary-fixed-dim text-body-lg" data-icon="storefront">storefront</span>
+      <div class="flex flex-col truncate">
+        <span class="font-label-md text-label-md truncate">Mandaue Foam Hub</span>
+        <span class="text-[11px] text-secondary-fixed-dim font-mono leading-none">Node ID: MF-CEB-091</span>
+      </div>
+    </div>
+    <span class="material-symbols-outlined text-body-md text-outline" data-icon="unfold_more">unfold_more</span>
+  </button>
+  <!-- Main Navigation Menu Tabs -->
+  <nav aria-label="Main Navigation" class="flex flex-col gap-1.5 mt-2">
+    <!-- Tab: Overview -->
+    <a class="text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-inverse-surface/40 px-4 py-3 flex items-center gap-3 font-body-md text-body-md rounded-lg transition-colors duration-150" href="#overview">
+      <span class="material-symbols-outlined" data-icon="dashboard">dashboard</span>
+      <span class="font-label-md text-label-md">Overview</span>
+    </a>
+    <!-- Tab: Verification -->
+    <a class="text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-inverse-surface/40 px-4 py-3 flex items-center gap-3 font-body-md text-body-md rounded-lg transition-colors duration-150" href="#verification">
+      <span class="material-symbols-outlined" data-icon="verified_user">verified_user</span>
+      <span class="font-label-md text-label-md">Verification</span>
+    </a>
+    <!-- Tab: Workforce -->
+    <a class="text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-inverse-surface/40 px-4 py-3 flex items-center gap-3 font-body-md text-body-md rounded-lg transition-colors duration-150" href="#workforce">
+      <span class="material-symbols-outlined" data-icon="group">group</span>
+      <span class="font-label-md text-label-md">Workforce</span>
+    </a>
+    <!-- Tab: Catalog (ACTIVE MATCH) -->
+    <a class="text-surface-container-lowest font-label-md text-label-md bg-primary-container/20 border-l-4 border-primary-container px-4 py-3 flex items-center gap-3 rounded-r-lg transition-colors duration-150" href="#catalog">
+      <span class="material-symbols-outlined text-primary-fixed-dim" data-icon="inventory_2" style="font-variation-settings: &quot;FILL&quot; 1;">inventory_2</span>
+      <span class="">Catalog</span>
+    </a>
+    <!-- Tab: Payouts -->
+    <a class="text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-inverse-surface/40 px-4 py-3 flex items-center gap-3 font-body-md text-body-md rounded-lg transition-colors duration-150" href="#payouts">
+      <span class="material-symbols-outlined" data-icon="account_balance_wallet">account_balance_wallet</span>
+      <span class="font-label-md text-label-md">Payouts</span>
+    </a>
+  </nav>
+</div>
+<!-- Footer Utility Links -->
+<div class="flex flex-col gap-1 border-t border-outline-variant/15 pt-4">
+  <a class="text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-inverse-surface/40 px-4 py-2.5 flex items-center gap-3 font-body-md text-body-md rounded-lg transition-colors" href="#settings">
+    <span class="material-symbols-outlined text-body-lg" data-icon="settings">settings</span>
+    <span class="font-label-md text-label-md">Settings</span>
+  </a>
+  <a class="text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-inverse-surface/40 px-4 py-2.5 flex items-center gap-3 font-body-md text-body-md rounded-lg transition-colors" href="#support">
+    <span class="material-symbols-outlined text-body-lg" data-icon="help">help</span>
+    <span class="font-label-md text-label-md">Support</span>
+  </a>
+  <div class="px-4 py-2 mt-2 flex items-center gap-2 border-t border-outline-variant/10 text-secondary-fixed-dim text-label-sm font-label-sm">
+    <span class="w-2 h-2 rounded-full bg-tertiary-fixed-dim"></span>
+    <span class="">System Online v4.2.1-prod</span>
+  </div>
+</div>
+<!-- Draggable Sidebar Resizer Handle -->
+<div class="resizer-line absolute top-0 -right-1 w-2 h-full bg-transparent hover:bg-primary-container/80 transition-colors z-50" id="sidebar-resizer" title="Drag to resize, double click to reset"></div></aside>
+<!-- Main Canvas Wrapper -->
+<div class="flex-1 flex flex-col min-h-screen ml-[260px] bg-background" id="content-container">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-30 bg-surface-container-lowest border-b border-outline-variant/30 px-8 py-3.5 flex justify-between items-center shadow-sm"><!-- Left: Brand / Store Badge & Global Search Cluster -->
+<div class="flex items-center gap-6 flex-1 max-w-2xl">
+  <div class="flex items-center gap-2.5">
+    
+    
+  </div>
+  <!-- Global SKU & General Search -->
+  <div class="flex items-center gap-2 pr-2 text-on-surface"><span class="material-symbols-outlined text-primary text-body-lg" data-icon="inventory_2">inventory_2</span><span class="font-headline-md text-body-lg font-semibold tracking-tight">Catalog</span></div><div class="relative w-full max-w-sm hidden sm:block">
+    <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-body-lg" data-icon="search">search</span>
+    <input class="w-full bg-background border border-outline-variant/40 rounded-lg pl-9 pr-4 py-1.5 text-body-md text-on-surface placeholder-secondary focus:outline-none focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all" placeholder="Search orders, staff, SKUs..." type="text">
+  </div>
+</div>
+<!-- Center & Right: Navigation Links, Utilities & Profile -->
+<div class="flex items-center gap-5">
+  <!-- Center / Secondary Hub Links -->
+  <div class="hidden xl:flex items-center gap-6 font-label-md text-label-md text-on-surface-variant">
+    <a class="hover:text-on-surface transition-colors" href="#live-metrics">Live Metrics</a>
+    
+    
+  </div>
+  <!-- Trailing Utility Icons -->
+  <div class="flex items-center gap-1 border-l border-outline-variant/30 pl-3">
+    <!-- Theme Toggle -->
+    <button aria-label="Toggle Theme" class="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors" type="button">
+      <span class="material-symbols-outlined text-headline-md" data-icon="light_mode">light_mode</span>
+    </button>
+    <!-- Notification Bell -->
+    <button aria-label="Notifications" class="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors relative" type="button">
+      <span class="material-symbols-outlined text-headline-md" data-icon="notifications">notifications</span>
+      <span class="absolute top-2 right-2 w-2 h-2 bg-error rounded-full ring-2 ring-surface-container-lowest"></span>
+    </button>
+    <!-- Security / Compliance Shield -->
+    <button aria-label="Security Status" class="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors" type="button">
+      
+    </button>
+  </div>
+  <!-- Manager Avatar Profile (Jose Manuel) -->
+  <div class="flex items-center gap-3 pl-3 border-l border-outline-variant/30">
+    <div class="relative flex items-center justify-center w-9 h-9 rounded-full bg-primary font-bold text-surface-container-lowest text-label-md shadow-sm">
+      <span class="">JM</span>
+      <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-tertiary-fixed-dim rounded-full border-2 border-surface-container-lowest"></span>
+    </div>
+    <div class="hidden lg:flex flex-col text-left">
+      <span class="font-label-md text-label-md text-on-surface leading-tight font-semibold">Jose Manuel</span>
+      <span class="font-body-sm text-body-sm text-secondary">Regional Hub Dir.</span>
+    </div>
+  </div>
+</div></header>
+<!-- Main Bento Grid Content Canvas -->
+<main class="flex-1 p-6 md:p-8 space-y-8 max-w-7xl w-full mx-auto">
+<!-- Page Title & Operational Eyebrow -->
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-outline-variant/20 pb-5">
+<div>
+
+<h1 class="font-headline-xl text-headline-xl text-on-surface tracking-tight">Business product catalog</h1>
+<p class="font-body-md text-body-md text-secondary mt-1.5 max-w-3xl">
+            Add and maintain products recognized by your business. Sellers can create listings only from active catalog products. SKU is required and unique within this business; barcode and GTIN are optional.
+          </p>
+</div>
+<div class="flex items-center gap-2"><button class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-outline-variant/40 bg-surface-container-lowest text-on-surface hover:bg-surface-container font-label-md text-label-md transition-all active:scale-[0.98] shadow-sm" type="button">
+  <span class="material-symbols-outlined text-body-md" data-icon="refresh">refresh</span>
+  <span class="">Refresh catalog</span>
+</button>
+<button class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-outline-variant/40 bg-surface-container-lowest text-on-surface hover:bg-surface-container font-label-md text-label-md transition-all active:scale-[0.98] shadow-sm" type="button">
+  <span class="material-symbols-outlined text-body-md" data-icon="upload_file">upload_file</span>
+  <span class="">Batch Import</span>
+</button>
+<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-secondary-fixed text-on-secondary-fixed text-label-sm font-label-sm">
+  <span class="material-symbols-outlined text-label-sm" data-icon="storefront">storefront</span>
+  Store ID: MNL-HUB-0482
+</span></div>
+</div>
+<!-- BENTO SECTION 1: Register New Catalog Item Form -->
+<section class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-6 sm:p-8 shadow-sm transition-shadow hover:shadow-md">
+<!-- Section Header -->
+<div class="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-outline-variant/30">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined" data-icon="add_circle">add_circle</span>
+</div>
+<div>
+<h2 class="font-headline-md text-headline-md text-on-surface">Register New Catalog Item</h2>
+<p class="font-body-sm text-body-sm text-secondary">Fill in mandatory identifiers and specification tiers for multi-seller fulfillment.</p>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-high text-primary font-label-sm text-label-sm border border-primary/20">
+<span class="material-symbols-outlined text-label-sm" data-icon="sync">sync</span>
+              Syncs to Seller App
+            </span>
+</div>
+</div>
+<!-- Form Fields Grid -->
+<form class="mt-6 space-y-6" onsubmit="event.preventDefault();">
+<!-- Row 1: SKU | Product Name | Category -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-5">
+<!-- Business SKU -->
+<div class="md:col-span-4 flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface flex items-center gap-1" for="sku-input">
+                Business SKU <span class="text-error">*</span>
+</label>
+<input class="w-full bg-surface border border-outline-variant/50 rounded-lg px-3.5 py-2.5 text-body-md text-on-surface font-label-md focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all" id="sku-input" placeholder="e.g. FNB-JDI-COF250" type="text" value="FNB-JDI-COF250">
+<span class="font-body-sm text-body-sm text-secondary">SKU identifies this catalog entry and cannot be changed after creation. Example: FNB-JDI-COF250.</span>
+</div>
+<!-- Product Name -->
+<div class="md:col-span-5 flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface flex items-center gap-1" for="product-name">
+                Product name <span class="text-error">*</span>
+</label>
+<input class="w-full bg-surface border border-outline-variant/50 rounded-lg px-3.5 py-2.5 text-body-md text-on-surface focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all" id="product-name" placeholder="Enter standard business product title" type="text" value="Ergonomic Office Desk">
+<span class="font-body-sm text-body-sm text-secondary">Descriptive universal name displayed on marketplace listings.</span>
+</div>
+<!-- Category Dropdown -->
+<div class="md:col-span-3 flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface flex items-center gap-1" for="category-select">
+                Category <span class="text-error">*</span>
+</label>
+<div class="relative">
+<select class="w-full appearance-none bg-surface border border-outline-variant/50 rounded-lg px-3.5 py-2.5 text-body-md text-on-surface focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all pr-10" id="category-select">
+<option selected="">Furniture</option>
+<option>Kitchen &amp; Dining</option>
+<option>Shoe &amp; Apparel</option>
+<option>Consumer Electronics</option>
+<option>Home Storage</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-secondary pointer-events-none text-body-lg" data-icon="expand_more">expand_more</span>
+</div>
+<span class="font-body-sm text-body-sm text-secondary">Governs commission and escrow brackets.</span>
+</div>
+</div>
+<!-- Row 2: Barcode | GTIN | Stock | Price | Escrow Fee -->
+<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-5">
+<!-- Barcode -->
+<div class="md:col-span-2 flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface" for="barcode-input">Barcode (optional)</label>
+<input class="w-full bg-surface border border-outline-variant/50 rounded-lg px-3.5 py-2.5 text-body-md text-on-surface focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all" id="barcode-input" placeholder="e.g. 012345678901" type="text">
+<span class="font-body-sm text-body-sm text-secondary">UPC / EAN identifier</span>
+</div>
+<!-- GTIN -->
+<div class="md:col-span-3 flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface" for="gtin-input">GTIN (optional)</label>
+<input class="w-full bg-surface border border-outline-variant/50 rounded-lg px-3.5 py-2.5 text-body-md text-on-surface focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all" id="gtin-input" placeholder="e.g. 4801234567897" type="text">
+<span class="font-body-sm text-body-sm text-secondary">Enter a valid 8, 12, 13, or 14 digit GTIN format.</span>
+</div>
+<!-- Total Available Stock -->
+<div class="md:col-span-2 flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface flex items-center gap-1" for="stock-input">
+                Total available stock <span class="text-error">*</span>
+</label>
+<input class="w-full bg-surface border border-outline-variant/50 rounded-lg px-3.5 py-2.5 text-body-md text-on-surface focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all font-label-md" id="stock-input" min="0" type="number" value="25">
+<span class="font-body-sm text-body-sm text-secondary">Hub warehouse ceiling</span>
+</div>
+<!-- Original Price -->
+<div class="md:col-span-2 flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface flex items-center gap-1" for="price-input">
+                Original price (PHP) <span class="text-error">*</span>
+</label>
+<input class="w-full bg-surface border border-outline-variant/50 rounded-lg px-3.5 py-2.5 text-body-md text-on-surface focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all font-label-md" id="price-input" type="text" value="₱12,499.00">
+<span class="font-body-sm text-body-sm text-secondary">Standard reference MSRP</span>
+</div>
+<!-- Escrow Fee % (Locked) -->
+<div class="md:col-span-3 flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface flex items-center justify-between">
+<span class="">Escrow fee %</span>
+<span class="inline-flex items-center gap-1 text-label-sm font-label-sm text-secondary">
+<span class="material-symbols-outlined text-sm" data-icon="lock">lock</span> Locked
+                </span>
+</label>
+<div class="relative">
+<input class="w-full bg-surface-container/60 border border-outline-variant/40 rounded-lg px-3.5 py-2.5 text-body-md text-on-surface-variant font-label-md cursor-not-allowed select-none pl-9" readonly="" type="text" value="2.5% - Set by Admin Finance team">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-secondary text-body-md" data-icon="shield">shield</span>
+</div>
+<span class="font-body-sm text-body-sm text-secondary">Managers cannot modify locked financial tiers.</span>
+</div>
+</div>
+<!-- Row 3: Product Description -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface flex items-center justify-between" for="product-desc">
+<span class="">Product description</span>
+<span class="font-body-sm text-body-sm text-secondary">Max 2,000 characters</span>
+</label>
+<textarea class="w-full bg-surface border border-outline-variant/50 rounded-lg px-3.5 py-2.5 text-body-md text-on-surface focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all resize-y" id="product-desc" rows="3">Heavy-duty, dual-motor motorized sit-stand office workstation engineered for retail back-offices and premium enterprise workspaces.</textarea>
+<span class="font-body-sm text-body-sm text-secondary">Detail structural integrity, warranty stipulations, and assembly guidelines for merchant verification.</span>
+</div>
+<!-- Row 4: Two Sub-Columns: Specifications & Variants -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
+<!-- Specifications -->
+<div class="flex flex-col gap-1.5 bg-surface-container-low/60 p-4 rounded-xl border border-outline-variant/30">
+<div class="flex items-center justify-between mb-1">
+<label class="font-label-md text-label-md text-on-surface flex items-center gap-1.5" for="specs-input">
+<span class="material-symbols-outlined text-primary text-body-lg" data-icon="tune">tune</span>
+                  Specifications (one per line)
+                </label>
+<span class="text-label-sm font-label-sm text-secondary">Key: Value format</span>
+</div>
+<textarea class="w-full bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-3 font-body-sm text-body-sm text-on-surface focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all font-mono" id="specs-input" placeholder="Frame Material: Powder Coated Steel
+Motor Count: Dual Motors
+Height Adjustment: 70cm - 120cm
+Load Capacity: 120kg" rows="4">Frame Material: Powder Coated Steel
+Motor Count: Dual Motors
+Height Adjustment: 70cm - 120cm
+Load Capacity: 120kg</textarea>
+<span class="font-body-sm text-body-sm text-secondary">Auto-parsed into structured technical metadata badges for online buyers.</span>
+</div>
+<!-- Variants -->
+<div class="flex flex-col gap-1.5 bg-surface-container-low/60 p-4 rounded-xl border border-outline-variant/30">
+<div class="flex items-center justify-between mb-1">
+<label class="font-label-md text-label-md text-on-surface flex items-center gap-1.5" for="variants-input">
+<span class="material-symbols-outlined text-primary text-body-lg" data-icon="palette">palette</span>
+                  Variants (one per line)
+                </label>
+<span class="text-label-sm font-label-sm text-secondary">Attribute pairings</span>
+</div>
+<textarea class="w-full bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-3 font-body-sm text-body-sm text-on-surface focus:ring-2 focus:ring-primary-container focus:border-transparent transition-all font-mono" id="variants-input" placeholder="Size: Standard 120cm / Color: Matte Black
+Size: Executive 150cm / Color: Matte Black
+Size: Standard 120cm / Color: Walnut" rows="4">Size: Standard 120cm / Color: Matte Black
+Size: Executive 150cm / Color: Matte Black
+Size: Standard 120cm / Color: Walnut Grain</textarea>
+<span class="font-body-sm text-body-sm text-secondary">Listing sellers select valid attributes during marketplace inventory assignment.</span>
+</div>
+</div>
+<!-- Row 5: Product Photos Uploader Zone -->
+<div class="flex flex-col gap-2 pt-2">
+<label class="font-label-md text-label-md text-on-surface flex items-center justify-between">
+<span class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-primary text-body-lg" data-icon="photo_library">photo_library</span>
+                Product photos (optional, up to 15)
+              </span>
+<span class="font-body-sm text-body-sm text-secondary">JPEG, PNG, WebP, or GIF (Max 10 MB per photo)</span>
+</label>
+<div class="border-2 border-dashed border-outline-variant hover:border-primary-container bg-surface-container-low/40 rounded-xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-colors group">
+<div class="w-12 h-12 rounded-full bg-surface-container flex items-center justify-center text-primary group-hover:scale-110 transition-transform mb-3 shadow-sm">
+<span class="material-symbols-outlined text-headline-md" data-icon="cloud_upload">cloud_upload</span>
+</div>
+<p class="font-label-md text-label-md text-on-surface">
+<span class="text-primary hover:underline font-bold">Click to attach product photos</span> or drag &amp; drop files here
+              </p>
+<p class="font-body-sm text-body-sm text-secondary mt-1">High resolution clear white-background master packshots recommended.</p>
+<!-- Quick Attachment Button from Screen Requirement -->
+<button class="mt-4 px-4 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant/60 text-on-surface font-label-md text-label-md hover:bg-surface-container transition-colors shadow-sm inline-flex items-center gap-2" type="button">
+<span class="material-symbols-outlined text-body-md" data-icon="attach_file">attach_file</span>
+                Attach product photos
+              </button>
+</div>
+</div>
+<!-- Submission Action Bar -->
+<div class="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-outline-variant/30">
+<div class="flex items-center gap-2 text-secondary font-body-sm text-body-sm">
+<span class="material-symbols-outlined text-body-md text-tertiary" data-icon="verified">verified</span>
+<span class="">Items undergo automatic SKU ledger hash verification upon creation.</span>
+</div>
+<div class="flex items-center gap-3 w-full sm:w-auto">
+<button class="w-full sm:w-auto px-5 py-2.5 rounded-lg border border-outline-variant/50 text-on-surface font-label-md text-label-md hover:bg-surface-container transition-colors" type="reset">
+                Clear Form
+              </button>
+<button class="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-primary-container text-surface-container-lowest font-label-md text-label-md hover:bg-primary shadow-sm hover:shadow transition-all active:scale-[0.98] inline-flex items-center justify-center gap-2" type="submit">
+<span class="material-symbols-outlined text-body-md" data-icon="add_box">add_box</span>
+<span class="">Add catalog product</span>
+</button>
+</div>
+</div>
+</form>
+</section>
+<!-- BENTO SECTION 2: Registered Master Catalog Products Bento Table -->
+<section class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl overflow-hidden shadow-sm transition-shadow hover:shadow-md">
+<!-- Table Toolbar -->
+<div class="p-6 border-b border-outline-variant/30 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+<div class="flex items-center gap-3">
+<h2 class="font-headline-md text-headline-md text-on-surface">Registered Master Catalog Products</h2>
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-surface-container text-primary font-label-sm text-label-sm border border-outline-variant/30">
+              3 items listed
+            </span>
+</div>
+<!-- Controls: Filter & Export -->
+<div class="flex flex-wrap items-center gap-3">
+<!-- Search SKU/Category Filter -->
+<div class="relative min-w-[240px]">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-body-md" data-icon="filter_list">filter_list</span>
+<input class="w-full bg-surface border border-outline-variant/40 rounded-lg pl-9 pr-3 py-1.5 text-body-sm text-on-surface placeholder-secondary focus:ring-2 focus:ring-primary-container focus:outline-none" placeholder="Filter SKU or category..." type="text">
+</div>
+<!-- CSV Export Button -->
+<button class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border border-outline-variant/50 text-on-surface hover:bg-surface-container font-label-md text-label-md transition-all active:scale-[0.98]" type="button">
+<span class="material-symbols-outlined text-body-md" data-icon="download">download</span>
+<span class="">Export CSV</span>
+</button>
+</div>
+</div>
+<!-- Master Data Table Responsive Container -->
+<div class="overflow-x-auto custom-scrollbar">
+<table class="w-full text-left border-collapse min-w-[800px]">
+<thead>
+<tr class="bg-surface-container-low/70 border-b border-outline-variant/30">
+<th class="py-3.5 px-6 font-label-md text-label-md text-secondary" scope="col">Product &amp; SKU</th>
+<th class="py-3.5 px-6 font-label-md text-label-md text-secondary" scope="col">Category</th>
+<th class="py-3.5 px-6 font-label-md text-label-md text-secondary" scope="col">Catalog Status</th>
+<th class="py-3.5 px-6 font-label-md text-label-md text-secondary" scope="col">Escrow Fee</th>
+<th class="py-3.5 px-6 font-label-md text-label-md text-secondary text-right" scope="col">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/20">
+<!-- Row 1: Cooking Pot Set -->
+<tr class="hover:bg-surface-container-low/40 transition-colors">
+<td class="py-4 px-6">
+<div class="flex items-center gap-3.5">
+<img class="w-12 h-12 rounded-lg object-cover border border-outline-variant/40 bg-surface" data-alt="Professional studio photography of a premium 8-piece polished stainless steel cooking pot cookware set arranged with glass lids on an immaculate bright countertop with soft ambient reflection and architectural modern lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAWaCoILtw8xmepl8UzV4FvkBpWoxooUUlLWMKitxs_Q_V6JNXtKWDcL9LMN107MOTxCzRQCBE9FtvduP91Pa24X7T4HAz564eDcx--F3E8Rwusq16sGD3ebo4crO7uTirgX7VOEqAmC5JsqyA0POfP3GuLQu3Q1JrYbtTtALhCL3UxAJQrjVsSNyJvQpXfxftZt2qRthXc6BFseKJ_tjgEuUiH0MLW10ge6s2cSnBuT7O7XHAZMmH-">
+<div class="flex flex-col">
+<span class="font-headline-md text-body-lg font-semibold text-on-surface">8-Piece Stainless Steel Cooking Pot Set</span>
+<span class="font-mono text-body-sm text-secondary">SKU: KIT-SS-CPS8-001</span>
+</div>
+</div>
+</td>
+<td class="py-4 px-6 font-body-md text-body-md text-on-surface">
+                  Kitchen &amp; Dining
+                </td>
+<td class="py-4 px-6">
+<!-- ACTIVE Status Badge -->
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-label-sm bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]">
+<span class="w-1.5 h-1.5 rounded-full bg-[#059669]"></span>
+                    ACTIVE
+                  </span>
+</td>
+<td class="py-4 px-6">
+<span class="inline-flex items-center gap-1 font-label-md text-label-md text-on-surface">
+                    2.5%
+                    <span class="material-symbols-outlined text-sm text-secondary" data-icon="lock" title="Locked by Admin Finance team">lock</span>
+</span>
+</td>
+<td class="py-4 px-6 text-right">
+<div class="inline-flex items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant/40 hover:bg-surface-container text-on-surface font-label-md text-label-md transition-colors" type="button">
+                      Edit
+                    </button>
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant/40 hover:bg-surface-container text-on-surface font-label-md text-label-md transition-colors" type="button">
+                      Images
+                    </button>
+<button class="px-3 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-error font-label-md text-label-md transition-colors" type="button">
+                      Deactivate
+                    </button>
+</div>
+</td>
+</tr>
+<!-- Row 2: Addidas Shoes -->
+<tr class="hover:bg-surface-container-low/40 transition-colors">
+<td class="py-4 px-6">
+<div class="flex items-center gap-3.5">
+<img class="w-12 h-12 rounded-lg object-cover border border-outline-variant/40 bg-surface" data-alt="High-contrast commercial product shot of clean white athletic sneakers footwear styled with neutral grey accents on a spotless light studio surface illuminated with crisp balanced daylight illumination." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBqbVqh2ZI32l4cgM9_qlNnFKGfCPpAzlhoV9uNczTO1VbFlQAq_rdEhZ-4sTuGLHQ7szPqNrXMZ9jHvPOJ5xZUbu0OZGptyenGUdd_a-Ng4gKVrSa1cx0kZJpy0__ocngdq7BHu3PLn0hXD1EQbQsk7B6g3N8AMJ002Z5pdMaLJ_8j4aVctiUL5-VlpV7JjRJLPA2CO_voeb6paXwoLOyN1T0Lfhp9rcI4TPlyxkk2paz8E0foiWYg">
+<div class="flex flex-col">
+<span class="font-headline-md text-body-lg font-semibold text-on-surface">Addidas Shoes</span>
+<span class="font-mono text-body-sm text-secondary">SKU: SHOE-ADDIDAS-WHITE-43</span>
+</div>
+</div>
+</td>
+<td class="py-4 px-6 font-body-md text-body-md text-on-surface">
+                  Shoe
+                </td>
+<td class="py-4 px-6">
+<!-- INACTIVE Status Badge -->
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-label-sm bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+<span class="w-1.5 h-1.5 rounded-full bg-[#64748B]"></span>
+                    INACTIVE
+                  </span>
+</td>
+<td class="py-4 px-6">
+<span class="inline-flex items-center gap-1 font-label-md text-label-md text-on-surface">
+                    2.5%
+                    <span class="material-symbols-outlined text-sm text-secondary" data-icon="lock" title="Locked by Admin Finance team">lock</span>
+</span>
+</td>
+<td class="py-4 px-6 text-right">
+<div class="inline-flex items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant/40 hover:bg-surface-container text-on-surface font-label-md text-label-md transition-colors" type="button">
+                      Edit
+                    </button>
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant/40 hover:bg-surface-container text-on-surface font-label-md text-label-md transition-colors" type="button">
+                      Images
+                    </button>
+<button class="px-3 py-1.5 rounded-lg border border-emerald-300 hover:bg-emerald-50 text-tertiary font-label-md text-label-md transition-colors" type="button">
+                      Activate
+                    </button>
+</div>
+</td>
+</tr>
+<!-- Row 3: Brighton Budget Sofa Bed -->
+<tr class="hover:bg-surface-container-low/40 transition-colors">
+<td class="py-4 px-6">
+<div class="flex items-center gap-3.5">
+<img class="w-12 h-12 rounded-lg object-cover border border-outline-variant/40 bg-surface" data-alt="Minimalist modern living space featuring a stylish charcoal grey convertible sofa bed with clean scandinavian wooden legs, staged with soft textured cushions against a crisp light neutral wall in balanced morning sunshine." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBZC2cO6LFMbBEItQsWOYQoZjqzpnqv_Io2F4BSe8yBS2YACE0Kb6DldRroeF7hrVomokphKIa9rqDp8GHF_StKV-zLC4cODG1j76Ms8WNcG4UIQYBE2Zk8sJwrRN0F991PgZNbCcLGBDqFphpoiEToLzLjb4hhaE7PmlLkPu-UV5Cr0ppNsFNWwWWxwu3zS-2r5QJp0Msjl9x7EeG6nfbL7tydgeRY59texVanmXa0WcqWnpiWtPBa">
+<div class="flex flex-col">
+<span class="font-headline-md text-body-lg font-semibold text-on-surface">Brighton Budget Sofa Bed</span>
+<span class="font-mono text-body-sm text-secondary">SKU: FUR-SFB-BBS-001</span>
+</div>
+</div>
+</td>
+<td class="py-4 px-6 font-body-md text-body-md text-on-surface">
+                  Furniture
+                </td>
+<td class="py-4 px-6">
+<!-- ACTIVE Status Badge -->
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-label-sm bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]">
+<span class="w-1.5 h-1.5 rounded-full bg-[#059669]"></span>
+                    ACTIVE
+                  </span>
+</td>
+<td class="py-4 px-6">
+<span class="inline-flex items-center gap-1 font-label-md text-label-md text-on-surface">
+                    2.5%
+                    <span class="material-symbols-outlined text-sm text-secondary" data-icon="lock" title="Locked by Admin Finance team">lock</span>
+</span>
+</td>
+<td class="py-4 px-6 text-right">
+<div class="inline-flex items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant/40 hover:bg-surface-container text-on-surface font-label-md text-label-md transition-colors" type="button">
+                      Edit
+                    </button>
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant/40 hover:bg-surface-container text-on-surface font-label-md text-label-md transition-colors" type="button">
+                      Images
+                    </button>
+<button class="px-3 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-error font-label-md text-label-md transition-colors" type="button">
+                      Deactivate
+                    </button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Table Pagination Footer -->
+<div class="px-6 py-4 bg-surface border-t border-outline-variant/30 flex flex-col sm:flex-row items-center justify-between gap-4">
+<p class="font-body-sm text-body-sm text-secondary">
+            Showing <span class="font-semibold text-on-surface">3</span> of <span class="font-semibold text-on-surface">3</span> business-registered items
+          </p>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant/30 text-secondary bg-surface-container-low cursor-not-allowed font-label-md text-label-sm inline-flex items-center gap-1" disabled="" type="button">
+<span class="material-symbols-outlined text-sm" data-icon="chevron_left">chevron_left</span>
+              Previous
+            </button>
+<button class="px-3 py-1.5 rounded-lg border border-outline-variant/30 text-secondary bg-surface-container-low cursor-not-allowed font-label-md text-label-sm inline-flex items-center gap-1" disabled="" type="button">
+              Next
+              <span class="material-symbols-outlined text-sm" data-icon="chevron_right">chevron_right</span>
+</button>
+</div>
+</div>
+</section>
+</main>
+<!-- Bottom Hub Status Footer -->
+<footer class="mt-auto border-t border-outline-variant/20 bg-surface-container-lowest px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-secondary text-body-sm font-body-sm">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed-dim"></span>
+<span class="">Catalog Sync Engine: <strong class="text-on-surface">Connected &amp; Healthy</strong></span>
+</div>
+<div>
+<span class="">TrustNest Store Hub Portal • Version 4.19.2-bento</span>
+</div>
+</footer>
+</div>
+<!-- Draggable Sidebar Resizer Script with Persistence -->
+<script>
+    (function initSidebarResizer() {
+      const STORAGE_KEY = 'trustnest_sidebar_width';
+      const DEFAULT_WIDTH = 260;
+      const MIN_WIDTH = 200;
+      const MAX_WIDTH = 420;
+
+      const sidebar = document.getElementById('sidebar-container');
+      const content = document.getElementById('content-container');
+      const resizer = document.getElementById('sidebar-resizer');
+
+      if (!sidebar || !content || !resizer) return;
+
+      // Restore saved width from localStorage if exists
+      const savedWidth = localStorage.getItem(STORAGE_KEY);
+      if (savedWidth) {
+        const parsed = parseInt(savedWidth, 10);
+        if (!isNaN(parsed) && parsed >= MIN_WIDTH && parsed <= MAX_WIDTH) {
+          applyWidth(parsed);
+        }
+      }
+
+      function applyWidth(width) {
+        sidebar.style.width = width + 'px';
+        content.style.marginLeft = width + 'px';
+      }
+
+      let isDragging = false;
+
+      resizer.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        resizer.classList.add('resizer-active');
+        document.body.style.cursor = 'col-resize';
+        document.body.classList.add('select-none');
+        e.preventDefault();
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        let newWidth = e.clientX;
+        if (newWidth < MIN_WIDTH) newWidth = MIN_WIDTH;
+        if (newWidth > MAX_WIDTH) newWidth = MAX_WIDTH;
+        applyWidth(newWidth);
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (isDragging) {
+          isDragging = false;
+          resizer.classList.remove('resizer-active');
+          document.body.style.cursor = '';
+          document.body.classList.remove('select-none');
+          const currentWidth = parseInt(sidebar.style.width, 10) || DEFAULT_WIDTH;
+          localStorage.setItem(STORAGE_KEY, currentWidth.toString());
+        }
+      });
+
+      // Double-click reset to 260px
+      resizer.addEventListener('dblclick', () => {
+        applyWidth(DEFAULT_WIDTH);
+        localStorage.setItem(STORAGE_KEY, DEFAULT_WIDTH.toString());
+      });
+    })();
+  </script>
+
+
+
+
+
+
+</body></html>

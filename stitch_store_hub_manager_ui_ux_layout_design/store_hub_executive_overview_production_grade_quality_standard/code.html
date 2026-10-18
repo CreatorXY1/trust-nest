@@ -1,0 +1,534 @@
+<!DOCTYPE html><html class="h-full bg-surface" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>TrustNest Hub Manager Portal - Overview</title>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary-container": "#bdffdb",
+            "on-error-container": "#93000a",
+            "primary-fixed": "#dbe1ff",
+            "outline": "#737686",
+            "inverse-on-surface": "#eaf1ff",
+            "on-primary-fixed-variant": "#003ea8",
+            "on-primary-container": "#eeefff",
+            "tertiary-fixed": "#6ffbbe",
+            "surface-container-high": "#dce9ff",
+            "on-primary": "#ffffff",
+            "secondary": "#565e74",
+            "secondary-container": "#dae2fd",
+            "secondary-fixed-dim": "#bec6e0",
+            "tertiary-container": "#007d55",
+            "secondary-fixed": "#dae2fd",
+            "on-secondary": "#ffffff",
+            "on-secondary-container": "#5c647a",
+            "surface-bright": "#f8f9ff",
+            "surface-container-low": "#eff4ff",
+            "on-secondary-fixed-variant": "#3f465c",
+            "on-surface-variant": "#434655",
+            "surface-variant": "#d3e4fe",
+            "inverse-primary": "#b4c5ff",
+            "outline-variant": "#c3c6d7",
+            "surface-dim": "#cbdbf5",
+            "on-tertiary-fixed": "#002113",
+            "background": "#f8f9ff",
+            "surface-container": "#e5eeff",
+            "tertiary-fixed-dim": "#4edea3",
+            "on-background": "#0b1c30",
+            "error": "#ba1a1a",
+            "surface-container-lowest": "#ffffff",
+            "on-surface": "#0b1c30",
+            "surface": "#f8f9ff",
+            "primary-fixed-dim": "#b4c5ff",
+            "on-error": "#ffffff",
+            "surface-tint": "#0053db",
+            "on-tertiary": "#ffffff",
+            "on-secondary-fixed": "#131b2e",
+            "tertiary": "#006242",
+            "primary-container": "#2563eb",
+            "on-primary-fixed": "#00174b",
+            "on-tertiary-fixed-variant": "#005236",
+            "surface-container-highest": "#d3e4fe",
+            "primary": "#004ac6",
+            "inverse-surface": "#213145",
+            "error-container": "#ffdad6"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin-desktop": "2rem",
+            "space-xs": "0.25rem",
+            "gutter": "1.25rem",
+            "space-xl": "2rem",
+            "margin": "1rem",
+            "gutter-desktop": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-md": "1rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "label-sm": ["Inter"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "body-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "headline-xl-mobile": ["Plus Jakarta Sans"],
+            "body-sm": ["Inter"],
+            "eyebrow-sm": ["Plus Jakarta Sans"],
+            "label-md": ["Inter"],
+            "headline-xl": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "label-sm": ["11px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "eyebrow-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" }],
+            "label-md": ["13px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="h-full bg-surface text-on-surface antialiased flex overflow-hidden">
+<!-- ================= SIDEBAR NAVIGATION (SHARED COMPONENT) ================= -->
+<aside class="fixed top-0 left-0 h-full w-[260px] flex flex-col justify-between py-6 px-4 z-40 bg-on-surface border-r border-outline-variant/20 select-none box-border" id="sidebar-nav" style="width: 260px;">
+<div class="space-y-6">
+<!-- Brand & Hub Context -->
+<div class="px-3 flex items-center justify-between">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center text-surface-container-lowest shadow-md">
+<span class="material-symbols-outlined text-[24px]" data-icon="shield_with_heart" data-weight="fill" style="font-variation-settings: &quot;FILL&quot; 1;">shield_with_heart</span>
+</div>
+<div class="truncate">
+<h1 class="text-headline-md font-headline-md text-surface-container-lowest tracking-tight">TrustNest</h1>
+<p class="text-body-sm font-body-sm text-secondary-fixed-dim">Hub Manager Portal</p>
+</div>
+</div>
+</div>
+<!-- Store Switcher Contextual Action -->
+<div class="px-2">
+<button class="w-full bg-inverse-surface/60 border border-outline/20 rounded-lg p-2.5 flex items-center justify-between text-left hover:bg-inverse-surface transition-colors duration-150">
+<div class="flex items-center gap-2.5 min-w-0">
+<div class="w-7 h-7 rounded bg-primary-fixed/20 text-primary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]" data-icon="store">store</span>
+</div>
+<div class="truncate">
+<p class="text-label-sm font-label-sm text-surface-container-lowest truncate">Mandaue Foam Hub</p>
+<p class="text-body-sm font-body-sm text-secondary-fixed-dim text-[10px]">Node ID: MF-CEB-091</p>
+</div>
+</div>
+</button>
+</div>
+<!-- Navigation Tabs (Active: Overview) -->
+<nav class="space-y-1">
+<!-- Overview (ACTIVE MATCH) -->
+<a class="text-surface-container-lowest font-label-md bg-primary-container/20 border-l-4 border-primary-container px-4 py-3 flex items-center gap-3 rounded-r-lg truncate" href="#overview">
+<span class="material-symbols-outlined text-[20px] shrink-0" data-icon="dashboard">dashboard</span>
+<span class="truncate">Overview</span>
+</a>
+<!-- Verification -->
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-inverse-surface/40 px-4 py-3 flex items-center gap-3 font-body-md transition-colors rounded-lg truncate" href="#verification">
+<span class="material-symbols-outlined text-[20px] shrink-0" data-icon="verified_user">verified_user</span>
+<span class="truncate">Verification</span>
+</a>
+<!-- Workforce -->
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-inverse-surface/40 px-4 py-3 flex items-center gap-3 font-body-md transition-colors rounded-lg truncate" href="#workforce">
+<span class="material-symbols-outlined text-[20px] shrink-0" data-icon="group">group</span>
+<span class="truncate">Workforce</span>
+</a>
+<!-- Catalog -->
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-inverse-surface/40 px-4 py-3 flex items-center gap-3 font-body-md transition-colors rounded-lg truncate" href="#catalog">
+<span class="material-symbols-outlined text-[20px] shrink-0" data-icon="inventory_2">inventory_2</span>
+<span class="truncate">Catalog</span>
+</a>
+<!-- Payouts -->
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-inverse-surface/40 px-4 py-3 flex items-center gap-3 font-body-md transition-colors rounded-lg truncate" href="#payouts">
+<span class="material-symbols-outlined text-[20px] shrink-0" data-icon="account_balance_wallet">account_balance_wallet</span>
+<span class="truncate">Payouts</span>
+</a>
+</nav>
+</div>
+<!-- Sidebar Footer Tabs -->
+<div class="pt-4 border-t border-outline/20 space-y-1">
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-inverse-surface/40 px-4 py-2.5 flex items-center gap-3 font-body-md transition-colors rounded-lg truncate" href="#settings">
+<span class="material-symbols-outlined text-[20px] shrink-0" data-icon="settings">settings</span>
+<span class="truncate">Settings</span>
+</a>
+<a class="text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-inverse-surface/40 px-4 py-2.5 flex items-center gap-3 font-body-md transition-colors rounded-lg truncate" href="#support">
+<span class="material-symbols-outlined text-[20px] shrink-0" data-icon="help">help</span>
+<span class="truncate">Support</span>
+</a>
+<div class="px-4 py-3 mt-2 bg-inverse-surface/30 rounded-lg flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed-dim animate-pulse"></span>
+<span class="text-body-sm font-body-sm text-secondary-fixed-dim text-[11px] whitespace-nowrap">System Online</span>
+</div>
+<span class="text-label-sm font-label-sm text-secondary-fixed-dim text-[10px]">v4.2.1-prod</span>
+</div>
+</div>
+<!-- Draggable Vertical Resize Handle -->
+<div class="absolute top-0 right-0 w-2 h-full cursor-col-resize select-none flex items-center justify-center group z-50 hover:bg-primary-container/20 transition-colors" id="sidebar-resizer" title="Drag to resize sidebar (Double-click to reset)">
+<div class="w-[2px] h-10 bg-outline-variant/30 rounded group-hover:bg-primary-container group-hover:h-16 group-hover:w-[3px] transition-all duration-200"></div>
+</div>
+</aside>
+<!-- ================= MAIN CONTENT CANVAS ================= -->
+<div class="flex-1 flex flex-col h-screen overflow-hidden" id="main-content-canvas" style="margin-left: 260px;">
+<!-- Top Navigation Bar (Shared Component Header) -->
+<header class="flex justify-between items-center w-full px-8 py-3.5 bg-surface-container-lowest border-b border-outline-variant/30 sticky top-0 z-30 shadow-sm shrink-0">
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-3">
+
+
+</div>
+<div class="flex items-center gap-2 pr-2"><span class="text-headline-md font-headline-md text-on-surface text-[18px] tracking-tight font-semibold">Overview</span></div><div class="relative w-72">
+<span class="material-symbols-outlined absolute left-3 top-2.5 text-[18px] text-outline" data-icon="search">search</span>
+<input class="w-full pl-9 pr-4 py-1.5 bg-surface text-body-sm font-body-sm text-on-surface rounded-lg border border-outline-variant/40 focus:ring-2 focus:ring-primary focus:outline-none transition-all placeholder:text-outline" placeholder="Search orders, staff, SKUs..." type="text">
+</div>
+</div>
+<div class="flex items-center gap-6">
+<nav class="hidden lg:flex items-center gap-6">
+<a class="text-primary font-bold border-b-2 border-primary pb-1 text-body-md font-body-md" href="#live-metrics">Live Metrics</a>
+
+
+</nav>
+<div class="flex items-center gap-3 border-l border-outline-variant/30 pl-6"><button class="w-9 h-9 rounded-lg border border-outline-variant/30 text-secondary hover:text-on-surface hover:bg-surface-container flex items-center justify-center transition-colors" onclick="document.documentElement.classList.toggle('dark')" title="Toggle light/dark appearance"><span class="material-symbols-outlined text-[20px]">light_mode</span></button><button class="w-9 h-9 rounded-lg border border-outline-variant/30 text-secondary hover:text-on-surface hover:bg-surface-container flex items-center justify-center transition-colors relative" title="Notifications"><span class="material-symbols-outlined text-[20px]" data-icon="notifications">notifications</span><span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-primary ring-2 ring-surface-container-lowest"></span></button><div class="flex items-center gap-3 pl-2"><div class="w-9 h-9 rounded-full bg-primary-fixed text-primary font-headline-md flex items-center justify-center border border-outline-variant/40 text-sm font-bold shadow-xs">JM</div><div class="hidden xl:block text-left"><p class="text-label-md font-label-md text-on-surface leading-tight">Jose Manuel</p><p class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">Regional Hub Dir.</p></div></div></div>
+</div>
+</header>
+<!-- Scrollable Executive Dashboard Bento Canvas -->
+<main class="flex-1 overflow-y-auto px-8 py-6 space-y-6">
+<!-- Executive Overview Title & Action Row -->
+<section class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+<div>
+
+<h2 class="text-headline-lg font-headline-lg text-on-surface tracking-tight">Store Hub Overview</h2>
+<p class="text-body-md font-body-md text-on-surface-variant mt-0.5">
+            Executive operational summary, store health metrics, and quick managerial shortcuts for Mandaue Foam Central Inventory Node.
+          </p>
+</div>
+<div class="flex items-center gap-3 shrink-0">
+<button class="px-4 py-2 bg-surface-container-lowest border border-outline-variant/40 rounded-lg text-label-md font-label-md text-on-surface hover:bg-surface-container transition-colors flex items-center gap-2 shadow-xs active:scale-[0.98]">
+<span class="material-symbols-outlined text-[18px] text-secondary" data-icon="download">download</span>
+            Export Report
+          </button>
+<button class="px-4 py-2 bg-primary-container text-surface-container-lowest rounded-lg text-label-md font-label-md hover:bg-primary transition-all flex items-center gap-2 shadow-sm active:scale-[0.98]">
+<span class="material-symbols-outlined text-[18px]" data-icon="tune">tune</span>
+            Store Settings
+          </button>
+</div>
+</section>
+<!-- ================= TOP ROW: 4 KEY KPI BENTO CARDS ================= -->
+<section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6"><!-- Card 1: Trust & Compliance --><div class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/30 shadow-xs hover:border-outline/50 hover:shadow-md transition-all flex flex-col justify-between h-full"><div class="space-y-3"><div><div class="flex items-center justify-between mb-3"><span class="text-eyebrow-sm font-eyebrow-sm text-on-surface-variant">TRUST &amp; COMPLIANCE</span><span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-label-sm font-label-sm bg-tertiary-fixed/30 text-tertiary border border-tertiary-fixed-dim/40"><span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>100% Verified</span></div><div class="flex items-baseline gap-2"><span class="text-headline-xl font-headline-xl text-on-surface">99.8</span><span class="text-body-md font-body-md text-on-surface-variant">/ 100 Score</span></div></div><div class="bg-surface-container-low p-3 rounded-lg border border-outline-variant/20"><p class="text-body-sm font-body-sm text-on-surface-variant">Tier 1 Corporate Clearance active.<br>Scheduled next audit: <span class="font-semibold text-on-surface">Oct 2025</span>.</p></div></div><div class="pt-4 mt-4 border-t border-outline-variant/20 flex items-center justify-between"><span class="text-body-sm font-body-sm text-tertiary flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">verified</span> Zero Violations</span><a class="text-label-md font-label-md text-primary-container hover:text-primary flex items-center gap-0.5 font-semibold" href="#verification">View Credentials <span class="material-symbols-outlined text-[16px]">arrow_forward</span></a></div></div><!-- Card 2: Active Personnel --><div class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/30 shadow-xs hover:border-outline/50 hover:shadow-md transition-all flex flex-col justify-between h-full"><div class="space-y-3"><div><div class="flex items-center justify-between mb-3"><span class="text-eyebrow-sm font-eyebrow-sm text-on-surface-variant">ACTIVE PERSONNEL</span><span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-label-sm font-label-sm bg-tertiary-fixed/30 text-tertiary border border-tertiary-fixed/40"><span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span> Live Shift</span></div><div class="flex items-baseline gap-2"><span class="text-headline-xl font-headline-xl text-on-surface">3</span><span class="text-body-md font-body-md text-on-surface-variant">Active sellers &amp; dispatch</span></div></div><div class="grid grid-cols-3 gap-2 bg-surface-container-low p-2.5 rounded-lg border border-outline-variant/20 text-center"><div><p class="text-label-md font-label-md text-on-surface">2</p><p class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">Floor Sales</p></div><div class="border-x border-outline-variant/30"><p class="text-label-md font-label-md text-on-surface">1</p><p class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">In Transit</p></div><div><p class="text-label-md font-label-md text-on-surface">0</p><p class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">Pending</p></div></div></div><div class="pt-4 mt-4 border-t border-outline-variant/20 flex items-center justify-between"><span class="text-body-sm font-body-sm text-on-surface-variant flex items-center gap-1"><span class="material-symbols-outlined text-[16px] text-tertiary">radio_button_checked</span> All On Duty</span><a class="text-label-md font-label-md text-primary-container hover:text-primary flex items-center gap-0.5 font-semibold" href="#workforce">Manage Workforce <span class="material-symbols-outlined text-[16px]">arrow_forward</span></a></div></div><!-- Card 3: Catalog Sync --><div class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/30 shadow-xs hover:border-outline/50 hover:shadow-md transition-all flex flex-col justify-between h-full"><div class="space-y-3"><div><div class="flex items-center justify-between mb-3"><span class="text-eyebrow-sm font-eyebrow-sm text-on-surface-variant">CATALOG SYNC</span><span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-sm font-label-sm bg-primary-fixed/30 text-primary border border-primary-fixed/50 font-semibold">98.4% Fill Rate</span></div><div class="flex items-baseline gap-2"><span class="text-headline-xl font-headline-xl text-on-surface">3</span><span class="text-body-md font-body-md text-on-surface-variant">Active SKUs (84 Units)</span></div></div><div class="bg-surface-container-low p-3 rounded-lg border border-outline-variant/20"><p class="text-body-sm font-body-sm text-on-surface-variant">Assigned inventory value: <span class="font-semibold text-on-surface">₱1,240,500</span> across 84 available stock units.</p></div></div><div class="pt-4 mt-4 border-t border-outline-variant/20 flex items-center justify-between"><span class="text-body-sm font-body-sm text-tertiary flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">check_circle</span> Hub Synced</span><a class="text-label-md font-label-md text-primary-container hover:text-primary flex items-center gap-0.5 font-semibold" href="#catalog">Open Catalog <span class="material-symbols-outlined text-[16px]">arrow_forward</span></a></div></div><!-- Card 4: Next Settlement --><div class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/30 shadow-xs hover:border-outline/50 hover:shadow-md transition-all flex flex-col justify-between h-full"><div class="space-y-3"><div><div class="flex items-center justify-between mb-3"><span class="text-eyebrow-sm font-eyebrow-sm text-on-surface-variant">NEXT SETTLEMENT</span><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-label-sm font-label-sm bg-tertiary-fixed/30 text-tertiary border border-tertiary-fixed/50 font-semibold">+8.4% vs last</span></div><div class="flex items-baseline gap-1"><span class="text-headline-xl font-headline-xl text-on-surface tracking-tight">₱3,428,950</span></div></div><div class="bg-surface-container-low p-3 rounded-lg border border-outline-variant/20"><p class="text-body-sm font-body-sm text-on-surface-variant">Scheduled release: <span class="font-semibold text-on-surface">July 15</span> to BPI Bank <span class="font-mono text-on-surface font-semibold">•••• 4821</span>.</p></div></div><div class="pt-4 mt-4 border-t border-outline-variant/20 flex items-center justify-between"><span class="text-body-sm font-body-sm text-on-surface-variant flex items-center gap-1"><span class="material-symbols-outlined text-[16px] text-tertiary">lock</span> Escrow Secured</span><a class="text-label-md font-label-md text-primary-container hover:text-primary flex items-center gap-0.5 font-semibold" href="#payouts">View Payouts <span class="material-symbols-outlined text-[16px]">arrow_forward</span></a></div></div></section>
+<!-- ================= MIDDLE BENTO GRID ================= -->
+<section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+<!-- Activity Feed Bento Module (Col-span 7) -->
+<div class="lg:col-span-7 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/30 shadow-xs flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between mb-4 pb-3 border-b border-outline-variant/20">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]" data-icon="rss_feed">rss_feed</span>
+</div>
+<div>
+<h3 class="text-headline-md font-headline-md text-on-surface text-[17px]">Live Store Operations Feed</h3>
+<p class="text-body-sm font-body-sm text-on-surface-variant">Real-time audit events verified by TrustNest ledger</p>
+</div>
+</div>
+<span class="inline-flex items-center gap-1.5 text-label-sm font-label-sm text-tertiary bg-tertiary-fixed/20 px-2.5 py-1 rounded-full">
+<span class="w-2 h-2 rounded-full bg-tertiary animate-ping"></span> Realtime Stream
+              </span>
+</div>
+<!-- Activity Items -->
+<div class="space-y-4">
+<!-- Item 1 -->
+<div class="flex items-start gap-3.5 p-3 rounded-lg hover:bg-surface-bright transition-colors border border-transparent hover:border-outline-variant/20">
+<div class="w-9 h-9 rounded-full bg-primary-fixed/40 text-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]" data-icon="local_shipping">local_shipping</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline justify-between gap-2">
+<p class="text-label-md font-label-md text-on-surface truncate">Jonny L. completed delivery route #104</p>
+<span class="text-body-sm font-body-sm text-on-surface-variant shrink-0 text-[11px]">8 mins ago</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">
+                    Customer signature captured via mobile validator. 4 furniture sets delivered safely to Cebu IT Park.
+                  </p>
+</div>
+</div>
+<!-- Item 2 -->
+<div class="flex items-start gap-3.5 p-3 rounded-lg hover:bg-surface-bright transition-colors border border-transparent hover:border-outline-variant/20">
+<div class="w-9 h-9 rounded-full bg-surface-container text-on-surface flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]" data-icon="edit_note">edit_note</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline justify-between gap-2">
+<p class="text-label-md font-label-md text-on-surface truncate">Maria Santos updated SKU KIT-SS-CPS8-001</p>
+<span class="text-body-sm font-body-sm text-on-surface-variant shrink-0 text-[11px]">34 mins ago</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">
+                    Adjusted warehouse quantity (+12 units) following inbound container shipment validation.
+                  </p>
+</div>
+</div>
+<!-- Item 3 -->
+<div class="flex items-start gap-3.5 p-3 rounded-lg hover:bg-surface-bright transition-colors border border-transparent hover:border-outline-variant/20">
+<div class="w-9 h-9 rounded-full bg-tertiary-fixed/30 text-tertiary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]" data-icon="payments">payments</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline justify-between gap-2">
+<p class="text-label-md font-label-md text-on-surface truncate">Bi-weekly payout batch #98421 cleared to BPI</p>
+<span class="text-body-sm font-body-sm text-on-surface-variant shrink-0 text-[11px]">2 hours ago</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">
+                    Settlement transfer of ₱842,500 approved with zero reserve deductions. Reference code: TR-98214.
+                  </p>
+</div>
+</div>
+<!-- Item 4 -->
+<div class="flex items-start gap-3.5 p-3 rounded-lg hover:bg-surface-bright transition-colors border border-transparent hover:border-outline-variant/20">
+<div class="w-9 h-9 rounded-full bg-primary-fixed/30 text-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]" data-icon="verified_user">verified_user</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-baseline justify-between gap-2">
+<p class="text-label-md font-label-md text-on-surface truncate">Annual corporate audit certificate verified</p>
+<span class="text-body-sm font-body-sm text-on-surface-variant shrink-0 text-[11px]">Yesterday</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">
+                    TrustNest Security Committee validated SEC &amp; DTI renewed compliance documents for Mandaue Foam Hub.
+                  </p>
+</div>
+</div>
+</div>
+</div>
+<div class="pt-3 border-t border-outline-variant/20 flex items-center justify-between text-body-sm font-body-sm">
+<span class="text-on-surface-variant text-[12px]">Showing latest 4 system transactions</span>
+<a class="text-primary-container font-label-md hover:underline flex items-center gap-1" href="#audit-trail">
+              View Complete Audit Log <span class="material-symbols-outlined text-[16px]" data-icon="east">east</span>
+</a>
+</div>
+</div>
+<!-- Store Health, Security Seal & Manager Launchpad (Col-span 5) -->
+<div class="lg:col-span-5 space-y-6"><!-- Health & Escrow Guarantee Seal --><div class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/30 shadow-xs relative overflow-hidden"><div class="absolute -right-6 -bottom-6 text-surface-container/60 pointer-events-none"><span class="material-symbols-outlined text-[140px]" data-icon="shield">shield</span></div><div class="relative z-10"><div class="flex items-center justify-between mb-4"><span class="text-eyebrow-sm font-eyebrow-sm text-on-surface-variant">STORE HUB INTEGRITY</span><span class="px-2.5 py-0.5 bg-tertiary-fixed/30 text-tertiary rounded-full text-label-sm font-label-sm font-bold flex items-center gap-1 border border-tertiary-fixed/40"><span class="material-symbols-outlined text-[14px]">lock</span> ACTIVE ESCROW</span></div><div class="flex items-center gap-4 mb-4"><div class="w-12 h-12 rounded-xl bg-on-surface text-surface-container-lowest flex items-center justify-center shrink-0 shadow-sm"><span class="material-symbols-outlined text-[28px] text-tertiary-fixed-dim">security</span></div><div><h4 class="text-headline-md font-headline-md text-on-surface text-[18px]">Escrow &amp; Vault Active</h4><p class="text-body-sm font-body-sm text-on-surface-variant">AES-256 Vault Encryption • PCI DSS Level 1</p></div></div><div class="space-y-2.5 bg-surface-container-low p-3.5 rounded-lg border border-outline-variant/20 mb-4"><div class="flex items-center justify-between text-body-sm font-body-sm"><span class="text-on-surface-variant flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-tertiary"></span> Seller Mobile App Sync</span><span class="font-semibold text-on-surface">Synchronized (1.2s delay)</span></div><div class="flex items-center justify-between text-body-sm font-body-sm"><span class="text-on-surface-variant flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-tertiary"></span> Store Escrow Reserve</span><span class="font-semibold text-on-surface">₱500,000 (Guaranteed)</span></div><div class="flex items-center justify-between text-body-sm font-body-sm"><span class="text-on-surface-variant flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-primary-container"></span> Node IP Address</span><span class="font-mono text-on-surface text-[12px]">120.28.194.88 (Verified)</span></div><div class="flex items-center justify-between text-body-sm font-body-sm pt-1 border-t border-outline-variant/20"><span class="text-on-surface-variant flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-tertiary"></span> Ledger Anchor Hash</span><span class="font-mono text-primary font-semibold text-[11px]">0x7F9B...4D2E</span></div></div><div class="flex items-center justify-between pt-1"><p class="text-body-sm font-body-sm text-on-surface-variant text-[11px] leading-relaxed flex-1 mr-3">Protected under TrustNest Hub Guarantee Protocol. All personnel actions are cryptographically sealed.</p><a class="text-label-md font-label-md text-primary-container hover:underline whitespace-nowrap font-semibold" href="#verification">Verify Seal</a></div></div></div><!-- Quick Action Shortcuts / Launchpad --><div class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/30 shadow-xs"><div class="flex items-center justify-between mb-3"><h3 class="text-eyebrow-sm font-eyebrow-sm text-on-surface-variant">MANAGER LAUNCHPAD</h3><span class="text-body-sm font-body-sm text-outline text-[11px]">Quick Actions</span></div><div class="grid grid-cols-2 gap-3"><a class="p-3.5 bg-surface-container-low rounded-lg border border-outline-variant/30 hover:border-primary-container hover:bg-surface-container transition-all group flex flex-col justify-between" href="#catalog"><div class="w-8 h-8 rounded-md bg-primary-fixed/40 text-primary flex items-center justify-center group-hover:scale-105 transition-transform"><span class="material-symbols-outlined text-[18px]">add_box</span></div><div class="mt-3"><p class="text-label-md font-label-md text-on-surface group-hover:text-primary font-semibold">Add Product</p><p class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">Catalog SKU creation</p></div></a><a class="p-3.5 bg-surface-container-low rounded-lg border border-outline-variant/30 hover:border-primary-container hover:bg-surface-container transition-all group flex flex-col justify-between" href="#workforce"><div class="w-8 h-8 rounded-md bg-secondary-fixed/50 text-secondary flex items-center justify-center group-hover:scale-105 transition-transform"><span class="material-symbols-outlined text-[18px]">person_add</span></div><div class="mt-3"><p class="text-label-md font-label-md text-on-surface group-hover:text-primary font-semibold">Invite Worker</p><p class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">Generate QR invite</p></div></a><a class="p-3.5 bg-surface-container-low rounded-lg border border-outline-variant/30 hover:border-primary-container hover:bg-surface-container transition-all group flex flex-col justify-between" href="#payouts"><div class="w-8 h-8 rounded-md bg-tertiary-fixed/30 text-tertiary flex items-center justify-center group-hover:scale-105 transition-transform"><span class="material-symbols-outlined text-[18px]">account_balance</span></div><div class="mt-3"><p class="text-label-md font-label-md text-on-surface group-hover:text-primary font-semibold">Payout Account</p><p class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">Review bank wiring</p></div></a><a class="p-3.5 bg-surface-container-low rounded-lg border border-outline-variant/30 hover:border-primary-container hover:bg-surface-container transition-all group flex flex-col justify-between" href="#verification"><div class="w-8 h-8 rounded-md bg-surface-container text-on-surface flex items-center justify-center group-hover:scale-105 transition-transform"><span class="material-symbols-outlined text-[18px]">policy</span></div><div class="mt-3"><p class="text-label-md font-label-md text-on-surface group-hover:text-primary font-semibold">Download Proof</p><p class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">Official seal PDF</p></div></a></div></div></div>
+</section>
+<!-- ================= BOTTOM ROW: RECENT STORE ACTIVITY & ORDER SNAPSHOT ================= -->
+<section class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/30 shadow-xs mb-8">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-outline-variant/20 gap-3">
+<div>
+<h3 class="text-headline-md font-headline-md text-on-surface text-[18px]">Today's Hub Transactions Snapshot</h3>
+<p class="text-body-sm font-body-sm text-on-surface-variant">Live store fulfillment and cashier counter settlements at Mandaue Foam Central</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-body-sm font-body-sm text-on-surface-variant">Auto-updating</span>
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+</div>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left text-body-md font-body-md mt-2">
+<thead>
+<tr class="text-eyebrow-sm font-eyebrow-sm text-on-surface-variant border-b border-outline-variant/20">
+<th class="py-3 px-3">ORDER / REF ID</th>
+<th class="py-3 px-3">PRODUCT ITEM (SKU)</th>
+<th class="py-3 px-3">STORE CHANNEL / STAFF</th>
+<th class="py-3 px-3">AMOUNT</th>
+<th class="py-3 px-3">STATUS</th>
+<th class="py-3 px-3 text-right">ACTION</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/20">
+<!-- Row 1 -->
+<tr class="hover:bg-surface-bright transition-colors">
+<td class="py-3.5 px-3">
+<span class="font-mono font-semibold text-on-surface text-label-md">#ORD-2025-8841</span>
+<p class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">10:42 AM Today</p>
+</td>
+<td class="py-3.5 px-3">
+<div class="font-medium text-on-surface">Queen Comfort Spring Mattress</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">SKU: MF-MATT-QC-004</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-primary-fixed text-primary flex items-center justify-center text-[10px] font-bold">
+                      MS
+                    </div>
+<span class="text-body-sm font-body-sm text-on-surface">Maria S. (Floor)</span>
+</div>
+</td>
+<td class="py-3.5 px-3 font-semibold text-on-surface">₱18,450.00</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-sm font-label-sm bg-tertiary-fixed/30 text-tertiary border border-tertiary-fixed/40">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span> Settled
+                  </span>
+</td>
+<td class="py-3.5 px-3 text-right">
+<button class="text-primary-container hover:text-primary text-label-md font-label-md inline-flex items-center gap-1">
+                    Details <span class="material-symbols-outlined text-[14px]" data-icon="chevron_right">chevron_right</span>
+</button>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="hover:bg-surface-bright transition-colors">
+<td class="py-3.5 px-3">
+<span class="font-mono font-semibold text-on-surface text-label-md">#ORD-2025-8840</span>
+<p class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">09:15 AM Today</p>
+</td>
+<td class="py-3.5 px-3">
+<div class="font-medium text-on-surface">Nordic Ergonomic Office Recliner</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">SKU: MF-CHR-ERG-902</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-surface-container text-on-surface flex items-center justify-center text-[10px] font-bold">
+                      RC
+                    </div>
+<span class="text-body-sm font-body-sm text-on-surface">Ramon C. (Counter)</span>
+</div>
+</td>
+<td class="py-3.5 px-3 font-semibold text-on-surface">₱8,990.00</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-sm font-label-sm bg-tertiary-fixed/30 text-tertiary border border-tertiary-fixed/40">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span> Settled
+                  </span>
+</td>
+<td class="py-3.5 px-3 text-right">
+<button class="text-primary-container hover:text-primary text-label-md font-label-md inline-flex items-center gap-1">
+                    Details <span class="material-symbols-outlined text-[14px]" data-icon="chevron_right">chevron_right</span>
+</button>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="hover:bg-surface-bright transition-colors">
+<td class="py-3.5 px-3">
+<span class="font-mono font-semibold text-on-surface text-label-md">#ORD-2025-8839</span>
+<p class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">08:30 AM Today</p>
+</td>
+<td class="py-3.5 px-3">
+<div class="font-medium text-on-surface">Solid Oak Dining Suite 6-Seater</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant text-[11px]">SKU: MF-DS-OAK-001</div>
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2">
+<div class="w-6 h-6 rounded-full bg-primary-fixed text-primary flex items-center justify-center text-[10px] font-bold">
+                      JL
+                    </div>
+<span class="text-body-sm font-body-sm text-on-surface">Jonny L. (Dispatch)</span>
+</div>
+</td>
+<td class="py-3.5 px-3 font-semibold text-on-surface">₱42,500.00</td>
+<td class="py-3.5 px-3">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-sm font-label-sm bg-primary-fixed/30 text-primary border border-primary-fixed/40">
+<span class="material-symbols-outlined text-[14px]" data-icon="local_shipping">local_shipping</span> In Transit
+                  </span>
+</td>
+<td class="py-3.5 px-3 text-right">
+<button class="text-primary-container hover:text-primary text-label-md font-label-md inline-flex items-center gap-1">
+                    Track <span class="material-symbols-outlined text-[14px]" data-icon="chevron_right">chevron_right</span>
+</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+</div>
+<!-- ================= RESIZE INTERACTIVE CONTROLLER ================= -->
+<script>
+(function() {
+  const sidebar = document.getElementById('sidebar-nav');
+  const mainContent = document.getElementById('main-content-canvas');
+  const resizer = document.getElementById('sidebar-resizer');
+
+  if (!sidebar || !mainContent || !resizer) return;
+
+  const MIN_WIDTH = 200;
+  const MAX_WIDTH = 420;
+  const DEFAULT_WIDTH = 260;
+  const STORAGE_KEY = 'trustnest_sidebar_width';
+
+  function applySidebarWidth(width, animate = false) {
+    const clamped = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, width));
+    if (animate) {
+      sidebar.style.transition = 'width 0.2s ease-in-out';
+      mainContent.style.transition = 'margin-left 0.2s ease-in-out';
+      setTimeout(() => {
+        sidebar.style.transition = '';
+        mainContent.style.transition = '';
+      }, 200);
+    }
+    sidebar.style.width = clamped + 'px';
+    mainContent.style.marginLeft = clamped + 'px';
+    localStorage.setItem(STORAGE_KEY, clamped);
+  }
+
+  // Restore width preference from localStorage on load
+  try {
+    const savedWidth = localStorage.getItem(STORAGE_KEY);
+    if (savedWidth) {
+      const parsed = parseInt(savedWidth, 10);
+      if (!isNaN(parsed)) {
+        applySidebarWidth(parsed, false);
+      }
+    }
+  } catch (e) {
+    // localStorage may be disabled or restricted in sandbox
+  }
+
+  // Drag interaction
+  let isDragging = false;
+  let startX = 0;
+  let startWidth = DEFAULT_WIDTH;
+
+  resizer.addEventListener('mousedown', function(e) {
+    e.preventDefault();
+    isDragging = true;
+    startX = e.clientX;
+    startWidth = sidebar.getBoundingClientRect().width;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+  });
+
+  window.addEventListener('mousemove', function(e) {
+    if (!isDragging) return;
+    const deltaX = e.clientX - startX;
+    const newWidth = startWidth + deltaX;
+    applySidebarWidth(newWidth, false);
+  });
+
+  window.addEventListener('mouseup', function() {
+    if (isDragging) {
+      isDragging = false;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    }
+  });
+
+  // Double-click to reset to default 260px
+  resizer.addEventListener('dblclick', function(e) {
+    e.preventDefault();
+    applySidebarWidth(DEFAULT_WIDTH, true);
+  });
+})();
+</script>
+
+
+</body></html>

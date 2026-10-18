@@ -1,0 +1,787 @@
+<!DOCTYPE html><html class="h-full bg-background" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>TrustNest Store Hub - Business Verification</title>
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Google Fonts: Plus Jakarta Sans & Inter -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Tailwind CSS CDN -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-lowest": "#ffffff",
+            "surface-dim": "#cbdbf5",
+            "primary-fixed-dim": "#b4c5ff",
+            "tertiary-fixed-dim": "#4edea3",
+            "error-container": "#ffdad6",
+            "on-tertiary-fixed": "#002113",
+            "on-tertiary-fixed-variant": "#005236",
+            "background": "#f8f9ff",
+            "surface-variant": "#d3e4fe",
+            "on-tertiary": "#ffffff",
+            "secondary-container": "#dae2fd",
+            "surface-container-high": "#dce9ff",
+            "on-primary-fixed-variant": "#003ea8",
+            "surface-container": "#e5eeff",
+            "surface-bright": "#f8f9ff",
+            "surface-container-low": "#eff4ff",
+            "on-background": "#0b1c30",
+            "on-primary-fixed": "#00174b",
+            "tertiary-fixed": "#6ffbbe",
+            "tertiary-container": "#007d55",
+            "surface-tint": "#0053db",
+            "secondary": "#565e74",
+            "secondary-fixed": "#dae2fd",
+            "surface": "#f8f9ff",
+            "outline-variant": "#c3c6d7",
+            "on-error-container": "#93000a",
+            "on-primary-container": "#eeefff",
+            "secondary-fixed-dim": "#bec6e0",
+            "inverse-surface": "#213145",
+            "tertiary": "#006242",
+            "outline": "#737686",
+            "inverse-on-surface": "#eaf1ff",
+            "primary-container": "#2563eb",
+            "on-primary": "#ffffff",
+            "error": "#ba1a1a",
+            "on-secondary-container": "#5c647a",
+            "on-secondary-fixed": "#131b2e",
+            "on-surface": "#0b1c30",
+            "primary": "#004ac6",
+            "surface-container-highest": "#d3e4fe",
+            "primary-fixed": "#dbe1ff",
+            "on-tertiary-container": "#bdffdb",
+            "on-error": "#ffffff",
+            "on-secondary-fixed-variant": "#3f465c",
+            "inverse-primary": "#b4c5ff",
+            "on-secondary": "#ffffff",
+            "on-surface-variant": "#434655"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "1rem",
+            "gutter": "1.25rem",
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "gutter-desktop": "1.5rem",
+            "space-sm": "0.5rem",
+            "margin-desktop": "2rem",
+            "space-xl": "2rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "eyebrow-sm": ["Plus Jakarta Sans"],
+            "body-sm": ["Inter"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "label-md": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "headline-xl": ["Plus Jakarta Sans"],
+            "body-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "headline-xl-mobile": ["Plus Jakarta Sans"],
+            "label-sm": ["Inter"]
+          },
+          "fontSize": {
+            "eyebrow-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-md": ["13px", { "lineHeight": "18px", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "label-sm": ["11px", { "lineHeight": "16px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="h-full text-on-surface antialiased overflow-hidden flex bg-background selection:bg-primary selection:text-on-primary">
+<!-- ==================== SHARED COMPONENT: SideNavBar ==================== -->
+<aside class="fixed top-0 left-0 h-full flex flex-col justify-between py-5 px-3 z-40 border-r border-slate-800 transition-all select-none" id="main-sidebar" style="width: 260px; background-color: rgb(11, 19, 43);">
+  <!-- Resizer Drag Handle -->
+  <div class="absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-primary-container/40 active:bg-primary transition-colors z-50" id="sidebar-resizer" title="Drag to resize, double-click to reset"></div>
+  
+  <!-- Top Section: Header & Branding -->
+  <div class="flex flex-col gap-5">
+    <div class="flex items-center gap-3 px-2">
+      <div class="w-9 h-9 rounded-xl bg-primary flex items-center justify-center text-white shadow-sm flex-shrink-0">
+        <span class="material-symbols-outlined text-[22px]">shield</span>
+      </div>
+      <div class="overflow-hidden">
+        <div class="font-bold text-white text-base leading-tight tracking-tight truncate">TrustNest</div>
+        <div class="text-xs text-slate-400 truncate">Hub Manager Portal</div>
+      </div>
+    </div>
+
+    <!-- Store Switcher Card -->
+    <div class="bg-slate-900/80 border border-slate-700/60 rounded-xl p-3 flex items-center justify-between text-left cursor-pointer hover:border-slate-600 transition-colors">
+      <div class="flex items-center gap-2.5 overflow-hidden">
+        <div class="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center text-primary-fixed-dim flex-shrink-0">
+          <span class="material-symbols-outlined text-[18px]">storefront</span>
+        </div>
+        <div class="overflow-hidden">
+          <div class="text-sm font-semibold text-white truncate">Mandaue Foam Hub</div>
+          <div class="text-xs text-slate-400 truncate">Node ID: MF-CEB-091</div>
+        </div>
+      </div>
+      <span class="material-symbols-outlined text-slate-400 text-[18px]">unfold_more</span>
+    </div>
+
+    <!-- Main Menu Navigation -->
+    <nav class="flex flex-col gap-1 mt-1">
+      <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 px-3 mb-2">MAIN MENU</span>
+      
+      <!-- Tab 1: Overview -->
+      <a class="text-slate-400 hover:text-white hover:bg-slate-800/60 px-3 py-2.5 flex items-center gap-3 rounded-lg text-sm font-medium transition-colors" href="#">
+        <span class="material-symbols-outlined text-[20px]">grid_view</span>
+        <span class="truncate">Overview</span>
+      </a>
+      
+      <!-- Tab 2: Verification (ACTIVE) -->
+      <a class="text-white bg-primary/20 border-l-4 border-primary px-3 py-2.5 flex items-center gap-3 rounded-r-lg text-sm font-semibold" href="#">
+        <span class="material-symbols-outlined text-[20px] text-primary-fixed-dim">verified_user</span>
+        <span class="truncate">Verification</span>
+        <span class="ml-auto px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 uppercase">Active</span>
+      </a>
+      
+      <!-- Tab 3: Workforce -->
+      <a class="text-slate-400 hover:text-white hover:bg-slate-800/60 px-3 py-2.5 flex items-center gap-3 rounded-lg text-sm font-medium transition-colors" href="#">
+        <span class="material-symbols-outlined text-[20px]">group</span>
+        <span class="truncate">Workforce</span>
+      </a>
+      
+      <!-- Tab 4: Catalog -->
+      <a class="text-slate-400 hover:text-white hover:bg-slate-800/60 px-3 py-2.5 flex items-center gap-3 rounded-lg text-sm font-medium transition-colors" href="#">
+        <span class="material-symbols-outlined text-[20px]">inventory_2</span>
+        <span class="truncate">Catalog</span>
+      </a>
+      
+      <!-- Tab 5: Payouts -->
+      <a class="text-slate-400 hover:text-white hover:bg-slate-800/60 px-3 py-2.5 flex items-center gap-3 rounded-lg text-sm font-medium transition-colors" href="#">
+        <span class="material-symbols-outlined text-[20px]">account_balance_wallet</span>
+        <span class="truncate">Payouts</span>
+      </a>
+    </nav>
+  </div>
+
+  <!-- Bottom Utility & Status -->
+  <div class="flex flex-col gap-1 border-t border-slate-800 pt-4 mt-auto">
+    <a class="text-slate-400 hover:text-white hover:bg-slate-800/60 px-3 py-2 flex items-center gap-3 rounded-lg text-sm font-medium transition-colors" href="#">
+      <span class="material-symbols-outlined text-[20px]">settings</span>
+      <span class="truncate">Settings</span>
+    </a>
+    <a class="text-slate-400 hover:text-white hover:bg-slate-800/60 px-3 py-2 flex items-center gap-3 rounded-lg text-sm font-medium transition-colors" href="#">
+      <span class="material-symbols-outlined text-[20px]">help</span>
+      <span class="truncate">Support</span>
+    </a>
+    
+    <!-- System Online Indicator -->
+    <div class="mt-3 px-3 py-2.5 rounded-lg bg-slate-900/60 border border-slate-800 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="text-xs font-medium text-slate-300">System Online</span>
+      </div>
+      <span class="text-[11px] font-mono text-slate-500">v4.2.1-prod</span>
+    </div>
+  </div>
+</aside>
+<!-- ==================== MAIN CONTENT CANVAS WRAPPER ==================== -->
+<div class="flex-1 flex flex-col h-screen overflow-hidden transition-all pl-[260px]" id="content-container">
+<!-- ==================== SHARED COMPONENT: TopNavBar ==================== -->
+<header class="flex justify-between items-center w-full px-8 py-3 bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm flex-shrink-0">
+  <!-- Left: Store Hub pill, Title & Search Box -->
+  <div class="flex items-center gap-6">
+    <div class="flex items-center gap-3"><div class="flex items-center gap-2"><div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary-fixed/30 border border-primary-fixed-dim/40 text-primary font-semibold text-sm"><span class="material-symbols-outlined text-[18px]">verified_user</span><span class="">Verification</span></div></div></div>
+    <div class="relative w-80 hidden md:block">
+      <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
+      <input class="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary focus:bg-white transition-all placeholder:text-slate-400" placeholder="Search orders, staff, SKUs..." type="text">
+    </div>
+  </div>
+
+  <!-- Center: Nav links -->
+  <nav class="hidden lg:flex items-center gap-6">
+    
+    
+    
+  </nav>
+
+  <!-- Right: Actions, toggles, profile -->
+  <div class="flex items-center gap-4">
+    <a class="text-primary font-bold border-b-2 border-primary pb-0.5 text-sm mr-2 hidden sm:inline-block" href="#">Live Metrics</a><div class="flex items-center gap-1.5">
+      <button class="w-9 h-9 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors flex items-center justify-center" title="Toggle theme" type="button">
+        <span class="material-symbols-outlined text-[20px]">light_mode</span>
+      </button>
+      <button class="w-9 h-9 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors flex items-center justify-center relative" title="Notifications" type="button">
+        <span class="material-symbols-outlined text-[20px]">notifications</span>
+        <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white"></span>
+      </button>
+      <button class="w-9 h-9 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-emerald-600 transition-colors flex items-center justify-center" title="Security status" type="button">
+        
+      </button>
+    </div>
+
+    <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
+
+    <!-- User Profile Badge -->
+    <div class="flex items-center gap-3 pl-1 cursor-pointer">
+      <div class="w-9 h-9 rounded-full bg-blue-100 text-primary flex items-center justify-center font-bold text-sm ring-2 ring-blue-50 flex-shrink-0">
+        JM
+      </div>
+      <div class="hidden xl:block text-left">
+        <div class="text-sm font-semibold text-slate-900 leading-tight">Jose Manuel</div>
+        <div class="text-xs text-slate-500 leading-tight">Regional Hub Dir.</div>
+      </div>
+    </div>
+  </div>
+</header>
+<!-- ==================== SCROLLABLE WORKSPACE CANVAS ==================== -->
+<main class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar space-y-6">
+<!-- Page Title & Top Actions Banner -->
+<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-2">
+<div>
+
+<h1 class="text-headline-xl font-headline-xl text-on-surface tracking-tight mt-1">Business Verification</h1>
+<p class="text-body-md font-body-md text-on-surface-variant mt-0.5">Tier 1 Retail Credentials, Statutory Compliance &amp; Audit Records</p>
+</div>
+<div class="flex items-center gap-3">
+<button class="px-4 py-2 rounded-xl border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container transition-all flex items-center gap-2 bg-surface-container-lowest shadow-sm" type="button">
+<span class="material-symbols-outlined text-[18px] text-secondary">file_download</span>
+            Export Proof Package
+          </button>
+<button class="px-4 py-2 rounded-xl bg-primary-container text-on-primary font-label-md text-label-md hover:bg-on-primary-fixed-variant transition-all flex items-center gap-2 shadow-sm active:scale-[0.98]" type="button">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+            Request Re-verification
+          </button>
+</div>
+</div>
+<!-- ==================== TOP HERO BENTO CARD: Verification Accreditation ==================== -->
+<section class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-6 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden">
+<div class="absolute -right-12 -top-12 w-48 h-48 bg-tertiary-fixed/20 rounded-full blur-2xl pointer-events-none"></div>
+<div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+<!-- Column A: Identity Accreditation -->
+<div class="md:col-span-4 border-b md:border-b-0 md:border-r border-outline-variant/30 pb-4 md:pb-0 md:pr-6">
+<div class="flex items-center gap-2 mb-2">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-bold bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]">
+<span class="w-2 h-2 rounded-full bg-[#10B981]"></span>
+                Business Status: VERIFIED
+              </span>
+<span class="text-body-sm font-body-sm text-outline">ID: TN-MF-84920-CEB</span>
+</div>
+<h2 class="text-headline-md font-headline-md text-on-surface">Mandaue Foam Industries, Inc.</h2>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-1">Hernan Cortes St., Subangdaku, Mandaue City, Cebu 6014</p>
+<div class="flex items-center gap-4 mt-3 text-body-sm font-body-sm text-on-surface-variant">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px] text-tertiary">calendar_today</span>
+<span class="">Valid through: <strong class="text-on-surface">Oct 2026</strong></span>
+</div>
+<div class="flex items-center gap-1 text-primary">
+<span class="material-symbols-outlined text-[16px]">history_edu</span>
+<span class="">Annual Cycle #4</span>
+</div>
+</div>
+</div>
+<!-- Column B: Trust Score Metric -->
+<div class="md:col-span-4 border-b md:border-b-0 md:border-r border-outline-variant/30 pb-4 md:pb-0 md:px-6">
+<div class="flex items-center justify-between mb-1">
+<span class="text-eyebrow-sm font-eyebrow-sm text-on-surface-variant uppercase tracking-wider">Accreditation Trust Score</span>
+<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-primary-fixed text-on-primary-fixed-variant">Top 1% Tier Merchant</span>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="text-headline-xl font-headline-xl text-primary font-bold">99.8</span>
+<span class="text-body-lg font-body-lg text-outline">/ 100</span>
+<span class="text-label-sm font-label-sm text-tertiary font-semibold flex items-center ml-2">
+<span class="material-symbols-outlined text-[16px]">trending_up</span> +0.4 pts this month
+              </span>
+</div>
+<!-- Progress Bar -->
+<div class="w-full bg-surface-container rounded-full h-2 mt-2.5 overflow-hidden">
+<div class="bg-primary h-2 rounded-full" style="width: 99.8%"></div>
+</div>
+<p class="text-body-sm font-body-sm text-outline mt-2">Zero consumer chargebacks or regulatory flags logged in 365 days.</p>
+</div>
+<!-- Column C: Verification Officer Signoff -->
+<div class="md:col-span-4 md:pl-6 flex flex-col justify-between h-full">
+<div class="flex items-center justify-between">
+<span class="text-eyebrow-sm font-eyebrow-sm text-on-surface-variant uppercase tracking-wider">Compliance Officer Review</span>
+<button class="text-label-sm font-label-sm text-primary hover:underline flex items-center gap-0.5" type="button">
+<span class="material-symbols-outlined text-[14px]">refresh</span>
+                Refresh Status
+              </button>
+</div>
+<div class="flex items-center gap-3 mt-2.5 p-3 rounded-lg bg-surface-container-low border border-outline-variant/30">
+<div class="w-9 h-9 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center font-bold text-label-md flex-shrink-0">
+                AT
+              </div>
+<div class="min-w-0">
+<div class="text-label-md font-label-md text-on-surface font-semibold truncate">Atty. Terrence V. Ramos</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant truncate">Lead TrustNest Statutory Inspector</div>
+</div>
+<span class="material-symbols-outlined text-tertiary text-[20px] ml-auto" title="Verified Signature Seal">verified</span>
+</div>
+<div class="text-[11px] font-body-sm text-outline mt-1.5 flex items-center justify-between">
+<span class="">Signed digitally via SHA-256 certificate</span>
+<span class="font-medium text-on-surface">Oct 12, 2024</span>
+</div>
+</div>
+</div>
+</section>
+<!-- ==================== TWO-COLUMN MAIN WORKSPACE ==================== -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+<!-- ==================== LEFT COLUMN: Documents & Audit Trail (60%) ==================== -->
+<div class="lg:col-span-7 flex flex-col gap-6">
+<!-- Card: Submitted Evidence Documents -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 shadow-sm p-6">
+<div class="flex items-center justify-between mb-4">
+<div>
+<div class="flex items-center gap-2">
+<h3 class="text-headline-md font-headline-md text-on-surface">Submitted Evidence Documents</h3>
+<span class="px-2 py-0.5 text-label-sm font-label-sm bg-[#ECFDF5] text-[#065F46] rounded-full border border-[#A7F3D0]">
+                    5 of 5 Verified
+                  </span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">Government identification and statutory store licensing on active file.</p>
+</div>
+<button class="text-label-md font-label-md text-primary hover:text-on-primary-fixed-variant transition-colors flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[18px]">download_for_offline</span>
+                Download All (.zip)
+              </button>
+</div>
+<!-- Documents List -->
+<div class="divide-y divide-outline-variant/30 border border-outline-variant/30 rounded-xl overflow-hidden bg-surface-container-lowest">
+<!-- Doc 1: Front Gov ID -->
+<div class="p-3.5 flex items-center justify-between hover:bg-surface-container-low transition-colors group">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-10 h-10 rounded-lg bg-primary-fixed/30 text-primary flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[22px]">badge</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-on-surface font-semibold truncate">National ID - Maria Santos (Front).jpg</span>
+<span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-surface-container text-on-surface-variant uppercase">GOV ID</span>
+</div>
+<div class="text-body-sm font-body-sm text-outline flex items-center gap-2 mt-0.5">
+<span class="">2.4 MB</span>
+<span class="">•</span>
+<span class="">Uploaded 14 days ago</span>
+<span class="">•</span>
+<span class="text-tertiary flex items-center gap-0.5 font-medium"><span class="material-symbols-outlined text-[14px]">check_circle</span> Verified</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<button class="w-8 h-8 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center" title="Preview document" type="button">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+<button class="w-8 h-8 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center" title="Download" type="button">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</div>
+<!-- Doc 2: BIR Certificate -->
+<div class="p-3.5 flex items-center justify-between hover:bg-surface-container-low transition-colors group">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-10 h-10 rounded-lg bg-surface-container text-primary flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[22px]">receipt_long</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-on-surface font-semibold truncate">BIR_Certificate_Registration_Form2303.pdf</span>
+<span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-surface-container text-on-surface-variant uppercase">TAX</span>
+</div>
+<div class="text-body-sm font-body-sm text-outline flex items-center gap-2 mt-0.5">
+<span class="">1.1 MB</span>
+<span class="">•</span>
+<span class="">TIN: 004-982-192-000</span>
+<span class="">•</span>
+<span class="text-tertiary flex items-center gap-0.5 font-medium"><span class="material-symbols-outlined text-[14px]">check_circle</span> Verified</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<button class="w-8 h-8 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center" title="Preview document" type="button">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+<button class="w-8 h-8 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center" title="Download" type="button">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</div>
+<!-- Doc 3: National ID Back -->
+<div class="p-3.5 flex items-center justify-between hover:bg-surface-container-low transition-colors group">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-10 h-10 rounded-lg bg-primary-fixed/30 text-primary flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[22px]">badge</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-on-surface font-semibold truncate">National ID - Maria Santos (Back).jpg</span>
+<span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-surface-container text-on-surface-variant uppercase">GOV ID</span>
+</div>
+<div class="text-body-sm font-body-sm text-outline flex items-center gap-2 mt-0.5">
+<span class="">2.1 MB</span>
+<span class="">•</span>
+<span class="">Uploaded 14 days ago</span>
+<span class="">•</span>
+<span class="text-tertiary flex items-center gap-0.5 font-medium"><span class="material-symbols-outlined text-[14px]">check_circle</span> Verified</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<button class="w-8 h-8 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center" title="Preview document" type="button">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+<button class="w-8 h-8 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center" title="Download" type="button">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</div>
+<!-- Doc 4: SEC Registration -->
+<div class="p-3.5 flex items-center justify-between hover:bg-surface-container-low transition-colors group">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-10 h-10 rounded-lg bg-surface-container text-primary flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[22px]">corporate_fare</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-on-surface font-semibold truncate">SEC_Registration_Certificate_MandaueFoam.pdf</span>
+<span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-surface-container text-on-surface-variant uppercase">REGISTRATION</span>
+</div>
+<div class="text-body-sm font-body-sm text-outline flex items-center gap-2 mt-0.5">
+<span class="">4.8 MB</span>
+<span class="">•</span>
+<span class="">Reg: CS200812903</span>
+<span class="">•</span>
+<span class="text-tertiary flex items-center gap-0.5 font-medium"><span class="material-symbols-outlined text-[14px]">check_circle</span> Verified</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<button class="w-8 h-8 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center" title="Preview document" type="button">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+<button class="w-8 h-8 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center" title="Download" type="button">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</div>
+<!-- Doc 5: Commercial Lease Agreement -->
+<div class="p-3.5 flex items-center justify-between hover:bg-surface-container-low transition-colors group">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-10 h-10 rounded-lg bg-surface-container text-primary flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[22px]">home_work</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<span class="text-label-md font-label-md text-on-surface font-semibold truncate">Commercial_Lease_Agreement_HernanCortes_Hub.pdf</span>
+<span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-surface-container text-on-surface-variant uppercase">ADDRESS PROOF</span>
+</div>
+<div class="text-body-sm font-body-sm text-outline flex items-center gap-2 mt-0.5">
+<span class="">6.2 MB</span>
+<span class="">•</span>
+<span class="">Notarized Lease Doc</span>
+<span class="">•</span>
+<span class="text-tertiary flex items-center gap-0.5 font-medium"><span class="material-symbols-outlined text-[14px]">check_circle</span> Verified</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<button class="w-8 h-8 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center" title="Preview document" type="button">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+<button class="w-8 h-8 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center" title="Download" type="button">
+<span class="material-symbols-outlined text-[18px]">download</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Notice Footer -->
+<div class="mt-4 p-3 bg-surface-container-low rounded-lg border border-outline-variant/30 flex items-start gap-2.5">
+<span class="material-symbols-outlined text-primary text-[20px] flex-shrink-0 mt-0.5">info</span>
+<p class="text-body-sm font-body-sm text-on-surface-variant">
+                Document data is encrypted in transit and at rest with AES-256 GCM. Only authorized TrustNest compliance officers hold decryption keys for regulatory audits.
+              </p>
+</div>
+</div>
+<!-- Card: Verification Audit Trail -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 shadow-sm p-6">
+<div class="flex items-center justify-between mb-4">
+<div>
+<h3 class="text-headline-md font-headline-md text-on-surface">Verification Audit Trail</h3>
+<p class="text-body-sm font-body-sm text-on-surface-variant">Immutable ledger recording compliance events with hash #8F9A-4C21.</p>
+</div>
+<span class="text-label-sm font-label-sm font-mono text-outline bg-surface-container px-2 py-1 rounded">
+                BLOCK #192,842
+              </span>
+</div>
+<!-- Timeline -->
+<div class="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-outline-variant/40">
+<!-- Event 1 -->
+<div class="relative group">
+<div class="absolute -left-6 top-1 w-3 h-3 rounded-full bg-tertiary ring-4 ring-tertiary-fixed/40"></div>
+<div>
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-on-surface font-semibold">Annual Re-accreditation Sealed</span>
+<span class="text-body-sm font-body-sm text-outline">Oct 12, 2024 • 14:22 GMT+8</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">Approved by Compliance Officer Atty. Ramos. Validity extended through Oct 2026.</p>
+<div class="text-[11px] font-mono text-outline mt-1 bg-surface-container-low inline-block px-2 py-0.5 rounded">
+                    TX: 0x93f4...b2a8 (Validated)
+                  </div>
+</div>
+</div>
+<!-- Event 2 -->
+<div class="relative group">
+<div class="absolute -left-6 top-1 w-3 h-3 rounded-full bg-primary ring-4 ring-primary-fixed/40"></div>
+<div>
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-on-surface font-semibold">BIR Form 2303 &amp; Tax Identification Validated</span>
+<span class="text-body-sm font-body-sm text-outline">Oct 11, 2024 • 09:15 GMT+8</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">Integrated BIR Electronic Verification verified TIN matches corporate entity.</p>
+</div>
+</div>
+<!-- Event 3 -->
+<div class="relative group">
+<div class="absolute -left-6 top-1 w-3 h-3 rounded-full bg-primary ring-4 ring-primary-fixed/40"></div>
+<div>
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-on-surface font-semibold">Manager Identity Biometrics Completed</span>
+<span class="text-body-sm font-body-sm text-outline">Oct 10, 2024 • 16:40 GMT+8</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">Maria Santos completed eKYC liveness check with 99.9% match confidence.</p>
+</div>
+</div>
+<!-- Event 4 -->
+<div class="relative group">
+<div class="absolute -left-6 top-1 w-3 h-3 rounded-full bg-outline ring-4 ring-surface-container"></div>
+<div>
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-on-surface font-semibold">Hub Onboarding Package Initialized</span>
+<span class="text-body-sm font-body-sm text-outline">Oct 09, 2024 • 11:02 GMT+8</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">Initial retail documentation bundle received from Mandaue Foam corporate legal office.</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- ==================== RIGHT COLUMN: Actions & Checklist (40%) ==================== -->
+<div class="lg:col-span-5 flex flex-col gap-6">
+<!-- Card: Submit Supplementary Updates -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 shadow-sm p-6">
+<div class="flex items-center justify-between mb-2">
+<h3 class="text-headline-md font-headline-md text-on-surface">Submit Supplementary Updates</h3>
+<span class="material-symbols-outlined text-outline text-[20px]">cloud_upload</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mb-4">
+              Need to append a newly issued municipal permit or renewed store license? Upload fresh files below.
+            </p>
+<form class="space-y-4" onsubmit="event.preventDefault();">
+<div>
+<label class="block text-label-md font-label-md text-on-surface mb-1.5">Document Category</label>
+<select class="w-full bg-surface-container-lowest border border-outline-variant/60 rounded-lg px-3.5 py-2 text-body-md font-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all">
+<option>Annual Mayor's Business Permit (Renewed)</option>
+<option>Sanitary &amp; Environmental Clearance</option>
+<option>Updated DTI / SEC Certificate of Registration</option>
+<option>Barangay Clearance Certificate</option>
+<option>Fire Safety Inspection Certificate (FSIC)</option>
+</select>
+</div>
+<!-- Upload Drag-Drop Box -->
+<div>
+<label class="block text-label-md font-label-md text-on-surface mb-1.5">Upload Evidence File</label>
+<div class="border-2 border-dashed border-outline-variant hover:border-primary rounded-xl p-6 text-center cursor-pointer transition-colors bg-surface-container-low/50 hover:bg-surface-container-low">
+<div class="w-12 h-12 mx-auto rounded-full bg-primary-fixed/40 text-primary flex items-center justify-center mb-2">
+<span class="material-symbols-outlined text-[24px]">upload_file</span>
+</div>
+<div class="text-label-md font-label-md text-on-surface">
+                    Drag and drop file here, or <span class="text-primary hover:underline">browse files</span>
+</div>
+<div class="text-body-sm font-body-sm text-outline mt-1">
+                    Supports PDF, PNG, JPG up to 25MB
+                  </div>
+</div>
+</div>
+<div>
+<label class="block text-label-md font-label-md text-on-surface mb-1.5">Document Reference No. or Notes</label>
+<input class="w-full bg-surface-container-lowest border border-outline-variant/60 rounded-lg px-3.5 py-2 text-body-md font-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all placeholder:text-outline" placeholder="e.g. MANDAUE-BP-2025-0912" type="text">
+<p class="text-body-sm font-body-sm text-outline mt-1">Provides tracking context to the compliance review officer.</p>
+</div>
+<button class="w-full py-2.5 rounded-lg bg-primary text-on-primary font-label-md text-label-md hover:bg-on-primary-fixed-variant transition-colors flex items-center justify-center gap-2 shadow-sm active:scale-[0.98]" type="submit">
+<span class="material-symbols-outlined text-[18px]">send</span>
+                Send to Compliance Officer
+              </button>
+</form>
+</div>
+<!-- Card: Compliance Health Checklist -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 shadow-sm p-6">
+<div class="flex items-center justify-between mb-2">
+<h3 class="text-headline-md font-headline-md text-on-surface">Compliance Health Checklist</h3>
+<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]">
+                100% Pass
+              </span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant mb-4">
+              Real-time audit status checks against national regulatory merchant guidelines.
+            </p>
+<div class="space-y-3">
+<!-- Item 1 -->
+<div class="flex items-start gap-3 p-3 rounded-lg border border-outline-variant/30 bg-surface-container-lowest hover:bg-surface-container-low transition-colors">
+<span class="material-symbols-outlined text-tertiary text-[20px] flex-shrink-0 mt-0.5">check_circle</span>
+<div class="min-w-0">
+<div class="text-label-md font-label-md text-on-surface font-semibold">Store Operator Legal Age &amp; Residency</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">Confirmed via Philsys Philippine ID biometrics match.</div>
+</div>
+</div>
+<!-- Item 2 -->
+<div class="flex items-start gap-3 p-3 rounded-lg border border-outline-variant/30 bg-surface-container-lowest hover:bg-surface-container-low transition-colors">
+<span class="material-symbols-outlined text-tertiary text-[20px] flex-shrink-0 mt-0.5">check_circle</span>
+<div class="min-w-0">
+<div class="text-label-md font-label-md text-on-surface font-semibold">Wholesale &amp; Retail Merchant Clearance</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">Cleared for high-volume furniture, foam, and appliance catalog listing.</div>
+</div>
+</div>
+<!-- Item 3 -->
+<div class="flex items-start gap-3 p-3 rounded-lg border border-outline-variant/30 bg-surface-container-lowest hover:bg-surface-container-low transition-colors">
+<span class="material-symbols-outlined text-tertiary text-[20px] flex-shrink-0 mt-0.5">check_circle</span>
+<div class="min-w-0">
+<div class="text-label-md font-label-md text-on-surface font-semibold">Anti-Fraud &amp; Escrow Guarantee Seal</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">₱2,500,000 security bond active in TrustNest Escrow Vault.</div>
+</div>
+</div>
+<!-- Item 4: Bank Linked -->
+<div class="flex items-start gap-3 p-3 rounded-lg border border-outline-variant/30 bg-surface-container-lowest hover:bg-surface-container-low transition-colors">
+<span class="material-symbols-outlined text-tertiary text-[20px] flex-shrink-0 mt-0.5">check_circle</span>
+<div class="min-w-0 flex-1">
+<div class="flex items-center justify-between">
+<span class="text-label-md font-label-md text-on-surface font-semibold">Direct Merchant Settlement Link</span>
+<span class="text-[11px] font-mono text-outline">BDO Corp</span>
+</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">Verified corporate account ending in <strong class="text-on-surface">•••• 4892</strong>.</div>
+</div>
+</div>
+</div>
+<!-- Escrow Note -->
+<div class="mt-4 p-3 bg-primary-fixed/20 rounded-lg border border-primary-fixed-dim/40 flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary text-[20px]">lock</span>
+<span class="text-[12px] text-on-surface-variant">
+                Statutory escrow guarantees are underwritten by TrustNest Partner Financial Services.
+              </span>
+</div>
+</div>
+</div>
+</div>
+<!-- Extra Spacing Bottom -->
+<div class="h-8"></div>
+</main>
+</div>
+<!-- ==================== SIDEBAR RESIZER INTERACTIVE LOGIC ==================== -->
+<script>
+    (function initSidebarResizer() {
+      const sidebar = document.getElementById('main-sidebar');
+      const resizer = document.getElementById('sidebar-resizer');
+      const content = document.getElementById('content-container');
+      const STORAGE_KEY = 'trustnest_sidebar_width';
+      const DEFAULT_WIDTH = 260;
+      const MIN_WIDTH = 200;
+      const MAX_WIDTH = 420;
+
+      // Load saved width
+      const savedWidth = localStorage.getItem(STORAGE_KEY);
+      if (savedWidth) {
+        const w = parseInt(savedWidth, 10);
+        if (!isNaN(w) && w >= MIN_WIDTH && w <= MAX_WIDTH) {
+          sidebar.style.width = w + 'px';
+          content.style.paddingLeft = w + 'px';
+        }
+      }
+
+      let isResizing = false;
+
+      resizer.addEventListener('mousedown', (e) => {
+        isResizing = true;
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isResizing) return;
+        let newWidth = e.clientX;
+        if (newWidth < MIN_WIDTH) newWidth = MIN_WIDTH;
+        if (newWidth > MAX_WIDTH) newWidth = MAX_WIDTH;
+        
+        sidebar.style.width = newWidth + 'px';
+        content.style.paddingLeft = newWidth + 'px';
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (isResizing) {
+          isResizing = false;
+          document.body.style.cursor = 'default';
+          document.body.style.userSelect = '';
+          const currentWidth = parseInt(sidebar.style.width, 10);
+          if (!isNaN(currentWidth)) {
+            localStorage.setItem(STORAGE_KEY, currentWidth);
+          }
+        }
+      });
+
+      // Double-click to reset width to default 260px
+      resizer.addEventListener('dblclick', () => {
+        sidebar.style.width = DEFAULT_WIDTH + 'px';
+        content.style.paddingLeft = DEFAULT_WIDTH + 'px';
+        localStorage.setItem(STORAGE_KEY, DEFAULT_WIDTH);
+      });
+    })();
+  </script>
+
+
+
+
+
+
+
+
+
+
+
+
+</body></html>
