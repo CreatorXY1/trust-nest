@@ -109,14 +109,14 @@ class SellerOnboardingRepository {
             `INSERT INTO businesses (
                 id, seller_account_id, display_name, legal_name, business_type,
                 business_address, barangay, business_city, business_region,
-                postal_code, business_country, business_contact_number,
+                postal_code, business_country, latitude, longitude, business_contact_number,
                 business_email, website_social, verification_status, status, migration_status
-             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'UNVERIFIED','ACTIVE','READY')
+             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'UNVERIFIED','ACTIVE','READY')
              RETURNING *`,
             [
                 data.id, data.sellerId, data.storeBrandName, data.legalBusinessName,
                 data.businessType, data.businessAddress, data.barangay, data.city,
-                data.region, data.postalCode, data.country, data.businessContactNumber,
+                data.region, data.postalCode, data.country, data.latitude, data.longitude, data.businessContactNumber,
                 data.businessEmail, data.websiteSocial,
             ]
         );
@@ -129,16 +129,27 @@ class SellerOnboardingRepository {
                 SET display_name=$2, legal_name=$3, business_type=$4,
                     business_address=$5, barangay=$6, business_city=$7,
                     business_region=$8, postal_code=$9, business_country=$10,
-                    business_contact_number=$11, business_email=$12,
-                    website_social=$13, updated_at=NOW()
+                    latitude=$11, longitude=$12, business_contact_number=$13, business_email=$14,
+                    website_social=$15, updated_at=NOW()
               WHERE id=$1
               RETURNING *`,
             [
                 businessId, data.storeBrandName, data.legalBusinessName, data.businessType,
                 data.businessAddress, data.barangay, data.city, data.region,
-                data.postalCode, data.country, data.businessContactNumber,
+                data.postalCode, data.country, data.latitude, data.longitude, data.businessContactNumber,
                 data.businessEmail, data.websiteSocial,
             ]
+        );
+        return result.rows[0] ?? null;
+    }
+
+    async updateBusinessLocation(businessId, sellerId, latitude, longitude, client) {
+        const result = await this.executor(client).query(
+            `UPDATE businesses
+                SET latitude=$3, longitude=$4, updated_at=NOW()
+              WHERE id=$1 AND seller_account_id=$2
+              RETURNING *`,
+            [businessId, sellerId, latitude, longitude]
         );
         return result.rows[0] ?? null;
     }

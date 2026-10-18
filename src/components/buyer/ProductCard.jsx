@@ -54,7 +54,7 @@ export default function ProductCard({ product }) {
 
       <div className="tn-product-card__body">
         <div className="tn-product-card__seller">
-          <p className="tn-product-card__seller-name">{product.sellerName || 'TrustNest seller'}</p>
+          <p className="tn-product-card__seller-name">{product.businessName || 'Verified business'}</p>
           <TrustBadge
             isVerified={product.sellerVerified}
             score={product.sellerTrustScore}

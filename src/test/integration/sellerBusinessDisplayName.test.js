@@ -254,13 +254,14 @@ describe('Seller Business Display Name - Integration Tests', () => {
             expect(product.sellerName).not.toBe('John Doe');
         });
 
-        it('should display personal name for unqualified business seller', async () => {
+        it('should not expose a personal name when no registered business name exists', async () => {
             const response = await apiRequest('/api/products?sort=newest&limit=100', null);
 
             const product = response.products.find(p => p.id === testData.products.unqualifiedBusiness);
             expect(product).toBeDefined();
-            expect(product.sellerName).toBe('Jane Smith');
+            expect(product.sellerName).toBe('Verified business');
             expect(product.sellerName).not.toBe('SmithCo Store');
+            expect(product.sellerName).not.toBe('Jane Smith');
         });
 
     });
@@ -274,12 +275,13 @@ describe('Seller Business Display Name - Integration Tests', () => {
             expect(response.product.sellerName).not.toBe('John Doe');
         });
 
-        it('should display personal name for unqualified business seller', async () => {
+        it('should not expose a personal name when no registered business name exists', async () => {
             const response = await apiRequest(`/api/products/${testData.products.unqualifiedBusiness}`, null);
 
             expect(response.product).toBeDefined();
-            expect(response.product.sellerName).toBe('Jane Smith');
+            expect(response.product.sellerName).toBe('Verified business');
             expect(response.product.sellerName).not.toBe('SmithCo Store');
+            expect(response.product.sellerName).not.toBe('Jane Smith');
         });
 
     });
@@ -369,11 +371,11 @@ describe('Seller Business Display Name - Integration Tests', () => {
             }
         });
 
-        it('should fall back to personal name when store_name is whitespace-only', async () => {
+        it('should use a generic business label when store_name is whitespace-only', async () => {
             const response = await apiRequest(`/api/products/${whitespaceProductId}`, null);
 
             expect(response.product).toBeDefined();
-            expect(response.product.sellerName).toBe('Whitespace Seller');
+            expect(response.product.sellerName).toBe('Verified business');
             expect(response.product.sellerName.trim()).not.toBe('');
         });
     });

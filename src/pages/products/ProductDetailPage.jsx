@@ -269,7 +269,7 @@ export default function ProductDetailPage() {
                 {startingChat ? 'Opening chat...' : 'Message seller'}
               </button>
             </div>
-            <p className="font-semibold">{product.sellerName}</p>
+            <p className="font-semibold">{product.businessName || 'Verified business'}</p>
             <div className="flex items-center gap-4 text-sm">
               <span className="text-slate-muted">Seller rating: {product.sellerRating?.toFixed?.(1) ?? '0.0'}</span>
               <span className="text-slate-muted">Orders: {product.sellerOrders ?? 0}</span>

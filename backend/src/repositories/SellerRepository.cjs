@@ -666,21 +666,17 @@ class SellerRepository {
     async listPublicStoreDirectory() {
         const result = await this.db.query(
             `SELECT b.id,
-                    b.display_name AS name,
+                    COALESCE(NULLIF(BTRIM(b.legal_name), ''), NULLIF(BTRIM(b.display_name), '')) AS name,
                     COALESCE(NULLIF(b.barangay, ''), NULLIF(b.business_city, ''), 'Davao City') AS district,
                     COALESCE(NULLIF(b.business_type, ''), 'Local business') AS specialty,
                     COALESCE(owner.avg_rating, 0)::numeric(3,2) AS rating,
                     NULLIF(to_jsonb(b)->>'latitude', '')::numeric AS latitude,
                     NULLIF(to_jsonb(b)->>'longitude', '')::numeric AS longitude
                FROM businesses b
-               JOIN users owner ON owner.id = b.seller_account_id
+               LEFT JOIN users owner ON owner.id = b.seller_account_id
               WHERE b.status = 'ACTIVE'
                 AND b.verification_status = 'VERIFIED'
-                AND owner.role = 'seller'
-                AND owner.deleted_at IS NULL
-                AND owner.account_status = 'ACTIVE'
-                AND owner.verification_status = 'VERIFIED'
-                AND LOWER(COALESCE(b.business_city, owner.business_city, '')) IN ('davao city', 'davao')
+                AND LOWER(COALESCE(b.business_city, '')) IN ('davao city', 'davao')
               ORDER BY b.display_name ASC, b.id ASC`
         );
         return result.rows;
