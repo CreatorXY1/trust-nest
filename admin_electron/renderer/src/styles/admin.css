@@ -1909,12 +1909,6 @@ textarea.filter-input { resize: vertical; width: 100%; box-sizing: border-box; }
 .shell-layout .delivery-gate-snapshot-attestation input { width: 17px; height: 17px; flex: 0 0 auto; margin: 1px 0 0; accent-color: #2563eb; }
 
 /* Stitch governance pages: deliberate density, full module hierarchy, responsive controls. */
-@font-face { font-family: 'TrustNest Tabler Icons'; src: url('../../../../node_modules/@tabler/icons-webfont/dist/fonts/tabler-icons.woff2') format('woff2'); font-style: normal; font-weight: 400; font-display: block; }
-.shell-layout .nav-item-icon .ti { font-family: 'TrustNest Tabler Icons' !important; font-style: normal; }
-.shell-layout .ti-layout-dashboard::before { content: '\f02c'; }
-.shell-layout .ti-shield-lock::before { content: '\ed58'; }
-.shell-layout .ti-lock::before { content: '\eae2'; }
-.shell-layout .ti-settings::before { content: '\eb20'; }
 .shell-layout .nav-item-icon { display: grid; place-items: center; font-size: 1rem; }
 .shell-layout .nav-item-icon i { display: block; line-height: 1; }
 .shell-layout .dashboard-header-actions,
@@ -2659,6 +2653,12 @@ textarea.filter-input { resize: vertical; width: 100%; box-sizing: border-box; }
   border-color: var(--bento-error-container);
   background: linear-gradient(135deg, #ffffff 0%, rgba(255, 218, 214, 0.15) 100%);
 }
+
+.payment-metric-value-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.payment-metric-icon { flex: 0 0 auto; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--accent-blue); background: color-mix(in srgb, var(--accent-blue) 12%, transparent); font-size: 1rem; }
+.payments-metrics-grid { width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.payment-metric-value-row .metric-value { min-width: 0; font-size: clamp(1.05rem, 1.4vw, 1.35rem); line-height: 1.12; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.payment-metric .metric-label { margin-top: 9px; }
 
 .bento-kpi-card--alert:hover {
   border-color: var(--bento-error);
