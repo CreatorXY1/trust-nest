@@ -191,10 +191,10 @@ export const StoreHubManagerRecoveryView: React.FC<Props> = ({
       </div>
 
       <section className="workspace-stat-grid" aria-label="Manager recovery cases matching the selected filter">
-        <article className="workspace-stat"><span className="workspace-stat-label">Cases in current view</span><strong className="workspace-stat-value">{cases.length.toLocaleString()}</strong></article>
-        <article className="workspace-stat workspace-stat--warning"><span className="workspace-stat-label">Open in current view</span><strong className="workspace-stat-value">{cases.filter((item) => item.status === 'OPEN').length.toLocaleString()}</strong></article>
-        <article className="workspace-stat workspace-stat--success"><span className="workspace-stat-label">Approved in current view</span><strong className="workspace-stat-value">{cases.filter((item) => item.status === 'APPROVED').length.toLocaleString()}</strong></article>
-        <article className="workspace-stat workspace-stat--subtle"><span className="workspace-stat-label">Status filter</span><strong className="workspace-stat-value workspace-stat-value--text">{statusFilter}</strong></article>
+        <article className="workspace-stat workspace-stat--icon"><span className="workspace-stat-icon" aria-hidden="true"><i className="ti ti-folder" /></span><span className="workspace-stat-label">Cases in current view</span><strong className="workspace-stat-value">{cases.length.toLocaleString()}</strong></article>
+        <article className="workspace-stat workspace-stat--icon workspace-stat--warning"><span className="workspace-stat-icon" aria-hidden="true"><i className="ti ti-clock" /></span><span className="workspace-stat-label">Open in current view</span><strong className="workspace-stat-value">{cases.filter((item) => item.status === 'OPEN').length.toLocaleString()}</strong></article>
+        <article className="workspace-stat workspace-stat--icon workspace-stat--success"><span className="workspace-stat-icon" aria-hidden="true"><i className="ti ti-circle-check" /></span><span className="workspace-stat-label">Approved in current view</span><strong className="workspace-stat-value">{cases.filter((item) => item.status === 'APPROVED').length.toLocaleString()}</strong></article>
+        <article className="workspace-stat workspace-stat--icon workspace-stat--subtle"><span className="workspace-stat-icon" aria-hidden="true"><i className="ti ti-filter" /></span><span className="workspace-stat-label">Status filter</span><strong className="workspace-stat-value workspace-stat-value--text">{statusFilter}</strong></article>
       </section>
 
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
