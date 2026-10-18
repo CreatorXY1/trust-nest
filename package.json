@@ -57,6 +57,8 @@
     "verify:job214:http": "node scripts/verify-job214-http.cjs"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/geist-mono": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@radix-ui/react-label": "^2.1.17",
     "@radix-ui/react-slot": "^1.5.0",

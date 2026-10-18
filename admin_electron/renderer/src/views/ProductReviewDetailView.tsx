@@ -171,8 +171,10 @@ export const ProductReviewDetailView: React.FC<Props> = ({
                   <div><dt className="metric-label">Listing updated</dt><dd>{new Date(product.updatedAt).toLocaleString()}</dd></div>
                 </dl>
                 <div style={{ marginTop: '1.25rem' }}>
-                  <h3 className="metric-label">Description</h3>
-                  <p style={{ whiteSpace: 'pre-wrap' }}>{product.description || 'No product description provided.'}</p>
+                  <div className="typeset typeset-docs">
+                    <h3 className="metric-label">Description</h3>
+                    <p style={{ whiteSpace: 'pre-wrap' }}>{product.description || 'No product description provided.'}</p>
+                  </div>
                 </div>
               </div>
             </div>

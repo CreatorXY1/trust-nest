@@ -234,7 +234,7 @@ export const DisputesView: React.FC<DisputesViewProps> = ({ api, onAuthError, on
                 </div>
                 <div className="detail-row">
                   <span className="detail-label">Description</span>
-                  <span>{detail.dispute.description}</span>
+                  <div className="typeset typeset-docs" style={{ flex: 1, minWidth: 0 }}>{detail.dispute.description}</div>
                 </div>
                 {detail.evidence.length > 0 && (
                   <div>

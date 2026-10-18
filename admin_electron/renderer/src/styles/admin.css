@@ -39,7 +39,7 @@
   --gradient-brand: linear-gradient(135deg, #3a6af0 0%, #6c47d8 100%);
 
   /* Typography */
-  --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-family: 'Geist Variable', 'Plus Jakarta Sans Variable', sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
 
   /* Radius */
@@ -1108,9 +1108,13 @@ select.input-field option { background: var(--bg-card); }
   --gradient-brand: linear-gradient(135deg, #2563eb, #0f766e);
   --shadow-card: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px rgba(15, 23, 42, .035);
   --shadow-input-focus: 0 0 0 3px rgba(37, 99, 235, .16);
+  --font-family: 'Geist Variable', 'Plus Jakarta Sans Variable', sans-serif;
+  --bento-font-body: 'Geist Variable', 'Plus Jakarta Sans Variable', sans-serif;
+  --bento-heading-font: 'Plus Jakarta Sans Variable', 'Geist Variable', sans-serif;
   min-height: 100vh;
   background: var(--bg-primary);
   color: var(--text-main);
+  font-family: var(--font-family);
   user-select: text;
 }
 .shell-layout .sidebar {
@@ -1764,7 +1768,7 @@ textarea.filter-input { resize: vertical; width: 100%; box-sizing: border-box; }
   --bento-ink: #0f172a;
   --bento-muted: #64748b;
   --bento-blue: #2563eb;
-  --bento-heading-font: 'Plus Jakarta Sans Variable', 'Inter', sans-serif;
+  --bento-heading-font: 'Plus Jakarta Sans Variable', 'Geist Variable', sans-serif;
 }
 .shell-layout .view-title,
 .shell-layout .workspace-stat-value,
@@ -2114,7 +2118,7 @@ textarea.filter-input { resize: vertical; width: 100%; box-sizing: border-box; }
 
   /* Bento Typography Families */
   --bento-font-display: 'Plus Jakarta Sans', sans-serif;
-  --bento-font-body: 'Inter', sans-serif;
+  --bento-font-body: 'Geist Variable', 'Plus Jakarta Sans Variable', sans-serif;
   --bento-font-mono: 'JetBrains Mono', monospace;
 
   /* Bento Spacing */
