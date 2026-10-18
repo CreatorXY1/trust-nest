@@ -185,9 +185,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="bento-page-header-meta">
             <span className="bento-integrity-badge">
               <span className="bento-integrity-dot" />
+              <i className="ti ti-shield-check" aria-hidden="true" />
               Escrow Integrity: <strong>Verified</strong> — Nominal
             </span>
             <span className="bento-sync-badge">
+              <i className="ti ti-refresh" aria-hidden="true" />
               SYNC_ID: #{String(Date.now()).slice(-4)}-{String.fromCharCode(65 + Math.floor(Math.random() * 4))}
             </span>
           </div>

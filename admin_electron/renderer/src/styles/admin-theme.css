@@ -476,6 +476,86 @@
   .shell-layout .shell-content { padding: 17px 14px 28px; }
   .shell-layout .view-container { gap: 18px; }
 }
+
+/* Shared module corrections: tab layout, dark surfaces, detail grids, and table resizing. */
+.shell-layout .payments-tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: -8px 0 4px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+.shell-layout .payments-tab-bar .tab-btn {
+  min-height: 36px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: .76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.shell-layout .payments-tab-bar .tab-btn:hover { border-color: var(--border-color); background: var(--bg-secondary); color: var(--text-main); }
+.shell-layout .payments-tab-bar .tab-btn-active { border-color: var(--border-color); background: var(--bg-card); color: var(--accent-blue); box-shadow: inset 0 -2px 0 var(--accent-blue); }
+.shell-layout .registration-list-context { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.shell-layout .registration-list-context > p { max-width: 76ch; margin: 0 0 12px; line-height: 1.55; }
+.shell-layout .table-container { min-width: 0; overflow: auto; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-card); }
+.shell-layout .detail-grid { display: grid; grid-template-columns: minmax(140px, .7fr) minmax(0, 1.3fr); gap: 0; margin: 18px 0 24px; border: 1px solid var(--border-color); border-radius: 12px; overflow: hidden; }
+.shell-layout .detail-grid dt, .shell-layout .detail-grid dd { min-width: 0; margin: 0; padding: 10px 13px; border-bottom: 1px solid var(--border-color); overflow-wrap: anywhere; }
+.shell-layout .detail-grid dt { background: var(--bg-secondary); color: var(--text-muted); font-size: .72rem; font-weight: 650; text-transform: capitalize; }
+.shell-layout .detail-grid dd { background: var(--bg-card); color: var(--text-main); font-size: .78rem; }
+.shell-layout .workspace-stat--icon { position: relative; padding-right: 54px; }
+.shell-layout .workspace-stat-icon { position: absolute; top: 14px; right: 15px; display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid var(--border-color); border-radius: 9px; background: var(--bg-secondary); color: var(--accent-blue); font-size: 1rem; }
+.shell-layout .buyer-support-stat-mark { display: grid; place-items: center; color: var(--accent-blue); font-size: .95rem; }
+.shell-layout .buyer-support-stat--warning .buyer-support-stat-mark { color: var(--accent-amber); }
+.shell-layout .buyer-support-stat--success .buyer-support-stat-mark { color: var(--accent-green); }
+.shell-layout .admin-table-resizable thead th { position: relative; padding-right: 18px; }
+.shell-layout .admin-column-resizer { position: absolute; z-index: 3; top: 9px; right: 0; bottom: 9px; width: 13px; min-width: 13px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; cursor: col-resize; touch-action: none; }
+.shell-layout .admin-column-resizer::after { position: absolute; top: 50%; right: 5px; width: 2px; height: 16px; border-radius: 2px; background: var(--border-highlight); content: ''; opacity: .55; transform: translateY(-50%); }
+.shell-layout .admin-column-resizer:hover::after, .shell-layout .admin-column-resizer:focus-visible::after, .shell-layout .admin-column-resizer.is-dragging::after { background: var(--accent-blue); opacity: 1; }
+.shell-layout .admin-column-resizer:focus-visible { outline: 2px solid var(--border-input-focus); outline-offset: -2px; }
+
+.shell-layout[data-admin-theme='dark'] .alert-info { border-color: #365276; background: #17263a; color: #d0e2fb; }
+.shell-layout[data-admin-theme='dark'] :is(.bento-integrity-badge, .bento-sync-badge) { border-color: var(--bento-border-strong); background: var(--bento-surface-container); color: var(--bento-text-body); }
+.shell-layout[data-admin-theme='dark'] .bento-integrity-badge strong { color: #b9d3ff; }
+.shell-layout[data-admin-theme='dark'] .bento-topbar-env-badge { border-color: var(--bento-border-strong); background: var(--bento-surface-container); color: var(--bento-text-body); }
+.shell-layout[data-admin-theme='dark'] .bento-attestation-title { color: var(--bento-text-strong); }
+.shell-layout[data-admin-theme='dark'] .bento-dispute-reason-text { border-color: var(--bento-border); background: var(--bento-surface-low); color: var(--bento-text-body); }
+.shell-layout[data-admin-theme='dark'] .bento-attestation-table tbody tr { border-color: var(--border-color); background: var(--bg-card); }
+.shell-layout[data-admin-theme='dark'] .bento-attestation-table tbody tr:hover { background: var(--bg-card-hover); }
+.shell-layout[data-admin-theme='dark'] .bento-attestation-table tbody tr.is-checked { background: #1b2d43; }
+.shell-layout[data-admin-theme='dark'] .bento-attestation-table .bento-evidence-ref-cell input { border-color: var(--border-input-strong, var(--border-input)); background: var(--bg-input) !important; color: var(--text-main) !important; }
+.shell-layout[data-admin-theme='dark'] .bento-attestation-table .bento-prereq-chip { border-color: var(--border-color); background: var(--bg-secondary); color: var(--text-main); }
+.shell-layout[data-admin-theme='dark'] .bento-attestation-table .bento-attest-checkbox { color-scheme: dark; }
+.shell-layout[data-admin-theme='dark'] :is(.buyer-support-stat-top, .buyer-support-card-heading h2, .buyer-support-card > p, .buyer-support-about > p, .buyer-support-privacy > p, .buyer-support-detail-metric strong, .buyer-support-detail-row strong, .buyer-support-module-links strong, .buyer-support-privacy-footnote strong, .buyer-support-activity-note strong, .buyer-support-empty h3) { color: var(--text-main); }
+.shell-layout[data-admin-theme='dark'] :is(.buyer-support-card-heading, .buyer-support-card-footer, .buyer-support-detail-row, .buyer-support-activity-note) { border-color: var(--border-color); }
+.shell-layout[data-admin-theme='dark'] :is(.buyer-support-module-links button, .buyer-support-privacy-footnote, .buyer-support-activity-note, .buyer-support-empty-mark, .buyer-support-readonly, .buyer-support-stat-mark) { border-color: var(--border-color); background: var(--bg-secondary); color: var(--text-main); }
+.shell-layout[data-admin-theme='dark'] :is(.buyer-support-card-footer, .buyer-support-card-footer strong, .buyer-support-detail-row, .buyer-support-detail-row strong, .buyer-support-detail-metric span, .buyer-support-detail-copy, .buyer-support-privacy-footnote span, .buyer-support-module-links small, .buyer-support-activity-note small, .buyer-support-readonly, .buyer-support-empty > p) { color: var(--text-muted); }
+.shell-layout[data-admin-theme='dark'] .buyer-support-filter { color: var(--text-muted); }
+.shell-layout[data-admin-theme='dark'] .buyer-support-filter:hover { border-color: var(--border-color); background: var(--bg-card-hover); color: var(--text-main); }
+.shell-layout[data-admin-theme='dark'] .buyer-support-filter.is-active { border-color: #4e7fd4; background: #2f5fae; color: #fff; }
+.shell-layout[data-admin-theme='dark'] .buyer-support-stat-mark { border-color: var(--border-color); background: #1b2d43; color: #9bc5ff; }
+.shell-layout[data-admin-theme='dark'] .buyer-support-stat--warning .buyer-support-stat-mark { color: #f4d18a; }
+.shell-layout[data-admin-theme='dark'] .buyer-support-stat--success .buyer-support-stat-mark { color: #81e2ba; }
+.shell-layout[data-admin-theme='dark'] .buyer-support-stat > strong { color: var(--text-main); }
+.shell-layout[data-admin-theme='dark'] .buyer-support-stat > strong.buyer-support-stat-value--unavailable { color: var(--text-muted); }
+.shell-layout[data-admin-theme='dark'] .workspace-stat-icon { border-color: var(--border-color); background: #1b2d43; color: #9bc5ff; }
+.shell-layout[data-admin-theme='dark'] .bento-stat-pillar-icon-wrap { border: 1px solid var(--border-color); background: #1b2d43; color: #a9c5ff; }
+.shell-layout[data-admin-theme='dark'] .bento-stat-pillar-icon-wrap--success { background: #1b2d43; color: #a9c5ff; }
+.shell-layout[data-admin-theme='dark'] .bento-stat-pillar-icon-wrap--danger { border-color: #66434b; background: #332630; color: #ffadb2; }
+.shell-layout :is(.workspace-stat-icon, .buyer-support-stat-mark, .bento-stat-pillar-icon-wrap) i { display: inline-block; font-size: inherit; line-height: 1; }
+
+@media (max-width: 760px) {
+  .shell-layout .payments-header-actions { flex-wrap: wrap; justify-content: flex-start; }
+  .shell-layout .payments-tab-bar { overflow-x: auto; flex-wrap: nowrap; }
+  .shell-layout .registration-list-context { flex-direction: column; gap: 6px; }
+  .shell-layout .detail-grid { grid-template-columns: minmax(110px, .65fr) minmax(0, 1.35fr); }
+}
 @media (prefers-reduced-motion: reduce) {
   .shell-layout .shell-content > * { animation: none; }
   .shell-layout :is(.workspace-panel, .data-section, .metric-card, .collaboration-card, .buyer-support-card, .bento-card, .bento-table-section, .nav-item, .btn-primary, .tn-ui-button--primary, .bento-primary-action) { transition: none; }

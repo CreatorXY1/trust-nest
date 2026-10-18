@@ -139,37 +139,29 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
     { id: 'store-hub-payouts', label: 'Store Hub Payout Review' },
   ];
 
-  if (activeTab === 'store-hub-payouts') {
-    return <div className="view-container">
-      <div className="view-header">
-        <h1 className="view-title">Payments &amp; Escrow</h1>
-        <div className="tab-bar" style={{ display: 'flex', gap: '0', borderBottom: '1px solid var(--color-border)' }}>
-          {TABS.map((tab) => <button key={tab.id} type="button" className={`tab-btn ${activeTab === tab.id ? 'tab-btn-active' : ''}`} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}
-        </div>
-      </div>
-      <StoreHubPayoutsView api={api} onAuthError={onAuthError} onForbidden={onForbidden} />
-    </div>;
-  }
-
   return (
     <div className="view-container">
       <div className="view-header">
         <h1 className="view-title">Payments &amp; Escrow</h1>
-        <div style={{ display: 'flex', gap: '6px' }}>
+        <div className="payments-header-actions" style={{ display: 'flex', gap: '6px' }}>
+          {activeTab !== 'store-hub-payouts' && <button type="button" className="btn btn-sm btn-secondary" onClick={() => { if (activeTab === 'overview') void loadOverview(); else if (activeTab === 'ledger') void loadLedger(); else if (activeTab === 'settlements') void loadSettlements(); }} disabled={loading} aria-label="Refresh payment data"><i className="ti ti-refresh" aria-hidden="true" /> Refresh</button>}
+          {activeTab !== 'store-hub-payouts' && <>
           <button id="payments-release-btn" type="button" className="btn btn-sm btn-primary" onClick={() => openActionModal('RELEASE')}>Release</button>
           <button id="payments-refund-btn" type="button" className="btn btn-sm btn-secondary" onClick={() => openActionModal('REFUND')}>Full Refund</button>
           <button id="payments-partial-refund-btn" type="button" className="btn btn-sm btn-secondary" onClick={() => openActionModal('PARTIAL_REFUND')}>Partial Refund</button>
           <button id="payments-freeze-btn" type="button" className="btn btn-sm btn-danger" onClick={() => openActionModal('FREEZE')}>Freeze</button>
+          </>}
         </div>
       </div>
 
-      <div className="tab-bar" style={{ display: 'flex', gap: '0', borderBottom: '1px solid var(--color-border)', marginBottom: '1.5rem' }}>
+      <div className="tab-bar payments-tab-bar" role="group" aria-label="Payments sections">
         {TABS.map((t) => (
           <button
             key={t.id}
             id={`payments-tab-${t.id}`}
             type="button"
             className={`tab-btn ${activeTab === t.id ? 'tab-btn-active' : ''}`}
+            aria-current={activeTab === t.id ? 'page' : undefined}
             onClick={() => setActiveTab(t.id)}
           >
             {t.label}
@@ -180,9 +172,11 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
       {successMsg && <div className="alert alert-success">{successMsg}</div>}
       {error && <div className="alert alert-danger">{error}</div>}
 
-      {loading ? (
+      {activeTab === 'store-hub-payouts' && <StoreHubPayoutsView api={api} onAuthError={onAuthError} onForbidden={onForbidden} />}
+
+      {activeTab !== 'store-hub-payouts' && loading ? (
         <div className="view-loading"><div className="spinner" /><span>Loading…</span></div>
-      ) : (
+      ) : activeTab !== 'store-hub-payouts' ? (
         <>
           {/* Overview Tab */}
           {activeTab === 'overview' && overview && (
@@ -336,7 +330,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
             </div>
           )}
         </>
-      )}
+      ) : null}
 
       {/* Action Modal */}
       {modal && (

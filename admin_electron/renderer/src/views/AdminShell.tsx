@@ -14,6 +14,7 @@ import { PaymentsView } from './PaymentsView';
 import { StoreHubManagerRecoveryView } from './StoreHubManagerRecoveryView';
 import { DeliveryCompletionGateView } from './DeliveryCompletionGateView';
 import { SystemSettingsView } from './SystemSettingsView';
+import { observeResizableAdminTables } from './ResizableAdminTables';
 
 interface AdminShellProps {
   user: AdminUser;
@@ -156,6 +157,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [mobileNavOpen]);
+
+  useEffect(() => {
+    const content = document.getElementById('shell-module-content');
+    if (!content) return;
+    return observeResizableAdminTables(content);
+  }, []);
 
   const api = (window as unknown as { adminApi?: AdminApi }).adminApi;
   const userModules = user.assignmentContext?.modules ?? null;

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { AdminApi } from '../../../preload/index';
 import type { AdminStoreHubRegistrationDetail, StoreHubRegistrationRecord } from '../../../shared/ipc-contracts';
 import { AppError } from '../../../shared/ipc-contracts';
@@ -20,7 +20,8 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
   const [rows, setRows] = useState<StoreHubRegistrationRecord[]>([]);
   const [registrationFilter, setRegistrationFilter] = useState<RegistrationFilter>('REVIEW_QUEUE');
   const [selected, setSelected] = useState<AdminStoreHubRegistrationDetail | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const requestSequence = useRef(0);
   const [openingDocument, setOpeningDocument] = useState<string | null>(null);
   const [decision, setDecision] = useState('UNDER_REVIEW');
   const [reason, setReason] = useState('');
@@ -41,27 +42,30 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    const requestId = ++requestSequence.current;
     setLoading(true);
     setError(null);
+    setRows([]);
     try {
       if (!api.listStoreHubRegistrations) throw new Error('Store Hub review is unavailable in this Admin build.');
       const result = await api.listStoreHubRegistrations(
         registrationFilter === 'VERIFIED' ? { status: 'VERIFIED' } : undefined,
       );
-      setRows(result.registrations.filter((row) => {
+      const filteredRows = result.registrations.filter((row) => {
         const status = field(row, 'status').toUpperCase();
-        if (registrationFilter === 'REVIEW_QUEUE') return ['SUBMITTED', 'UNDER_REVIEW'].includes(status);
+        if (registrationFilter === 'REVIEW_QUEUE') return ['PENDING', 'SUBMITTED', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION'].includes(status);
         if (registrationFilter === 'VERIFIED') return status === 'VERIFIED';
         return true;
-      }));
+      });
+      if (requestId === requestSequence.current) setRows(filteredRows);
     } catch (caught) {
       if (caught instanceof AppError) {
         if (caught.code === 'AUTH_ERROR') { onAuthError(); return; }
         if (caught.code === 'FORBIDDEN') { onForbidden(caught.message); return; }
       }
-      setError(caught instanceof Error ? caught.message : 'Could not load Store Hub registrations.');
+      if (requestId === requestSequence.current) setError(caught instanceof Error ? caught.message : 'Could not load Store Hub registrations.');
     } finally {
-      setLoading(false);
+      if (requestId === requestSequence.current) setLoading(false);
     }
   }, [api, onAuthError, onForbidden, registrationFilter]);
 
@@ -229,7 +233,7 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
     <div className="view-container">
       <div className="view-header">
         <div><h1 className="view-title">Store Hub Business Verification</h1><p>Review registered businesses and provision their designated Managers.</p></div>
-        <button className="btn btn-secondary" type="button" onClick={() => void load()} disabled={loading}>↻ Refresh</button>
+        <button className="btn btn-secondary" type="button" onClick={() => void load()} disabled={loading}><i className="ti ti-refresh" aria-hidden="true" /> {loading ? 'Refreshing…' : 'Refresh'}</button>
       </div>
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       <div className="form-group" role="group" aria-label="Business registration list filter" style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
@@ -237,7 +241,10 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
         <button className={`btn ${registrationFilter === 'VERIFIED' ? 'btn-primary' : 'btn-secondary'}`} type="button" aria-pressed={registrationFilter === 'VERIFIED'} onClick={() => { setSelected(null); setRegistrationFilter('VERIFIED'); }}>Verified businesses</button>
         <button className={`btn ${registrationFilter === 'ALL' ? 'btn-primary' : 'btn-secondary'}`} type="button" aria-pressed={registrationFilter === 'ALL'} onClick={() => { setSelected(null); setRegistrationFilter('ALL'); }}>All registrations</button>
       </div>
-      {registrationFilter === 'REVIEW_QUEUE' && <p className="text-muted">After a registration is verified, find it under Verified businesses to check its Manager setup status or provision the Owner-designated Manager.</p>}
+      <div className="registration-list-context">
+        {registrationFilter === 'REVIEW_QUEUE' && <p className="text-muted">Pending, submitted, under-review, and resubmission-needed registrations appear here. After verification, use Verified businesses to check Manager setup or provision the Owner-designated Manager.</p>}
+        <span className="workspace-count" aria-live="polite">{loading ? 'Loading registrations…' : `${rows.length.toLocaleString()} ${registrationFilter === 'VERIFIED' ? 'verified ' : ''}registration${rows.length === 1 ? '' : 's'}`}</span>
+      </div>
       <div className="table-container">
         <table className="data-table">
           <thead><tr><th>Store</th><th>Legal Owner</th><th>Owner-designated Manager / legacy registrant</th><th>City</th><th>Status</th><th>Submitted</th><th /></tr></thead>
@@ -248,7 +255,8 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
               <td>{field(row, 'business_city')}</td><td>{field(row, 'status')}</td><td>{field(row, 'created_at')}</td>
               <td><button className="btn btn-secondary" type="button" onClick={() => void open(field(row, 'business_id'))}>Review details</button></td>
             </tr>)}
-            {!loading && rows.length === 0 && <tr><td colSpan={7}>{registrationFilter === 'VERIFIED' ? 'No verified Store Hub registrations.' : registrationFilter === 'ALL' ? 'No Store Hub registrations found.' : 'No submitted Store Hub registrations.'}</td></tr>}
+            {loading && <tr><td colSpan={7} className="empty-cell">Loading registrations…</td></tr>}
+            {!loading && rows.length === 0 && <tr><td colSpan={7} className="empty-cell">{registrationFilter === 'VERIFIED' ? 'No verified Store Hub registrations.' : registrationFilter === 'ALL' ? 'No Store Hub registrations found.' : 'No registrations currently need review.'}</td></tr>}
           </tbody>
         </table>
       </div>

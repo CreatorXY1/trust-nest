@@ -80,11 +80,11 @@ export const BuyerSupportView: React.FC<BuyerSupportViewProps> = ({
 
   const metrics = summary?.metrics;
   const statCards = metrics ? [
-    { label: 'Total buyers', value: 'Unavailable', hint: 'Not returned by the support summary API', tone: 'neutral' },
-    { label: 'Active buyers', value: metrics.activeBuyers, hint: 'Current summary value', tone: 'accent' },
-    { label: 'Pending inquiries', value: metrics.openInquiries, hint: 'Current inquiry count', tone: 'warning' },
-    { label: 'Resolved', value: metrics.resolved30Days, hint: 'Resolved in the last 30 days', tone: 'success' },
-    { label: 'Deletion queue', value: 'Unavailable', hint: 'No deletion-request queue is exposed', tone: 'neutral' },
+    { label: 'Total buyers', value: 'Unavailable', hint: 'Not returned by the support summary API', tone: 'neutral', icon: 'ti ti-users' },
+    { label: 'Active buyers', value: metrics.activeBuyers, hint: 'Current summary value', tone: 'accent', icon: 'ti ti-user-check' },
+    { label: 'Pending inquiries', value: metrics.openInquiries, hint: 'Current inquiry count', tone: 'warning', icon: 'ti ti-inbox' },
+    { label: 'Resolved', value: metrics.resolved30Days, hint: 'Resolved in the last 30 days', tone: 'success', icon: 'ti ti-circle-check' },
+    { label: 'Deletion queue', value: 'Unavailable', hint: 'No deletion-request queue is exposed', tone: 'neutral', icon: 'ti ti-shield-lock' },
   ] : [];
 
   const canNavigate = (module: 'disputes' | 'cases' | 'users') => availableModules.includes(module);
@@ -116,7 +116,7 @@ export const BuyerSupportView: React.FC<BuyerSupportViewProps> = ({
           <section className="buyer-support-stat-grid" aria-label="Buyer support summary">
             {statCards.map((stat) => (
               <article className={`buyer-support-stat buyer-support-stat--${stat.tone}`} key={stat.label}>
-                <div className="buyer-support-stat-top"><span>{stat.label}</span><span className="buyer-support-stat-mark" aria-hidden="true" /></div>
+                <div className="buyer-support-stat-top"><span>{stat.label}</span><span className="buyer-support-stat-mark" aria-hidden="true"><i className={stat.icon} /></span></div>
                 <strong className={typeof stat.value === 'string' ? 'buyer-support-stat-value--unavailable' : undefined}>{typeof stat.value === 'number' ? stat.value.toLocaleString() : stat.value}</strong>
                 <span className="buyer-support-stat-hint">{stat.hint}</span>
               </article>
