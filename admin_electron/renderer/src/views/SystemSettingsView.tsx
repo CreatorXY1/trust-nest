@@ -7,11 +7,13 @@ import { Button } from '../components/ui/button';
 interface SystemSettingsViewProps {
   api: AdminApi;
   user: AdminUser;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
   onAuthError: () => void;
   onForbidden: (message?: string) => void;
 }
 
-export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({ api, user, onAuthError, onForbidden }) => {
+export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({ api, user, theme, onToggleTheme, onAuthError, onForbidden }) => {
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
   const [connection, setConnection] = useState<PingBackendResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,9 +53,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({ api, use
     <div className="view-container admin-workspace">
       <div className="view-header">
         <div>
-          <p className="workspace-eyebrow">PLATFORM GOVERNANCE · READ ONLY</p>
+          <p className="workspace-eyebrow">ADMIN PREFERENCES & SYSTEM STATUS</p>
           <h1 className="view-title">System Settings</h1>
-          <p className="view-subtitle">Runtime and access information available in this Admin client.</p>
+          <p className="view-subtitle">Personal appearance preference and read-only information for this Admin client.</p>
         </div>
         <Button variant="outline" onClick={() => void load()} disabled={loading || checking}>
           {loading || checking ? 'Checking…' : 'Refresh diagnostics'}
@@ -63,6 +65,17 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({ api, use
       {error && <div className="alert alert-warning" role="status">{error}</div>}
 
       <section className="workspace-settings-grid" aria-label="System information">
+        <article className="data-section workspace-panel workspace-settings-appearance">
+          <div className="workspace-section-heading">
+            <div><p className="workspace-eyebrow">PERSONAL PREFERENCE</p><h2 className="section-title">Appearance</h2></div>
+            <span className="workspace-readonly">Saved on this device</span>
+          </div>
+          <p className="workspace-note">Choose the theme used across all Admin teams and modules.</p>
+          <button type="button" className="theme-preference-toggle" onClick={onToggleTheme} aria-pressed={theme === 'dark'}>
+            <span className="theme-preference-toggle__icon" aria-hidden="true">{theme === 'dark' ? '☾' : '☼'}</span>
+            <span><strong>{theme === 'dark' ? 'Dark mode' : 'Light mode'}</strong><small>Click to switch to {theme === 'dark' ? 'light' : 'dark'} mode</small></span>
+          </button>
+        </article>
         <article className="data-section workspace-panel workspace-settings-runtime">
           <div className="workspace-section-heading">
             <div><p className="workspace-eyebrow">LOCAL CLIENT</p><h2 className="section-title">Runtime information</h2></div>
@@ -106,8 +119,8 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = ({ api, use
 
         <article className="workspace-settings-limits">
           <p className="workspace-eyebrow">CONFIGURATION BOUNDARY</p>
-          <h2>Settings are not editable here</h2>
-          <p>This application currently exposes no general service configuration, audit-log, compliance, or telemetry controls in this view. Runtime-gate changes remain in their separately authorized workflow.</p>
+          <h2>Governed controls remain protected</h2>
+          <p>Appearance is a personal preference. Privileged service configuration and runtime-gate changes remain available only through their separately authorized workflows.</p>
         </article>
       </section>
     </div>

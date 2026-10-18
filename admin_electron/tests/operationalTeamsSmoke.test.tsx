@@ -144,6 +144,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
   beforeEach(() => {
     mockApi = makeMockApi();
     (window as any).adminApi = mockApi;
+    window.localStorage.clear();
   });
 
   it('TRUST_SAFETY_AND_RESOLUTION can navigate to Disputes and Buyer Support modules', async () => {
@@ -259,7 +260,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     });
   });
 
-  it('exposes read-only System Settings only to the Platform Governance assignment', async () => {
+  it('exposes shared System Settings and appearance preferences to every active team', async () => {
     const user = createTeamUser('PLATFORM_GOVERNANCE', ['platform_governance']);
     if (user.assignmentContext) user.assignmentContext.functionalRole = 'PLATFORM_ADMINISTRATOR';
     user.assignmentContext?.effectivePermissions?.push('delivery.runtime_gate.change');
@@ -271,6 +272,7 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     expect(screen.getByRole('button', { name: /delivery runtime gate/i }).querySelector('.nav-item-icon i')?.classList.contains('ti-lock')).toBe(true);
     await act(async () => { fireEvent.click(settingsButton); });
     expect(await screen.findByRole('heading', { name: 'System Settings', level: 1 })).toBeDefined();
+    expect(screen.getByText('Choose the theme used across all Admin teams and modules.')).toBeDefined();
     expect(await screen.findByText('Reachable')).toBeDefined();
     expect(mockApi.getSystemInfo).toHaveBeenCalled();
     expect(mockApi.pingBackend).toHaveBeenCalled();
@@ -278,8 +280,36 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
     unmount();
     const otherTeam = createTeamUser('TRUST_SAFETY_AND_RESOLUTION', ['disputes']);
     const otherRender = render(<AdminShell user={otherTeam} onLogout={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: /system settings/i })).toBeNull();
+    const otherSettings = screen.getByRole('button', { name: /system settings/i });
+    expect(otherSettings).toBeDefined();
+    const themeButton = screen.getByRole('button', { name: /switch to dark mode/i });
+    fireEvent.click(themeButton);
+    expect(document.querySelector('.shell-layout')?.getAttribute('data-admin-theme')).toBe('dark');
+    expect(window.localStorage.getItem('trustnest.admin.theme')).toBe('dark');
+    fireEvent.click(screen.getByRole('button', { name: /system settings/i }));
+    expect(await screen.findByRole('heading', { name: 'System Settings', level: 1 })).toBeDefined();
+    expect(document.querySelector('.theme-preference-toggle')?.getAttribute('aria-pressed')).toBe('true');
     otherRender.unmount();
+
+    const restored = render(<AdminShell user={otherTeam} onLogout={vi.fn()} />);
+    expect(restored.container.querySelector('.shell-layout')?.getAttribute('data-admin-theme')).toBe('dark');
+    restored.unmount();
+  });
+
+  it('keeps System Settings reachable for all assigned operational teams', () => {
+    const teams: AdminTeam[] = [
+      'TRUST_SAFETY_AND_RESOLUTION',
+      'MARKETPLACE_AND_CATALOG',
+      'FINANCE_AND_ESCROW',
+      'STORE_HUB_AND_ACCOUNT_OPERATIONS',
+      'PLATFORM_GOVERNANCE',
+    ];
+
+    for (const team of teams) {
+      const view = render(<AdminShell user={createTeamUser(team, [])} onLogout={vi.fn()} />);
+      expect(screen.getByRole('button', { name: /system settings/i })).toBeDefined();
+      view.unmount();
+    }
   });
 
   it('Cross-Team Collaboration module is accessible to assigned teams', async () => {

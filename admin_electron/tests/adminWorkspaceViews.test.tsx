@@ -39,12 +39,12 @@ describe('Admin Stitch workspace views', () => {
       getSystemInfo: vi.fn().mockResolvedValue({ appVersion: '1.2.3', electronVersion: '44.0.0', nodeVersion: '22.0.0', platform: 'win32', arch: 'x64' }),
       pingBackend: vi.fn().mockResolvedValue({ ok: true, status: 200, latencyMs: 18, timestamp: '2026-10-17T00:00:00.000Z' }),
     } as unknown as AdminApi;
-    render(<SystemSettingsView api={api} user={user} onAuthError={vi.fn()} onForbidden={vi.fn()} />);
+    render(<SystemSettingsView api={api} user={user} theme="light" onToggleTheme={vi.fn()} onAuthError={vi.fn()} onForbidden={vi.fn()} />);
 
     expect(await screen.findByText('1.2.3')).toBeTruthy();
     expect(screen.getByText('Reachable')).toBeTruthy();
     expect(screen.getByText('18 ms')).toBeTruthy();
-    expect(screen.getByText(/no general service configuration, audit-log, compliance, or telemetry controls/i)).toBeTruthy();
+    expect(screen.getByText(/privileged service configuration and runtime-gate changes remain available only/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh diagnostics' }));
     await waitFor(() => expect(api.pingBackend).toHaveBeenCalledTimes(2));

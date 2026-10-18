@@ -37,6 +37,18 @@ type ModuleId =
   | 'cases'
   | 'system-settings';
 
+type AdminTheme = 'light' | 'dark';
+
+const ADMIN_THEME_STORAGE_KEY = 'trustnest.admin.theme';
+
+function getSavedTheme(): AdminTheme {
+  try {
+    return window.localStorage.getItem(ADMIN_THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
 interface NavModule {
   id: ModuleId;
   label: string;
@@ -80,13 +92,18 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
     modules: [
       { id: 'admin-team',    label: 'Admin Team',    icon: 'ti ti-shield-lock',  team: '5', active: true, targetJob: 'Job 2.7' },
       { id: 'delivery-gates', label: 'Delivery Runtime Gate', icon: 'ti ti-lock', team: '5', active: true, targetJob: 'Governed', moduleKey: 'platform_governance' },
-      { id: 'system-settings', label: 'System Settings', icon: 'ti ti-settings', team: '5', active: true, targetJob: 'Config', moduleKey: 'platform_governance' },
     ],
   },
   {
     label: 'Cross-Team Collaboration',
     modules: [
       { id: 'cases', label: 'Case Dockets & RFIs', icon: '🗂', team: 'all', active: true, targetJob: 'Job 2.8' },
+    ],
+  },
+  {
+    label: 'Admin Preferences',
+    modules: [
+      { id: 'system-settings', label: 'System Settings', icon: 'ti ti-settings', team: 'all', active: true, targetJob: 'Preferences' },
     ],
   },
 ];
@@ -115,12 +132,21 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   connectivityWarning,
 }) => {
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
+  const [theme, setTheme] = useState<AdminTheme>(getSavedTheme);
   const [selectedDisputeId, setSelectedDisputeId] = useState<string | null>(null);
   useEffect(() => { if (activeModule !== 'disputes') setSelectedDisputeId(null); }, [activeModule]);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [forbiddenError, setForbiddenError] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ADMIN_THEME_STORAGE_KEY, theme);
+    } catch {
+      // Theme remains available for the active session when storage is disabled.
+    }
+  }, [theme]);
 
   React.useEffect(() => {
     if (!mobileNavOpen) return;
@@ -148,7 +174,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           && userModules?.includes(moduleKey) === true
           && userPermissions.includes('delivery.runtime_gate.change');
       }
-      if (m.id === 'system-settings') return user.assignmentContext?.team === 'PLATFORM_GOVERNANCE' && userModules?.includes('platform_governance') === true;
+      if (m.id === 'system-settings') return true;
       return !userModules || userModules.includes(moduleKey);
     });
     return { ...team, modules: filteredModules };
@@ -165,9 +191,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         && context.effectivePermissions.includes('delivery.runtime_gate.change');
     }
     if (modId === 'system-settings') {
-      return user.assignmentContext?.team === 'PLATFORM_GOVERNANCE'
-        && user.assignmentContext.assignmentStatus === 'ACTIVE'
-        && user.assignmentContext.modules.includes('platform_governance');
+      return true;
     }
     if (modId === 'dashboard') return true;
     if (!userModules) return true;
@@ -223,7 +247,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   const isBentoModule = ['dashboard', 'admin-team', 'delivery-gates'].includes(activeModule);
 
   return (
-    <div className="shell-layout">
+    <div className="shell-layout" data-admin-theme={theme}>
       {mobileNavOpen && <button type="button" className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
       {/* ── Sidebar ─────────────────────────────────────────── */}
       <aside id="admin-sidebar" className={`sidebar${mobileNavOpen ? ' sidebar--mobile-open' : ''}${isBentoModule ? ' bento-sidebar' : ''}`} role="navigation" aria-label="Admin navigation">
@@ -280,9 +304,17 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
         <div className="sidebar-user">
           <div className="sidebar-user-info">
-            <div className="user-avatar" aria-hidden="true">
-              {getInitials(user.name)}
-            </div>
+            <button
+              type="button"
+              className="user-avatar-toggle"
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+              aria-pressed={theme === 'dark'}
+              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+              onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+            >
+              <span className="user-avatar" aria-hidden="true">{getInitials(user.name)}</span>
+              <span className="user-avatar-theme-indicator" aria-hidden="true">{theme === 'dark' ? '☾' : '☼'}</span>
+            </button>
             <div className="user-info-text">
               <div className="user-name" title={user.name}>{user.name}</div>
               <div className="user-email" title={user.email}>{user.email}</div>
@@ -400,7 +432,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                 <PaymentsView api={api} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
               {activeModule === 'system-settings' && api && (
-                <SystemSettingsView api={api} user={user} onAuthError={handleAuthError} onForbidden={handleForbidden} />
+                <SystemSettingsView api={api} user={user} theme={theme} onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} onAuthError={handleAuthError} onForbidden={handleForbidden} />
               )}
               {currentMod && !currentMod.active && (
                 <div className="module-placeholder">
