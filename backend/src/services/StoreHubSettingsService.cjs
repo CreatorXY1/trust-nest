@@ -12,14 +12,6 @@ function clean(value, maxLength, required = false) {
 }
 
 function validateSettings(body = {}) {
-    const latitudeRaw = body.latitude;
-    const longitudeRaw = body.longitude;
-    const latitude = latitudeRaw === '' || latitudeRaw == null ? null : Number(latitudeRaw);
-    const longitude = longitudeRaw === '' || longitudeRaw == null ? null : Number(longitudeRaw);
-    if (latitude === null || longitude === null || !Number.isFinite(latitude) || !Number.isFinite(longitude)
-        || latitude < 6.8 || latitude > 7.5 || longitude < 125.1 || longitude > 126.1) {
-        throw new StoreHubSettingsError('Confirm a valid shop map location within Davao City.', 400);
-    }
     const email = clean(body.email, 254);
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         throw new StoreHubSettingsError('Enter a valid business email address.', 400);
@@ -32,8 +24,6 @@ function validateSettings(body = {}) {
         displayName: clean(body.displayName, 180, true),
         address: clean(body.address, 240, true),
         barangay: clean(body.barangay, 120, true),
-        latitude,
-        longitude,
         contactNumber: clean(body.contactNumber, 40, true),
         email,
         website,

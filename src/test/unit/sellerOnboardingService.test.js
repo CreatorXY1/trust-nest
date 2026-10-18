@@ -78,7 +78,6 @@ describe('SellerOnboardingService security and scope rules', () => {
     expect(() => service.validateBusiness({
       businessType: 'Corporation', legalBusinessName: 'Example Corp', storeBrandName: 'Example',
       businessAddress: 'Davao address', barangay: 'Poblacion', city: 'Davao City', region: 'Davao del Sur',
-      latitude: '7.073100', longitude: '125.612800',
       postalCode: '8000', country: 'Philippines', businessContactNumber: '0917',
     })).not.toThrow();
     expect(() => service.validateCompliance(compliance, business, [

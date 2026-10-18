@@ -10,8 +10,6 @@ const validBody = {
     businessType: 'CORPORATION',
     businessAddress: '123 Market Road',
     barangay: 'Poblacion',
-    latitude: '7.0731',
-    longitude: '125.6128',
     city: 'Davao City',
     region: 'Davao del Sur',
     postalCode: '8000',

@@ -1,19 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { storesAPI } from '../../services/api';
 
-const DAVAO_CENTER = { latitude: 7.0731, longitude: 125.6128 };
-
-function mapUrl(shop) {
-  const hasCoordinates = shop?.latitude != null && shop?.longitude != null;
-  const latitude = hasCoordinates ? Number(shop.latitude) : Number.NaN;
-  const longitude = hasCoordinates ? Number(shop.longitude) : Number.NaN;
-  const center = hasCoordinates ? { latitude, longitude } : DAVAO_CENTER;
-  const bounds = [center.longitude - 0.08, center.latitude - 0.06, center.longitude + 0.08, center.latitude + 0.06]
-    .map((value) => value.toFixed(5)).join('%2C');
-  const marker = hasCoordinates ? `&marker=${center.latitude}%2C${center.longitude}` : '';
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${bounds}&layer=mapnik${marker}`;
-}
-
 export default function StoreSearchPage() {
   const [query, setQuery] = useState('');
   const [shops, setShops] = useState([]);
@@ -120,40 +107,17 @@ export default function StoreSearchPage() {
           </aside>
 
           <section className="space-y-6">
-            <div className="tn-store-map-shell relative overflow-hidden rounded-[30px] border border-slate-200 bg-[#edf3f7] p-4 md:p-5">
-              <div className="tn-store-map-frame relative h-[500px] overflow-hidden rounded-[24px] border border-slate-200 bg-[#eef4f8]">
-                <iframe
-                  src={mapUrl(spotlight)}
-                  title="Interactive map of Davao City, Philippines"
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="absolute inset-0 h-full w-full border-0"
-                />
-
-                <div className="tn-store-map-header absolute inset-x-0 top-0 flex items-center justify-between rounded-t-[22px] border-b border-slate-300/80 bg-[#edf5ff] px-5 py-3 shadow-[0_10px_24px_rgba(15,23,42,0.12)] backdrop-blur-sm">
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600">Davao city</p>
-                    <h2 className="text-lg font-display font-bold text-slate-900">Verified shop network</h2>
-                  </div>
-                  <div className="tn-store-map-badge rounded-full border border-emerald-600/20 bg-emerald-100 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
-                    {shops.filter((shop) => shop.latitude != null && shop.longitude != null).length} shops with pins
-                  </div>
-                </div>
-
-                <div className="tn-store-map-feature absolute bottom-4 left-4 right-4 rounded-2xl border border-slate-200 bg-[#edf5ff]/95 px-4 py-3 shadow-lg backdrop-blur-sm">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600">Featured</p>
-                  <p className="mt-1 text-lg font-display font-bold text-slate-900">
-                    {spotlight ? spotlight.name : 'No live shop pins yet'}
-                  </p>
-                  <p className="text-xs text-slate-600">
-                    {spotlight
-                      ? (spotlight.latitude != null && spotlight.longitude != null
-                        ? `${spotlight.district} • ${spotlight.specialty}`
-                        : `${spotlight.district} • Map pin not provided yet`)
-                      : 'Choose a verified shop to center its map pin. Shop addresses stay private.'}
-                  </p>
-                </div>
-              </div>
+            <div className="tn-store-panel min-h-56 rounded-[30px] border p-6 md:p-8">
+              <p className="tn-store-eyebrow text-xs font-semibold uppercase tracking-[0.2em]">Selected verified shop</p>
+              {spotlight ? (
+                <>
+                  <h2 className="tn-store-title mt-3 text-2xl font-display font-bold md:text-3xl">{spotlight.name}</h2>
+                  <p className="mt-2 text-sm text-slate-500">{spotlight.district} · {spotlight.specialty}</p>
+                  <p className="mt-5 max-w-xl text-sm leading-6 text-slate-500">Contact the business directly for directions and current store details.</p>
+                </>
+              ) : (
+                <p className="mt-5 text-sm text-slate-500">Select a verified shop from the directory to view its public business details.</p>
+              )}
             </div>
 
             <div className="grid gap-4 md:grid-cols-3">

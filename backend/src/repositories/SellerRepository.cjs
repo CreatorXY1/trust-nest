@@ -669,9 +669,7 @@ class SellerRepository {
                     COALESCE(NULLIF(BTRIM(b.legal_name), ''), NULLIF(BTRIM(b.display_name), '')) AS name,
                     COALESCE(NULLIF(b.barangay, ''), NULLIF(b.business_city, ''), 'Davao City') AS district,
                     COALESCE(NULLIF(b.business_type, ''), 'Local business') AS specialty,
-                    COALESCE(owner.avg_rating, 0)::numeric(3,2) AS rating,
-                    NULLIF(to_jsonb(b)->>'latitude', '')::numeric AS latitude,
-                    NULLIF(to_jsonb(b)->>'longitude', '')::numeric AS longitude
+                    COALESCE(owner.avg_rating, 0)::numeric(3,2) AS rating
                FROM businesses b
                LEFT JOIN users owner ON owner.id = b.seller_account_id
               WHERE b.status = 'ACTIVE'
