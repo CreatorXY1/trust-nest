@@ -18,6 +18,29 @@ export function resolveLocationString(location) {
   return parts.join(', ');
 }
 
+export function getLocationMapEmbedUrl(location) {
+  if (location?.latitude == null || location?.longitude == null
+      || String(location.latitude).trim() === '' || String(location.longitude).trim() === '') return '';
+
+  const latitude = Number(location.latitude);
+  const longitude = Number(location.longitude);
+
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return '';
+
+  const latSpan = 0.03;
+  const lonSpan = 0.05;
+  const bbox = [
+    longitude - lonSpan,
+    latitude - latSpan,
+    longitude + lonSpan,
+    latitude + latSpan,
+  ]
+    .map((item) => item.toFixed(6))
+    .join('%2C');
+
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${latitude.toFixed(6)}%2C${longitude.toFixed(6)}`;
+}
+
 export function buildSuggestedAddressLine(location) {
   const locality = String(location?.locality ?? '').trim();
   const city = String(location?.city ?? '').trim();
