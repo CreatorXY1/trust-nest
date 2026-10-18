@@ -8,6 +8,7 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import '../../../src/typeset.css';
 import './styles/admin.css';
+import '@tabler/icons-webfont/dist/tabler-icons.css';
 import '@fontsource-variable/plus-jakarta-sans';
 import './styles/admin-theme.css';
 

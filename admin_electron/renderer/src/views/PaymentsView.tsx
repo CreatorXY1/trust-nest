@@ -187,25 +187,40 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
           {/* Overview Tab */}
           {activeTab === 'overview' && overview && (
             <>
-              <div className="metrics-grid">
-                <div className="metric-card">
-                  <div className="metric-value">{curr(overview.totalEscrowHeld, overview.currency)}</div>
+              <div className="metrics-grid payments-metrics-grid">
+                <div className="metric-card payment-metric">
+                  <div className="payment-metric-value-row">
+                    <span className="payment-metric-icon" aria-hidden="true"><i className="ti ti-lock" /></span>
+                    <div className="metric-value">{curr(overview.totalEscrowHeld, overview.currency)}</div>
+                  </div>
                   <div className="metric-label">Escrow Held</div>
                 </div>
-                <div className="metric-card">
-                  <div className="metric-value" style={{ color: 'var(--color-success)' }}>{curr(overview.totalReleased, overview.currency)}</div>
+                <div className="metric-card payment-metric">
+                  <div className="payment-metric-value-row">
+                    <span className="payment-metric-icon" aria-hidden="true"><i className="ti ti-circle-check" /></span>
+                    <div className="metric-value" style={{ color: 'var(--color-success)' }}>{curr(overview.totalReleased, overview.currency)}</div>
+                  </div>
                   <div className="metric-label">Total Released</div>
                 </div>
-                <div className="metric-card">
-                  <div className="metric-value" style={{ color: 'var(--color-warning)' }}>{curr(overview.totalRefunded, overview.currency)}</div>
+                <div className="metric-card payment-metric">
+                  <div className="payment-metric-value-row">
+                    <span className="payment-metric-icon" aria-hidden="true"><i className="ti ti-receipt-refund" /></span>
+                    <div className="metric-value" style={{ color: 'var(--color-warning)' }}>{curr(overview.totalRefunded, overview.currency)}</div>
+                  </div>
                   <div className="metric-label">Total Refunded</div>
                 </div>
-                <div className="metric-card">
-                  <div className="metric-value" style={{ color: 'var(--color-danger)' }}>{curr(overview.totalFrozen, overview.currency)}</div>
+                <div className="metric-card payment-metric">
+                  <div className="payment-metric-value-row">
+                    <span className="payment-metric-icon" aria-hidden="true"><i className="ti ti-snowflake" /></span>
+                    <div className="metric-value" style={{ color: 'var(--color-danger)' }}>{curr(overview.totalFrozen, overview.currency)}</div>
+                  </div>
                   <div className="metric-label">Frozen</div>
                 </div>
-                <div className="metric-card">
-                  <div className="metric-value">{(overview.releaseQueue ?? []).length.toLocaleString()}</div>
+                <div className="metric-card payment-metric">
+                  <div className="payment-metric-value-row">
+                    <span className="payment-metric-icon" aria-hidden="true"><i className="ti ti-hourglass" /></span>
+                    <div className="metric-value">{(overview.releaseQueue ?? []).length.toLocaleString()}</div>
+                  </div>
                   <div className="metric-label">Verified orders awaiting Finance review</div>
                 </div>
               </div>
