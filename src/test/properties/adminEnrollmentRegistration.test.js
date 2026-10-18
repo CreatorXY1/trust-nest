@@ -282,7 +282,7 @@ describe('T20 — happy path: user + ACTIVE assignment + consumption in one tx',
       assignmentStatus: 'ACTIVE',
       team: 'TRUST_SAFETY_AND_RESOLUTION',
       functionalRole: 'TEAM_MEMBER',
-      modules: ['disputes', 'dashboard'],
+      modules: ['disputes', 'dashboard', 'cases'],
       effectivePermissions: ['disputes.view'],
     });
     expect(signToken).toHaveBeenCalledTimes(1);
