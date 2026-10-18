@@ -343,9 +343,10 @@ describe('Phase 0B escrow and wallet verification', () => {
             expect(payment(env).financial_state).toBe('HELD');
             expect(env.state.settlements).toEqual([]);
             expect(wallet(env)).toMatchObject({ held_balance: 700, available_balance: 0, released_balance: 0 });
-            expect(env.state.trackingEvents).toMatchObject([
-                { orderId: 'ORD-FIN-1', status: 'HANDOVER_VERIFIED' },
-            ]);
+            expect(env.state.trackingEvents).toContainEqual(expect.objectContaining({
+                orderId: 'ORD-FIN-1',
+                status: 'HANDOVER_VERIFIED',
+            }));
             expect(env.state.emittedEvents).toMatchObject([
                 { room: 'order:ORD-FIN-1', event: 'order:updated', payload: { orderId: 'ORD-FIN-1', status: 'HANDOVER_VERIFIED' } },
             ]);

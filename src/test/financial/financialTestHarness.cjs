@@ -28,6 +28,7 @@ function createInitialState() {
         settlements: [],
         refunds: [],
         freezes: [],
+        reviewTimers: {},
         adjustments: [],
         disputes: {},
         disputeResolutions: [],
@@ -82,6 +83,14 @@ class FinancialHarness {
             quantity: 1,
             price: amount,
         });
+        if (status === 'DELIVERED') {
+            this.state.trackingEvents.push({
+                id: this.uuid('tracking'),
+                orderId,
+                status: 'DELIVERED',
+                created_at: updatedAt,
+            });
+        }
         return this.state.orders[orderId];
     }
 
@@ -136,18 +145,38 @@ class FinancialHarness {
             return { rows: [{ id: order.id }], rowCount: 1 };
         }
 
-        if (normalized.includes('FROM orders o') && normalized.includes('releaseEscrowFundsJob') === false) {
+        if (normalized.startsWith('SELECT o.*') && normalized.includes('LEFT JOIN escrow_review_timers')) {
             const hours = Number(params[0] ?? 72);
             const thresholdMs = Date.now() - hours * 60 * 60 * 1000;
             const rows = Object.values(this.state.orders)
                 .filter((order) => order.status === 'DELIVERED')
-                .filter((order) => new Date(order.updated_at).getTime() <= thresholdMs)
+                .filter((order) => {
+                    const timer = this.state.reviewTimers[order.id];
+                    if (!timer) return new Date(order.updated_at).getTime() <= thresholdMs;
+                    if (timer.completed_at || timer.paused_at || !timer.running_since) return false;
+                    return new Date(timer.running_since).getTime() + Number(timer.remaining_seconds) * 1000 <= Date.now();
+                })
+                .filter((order) => String(order.payment_method ?? '').toUpperCase() !== 'COD')
                 .filter((order) => Object.values(this.state.payments).some((payment) => (
-                    payment.order_id === order.id && ['HELD', 'PENDING_RELEASE', 'PARTIALLY_REFUNDED'].includes(payment.financial_state)
+                    payment.order_id === order.id && ['HELD', 'PENDING_RELEASE', 'PARTIALLY_REFUNDED', 'FROZEN'].includes(payment.financial_state)
                 )))
+                .filter((order) => !this.state.freezes.some((freeze) => freeze.order_id === order.id && freeze.status === 'FROZEN'))
                 .sort((a, b) => new Date(a.updated_at) - new Date(b.updated_at))
                 .slice(0, 200);
             return { rows, rowCount: rows.length };
+        }
+
+        if (normalized.startsWith('UPDATE escrow_review_timers SET remaining_seconds = 0')) {
+            const timer = this.state.reviewTimers[params[0]];
+            if (!timer || timer.completed_at) return { rows: [], rowCount: 0 };
+            Object.assign(timer, {
+                remaining_seconds: 0,
+                running_since: null,
+                paused_at: null,
+                completed_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+            });
+            return { rows: [], rowCount: 1 };
         }
 
         throw new Error(`Unhandled financial test query: ${normalized}`);
@@ -376,6 +405,35 @@ class InMemoryEscrowRepository {
         return freeze;
     }
 
+    async hasActiveEscrowFreezes(client, orderId) {
+        return this.state.freezes.some((freeze) => freeze.order_id === orderId && freeze.status === 'FROZEN');
+    }
+
+    async getReviewTimerForUpdate(client, orderId) {
+        return this.state.reviewTimers[orderId] ?? null;
+    }
+
+    async getLatestDeliveredAt(client, orderId) {
+        const deliveredEvents = this.state.trackingEvents
+            .filter((event) => event.orderId === orderId && event.status === 'DELIVERED')
+            .map((event) => event.created_at)
+            .filter(Boolean)
+            .sort((left, right) => new Date(right).getTime() - new Date(left).getTime());
+        return deliveredEvents[0] ?? this.state.orders[orderId]?.updated_at ?? null;
+    }
+
+    async saveReviewTimer(client, { orderId, remainingSeconds, runningSince = null, pausedAt = null, completedAt = null }) {
+        const now = new Date().toISOString();
+        this.state.reviewTimers[orderId] = {
+            order_id: orderId,
+            remaining_seconds: Number(remainingSeconds),
+            running_since: runningSince ? new Date(runningSince).toISOString() : null,
+            paused_at: pausedAt ? new Date(pausedAt).toISOString() : null,
+            completed_at: completedAt ? new Date(completedAt).toISOString() : null,
+            updated_at: now,
+        };
+    }
+
     async insertEscrowAdjustment(client, { id, orderId, sellerId, amount, direction, reason, performedBy }) {
         this.state.adjustments.push({
             id,
@@ -422,7 +480,7 @@ class InMemoryDisputeRepository {
 
     async getOrderBuyerId(client, orderId, buyerId) {
         const order = this.state.orders[orderId];
-        return order?.buyer_id === buyerId ? order : null;
+        return order?.buyer_id === buyerId ? clone(order) : null;
     }
 
     async getOrderSellerId(client, orderId) {
