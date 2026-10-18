@@ -14,6 +14,9 @@ const { StoreHubCatalogService } = require('../services/StoreHubCatalogService.c
 const { StoreHubCatalogController } = require('../controllers/StoreHubCatalogController.cjs');
 const { PlatformEscrowFeePolicyRepository } = require('../repositories/PlatformEscrowFeePolicyRepository.cjs');
 const { PlatformEscrowFeePolicyController } = require('../controllers/PlatformEscrowFeePolicyController.cjs');
+const { StoreHubSettingsRepository } = require('../repositories/StoreHubSettingsRepository.cjs');
+const { StoreHubSettingsService } = require('../services/StoreHubSettingsService.cjs');
+const { StoreHubSettingsController } = require('../controllers/StoreHubSettingsController.cjs');
 
 function registerStoreHubRoutes(app, deps) {
     const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -59,6 +62,9 @@ function registerStoreHubRoutes(app, deps) {
     const catalogController = new StoreHubCatalogController({service:catalogService,formatError:deps.formatError});
     const feePolicyRepository = new PlatformEscrowFeePolicyRepository({db:deps.db});
     const feePolicyController = new PlatformEscrowFeePolicyController({repository:feePolicyRepository,formatError:deps.formatError});
+    const settingsRepository = new StoreHubSettingsRepository({db:deps.db});
+    const settingsService = new StoreHubSettingsService({repository:settingsRepository});
+    const settingsController = new StoreHubSettingsController({service:settingsService,formatError:deps.formatError});
     const limiter = deps.createRateLimiter
         ? deps.createRateLimiter({
             redis: deps.redis,
@@ -100,6 +106,8 @@ function registerStoreHubRoutes(app, deps) {
     app.post('/api/store-hub/setup/redeem',workforceSetupLimiter,readinessGate('WORKFORCE'),workforceController.redeemNew);
     app.post('/api/store-hub/setup/redeem-existing',requireAuth,workforceSetupLimiter,readinessGate('WORKFORCE'),workforceController.redeemExisting);
     const requireStoreHubRole=deps.requireStoreHubRole??(()=>((_req,res)=>res.status(503).json({message:'Store Hub authorization is unavailable.'})));
+    app.get('/api/store-hub/settings',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('REGISTRATION'),settingsController.get);
+    app.put('/api/store-hub/settings',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,readinessGate('REGISTRATION'),settingsController.update);
     app.get('/api/store-hub/catalog/fee-policy',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('CATALOG'),feePolicyController.get);
     app.get('/api/store-hub/catalog',requireAuth,requireStoreHubRole('MANAGER','SELLER'),readinessGate('CATALOG'),catalogController.list);
     const catalogCreateUpload = deps.productImageUpload?.array?.('images', 15)
@@ -173,7 +181,7 @@ function registerStoreHubRoutes(app, deps) {
     app.post('/api/store-hub/businesses/:businessId/manager-recovery',recoveryCodeLimiter,readinessGate('WORKFORCE'),controller.openOwnerRecovery);
     app.post('/api/admin/store-hub/business-registrations/:businessId/manager-recovery',...recoveryDecision,readinessGate('WORKFORCE'),controller.openAdminRecovery);
     app.patch('/api/admin/store-hub/manager-recovery/:caseId',...recoveryDecision,readinessGate('WORKFORCE'),controller.decideRecovery);
-    return { repository, service, controller, workforceRepository, workforceService, workforceController, payoutRepository, payoutService, payoutController, catalogRepository, catalogService, catalogController };
+    return { repository, service, controller, workforceRepository, workforceService, workforceController, payoutRepository, payoutService, payoutController, catalogRepository, catalogService, catalogController, settingsRepository, settingsService, settingsController };
 }
 
 module.exports = { registerStoreHubRoutes };
