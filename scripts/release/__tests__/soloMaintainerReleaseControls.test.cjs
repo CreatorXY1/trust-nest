@@ -1,12 +1,11 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
-const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
-const { loadManifest } = require('../../../backend/src/database/releaseControls.cjs');
+const { loadManifest, sha256File } = require('../../../backend/src/database/releaseControls.cjs');
+const { isTimerCandidateGateStateSafe, TIMER_CANONICAL_GATE_IDS } = require('../escrowTimerCandidatePolicy.cjs');
 const {
     SOLO_RELEASE_ID,
     READINESS_RELEASE_ID,
@@ -25,7 +24,7 @@ const readinessCandidatePath = path.resolve(__dirname, '../release-manifest-v3-r
 const readinessManifest = loadManifest(readinessCandidatePath);
 const timerCandidatePath = path.resolve(__dirname, '../release-manifest-v10-escrow-review-timer-candidate.cjs');
 const timerManifest = loadManifest(timerCandidatePath);
-const timerManifestHash = crypto.createHash('sha256').update(fs.readFileSync(timerCandidatePath)).digest('hex');
+const timerManifestHash = sha256File(timerCandidatePath);
 const now = Date.parse('2026-10-13T10:10:00.000Z');
 const manifestHash = 'b'.repeat(64);
 const dumpHash = 'c'.repeat(64);
@@ -195,6 +194,26 @@ test('allows only the escrow timer migration appended to the active base manifes
     const changed = { ...timerManifest, ARTIFACTS: timerManifest.ARTIFACTS.map((entry) => ({ ...entry })) };
     changed.ARTIFACTS[13].checksum = '0'.repeat(64);
     assert.throws(() => assertSoloEligibleManifest(changed), /outside its approved bounded scope/);
+
+    const unsafeGatePolicy = { ...timerManifest, EXTRA_CHECKS: [] };
+    assert.throws(() => assertSoloEligibleManifest(unsafeGatePolicy), /explicitly allowlisted verification checks/);
+});
+
+test('escrow timer candidate permits only DELIVERY_COMPLETION to be open during the additive schema change', () => {
+    const [gateCheck] = timerManifest.EXTRA_CHECKS;
+    assert.equal(gateCheck.id, 'timer-release-runtime-gates-safe');
+    assert.match(gateCheck.sql, /ARRAY\(SELECT gate_id FROM delivery_runtime_gates ORDER BY gate_id\)/);
+    assert.match(gateCheck.sql, /gate_id <> 'DELIVERY_COMPLETION' AND state <> 'CLOSED'/);
+    assert.match(gateCheck.sql, /state NOT IN \('CLOSED', 'OPEN'\)/);
+
+    const gates = TIMER_CANONICAL_GATE_IDS.map((gate_id) => ({ gate_id, state: 'CLOSED' }));
+    gates.find((gate) => gate.gate_id === 'DELIVERY_COMPLETION').state = 'OPEN';
+    assert.equal(isTimerCandidateGateStateSafe(gates), true);
+    gates.find((gate) => gate.gate_id === 'EVIDENCE_RETENTION').state = 'OPEN';
+    assert.equal(isTimerCandidateGateStateSafe(gates), false);
+    gates.find((gate) => gate.gate_id === 'EVIDENCE_RETENTION').state = 'CLOSED';
+    gates[0].gate_id = 'UNEXPECTED_GATE';
+    assert.equal(isTimerCandidateGateStateSafe(gates), false);
 });
 
 test('validates a solo escrow timer exception only for the pinned production target', () => {
@@ -204,7 +223,7 @@ test('validates a solo escrow timer exception only for the pinned production tar
     const sourceDumpSha256 = 'e'.repeat(64);
     const evidence = {
         schemaVersion: 2,
-        approvalMode: 'SOLO_MAINTAINER_BOUNDED_ESCROW_REVIEW_TIMER',
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_ESCROW_REVIEW_TIMER_ACTIVE_DELIVERY',
         releaseId: TIMER_RELEASE_ID,
         releaseCommitSha: timerCommitSha,
         manifestSha256: timerManifestHash,
@@ -250,7 +269,7 @@ test('validates a solo escrow timer exception only for the pinned production tar
         currentCommitSha: timerCommitSha,
         sourceTreeClean: true,
     });
-    assert.equal(result.mode, 'SOLO_MAINTAINER_BOUNDED_ESCROW_REVIEW_TIMER');
+    assert.equal(result.mode, 'SOLO_MAINTAINER_BOUNDED_ESCROW_REVIEW_TIMER_ACTIVE_DELIVERY');
     assert.equal(result.baseArtifactCount, 13);
     assert.equal(result.soloArtifactCount, 1);
 

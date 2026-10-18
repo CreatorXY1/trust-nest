@@ -13,6 +13,7 @@ const tableExists = `SELECT EXISTS (
     AND rel.relkind IN ('r', 'p')
 ) AS ok`;
 const base = require('./release-manifest.cjs');
+const { TIMER_CANDIDATE_EXTRA_CHECKS } = require('./escrowTimerCandidatePolicy.cjs');
 const order = base.ARTIFACTS.length + 1;
 const columnExists = (column) => `SELECT EXISTS (
   SELECT 1 FROM information_schema.columns
@@ -57,6 +58,6 @@ module.exports = {
         { id: `${order}:timer-running-index`, description: 'escrow timer running index is valid', sql: indexExists },
       ],
   }],
-  EXTRA_CHECKS: base.EXTRA_CHECKS,
+  EXTRA_CHECKS: TIMER_CANDIDATE_EXTRA_CHECKS,
   MUTATIONS: base.MUTATIONS,
 };

@@ -29,7 +29,11 @@ const AUDIT_ACTOR_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v7-s
 const AUDIT_ACTOR_MANIFEST_SHA256 = '29ccb6424673d931723850a6a89563503bc965d7269d2037e79bd79ea2af3148';
 const TIMER_RELEASE_ID = 'trustnest-escrow-review-timer-candidate-20261018';
 const TIMER_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs');
+const TIMER_MANIFEST_SHA256 = '73ee6af11ca2dfdafbb5a7578d8a37979c6508b218a16f09fdc705f97b558976';
+const TIMER_CANDIDATE_POLICY_PATH = path.resolve(__dirname, 'escrowTimerCandidatePolicy.cjs');
+const TIMER_SOLO_RELEASE_CONTROLS_PATH = path.resolve(__filename);
 const TIMER_TARGET = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
+const { TIMER_CANDIDATE_EXTRA_CHECKS } = require(TIMER_CANDIDATE_POLICY_PATH);
 const SOLO_ARTIFACTS = [
     ...v3.ARTIFACTS.slice(13).map(({ order, version, file, checksum, ledger, handledBy, allowReconcile }) => ({ order, version, file, checksum, ledger, handledBy, allowReconcile })),
     { order: 17, version: 2026101401, file: '20261011_admin_team_structure.sql', checksum: '1823bfecda08b0eb7075f377289cc29af40c293434ebda68119e746899411f23' },
@@ -174,10 +178,13 @@ const SOLO_PROFILES = [
     },
     {
         releaseId: TIMER_RELEASE_ID,
-        approvalMode: 'SOLO_MAINTAINER_BOUNDED_ESCROW_REVIEW_TIMER',
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_ESCROW_REVIEW_TIMER_ACTIVE_DELIVERY',
         manifestPath: TIMER_MANIFEST_PATH,
+        manifestSha256: TIMER_MANIFEST_SHA256,
         target: TIMER_TARGET,
         artifacts: TIMER_SOLO_ARTIFACTS,
+        extraChecks: TIMER_CANDIDATE_EXTRA_CHECKS,
+        sourcePaths: [TIMER_MANIFEST_PATH, TIMER_CANDIDATE_POLICY_PATH, TIMER_SOLO_RELEASE_CONTROLS_PATH],
     },
 ];
 
@@ -187,6 +194,11 @@ function soloProfileFor({ releaseId, approvalMode, manifest }) {
         && (!approvalMode || item.approvalMode === approvalMode));
     if (!profile) throw new Error('solo-maintainer mode is limited to an explicitly allowlisted release candidate.');
     return profile;
+}
+
+function getSoloReleaseProfile(manifest) {
+    const profile = soloProfileFor({ manifest });
+    return { extraChecks: profile.extraChecks };
 }
 
 function getSoloSourcePaths(manifest) {
@@ -268,8 +280,8 @@ function assertSoloEligibleManifest(manifest) {
         }
     }
     if (JSON.stringify(manifest.MUTATIONS) !== JSON.stringify(base.MUTATIONS)
-        || JSON.stringify(manifest.EXTRA_CHECKS) !== JSON.stringify(base.EXTRA_CHECKS)) {
-        throw new Error('solo-maintainer candidate may not change the base mutation inventory or verification checks.');
+        || JSON.stringify(manifest.EXTRA_CHECKS) !== JSON.stringify(profile.extraChecks ?? base.EXTRA_CHECKS)) {
+        throw new Error('solo-maintainer candidate may not change the base mutation inventory or its explicitly allowlisted verification checks.');
     }
     getReadOnlyMutationQueries(manifest.MUTATIONS);
     if (profile.manifestSha256 && sha256File(profile.manifestPath) !== profile.manifestSha256) {
@@ -436,6 +448,7 @@ module.exports = {
     ESCROW_FEE_RELEASE_ID,
     TIMER_RELEASE_ID,
     getSoloSourcePaths,
+    getSoloReleaseProfile,
     assertCandidateSourceIncluded,
     assertSoloEligibleManifest,
     assertMutationCandidateCountsUnchanged,
