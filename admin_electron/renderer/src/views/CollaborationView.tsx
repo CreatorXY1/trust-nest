@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AdminApi,
 } from '../../../preload/index';
-import type { AdminUser, CaseDocketDto, CaseType, OperationalTeam, RfiDto, RfiPriority } from '../../../shared/ipc-contracts';
+import type { AdminUser, CaseDocketDto, CaseType, MerchantSellerLookupDto, OperationalTeam, RfiDto, RfiPriority } from '../../../shared/ipc-contracts';
 import { AppError, OPERATIONAL_TEAMS } from '../../../shared/ipc-contracts';
 
 interface CollaborationViewProps {
@@ -67,6 +67,10 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   const [rfis, setRfis] = useState<RfiDto[]>([]);
   const [teamInbox, setTeamInbox] = useState<RfiDto[]>([]);
   const [inboxLoading, setInboxLoading] = useState(false);
+  const [sellerQuery, setSellerQuery] = useState('');
+  const [sellerMatches, setSellerMatches] = useState<MerchantSellerLookupDto[]>([]);
+  const [sellerSearchLoading, setSellerSearchLoading] = useState(false);
+  const [sellerSearchError, setSellerSearchError] = useState<string | null>(null);
   const [selectedRfi, setSelectedRfi] = useState<RfiDto | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +85,8 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   const requestSequence = useRef(0);
   const pendingRfiId = useRef<string | null>(null);
   const autoLoadTimer = useRef<number | null>(null);
+  const sellerSearchTimer = useRef<number | null>(null);
+  const sellerSearchSequence = useRef(0);
 
   const permissions = useMemo(() => new Set(user.assignmentContext?.effectivePermissions ?? []), [user.assignmentContext?.effectivePermissions]);
   const can = useCallback((permission: string) => permissions.has(permission), [permissions]);
@@ -123,6 +129,41 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   }, [api, handleError]);
 
   useEffect(() => { void refreshTeamInbox(); }, [refreshTeamInbox]);
+
+  useEffect(() => {
+    const query = sellerQuery.trim();
+    const sequence = ++sellerSearchSequence.current;
+    if (caseType !== 'MERCHANT_CATALOG_INVESTIGATION' || query.length < 2 || !api.searchMerchantSellers) {
+      setSellerMatches([]);
+      setSellerSearchError(null);
+      setSellerSearchLoading(false);
+      return undefined;
+    }
+    setSellerMatches([]);
+    setSellerSearchError(null);
+    sellerSearchTimer.current = window.setTimeout(() => {
+      sellerSearchTimer.current = null;
+      setSellerSearchLoading(true);
+      void api.searchMerchantSellers!(query).then((matches) => {
+        if (sequence === sellerSearchSequence.current) {
+          setSellerMatches(matches);
+          setSellerSearchError(null);
+        }
+      }).catch((err: unknown) => {
+        if (sequence !== sellerSearchSequence.current) return;
+        setSellerMatches([]);
+        setSellerSearchError(err instanceof Error ? err.message : 'Seller search failed.');
+      }).finally(() => {
+        if (sequence === sellerSearchSequence.current) setSellerSearchLoading(false);
+      });
+    }, 250);
+    return () => {
+      if (sellerSearchTimer.current !== null) {
+        window.clearTimeout(sellerSearchTimer.current);
+        sellerSearchTimer.current = null;
+      }
+    };
+  }, [api, caseType, sellerQuery]);
 
   const loadCase = useCallback(async () => {
     if (!caseId.trim()) {
@@ -252,6 +293,17 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
         <label className="form-field"><span className="form-label">Case type</span><select className="filter-select" value={caseType} onChange={(event) => { requestSequence.current += 1; setLoading(false); setCaseType(event.target.value as CaseType); setCaseId(''); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }}>{CASE_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
         <label className="form-field"><span className="form-label">Case identifier</span><input className="filter-input" aria-describedby="collaboration-case-id-help" value={caseId} onChange={(event) => { requestSequence.current += 1; setLoading(false); setCaseId(event.target.value); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }} placeholder={CASE_TYPE_GUIDANCE[caseType].placeholder} /></label>
       </div>
+      {caseType === 'MERCHANT_CATALOG_INVESTIGATION' && can('cases.docket.view') && <section className="collaboration-seller-lookup" aria-label="Find an eligible seller account">
+        <label className="form-field"><span className="form-label">Find seller account</span><input className="filter-input" value={sellerQuery} onChange={(event) => setSellerQuery(event.target.value)} placeholder="Search seller name or paste part of the UUID" autoComplete="off" /></label>
+        <p className="text-muted">Search results include sellers with an eligible verification, risk, action, or catalog record. Select a result to load its merchant investigation.</p>
+        {sellerSearchLoading && <p className="empty-cell" role="status">Searching sellers…</p>}
+        {sellerSearchError && <p className="alert alert-danger" role="alert">{sellerSearchError}</p>}
+        {!sellerSearchLoading && sellerQuery.trim().length >= 2 && !sellerSearchError && sellerMatches.length === 0 && <p className="empty-cell">No eligible sellers matched that search.</p>}
+        {sellerMatches.length > 0 && <div className="collaboration-seller-results" role="list" aria-label="Eligible sellers">{sellerMatches.map((seller) => <button key={seller.id} type="button" className="collaboration-seller-result" role="listitem" onClick={() => { setCaseId(seller.id); setSellerMatches([]); }}>
+          <span><strong>{seller.name || 'Unnamed seller'}</strong><code>{seller.id}</code></span>
+          <small>Eligible for Merchant Catalog Investigation</small>
+        </button>)}</div>}
+      </section>}
       <section className="collaboration-case-guidance" id="collaboration-case-id-help" aria-label="Case identifier requirements">
         <div className="collaboration-case-guidance__current"><strong>{caseType.replaceAll('_', ' ')}</strong><span>{CASE_TYPE_GUIDANCE[caseType].identifier}</span><span>Case owner: {CASE_TYPE_GUIDANCE[caseType].owner.replaceAll('_', ' ')}.</span></div>
         <div className="collaboration-identifier-guide"><strong>Accepted case identifier formats</strong><ul>{CASE_TYPES.map((type) => <li key={type}><strong>{type.replaceAll('_', ' ')}:</strong> {type === 'DISPUTE_INVESTIGATION' ? 'dispute record UUID' : type === 'MERCHANT_CATALOG_INVESTIGATION' ? 'seller account UUID' : 'complete ORD-… order reference'}</li>)}</ul><p>Complete identifiers load automatically. Access is limited to the owning team, active authorized case grants, or participating teams.</p></div>

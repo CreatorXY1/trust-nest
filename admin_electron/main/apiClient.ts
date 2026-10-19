@@ -39,6 +39,7 @@ import {
   DisputedBusinessStatusUpdateIpcRequest,
   DisputedBusinessStatusUpdateResult,
   RfiDto,
+  MerchantSellerLookupDto,
   CaseGrantDto,
   RfiAttachmentDto,
   CollaborationBinaryResult,
@@ -1015,6 +1016,12 @@ export class AdminApiClient {
   public async listTeamRfiInbox(token: string): Promise<RfiDto[]> {
     const body = await this.collaborationJson<{ rfis: RfiDto[] }>(token, '/admin/rfis/inbox');
     return body.rfis;
+  }
+
+  public async searchMerchantSellers(token: string, query: string): Promise<MerchantSellerLookupDto[]> {
+    const params = new URLSearchParams({ q: query });
+    const body = await this.collaborationJson<{ sellers: MerchantSellerLookupDto[] }>(token, `/admin/cases/merchant-sellers?${params.toString()}`);
+    return body.sellers;
   }
 
   public async getRfi(token: string, rfiId: string): Promise<RfiDto> {
