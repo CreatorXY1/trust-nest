@@ -92,7 +92,7 @@ body {
 }
 
 /* ── Job 2.8 Collaboration ─────────────────────────────────────────────── */
-.collaboration-view { max-width: 1180px; }
+.collaboration-view { width: 100%; max-width: none; }
 .collaboration-case-picker { align-items: end; gap: 14px; }
 .collaboration-case-picker .form-field { min-width: 240px; flex: 1; }
 .collaboration-case-guidance {

@@ -112,7 +112,10 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   }, [caseType, onAuthError, onForbidden]);
 
   const loadCase = useCallback(async () => {
-    if (!caseId.trim()) { setError('Enter a case identifier first.'); return; }
+    if (!caseId.trim()) {
+      setError('Enter a case identifier to load the case docket and information requests.');
+      return;
+    }
     if (autoLoadTimer.current !== null) {
       window.clearTimeout(autoLoadTimer.current);
       autoLoadTimer.current = null;
@@ -228,7 +231,7 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
 
   return (
     <div className="view-container collaboration-view admin-workspace">
-      <div className="view-header"><div><p className="workspace-eyebrow">CROSS-TEAM COLLABORATION</p><h1 className="view-title">Case Dockets &amp; RFIs</h1><p className="view-subtitle">Read-only dockets and governed cross-team information requests for Trust, Safety &amp; Resolution, Marketplace &amp; Catalog, Store Hub &amp; Account Operations, and Finance &amp; Escrow.</p></div><button className="btn btn-secondary" type="button" onClick={() => void loadCase()} disabled={loading || !caseId.trim()} aria-busy={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
+      <div className="view-header"><div><p className="workspace-eyebrow">CROSS-TEAM COLLABORATION</p><h1 className="view-title">Case Dockets &amp; RFIs</h1><p className="view-subtitle">Read-only dockets and governed cross-team information requests for Trust, Safety &amp; Resolution, Marketplace &amp; Catalog, Store Hub &amp; Account Operations, and Finance &amp; Escrow.</p></div><button className="btn btn-secondary" type="button" onClick={() => void loadCase()} disabled={loading} aria-busy={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
       <div className="filter-bar collaboration-case-picker">
         <label className="form-field"><span className="form-label">Case type</span><select className="filter-select" value={caseType} onChange={(event) => setCaseType(event.target.value as CaseType)}>{CASE_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
         <label className="form-field"><span className="form-label">Case identifier</span><input className="filter-input" aria-describedby="collaboration-case-id-help" value={caseId} onChange={(event) => { requestSequence.current += 1; setLoading(false); setCaseId(event.target.value); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }} placeholder={CASE_TYPE_GUIDANCE[caseType].placeholder} /></label>
