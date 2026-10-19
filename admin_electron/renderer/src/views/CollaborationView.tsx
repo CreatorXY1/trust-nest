@@ -65,6 +65,8 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   const [caseId, setCaseId] = useState('');
   const [docket, setDocket] = useState<CaseDocketDto | null>(null);
   const [rfis, setRfis] = useState<RfiDto[]>([]);
+  const [teamInbox, setTeamInbox] = useState<RfiDto[]>([]);
+  const [inboxLoading, setInboxLoading] = useState(false);
   const [selectedRfi, setSelectedRfi] = useState<RfiDto | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +79,7 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   const [businessContactOutcome, setBusinessContactOutcome] = useState<'NO_RESPONSE' | 'IGNORED' | 'ISSUE_RESOLVED'>('NO_RESPONSE');
   const [businessActionBusy, setBusinessActionBusy] = useState(false);
   const requestSequence = useRef(0);
+  const pendingRfiId = useRef<string | null>(null);
   const autoLoadTimer = useRef<number | null>(null);
 
   const permissions = useMemo(() => new Set(user.assignmentContext?.effectivePermissions ?? []), [user.assignmentContext?.effectivePermissions]);
@@ -111,6 +114,16 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
     setError(err instanceof Error ? err.message : 'Collaboration request failed');
   }, [caseType, onAuthError, onForbidden]);
 
+  const refreshTeamInbox = useCallback(async () => {
+    if (!api.listTeamRfiInbox) return;
+    setInboxLoading(true);
+    try { setTeamInbox(await api.listTeamRfiInbox()); }
+    catch (err) { handleError(err); }
+    finally { setInboxLoading(false); }
+  }, [api, handleError]);
+
+  useEffect(() => { void refreshTeamInbox(); }, [refreshTeamInbox]);
+
   const loadCase = useCallback(async () => {
     if (!caseId.trim()) {
       setError('Enter a case identifier to load the case docket and information requests.');
@@ -137,7 +150,11 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
       }
       if (rfiResult.status === 'fulfilled') {
         setRfis(rfiResult.value);
-        setSelectedRfi(rfiResult.value[0] ?? null);
+        const preferred = pendingRfiId.current
+          ? rfiResult.value.find((item) => item.id === pendingRfiId.current)
+          : undefined;
+        setSelectedRfi(preferred ?? rfiResult.value[0] ?? null);
+        pendingRfiId.current = null;
       }
       if (rfiResult.status === 'rejected') setError('The case docket loaded, but information requests could not be refreshed.');
     } catch (err) { if (sequence === requestSequence.current) handleError(err); }
@@ -159,17 +176,6 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   }, [caseId, caseType, loadCase]);
 
   useEffect(() => {
-    requestSequence.current += 1;
-    setCaseId('');
-    setDocket(null);
-    setRfis([]);
-    setLoading(false);
-    setSelectedRfi(null);
-    setError(null);
-    setNotice(null);
-  }, [caseType]);
-
-  useEffect(() => {
     const team = user.assignmentContext?.team;
     setRfiForm((current) => current.targetTeam === team
       ? { ...current, targetTeam: otherTeam(team) }
@@ -185,11 +191,21 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
     } catch (err) { handleError(err); }
   };
 
+  const openInboxCase = (rfi: RfiDto) => {
+    pendingRfiId.current = rfi.id;
+    setSelectedRfi(rfi);
+    setError(null);
+    setNotice(null);
+    setCaseType(rfi.caseType);
+    setCaseId(rfi.caseId);
+  };
+
   const createRfi = async () => {
     try {
       if (!api.createRfi) return;
       const created = await api.createRfi({ caseType, caseId: caseId.trim(), ...rfiForm });
       setRfis((items) => [created, ...items]); setSelectedRfi(created); setNotice('RFI created.');
+      setTeamInbox((items) => [created, ...items.filter((item) => item.id !== created.id)].slice(0, 100));
       setRfiForm((current) => ({ ...current, subject: '', question: '' }));
     } catch (err) { handleError(err); }
   };
@@ -216,7 +232,7 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
       else if (action === 'resolve') { if (!api.resolveRfi) return; updated = await api.resolveRfi({ rfiId: selectedRfi.id, resolutionNotes }); }
       else if (action === 'reject') { if (!api.rejectRfi) return; updated = await api.rejectRfi({ rfiId: selectedRfi.id, reason }); }
       else { if (!api.cancelRfi) return; updated = await api.cancelRfi({ rfiId: selectedRfi.id, reason }); }
-      setSelectedRfi(updated); setRfis((items) => items.map((item) => item.id === updated.id ? updated : item)); setNotice(`RFI ${action}d.`);
+      setSelectedRfi(updated); setRfis((items) => items.map((item) => item.id === updated.id ? updated : item)); setTeamInbox((items) => items.map((item) => item.id === updated.id ? updated : item)); setNotice(`RFI ${action}d.`);
       setResponseText(''); setResolutionNotes(''); setReason('');
     } catch (err) { handleError(err); }
   };
@@ -233,13 +249,23 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
     <div className="view-container collaboration-view admin-workspace">
       <div className="view-header"><div><p className="workspace-eyebrow">CROSS-TEAM COLLABORATION</p><h1 className="view-title">Case Dockets &amp; RFIs</h1><p className="view-subtitle">Read-only dockets and governed cross-team information requests for Trust, Safety &amp; Resolution, Marketplace &amp; Catalog, Store Hub &amp; Account Operations, and Finance &amp; Escrow.</p></div><button className="btn btn-secondary" type="button" onClick={() => void loadCase()} disabled={loading} aria-busy={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
       <div className="filter-bar collaboration-case-picker">
-        <label className="form-field"><span className="form-label">Case type</span><select className="filter-select" value={caseType} onChange={(event) => setCaseType(event.target.value as CaseType)}>{CASE_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
+        <label className="form-field"><span className="form-label">Case type</span><select className="filter-select" value={caseType} onChange={(event) => { requestSequence.current += 1; setLoading(false); setCaseType(event.target.value as CaseType); setCaseId(''); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }}>{CASE_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
         <label className="form-field"><span className="form-label">Case identifier</span><input className="filter-input" aria-describedby="collaboration-case-id-help" value={caseId} onChange={(event) => { requestSequence.current += 1; setLoading(false); setCaseId(event.target.value); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }} placeholder={CASE_TYPE_GUIDANCE[caseType].placeholder} /></label>
       </div>
       <section className="collaboration-case-guidance" id="collaboration-case-id-help" aria-label="Case identifier requirements">
         <div className="collaboration-case-guidance__current"><strong>{caseType.replaceAll('_', ' ')}</strong><span>{CASE_TYPE_GUIDANCE[caseType].identifier}</span><span>Case owner: {CASE_TYPE_GUIDANCE[caseType].owner.replaceAll('_', ' ')}.</span></div>
         <div className="collaboration-identifier-guide"><strong>Accepted case identifier formats</strong><ul>{CASE_TYPES.map((type) => <li key={type}><strong>{type.replaceAll('_', ' ')}:</strong> {type === 'DISPUTE_INVESTIGATION' ? 'dispute record UUID' : type === 'MERCHANT_CATALOG_INVESTIGATION' ? 'seller account UUID' : 'complete ORD-… order reference'}</li>)}</ul><p>Complete identifiers load automatically. Access is limited to the owning team, active authorized case grants, or participating teams.</p></div>
       </section>
+      {can('cases.rfi.view') && <section className="collaboration-card" aria-labelledby="team-rfi-inbox-title">
+        <div className="collaboration-card-header">
+          <div><h2 id="team-rfi-inbox-title" className="section-title">Team RFI inbox</h2><p className="text-muted">Requests sent to or created by {user.assignmentContext?.team?.replaceAll('_', ' ') ?? 'your team'}.</p></div>
+          <div className="collaboration-inbox-header-actions"><span className="text-muted">{teamInbox.length} request{teamInbox.length === 1 ? '' : 's'}</span><button type="button" className="btn btn-secondary btn-sm" onClick={() => void refreshTeamInbox()} disabled={inboxLoading}>{inboxLoading ? 'Refreshing…' : 'Refresh inbox'}</button></div>
+        </div>
+        {inboxLoading && teamInbox.length === 0 ? <p className="empty-cell">Loading team requests…</p> : teamInbox.length === 0 ? <p className="empty-cell">No team requests found.</p> : <div className="collaboration-rfi-list">{teamInbox.map((rfi) => <article className="collaboration-inbox-item" key={rfi.id}>
+          <div className="collaboration-inbox-item__main"><strong>{rfi.subject}</strong><span>{rfi.requestingTeam.replaceAll('_', ' ')} → {rfi.targetTeam.replaceAll('_', ' ')}</span><small>{rfi.caseType.replaceAll('_', ' ')} · <code>{rfi.caseId}</code></small></div>
+          <div className="collaboration-inbox-item__actions"><span className="badge badge-neutral">{rfi.status}</span><button type="button" className="btn btn-primary btn-sm" onClick={() => openInboxCase(rfi)} disabled={!['OPEN', 'ACKNOWLEDGED', 'RESPONDED'].includes(rfi.status)}>Open case</button></div>
+        </article>)}</div>}
+      </section>}
       {notice && <div className="alert alert-success" role="status">{notice}</div>}
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       {docket && <section className="collaboration-card" aria-labelledby="docket-title"><div className="collaboration-card-header"><div><h2 id="docket-title" className="section-title">Case docket</h2><p className="text-muted">{docket.owningTeam.replaceAll('_', ' ')} · {docket.accessBasis.replaceAll('_', ' ')}</p></div><span className="badge badge-info">Read only</span></div><div className="detail-row"><span className="detail-label">Access expires</span><span>{docket.accessExpiresAt ? displayDate(docket.accessExpiresAt) : 'No contextual expiry'}</span></div><pre className="collaboration-json">{JSON.stringify(docket.sections, null, 2)}</pre></section>}
