@@ -161,6 +161,7 @@ export interface AdminApi {
   updateDisputedBusinessStatus?(request: DisputedBusinessStatusUpdateIpcRequest): Promise<DisputedBusinessStatusUpdateResult>;
   createRfi?(request: CreateRfiIpcRequest): Promise<RfiDto>;
   listCaseRfis?(caseType: CaseType, caseId: string): Promise<RfiDto[]>;
+  listTeamRfiInbox?(): Promise<RfiDto[]>;
   getRfi?(rfiId: string): Promise<RfiDto>;
   acknowledgeRfi?(rfiId: string): Promise<RfiDto>;
   respondRfi?(request: RespondRfiIpcRequest): Promise<RfiDto>;
@@ -279,6 +280,8 @@ const adminApi: AdminApi = {
   createRfi: (request) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_CREATE_RFI, request),
   listCaseRfis: (caseType, caseId) =>
     invokeChannel<RfiDto[]>(ADMIN_CHANNELS.COLLABORATION_LIST_CASE_RFIS, { caseType, caseId }),
+  listTeamRfiInbox: () =>
+    invokeChannel<RfiDto[]>(ADMIN_CHANNELS.COLLABORATION_LIST_TEAM_RFI_INBOX, {}),
   getRfi: (rfiId) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_GET_RFI, { rfiId }),
   acknowledgeRfi: (rfiId) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_ACKNOWLEDGE_RFI, { rfiId }),
   respondRfi: (request) => invokeChannel<RfiDto>(ADMIN_CHANNELS.COLLABORATION_RESPOND_RFI, request),

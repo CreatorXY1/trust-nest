@@ -125,6 +125,12 @@ body {
 .collaboration-rfi-item { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; width: 100%; text-align: left; padding: 12px; color: var(--text-main); background: var(--bg-input); border: 1px solid var(--border-color); border-radius: var(--radius-sm); cursor: pointer; }
 .collaboration-rfi-item:hover, .collaboration-rfi-item.is-selected { border-color: var(--border-highlight); background: var(--bg-card-hover); }
 .collaboration-rfi-item small { grid-column: 1 / -1; color: var(--text-muted); }
+.collaboration-inbox-header-actions, .collaboration-inbox-item__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.collaboration-inbox-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px; color: var(--text-main); background: var(--bg-input); border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+.collaboration-inbox-item__main { display: grid; gap: 4px; min-width: 0; }
+.collaboration-inbox-item__main > span, .collaboration-inbox-item__main > small { color: var(--text-muted); font-size: 0.78rem; overflow-wrap: anywhere; }
+.collaboration-inbox-item__main code { user-select: text; }
+.collaboration-inbox-item__actions { flex-shrink: 0; }
 .collaboration-json { margin-top: 14px; padding: 14px; max-height: 360px; overflow: auto; color: #b9d4ff; background: #070b14; border-radius: var(--radius-sm); white-space: pre-wrap; font: 0.78rem/1.5 var(--font-mono); user-select: text; }
 .collaboration-note { margin: 14px 0; padding: 12px; border-left: 3px solid var(--accent-blue); background: var(--bg-input); }
 .collaboration-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; }
@@ -133,6 +139,8 @@ body {
 .collaboration-business-details dt { color: var(--text-muted); font-size: 0.82rem; }
 .collaboration-business-details dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
+  .collaboration-inbox-item { align-items: flex-start; flex-direction: column; }
+  .collaboration-inbox-item__actions { justify-content: flex-start; }
   .collaboration-form-grid { grid-template-columns: 1fr; }
   .collaboration-case-picker { display: grid; }
   .collaboration-case-picker .form-field { min-width: 0; }

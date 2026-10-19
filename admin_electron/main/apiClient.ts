@@ -826,16 +826,16 @@ export class AdminApiClient {
       assignmentStatus: body.assignmentStatus || (rawAssignment ? rawAssignment.status : 'UNASSIGNED'),
       assignment: rawAssignment
         ? {
-            id: String(rawAssignment.id),
-            team: rawAssignment.team as AdminTeam,
-            functionalRole: (rawAssignment.functionalRole || rawAssignment.functional_role) as AdminFunctionalRole,
-            modules: Array.isArray(rawAssignment.modules) ? rawAssignment.modules : [],
-            effectivePermissions: Array.isArray(rawAssignment.effectivePermissions)
-              ? rawAssignment.effectivePermissions
-              : (Array.isArray(rawAssignment.permissions) ? rawAssignment.permissions : []),
-            status: (rawAssignment.status as AssignmentStatus) || 'ACTIVE',
-            assignedAt: rawAssignment.assigned_at || rawAssignment.assignedAt,
-          }
+          id: String(rawAssignment.id),
+          team: rawAssignment.team as AdminTeam,
+          functionalRole: (rawAssignment.functionalRole || rawAssignment.functional_role) as AdminFunctionalRole,
+          modules: Array.isArray(rawAssignment.modules) ? rawAssignment.modules : [],
+          effectivePermissions: Array.isArray(rawAssignment.effectivePermissions)
+            ? rawAssignment.effectivePermissions
+            : (Array.isArray(rawAssignment.permissions) ? rawAssignment.permissions : []),
+          status: (rawAssignment.status as AssignmentStatus) || 'ACTIVE',
+          assignedAt: rawAssignment.assigned_at || rawAssignment.assignedAt,
+        }
         : null,
     };
   }
@@ -1012,6 +1012,11 @@ export class AdminApiClient {
     return body.rfis;
   }
 
+  public async listTeamRfiInbox(token: string): Promise<RfiDto[]> {
+    const body = await this.collaborationJson<{ rfis: RfiDto[] }>(token, '/admin/rfis/inbox');
+    return body.rfis;
+  }
+
   public async getRfi(token: string, rfiId: string): Promise<RfiDto> {
     const body = await this.collaborationJson<{ rfi: RfiDto }>(token, `/admin/rfis/${encodeURIComponent(rfiId)}`);
     return body.rfi;
@@ -1122,13 +1127,13 @@ export class AdminApiClient {
     return body as AdminStoreHubRegistrationReviewResult;
   }
 
-  public async provisionStoreHubManager(token:string,req:StoreHubManagerProvisionRequest):Promise<AdminStoreHubManagerProvisionResult> {
-    const response=await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/business-registrations/${encodeURIComponent(req.businessId)}/provision-manager`,{
-      method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',Accept:'application/json','User-Agent':'TrustNest-AdminElectron/1.0.0'},body:JSON.stringify({}),
+  public async provisionStoreHubManager(token: string, req: StoreHubManagerProvisionRequest): Promise<AdminStoreHubManagerProvisionResult> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/business-registrations/${encodeURIComponent(req.businessId)}/provision-manager`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' }, body: JSON.stringify({}),
     });
-    let body:any;
-    try { body=await response.json(); } catch { throw new ApiError('Server returned an invalid response',response.status); }
-    if(!response.ok) throw backendError(body,'Failed to provision the designated Store Hub Manager',response.status);
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to provision the designated Store Hub Manager', response.status);
     return body as AdminStoreHubManagerProvisionResult;
   }
 
@@ -1361,14 +1366,16 @@ export class AdminApiClient {
   }
 
   public async getPaymentsOverview(token: string): Promise<AdminPaymentsOverview> {
-    const response = await this.escrowGet<{ overview: {
-      totalHeldFunds: number;
-      totalReleasedFunds: number;
-      totalRefundedFunds: number;
-      frozenEscrowAmount: number;
-      pendingSettlements: number;
-      releaseQueue: AdminPaymentsOverview['releaseQueue'];
-    } }>(token, '/admin/escrow');
+    const response = await this.escrowGet<{
+      overview: {
+        totalHeldFunds: number;
+        totalReleasedFunds: number;
+        totalRefundedFunds: number;
+        frozenEscrowAmount: number;
+        pendingSettlements: number;
+        releaseQueue: AdminPaymentsOverview['releaseQueue'];
+      }
+    }>(token, '/admin/escrow');
     return {
       totalEscrowHeld: response.overview.totalHeldFunds,
       totalReleased: response.overview.totalReleasedFunds,

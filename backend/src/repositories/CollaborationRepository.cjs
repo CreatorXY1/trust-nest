@@ -149,6 +149,16 @@ class CollaborationRepository {
         return result.rows;
     }
 
+    async getOrderSellers(orderId, client = this.db) {
+        const result = await client.query(`
+            SELECT DISTINCT oi.seller_id, s.name AS seller_name
+              FROM order_items oi
+              JOIN users s ON s.id = oi.seller_id
+             WHERE oi.order_id = $1
+             ORDER BY s.name, oi.seller_id`, [orderId]);
+        return result.rows;
+    }
+
     async getDisputeProductFlags(disputeId, client = this.db) {
         const available = await client.query("SELECT to_regclass('public.product_moderation_flags') IS NOT NULL AS available");
         if (!available.rows[0]?.available) return [];
