@@ -214,6 +214,7 @@ class CollaborationService {
         }
         if (resolved.caseType === 'DISPUTE_INVESTIGATION') {
             const products = await this.repository.getOrderItems(row.order_id);
+            const sellers = await this.repository.getOrderSellers(row.order_id);
             const sections = {
                 dispute: {
                     id: row.id,
@@ -223,6 +224,7 @@ class CollaborationService {
                     createdAt: row.created_at,
                 },
                 order: { id: row.order_id, products: products.map((item) => ({ productId: item.product_id, productName: item.product_name, quantity: item.quantity, unitPrice: item.price })) },
+                sellerAccounts: sellers.map((seller) => ({ id: seller.seller_id, name: seller.seller_name })),
                 rfis: { available: true },
             };
             if (callerTeam !== 'FINANCE_AND_ESCROW') {
@@ -456,6 +458,18 @@ class CollaborationService {
         const output = [];
         for (const row of result.rows) output.push(this.toRfiDto(row, await this.repository.listRfiAttachments(row.id)));
         return output;
+    }
+
+    async listTeamRfiInbox(assignment) {
+        if (!OPERATIONAL_TEAMS.has(assignment?.team)) {
+            throw collaborationError('RFI_ACCESS_DENIED', 'You are not assigned to a participating RFI team', 403);
+        }
+        const result = await this.db.query(`
+            SELECT * FROM case_rfis
+             WHERE target_team = $1 OR requesting_team = $1
+             ORDER BY created_at DESC
+             LIMIT 100`, [assignment.team]);
+        return result.rows.map((row) => this.toRfiDto(row, []));
     }
 
     async getRfiDetails(id, assignment) {

@@ -42,6 +42,7 @@ export const ADMIN_CHANNELS = {
   COLLABORATION_GET_CASE_DOCKET: 'collaboration:getCaseDocket',
   COLLABORATION_CREATE_RFI: 'collaboration:createRfi',
   COLLABORATION_LIST_CASE_RFIS: 'collaboration:listCaseRfis',
+  COLLABORATION_LIST_TEAM_RFI_INBOX: 'collaboration:listTeamRfiInbox',
   COLLABORATION_GET_RFI: 'collaboration:getRfi',
   COLLABORATION_ACKNOWLEDGE_RFI: 'collaboration:acknowledgeRfi',
   COLLABORATION_RESPOND_RFI: 'collaboration:respondRfi',
@@ -386,6 +387,7 @@ const RfiIdSchema = z.object({ rfiId: z.string().uuid() });
 
 export const GetCaseDocketIpcSchema = CaseReferenceSchema;
 export const ListCaseRfisIpcSchema = CaseReferenceSchema;
+export const RfiInboxIpcSchema = z.object({}).strict();
 export const CreateGrantIpcSchema = z.object({
   adminId: z.string().uuid(), caseType: CaseTypeSchema, caseId: z.string().min(1),
   reason: z.string().min(10).max(500), ttlHours: z.number().int().min(1).max(336).default(168),
