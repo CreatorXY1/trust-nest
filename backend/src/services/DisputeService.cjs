@@ -1,5 +1,7 @@
 'use strict';
 
+const { normalizeDispute } = require('../utils/disputeHelpers.cjs');
+
 const DISPUTE_RESOLUTION_ADMIN_ROLES = Object.freeze([
     'ACCESS_CONTROL_ADMIN',
     'DISPUTE_RESOLUTION_SPECIALIST',
@@ -103,7 +105,7 @@ class DisputeService {
         ]);
 
         return {
-            dispute,
+            dispute: normalizeDispute(dispute),
             evidence: evidence.map((row) => ({
                 ...row,
                 file_url: `/api/disputes/${dispute.id}/evidence/${row.id}`,
