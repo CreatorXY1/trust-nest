@@ -631,6 +631,19 @@ class AnalyticsRepository {
          SET is_verified = $2,
              updated_at = NOW()
        WHERE id = $1
+         AND (
+           role = 'buyer'
+           OR (
+             role = 'store_hub'
+             AND EXISTS (
+               SELECT 1
+                 FROM business_memberships bm
+                WHERE bm.user_id = users.id
+                  AND bm.authority_model = 'STORE_HUB'
+                  AND bm.business_role = 'MANAGER'
+             )
+           )
+         )
        RETURNING id, name, email, role, admin_role, seller_type, is_verified`,
             [userId, isVerified]
         );

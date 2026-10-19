@@ -15,6 +15,7 @@ import { StoreHubManagerRecoveryView } from './StoreHubManagerRecoveryView';
 import { DeliveryCompletionGateView } from './DeliveryCompletionGateView';
 import { SystemSettingsView } from './SystemSettingsView';
 import { observeResizableAdminTables } from './ResizableAdminTables';
+import adminLogoMark from '../assets/trustnest-admin-mark.png';
 
 interface AdminShellProps {
   user: AdminUser;
@@ -259,7 +260,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({
       {/* ── Sidebar ─────────────────────────────────────────── */}
       <aside id="admin-sidebar" className={`sidebar${mobileNavOpen ? ' sidebar--mobile-open' : ''}${isBentoModule ? ' bento-sidebar' : ''}`} role="navigation" aria-label="Admin navigation">
         <div className="sidebar-brand">
-          <div className="sidebar-wordmark">TrustNest</div>
+          <div className="sidebar-brand-lockup">
+            <img className="sidebar-brand-mark" src={adminLogoMark} alt="" aria-hidden="true" />
+            <div className="sidebar-wordmark">TrustNest</div>
+          </div>
           <div className="sidebar-admin-badge">
             {user.assignmentContext?.team
               ? `${user.assignmentContext.team.replace(/_/g, ' ')}`
