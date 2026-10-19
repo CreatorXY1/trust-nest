@@ -564,6 +564,7 @@ export type ErrorCode =
 export interface SanitizedError {
   code: ErrorCode;
   message: string;
+  backendCode?: string;
 }
 
 export type IpcResult<T> =
@@ -574,11 +575,13 @@ export type IpcResult<T> =
 
 export class AppError extends Error {
   readonly code: ErrorCode;
+  readonly backendCode?: string;
 
-  constructor(code: ErrorCode, message: string) {
+  constructor(code: ErrorCode, message: string, backendCode?: string) {
     super(message);
     this.name = 'AppError';
     this.code = code;
+    this.backendCode = backendCode;
   }
 }
 
@@ -612,7 +615,7 @@ export class ApiError extends AppError {
     if (backendCode === 'ASSIGNMENT_REQUIRED') code = 'ASSIGNMENT_REQUIRED';
     else if (backendCode === 'ASSIGNMENT_SUSPENDED') code = 'ASSIGNMENT_SUSPENDED';
     else if (backendCode === 'ASSIGNMENT_REVOKED') code = 'ASSIGNMENT_REVOKED';
-    super(code, message);
+    super(code, message, backendCode);
     this.name = 'ApiError';
     this.httpStatus = httpStatus;
     this.backendCode = backendCode;
@@ -637,9 +640,13 @@ export class OtpError extends AppError {
 
 export function sanitizeError(error: unknown): SanitizedError {
   if (error instanceof AppError) {
+    const safeBackendCodes = new Set(['MALFORMED', 'CASE_NOT_FOUND', 'CASE_NOT_QUALIFIED']);
     return {
       code: error.code,
       message: error.message,
+      ...(error instanceof ApiError && safeBackendCodes.has(error.backendCode ?? '')
+        ? { backendCode: error.backendCode }
+        : {}),
     };
   }
 

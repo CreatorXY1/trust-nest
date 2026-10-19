@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { AdminApiClient } from '../main/apiClient';
-import { ApiError } from '../shared/ipc-contracts';
+import { ApiError, sanitizeError } from '../shared/ipc-contracts';
 
 const BACKEND = 'https://trustnest-589r.onrender.com/api';
 const TOKEN = 'eyJtest.header.signature';
@@ -50,6 +50,20 @@ describe('AdminApiClient — getAdminOverview', () => {
       backendCode: 'MODULE_ACCESS_DENIED',
     });
     vi.unstubAllGlobals();
+  });
+});
+
+describe('IPC-safe collaboration error details', () => {
+  it('preserves recognized case-resolution codes for renderer guidance', () => {
+    expect(sanitizeError(new ApiError('Malformed case identifier', 400, 'MALFORMED'))).toEqual({
+      code: 'API_ERROR', message: 'Malformed case identifier', backendCode: 'MALFORMED',
+    });
+  });
+
+  it('does not expose arbitrary backend codes through IPC', () => {
+    expect(sanitizeError(new ApiError('Rejected', 400, 'PRIVATE_INTERNAL_DETAIL'))).toEqual({
+      code: 'API_ERROR', message: 'Rejected',
+    });
   });
 });
 

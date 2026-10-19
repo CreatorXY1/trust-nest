@@ -217,7 +217,7 @@ export interface AdminApi {
 async function invokeChannel<T>(channel: string, payload?: unknown): Promise<T> {
   const result: IpcResult<T> = await ipcRenderer.invoke(channel, payload);
   if (!result.success) {
-    throw new AppError(result.error.code, result.error.message);
+    throw new AppError(result.error.code, result.error.message, result.error.backendCode);
   }
   return result.data;
 }
