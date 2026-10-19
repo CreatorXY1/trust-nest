@@ -78,5 +78,39 @@ describe('Case Dockets and RFIs form guidance', () => {
     expect(refresh.disabled).toBe(true);
     expect(screen.getAllByText(/complete ORD-… order reference/i)).toHaveLength(2);
     expect(screen.getByText(/dispute record UUID/i)).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Case identifier requirements' }).className).toContain('collaboration-case-guidance');
+  });
+
+  it('keeps Refresh retryable after a failed reload and preserves the loaded docket', async () => {
+    const docket: CaseDocketDto = {
+      caseType: 'ORDER_EXCEPTION', caseId: orderReference, owningTeam: 'TRUST_SAFETY_AND_RESOLUTION',
+      accessBasis: 'OWNERSHIP', accessExpiresAt: null, generatedAt: '2026-10-19T00:00:00.000Z',
+      freshness: { generatedAt: '2026-10-19T00:00:00.000Z', sourceTimestamps: { case: null } },
+      readOnly: true, sections: {},
+    };
+    const getCaseDocket = vi.fn()
+      .mockResolvedValueOnce(docket)
+      .mockRejectedValueOnce(new AppError('API_ERROR', 'Temporary network failure'))
+      .mockResolvedValue(docket);
+    const api = {
+      getCaseDocket,
+      listCaseRfis: vi.fn().mockResolvedValue([]),
+    } as unknown as AdminApi;
+    render(<CollaborationView api={api} user={makeUser('TRUST_SAFETY_AND_RESOLUTION')} onAuthError={vi.fn()} onForbidden={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText('Case identifier'), { target: { value: orderReference } });
+    expect(await screen.findByRole('heading', { name: 'Case docket' })).toBeTruthy();
+
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    fireEvent.click(refresh);
+    expect((await screen.findByRole('alert')).textContent).toContain('Temporary network failure');
+    expect(screen.getByRole('heading', { name: 'Case docket' })).toBeTruthy();
+    expect((refresh as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(refresh);
+    await waitFor(() => expect(getCaseDocket).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect((refresh as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(refresh);
+    await waitFor(() => expect(getCaseDocket).toHaveBeenCalledTimes(4));
   });
 });

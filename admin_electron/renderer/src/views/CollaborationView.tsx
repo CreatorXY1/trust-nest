@@ -77,6 +77,7 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   const [businessContactOutcome, setBusinessContactOutcome] = useState<'NO_RESPONSE' | 'IGNORED' | 'ISSUE_RESOLVED'>('NO_RESPONSE');
   const [businessActionBusy, setBusinessActionBusy] = useState(false);
   const requestSequence = useRef(0);
+  const autoLoadTimer = useRef<number | null>(null);
 
   const permissions = useMemo(() => new Set(user.assignmentContext?.effectivePermissions ?? []), [user.assignmentContext?.effectivePermissions]);
   const can = useCallback((permission: string) => permissions.has(permission), [permissions]);
@@ -112,9 +113,12 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
 
   const loadCase = useCallback(async () => {
     if (!caseId.trim()) { setError('Enter a case identifier first.'); return; }
+    if (autoLoadTimer.current !== null) {
+      window.clearTimeout(autoLoadTimer.current);
+      autoLoadTimer.current = null;
+    }
     const sequence = ++requestSequence.current;
     setLoading(true); setError(null); setNotice(null);
-    setDocket(null); setRfis([]); setSelectedRfi(null);
     try {
       const [docketResult, rfiResult] = await Promise.allSettled([
         can('cases.docket.view') && api.getCaseDocket ? api.getCaseDocket(caseType, caseId.trim()) : Promise.resolve(null),
@@ -123,12 +127,15 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
       if (sequence !== requestSequence.current) return;
       if (docketResult.status === 'rejected') throw docketResult.reason;
       const nextDocket = docketResult.value;
-      const nextRfis = rfiResult.status === 'fulfilled' ? rfiResult.value : [];
-      setDocket(nextDocket);
-      const businessSection = nextDocket?.sections.business;
-      setBusinessContactOutcome(businessSection && typeof businessSection === 'object' && (businessSection as Record<string, unknown>).business_status === 'SUSPENDED' ? 'ISSUE_RESOLVED' : 'NO_RESPONSE');
-      setRfis(nextRfis);
-      setSelectedRfi(nextRfis[0] ?? null);
+      if (nextDocket) {
+        setDocket(nextDocket);
+        const businessSection = nextDocket.sections.business;
+        setBusinessContactOutcome(businessSection && typeof businessSection === 'object' && (businessSection as Record<string, unknown>).business_status === 'SUSPENDED' ? 'ISSUE_RESOLVED' : 'NO_RESPONSE');
+      }
+      if (rfiResult.status === 'fulfilled') {
+        setRfis(rfiResult.value);
+        setSelectedRfi(rfiResult.value[0] ?? null);
+      }
       if (rfiResult.status === 'rejected') setError('The case docket loaded, but information requests could not be refreshed.');
     } catch (err) { if (sequence === requestSequence.current) handleError(err); }
     finally { if (sequence === requestSequence.current) setLoading(false); }
@@ -136,8 +143,16 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
 
   useEffect(() => {
     if (!looksCompleteIdentifier(caseType, caseId)) return undefined;
-    const timer = window.setTimeout(() => { void loadCase(); }, 500);
-    return () => window.clearTimeout(timer);
+    autoLoadTimer.current = window.setTimeout(() => {
+      autoLoadTimer.current = null;
+      void loadCase();
+    }, 500);
+    return () => {
+      if (autoLoadTimer.current !== null) {
+        window.clearTimeout(autoLoadTimer.current);
+        autoLoadTimer.current = null;
+      }
+    };
   }, [caseId, caseType, loadCase]);
 
   useEffect(() => {
@@ -213,12 +228,15 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
 
   return (
     <div className="view-container collaboration-view admin-workspace">
-      <div className="view-header"><div><p className="workspace-eyebrow">CROSS-TEAM COLLABORATION</p><h1 className="view-title">Case Dockets &amp; RFIs</h1><p className="view-subtitle">Read-only dockets and governed cross-team information requests for Trust, Safety &amp; Resolution, Marketplace &amp; Catalog, Store Hub &amp; Account Operations, and Finance &amp; Escrow.</p></div><button className="btn btn-secondary" type="button" onClick={() => void loadCase()} disabled={loading || !currentDocketLoaded}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
+      <div className="view-header"><div><p className="workspace-eyebrow">CROSS-TEAM COLLABORATION</p><h1 className="view-title">Case Dockets &amp; RFIs</h1><p className="view-subtitle">Read-only dockets and governed cross-team information requests for Trust, Safety &amp; Resolution, Marketplace &amp; Catalog, Store Hub &amp; Account Operations, and Finance &amp; Escrow.</p></div><button className="btn btn-secondary" type="button" onClick={() => void loadCase()} disabled={loading || !caseId.trim()} aria-busy={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
       <div className="filter-bar collaboration-case-picker">
         <label className="form-field"><span className="form-label">Case type</span><select className="filter-select" value={caseType} onChange={(event) => setCaseType(event.target.value as CaseType)}>{CASE_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
-        <label className="form-field"><span className="form-label">Case identifier</span><input className="filter-input" aria-describedby="collaboration-case-id-help" value={caseId} onChange={(event) => { setCaseId(event.target.value); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }} placeholder={CASE_TYPE_GUIDANCE[caseType].placeholder} /></label>
+        <label className="form-field"><span className="form-label">Case identifier</span><input className="filter-input" aria-describedby="collaboration-case-id-help" value={caseId} onChange={(event) => { requestSequence.current += 1; setLoading(false); setCaseId(event.target.value); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }} placeholder={CASE_TYPE_GUIDANCE[caseType].placeholder} /></label>
       </div>
-      <div className="text-muted collaboration-case-help" id="collaboration-case-id-help"><p>{CASE_TYPE_GUIDANCE[caseType].identifier} Case owner: {CASE_TYPE_GUIDANCE[caseType].owner.replaceAll('_', ' ')}.</p><div className="collaboration-identifier-guide"><strong>Accepted case identifier formats</strong><ul>{CASE_TYPES.map((type) => <li key={type}><strong>{type.replaceAll('_', ' ')}:</strong> {type === 'DISPUTE_INVESTIGATION' ? 'dispute record UUID' : type === 'MERCHANT_CATALOG_INVESTIGATION' ? 'seller account UUID' : 'complete ORD-… order reference'}</li>)}</ul><p>After a complete identifier is entered, the case loads automatically. Access is limited to the owning team, active authorized case grants, or participating teams.</p></div></div>
+      <section className="collaboration-case-guidance" id="collaboration-case-id-help" aria-label="Case identifier requirements">
+        <div className="collaboration-case-guidance__current"><strong>{caseType.replaceAll('_', ' ')}</strong><span>{CASE_TYPE_GUIDANCE[caseType].identifier}</span><span>Case owner: {CASE_TYPE_GUIDANCE[caseType].owner.replaceAll('_', ' ')}.</span></div>
+        <div className="collaboration-identifier-guide"><strong>Accepted case identifier formats</strong><ul>{CASE_TYPES.map((type) => <li key={type}><strong>{type.replaceAll('_', ' ')}:</strong> {type === 'DISPUTE_INVESTIGATION' ? 'dispute record UUID' : type === 'MERCHANT_CATALOG_INVESTIGATION' ? 'seller account UUID' : 'complete ORD-… order reference'}</li>)}</ul><p>Complete identifiers load automatically. Access is limited to the owning team, active authorized case grants, or participating teams.</p></div>
+      </section>
       {notice && <div className="alert alert-success" role="status">{notice}</div>}
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       {docket && <section className="collaboration-card" aria-labelledby="docket-title"><div className="collaboration-card-header"><div><h2 id="docket-title" className="section-title">Case docket</h2><p className="text-muted">{docket.owningTeam.replaceAll('_', ' ')} · {docket.accessBasis.replaceAll('_', ' ')}</p></div><span className="badge badge-info">Read only</span></div><div className="detail-row"><span className="detail-label">Access expires</span><span>{docket.accessExpiresAt ? displayDate(docket.accessExpiresAt) : 'No contextual expiry'}</span></div><pre className="collaboration-json">{JSON.stringify(docket.sections, null, 2)}</pre></section>}
