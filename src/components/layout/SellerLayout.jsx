@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { sellerOnboardingAPI } from '../../services/api';
@@ -6,16 +6,14 @@ import { PageLoader } from '../ui/Spinner';
 import { initials } from '../../utils/formatters';
 import BrandLogo from './BrandLogo';
 import NotificationBell from '../notifications/NotificationBell';
-import { useTheme } from '../../context/ThemeContext';
 import '../../pages/seller/styles/material-dark.css';
+import '../../pages/seller/styles/seller-portal-redesign.css';
 
 /* ============================================================
    Styles — "Ledger" design system, injected once on mount.
    Kept in this file so the component is fully self-contained.
    ============================================================ */
 const SELLER_SHELL_STYLES = `
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&family=IBM+Plex+Mono:wght@500&display=swap');
-
 /* ── Light theme (default) ── */
 :root,
 [data-seller-theme='light'],
@@ -324,6 +322,42 @@ const SELLER_SHELL_STYLES = `
 @media (max-width: 480px) { .md-header__icons { display: none; } }
 `;
 
+const SellerThemeContext = createContext(null);
+
+function SellerThemeProvider({ children }) {
+  const [theme, setThemeState] = useState(() => {
+    try {
+      const stored = localStorage.getItem('seller-theme') || localStorage.getItem('trustnest-theme');
+      if (stored === 'light' || stored === 'dark') return stored;
+    } catch { /* localStorage may be unavailable in privacy mode */ }
+    return 'dark';
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('seller-theme', theme); } catch { /* Theme still applies for this session */ }
+  }, [theme]);
+
+  const setTheme = useCallback((next) => {
+    const value = next === 'light' ? 'light' : 'dark';
+    setThemeState(value);
+    try { localStorage.setItem('seller-theme', value); } catch { /* Theme still changes for this session */ }
+  }, []);
+
+  const toggle = useCallback(() => {
+    setThemeState((current) => {
+      const next = current === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem('seller-theme', next); } catch { /* Theme still changes for this session */ }
+      return next;
+    });
+  }, []);
+
+  return (
+    <SellerThemeContext.Provider value={{ theme, setTheme, toggle, isDark: theme === 'dark' }}>
+      {children}
+    </SellerThemeContext.Provider>
+  );
+}
+
 function SellerShellStyles() {
   return <style dangerouslySetInnerHTML={{ __html: SELLER_SHELL_STYLES }} />;
 }
@@ -332,8 +366,9 @@ function SellerShellStyles() {
    Theme Hook — persists across sessions
    ============================================================ */
 export function useSellerTheme() {
-  const { theme, setTheme, toggleTheme } = useTheme();
-  return { theme, setTheme, toggle: toggleTheme, isDark: theme === 'dark' };
+  const context = useContext(SellerThemeContext);
+  if (!context) throw new Error('useSellerTheme must be used within SellerThemeProvider');
+  return context;
 }
 
 /* ============================================================
@@ -553,7 +588,7 @@ function SellerShell({ children }) {
   }
 
   return (
-    <div className={`md-shell${collapsed ? ' is-collapsed' : ''}`} data-theme={theme}>
+    <div className={`md-shell${collapsed ? ' is-collapsed' : ''}`} data-theme={theme} data-seller-theme={theme}>
       <SellerShellStyles />
 
       {/* ── Header ── */}
@@ -758,9 +793,9 @@ export function SellerLayout() {
   }
 
   return (
-    <SellerShell>
-      <Outlet />
-    </SellerShell>
+    <SellerThemeProvider>
+      <SellerShell><Outlet /></SellerShell>
+    </SellerThemeProvider>
   );
 }
 
@@ -789,22 +824,22 @@ export function SellerProtectedLayout() {
     }
     if (storeHubContext.accessMode !== 'OPERATIONAL') return <Navigate to="/store-hub/status" replace />;
     if (location.pathname.startsWith('/seller/escrow')) return <Navigate to="/seller/dashboard" replace />;
-    return <SellerShell><Outlet /></SellerShell>;
+    return <SellerThemeProvider><SellerShell><Outlet /></SellerShell></SellerThemeProvider>;
   }
 
   if (role === 'admin') {
     return (
-      <SellerShell>
-        <Outlet />
-      </SellerShell>
+      <SellerThemeProvider>
+        <SellerShell><Outlet /></SellerShell>
+      </SellerThemeProvider>
     );
   }
 
   if (role !== 'seller') return <Navigate to="/seller/login" replace />;
   if (sellerType !== 'business') return <Navigate to="/seller/login" replace />;
   return (
-    <SellerShell>
-      <Outlet />
-    </SellerShell>
+    <SellerThemeProvider>
+      <SellerShell><Outlet /></SellerShell>
+    </SellerThemeProvider>
   );
 }
