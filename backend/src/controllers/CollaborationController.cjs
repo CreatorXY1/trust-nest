@@ -54,7 +54,12 @@ class CollaborationController {
     async createRfi(req, res) {
         return this.execute(req, res, async () => {
             const resolved = await this.collaborationService.resolveCase(req.params.caseType, req.params.caseId);
-            const result = await this.collaborationService.createRfi({ resolved, ...this.actor(req), input: req.body || {} });
+            const result = await this.collaborationService.createRfi({
+                resolved,
+                ...this.actor(req),
+                actorId: req.user.id,
+                input: req.body || {},
+            });
             return res.status(201).json({ rfi: result });
         });
     }
