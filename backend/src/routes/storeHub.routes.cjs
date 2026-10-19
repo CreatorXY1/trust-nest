@@ -20,7 +20,7 @@ const { StoreHubSettingsController } = require('../controllers/StoreHubSettingsC
 
 function registerStoreHubRoutes(app, deps) {
     const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    for (const param of ['businessId','documentId','caseId','relationshipId','requestId','destinationId','catalogProductId']) {
+    for (const param of ['businessId','documentId','storeHubRecoveryCaseId','relationshipId','requestId','destinationId','catalogProductId']) {
         app.param(param,(req,res,next,value)=>uuidPattern.test(String(value))
             ? next() : res.status(400).json({message:`Invalid ${param}.`}));
     }
@@ -177,10 +177,10 @@ function registerStoreHubRoutes(app, deps) {
     app.patch('/api/admin/store-hub/payout-destinations/:destinationId/review',...payoutAdminReview,readinessGate('PAYOUT'),payoutController.reviewDestination);
     app.post('/api/admin/store-hub/business-registrations/:businessId/recovery-code',...adminReview,adminRecoveryLimiter,readinessGate('WORKFORCE'),controller.issueRecoveryCode);
     app.get('/api/admin/store-hub/manager-recovery',...recoveryView,readinessGate('WORKFORCE'),controller.listRecoveryCases);
-    app.get('/api/admin/store-hub/manager-recovery/:caseId',...recoveryView,readinessGate('WORKFORCE'),controller.getRecoveryCase);
+    app.get('/api/admin/store-hub/manager-recovery/:storeHubRecoveryCaseId',...recoveryView,readinessGate('WORKFORCE'),controller.getRecoveryCase);
     app.post('/api/store-hub/businesses/:businessId/manager-recovery',recoveryCodeLimiter,readinessGate('WORKFORCE'),controller.openOwnerRecovery);
     app.post('/api/admin/store-hub/business-registrations/:businessId/manager-recovery',...recoveryDecision,readinessGate('WORKFORCE'),controller.openAdminRecovery);
-    app.patch('/api/admin/store-hub/manager-recovery/:caseId',...recoveryDecision,readinessGate('WORKFORCE'),controller.decideRecovery);
+    app.patch('/api/admin/store-hub/manager-recovery/:storeHubRecoveryCaseId',...recoveryDecision,readinessGate('WORKFORCE'),controller.decideRecovery);
     return { repository, service, controller, workforceRepository, workforceService, workforceController, payoutRepository, payoutService, payoutController, catalogRepository, catalogService, catalogController, settingsRepository, settingsService, settingsController };
 }
 

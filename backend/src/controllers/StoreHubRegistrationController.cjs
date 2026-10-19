@@ -80,10 +80,10 @@ class StoreHubRegistrationController {
     provisionDesignatedManager = async (req,res) => this.run(req,res,()=>this.service.provisionDesignatedManager({businessId:req.params.businessId,adminId:req.user.id,requestId:req.id}),201);
     issueRecoveryCode = async (req,res) => this.run(req,res,()=>this.service.issueOwnerRecoveryCode({businessId:req.params.businessId,adminId:req.user.id,requestId:req.id}));
     listRecoveryCases = async (req,res) => this.run(req,res,()=>this.service.listRecoveryCases({status:req.query.status??'OPEN',adminId:req.user.id,requestId:req.id}).then((cases)=>({cases})));
-    getRecoveryCase = async (req,res) => this.run(req,res,()=>this.service.getRecoveryCase({caseId:req.params.caseId,adminId:req.user.id,requestId:req.id}));
+    getRecoveryCase = async (req,res) => this.run(req,res,()=>this.service.getRecoveryCase({caseId:req.params.storeHubRecoveryCaseId,adminId:req.user.id,requestId:req.id}));
     openOwnerRecovery = async (req,res) => this.run(req,res,()=>this.service.openOwnerCodeRecoveryCase({businessId:req.params.businessId,requestedManagerUserId:req.body?.requestedManagerUserId,requestedManagerEmail:req.body?.requestedManagerEmail,code:req.body?.code,requestId:req.id}),202);
     openAdminRecovery = async (req,res) => this.run(req,res,()=>this.service.openAdminVerifiedRecoveryCase({businessId:req.params.businessId,requestedManagerUserId:req.body?.requestedManagerUserId,adminId:req.user.id,proofReference:req.body?.proofReference,requestId:req.id}),201);
-    decideRecovery = async (req,res) => this.run(req,res,()=>this.service.decideRecoveryCase({caseId:req.params.caseId,adminId:req.user.id,status:req.body?.status,reason:req.body?.reason,requestId:req.id}));
+    decideRecovery = async (req,res) => this.run(req,res,()=>this.service.decideRecoveryCase({caseId:req.params.storeHubRecoveryCaseId,adminId:req.user.id,status:req.body?.status,reason:req.body?.reason,requestId:req.id}));
 
     run = async (req,res,operation,successStatus=200) => {
         try {
