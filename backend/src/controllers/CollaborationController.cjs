@@ -62,7 +62,7 @@ class CollaborationController {
     async listCaseRfis(req, res) {
         return this.execute(req, res, async () => {
             const resolved = await this.collaborationService.resolveCase(req.params.caseType, req.params.caseId);
-            const rfis = await this.collaborationService.listCaseRfis({ resolved, assignment: req.adminAssignment });
+            const rfis = await this.collaborationService.listCaseRfis({ resolved, assignment: req.adminAssignment, adminId: req.user.id });
             return res.json({ rfis });
         });
     }

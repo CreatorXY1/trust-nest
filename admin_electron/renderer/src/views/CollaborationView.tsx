@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AdminApi,
 } from '../../../preload/index';
@@ -52,6 +52,14 @@ function displayDate(value: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 }
 
+function looksCompleteIdentifier(caseType: CaseType, caseId: string): boolean {
+  const value = caseId.trim();
+  if (caseType === 'DISPUTE_INVESTIGATION' || caseType === 'MERCHANT_CATALOG_INVESTIGATION') {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+  }
+  return /^ORD-.{20,}$/i.test(value);
+}
+
 export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user, onAuthError, onForbidden }) => {
   const [caseType, setCaseType] = useState<CaseType>('ORDER_EXCEPTION');
   const [caseId, setCaseId] = useState('');
@@ -68,12 +76,14 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   const [businessActionReason, setBusinessActionReason] = useState('');
   const [businessContactOutcome, setBusinessContactOutcome] = useState<'NO_RESPONSE' | 'IGNORED' | 'ISSUE_RESOLVED'>('NO_RESPONSE');
   const [businessActionBusy, setBusinessActionBusy] = useState(false);
+  const requestSequence = useRef(0);
 
   const permissions = useMemo(() => new Set(user.assignmentContext?.effectivePermissions ?? []), [user.assignmentContext?.effectivePermissions]);
   const can = useCallback((permission: string) => permissions.has(permission), [permissions]);
   const canShowRfiForm = can('cases.rfi.create') && (
     !can('cases.docket.view') || (docket?.caseType === caseType && docket.caseId === caseId.trim())
   );
+  const currentDocketLoaded = docket?.caseType === caseType && docket.caseId === caseId.trim();
   const business = docket?.sections.business && typeof docket.sections.business === 'object'
     ? docket.sections.business as Record<string, unknown>
     : null;
@@ -102,26 +112,40 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
 
   const loadCase = useCallback(async () => {
     if (!caseId.trim()) { setError('Enter a case identifier first.'); return; }
+    const sequence = ++requestSequence.current;
     setLoading(true); setError(null); setNotice(null);
     setDocket(null); setRfis([]); setSelectedRfi(null);
     try {
-      const [nextDocket, nextRfis] = await Promise.all([
+      const [docketResult, rfiResult] = await Promise.allSettled([
         can('cases.docket.view') && api.getCaseDocket ? api.getCaseDocket(caseType, caseId.trim()) : Promise.resolve(null),
         can('cases.rfi.view') && api.listCaseRfis ? api.listCaseRfis(caseType, caseId.trim()) : Promise.resolve([]),
       ]);
+      if (sequence !== requestSequence.current) return;
+      if (docketResult.status === 'rejected') throw docketResult.reason;
+      const nextDocket = docketResult.value;
+      const nextRfis = rfiResult.status === 'fulfilled' ? rfiResult.value : [];
       setDocket(nextDocket);
       const businessSection = nextDocket?.sections.business;
       setBusinessContactOutcome(businessSection && typeof businessSection === 'object' && (businessSection as Record<string, unknown>).business_status === 'SUSPENDED' ? 'ISSUE_RESOLVED' : 'NO_RESPONSE');
       setRfis(nextRfis);
       setSelectedRfi(nextRfis[0] ?? null);
-    } catch (err) { handleError(err); }
-    finally { setLoading(false); }
+      if (rfiResult.status === 'rejected') setError('The case docket loaded, but information requests could not be refreshed.');
+    } catch (err) { if (sequence === requestSequence.current) handleError(err); }
+    finally { if (sequence === requestSequence.current) setLoading(false); }
   }, [api, can, caseId, caseType, handleError]);
 
   useEffect(() => {
+    if (!looksCompleteIdentifier(caseType, caseId)) return undefined;
+    const timer = window.setTimeout(() => { void loadCase(); }, 500);
+    return () => window.clearTimeout(timer);
+  }, [caseId, caseType, loadCase]);
+
+  useEffect(() => {
+    requestSequence.current += 1;
     setCaseId('');
     setDocket(null);
     setRfis([]);
+    setLoading(false);
     setSelectedRfi(null);
     setError(null);
     setNotice(null);
@@ -189,18 +213,18 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
 
   return (
     <div className="view-container collaboration-view admin-workspace">
-      <div className="view-header"><div><p className="workspace-eyebrow">CROSS-TEAM COLLABORATION</p><h1 className="view-title">Case Dockets &amp; RFIs</h1><p className="view-subtitle">Read-only dockets and governed cross-team information requests for Trust, Safety &amp; Resolution, Marketplace &amp; Catalog, Store Hub &amp; Account Operations, and Finance &amp; Escrow.</p></div><button className="btn btn-secondary" type="button" onClick={loadCase} disabled={loading}>{loading ? 'Loading…' : 'Load case'}</button></div>
+      <div className="view-header"><div><p className="workspace-eyebrow">CROSS-TEAM COLLABORATION</p><h1 className="view-title">Case Dockets &amp; RFIs</h1><p className="view-subtitle">Read-only dockets and governed cross-team information requests for Trust, Safety &amp; Resolution, Marketplace &amp; Catalog, Store Hub &amp; Account Operations, and Finance &amp; Escrow.</p></div><button className="btn btn-secondary" type="button" onClick={() => void loadCase()} disabled={loading || !currentDocketLoaded}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
       <div className="filter-bar collaboration-case-picker">
         <label className="form-field"><span className="form-label">Case type</span><select className="filter-select" value={caseType} onChange={(event) => setCaseType(event.target.value as CaseType)}>{CASE_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
         <label className="form-field"><span className="form-label">Case identifier</span><input className="filter-input" aria-describedby="collaboration-case-id-help" value={caseId} onChange={(event) => { setCaseId(event.target.value); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }} placeholder={CASE_TYPE_GUIDANCE[caseType].placeholder} /></label>
       </div>
-      <p className="text-muted collaboration-case-help" id="collaboration-case-id-help">{CASE_TYPE_GUIDANCE[caseType].identifier} Case owner: {CASE_TYPE_GUIDANCE[caseType].owner.replaceAll('_', ' ')}.</p>
+      <div className="text-muted collaboration-case-help" id="collaboration-case-id-help"><p>{CASE_TYPE_GUIDANCE[caseType].identifier} Case owner: {CASE_TYPE_GUIDANCE[caseType].owner.replaceAll('_', ' ')}.</p><div className="collaboration-identifier-guide"><strong>Accepted case identifier formats</strong><ul>{CASE_TYPES.map((type) => <li key={type}><strong>{type.replaceAll('_', ' ')}:</strong> {type === 'DISPUTE_INVESTIGATION' ? 'dispute record UUID' : type === 'MERCHANT_CATALOG_INVESTIGATION' ? 'seller account UUID' : 'complete ORD-… order reference'}</li>)}</ul><p>After a complete identifier is entered, the case loads automatically. Access is limited to the owning team, active authorized case grants, or participating teams.</p></div></div>
       {notice && <div className="alert alert-success" role="status">{notice}</div>}
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       {docket && <section className="collaboration-card" aria-labelledby="docket-title"><div className="collaboration-card-header"><div><h2 id="docket-title" className="section-title">Case docket</h2><p className="text-muted">{docket.owningTeam.replaceAll('_', ' ')} · {docket.accessBasis.replaceAll('_', ' ')}</p></div><span className="badge badge-info">Read only</span></div><div className="detail-row"><span className="detail-label">Access expires</span><span>{docket.accessExpiresAt ? displayDate(docket.accessExpiresAt) : 'No contextual expiry'}</span></div><pre className="collaboration-json">{JSON.stringify(docket.sections, null, 2)}</pre></section>}
       {business && docket?.caseType === 'DISPUTE_INVESTIGATION' && <section className="collaboration-card" aria-labelledby="disputed-business-title"><h2 id="disputed-business-title" className="section-title">Business follow-up</h2><dl className="collaboration-business-details"><dt>Business</dt><dd>{String(business.display_name ?? '—')}</dd><dt>Legal name</dt><dd>{String(business.legal_name ?? '—')}</dd><dt>Business status</dt><dd>{String(business.business_status ?? '—')}</dd><dt>Registered manager</dt><dd>{String(business.designated_manager_name ?? '—')}</dd><dt>Manager email</dt><dd>{String(business.designated_manager_email ?? business.business_email ?? '—')}</dd><dt>Manager phone</dt><dd>{String(business.designated_manager_phone ?? business.business_contact_number ?? '—')}</dd></dl>{can('store_hub.business_incident.manage') && <><p className="text-sm">Contact the business using its registered details. Suspension requires a no-response or ignored outcome; reactivation requires a resolved issue. Contact is manual; this action does not send a message.</p><label className="form-field"><span className="form-label">Contact outcome (required)</span><select className="filter-select" value={businessContactOutcome} onChange={(event) => setBusinessContactOutcome(event.target.value as typeof businessContactOutcome)}>{String(business.business_status) === 'SUSPENDED' ? <option value="ISSUE_RESOLVED">Issue resolved</option> : <><option value="NO_RESPONSE">No response</option><option value="IGNORED">Business ignored the contact</option></>}</select></label><label className="form-field"><span className="form-label">Contact and decision notes (required)</span><textarea className="filter-input" rows={3} maxLength={500} minLength={10} value={businessActionReason} onChange={(event) => setBusinessActionReason(event.target.value)} placeholder="Record the contact attempt, business response, and basis for this action" /></label>{String(business.business_status) === 'SUSPENDED' ? <button type="button" className="btn btn-primary" disabled={businessActionBusy || businessContactOutcome !== 'ISSUE_RESOLVED' || businessActionReason.trim().length < 10} onClick={() => void updateBusinessStatus('ACTIVE')}>{businessActionBusy ? 'Saving…' : 'Reactivate business'}</button> : <button type="button" className="btn btn-danger" disabled={businessActionBusy || !['NO_RESPONSE', 'IGNORED'].includes(businessContactOutcome) || businessActionReason.trim().length < 10} onClick={() => void updateBusinessStatus('SUSPENDED')}>{businessActionBusy ? 'Saving…' : 'Suspend business'}</button>}</>}</section>}
       {canShowRfiForm && caseId.trim() && <section className="collaboration-card" aria-labelledby="create-rfi-title"><h2 id="create-rfi-title" className="section-title">Request information</h2><div className="collaboration-form-grid"><label className="form-field"><span className="form-label">Target team</span><select className="filter-select" value={rfiForm.targetTeam} onChange={(event) => setRfiForm({ ...rfiForm, targetTeam: event.target.value as OperationalTeam })}>{OPERATIONAL_TEAMS.filter((team) => team !== user.assignmentContext?.team).map((team) => <option key={team} value={team}>{team.replaceAll('_', ' ')}</option>)}</select></label><label className="form-field"><span className="form-label">Priority</span><select className="filter-select" value={rfiForm.priority} onChange={(event) => setRfiForm({ ...rfiForm, priority: event.target.value as RfiPriority })}>{PRIORITIES.map((priority) => <option key={priority}>{priority}</option>)}</select></label></div><label className="form-field"><span className="form-label">Subject</span><input className="filter-input" value={rfiForm.subject} maxLength={120} onChange={(event) => setRfiForm({ ...rfiForm, subject: event.target.value })} /></label><label className="form-field"><span className="form-label">Question</span><textarea className="filter-input" rows={4} maxLength={2000} onChange={(event) => setRfiForm({ ...rfiForm, question: event.target.value })} value={rfiForm.question} /></label><button className="btn btn-primary collaboration-rfi-create-button" type="button" onClick={createRfi}>Create RFI</button></section>}
-      {can('cases.rfi.view') && <section className="collaboration-card" aria-labelledby="rfi-list-title"><div className="collaboration-card-header"><h2 id="rfi-list-title" className="section-title">Information requests</h2><span className="text-muted">{rfis.length} request{rfis.length === 1 ? '' : 's'}</span></div>{rfis.length === 0 ? <p className="empty-cell">No participating RFIs loaded.</p> : <div className="collaboration-rfi-list">{rfis.map((rfi) => <button type="button" className={`collaboration-rfi-item${selectedRfi?.id === rfi.id ? ' is-selected' : ''}`} key={rfi.id} onClick={() => refreshRfi(rfi.id)}><span>{rfi.subject}</span><span className="badge badge-neutral">{rfi.status}</span><small>{rfi.requestingTeam.replaceAll('_', ' ')} → {rfi.targetTeam.replaceAll('_', ' ')}</small></button>)}</div>}</section>}
+      {can('cases.rfi.view') && (!can('cases.docket.view') || currentDocketLoaded) && <section className="collaboration-card" aria-labelledby="rfi-list-title"><div className="collaboration-card-header"><h2 id="rfi-list-title" className="section-title">Information requests</h2><span className="text-muted">{rfis.length} request{rfis.length === 1 ? '' : 's'}</span></div>{rfis.length === 0 ? <p className="empty-cell">No information requests are associated with this case.</p> : <div className="collaboration-rfi-list">{rfis.map((rfi) => <button type="button" className={`collaboration-rfi-item${selectedRfi?.id === rfi.id ? ' is-selected' : ''}`} key={rfi.id} onClick={() => refreshRfi(rfi.id)}><span>{rfi.subject}</span><span className="badge badge-neutral">{rfi.status}</span><small>{rfi.requestingTeam.replaceAll('_', ' ')} → {rfi.targetTeam.replaceAll('_', ' ')}</small></button>)}</div>}</section>}
       {selectedRfi && <section className="collaboration-card" aria-labelledby="rfi-detail-title"><div className="collaboration-card-header"><div><h2 id="rfi-detail-title" className="section-title">{selectedRfi.subject}</h2><p className="text-muted">{selectedRfi.status} · due {displayDate(selectedRfi.dueAt)}</p></div><span className="badge badge-info">{selectedRfi.priority}</span></div><div className="typeset typeset-docs"><p>{selectedRfi.question}</p></div>{selectedRfi.responseText && <div className="collaboration-note"><strong>Response</strong><div className="typeset typeset-docs"><p>{selectedRfi.responseText}</p></div></div>}{selectedRfi.attachments.map((attachment) => <button className="btn btn-secondary btn-sm" type="button" key={attachment.id} disabled={!api.downloadRfiAttachment} onClick={() => api.downloadRfiAttachment && download(api.downloadRfiAttachment(selectedRfi.id, attachment.id), attachment.fileName)}>Download {attachment.fileName}</button>)}<div className="collaboration-actions">{selectedRfi.status === 'OPEN' && can('cases.rfi.respond') && selectedRfi.targetTeam === user.assignmentContext?.team && <button className="btn btn-primary" type="button" onClick={() => transition('acknowledge')}>Acknowledge</button>}{selectedRfi.status === 'ACKNOWLEDGED' && can('cases.rfi.respond') && selectedRfi.targetTeam === user.assignmentContext?.team && <><textarea className="filter-input" value={responseText} onChange={(event) => setResponseText(event.target.value)} placeholder="Response" /><button className="btn btn-primary" type="button" onClick={() => transition('respond')}>Respond</button></>}{selectedRfi.status === 'RESPONDED' && can('cases.rfi.resolve') && selectedRfi.requestingTeam === user.assignmentContext?.team && <><textarea className="filter-input" value={resolutionNotes} onChange={(event) => setResolutionNotes(event.target.value)} placeholder="Resolution notes" /><button className="btn btn-primary" type="button" onClick={() => transition('resolve')}>Resolve</button></>}{['OPEN', 'ACKNOWLEDGED'].includes(selectedRfi.status) && selectedRfi.targetTeam === user.assignmentContext?.team && can('cases.rfi.respond') && <><input className="filter-input" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason for rejection" /><button className="btn btn-secondary" type="button" onClick={() => transition('reject')}>Reject</button></>}{['OPEN', 'ACKNOWLEDGED'].includes(selectedRfi.status) && selectedRfi.requestingTeam === user.assignmentContext?.team && can('cases.rfi.resolve') && <><input className="filter-input" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason for cancellation" /><button className="btn btn-secondary" type="button" onClick={() => transition('cancel')}>Cancel</button></>}</div></section>}
     </div>
   );

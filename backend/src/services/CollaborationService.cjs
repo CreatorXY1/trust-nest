@@ -349,7 +349,10 @@ class CollaborationService {
         if (!OPERATIONAL_TEAMS.has(targetTeam)) throw collaborationError('INVALID_RFI_TARGET_TEAM', 'Target team is outside the supported case collaboration scope', 400);
         if (targetTeam === assignment.team) throw collaborationError('SAME_TEAM_RFI_DENIED', 'RFI target team must differ from requesting team', 400);
         if (!OPERATIONAL_TEAMS.has(assignment.team)) throw collaborationError('PERMISSION_DENIED', 'This team cannot create case RFIs', 403);
-        await this.resolveDocketAccess(resolved, assignment, actorId);
+        const docketAccess = await this.resolveDocketAccess(resolved, assignment, actorId);
+        if (docketAccess.accessBasis === 'CONTEXTUAL_GRANT') {
+            throw collaborationError('PERMISSION_DENIED', 'Read-only case access does not permit creating RFIs', 403);
+        }
         const subject = normalizeText(input.subject);
         const question = normalizeText(input.question);
         const priority = normalizeText(input.priority || 'MEDIUM').toUpperCase();
@@ -429,15 +432,19 @@ class CollaborationService {
         }
     }
 
-    async listCaseRfis({ resolved, assignment }) {
+    async listCaseRfis({ resolved, assignment, adminId }) {
         if (!OPERATIONAL_TEAMS.has(assignment?.team)) throw collaborationError('RFI_ACCESS_DENIED', 'You are not a participating RFI team', 403);
+        // Docket access is the outer boundary. An authorized owner/grantee with no
+        // RFI participation gets an empty list; an unrelated team still gets the
+        // same anti-enumeration denial as docket access.
+        await this.resolveDocketAccess(resolved, assignment, adminId);
         const participant = await this.db.query(`
             SELECT EXISTS (
                 SELECT 1 FROM case_rfis
                  WHERE case_type = $1 AND case_id = $2
                    AND (requesting_team = $3 OR target_team = $3)
             ) AS allowed`, [resolved.caseType, resolved.caseId, assignment.team]);
-        if (!participant.rows[0]?.allowed) throw collaborationError('RFI_ACCESS_DENIED', 'You are not a participating RFI team', 403);
+        if (!participant.rows[0]?.allowed) return [];
         const result = await this.db.query(`
             SELECT * FROM case_rfis
              WHERE case_type = $1 AND case_id = $2

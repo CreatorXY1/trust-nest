@@ -154,6 +154,10 @@ async function main() {
         const docket = await service.getDocket({ caseType: 'ORDER_EXCEPTION', caseId: ids.order, assignment: financeAssignment, adminId: ids.finance });
         return docket.accessBasis === 'CONTEXTUAL_GRANT' && docket.accessExpiresAt;
     });
+    await check('P0-10A', 'keeps read-only docket grants from creating RFIs', async () => {
+        const caseResolved = await service.resolveCase('ORDER_EXCEPTION', ids.order);
+        return expectError(() => service.createRfi({ resolved: caseResolved, assignment: financeAssignment, actorId: ids.finance, input: { targetTeam: 'MARKETPLACE_AND_CATALOG', subject: 'Unauthorized write', question: 'A read-only docket grant must not permit this RFI.', dueHours: 24 } }), 'PERMISSION_DENIED');
+    });
     await check('P0-11', 'revokes a grant and removes recipient access', async () => {
         const grants = await service.listCaseGrants({ caseType: 'ORDER_EXCEPTION', caseId: ids.order, assignment: leaderAssignment });
         const revoked = await service.revokeGrant({ grantId: grants[0].id, reason: 'Investigation no longer needs cross-team context', assignment: leaderAssignment, actorId: ids.leader });
@@ -164,23 +168,23 @@ async function main() {
         const rfi = await service.createRfi({ resolved, assignment: leaderAssignment, actorId: ids.leader, input: { targetTeam: 'FINANCE_AND_ESCROW', subject: 'Confirm payment state', question: 'Please confirm the current held-payment state.', priority: 'HIGH', dueHours: 24 } });
         return rfi.status === 'OPEN' && rfi.requestingTeam === 'FULFILLMENT_AND_LOGISTICS';
     });
-    await check('P0-13', 'denies RFI access to a nonparticipant', async () => {
+    await check('P0-13', 'denies docket access to an unrelated nonparticipant', async () => {
         const caseResolved = await service.resolveCase('ORDER_EXCEPTION', ids.order);
-        return expectError(() => service.listCaseRfis({ resolved: caseResolved, assignment: merchantAssignment }), 'RFI_ACCESS_DENIED');
+        return expectError(() => service.listCaseRfis({ resolved: caseResolved, assignment: merchantAssignment, adminId: ids.merchant }), 'CASE_NOT_FOUND');
     });
     await check('P0-14', 'keeps platform governance read-only for RFIs', async () => {
         const caseResolved = await service.resolveCase('ORDER_EXCEPTION', ids.order);
         return expectError(() => service.createRfi({ resolved: caseResolved, assignment: platformAssignment, actorId: ids.platform, input: { targetTeam: 'FINANCE_AND_ESCROW', subject: 'Oversight must not mutate', question: 'This operation must be denied by governance.', dueHours: 24 } }), 'PERMISSION_DENIED');
     });
     await check('P0-15', 'enforces OPEN to ACKNOWLEDGED to RESPONDED', async () => {
-        const rfis = await service.listCaseRfis({ resolved: await service.resolveCase('ORDER_EXCEPTION', ids.order), assignment: financeAssignment });
+        const rfis = await service.listCaseRfis({ resolved: await service.resolveCase('ORDER_EXCEPTION', ids.order), assignment: financeAssignment, adminId: ids.finance });
         const rfi = rfis.find((item) => item.status === 'OPEN');
         const ack = await service.transitionRfi({ id: rfi.id, assignment: financeAssignment, actorId: ids.finance, transition: 'acknowledge' });
         const response = await service.transitionRfi({ id: rfi.id, assignment: financeAssignment, actorId: ids.finance, transition: 'respond', payload: { responseText: 'Finance confirms the payment remains held.' } });
         return ack.status === 'ACKNOWLEDGED' && response.status === 'RESPONDED';
     });
     await check('P0-16', 'allows only the requester to resolve and rejects terminal mutation', async () => {
-        const rfis = await service.listCaseRfis({ resolved: await service.resolveCase('ORDER_EXCEPTION', ids.order), assignment: leaderAssignment });
+        const rfis = await service.listCaseRfis({ resolved: await service.resolveCase('ORDER_EXCEPTION', ids.order), assignment: leaderAssignment, adminId: ids.leader });
         const rfi = rfis.find((item) => item.status === 'RESPONDED');
         const resolved = await service.transitionRfi({ id: rfi.id, assignment: leaderAssignment, actorId: ids.leader, transition: 'resolve', payload: { resolutionNotes: 'Investigation complete and documented.' } });
         return resolved.status === 'RESOLVED' && await expectError(() => service.transitionRfi({ id: rfi.id, assignment: leaderAssignment, actorId: ids.leader, transition: 'cancel', payload: { reason: 'Too late' } }), 'RFI_TERMINAL_STATE');
@@ -229,7 +233,7 @@ async function main() {
     await check('ADV-17', 'does not expose arbitrary HTTP IPC', async () => !ipcContracts.includes('genericApi') && !ipcContracts.includes('rawRequest'));
     await check('ADV-18', 'migration is rerunnable', async () => { await pool.query(migration); return true; });
     await check('ADV-19', 'RFI list is scoped to participant teams', async () => {
-        const rows = await service.listCaseRfis({ resolved, assignment: financeAssignment });
+        const rows = await service.listCaseRfis({ resolved, assignment: financeAssignment, adminId: ids.finance });
         return rows.every((row) => row.targetTeam === 'FINANCE_AND_ESCROW' || row.requestingTeam === 'FINANCE_AND_ESCROW');
     });
     await check('ADV-20', 'RFI target cannot be Platform Governance', async () => expectError(() => service.createRfi({ resolved, assignment: leaderAssignment, actorId: ids.leader, input: { targetTeam: 'PLATFORM_GOVERNANCE', subject: 'Invalid target', question: 'Platform Governance cannot be an operational target.', dueHours: 24 } }), 'INVALID_RFI_TARGET_TEAM'));

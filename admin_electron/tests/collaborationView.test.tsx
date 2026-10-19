@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AdminApi } from '../preload/index';
 import type { AdminUser, CaseDocketDto } from '../shared/ipc-contracts';
 import { AppError } from '../shared/ipc-contracts';
 import { CollaborationView } from '../renderer/src/views/CollaborationView';
 
 const orderReference = 'ORD-MVANMVOD-6f5b5844-3701-417d-9f5c-0c23ab0cbe2c';
+const disputeUuid = '99112721-8ed2-4fbb-b282-2ec22818ba69';
 
 function makeUser(team: 'TRUST_SAFETY_AND_RESOLUTION' | 'MARKETPLACE_AND_CATALOG' = 'MARKETPLACE_AND_CATALOG'): AdminUser {
   return {
@@ -39,12 +40,11 @@ describe('Case Dockets and RFIs form guidance', () => {
     } as unknown as AdminApi;
     render(<CollaborationView api={api} user={makeUser()} onAuthError={vi.fn()} onForbidden={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText('Case identifier'), { target: { value: orderReference } });
     fireEvent.change(screen.getByLabelText('Case type'), { target: { value: 'DISPUTE_INVESTIGATION' } });
-    fireEvent.change(screen.getByLabelText('Case identifier'), { target: { value: orderReference } });
-    fireEvent.click(screen.getByRole('button', { name: 'Load case' }));
+    fireEvent.change(screen.getByLabelText('Case identifier'), { target: { value: disputeUuid } });
 
     expect((await screen.findByRole('alert')).textContent).toMatch(/dispute record UUID, not the related order reference/i);
+    expect(api.getCaseDocket).toHaveBeenCalledWith('DISPUTE_INVESTIGATION', disputeUuid);
   });
 
   it('shows RFI creation only after the matching case docket has loaded and defaults to another team', async () => {
@@ -61,10 +61,22 @@ describe('Case Dockets and RFIs form guidance', () => {
     render(<CollaborationView api={api} user={makeUser('TRUST_SAFETY_AND_RESOLUTION')} onAuthError={vi.fn()} onForbidden={vi.fn()} />);
 
     expect(screen.queryByRole('heading', { name: 'Request information' })).toBeNull();
+    expect(screen.getByText(/accepted case identifier formats/i)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Case identifier'), { target: { value: orderReference } });
-    fireEvent.click(screen.getByRole('button', { name: 'Load case' }));
 
     expect(await screen.findByRole('heading', { name: 'Request information' })).toBeTruthy();
     expect((screen.getByLabelText('Target team') as HTMLSelectElement).value).not.toBe('TRUST_SAFETY_AND_RESOLUTION');
+    expect(screen.getByRole('button', { name: 'Refresh' }).getAttribute('disabled')).toBeNull();
+    expect(api.getCaseDocket).toHaveBeenCalledWith('ORDER_EXCEPTION', orderReference);
+    await waitFor(() => expect(api.listCaseRfis).toHaveBeenCalledWith('ORDER_EXCEPTION', orderReference));
+  });
+
+  it('does not offer Refresh before a case is loaded', () => {
+    render(<CollaborationView api={{} as AdminApi} user={makeUser()} onAuthError={vi.fn()} onForbidden={vi.fn()} />);
+
+    const refresh = screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement;
+    expect(refresh.disabled).toBe(true);
+    expect(screen.getAllByText(/complete ORD-… order reference/i)).toHaveLength(2);
+    expect(screen.getByText(/dispute record UUID/i)).toBeTruthy();
   });
 });
