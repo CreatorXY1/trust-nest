@@ -231,7 +231,7 @@ export const ProductReviewDetailView: React.FC<Props> = ({
                     <textarea id="product-review-flag-reason" className="filter-input" rows={3} maxLength={500} value={flagReason} onChange={(event) => setFlagReason(event.target.value)} placeholder="Describe the suspected issue or anomaly…" />
                   </div>
                   {flagError && <div className="alert alert-danger" role="alert">{flagError}</div>}
-                  <button type="submit" className="btn btn-danger" disabled={flagging || !flagReason.trim() || !disputeId.trim()}>{flagging ? 'Flagging…' : 'Flag product'}</button>
+                  <button type="submit" className="btn btn-danger product-review-flag-submit" disabled={flagging || !flagReason.trim() || !disputeId.trim()}>{flagging ? 'Flagging…' : 'Flag product'}</button>
                 </form>}
           </section>
         </>

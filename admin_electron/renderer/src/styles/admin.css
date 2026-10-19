@@ -483,6 +483,7 @@ body {
   flex-direction: column;
   gap: 6px;
 }
+.product-review-flag-submit { margin-top: 12px; }
 .form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -4150,11 +4151,11 @@ textarea.filter-input { resize: vertical; width: 100%; box-sizing: border-box; }
 .bento-provision-alert-token {
   font-family: var(--bento-font-mono);
   font-size: 0.6875rem;
-  background: #ffffff;
+  background: var(--bento-surface-highest);
   padding: 0.125rem 0.5rem;
   border-radius: 0.25rem;
-  border: 1px solid var(--bento-border-muted);
-  color: var(--bento-text-body);
+  border: 1px solid var(--bento-border-strong);
+  color: var(--bento-text-strong);
   white-space: nowrap;
 }
 
