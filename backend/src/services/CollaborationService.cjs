@@ -441,22 +441,18 @@ class CollaborationService {
 
     async listCaseRfis({ resolved, assignment, adminId }) {
         if (!OPERATIONAL_TEAMS.has(assignment?.team)) throw collaborationError('RFI_ACCESS_DENIED', 'You are not a participating RFI team', 403);
-        // Docket access is the outer boundary. An authorized owner/grantee with no
-        // RFI participation gets an empty list; an unrelated team still gets the
-        // same anti-enumeration denial as docket access.
-        await this.resolveDocketAccess(resolved, assignment, adminId);
-        const participant = await this.db.query(`
-            SELECT EXISTS (
-                SELECT 1 FROM case_rfis
-                 WHERE case_type = $1 AND case_id = $2
-                   AND (requesting_team = $3 OR target_team = $3)
-            ) AS allowed`, [resolved.caseType, resolved.caseId, assignment.team]);
-        if (!participant.rows[0]?.allowed) return [];
         const result = await this.db.query(`
             SELECT * FROM case_rfis
              WHERE case_type = $1 AND case_id = $2
                AND (requesting_team = $3 OR target_team = $3)
              ORDER BY created_at DESC`, [resolved.caseType, resolved.caseId, assignment.team]);
+        // RFI participation grants access to that team's RFI records only. It does
+        // not grant docket access; nonparticipants need docket ownership or a
+        // contextual grant before they can distinguish an empty list from denial.
+        if (result.rows.length === 0) {
+            await this.resolveDocketAccess(resolved, assignment, adminId);
+            return [];
+        }
         const output = [];
         for (const row of result.rows) output.push(this.toRfiDto(row, await this.repository.listRfiAttachments(row.id)));
         return output;
