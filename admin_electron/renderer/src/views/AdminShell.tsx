@@ -57,7 +57,7 @@ interface NavModule {
   icon: string;
   team: string;
   active: boolean;
-  targetJob: string;
+  badge?: string;
   moduleKey?: string;
 }
 
@@ -65,47 +65,47 @@ const NAV_TEAMS: { label: string; modules: NavModule[] }[] = [
   {
     label: 'Trust, Safety & Resolution',
     modules: [
-      { id: 'disputes',      label: 'Disputes',      icon: 'ti ti-scale',   team: '1', active: true, targetJob: 'Job 2.5' },
-      { id: 'buyer-support', label: 'Buyer Support', icon: 'ti ti-message-circle',  team: '1', active: true, targetJob: 'Job 2.9' },
-      { id: 'store-hub-recovery', label: 'Manager Recovery', icon: 'ti ti-key', team: '1', active: true, targetJob: 'Job 2.9' },
+      { id: 'disputes',      label: 'Disputes',      icon: 'ti ti-scale',   team: '1', active: true },
+      { id: 'buyer-support', label: 'Buyer Support', icon: 'ti ti-message-circle',  team: '1', active: true },
+      { id: 'store-hub-recovery', label: 'Manager Recovery', icon: 'ti ti-key', team: '1', active: true },
     ],
   },
   {
     label: 'Marketplace & Catalog',
     modules: [
-      { id: 'products',      label: 'Products',      icon: 'ti ti-package',  team: '2', active: true, targetJob: 'Job 2.9' },
+      { id: 'products',      label: 'Products',      icon: 'ti ti-package',  team: '2', active: true },
     ],
   },
   {
     label: 'Finance & Escrow Settlement',
     modules: [
-      { id: 'payments',      label: 'Payments',      icon: 'ti ti-credit-card',  team: '3', active: true, targetJob: 'Job 2.9' },
+      { id: 'payments',      label: 'Payments',      icon: 'ti ti-credit-card',  team: '3', active: true },
     ],
   },
   {
     label: 'Store Hub & Account Operations',
     modules: [
-      { id: 'store-hub',     label: 'Store Hub Management', icon: 'ti ti-building-store', team: '4', active: true, targetJob: 'Job 2.9' },
-      { id: 'users',         label: 'Buyer & Manager Accounts', icon: 'ti ti-users', team: '4', active: true, targetJob: 'Job 2.5' },
+      { id: 'store-hub',     label: 'Store Hub Management', icon: 'ti ti-building-store', team: '4', active: true },
+      { id: 'users',         label: 'Buyer & Manager Accounts', icon: 'ti ti-users', team: '4', active: true },
     ],
   },
   {
     label: 'Platform Governance',
     modules: [
-      { id: 'admin-team',    label: 'Admin Team',    icon: 'ti ti-shield-lock',  team: '5', active: true, targetJob: 'Job 2.7' },
-      { id: 'delivery-gates', label: 'Delivery Runtime Gate', icon: 'ti ti-lock', team: '5', active: true, targetJob: 'Governed', moduleKey: 'platform_governance' },
+      { id: 'admin-team',    label: 'Admin Team',    icon: 'ti ti-shield-lock',  team: '5', active: true },
+      { id: 'delivery-gates', label: 'Delivery Runtime Gate', icon: 'ti ti-lock', team: '5', active: true, badge: 'Governed', moduleKey: 'platform_governance' },
     ],
   },
   {
     label: 'Cross-Team Collaboration',
     modules: [
-      { id: 'cases', label: 'Case Dockets & RFIs', icon: 'ti ti-folder', team: 'all', active: true, targetJob: 'Job 2.8' },
+      { id: 'cases', label: 'Case Dockets & RFIs', icon: 'ti ti-folder', team: 'all', active: true },
     ],
   },
   {
     label: 'Admin Preferences',
     modules: [
-      { id: 'system-settings', label: 'System Settings', icon: 'ti ti-settings', team: 'all', active: true, targetJob: 'Preferences' },
+      { id: 'system-settings', label: 'System Settings', icon: 'ti ti-settings', team: 'all', active: true, badge: 'Preferences' },
     ],
   },
 ];
@@ -284,7 +284,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           >
             <span className="nav-item-icon" aria-hidden="true"><i className="ti ti-layout-dashboard" /></span>
             <span className="nav-item-label">Dashboard</span>
-            <span className="nav-item-badge nav-item-badge--active">Job 2.5</span>
           </button>
 
           {/* Assigned Teams */}
@@ -300,13 +299,11 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                   onClick={() => { setActiveModule(mod.id); setForbiddenError(null); setMobileNavOpen(false); }}
                   aria-current={activeModule === mod.id ? 'page' : undefined}
                   aria-disabled={!mod.active}
-                  title={mod.active ? mod.label : `${mod.label} — Available in ${mod.targetJob}`}
+                  title={mod.active ? mod.label : `${mod.label} — Coming soon`}
                 >
                   <span className="nav-item-icon" aria-hidden="true"><i className={mod.icon} /></span>
                   <span className="nav-item-label">{mod.label}</span>
-                  <span className={`nav-item-badge${mod.active ? ' nav-item-badge--active' : ''}`}>
-                    {mod.id === 'delivery-gates' ? 'Governed' : mod.targetJob}
-                  </span>
+                  {mod.badge && <span className={`nav-item-badge${mod.active ? ' nav-item-badge--active' : ''}`}>{mod.badge}</span>}
                 </button>
               ))}
             </div>
@@ -450,10 +447,9 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                   <div className="module-placeholder-icon" aria-hidden="true">{currentMod.icon}</div>
                   <div className="module-placeholder-title">{currentMod.label}</div>
                   <div className="module-placeholder-desc">
-                    This module is scheduled for {currentMod.targetJob}. Navigation, authentication,
+                    This module is not yet available. Navigation, authentication,
                     and session management are fully operational.
                   </div>
-                  <div className="module-placeholder-job">Scheduled: {currentMod.targetJob}</div>
                 </div>
               )}
             </>

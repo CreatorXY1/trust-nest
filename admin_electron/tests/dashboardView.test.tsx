@@ -28,6 +28,9 @@ describe('Platform Overview operational panels', () => {
     expect(await screen.findByText('Admin API reachable')).toBeDefined();
     expect(screen.getByText('RUNTIME AUDIT SEQUENCE')).toBeDefined();
     expect(screen.getByText(/does not provide an audit event stream or runtime gate state/)).toBeDefined();
+    expect(document.querySelectorAll('.bento-data-table thead th')).toHaveLength(5);
+    expect(screen.queryByRole('columnheader', { name: 'ACTION' })).toBeNull();
+    expect(document.querySelector('.bento-row-action-btn')).toBeNull();
     expect(screen.getAllByText('1')).toHaveLength(1);
     expect(screen.getAllByText('Buyer 1')).toHaveLength(2);
     expect(screen.getAllByRole('row')).toHaveLength(11);
