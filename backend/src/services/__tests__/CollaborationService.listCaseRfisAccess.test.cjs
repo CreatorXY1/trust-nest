@@ -32,8 +32,10 @@ test('returns an empty RFI list to an authorized case owner when no requests exi
 });
 
 test('does not reveal an RFI list to a team without docket access', async () => {
+    const warnings = [];
     const service = new CollaborationService({
         repository: { listRfiAttachments: async () => [] },
+        securityLogger: { warn: (...args) => warnings.push(args) },
         db: { query: async (sql) => {
             if (sql.includes('case_access_grants')) return { rows: [] };
             if (sql.includes('SELECT EXISTS')) return { rows: [{ active: false }] };
@@ -49,6 +51,12 @@ test('does not reveal an RFI list to a team without docket access', async () => 
         }),
         (error) => error.code === 'CASE_NOT_FOUND' && error.status === 404,
     );
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0][0], 'CASE_ACCESS_DENIED');
+    assert.equal(warnings[0][1], null);
+    assert.equal(warnings[0][2].userId, 'unrelated-admin');
+    assert.equal(warnings[0][2].caseType, 'ORDER_EXCEPTION');
+    assert.match(warnings[0][2].caseIdHash, /^[a-f0-9]{16}$/);
 });
 
 test('allows an authorized read-only case grantee to load the docket without exposing RFIs', async () => {

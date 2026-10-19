@@ -143,7 +143,14 @@ class CollaborationService {
         if (grant && new Date(grant.expires_at).getTime() <= Date.now()) {
             throw collaborationError('GRANT_EXPIRED', 'Contextual case access has expired', 403);
         }
-        this.securityLogger?.warn?.('CASE_ACCESS_DENIED', { userId: adminId, caseType: resolved.caseType, caseId: resolved.caseId });
+        this.securityLogger?.warn?.('CASE_ACCESS_DENIED', null, {
+            userId: adminId,
+            caseType: resolved.caseType,
+            caseIdHash: crypto.createHash('sha256')
+                .update(`${resolved.caseType}:${resolved.caseId}`)
+                .digest('hex')
+                .slice(0, 16),
+        });
         throw collaborationError('CASE_NOT_FOUND', 'Case not found or access denied', 404);
     }
 
