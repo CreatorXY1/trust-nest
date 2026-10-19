@@ -1012,6 +1012,11 @@ export class AdminApiClient {
     return body.rfis;
   }
 
+  public async listTeamRfiInbox(token: string): Promise<RfiDto[]> {
+    const body = await this.collaborationJson<{ rfis: RfiDto[] }>(token, '/admin/rfis/inbox');
+    return body.rfis;
+  }
+
   public async getRfi(token: string, rfiId: string): Promise<RfiDto> {
     const body = await this.collaborationJson<{ rfi: RfiDto }>(token, `/admin/rfis/${encodeURIComponent(rfiId)}`);
     return body.rfi;
