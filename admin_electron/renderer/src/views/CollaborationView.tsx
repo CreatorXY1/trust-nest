@@ -4,6 +4,7 @@ import type {
 } from '../../../preload/index';
 import type { AdminUser, CaseDocketDto, CaseType, MerchantSellerLookupDto, OperationalTeam, RfiDto, RfiPriority } from '../../../shared/ipc-contracts';
 import { AppError, OPERATIONAL_TEAMS } from '../../../shared/ipc-contracts';
+import { CaseDocketGuidelinesView } from './CaseDocketGuidelinesView';
 
 interface CollaborationViewProps {
   api: AdminApi;
@@ -71,6 +72,7 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   const [sellerMatches, setSellerMatches] = useState<MerchantSellerLookupDto[]>([]);
   const [sellerSearchLoading, setSellerSearchLoading] = useState(false);
   const [sellerSearchError, setSellerSearchError] = useState<string | null>(null);
+  const [showGuidelines, setShowGuidelines] = useState(false);
   const [selectedRfi, setSelectedRfi] = useState<RfiDto | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -202,6 +204,11 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
     finally { if (sequence === requestSequence.current) setLoading(false); }
   }, [api, can, caseId, caseType, handleError]);
 
+  const refreshPage = async () => {
+    await refreshTeamInbox();
+    if (currentDocketLoaded) await loadCase();
+  };
+
   useEffect(() => {
     if (!looksCompleteIdentifier(caseType, caseId)) return undefined;
     autoLoadTimer.current = window.setTimeout(() => {
@@ -286,9 +293,13 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
     } catch (err) { handleError(err); }
   };
 
+  if (showGuidelines) {
+    return <CaseDocketGuidelinesView onBack={() => setShowGuidelines(false)} />;
+  }
+
   return (
     <div className="view-container collaboration-view admin-workspace">
-      <div className="view-header"><div><p className="workspace-eyebrow">CROSS-TEAM COLLABORATION</p><h1 className="view-title">Case Dockets &amp; RFIs</h1><p className="view-subtitle">Read-only dockets and governed cross-team information requests for Trust, Safety &amp; Resolution, Marketplace &amp; Catalog, Store Hub &amp; Account Operations, and Finance &amp; Escrow.</p></div><button className="btn btn-secondary" type="button" onClick={() => void loadCase()} disabled={loading} aria-busy={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
+      <div className="view-header"><div><p className="workspace-eyebrow">CROSS-TEAM COLLABORATION</p><h1 className="view-title">Case Dockets &amp; RFIs</h1><p className="view-subtitle">Read-only dockets and governed cross-team information requests for Trust, Safety &amp; Resolution, Marketplace &amp; Catalog, Store Hub &amp; Account Operations, and Finance &amp; Escrow.</p></div><div className="collaboration-page-actions"><button className="btn btn-secondary" type="button" onClick={() => setShowGuidelines(true)}>Guidelines</button><button className="btn btn-secondary" type="button" onClick={() => void refreshPage()} aria-busy={loading || inboxLoading}>{loading || inboxLoading ? 'Refreshing…' : 'Refresh'}</button></div></div>
       <div className="filter-bar collaboration-case-picker">
         <label className="form-field"><span className="form-label">Case type</span><select className="filter-select" value={caseType} onChange={(event) => { requestSequence.current += 1; setLoading(false); setCaseType(event.target.value as CaseType); setCaseId(''); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }}>{CASE_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
         <label className="form-field"><span className="form-label">Case identifier</span><input className="filter-input" aria-describedby="collaboration-case-id-help" value={caseId} onChange={(event) => { requestSequence.current += 1; setLoading(false); setCaseId(event.target.value); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }} placeholder={CASE_TYPE_GUIDANCE[caseType].placeholder} /></label>
