@@ -813,7 +813,7 @@ suite('Phase 0D PostgreSQL financial integration', () => {
             resolution_note: null,
         });
         const detail = await env.disputeService.getDisputeDetails(dispute.disputeId, env.adminId, 'admin');
-        expect(detail.dispute).toMatchObject({ id: dispute.disputeId, order_id: env.orderId, status: 'OPEN' });
+        expect(detail.dispute).toMatchObject({ id: dispute.disputeId, orderId: env.orderId, status: 'OPEN' });
         expect(detail.resolutions).toHaveLength(0);
 
         await env.disputeService.resolveDispute({
