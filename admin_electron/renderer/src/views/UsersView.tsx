@@ -10,8 +10,8 @@ interface UsersViewProps {
   canManageAccounts?: boolean;
 }
 
-const ROLE_OPTIONS = ['', 'buyer', 'seller', 'store_hub', 'admin'];
-const ROLE_LABELS: Record<string, string> = { '': 'All Roles', buyer: 'Buyer', seller: 'Seller', store_hub: 'Store Hub', admin: 'Admin' };
+const ROLE_OPTIONS = ['', 'buyer', 'store_hub'];
+const ROLE_LABELS: Record<string, string> = { '': 'All Buyer & Manager Accounts', buyer: 'Buyer', store_hub: 'Store Hub Manager' };
 
 interface VerifyModalState {
   user: AdminUserRecord;
@@ -172,14 +172,13 @@ export const UsersView: React.FC<UsersViewProps> = ({ api, onAuthError, onForbid
                 <th>Account status</th>
                 <th>Store Hub business relationship</th>
                 <th>Verified</th>
-                <th>Seller Status</th>
                 <th>Joined</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {users.length === 0 ? (
-                <tr><td colSpan={10} className="empty-cell">No users found</td></tr>
+                <tr><td colSpan={9} className="empty-cell">No buyer or Store Hub Manager accounts found</td></tr>
               ) : (
                 users.map((u: AdminUserRecord) => (
                   <tr key={u.id} className={u.deletedAt ? 'row-deleted' : ''}>
@@ -216,14 +215,6 @@ export const UsersView: React.FC<UsersViewProps> = ({ api, onAuthError, onForbid
                       {u.isVerified
                         ? <span className="badge badge-success">✓ Verified</span>
                         : <span className="badge badge-neutral">Unverified</span>
-                      }
-                    </td>
-                    <td>
-                      {u.role === 'seller'
-                        ? (u.sellerCanSell
-                          ? <span className="badge badge-success">Can Sell</span>
-                          : <span className="badge badge-neutral">Pending</span>)
-                        : <span className="text-muted">—</span>
                       }
                     </td>
                     <td className="text-sm">{new Date(u.createdAt).toLocaleDateString()}</td>

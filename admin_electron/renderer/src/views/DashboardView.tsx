@@ -127,6 +127,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const { metrics, recentOrders, recentDisputes } = data;
   const canOpenDisputes = availableModules.includes('disputes');
+  const canManageEscrow = availableModules.includes('payments');
 
   const orderStatuses = [...new Set(recentOrders.map((o) => o.status))].sort();
   const filteredOrders = recentOrders.filter((o) => {
@@ -553,24 +554,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         Inspect & Arbitrate Dispute
                       </button>
                     ) : null}
-                    <div className="bento-btn-grid-2">
-                      <button
-                        type="button"
-                        className="bento-btn-secondary"
-                        onClick={() => { if (activeDispute && canOpenDisputes) onOpenDispute(activeDispute.id); }}
-                        disabled={!canOpenDisputes || !activeDispute}
-                      >
-                        Request Evidence
-                      </button>
-                      <button
-                        type="button"
-                        className="bento-btn-danger-outline"
-                        disabled={!activeDispute}
-                        title="Freeze escrow funds for this dispute"
-                      >
-                        Freeze Escrow
-                      </button>
-                    </div>
+                    {canManageEscrow && (
+                      <div className="bento-btn-grid-2">
+                        <button
+                          type="button"
+                          className="bento-btn-secondary"
+                          onClick={() => { if (activeDispute && canOpenDisputes) onOpenDispute(activeDispute.id); }}
+                          disabled={!canOpenDisputes || !activeDispute}
+                        >
+                          Request Evidence
+                        </button>
+                        <button
+                          type="button"
+                          className="bento-btn-danger-outline"
+                          disabled={!activeDispute}
+                          title="Freeze escrow funds for this dispute"
+                        >
+                          Freeze Escrow
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Runtime Audit Sequence */}

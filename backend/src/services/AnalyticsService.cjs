@@ -258,7 +258,22 @@ class AnalyticsService {
     // ── User Administration ───────────────────────────────────
 
     async listAdminUsers({ role, sellerType, q, includeDeleted, limit }) {
-        const where = [];
+        // This workspace is specifically for Buyer accounts and Store Hub
+        // Managers. Keep unrelated Admin, Seller, and Delivery identities out
+        // of both the default list and any caller-supplied role filter.
+        const where = [`(
+            u.role = 'buyer'
+            OR (
+                u.role = 'store_hub'
+                AND EXISTS (
+                    SELECT 1
+                      FROM business_memberships manager_membership
+                     WHERE manager_membership.user_id = u.id
+                       AND manager_membership.authority_model = 'STORE_HUB'
+                       AND manager_membership.business_role = 'MANAGER'
+                )
+            )
+        )`];
         const params = [];
         let idx = 1;
 
