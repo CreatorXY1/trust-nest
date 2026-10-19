@@ -159,6 +159,31 @@ class CollaborationRepository {
         return result.rows;
     }
 
+    async searchEligibleMerchantSellers(query, limit = 20) {
+        const result = await this.db.query(`
+            SELECT u.id, u.name
+              FROM users u
+             WHERE u.role = 'seller'
+               AND (u.name ILIKE $1 ESCAPE '\\' OR u.id::text ILIKE $1 ESCAPE '\\')
+               AND (
+                   EXISTS (
+                       SELECT 1 FROM seller_verifications sv
+                        WHERE sv.seller_id = u.id
+                          AND sv.status IN ('PENDING', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED')
+                   )
+                   OR EXISTS (
+                       SELECT 1 FROM seller_risk_flags rf
+                        WHERE rf.seller_id = u.id
+                          AND rf.status IN ('OPEN', 'INVESTIGATING')
+                   )
+                   OR EXISTS (SELECT 1 FROM admin_seller_actions asa WHERE asa.seller_id = u.id)
+                   OR EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.is_active = FALSE)
+               )
+             ORDER BY u.name ASC, u.id ASC
+             LIMIT $2`, [`%${query.replace(/[\\%_]/g, '\\$&')}%`, limit]);
+        return result.rows;
+    }
+
     async getDisputeProductFlags(disputeId, client = this.db) {
         const available = await client.query("SELECT to_regclass('public.product_moderation_flags') IS NOT NULL AS available");
         if (!available.rows[0]?.available) return [];

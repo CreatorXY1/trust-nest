@@ -95,6 +95,15 @@ body {
 .collaboration-view { width: 100%; max-width: none; }
 .collaboration-case-picker { align-items: end; gap: 14px; }
 .collaboration-case-picker .form-field { min-width: 240px; flex: 1; }
+.collaboration-seller-lookup { display: grid; gap: 8px; margin-top: -4px; padding: 14px 16px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-card); }
+.collaboration-seller-lookup .form-field { max-width: 720px; }
+.collaboration-seller-lookup > .text-muted { font-size: 0.78rem; }
+.collaboration-seller-results { display: grid; gap: 6px; max-height: 260px; overflow: auto; }
+.collaboration-seller-result { display: grid; gap: 4px; width: 100%; padding: 10px 12px; text-align: left; color: var(--text-main); background: var(--bg-input); border: 1px solid var(--border-color); border-radius: var(--radius-sm); cursor: pointer; }
+.collaboration-seller-result:hover, .collaboration-seller-result:focus-visible { border-color: var(--border-highlight); background: var(--bg-card-hover); }
+.collaboration-seller-result > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; }
+.collaboration-seller-result code { color: var(--text-muted); overflow-wrap: anywhere; user-select: text; }
+.collaboration-seller-result small { color: var(--text-muted); }
 .collaboration-case-guidance {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 0.85fr);

@@ -103,6 +103,18 @@ class CollaborationService {
         };
     }
 
+    async searchEligibleMerchantSellers(query, assignment) {
+        if (!OPERATIONAL_TEAMS.has(assignment?.team)) {
+            throw collaborationError('PERMISSION_DENIED', 'This team cannot search merchant investigation cases', 403);
+        }
+        const normalized = normalizeText(query);
+        if (normalized.length < 2 || normalized.length > 100) {
+            throw collaborationError('INVALID_SELLER_SEARCH', 'Enter at least 2 and no more than 100 characters to search sellers', 400);
+        }
+        const rows = await this.repository.searchEligibleMerchantSellers(normalized, 20);
+        return rows.map((row) => ({ id: row.id, name: row.name }));
+    }
+
     async findGrant(adminId, caseType, caseId, client = this.db, includeRevoked = false) {
         const result = await client.query(`
             SELECT * FROM case_access_grants
