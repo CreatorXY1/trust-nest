@@ -600,7 +600,7 @@ export default function SellerDashboardPage() {
         @media (prefers-reduced-motion:reduce) { .tn-ring__progress,.tn-qa-btn { transition:none; } }
       `}</style>
 
-      <div>
+      <header className="tn-dashboard__header">
         <h1 className="tn-header__title">{getGreeting()}, {sellerFirstName}</h1>
         <p className="tn-header__status">
           <span className={`tn-header__dot${loading ? ' is-loading' : ''}`} />
@@ -610,20 +610,21 @@ export default function SellerDashboardPage() {
               ? `Store analytics updated ${timeAgo(lastFetchedAt)}`
               : 'Store analytics unavailable'}
         </p>
-      </div>
+      </header>
 
       {error && <div className="tn-error">{error}</div>}
 
-      <HeroRevenueCard amount={grossRevenue} sparkline={chartData} changePct={revenueChangePct} />
-
-      <div className="tn-kpi-grid">
-        {loading && !dashboard
-          ? Array.from({ length: 3 }).map((_, index) => (
-            <div key={index} className="tn-card tn-kpi" style={{ minHeight: 120, opacity: 0.5 }}>
-              <p className="tn-kpi__label">Loading…</p>
-            </div>
-          ))
-          : kpis.map((kpi) => <KpiCard key={kpi.id} kpi={kpi} />)}
+      <div className="tn-dashboard__metrics">
+        <HeroRevenueCard amount={grossRevenue} sparkline={chartData} changePct={revenueChangePct} />
+        <div className="tn-kpi-grid">
+          {loading && !dashboard
+            ? Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="tn-card tn-kpi" style={{ minHeight: 120, opacity: 0.5 }}>
+                <p className="tn-kpi__label">Loading…</p>
+              </div>
+            ))
+            : kpis.map((kpi) => <KpiCard key={kpi.id} kpi={kpi} />)}
+        </div>
       </div>
 
       <SalesOverview chartData={chartData} activeFilter={range} onFilterChange={setRange} loading={loading} />

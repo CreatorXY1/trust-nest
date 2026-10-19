@@ -7,7 +7,7 @@ const STORAGE_KEY = 'trustnest-theme';
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(() => {
     try {
-      const stored = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('seller-theme');
+      const stored = localStorage.getItem(STORAGE_KEY);
       if (stored === 'light' || stored === 'dark') return stored;
     } catch { /* localStorage may be unavailable in privacy mode */ }
     return 'light';
@@ -18,7 +18,6 @@ export function ThemeProvider({ children }) {
     document.documentElement.setAttribute('data-seller-theme', theme);
     try {
       localStorage.setItem(STORAGE_KEY, theme);
-      localStorage.setItem('seller-theme', theme);
     } catch { /* localStorage may be unavailable in privacy mode */ }
   }, [theme]);
 
