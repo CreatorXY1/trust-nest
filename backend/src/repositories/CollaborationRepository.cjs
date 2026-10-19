@@ -166,11 +166,13 @@ class CollaborationRepository {
              WHERE u.role = 'seller'
                AND (u.name ILIKE $1 ESCAPE '\\' OR u.id::text ILIKE $1 ESCAPE '\\')
                AND (
-                   EXISTS (
-                       SELECT 1 FROM seller_verifications sv
+                   (
+                       SELECT sv.status
+                         FROM seller_verifications sv
                         WHERE sv.seller_id = u.id
-                          AND sv.status IN ('PENDING', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED')
-                   )
+                        ORDER BY sv.updated_at DESC NULLS LAST, sv.created_at DESC
+                        LIMIT 1
+                   ) IN ('PENDING', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED')
                    OR EXISTS (
                        SELECT 1 FROM seller_risk_flags rf
                         WHERE rf.seller_id = u.id

@@ -93,6 +93,13 @@ body {
 
 /* ── Job 2.8 Collaboration ─────────────────────────────────────────────── */
 .collaboration-view { width: 100%; max-width: none; }
+.collaboration-page-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.collaboration-guidelines-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.collaboration-guideline { display: grid; align-content: start; gap: 8px; padding: 14px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+.collaboration-guideline h3 { color: var(--text-main); font-size: 0.95rem; }
+.collaboration-guideline p, .collaboration-guidelines-steps { color: var(--text-muted); font-size: 0.84rem; }
+.collaboration-guideline strong, .collaboration-guidelines-steps strong { color: var(--text-main); }
+.collaboration-guidelines-steps { display: grid; gap: 10px; margin: 12px 0 14px; padding-left: 22px; }
 .collaboration-case-picker { align-items: end; gap: 14px; }
 .collaboration-case-picker .form-field { min-width: 240px; flex: 1; }
 .collaboration-seller-lookup { display: grid; gap: 8px; margin-top: -4px; padding: 14px 16px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-card); }
@@ -154,6 +161,8 @@ body {
   .collaboration-case-picker { display: grid; }
   .collaboration-case-picker .form-field { min-width: 0; }
   .collaboration-case-guidance { grid-template-columns: 1fr; gap: 12px; padding: 13px 14px; }
+  .collaboration-page-actions { width: 100%; justify-content: flex-start; }
+  .collaboration-guidelines-list { grid-template-columns: 1fr; }
   .collaboration-identifier-guide { padding: 11px 0 0; border-top: 1px solid var(--border-color); border-left: 0; }
   .collaboration-business-details { grid-template-columns: 1fr; gap: 4px; }
   .collaboration-business-details dd { margin-bottom: 8px; }
