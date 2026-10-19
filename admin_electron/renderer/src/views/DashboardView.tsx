@@ -347,7 +347,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <th>STATUS</th>
                       <th>ITEMS / SHOPS</th>
                       <th className="text-right">TOTAL</th>
-                      <th className="text-center">ACTION</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -378,16 +377,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           <span className="bento-order-total">
                             ₱{Number(o.total).toLocaleString('en-PH', { minimumFractionDigits: 2 })}
                           </span>
-                        </td>
-                        <td className="text-center">
-                          <button
-                            type="button"
-                            className="bento-row-action-btn"
-                            onClick={() => void copyOrderId(o.id)}
-                            title="View Order / Copy ID"
-                          >
-                            <i className="ti ti-external-link" style={{ fontSize: '0.875rem' }} />
-                          </button>
                         </td>
                       </tr>
                     ))}

@@ -151,6 +151,7 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
 
     // Dashboard is always present
     expect(screen.getByRole('button', { name: /dashboard/i })).toBeDefined();
+    expect(screen.queryByText(/^Job \d+\.\d+$/i)).toBeNull();
 
     // The fixture is assigned to Trust, Safety & Resolution and has only the disputes module.
     expect(screen.getByText('Trust, Safety & Resolution')).toBeDefined();

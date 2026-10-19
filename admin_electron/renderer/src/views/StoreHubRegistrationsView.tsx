@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdminApi } from '../../../preload/index';
 import type { AdminStoreHubRegistrationDetail, StoreHubRegistrationRecord } from '../../../shared/ipc-contracts';
 import { AppError } from '../../../shared/ipc-contracts';
@@ -9,7 +9,8 @@ interface Props {
   onForbidden: (message?: string) => void;
 }
 
-type RegistrationFilter = 'REVIEW_QUEUE' | 'VERIFIED' | 'ALL';
+type RegistrationFilter = 'VERIFIED' | 'REVIEW_QUEUE' | 'ALL';
+type DetailTab = 'OVERVIEW' | 'EVIDENCE' | 'HISTORY';
 
 function field(row: StoreHubRegistrationRecord | undefined, key: string): string {
   const value = row?.[key];
@@ -18,8 +19,10 @@ function field(row: StoreHubRegistrationRecord | undefined, key: string): string
 
 export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, onForbidden }) => {
   const [rows, setRows] = useState<StoreHubRegistrationRecord[]>([]);
-  const [registrationFilter, setRegistrationFilter] = useState<RegistrationFilter>('REVIEW_QUEUE');
+  const [registrationFilter, setRegistrationFilter] = useState<RegistrationFilter>('VERIFIED');
+  const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<AdminStoreHubRegistrationDetail | null>(null);
+  const [detailTab, setDetailTab] = useState<DetailTab>('OVERVIEW');
   const [loading, setLoading] = useState(true);
   const requestSequence = useRef(0);
   const [openingDocument, setOpeningDocument] = useState<string | null>(null);
@@ -41,6 +44,24 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
   const [submittingPurge, setSubmittingPurge] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const filteredRows = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return rows.filter((row) => {
+      const status = field(row, 'status').toUpperCase();
+      const matchesFilter = registrationFilter === 'ALL'
+        || (registrationFilter === 'VERIFIED' && status === 'VERIFIED')
+        || (registrationFilter === 'REVIEW_QUEUE' && ['PENDING', 'SUBMITTED', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION'].includes(status));
+      const searchable = ['display_name', 'legal_owner_name', 'legal_owner_email', 'designated_manager_name', 'designated_manager_email', 'registrant_name', 'registrant_email', 'business_city']
+        .map((key) => field(row, key)).join(' ').toLowerCase();
+      return matchesFilter && (!query || searchable.includes(query));
+    });
+  }, [rows, registrationFilter, search]);
+  const registrationCounts = useMemo(() => ({
+    verified: rows.filter((row) => field(row, 'status').toUpperCase() === 'VERIFIED').length,
+    review: rows.filter((row) => ['PENDING', 'SUBMITTED', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION'].includes(field(row, 'status').toUpperCase())).length,
+    all: rows.length,
+  }), [rows]);
+
   const load = useCallback(async () => {
     const requestId = ++requestSequence.current;
     setLoading(true);
@@ -48,16 +69,8 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
     setRows([]);
     try {
       if (!api.listStoreHubRegistrations) throw new Error('Store Hub review is unavailable in this Admin build.');
-      const result = await api.listStoreHubRegistrations(
-        registrationFilter === 'VERIFIED' ? { status: 'VERIFIED' } : undefined,
-      );
-      const filteredRows = result.registrations.filter((row) => {
-        const status = field(row, 'status').toUpperCase();
-        if (registrationFilter === 'REVIEW_QUEUE') return ['PENDING', 'SUBMITTED', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION'].includes(status);
-        if (registrationFilter === 'VERIFIED') return status === 'VERIFIED';
-        return true;
-      });
-      if (requestId === requestSequence.current) setRows(filteredRows);
+      const result = await api.listStoreHubRegistrations();
+      if (requestId === requestSequence.current) setRows(result.registrations);
     } catch (caught) {
       if (caught instanceof AppError) {
         if (caught.code === 'AUTH_ERROR') { onAuthError(); return; }
@@ -67,7 +80,7 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
     } finally {
       if (requestId === requestSequence.current) setLoading(false);
     }
-  }, [api, onAuthError, onForbidden, registrationFilter]);
+  }, [api, onAuthError, onForbidden]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -229,44 +242,77 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
   }
 
   const registration = selected?.registration;
+  function handleDetailTabKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const currentIndex = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    if (currentIndex < 0 || tabs.length === 0) return;
+    event.preventDefault();
+    const nextIndex = event.key === 'Home' ? 0
+      : event.key === 'End' ? tabs.length - 1
+        : (currentIndex + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+    tabs[nextIndex].focus();
+    tabs[nextIndex].click();
+  }
   return (
-    <div className="view-container">
-      <div className="view-header">
-        <div><h1 className="view-title">Store Hub Business Verification</h1><p>Review registered businesses and provision their designated Managers.</p></div>
-        <button className="btn btn-secondary" type="button" onClick={() => void load()} disabled={loading}><i className="ti ti-refresh" aria-hidden="true" /> {loading ? 'Refreshing…' : 'Refresh'}</button>
+    <div className="view-container store-hub-registrations-workspace">
+      <div className="view-header store-hub-registrations-header">
+        <div className="store-hub-registration-title"><span className="store-hub-registration-title-icon" aria-hidden="true"><i className="ti ti-building-store" /></span><div><p className="workspace-eyebrow">STORE HUB &amp; ACCOUNT OPERATIONS</p><h1 className="view-title">Store Hub Business Verification</h1><p className="view-subtitle">Review registered businesses and provision their Owner-designated Managers.</p></div></div>
+        <button className="btn btn-primary" type="button" onClick={() => void load()} disabled={loading}><i className="ti ti-refresh" aria-hidden="true" /> {loading ? 'Refreshing…' : 'Refresh'}</button>
       </div>
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      <div className="form-group" role="group" aria-label="Business registration list filter" style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-        <button className={`btn ${registrationFilter === 'REVIEW_QUEUE' ? 'btn-primary' : 'btn-secondary'}`} type="button" aria-pressed={registrationFilter === 'REVIEW_QUEUE'} onClick={() => { setSelected(null); setRegistrationFilter('REVIEW_QUEUE'); }}>Review queue</button>
-        <button className={`btn ${registrationFilter === 'VERIFIED' ? 'btn-primary' : 'btn-secondary'}`} type="button" aria-pressed={registrationFilter === 'VERIFIED'} onClick={() => { setSelected(null); setRegistrationFilter('VERIFIED'); }}>Verified businesses</button>
-        <button className={`btn ${registrationFilter === 'ALL' ? 'btn-primary' : 'btn-secondary'}`} type="button" aria-pressed={registrationFilter === 'ALL'} onClick={() => { setSelected(null); setRegistrationFilter('ALL'); }}>All registrations</button>
-      </div>
-      <div className="registration-list-context">
-        {registrationFilter === 'REVIEW_QUEUE' && <p className="text-muted">Pending, submitted, under-review, and resubmission-needed registrations appear here. After verification, use Verified businesses to check Manager setup or provision the Owner-designated Manager.</p>}
-        <span className="workspace-count" aria-live="polite">{loading ? 'Loading registrations…' : `${rows.length.toLocaleString()} ${registrationFilter === 'VERIFIED' ? 'verified ' : ''}registration${rows.length === 1 ? '' : 's'}`}</span>
-      </div>
-      <div className="table-container">
-        <table className="data-table">
-          <thead><tr><th>Store</th><th>Legal Owner</th><th>Owner-designated Manager / legacy registrant</th><th>City</th><th>Status</th><th>Submitted</th><th /></tr></thead>
+      {!registration && <>
+      <section className="store-hub-registration-toolbar" aria-label="Business registration filters and search">
+        <div className="store-hub-registration-tabs" role="group" aria-label="Business registration list filter">
+          <button className={registrationFilter === 'VERIFIED' ? 'is-active' : ''} type="button" aria-pressed={registrationFilter === 'VERIFIED'} onClick={() => { setSelected(null); setRegistrationFilter('VERIFIED'); }}><span>Verified businesses</span><b>{registrationCounts.verified}</b></button>
+          <button className={registrationFilter === 'REVIEW_QUEUE' ? 'is-active' : ''} type="button" aria-pressed={registrationFilter === 'REVIEW_QUEUE'} onClick={() => { setSelected(null); setRegistrationFilter('REVIEW_QUEUE'); }}><span>Pending review</span><b>{registrationCounts.review}</b></button>
+          <button className={registrationFilter === 'ALL' ? 'is-active' : ''} type="button" aria-pressed={registrationFilter === 'ALL'} onClick={() => { setSelected(null); setRegistrationFilter('ALL'); }}><span>All registrations</span><b>{registrationCounts.all}</b></button>
+        </div>
+        <label className="store-hub-registration-search"><i className="ti ti-search" aria-hidden="true" /><span className="sr-only">Search by store, owner, manager, or location</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by store, owner, or location…" /></label>
+      </section>
+      <div className="registration-list-context"><span className="workspace-count" aria-live="polite">{loading ? 'Loading registrations…' : `${filteredRows.length.toLocaleString()} ${registrationFilter === 'VERIFIED' ? 'verified ' : ''}registration${filteredRows.length === 1 ? '' : 's'}${search.trim() ? ' matching search' : ''}`}</span>{registrationFilter === 'REVIEW_QUEUE' && <p className="text-muted">Pending, submitted, under-review, and resubmission-needed registrations appear here. Verified businesses remain available in the first tab for Manager setup.</p>}</div>
+      <section className="store-hub-registration-table-card" aria-label="Business registration directory">
+        <div className="store-hub-registration-table-scroll"><table className="data-table store-hub-registration-table">
+          <thead><tr><th>Store</th><th>Legal owner</th><th>Owner-designated Manager / registrant</th><th>City</th><th>Status</th><th>Submitted</th><th>Actions</th></tr></thead>
           <tbody>
-            {rows.map((row, index) => <tr key={field(row, 'business_id') || index}>
-              <td>{field(row, 'display_name')}</td><td>{field(row, 'legal_owner_name')}<br />{field(row, 'legal_owner_email')}<br /><span className="text-sm">Owner email {field(row, 'legal_owner_email_verified_at')==='—'?'not verified':'verified'}</span></td>
-              <td>{field(row, 'designated_manager_name') !== '—' ? field(row, 'designated_manager_name') : field(row, 'registrant_name')}<br />Employee ID: {field(row, 'manager_employee_id') !== '—' ? field(row, 'manager_employee_id') : field(row, 'registrant_employee_id')}<br />{field(row, 'designated_manager_email') !== '—' ? field(row, 'designated_manager_email') : field(row, 'registrant_email')}<br /><span className="text-sm">Setup {field(row, 'manager_invitation_status')}</span></td>
-              <td>{field(row, 'business_city')}</td><td>{field(row, 'status')}</td><td>{field(row, 'created_at')}</td>
-              <td><button className="btn btn-secondary" type="button" onClick={() => void open(field(row, 'business_id'))}>Review details</button></td>
-            </tr>)}
+            {filteredRows.map((row, index) => {
+              const ownerVerified = field(row, 'legal_owner_email_verified_at') !== '—';
+              const managerName = field(row, 'designated_manager_name') !== '—' ? field(row, 'designated_manager_name') : field(row, 'registrant_name');
+              const managerId = field(row, 'manager_employee_id') !== '—' ? field(row, 'manager_employee_id') : field(row, 'registrant_employee_id');
+              const managerEmail = field(row, 'designated_manager_email') !== '—' ? field(row, 'designated_manager_email') : field(row, 'registrant_email');
+              const status = field(row, 'status').toUpperCase();
+              return <tr key={field(row, 'business_id') || index}>
+                <td><div className="store-hub-registration-store"><span aria-hidden="true"><i className="ti ti-building-store" /></span><strong>{field(row, 'display_name')}</strong></div></td>
+                <td><strong>{field(row, 'legal_owner_name')}</strong><small>{field(row, 'legal_owner_email')}</small><span className={`store-hub-owner-verified${ownerVerified ? ' is-verified' : ''}`}><i className={`ti ${ownerVerified ? 'ti-circle-check-filled' : 'ti-alert-circle'}`} aria-hidden="true" />Owner email {ownerVerified ? 'verified' : 'not verified'}</span></td>
+                <td><strong>{managerName}</strong><small>{managerId !== '—' ? `Employee ID: ${managerId}` : managerEmail}</small>{managerId !== '—' && <small>{managerEmail}</small>}<small>Setup <b className="store-hub-manager-setup">{field(row, 'manager_invitation_status')}</b></small></td>
+                <td>{field(row, 'business_city')}</td><td><span className={`store-hub-registration-status status-${status.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>{status.replaceAll('_', ' ')}</span></td><td className="store-hub-registration-date">{field(row, 'created_at')}</td>
+                <td><button className="btn btn-secondary store-hub-details-button" type="button" onClick={() => { setDetailTab('OVERVIEW'); void open(field(row, 'business_id')); }}>View details</button></td>
+              </tr>;
+            })}
             {loading && <tr><td colSpan={7} className="empty-cell">Loading registrations…</td></tr>}
-            {!loading && rows.length === 0 && <tr><td colSpan={7} className="empty-cell">{registrationFilter === 'VERIFIED' ? 'No verified Store Hub registrations.' : registrationFilter === 'ALL' ? 'No Store Hub registrations found.' : 'No registrations currently need review.'}</td></tr>}
+            {!loading && filteredRows.length === 0 && <tr><td colSpan={7} className="empty-cell">{search.trim() ? 'No registrations match this search.' : registrationFilter === 'VERIFIED' ? 'No verified Store Hub registrations.' : registrationFilter === 'ALL' ? 'No Store Hub registrations found.' : 'No registrations currently need review.'}</td></tr>}
           </tbody>
-        </table>
-      </div>
-      {registration && <section className="card" aria-labelledby="store-hub-registration-detail-title">
-        <h2 id="store-hub-registration-detail-title">{field(registration, 'display_name')}</h2>
-        <dl className="detail-grid">
+        </table></div>
+      </section>
+      </>}
+      {registration && <section className="store-hub-registration-detail" aria-labelledby="store-hub-registration-detail-title">
+        <div className="store-hub-detail-heading"><div><button className="store-hub-back-button" type="button" onClick={() => setSelected(null)}><i className="ti ti-arrow-left" aria-hidden="true" /> Back to list</button><p className="workspace-eyebrow">BUSINESS RECORD</p><h2 id="store-hub-registration-detail-title">{field(registration, 'display_name')}</h2></div><span className={`store-hub-registration-status status-${field(registration, 'status').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>{field(registration, 'status').toUpperCase().replaceAll('_', ' ')}</span></div>
+        <div className="store-hub-business-summary"><div><small>Legal owner</small><strong>{field(registration, 'legal_owner_name')}</strong><span>{field(registration, 'legal_owner_email')}</span></div><div><small>Manager / registrant</small><strong>{field(registration, 'designated_manager_name') !== '—' ? field(registration, 'designated_manager_name') : field(registration, 'registrant_name')}</strong><span>{field(registration, 'manager_employee_id') !== '—' ? `Employee ID ${field(registration, 'manager_employee_id')}` : field(registration, 'registrant_employee_id')}</span></div><div><small>City</small><strong>{field(registration, 'business_city')}</strong></div><div><small>Submitted</small><strong className="store-hub-registration-date">{field(registration, 'created_at')}</strong></div></div>
+        <div className="store-hub-detail-tabs" role="tablist" aria-label="Business detail sections" onKeyDown={handleDetailTabKeyDown}>
+          <button id="store-hub-overview-tab" data-tab="OVERVIEW" role="tab" tabIndex={detailTab === 'OVERVIEW' ? 0 : -1} aria-selected={detailTab === 'OVERVIEW'} aria-controls="store-hub-detail-panel" type="button" onClick={() => setDetailTab('OVERVIEW')}>Overview</button>
+          <button id="store-hub-evidence-tab" data-tab="EVIDENCE" role="tab" tabIndex={detailTab === 'EVIDENCE' ? 0 : -1} aria-selected={detailTab === 'EVIDENCE'} aria-controls="store-hub-detail-panel" type="button" onClick={() => setDetailTab('EVIDENCE')}>Evidence records <span>{selected?.documents.length ?? 0}</span></button>
+          <button id="store-hub-history-tab" data-tab="HISTORY" role="tab" tabIndex={detailTab === 'HISTORY' ? 0 : -1} aria-selected={detailTab === 'HISTORY'} aria-controls="store-hub-detail-panel" type="button" onClick={() => setDetailTab('HISTORY')}>Verification history</button>
+        </div>
+        <div id="store-hub-detail-panel" role="tabpanel" aria-labelledby={`store-hub-${detailTab.toLowerCase()}-tab`} className="store-hub-detail-panel">
+        {detailTab === 'OVERVIEW' && <>
+        <h3>Business and contact details</h3>
+        <dl className="detail-grid store-hub-registration-detail-grid">
           {['legal_name', 'business_type', 'business_address', 'barangay', 'business_city', 'business_region', 'business_country', 'business_contact_number', 'business_email', 'legal_owner_name', 'legal_owner_email', 'legal_owner_phone', 'legal_owner_email_verified_at', 'designated_manager_name', 'designated_manager_email', 'designated_manager_phone', 'manager_employee_id', 'manager_invitation_status', 'registrant_name', 'registrant_employee_id', 'registrant_email', 'status', 'business_verification_status'].map((key) => <React.Fragment key={key}><dt>{key.replaceAll('_', ' ')}</dt><dd>{field(registration, key)}</dd></React.Fragment>)}
         </dl>
-        <h3>Evidence records</h3>
-        <ul style={{ listStyle: 'none', paddingLeft: 0 }}>{(selected?.documents ?? []).map((document, index) => {
+        </>}
+        {detailTab === 'EVIDENCE' && <>
+        <div className="store-hub-evidence-heading"><div><p className="workspace-eyebrow">PRIVATE BUSINESS DOCUMENTS</p><h3>Evidence records</h3></div><span>{selected?.documents.length ?? 0} records</span></div>
+        <ul className="store-hub-evidence-list">{(selected?.documents ?? []).map((document, index) => {
           const docId = field(document, 'id');
           const isReviewing = reviewingDocId === docId;
           const isDeleting = deletingDocId === docId;
@@ -274,7 +320,7 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
           const isDeleted = field(document, 'status').toUpperCase() === 'DELETED';
           const purgeStatus = field(document, 'purge_status').toUpperCase();
           return (
-            <li key={docId || index} style={{ marginBottom: '14px', padding: '12px', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
+            <li key={docId || index} className="store-hub-evidence-record">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <div>
                   <strong>{field(document, 'document_type')}</strong> · {field(document, 'file_name')} · Status: <span className="model-a-badge">{field(document, 'status')}</span>
@@ -354,7 +400,11 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
             </li>
           );
         })}</ul>
-        <p>Evidence downloads are served through the authenticated Admin API and are not retained by this view.</p>
+        <p className="store-hub-evidence-privacy-note">Evidence downloads use the authenticated Admin API; files are not retained by this view.</p>
+        </>}
+        {detailTab === 'HISTORY' && <div className="store-hub-history-unavailable"><i className="ti ti-history" aria-hidden="true" /><div><h3>Verification history is not available in this client</h3><p>The current Admin API returns the registration’s present state and document review metadata, but it does not provide a business verification history or audit-event list.</p></div></div>}
+        </div>
+        {detailTab === 'OVERVIEW' && <>
         {field(registration, 'status').toUpperCase() === 'VERIFIED' && field(registration, 'legal_owner_email_verified_at') !== '—' && !['PENDING', 'REDEEMED'].includes(field(registration, 'manager_invitation_status').toUpperCase()) && <div className="form-group">
           <h3>Provision Owner-designated Manager</h3>
           <p>Creates a one-time setup invitation for the verified business’s designated Manager. The Manager receives an Employee ID and sets their own password after opening the setup email.</p>
@@ -371,6 +421,7 @@ export const StoreHubRegistrationsView: React.FC<Props> = ({ api, onAuthError, o
           <textarea id="store-hub-business-review-reason" className="form-textarea" rows={3} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} />
           <button className="btn btn-primary" type="button" disabled={submitting || (decision !== 'VERIFIED' && decision !== 'UNDER_REVIEW' && !reason.trim())} onClick={() => void submitDecision()}>{submitting ? 'Saving…' : 'Record business verification decision'}</button>
         </div>
+        </>}
       </section>}
     </div>
   );

@@ -98,6 +98,7 @@ body {
 .collaboration-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 18px; margin-top: 16px; box-shadow: var(--shadow-card); }
 .collaboration-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
 .collaboration-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.collaboration-rfi-create-button { margin-top: 12px; }
 .collaboration-rfi-list { display: grid; gap: 8px; }
 .collaboration-rfi-item { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; width: 100%; text-align: left; padding: 12px; color: var(--text-main); background: var(--bg-input); border: 1px solid var(--border-color); border-radius: var(--radius-sm); cursor: pointer; }
 .collaboration-rfi-item:hover, .collaboration-rfi-item.is-selected { border-color: var(--border-highlight); background: var(--bg-card-hover); }
@@ -2049,6 +2050,132 @@ textarea.filter-input { resize: vertical; width: 100%; box-sizing: border-box; }
   .shell-layout .workspace-stat { transition: none; }
 }
 
+/* Store Hub business registry and verification detail surfaces. */
+.shell-layout .store-hub-registrations-workspace { gap: 15px; }
+.shell-layout .store-hub-registrations-header { align-items: center; }
+.shell-layout .store-hub-registration-title { display: flex; align-items: center; gap: 13px; }
+.shell-layout .store-hub-registration-title-icon { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border: 1px solid #bfdbfe; border-radius: 12px; background: #eff6ff; color: #1d4ed8; font-size: 1.3rem; }
+.shell-layout .store-hub-registration-title .workspace-eyebrow { margin: 0 0 4px; }
+.shell-layout .store-hub-registration-title .view-title { margin: 0; }
+.shell-layout .store-hub-registration-title .view-subtitle { margin-top: 4px; }
+.shell-layout .store-hub-registrations-header > .btn { min-height: 38px; }
+.shell-layout .store-hub-registration-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px; border: 1px solid #dbe5f2; border-radius: 12px; background: #f4f7fb; }
+.shell-layout .store-hub-registration-tabs { display: flex; flex-wrap: wrap; gap: 7px; }
+.shell-layout .store-hub-registration-tabs button { display: inline-flex; min-height: 37px; align-items: center; justify-content: center; gap: 9px; padding: 7px 14px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: #475569; font: 600 .71rem/1.3 var(--font-family); cursor: pointer; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+.shell-layout .store-hub-registration-tabs button:hover { border-color: #cbd5e1; background: #fff; }
+.shell-layout .store-hub-registration-tabs button.is-active { border-color: #1d65cb; background: #1769df; color: #fff; box-shadow: 0 2px 5px rgba(29,78,216,.18); }
+.shell-layout .store-hub-registration-tabs button b { display: grid; min-width: 20px; height: 20px; place-items: center; padding: 0 5px; border: 1px solid #dbe5f2; border-radius: 999px; background: #fff; color: #475569; font: 700 .61rem/1 var(--font-mono); }
+.shell-layout .store-hub-registration-tabs button.is-active b { border-color: rgba(255,255,255,.28); background: rgba(255,255,255,.18); color: #fff; }
+.shell-layout .store-hub-registration-search { display: flex; width: min(100%, 310px); min-height: 38px; align-items: center; gap: 8px; padding: 0 11px; border: 1px solid #d8e1ed; border-radius: 9px; background: #fff; color: #64748b; }
+.shell-layout .store-hub-registration-search:focus-within { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.12); }
+.shell-layout .store-hub-registration-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: #0f172a; font: 400 .68rem/1.4 var(--font-family); }
+.shell-layout .store-hub-registration-search input::placeholder { color: #8492a6; }
+.shell-layout .registration-list-context { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-height: 24px; }
+.shell-layout .registration-list-context > .text-muted { max-width: 800px; margin: 0; color: #64748b; font-size: .66rem; line-height: 1.5; }
+.shell-layout .store-hub-registration-table-card { min-width: 0; overflow: hidden; border: 1px solid #dbe5f2; border-radius: 11px; background: #fff; box-shadow: 0 1px 3px rgba(15,23,42,.04); }
+.shell-layout .store-hub-registration-table-scroll { overflow: auto; }
+.shell-layout .store-hub-registration-table { min-width: 1020px; }
+.shell-layout .store-hub-registration-table thead { background: #f1f5f9; }
+.shell-layout .store-hub-registration-table th { padding: 11px 12px; color: #53657e; font-size: .61rem; font-weight: 650; white-space: nowrap; }
+.shell-layout .store-hub-registration-table td { padding: 12px; color: #334155; font-size: .64rem; line-height: 1.5; vertical-align: middle; }
+.shell-layout .store-hub-registration-table tbody tr:hover { background: #f8fbff; }
+.shell-layout .store-hub-registration-store { display: flex; min-width: 145px; align-items: center; gap: 9px; }
+.shell-layout .store-hub-registration-store > span { display: grid; width: 26px; height: 26px; flex: 0 0 auto; place-items: center; border: 1px solid #bfdbfe; border-radius: 7px; background: #eff6ff; color: #1d4ed8; font-size: .95rem; }
+.shell-layout .store-hub-registration-store strong,
+.shell-layout .store-hub-registration-table td > strong { color: #1e3a5f; font-weight: 650; }
+.shell-layout .store-hub-registration-table td > small { display: block; max-width: 230px; overflow-wrap: anywhere; color: #64748b; font-size: .6rem; }
+.shell-layout .store-hub-owner-verified { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; color: #64748b; font-size: .59rem; }
+.shell-layout .store-hub-owner-verified.is-verified { color: #059669; }
+.shell-layout .store-hub-manager-setup { color: #059669; font-weight: 650; }
+.shell-layout .store-hub-registration-status { display: inline-flex; align-items: center; min-height: 22px; padding: 3px 8px; border: 1px solid #dbe5f2; border-radius: 999px; background: #f8fafc; color: #475569; font-size: .56rem; font-weight: 700; letter-spacing: .025em; white-space: nowrap; }
+.shell-layout .store-hub-registration-status.status-verified { border-color: #a7f3d0; background: #ecfdf5; color: #047857; }
+.shell-layout .store-hub-registration-status.status-pending,
+.shell-layout .store-hub-registration-status.status-submitted,
+.shell-layout .store-hub-registration-status.status-under-review { border-color: #fde68a; background: #fffbeb; color: #92400e; }
+.shell-layout .store-hub-registration-status.status-rejected,
+.shell-layout .store-hub-registration-status.status-suspended { border-color: #fecaca; background: #fef2f2; color: #b91c1c; }
+.shell-layout .store-hub-registration-status.status-needs-resubmission { border-color: #fed7aa; background: #fff7ed; color: #9a3412; }
+.shell-layout .store-hub-registration-date { font-family: var(--font-mono); font-size: .56rem !important; white-space: nowrap; }
+.shell-layout .store-hub-details-button { min-height: 31px; padding: 5px 10px; border-color: #bfdbfe; color: #1d4ed8; font-size: .62rem; white-space: nowrap; }
+.shell-layout .store-hub-registration-detail { display: grid; gap: 14px; padding: 19px; border: 1px solid #dbe5f2; border-radius: 12px; background: #fff; box-shadow: 0 2px 7px rgba(15,23,42,.045); }
+.shell-layout .store-hub-detail-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.shell-layout .store-hub-back-button { display: inline-flex; align-items: center; gap: 5px; margin: 0 0 10px; padding: 0; border: 0; background: none; color: #2563eb; font-size: .65rem; font-weight: 600; cursor: pointer; }
+.shell-layout .store-hub-detail-heading .workspace-eyebrow { margin: 0 0 4px; }
+.shell-layout .store-hub-detail-heading h2 { margin: 0; color: #10233f; font: 700 1.2rem/1.3 var(--bento-heading-font); }
+.shell-layout .store-hub-business-summary { display: grid; grid-template-columns: 1.1fr 1.35fr .7fr 1fr; gap: 12px; padding: 14px; border: 1px solid #dbe5f2; border-radius: 9px; background: #f8fafc; }
+.shell-layout .store-hub-business-summary > div { display: grid; min-width: 0; gap: 4px; padding-right: 10px; border-right: 1px solid #e2e8f0; }
+.shell-layout .store-hub-business-summary > div:last-child { padding-right: 0; border: 0; }
+.shell-layout .store-hub-business-summary small { color: #64748b; font-size: .59rem; }
+.shell-layout .store-hub-business-summary strong { overflow-wrap: anywhere; color: #1e3a5f; font-size: .67rem; font-weight: 650; }
+.shell-layout .store-hub-business-summary span { overflow-wrap: anywhere; color: #64748b; font-size: .6rem; }
+.shell-layout .store-hub-detail-tabs { display: flex; gap: 19px; overflow-x: auto; border-bottom: 1px solid #e2e8f0; }
+.shell-layout .store-hub-detail-tabs button { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; min-height: 39px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #64748b; font-size: .66rem; font-weight: 600; cursor: pointer; }
+.shell-layout .store-hub-detail-tabs button[aria-selected="true"] { border-bottom-color: #2563eb; color: #1d4ed8; }
+.shell-layout .store-hub-detail-tabs button span { display: grid; min-width: 18px; height: 18px; place-items: center; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font: 700 .57rem/1 var(--font-mono); }
+.shell-layout .store-hub-detail-panel { min-width: 0; }
+.shell-layout .store-hub-detail-panel > h3,
+.shell-layout .store-hub-evidence-heading h3 { margin: 0 0 9px; color: #1e293b; font-size: .79rem; }
+.shell-layout .store-hub-registration-detail-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px 15px; }
+.shell-layout .store-hub-registration-detail-grid dt { color: #64748b; font-size: .59rem; text-transform: capitalize; }
+.shell-layout .store-hub-registration-detail-grid dd { min-width: 0; overflow-wrap: anywhere; color: #334155; font-size: .64rem; }
+.shell-layout .store-hub-evidence-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.shell-layout .store-hub-evidence-heading .workspace-eyebrow { margin: 0 0 3px; }
+.shell-layout .store-hub-evidence-heading h3 { margin: 0; }
+.shell-layout .store-hub-evidence-heading > span { color: #64748b; font-size: .61rem; }
+.shell-layout .store-hub-evidence-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.shell-layout .store-hub-evidence-record { padding: 12px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fff; }
+.shell-layout .store-hub-evidence-record > div:first-child { align-items: flex-start !important; }
+.shell-layout .store-hub-evidence-record > div:first-child > div:first-child { color: #475569; font-size: .66rem; line-height: 1.55; }
+.shell-layout .store-hub-evidence-record > div:first-child > div:last-child { flex-wrap: wrap; justify-content: flex-end; }
+.shell-layout .store-hub-evidence-record .form-label { color: #475569; }
+.shell-layout .store-hub-evidence-privacy-note { margin: 10px 0 0; color: #64748b; font-size: .61rem; }
+.shell-layout .store-hub-history-unavailable { display: flex; max-width: 760px; align-items: flex-start; gap: 11px; padding: 16px; border: 1px solid #dbe5f2; border-radius: 9px; background: #f8fafc; color: #64748b; }
+.shell-layout .store-hub-history-unavailable > i { color: #64748b; font-size: 1.1rem; }
+.shell-layout .store-hub-history-unavailable h3 { margin: 0 0 5px; color: #334155; font-size: .75rem; }
+.shell-layout .store-hub-history-unavailable p { margin: 0; font-size: .65rem; line-height: 1.6; }
+.shell-layout .store-hub-registration-detail .form-group { margin-top: 12px; padding: 14px; border: 1px solid #dbe5f2; border-radius: 9px; background: #fbfdff; }
+.shell-layout .store-hub-registration-detail .form-group h3 { margin-top: 0; }
+.shell-layout .store-hub-registration-detail .form-group p { color: #64748b; font-size: .65rem; line-height: 1.55; }
+.shell-layout .store-hub-registration-detail .form-group .form-select,
+.shell-layout .store-hub-registration-detail .form-group .form-textarea { border-color: #cbd5e1; background: #fff; color: #1e293b; }
+.shell-layout .store-hub-registration-detail .form-group .btn { margin-top: 9px; }
+.shell-layout .store-hub-registration-detail .alert { margin-top: 9px; }
+.shell-layout .store-hub-registration-detail :is(button, input, select, textarea):focus-visible,
+.shell-layout .store-hub-registration-toolbar button:focus-visible { outline: 3px solid rgba(37,99,235,.22); outline-offset: 2px; }
+@media (max-width: 1050px) {
+  .shell-layout .store-hub-registration-table { min-width: 920px; }
+  .shell-layout .store-hub-business-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shell-layout .store-hub-business-summary > div:nth-child(2) { border-right: 0; }
+  .shell-layout .store-hub-business-summary > div:nth-child(n+3) { padding-top: 8px; border-top: 1px solid #e2e8f0; }
+  .shell-layout .store-hub-registration-detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .shell-layout .store-hub-registrations-header { align-items: flex-start; }
+  .shell-layout .store-hub-registration-toolbar { align-items: stretch; flex-direction: column; }
+  .shell-layout .store-hub-registration-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .shell-layout .store-hub-registration-tabs button { min-width: 0; flex-direction: column; gap: 4px; padding: 8px 5px; border-radius: 9px; font-size: .6rem; text-align: center; }
+  .shell-layout .store-hub-registration-search { width: 100%; }
+  .shell-layout .registration-list-context { flex-direction: column; }
+  .shell-layout .store-hub-registration-detail { padding: 14px; }
+  .shell-layout .store-hub-registration-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .shell-layout .store-hub-registration-title { align-items: flex-start; gap: 9px; }
+  .shell-layout .store-hub-registration-title-icon { width: 34px; height: 34px; border-radius: 9px; font-size: 1rem; }
+  .shell-layout .store-hub-registration-title .view-title { font-size: 1.1rem; }
+  .shell-layout .store-hub-registrations-header > .btn { min-height: 34px; padding: 5px 8px; font-size: .61rem; }
+  .shell-layout .store-hub-registration-tabs { gap: 4px; }
+  .shell-layout .store-hub-registration-tabs button { font-size: .54rem; }
+  .shell-layout .store-hub-business-summary,
+  .shell-layout .store-hub-registration-detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .shell-layout .store-hub-business-summary > div { padding: 0 0 8px; border-right: 0; border-bottom: 1px solid #e2e8f0; }
+  .shell-layout .store-hub-business-summary > div:nth-child(n+3) { padding-top: 0; border-top: 0; }
+  .shell-layout .store-hub-business-summary > div:last-child { padding-bottom: 0; border-bottom: 0; }
+  .shell-layout .store-hub-detail-heading { align-items: flex-start; flex-direction: column; }
+  .shell-layout .store-hub-evidence-record > div:first-child { flex-direction: column; }
+  .shell-layout .store-hub-evidence-record > div:first-child > div:last-child { justify-content: flex-start; }
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    BENTO DESIGN SYSTEM — TrustNest Platform Governance
    Implements DESIGN.md specification for Dashboard, Admin Team, and
@@ -3042,25 +3169,6 @@ textarea.filter-input { resize: vertical; width: 100%; box-sizing: border-box; }
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--bento-text-strong);
-}
-
-/* Table action button (view) */
-.bento-row-action-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.375rem;
-  border-radius: 0.375rem;
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--bento-text-body);
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-
-.bento-row-action-btn:hover {
-  background: var(--bento-surface-high);
-  color: var(--bento-primary-container);
 }
 
 /* ── Bento Status Badges ─────────────────────────────────────────────────── */
