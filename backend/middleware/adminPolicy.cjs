@@ -161,6 +161,15 @@ const CANONICAL_POLICY = {
     },
 };
 
+// These permissions are inherent to the role contract and must remain
+// available to existing assignments even when their stored grant list was
+// created before the capability was introduced.
+const REQUIRED_ROLE_PERMISSIONS = {
+    MARKETPLACE_AND_CATALOG: {
+        TEAM_LEADER: ['escrow.settings.update'],
+    },
+};
+
 function computeEffectivePermissions(grantedPermissions = [], team, functionalRole) {
     const policy = CANONICAL_POLICY[team]?.[functionalRole] || [];
     // Platform Administrator is the singleton governance role. Older
@@ -182,7 +191,8 @@ function computeEffectivePermissions(grantedPermissions = [], team, functionalRo
         granted = [];
     }
     const grantedSet = new Set(granted);
-    return policy.filter((permission) => grantedSet.has(permission));
+    const requiredRolePermissions = new Set(REQUIRED_ROLE_PERMISSIONS[team]?.[functionalRole] || []);
+    return policy.filter((permission) => grantedSet.has(permission) || requiredRolePermissions.has(permission));
 }
 
 function computeEffectiveModules(assignedModules = [], team, functionalRole) {
