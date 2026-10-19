@@ -984,8 +984,7 @@ export class AdminApiClient {
   // ── Job 2.8 — Governed Case Dockets & RFIs ───────────────────────────────
 
   public async getCaseDocket(token: string, caseType: CaseType, caseId: string): Promise<CaseDocketDto> {
-    const body = await this.collaborationJson<{ docket: CaseDocketDto }>(token, `/admin/cases/${encodeURIComponent(caseType)}/${encodeURIComponent(caseId)}/docket`);
-    return body.docket;
+    return this.collaborationJson<CaseDocketDto>(token, `/admin/cases/${encodeURIComponent(caseType)}/${encodeURIComponent(caseId)}/docket`);
   }
 
   public async updateDisputedBusinessStatus(token: string, request: DisputedBusinessStatusUpdateIpcRequest): Promise<DisputedBusinessStatusUpdateResult> {
