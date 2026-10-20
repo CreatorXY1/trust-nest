@@ -526,6 +526,12 @@
 .md-shell .store-hub-payout-panel--seller .store-hub-payout-eyebrow {
   color: var(--payout-label);
 }
+.md-shell .store-hub-payout-panel--seller .store-hub-payout-copy {
+  color: var(--payout-muted);
+}
+.md-shell .store-hub-payout-panel--seller .store-hub-payout-label {
+  color: var(--payout-label);
+}
 .md-shell .store-hub-payout-panel--seller [role='alert'] {
   background: color-mix(in srgb, var(--danger) 12%, var(--payout-panel-bg));
   color: var(--danger);

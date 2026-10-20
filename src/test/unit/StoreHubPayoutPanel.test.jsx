@@ -37,6 +37,10 @@ describe('StoreHubPayoutPanel', () => {
     const user = userEvent.setup();
     render(<StoreHubPayoutPanel role="SELLER" />);
     expect(await screen.findByText('•••• 6789')).toBeTruthy();
+    const sellerPanel = screen.getByRole('region', { name: 'Business payout' });
+    expect(sellerPanel).toHaveClass('store-hub-payout-panel--seller');
+    expect(sellerPanel).not.toHaveClass('bg-white');
+    expect(screen.getByRole('button', { name: 'Send request to Manager' })).toBeDisabled();
     expect(authAPI.storeHubPayoutChangeRequests).not.toHaveBeenCalled();
     expect(screen.queryByRole('heading', { name: 'Seller change requests' })).toBeNull();
 
@@ -52,6 +56,9 @@ describe('StoreHubPayoutPanel', () => {
       .mockResolvedValueOnce([{ ...request, status: 'OPEN' }])
       .mockResolvedValueOnce([request]);
     render(<StoreHubPayoutPanel role="MANAGER" />);
+    const managerPanel = screen.getByRole('region', { name: 'Business payout' });
+    expect(managerPanel).toHaveClass('bg-white');
+    expect(managerPanel).not.toHaveClass('store-hub-payout-panel--seller');
     expect(await screen.findByText(/Update the business bank account/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(authAPI.reviewStoreHubPayoutChange).toHaveBeenCalledWith('request-1', 'APPROVED', undefined));
