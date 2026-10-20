@@ -196,6 +196,21 @@
   .tn-auth-signup { margin-top: 0.85rem; }
 }
 
+/* Keep Store Hub access links reachable inside the fixed-height desktop shell
+   on short displays. */
+@media (min-width: 761px) and (max-height: 850px) {
+  .tn-auth--store-hub .tn-auth__form-panel {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+  .tn-auth--store-hub .tn-auth__form-content {
+    flex: 0 0 auto;
+    align-items: flex-start;
+  }
+}
+
 @media (max-width: 760px) {
   .tn-auth {
     display: block;

@@ -687,6 +687,23 @@
   color: var(--text-main);
   box-shadow: var(--shadow-card);
 }
+.shell-layout[data-admin-theme='dark'] .store-hub-evidence-record,
+.shell-layout[data-admin-theme='dark'] .store-hub-history-unavailable {
+  border-color: var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-muted);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-evidence-record {
+  color: var(--text-main);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-evidence-record > div:first-child > div:first-child,
+.shell-layout[data-admin-theme='dark'] .store-hub-evidence-record .form-label,
+.shell-layout[data-admin-theme='dark'] .store-hub-history-unavailable h3 {
+  color: var(--text-main);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-history-unavailable > i {
+  color: #9bc5ff;
+}
 .shell-layout[data-admin-theme='dark'] .store-hub-registration-tabs button {
   color: var(--text-muted);
 }
