@@ -113,14 +113,12 @@ function PageShell({ children, isDark }) {
             subtitle="Home Essentials · Tools · More"
             imageClassName="h-9 w-9 rounded-xl"
             nameClassName="font-display font-bold text-lg"
-            nameStyle={{ color: '#102a56' }}
+            nameStyle={{ color: 'var(--sh-brand-name)' }}
             subtitleClassName="text-xs font-semibold tracking-wider uppercase"
-            subtitleStyle={{ color: '#647a9e' }}
+            subtitleStyle={{ color: 'var(--sh-brand-subtitle)' }}
             textWrapperClassName="leading-tight"
           />
           <nav aria-label="Public navigation" className="sh-public-nav">
-            <Link to="/">Home</Link>
-            <Link to="/products">For Shoppers</Link>
             <a href="#registration" aria-current="page">For Business Owners</a>
             <Link className="sh-login-link" to="/store-hub/login">Already registered? <strong>Sign in →</strong></Link>
             <a className="sh-contact-link" href="mailto:support@trustnest.com"><Mail size={16} /> Contact Us</a>
@@ -140,7 +138,7 @@ function PageShell({ children, isDark }) {
               <li><ChartNoAxesCombined /><span>Grow Your<br />Business</span></li>
             </ul>
           </div>
-          <img className="sh-registration-hero__art" src="/images/store-hub/furniture-store-storyset.svg" alt="A customer browsing household furniture in a home goods shop" />
+          <img className="sh-registration-hero__art" src="/images/store-hub/home-essentials-retail-store.jpg" alt="Interior of a home essentials retail store with shelves and product displays" />
         </div>
       </section>
 
@@ -151,7 +149,7 @@ function PageShell({ children, isDark }) {
       <footer className="sh-registration-footer">
         <ShieldCheck size={18} aria-hidden="true" />
         <span>Trusted by Home Essentials &amp; Tool Businesses</span>
-        <small>Built for a stronger, safer, and more connected marketplace. · <a href="https://storyset.com/illustration/furniture-store/pana" target="_blank" rel="noreferrer">Illustration by Storyset</a></small>
+        <small>Built for a stronger, safer, and more connected marketplace.</small>
       </footer>
     </div>
   );

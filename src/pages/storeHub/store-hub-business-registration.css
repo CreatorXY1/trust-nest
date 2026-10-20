@@ -27,7 +27,7 @@
 .sh-benefits { display:flex; gap:clamp(22px,4vw,60px); list-style:none; padding:0; margin:27px 0 0; }
 .sh-benefits li { display:flex; align-items:center; gap:11px; color:#405b86; font-size:13px; line-height:1.35; font-weight:600; }
 .sh-benefits svg { width:31px; height:31px; color:#174882; stroke-width:2; flex:0 0 auto; }
-.sh-registration-hero__art { position:absolute; z-index:0; inset:0 -8vw 0 48%; background-image:linear-gradient(90deg,#f3f8ff 0%,rgba(243,248,255,.44) 16%,rgba(243,248,255,0) 42%),url('/images/auth/kitchen-tools-background.jpg'); background-size:cover; background-position:center 43%; mask-image:linear-gradient(90deg,transparent 0%,#000 19%); }
+.sh-registration-hero__art { position:absolute; z-index:0; inset:0 -8vw 0 48%; object-fit:cover; object-position:center 54%; }
 .sh-registration-main { width:min(1268px, calc(100% - 48px)); margin:0 auto; padding:23px 0 0; }
 .sh-stepper { margin:0 auto 17px !important; max-width:980px; }
 .sh-stepper > div { background:transparent !important; border:0 !important; padding:0 !important; border-radius:0 !important; gap:0 !important; }
@@ -94,7 +94,6 @@
   .sh-registration-hero__copy { padding:22px 20px 18px; }
   .sh-registration-hero h1 { max-width:480px; margin-top:10px; font-size:clamp(27px,7vw,34px); }
   .sh-registration-hero__copy > p { font-size:14px; }
-  .sh-registration-hero__art { inset:0 0 0 43%; opacity:.18; background-position:center; mask-image:linear-gradient(90deg,transparent,#000 45%); }
   .sh-benefits { gap:12px; justify-content:space-between; margin-top:19px; }
   .sh-benefits li { gap:6px; font-size:11px; }
   .sh-benefits svg { width:25px; height:25px; }
@@ -129,13 +128,12 @@
   .sh-registration-form form > div[style*="justify-content: space-between"] button { width:100%; }
 }
 @media (prefers-reduced-motion: reduce) { .sh-registration * { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; } }
-.sh-registration-hero__art { position:absolute; z-index:0; inset:0 0 0 46%; width:58%; height:100%; object-fit:contain; object-position:center bottom; padding:12px 0 0; }
+.sh-registration-hero__art { position:absolute; z-index:0; inset:0 0 0 46%; width:58%; height:100%; object-fit:cover; object-position:center 54%; padding:0; }
 .sh-registration-footer { display:grid; grid-template-columns:22px auto; justify-content:center; column-gap:9px; row-gap:2px; padding:10px 24px 26px; color:#506b94; font-size:12px; }
 .sh-registration-footer svg { grid-row:1 / span 2; align-self:center; color:#174882; fill:#174882; stroke:#fff; }
 .sh-registration-footer small { grid-column:2; margin:0; text-align:left; font-size:10px; color:#8295b4; }
 .sh-registration-footer small a { color:#506b94; }
 @media (max-width: 680px) {
-  .sh-registration-hero__art { inset:0 0 0 43%; width:64%; height:100%; padding:0; object-position:center; opacity:.16; }
   .sh-registration-footer { display:flex; flex-wrap:wrap; padding-bottom:24px; gap:6px; text-align:center; }
   .sh-registration-footer small { flex-basis:100%; margin:0; text-align:center; }
 }
@@ -146,3 +144,105 @@
 .sh-public-nav .sh-login-link { padding:0; border:0; font-size:12px; color:#647a9e; }
 .sh-public-nav .sh-login-link strong { color:#1677ff; font-weight:700; }
 @media (max-width: 680px) { .sh-public-nav .sh-login-link { display:none; } }
+
+/* Page-scoped theme tokens keep public registration surfaces in sync with the app theme. */
+.sh-registration {
+  --sh-brand-name:#102a56;
+  --sh-brand-subtitle:#647a9e;
+  --sh-brand-accent:#15803d;
+  --sh-page:#ffffff;
+  --sh-surface:#ffffff;
+  --sh-surface-muted:#f3f8ff;
+  --sh-hero:#f3f8ff;
+  --sh-text:#102a56;
+  --sh-text-muted:#647a9e;
+  --sh-border:#d9e4f2;
+  --sh-input:#ffffff;
+  --sh-input-border:#d5e1f1;
+  --sh-input-text:#102a56;
+  --sh-input-placeholder:#8295b4;
+  --sh-icon:#45678f;
+  --sh-aside:#f1f7ff;
+}
+.sh-registration--dark {
+  --sh-brand-name:#f3f7ff;
+  --sh-brand-subtitle:#b8c9e3;
+  --sh-brand-accent:#4ade80;
+  --sh-page:#0c1830;
+  --sh-surface:#122442;
+  --sh-surface-muted:#172c4b;
+  --sh-hero:#132a4d;
+  --sh-text:#eaf2ff;
+  --sh-text-muted:#b7c8e0;
+  --sh-border:#2b4266;
+  --sh-input:#10223f;
+  --sh-input-border:#385276;
+  --sh-input-text:#eaf2ff;
+  --sh-input-placeholder:#9fb2cf;
+  --sh-icon:#b4c7e2;
+  --sh-aside:#172c4b;
+}
+.sh-registration .gradient-green {
+  background:none;
+  color:var(--sh-brand-accent);
+  -webkit-text-fill-color:var(--sh-brand-accent);
+}
+.sh-registration,.sh-public-header,.sh-registration-card { background-color:var(--sh-page); }
+.sh-public-header { border-color:var(--sh-border); }
+.sh-public-nav a,.sh-public-nav a:hover,.sh-public-nav a[aria-current="page"] { color:var(--sh-text); }
+.sh-public-nav .sh-login-link { color:var(--sh-text-muted); }
+.sh-public-nav .sh-login-link strong { color:#1677ff; }
+.sh-public-nav .sh-contact-link { border-color:var(--sh-border); color:var(--sh-text); }
+.sh-registration-hero { background:var(--sh-hero); }
+.sh-registration-hero h1,.sh-registration-aside h2,.sh-registration-form h2,.sh-registration-form label { color:var(--sh-text) !important; }
+.sh-registration-hero h1 span { color:#1677ff; }
+.sh-registration-hero__copy > p,.sh-registration-form p,.sh-registration-aside p { color:var(--sh-text-muted); }
+.sh-benefits li { color:var(--sh-text-muted); }
+.sh-benefits svg { color:#1677ff; }
+.sh-registration-hero__art {
+  inset:0 0 0 46%;
+  width:58%;
+  height:100%;
+  padding:0;
+  object-fit:cover;
+  object-position:center 54%;
+  background:none !important;
+  mask-image:none;
+}
+.sh-registration-card { background:var(--sh-surface); border-color:var(--sh-border); }
+.sh-registration-aside { background:var(--sh-aside); color:var(--sh-text); }
+.sh-registration-aside ul { color:var(--sh-text-muted); border-color:var(--sh-border); }
+.sh-registration-aside li svg { color:#1677ff; }
+.sh-registration-form h3 { color:var(--sh-text) !important; }
+.sh-registration-form .sh-input {
+  background:var(--sh-input) !important;
+  color:var(--sh-input-text) !important;
+  border-color:var(--sh-input-border) !important;
+}
+.sh-registration-form .sh-input::placeholder { color:var(--sh-input-placeholder); }
+.sh-registration-form .sh-input-wrap .sh-input { padding-left:42px !important; padding-right:44px !important; }
+.sh-input-wrap .sh-leading-icon { left:14px; color:var(--sh-icon); }
+.sh-registration-form .password-toggle { color:var(--sh-icon) !important; }
+.sh-registration--dark .sh-registration-hero__art { filter:brightness(.68); }
+.sh-registration--dark .sh-registration-hero h1 span { color:#60a5fa; }
+.sh-registration--dark .sh-benefits svg,.sh-registration--dark .sh-registration-aside li svg { color:#60a5fa; }
+.sh-registration--dark .sh-registration-footer,.sh-registration--dark .sh-registration-footer small,.sh-registration--dark .sh-registration-footer small a { color:#b7c8e0; }
+.sh-registration--dark .sh-registration-footer svg { color:#93c5fd; fill:#93c5fd; }
+.sh-registration--dark .sh-step-title { color:#b7c8e0 !important; }
+.sh-registration--dark .sh-stepper-item::before { background:#405575; }
+.sh-registration--dark .sh-stepper-item > div:first-child > span:first-child { background:#536987 !important; }
+.sh-registration--dark .sh-stepper-item[aria-current="step"] > div:first-child > span:first-child { background:#1677ff !important; }
+@media (max-width:680px) {
+  .sh-registration-hero__inner { display:grid; grid-template-columns:minmax(0,1fr); }
+  .sh-registration-hero__art {
+    position:relative;
+    inset:auto;
+    display:block;
+    width:100%;
+    height:clamp(145px,42vw,210px);
+    object-position:center 56%;
+    opacity:1;
+    filter:none;
+  }
+  .sh-registration--dark .sh-registration-hero__art { filter:brightness(.68); }
+}
