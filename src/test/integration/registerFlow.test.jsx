@@ -41,7 +41,10 @@ describe('RegisterPage registration flow', () => {
     await user.type(screen.getByLabelText(/Email Address/), 'buyer@example.com');
     await user.type(screen.getByLabelText(/^Password/), 'BuyerPass123!');
     await user.type(screen.getByLabelText(/Confirm Password/), 'BuyerPass123!');
-    await user.click(screen.getByRole('button', { name: /create account/i }));
+    const submit = screen.getByRole('button', { name: /create account/i });
+    expect(submit).toBeDisabled();
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(submit);
 
     await waitFor(() => expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({
       accountType: 'buyer', email: 'buyer@example.com', name: 'Jeffrey Buyer',
@@ -60,6 +63,7 @@ describe('RegisterPage registration flow', () => {
     await user.type(screen.getByLabelText(/Email Address/), 'seller@example.com');
     await user.type(screen.getByLabelText(/^Password/), 'SellerPass123!');
     await user.type(screen.getByLabelText(/Confirm Password/), 'SellerPass123!');
+    await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: /create account/i }));
 
     await waitFor(() => expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({

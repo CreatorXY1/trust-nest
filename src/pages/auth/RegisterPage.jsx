@@ -5,6 +5,10 @@ import { authAPI } from '../../services/api';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
 import OtpVerificationModal from '../../components/auth/OtpVerificationModal';
+import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
+import BrandLogo from '../../components/layout/BrandLogo';
+import { ArrowRight, LockKeyhole, Mail, Phone, UserRound } from 'lucide-react';
+import './buyer-registration.css';
 
 const OTP_EXPIRES_IN_SECONDS = 5 * 60;
 
@@ -57,6 +61,7 @@ export default function RegisterPage({ sellerPortal = false }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   const isSeller = form.accountType === 'business_seller';
   const isInvitationRegistration = isSeller && Boolean(invitationToken);
@@ -135,6 +140,10 @@ export default function RegisterPage({ sellerPortal = false }) {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (!isSeller && !termsAccepted) {
+      setError('Please accept the Terms and Conditions to continue.');
+      return;
+    }
     const validationError = validate();
     if (validationError) {
       setError(validationError);
@@ -207,6 +216,148 @@ export default function RegisterPage({ sellerPortal = false }) {
       ? 'Join your invited business team after your account is verified.'
       : 'Create your account first. Business identity, authority, compliance, and payout setup follow in four more steps.'
     : 'Minimal details required to start shopping on TrustNest.';
+
+  if (!isSeller) {
+    return (
+      <>
+        <OtpVerificationModal
+          isOpen={otpState.isOpen}
+          onClose={() => setOtpState((prev) => ({ ...prev, isOpen: false }))}
+          otpSessionId={otpState.otpSessionId}
+          maskedEmail={otpState.maskedEmail}
+          expiresIn={otpState.expiresIn}
+          onVerify={handleOtpVerify}
+          onResend={resendOtp}
+          title="Verify Your Email to Complete Registration"
+          subtitle="We sent a 6-digit verification code to your email. Enter it below to activate your account."
+        />
+        <div className="buyer-signup">
+          <BrandLogo
+            to="/"
+            className="buyer-signup__brand"
+            imageClassName="buyer-signup__brand-icon"
+            imageStyle={{ background: 'transparent', border: 0, boxShadow: 'none' }}
+            nameClassName="buyer-signup__brand-name"
+            nameStyle={{}}
+            subtitle="BUYER PORTAL"
+            subtitleClassName="buyer-signup__brand-caption"
+            logoAlt="TrustNest"
+          />
+
+          <div className="buyer-signup__layout">
+            <section className="buyer-signup__intro" aria-labelledby="buyer-signup-promo-title">
+              <h2 id="buyer-signup-promo-title">Don’t Have An Account?</h2>
+              <p>Register to access all the features of our service.<br className="buyer-signup__desktop-break" /> Manage your business in one place. It’s free!</p>
+            </section>
+
+            <section className="buyer-signup__card" aria-labelledby="buyer-signup-title">
+              <h1 id="buyer-signup-title">Sign Up</h1>
+              {isGoogleVerified && (
+                <div className="buyer-signup__notice buyer-signup__notice--success" role="status">
+                  Verified Google Account (<strong>{form.email}</strong>). Complete setup below.
+                </div>
+              )}
+              {(error || info) && !isGoogleVerified && (
+                <div className={`buyer-signup__notice ${error ? 'buyer-signup__notice--error' : 'buyer-signup__notice--info'}`} role={error ? 'alert' : 'status'}>
+                  {error || info}
+                </div>
+              )}
+
+              <form className="buyer-signup__form" onSubmit={handleSubmit} noValidate>
+                <Input
+                  label="Full Name"
+                  required
+                  autoComplete="name"
+                  value={form.name}
+                  onChange={(event) => update('name', event.target.value)}
+                  placeholder="Enter your full name"
+                  prefix={<UserRound aria-hidden="true" />}
+                />
+                <Input
+                  type="email"
+                  label="Email Address"
+                  required
+                  autoComplete="email"
+                  value={form.email}
+                  disabled={Boolean(googleTicket)}
+                  onChange={(event) => update('email', event.target.value)}
+                  placeholder="Enter your email address"
+                  prefix={<Mail aria-hidden="true" />}
+                  helper={googleTicket ? 'Email is locked to the verified Google account.' : undefined}
+                />
+                <Input
+                  label="Phone Number"
+                  autoComplete="tel"
+                  value={form.phone}
+                  onChange={(event) => update('phone', event.target.value)}
+                  placeholder="Enter your phone number"
+                  prefix={<Phone aria-hidden="true" />}
+                />
+                <div className="buyer-signup__passwords">
+                  <Input
+                    type="password"
+                    label="Password"
+                    required
+                    autoComplete="new-password"
+                    value={form.password}
+                    onChange={(event) => update('password', event.target.value)}
+                    placeholder="Create a password"
+                    prefix={<LockKeyhole aria-hidden="true" />}
+                  />
+                  <Input
+                    type="password"
+                    label="Confirm Password"
+                    required
+                    autoComplete="new-password"
+                    value={form.confirmPassword}
+                    onChange={(event) => update('confirmPassword', event.target.value)}
+                    placeholder="Confirm your password"
+                    prefix={<LockKeyhole aria-hidden="true" />}
+                  />
+                </div>
+
+                <div className="buyer-signup__requirements" aria-live="polite">
+                  <p>Password requirements</p>
+                  <ul>
+                    {passwordRules.map((rule) => (
+                      <li key={rule.label} className={rule.valid ? 'is-valid' : ''}>
+                        <span aria-hidden="true">{rule.valid ? '✓' : '○'}</span>{rule.label}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <label className="buyer-signup__terms">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={termsAccepted}
+                    onChange={(event) => setTermsAccepted(event.target.checked)}
+                  />
+                  <span>I agree to the <a href="https://trustnest.me/terms-and-conditions" target="_blank" rel="noreferrer">Terms and Conditions</a> of service.</span>
+                </label>
+
+                <div className="buyer-signup__actions">
+                  <Button type="submit" loading={submitting || googleContextLoading} disabled={!termsAccepted} className="buyer-signup__submit" aria-label="Create account — Sign Up">
+                    Sign Up <ArrowRight aria-hidden="true" size={19} />
+                  </Button>
+                  <Link to="/login?portal=buyer" className="buyer-signup__login-link">Have An Account?</Link>
+                </div>
+              </form>
+
+              <div className="buyer-signup__divider"><span>Or continue with</span></div>
+              <GoogleSignInButton
+                portal="buyer"
+                disabled={submitting || googleContextLoading}
+                fullWidth
+                className="buyer-signup__google-button"
+              />
+            </section>
+          </div>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>

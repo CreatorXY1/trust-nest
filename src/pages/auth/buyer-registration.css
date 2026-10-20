@@ -1,0 +1,404 @@
+.buyer-shell.tn-auth-route {
+  --buyer-auth-navy: #061a33;
+  --buyer-auth-blue: #0788f9;
+  --buyer-auth-cyan: #20c5dc;
+  min-height: 100svh;
+  color: #f6fbff;
+  background: #061a33;
+}
+.buyer-registration-shell .buyer-registration-shell__main { align-items: stretch; min-height: 100svh; padding: 0; }
+
+.buyer-signup {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100svh;
+  padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+  overflow: hidden;
+  background: #08254a url('/images/auth/buyer-register-bridge.jpg') center 53% / cover no-repeat;
+}
+
+.buyer-signup::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: '';
+  background:
+    linear-gradient(90deg, rgba(4, 26, 52, 0.18) 0%, rgba(4, 26, 52, 0.2) 43%, rgba(4, 20, 41, 0.68) 100%),
+    linear-gradient(180deg, rgba(5, 27, 53, 0.38), rgba(3, 19, 39, 0.12) 45%, rgba(3, 19, 39, 0.54));
+}
+
+.buyer-signup__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: fit-content;
+  color: #fff;
+  text-decoration: none;
+}
+
+.buyer-signup__brand-icon { width: 3.25rem; height: 3.25rem; object-fit: contain; }
+.buyer-signup__brand-name { color: #f7fbff; font-size: 1.65rem; font-weight: 750; line-height: 1; letter-spacing: -0.04em; }
+.buyer-signup__brand-name span { background: none; -webkit-text-fill-color: var(--buyer-auth-cyan); color: var(--buyer-auth-cyan); }
+.buyer-signup__brand-caption { margin-top: 0.3rem; color: #c2ddf5; font-size: 0.55rem; font-weight: 700; letter-spacing: 0.17em; }
+
+.buyer-signup__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.93fr) minmax(32rem, 0.98fr);
+  align-items: center;
+  gap: clamp(2.25rem, 5.5vw, 6rem);
+  width: min(100%, 1392px);
+  margin: auto;
+  padding: 1.5rem 0 0;
+}
+
+.buyer-signup__intro { max-width: 35rem; padding: 0 0.25rem; text-shadow: 0 2px 20px rgba(0, 14, 33, 0.25); transform: translateY(calc(-1 * clamp(3rem, 7vw, 7rem))); }
+.buyer-signup__intro h2 { max-width: 11ch; margin: 0 0 1.1rem; color: #f7fbff; font-size: clamp(2.5rem, 4.2vw, 4rem); font-weight: 760; line-height: 1.08; letter-spacing: -0.045em; }
+.buyer-signup__intro p { max-width: 39rem; margin: 0; color: #e4f2ff; font-size: clamp(1rem, 1.35vw, 1.25rem); line-height: 1.5; }
+
+.buyer-signup__card {
+  width: 100%;
+  max-width: 690px;
+  justify-self: end;
+  padding: clamp(1.25rem, 2vw, 2rem);
+  border: 1px solid rgba(146, 195, 235, 0.62);
+  border-radius: 1.25rem;
+  background: rgba(4, 27, 52, 0.78);
+  box-shadow: 0 24px 70px rgba(0, 12, 29, 0.22);
+  -webkit-backdrop-filter: blur(13px);
+  backdrop-filter: blur(13px);
+}
+
+.buyer-signup__card h1 { margin: 0 0 1.15rem; color: #f8fbff; font-size: clamp(2.1rem, 3vw, 3rem); font-weight: 730; letter-spacing: -0.045em; line-height: 1.1; }
+.buyer-signup__form { display: flex; flex-direction: column; gap: 0.72rem; }
+.buyer-signup__form label:not(.buyer-signup__terms) { color: #e8f4ff !important; font-size: 0.97rem; }
+.buyer-signup__form .form-input {
+  min-height: 3.1rem;
+  padding: 0.75rem 2.85rem 0.75rem 2.85rem;
+  border: 1px solid rgba(119, 170, 216, 0.82);
+  border-radius: 0.72rem;
+  background: rgba(6, 32, 60, 0.74);
+  color: #f4f9ff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+}
+.buyer-signup__form .form-input::placeholder { color: #9bb9d6; opacity: 1; }
+.buyer-signup__form .form-input:focus { border-color: #39a9ff; outline: none; box-shadow: 0 0 0 3px rgba(26, 144, 244, 0.22); }
+.buyer-signup__form .form-input:disabled { color: #bdd0e0; opacity: 0.74; }
+.buyer-signup__form .relative > span:first-child { left: 0.95rem; color: #d9edff; }
+.buyer-signup__form .relative > span:first-child svg { width: 1.15rem; height: 1.15rem; stroke-width: 1.8; }
+.buyer-signup__form .password-toggle { right: 0.85rem; color: #c7e3fb; }
+.buyer-signup__form .password-toggle:focus-visible { border-radius: 0.3rem; outline: 2px solid #6cc3ff; outline-offset: 2px; }
+.buyer-signup__form [class*="text-xs text-slate-dim"] { color: #a9c7e2; }
+.buyer-signup__passwords { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+
+.buyer-signup__requirements { padding: 0.65rem 0.85rem; border: 1px solid rgba(120, 168, 208, 0.32); border-radius: 0.75rem; background: rgba(6, 31, 59, 0.62); }
+.buyer-signup__requirements p { margin: 0 0 0.4rem; color: #a9c6e0; font-size: 0.68rem; font-weight: 750; letter-spacing: 0.11em; text-transform: uppercase; }
+.buyer-signup__requirements ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.32rem 0.9rem; margin: 0; padding: 0; list-style: none; }
+.buyer-signup__requirements li { display: flex; align-items: flex-start; gap: 0.4rem; color: #b6cce1; font-size: 0.72rem; line-height: 1.35; }
+.buyer-signup__requirements li span { flex: 0 0 auto; color: #91aac2; }
+.buyer-signup__requirements li.is-valid { color: #75e4c6; }
+.buyer-signup__requirements li.is-valid span { color: #75e4c6; }
+
+.buyer-signup__terms { display: flex; align-items: flex-start; gap: 0.7rem; color: #e8f4ff; font-size: 0.88rem; line-height: 1.5; cursor: pointer; }
+.buyer-signup__terms input { flex: 0 0 auto; width: 1.25rem; height: 1.25rem; margin: 0.1rem 0 0; accent-color: var(--buyer-auth-blue); }
+.buyer-signup__terms input:focus-visible { outline: 2px solid #83d4ff; outline-offset: 3px; }
+.buyer-signup__terms a { color: #2ec4ff; font-weight: 650; text-decoration: none; }
+.buyer-signup__terms a:hover { text-decoration: underline; }
+
+.buyer-signup__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; padding-top: 0.1rem; }
+.buyer-signup__submit {
+  display: inline-flex !important;
+  min-width: 11rem;
+  min-height: 3.4rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: #0788f9 !important;
+  color: white !important;
+  font-size: 1rem !important;
+  font-weight: 650 !important;
+  box-shadow: 0 7px 24px rgba(0, 120, 240, 0.2);
+}
+.buyer-signup__submit:hover:not(:disabled) { background: #1598ff !important; }
+.buyer-signup__submit:disabled { cursor: not-allowed; opacity: 0.54; }
+.buyer-signup__submit:focus-visible, .buyer-signup__login-link:focus-visible { outline: 2px solid #9bdcff; outline-offset: 4px; }
+.buyer-signup__login-link { color: #23c6ef; font-size: 0.95rem; text-underline-offset: 0.35rem; }
+.buyer-signup__login-link:hover { color: #9deeff; }
+
+.buyer-signup__divider { display: flex; align-items: center; gap: 1rem; margin: 0.9rem 0 0.75rem; color: #e4f2ff; font-size: 0.9rem; white-space: nowrap; }
+.buyer-signup__divider::before, .buyer-signup__divider::after { height: 1px; flex: 1 1 auto; background: rgba(146, 195, 235, 0.55); content: ''; }
+.buyer-signup .buyer-signup__google-button {
+  width: 100%;
+  min-height: 3.25rem;
+  border: 1px solid rgba(139, 190, 234, 0.75) !important;
+  border-radius: 999px !important;
+  background: rgba(4, 30, 58, 0.48) !important;
+  color: #f4f9ff !important;
+}
+.buyer-signup .buyer-signup__google-button:hover:not(:disabled) { border-color: #c0e3ff !important; background: rgba(18, 59, 97, 0.78) !important; }
+.buyer-signup .buyer-signup__google-button:focus-visible { outline: 2px solid #80ceff; outline-offset: 3px; }
+.buyer-signup .buyer-signup__google-button + div { color: #ffb8b8; }
+.buyer-signup__notice { margin: 0 0 1rem; padding: 0.75rem 0.9rem; border: 1px solid; border-radius: 0.65rem; font-size: 0.88rem; line-height: 1.45; }
+.buyer-signup__notice--error { border-color: rgba(255, 131, 142, 0.55); background: rgba(91, 22, 35, 0.48); color: #ffd9dd; }
+.buyer-signup__notice--info, .buyer-signup__notice--success { border-color: rgba(94, 190, 225, 0.48); background: rgba(9, 72, 105, 0.43); color: #d7f3ff; }
+
+@media (max-width: 1100px) {
+  .buyer-signup { padding-inline: clamp(1.25rem, 3.2vw, 2.25rem); }
+  .buyer-signup__layout { grid-template-columns: minmax(0, 0.7fr) minmax(27rem, 1.15fr); gap: clamp(1.5rem, 3vw, 3rem); }
+  .buyer-signup__intro h2 { font-size: clamp(2.15rem, 4.7vw, 3.2rem); }
+  .buyer-signup__card { padding: clamp(1.5rem, 3vw, 2.4rem); }
+}
+
+@media (max-width: 900px) {
+  .buyer-signup { min-height: 100svh; overflow: visible; padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); background-position: 43% center; }
+  .buyer-signup::before { background: linear-gradient(180deg, rgba(4, 25, 50, 0.5), rgba(3, 19, 39, 0.68)); }
+  .buyer-signup__brand-icon { width: 2.8rem; height: 2.8rem; }
+  .buyer-signup__brand-name { font-size: 1.45rem; }
+  .buyer-signup__layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; width: min(100%, 620px); margin: 1.5rem auto 0; padding: 0; }
+  .buyer-signup__intro { max-width: 35rem; padding: 0 0.25rem; transform: none; }
+  .buyer-signup__intro h2 { max-width: 20ch; margin-bottom: 0.45rem; font-size: clamp(1.65rem, 5.3vw, 2.4rem); }
+  .buyer-signup__intro p { font-size: 0.96rem; }
+  .buyer-signup__desktop-break { display: none; }
+  .buyer-signup__card { max-width: none; justify-self: stretch; padding: clamp(1.25rem, 4vw, 2rem); }
+  .buyer-signup__card h1 { margin-bottom: 1.2rem; font-size: 2rem; }
+}
+
+@media (max-width: 520px) {
+  .buyer-signup { padding-inline: max(0.85rem, env(safe-area-inset-left)); }
+  .buyer-signup__layout { margin-top: 1rem; gap: 0.95rem; }
+  .buyer-signup__intro h2 { font-size: clamp(1.55rem, 7vw, 1.95rem); }
+  .buyer-signup__intro p { max-width: 35ch; font-size: 0.88rem; line-height: 1.42; }
+  .buyer-signup__card { padding: 1.1rem; border-radius: 1rem; }
+  .buyer-signup__card h1 { margin-bottom: 1rem; font-size: 1.8rem; }
+  .buyer-signup__form { gap: 0.85rem; }
+  .buyer-signup__passwords { grid-template-columns: minmax(0, 1fr); gap: 0.85rem; }
+  .buyer-signup__form .form-input { min-height: 3.15rem; }
+  .buyer-signup__requirements { padding: 0.8rem; }
+  .buyer-signup__requirements ul { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
+  .buyer-signup__actions { gap: 0.85rem; }
+  .buyer-signup__submit { flex: 1 1 100%; }
+  .buyer-signup__login-link { display: block; width: 100%; text-align: center; }
+  .buyer-signup__divider { margin-top: 1.1rem; }
+}
+
+@media (max-width: 360px) {
+  .buyer-signup__brand-icon { width: 2.5rem; height: 2.5rem; }
+  .buyer-signup__brand-name { font-size: 1.3rem; }
+  .buyer-signup__card { padding: 0.9rem; }
+  .buyer-signup__terms { font-size: 0.8rem; }
+  .buyer-signup__login-link { font-size: 0.9rem; }
+  .buyer-signup__form .form-input { font-size: 0.8rem; }
+}
+
+@media (max-height: 620px) and (min-width: 821px) {
+  .buyer-signup { min-height: 100svh; }
+  .buyer-signup__layout { margin-block: 1.2rem; padding-top: 0.25rem; }
+  .buyer-signup__intro h2 { font-size: clamp(2rem, 3.2vw, 3rem); }
+}
+
+/* Short viewports need the complete registration action area in the first screen. */
+@media (max-height: 780px), (min-width: 521px) and (max-width: 900px) and (max-height: 1100px) {
+  .buyer-signup { min-height: 100svh; padding-block: max(0.65rem, env(safe-area-inset-top)) max(0.65rem, env(safe-area-inset-bottom)); }
+  .buyer-signup__brand-icon { width: 2.55rem; height: 2.55rem; }
+  .buyer-signup__brand-name { font-size: 1.35rem; }
+  .buyer-signup__layout { gap: clamp(1rem, 3vw, 2.5rem); padding-top: 0.35rem; }
+  .buyer-signup__intro { transform: translateY(-1rem); }
+  .buyer-signup__intro h2 { margin-bottom: 0.55rem; font-size: clamp(1.9rem, 3.4vw, 2.8rem); }
+  .buyer-signup__intro p { font-size: 0.92rem; }
+  .buyer-signup__card { padding: 0.9rem 1.15rem; border-radius: 1rem; }
+  .buyer-signup__card h1 { margin-bottom: 0.55rem; font-size: 1.8rem; }
+  .buyer-signup__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 0.7rem; }
+  .buyer-signup__form > div:nth-child(1) { grid-area: name; }
+  .buyer-signup__form > div:nth-child(2) { grid-area: email; }
+  .buyer-signup__form > div:nth-child(3) { grid-area: phone; }
+  .buyer-signup__passwords { display: contents; }
+  .buyer-signup__passwords > div:first-child { grid-area: password; }
+  .buyer-signup__passwords > div:last-child { grid-area: confirm; }
+  .buyer-signup__form > div:nth-child(5) { grid-area: requirements; }
+  .buyer-signup__form > .buyer-signup__terms { grid-area: terms; }
+  .buyer-signup__form > .buyer-signup__actions { grid-area: actions; }
+  .buyer-signup__form { grid-template-areas: 'name email' 'phone password' 'confirm confirm' 'requirements requirements' 'terms terms' 'actions actions'; }
+  .buyer-signup__form label:not(.buyer-signup__terms) { font-size: 0.78rem; line-height: 1.15; }
+  .buyer-signup__form .form-input { min-height: 2.35rem; padding-block: 0.45rem; font-size: 0.8rem; }
+  .buyer-signup__form .relative > span:first-child { left: 0.65rem; }
+  .buyer-signup__form .relative > span:first-child svg { width: 1rem; height: 1rem; }
+  .buyer-signup__form .password-toggle { right: 0.6rem; }
+  .buyer-signup__requirements { padding: 0.42rem 0.6rem; }
+  .buyer-signup__requirements p { margin-bottom: 0.22rem; font-size: 0.58rem; }
+  .buyer-signup__requirements ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.15rem 0.5rem; }
+  .buyer-signup__requirements li { gap: 0.25rem; font-size: 0.6rem; line-height: 1.2; }
+  .buyer-signup__terms { align-items: center; gap: 0.45rem; font-size: 0.74rem; line-height: 1.25; }
+  .buyer-signup__terms input { width: 1rem; height: 1rem; margin-top: 0; }
+  .buyer-signup__actions { gap: 0.7rem 1.25rem; }
+  .buyer-signup__submit { min-width: 8.5rem; min-height: 2.5rem; font-size: 0.88rem !important; }
+  .buyer-signup__login-link { font-size: 0.84rem; }
+  .buyer-signup__divider { gap: 0.7rem; margin: 0.35rem 0 0.35rem; font-size: 0.78rem; }
+  .buyer-signup .buyer-signup__google-button { min-height: 2.45rem; font-size: 0.86rem; }
+}
+
+@media (max-width: 520px) {
+  .buyer-signup { padding-block: max(0.65rem, env(safe-area-inset-top)) max(0.65rem, env(safe-area-inset-bottom)); }
+  .buyer-signup__brand-icon { width: 2.25rem; height: 2.25rem; }
+  .buyer-signup__brand-name { font-size: 1.2rem; }
+  .buyer-signup__brand-caption { margin-top: 0.15rem; font-size: 0.48rem; }
+  .buyer-signup__layout { gap: 0.5rem; margin-top: 0.55rem; }
+  .buyer-signup__intro h2 { margin-bottom: 0.2rem; font-size: 1.35rem; }
+  .buyer-signup__intro p { font-size: 0.75rem; line-height: 1.25; }
+  .buyer-signup__card { padding: 0.75rem; }
+  .buyer-signup__card h1 { margin-bottom: 0.45rem; font-size: 1.55rem; }
+  .buyer-signup__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 0.5rem; }
+  .buyer-signup__form > div:nth-child(1) { grid-area: name; }
+  .buyer-signup__form > div:nth-child(2) { grid-area: email; }
+  .buyer-signup__form > div:nth-child(3) { grid-area: phone; }
+  .buyer-signup__passwords { display: contents; }
+  .buyer-signup__passwords > div:first-child { grid-area: password; }
+  .buyer-signup__passwords > div:last-child { grid-area: confirm; }
+  .buyer-signup__form > div:nth-child(5) { grid-area: requirements; }
+  .buyer-signup__form > .buyer-signup__terms { grid-area: terms; }
+  .buyer-signup__form > .buyer-signup__actions { grid-area: actions; }
+  .buyer-signup__form { grid-template-areas: 'name email' 'phone phone' 'password confirm' 'requirements requirements' 'terms terms' 'actions actions'; }
+  .buyer-signup__form .form-input { min-height: 2.35rem; padding-right: 2rem; padding-left: 2.1rem; font-size: 0.74rem; }
+  .buyer-signup__form > div:nth-child(3) .form-input { padding-right: 2.1rem; }
+  .buyer-signup__form .relative > span:first-child { left: 0.55rem; }
+  .buyer-signup__form .relative > span:first-child svg { width: 0.9rem; height: 0.9rem; }
+  .buyer-signup__passwords { gap: 0.35rem; }
+  .buyer-signup__passwords .form-input { padding-left: 1.85rem; }
+  .buyer-signup__passwords .password-toggle { right: 0.45rem; }
+  .buyer-signup__requirements { padding: 0.4rem 0.5rem; }
+  .buyer-signup__requirements ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.15rem 0.35rem; }
+  .buyer-signup__requirements li { font-size: 0.56rem; }
+  .buyer-signup__actions { gap: 0.3rem 0.8rem; }
+  .buyer-signup__submit { min-width: 8rem; min-height: 2.45rem; flex: 0 0 auto; }
+  .buyer-signup__login-link { width: auto; font-size: 0.78rem; text-align: left; }
+  .buyer-signup__divider { margin: 0.3rem 0; }
+  .buyer-signup .buyer-signup__google-button { min-height: 2.4rem; }
+}
+
+@media (max-width: 520px) and (max-height: 700px) {
+  .buyer-signup { padding-bottom: max(0.1rem, env(safe-area-inset-bottom)); }
+  .buyer-signup__intro p { display: none; }
+  .buyer-signup__layout { margin-top: 0.35rem; }
+}
+
+@media (max-width: 360px) {
+  .buyer-signup__card { padding: 0.62rem; }
+  .buyer-signup__form { gap: 0.28rem 0.4rem; }
+  .buyer-signup__form label:not(.buyer-signup__terms) { font-size: 0.7rem; }
+  .buyer-signup__form .form-input { font-size: 0.67rem; }
+  .buyer-signup__requirements ul { grid-template-columns: minmax(0, 1fr); }
+  .buyer-signup__requirements li { font-size: 0.6rem; }
+  .buyer-signup__terms { font-size: 0.68rem; }
+  .buyer-signup__actions { flex-wrap: nowrap; }
+  .buyer-signup__submit { min-width: 7.2rem; font-size: 0.78rem !important; }
+  .buyer-signup__login-link { font-size: 0.7rem; }
+}
+
+@media (min-width: 700px) and (max-height: 520px) {
+  .buyer-signup { padding: max(0.4rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) max(0.4rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left)); }
+  .buyer-signup__brand-icon { width: 2rem; height: 2rem; }
+  .buyer-signup__brand-name { font-size: 1.1rem; }
+  .buyer-signup__brand-caption { margin-top: 0.1rem; font-size: 0.42rem; }
+  .buyer-signup__layout { grid-template-columns: minmax(0, 1fr); width: min(100%, 900px); margin: 0.15rem auto 0; padding: 0; }
+  .buyer-signup__intro { display: none; }
+  .buyer-signup__card { max-width: none; padding: 0.5rem 0.85rem; }
+  .buyer-signup__card h1 { margin-bottom: 0.25rem; font-size: 1.35rem; }
+  .buyer-signup__form { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: 'name email phone' 'password confirm confirm' 'requirements requirements requirements' 'terms terms terms' 'actions actions actions'; gap: 0.18rem 0.55rem; }
+  .buyer-signup__form > div:nth-child(3) { grid-area: phone; }
+  .buyer-signup__passwords > div:first-child { grid-area: password; }
+  .buyer-signup__passwords > div:last-child { grid-area: confirm; }
+  .buyer-signup__form > div:nth-child(5) { grid-area: requirements; }
+  .buyer-signup__form > .buyer-signup__terms { grid-area: terms; }
+  .buyer-signup__form > .buyer-signup__actions { grid-area: actions; }
+  .buyer-signup__form label:not(.buyer-signup__terms) { font-size: 0.68rem; }
+  .buyer-signup__form .form-input { min-height: 2rem; padding-block: 0.32rem; font-size: 0.72rem; }
+  .buyer-signup__requirements { padding: 0.3rem 0.5rem; }
+  .buyer-signup__requirements p { margin-bottom: 0.1rem; font-size: 0.52rem; }
+  .buyer-signup__requirements ul { gap: 0.05rem 0.35rem; }
+  .buyer-signup__requirements li { font-size: 0.54rem; line-height: 1.05; }
+  .buyer-signup__terms { font-size: 0.68rem; }
+  .buyer-signup__terms input { width: 0.9rem; height: 0.9rem; }
+  .buyer-signup__submit { min-height: 2.1rem; }
+  .buyer-signup__divider { margin: 0.15rem 0; font-size: 0.68rem; }
+  .buyer-signup .buyer-signup__google-button { min-height: 2rem; font-size: 0.76rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .buyer-signup *, .buyer-signup *::before, .buyer-signup *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+/* Warm wood and linen palette for the supplied kitchen-tools photograph. */
+.buyer-shell.tn-auth-route {
+  --buyer-auth-navy: #2c1d16;
+  --buyer-auth-blue: #bd6c3d;
+  --buyer-auth-cyan: #f2b56f;
+  color: #fff8ef;
+  background: #2c1d16;
+}
+
+.buyer-signup {
+  background-color: #342319;
+  background-image: url('/images/auth/kitchen-tools-background.jpg');
+  background-position: center 47%;
+  background-size: cover;
+}
+
+.buyer-signup::before {
+  background:
+    linear-gradient(90deg, rgba(38, 24, 16, 0.62) 0%, rgba(43, 28, 18, 0.48) 44%, rgba(32, 21, 15, 0.69) 100%),
+    linear-gradient(180deg, rgba(35, 23, 16, 0.22), rgba(29, 19, 14, 0.12) 45%, rgba(31, 20, 14, 0.48));
+}
+
+.buyer-signup__brand-name span { -webkit-text-fill-color: #f2b56f; color: #f2b56f; }
+.buyer-signup__brand-caption { color: #f1dfc9; }
+.buyer-signup__intro { text-shadow: 0 2px 18px rgba(28, 17, 11, 0.62); }
+.buyer-signup__intro h2, .buyer-signup__intro p { color: #fff8ef; }
+
+.buyer-signup__card {
+  border-color: rgba(232, 192, 151, 0.55);
+  background: rgba(43, 29, 22, 0.91);
+  box-shadow: 0 24px 70px rgba(31, 19, 12, 0.3);
+}
+
+.buyer-signup__card h1 { color: #fff8ef; }
+.buyer-signup__form label:not(.buyer-signup__terms) { color: #f5e8da !important; }
+.buyer-signup__form .form-input {
+  border-color: rgba(184, 143, 108, 0.78);
+  background: rgba(32, 24, 19, 0.82);
+  color: #fff8ef;
+}
+.buyer-signup__form .form-input::placeholder { color: #d5bdA6; }
+.buyer-signup__form .form-input:focus { border-color: #f0ac64; box-shadow: 0 0 0 3px rgba(240, 172, 100, 0.24); }
+.buyer-signup__form .form-input:disabled { color: #e4d1bd; }
+.buyer-signup__form .relative > span:first-child { color: #ebd2b8; }
+.buyer-signup__form .password-toggle { color: #f1d5b6; }
+.buyer-signup__form .password-toggle:focus-visible { outline-color: #ffd08f; }
+.buyer-signup__form [class*="text-xs text-slate-dim"] { color: #dbc3ab; }
+
+.buyer-signup__requirements { border-color: rgba(184, 143, 108, 0.4); background: rgba(35, 25, 19, 0.72); }
+.buyer-signup__requirements p { color: #e5c29f; }
+.buyer-signup__requirements li { color: #e4d1be; }
+.buyer-signup__requirements li span { color: #c9ad91; }
+.buyer-signup__requirements li.is-valid, .buyer-signup__requirements li.is-valid span { color: #8fe0b4; }
+
+.buyer-signup__terms { color: #f5e8da; }
+.buyer-signup__terms input { accent-color: #bd6c3d; }
+.buyer-signup__terms input:focus-visible { outline-color: #ffd08f; }
+.buyer-signup__terms a { color: #ffc17d; }
+.buyer-signup__terms a:hover { color: #ffe0b5; }
+.buyer-signup__submit { background: #b85e32 !important; box-shadow: 0 7px 22px rgba(114, 51, 25, 0.38); }
+.buyer-signup__submit:hover:not(:disabled) { background: #ce7542 !important; }
+.buyer-signup__submit:focus-visible, .buyer-signup__login-link:focus-visible { outline-color: #ffd08f; }
+.buyer-signup__login-link { color: #ffc17d; }
+.buyer-signup__login-link:hover { color: #ffe0b5; }
+.buyer-signup__divider { color: #f3e5d5; }
+.buyer-signup__divider::before, .buyer-signup__divider::after { background: rgba(218, 183, 149, 0.56); }
+.buyer-signup .buyer-signup__google-button { border-color: rgba(218, 183, 149, 0.72) !important; background: rgba(34, 25, 19, 0.68) !important; color: #fff8ef !important; }
+.buyer-signup .buyer-signup__google-button:hover:not(:disabled) { border-color: #f0cc9f !important; background: rgba(68, 43, 28, 0.9) !important; }
+.buyer-signup .buyer-signup__google-button:focus-visible { outline-color: #ffd08f; }
+.buyer-signup__notice--error { border-color: rgba(246, 139, 126, 0.66); background: rgba(92, 35, 29, 0.8); color: #ffe2dc; }
+.buyer-signup__notice--info, .buyer-signup__notice--success { border-color: rgba(224, 178, 125, 0.56); background: rgba(91, 61, 35, 0.74); color: #fff0dc; }

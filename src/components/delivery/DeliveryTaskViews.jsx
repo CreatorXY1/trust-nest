@@ -45,7 +45,7 @@ export function ActorTaskDetail({ task, onAction, busy }) {
   const [evidenceKind, setEvidenceKind] = useState('PHOTO');
   const [evidenceFiles, setEvidenceFiles] = useState([]);
   const [evidenceError, setEvidenceError] = useState('');
-  const address = addressLines(task.address);
+  const address = task.canExecute ? addressLines(task.address) : [];
 
   return (
     <section className="delivery-detail" aria-labelledby="delivery-detail-title">
@@ -64,7 +64,7 @@ export function ActorTaskDetail({ task, onAction, busy }) {
       <div className="delivery-detail__facts">
         <div className="delivery-fact">
           <span className="delivery-fact__label">Deliver to</span>
-          <strong>{task.recipientName || 'Recipient name unavailable'}</strong>
+          <strong>{task.canExecute ? (task.recipientName || 'Recipient name unavailable') : 'Recipient details hidden'}</strong>
           {address.length ? <address>{address.map((line) => <span key={line}>{line}</span>)}</address>
             : <span className="delivery-muted">Address unavailable. Contact the business owner before starting.</span>}
         </div>
@@ -82,7 +82,7 @@ export function ActorTaskDetail({ task, onAction, busy }) {
 
       <div className="delivery-items">
         <h3>Order items</h3>
-        {task.items?.length ? <ul>{task.items.map((item, index) => (
+        {task.canExecute && task.items?.length ? <ul>{task.items.map((item, index) => (
           <li key={`${item.name}-${index}`}><span>{item.name || 'Item'}</span><span>Qty {item.quantity}</span></li>
         ))}</ul> : <p className="delivery-muted">Item summary unavailable.</p>}
       </div>
