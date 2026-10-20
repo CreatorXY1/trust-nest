@@ -95,6 +95,7 @@ import {
   AdminPaymentsReportsData,
   AdminPaymentsActionResult,
   OpenDeliveryCompletionGateRequest,
+  CloseDeliveryCompletionGateRequest,
   DeliveryCompletionGateChangeResult,
 } from '../shared/ipc-contracts';
 
@@ -1423,6 +1424,21 @@ export class AdminApiClient {
     token: string,
     req: OpenDeliveryCompletionGateRequest
   ): Promise<DeliveryCompletionGateChangeResult> {
+    return this.changeDeliveryCompletionGate(token, 'OPEN', req);
+  }
+
+  public async closeDeliveryCompletionGate(
+    token: string,
+    req: CloseDeliveryCompletionGateRequest
+  ): Promise<DeliveryCompletionGateChangeResult> {
+    return this.changeDeliveryCompletionGate(token, 'CLOSED', req);
+  }
+
+  private async changeDeliveryCompletionGate(
+    token: string,
+    state: 'OPEN' | 'CLOSED',
+    req: OpenDeliveryCompletionGateRequest | CloseDeliveryCompletionGateRequest
+  ): Promise<DeliveryCompletionGateChangeResult> {
     const response = await this.fetchWithTimeout(
       `${this.baseUrl}/admin/delivery/runtime-gates/DELIVERY_COMPLETION`,
       {
@@ -1433,7 +1449,7 @@ export class AdminApiClient {
           Accept: 'application/json',
           'User-Agent': 'TrustNest-AdminElectron/1.0.0',
         },
-        body: JSON.stringify({ ...req, state: 'OPEN' }),
+        body: JSON.stringify({ ...req, state }),
       }
     );
 
@@ -1452,7 +1468,7 @@ export class AdminApiClient {
         ? Number(body.gate.version)
         : Number.NaN;
     if (body.gate?.gate_id !== 'DELIVERY_COMPLETION'
-      || body.gate.state !== 'OPEN'
+      || body.gate.state !== state
       || !Number.isSafeInteger(version)) {
       throw new ApiError('Server returned an unexpected gate-change result', response.status);
     }

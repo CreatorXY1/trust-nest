@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import type { AdminApi } from '../../../preload/index';
-import type { OpenDeliveryCompletionGateRequest } from '../../../shared/ipc-contracts';
+import type { CloseDeliveryCompletionGateRequest, OpenDeliveryCompletionGateRequest } from '../../../shared/ipc-contracts';
 import { ApiError, AppError, DeliveryCompletionPrerequisiteIdSchema } from '../../../shared/ipc-contracts';
 
 const PREREQUISITES = DeliveryCompletionPrerequisiteIdSchema.options;
 const CONFIRMATION_PHRASE = 'OPEN DELIVERY_COMPLETION';
+const CLOSE_CONFIRMATION_PHRASE = 'CLOSE DELIVERY_COMPLETION';
 
 // Human-readable labels for each prerequisite
 const PREREQ_LABELS: Record<string, string> = {
@@ -26,6 +27,7 @@ interface Props {
 }
 
 export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, onForbidden }) => {
+  const [mode, setMode] = useState<'OPEN' | 'CLOSED'>('OPEN');
   const [expectedVersion, setExpectedVersion] = useState('');
   const [freshSnapshotConfirmed, setFreshSnapshotConfirmed] = useState(false);
   const [changeReason, setChangeReason] = useState('');
@@ -35,7 +37,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ version: number; changedAt: string | null } | null>(null);
+  const [result, setResult] = useState<{ state: 'OPEN' | 'CLOSED'; version: number; changedAt: string | null } | null>(null);
   const [copiedIds, setCopiedIds] = useState<Record<string, boolean>>({});
 
   const completeEvidence = useMemo(() => PREREQUISITES.filter((id) =>
@@ -45,10 +47,12 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
   const versionValue = Number(expectedVersion);
   const hasValidVersion = expectedVersion.trim().length > 0 && Number.isSafeInteger(versionValue) && versionValue >= 1;
 
+  const isClosing = mode === 'CLOSED';
+  const confirmationPhrase = isClosing ? CLOSE_CONFIRMATION_PHRASE : CONFIRMATION_PHRASE;
   const canSubmit = hasValidVersion
-    && completeEvidence.length === PREREQUISITES.length
+    && (isClosing || completeEvidence.length === PREREQUISITES.length)
     && freshSnapshotConfirmed
-    && confirmation === CONFIRMATION_PHRASE
+    && confirmation === confirmationPhrase
     && changeReason.trim().length > 0
     && changeReference.trim().length > 0
     && !busy;
@@ -82,27 +86,32 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
       return;
     }
 
-    const accepted = window.confirm(
-      `You are requesting an audited production state change from CLOSED to OPEN for DELIVERY_COMPLETION using expected version ${version}. Continue?`
-    );
+    const accepted = window.confirm(isClosing
+      ? `You are requesting an audited production state change from OPEN to CLOSED for DELIVERY_COMPLETION using expected version ${version}. Delivery completion will be disabled. Continue?`
+      : `You are requesting an audited production state change from CLOSED to OPEN for DELIVERY_COMPLETION using expected version ${version}. Continue?`);
     if (!accepted) return;
 
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      const request: OpenDeliveryCompletionGateRequest = {
-        expectedVersion: version,
-        reason: changeReason.trim(),
-        evidenceReference: changeReference.trim(),
-        prerequisiteEvidence: PREREQUISITES.map((id) => ({
-          id,
-          status: 'VERIFIED',
-          evidenceReference: evidenceReferences[id].trim(),
-        })),
-      };
-      const gate = await api.openDeliveryCompletionGate(request);
-      setResult({ version: gate.version, changedAt: gate.changed_at ?? null });
+      const gate = isClosing
+        ? await api.closeDeliveryCompletionGate({
+          expectedVersion: version,
+          reason: changeReason.trim(),
+          evidenceReference: changeReference.trim(),
+        } satisfies CloseDeliveryCompletionGateRequest)
+        : await api.openDeliveryCompletionGate({
+          expectedVersion: version,
+          reason: changeReason.trim(),
+          evidenceReference: changeReference.trim(),
+          prerequisiteEvidence: PREREQUISITES.map((id) => ({
+            id,
+            status: 'VERIFIED',
+            evidenceReference: evidenceReferences[id].trim(),
+          })),
+        } satisfies OpenDeliveryCompletionGateRequest);
+      setResult({ state: gate.state, version: gate.version, changedAt: gate.changed_at ?? null });
       setConfirmation('');
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'The governed gate request failed.';
@@ -158,9 +167,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
           <div>
             <h1 id="delivery-gate-title" className="bento-page-title">Delivery Completion Gate</h1>
             <p className="bento-page-desc">
-              One-time, gate-specific production operation. This control can only request{' '}
-              <span style={{ fontFamily: 'var(--bento-font-mono)', fontWeight: 600, color: 'var(--bento-primary-container)' }}>OPEN</span>{' '}
-              for{' '}
+              Governed, version-checked production operation for{' '}
               <span style={{ fontFamily: 'var(--bento-font-mono)', fontWeight: 600, color: 'var(--bento-text-strong)' }}>DELIVERY_COMPLETION</span>.
             </p>
           </div>
@@ -171,6 +178,35 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
             </span>
           </div>
         </section>
+
+        <div role="group" aria-label="Delivery completion gate action" style={{ display: 'flex', gap: '0.75rem', marginBottom: '1rem' }}>
+          {(['OPEN', 'CLOSED'] as const).map((state) => (
+            <button
+              key={state}
+              type="button"
+              aria-pressed={mode === state}
+              onClick={() => {
+                if (mode === state) return;
+                setMode(state);
+                setFreshSnapshotConfirmed(false);
+                setConfirmation('');
+                setError(null);
+                setResult(null);
+              }}
+              style={{
+                border: '1px solid var(--bento-border-strong)',
+                borderRadius: '0.5rem',
+                padding: '0.625rem 1rem',
+                background: mode === state ? 'var(--bento-primary-container)' : 'var(--bento-surface-low)',
+                color: mode === state ? '#fff' : 'var(--bento-text-body)',
+                cursor: 'pointer',
+                fontWeight: 700,
+              }}
+            >
+              {state === 'OPEN' ? 'Request opening' : 'Request closure'}
+            </button>
+          ))}
+        </div>
 
         {/* ── Concurrency Warning Banner ── */}
         <section
@@ -184,7 +220,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
           <div className="bento-warning-content">
             <p className="bento-warning-title">Critical Production Concurrency Rule</p>
             <p className="bento-warning-desc">
-              The client cannot read the current gate state or create a snapshot; obtain the authoritative gate version from a fresh read-only production snapshot immediately before submission. A stale version is rejected by the server.
+              The client cannot read the current gate state or create a snapshot. Immediately before submitting, obtain a fresh read-only production snapshot that confirms the gate is {isClosing ? 'OPEN' : 'CLOSED'}, then enter its exact gate version. A stale version is rejected by the server.
             </p>
           </div>
           <button
@@ -266,7 +302,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                   </div>
                   <p id="delivery-gate-version-help" className="bento-version-hint">
                     <i className="bento-version-hint-icon ti ti-info-circle" />
-                    Must match latest partition transaction ledger ID.
+                    Must match delivery_runtime_gates.version in the fresh snapshot.
                   </p>
                 </div>
 
@@ -274,7 +310,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                 <div className="bento-status-meta-box">
                   <div className="bento-status-meta-row">
                     <span className="bento-status-meta-key">State Transition</span>
-                    <span className="bento-status-meta-val">LOCKED → OPEN</span>
+                    <span className="bento-status-meta-val">{isClosing ? 'OPEN → CLOSED' : 'CLOSED → OPEN'}</span>
                   </div>
                   <div className="bento-status-meta-row">
                     <span className="bento-status-meta-key">Scope</span>
@@ -291,7 +327,12 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
               <div className="bento-execution-card">
                 <div className="bento-execution-header">
                   <span className="bento-execution-label">Execution Status</span>
-                  {completeEvidence.length === PREREQUISITES.length ? (
+                  {isClosing ? (
+                    <span className="bento-attestation-badge bento-attestation-badge--ready">
+                      <span className="bento-attestation-dot bento-attestation-dot--ready" />
+                      CLOSURE DOES NOT OPEN GATE
+                    </span>
+                  ) : completeEvidence.length === PREREQUISITES.length ? (
                     <span className="bento-attestation-badge bento-attestation-badge--ready">
                       <span className="bento-attestation-dot bento-attestation-dot--ready" />
                       ALL VERIFIED
@@ -304,7 +345,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                   )}
                 </div>
 
-                <div className="bento-checklist-box">
+                {!isClosing && <div className="bento-checklist-box">
                   <div className="bento-checklist-row">
                     <span className="bento-checklist-label">Checklist Completion</span>
                     <span className="bento-checklist-count" id="completion-counter">
@@ -318,7 +359,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                       style={{ width: `${checkedPercent}%` }}
                     />
                   </div>
-                </div>
+                </div>}
 
                 {/* Snapshot confirmation */}
                 <label className="delivery-gate-snapshot-attestation" style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', cursor: 'pointer', fontSize: '0.75rem', fontFamily: 'var(--bento-font-body)', color: 'var(--bento-text-body)', lineHeight: 1.5 }}>
@@ -329,7 +370,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                     style={{ marginTop: '0.125rem', accentColor: 'var(--bento-primary-container)', cursor: 'pointer' }}
                   />
                   <span>
-                    I just obtained a fresh read-only snapshot through the approved operational process and confirmed DELIVERY_COMPLETION is CLOSED. This is my attestation; the client cannot verify the snapshot.
+                    I just obtained a fresh read-only snapshot through the approved operational process and confirmed DELIVERY_COMPLETION is {isClosing ? 'OPEN' : 'CLOSED'}. This is my attestation; the client cannot verify the snapshot.
                   </span>
                 </label>
 
@@ -393,12 +434,12 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                     className="bento-confirmation-input"
                     type="text"
                     autoComplete="off"
-                    placeholder={CONFIRMATION_PHRASE}
+                    placeholder={confirmationPhrase}
                     value={confirmation}
                     onChange={(e) => setConfirmation(e.target.value)}
                   />
                   <p className="bento-confirmation-hint">
-                    Type exactly: <strong style={{ fontFamily: 'var(--bento-font-mono)' }}>{CONFIRMATION_PHRASE}</strong>
+                    Type exactly: <strong style={{ fontFamily: 'var(--bento-font-mono)' }}>{confirmationPhrase}</strong>
                   </p>
                 </div>
 
@@ -409,12 +450,12 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                   className="bento-open-gate-btn"
                   disabled={!canSubmit}
                 >
-                  <i className="ti ti-lock-open" />
-                  {busy ? 'Submitting governed change…' : 'Open DELIVERY_COMPLETION'}
+                  <i className={isClosing ? 'ti ti-lock' : 'ti ti-lock-open'} />
+                  {busy ? 'Submitting governed change…' : `${isClosing ? 'Close' : 'Open'} DELIVERY_COMPLETION`}
                 </button>
 
                 <p className="bento-gate-warning-text">
-                  This action triggers irreversible delivery runtime finalization.
+                  {isClosing ? 'Closing disables delivery completion until a separately governed opening.' : 'Opening enables delivery completion within the approved scope.'}
                 </p>
 
                 {/* Error / Result feedback */}
@@ -430,7 +471,7 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                       ✓ Gate change accepted by server
                     </p>
                     <p className="bento-gate-result-detail">
-                      DELIVERY_COMPLETION is OPEN at version {result.version}.
+                      DELIVERY_COMPLETION is {result.state} at version {result.version}.
                       {result.changedAt ? ` Changed at ${new Date(result.changedAt).toLocaleString()}.` : ''}
                     </p>
                     <p className="bento-gate-result-detail">
@@ -448,13 +489,30 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
                 <div>
                   <p className="bento-zero-trust-title">Zero-Trust Enforcement</p>
                   <p className="bento-zero-trust-desc">
-                    Audit trails are replicated to 3 cold regions. <span>Verification unavailable in client</span>.
+                    The backend requires an active Platform Governance assignment and records each accepted state change in the operational audit table.
                   </p>
                 </div>
               </div>
             </div>
 
             {/* ── RIGHT COLUMN: Attestation Table ── */}
+            {isClosing ? (
+              <section className="bento-attestation-section" aria-labelledby="delivery-gate-close-title">
+                <div className="bento-attestation-header">
+                  <div>
+                    <h2 id="delivery-gate-close-title" className="bento-attestation-title">Governed closure</h2>
+                    <p className="bento-attestation-desc">
+                      Closing requires a fresh snapshot confirming the gate is OPEN, the exact current version, a reason, and a supporting change record reference. The backend checks assignment, permission, and version, then records the transition and audit entry transactionally.
+                    </p>
+                  </div>
+                </div>
+                <div className="bento-checklist-box">
+                  <p className="bento-checklist-label" style={{ margin: 0 }}>
+                    Closure does not require the nine opening attestations. Do not use this action to reopen the gate.
+                  </p>
+                </div>
+              </section>
+            ) : (
             <div className="bento-attestation-section" aria-labelledby="delivery-gate-evidence-title">
               {/* Table Header */}
               <div className="bento-attestation-header">
@@ -580,11 +638,12 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
               <div className="bento-attestation-footer">
                 <div className="bento-attestation-footer-left">
                   <i className="bento-attestation-footer-icon ti ti-archive" />
-                  <span>Cryptographic verification: SHA256-Merkle rooted ledger</span>
+                  <span>The backend records these references; it does not inspect the cited artifacts.</span>
                 </div>
                 <span className="bento-attestation-record-id">Record ID: TN-RTG-{new Date().getFullYear()}-{String(new Date().getMonth() + 1).padStart(2, '0')}-{String(new Date().getDate()).padStart(2, '0')}</span>
               </div>
             </div>
+            )}
           </div>
         </form>
 
@@ -594,14 +653,13 @@ export const DeliveryCompletionGateView: React.FC<Props> = ({ api, onAuthError, 
             <span className={`bento-runtime-strip-dot${result ? '' : ' bento-runtime-strip-dot--unknown'}`} />
             <span className="bento-runtime-strip-text">
               {result
-                ? 'Gate change accepted. Cluster Gate Daemon processes are authoritative.'
-                : 'Cluster Gate Daemon v4.19 online. Readiness Probe passing on all nodes.'}
+                ? 'Gate change accepted by the authoritative server.'
+                : 'Gate state is not loaded in this client. Use a fresh read-only production snapshot before any change.'}
             </span>
           </div>
           <div className="bento-runtime-strip-right">
-            <span>PING: 14ms</span>
-            <span>GATE_STATE: {result ? 'OPEN' : 'ATTESTATION_PENDING'}</span>
-            <span>LATENCY_SLO: OK</span>
+            <span>GATE_STATE: {result?.state ?? 'NOT_LOADED'}</span>
+            <span>SNAPSHOT: {freshSnapshotConfirmed ? 'OPERATOR_ATTESTED' : 'NOT_CONFIRMED'}</span>
           </div>
         </section>
       </div>

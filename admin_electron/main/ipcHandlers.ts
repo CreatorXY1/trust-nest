@@ -45,6 +45,7 @@ import {
   PaymentsFreezeRequestSchema,
   PaymentsAdjustmentRequestSchema,
   OpenDeliveryCompletionGateRequestSchema,
+  CloseDeliveryCompletionGateRequestSchema,
   // Job 2.6.2 Gate 4 — Enrollment schemas
   RegisterEnrollmentRequestSchema,
   EnrollmentProvisionRequestSchema,
@@ -816,6 +817,11 @@ export function registerIpcHandlers({
     (_, rawPayload: unknown): Promise<IpcResult<DeliveryCompletionGateChangeResult>> =>
       handleAuthenticated(rawPayload, OpenDeliveryCompletionGateRequestSchema,
         (token, req) => apiClient.openDeliveryCompletionGate(token, req)));
+
+  ipcMain.handle(ADMIN_CHANNELS.DELIVERY_COMPLETION_GATE_CLOSE,
+    (_, rawPayload: unknown): Promise<IpcResult<DeliveryCompletionGateChangeResult>> =>
+      handleAuthenticated(rawPayload, CloseDeliveryCompletionGateRequestSchema,
+        (token, req) => apiClient.closeDeliveryCompletionGate(token, req)));
 
   // ── Job 2.6.2 Gate 4 — Enrollment Handlers ──────────────────────────────
 

@@ -44,18 +44,17 @@ export default function StoreHubPayoutPanel({ role }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [sellerReason, setSellerReason] = useState('');
-  const [reviewReasons, setReviewReasons] = useState({});
   const [selectedRequestId, setSelectedRequestId] = useState('');
   const [destination, setDestination] = useState(emptyDestination);
 
   const refresh = useCallback(async () => {
     const [nextOverview, nextRequests] = await Promise.all([
       authAPI.storeHubPayoutOverview(),
-      isManager ? authAPI.storeHubPayoutChangeRequests() : Promise.resolve([]),
+      authAPI.storeHubPayoutChangeRequests(),
     ]);
     setOverview(nextOverview);
     setRequests(Array.isArray(nextRequests) ? nextRequests : []);
-  }, [isManager]);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -67,6 +66,8 @@ export default function StoreHubPayoutPanel({ role }) {
   }, [refresh]);
 
   const approvedRequests = useMemo(() => requests.filter((request) => request.status === 'APPROVED'), [requests]);
+  const hasUnfinishedRequest = requests.some((request) => ['OPEN', 'APPROVED'].includes(request.status));
+  const isEWallet = destination.method === 'GCASH' || destination.method === 'MAYA';
 
   async function runAction(action, successMessage) {
     setBusy(true);
@@ -95,17 +96,6 @@ export default function StoreHubPayoutPanel({ role }) {
     }, 'Payout change request sent to the business Manager.');
   }
 
-  function reviewRequest(request, decision) {
-    const reason = String(reviewReasons[request.id] ?? '').trim();
-    if (decision === 'DECLINED' && reason.length < 10) {
-      setError('Enter at least 10 characters explaining why the request is declined.');
-      setMessage('');
-      return;
-    }
-    runAction(() => authAPI.reviewStoreHubPayoutChange(request.id, decision, reason || undefined),
-      decision === 'APPROVED' ? 'Request approved. The Manager may now submit the replacement destination.' : 'Request declined.');
-  }
-
   function submitDestination(event) {
     event.preventDefault();
     if (!selectedRequestId) {
@@ -116,13 +106,16 @@ export default function StoreHubPayoutPanel({ role }) {
       await authAPI.submitStoreHubPayoutDestination({ ...destination, requestId: selectedRequestId });
       setDestination(emptyDestination);
       setSelectedRequestId('');
-    }, 'New destination submitted for TrustNest Admin/Finance verification. It is not active until verified.');
+    }, 'Payout destination submitted for TrustNest Admin/Finance verification. It is not active until verified.');
   }
 
   return (
     <section className={`mt-6 rounded-2xl border border-slate-200 p-5 shadow-sm${role === 'SELLER' ? ' store-hub-payout-panel--seller' : ' bg-white'}`} aria-labelledby="store-hub-payout-title">
       <p className={`text-sm font-semibold uppercase tracking-wide${role === 'SELLER' ? ' store-hub-payout-eyebrow' : ' text-emerald-700'}`}>Store Hub · {isManager ? 'Manager' : 'Seller'}</p>
-      <h2 id="store-hub-payout-title" className="mt-1 text-xl font-bold text-slate-900">Business payout</h2>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="store-hub-payout-title" className="text-xl font-bold text-slate-900">Business payout</h2>
+        <button type="button" onClick={() => { setLoading(true); setError(''); refresh().catch((failure) => setError(failure.message || 'Payout information could not be loaded.')).finally(() => setLoading(false)); }} disabled={busy || loading} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50">Refresh payout status</button>
+      </div>
       <p className={`mt-2 text-sm${role === 'SELLER' ? ' store-hub-payout-copy' : ' text-slate-600'}`}>Payout destination changes are reviewed and versioned. Only masked account details are shown here. This workspace does not provide escrow or payment controls.</p>
       {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
       {message && <p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{message}</p>}
@@ -133,63 +126,54 @@ export default function StoreHubPayoutPanel({ role }) {
 
       {!loading && !overview && !error && <p className={`mt-5 text-sm${role === 'SELLER' ? ' store-hub-payout-copy' : ' text-slate-600'}`}>Payout status is unavailable.</p>}
 
-      {!isManager && <form className="mt-5 grid gap-3 rounded-xl border border-slate-200 p-4" onSubmit={submitChangeRequest}>
-        <div><h3 className="font-semibold text-slate-900">Request a destination change</h3><p className={`mt-1 text-sm${role === 'SELLER' ? ' store-hub-payout-copy' : ' text-slate-600'}`}>Explain why a change is needed. The Manager reviews the request and submits any new account details.</p></div>
-        <label className={`grid gap-1 text-sm font-medium${role === 'SELLER' ? ' store-hub-payout-label' : ' text-slate-700'}`}>Reason
-          <textarea required minLength={10} maxLength={500} rows={3} value={sellerReason} onChange={(event) => setSellerReason(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2" />
-        </label>
-        <button type="submit" disabled={busy || sellerReason.trim().length < 10} className="store-hub-payout-primary w-fit rounded-lg px-4 py-2 font-semibold disabled:cursor-not-allowed">{busy ? 'Sending…' : 'Send request to Manager'}</button>
-      </form>}
-
-      {isManager && <div className="mt-5 grid gap-5">
-        <section aria-labelledby="payout-requests-title" className="rounded-xl border border-slate-200 p-4">
-          <h3 id="payout-requests-title" className="font-semibold text-slate-900">Seller change requests</h3>
-          {requests.length === 0 ? <p className="mt-2 text-sm text-slate-600">No payout change requests yet.</p> : <ul className="mt-3 grid gap-3">
+      {!isManager && <>
+        <section aria-labelledby="seller-payout-requests-title" className="mt-5 grid gap-3 rounded-xl border border-slate-200 p-4">
+          <div><h3 id="seller-payout-requests-title" className="font-semibold text-slate-900">My payout change requests</h3><p className="mt-1 text-sm text-slate-600">Once the Manager approves a request, enter the new bank or e-wallet details below. Finance must verify them before they become active.</p></div>
+          {requests.length === 0 ? <p className="text-sm text-slate-600">No change requests yet.</p> : <ul className="grid gap-2">
             {requests.map((request) => <li key={request.id} className="rounded-lg bg-slate-50 p-3">
-              <div className="flex flex-wrap justify-between gap-2"><p className="font-medium text-slate-900">{request.requested_by_name || 'Seller'} · {label(request.status)}</p><time className="text-xs text-slate-500">{dateLabel(request.created_at)}</time></div>
-              <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{request.reason}</p>
-              {request.review_reason && <p className="mt-2 text-sm text-slate-600">Manager note: {request.review_reason}</p>}
-              {request.status === 'OPEN' && <div className="mt-3 grid gap-2">
-                <label className="grid gap-1 text-sm font-medium text-slate-700">Decision note <span className="font-normal text-slate-500">Required to decline (10–500 characters); optional to approve.</span>
-                  <textarea rows={2} maxLength={500} value={reviewReasons[request.id] ?? ''} onChange={(event) => setReviewReasons((current) => ({ ...current, [request.id]: event.target.value }))} className="rounded-lg border border-slate-300 px-3 py-2" />
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={busy} onClick={() => reviewRequest(request, 'APPROVED')} className="rounded-lg bg-emerald-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Approve</button>
-                  <button type="button" disabled={busy || String(reviewReasons[request.id] ?? '').trim().length < 10} onClick={() => reviewRequest(request, 'DECLINED')} className="rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-800 disabled:opacity-50">Decline</button>
-                </div>
-              </div>}
+              <div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-slate-900">{label(request.status)}</span><time className="text-xs text-slate-500">{dateLabel(request.created_at)}</time></div>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{request.reason}</p>
+              {request.review_reason && <p className="mt-1 text-sm text-slate-600">Manager note: {request.review_reason}</p>}
             </li>)}
           </ul>}
         </section>
 
-        <section aria-labelledby="payout-destination-submit-title" className="rounded-xl border border-slate-200 p-4">
-          <h3 id="payout-destination-submit-title" className="font-semibold text-slate-900">Submit replacement destination</h3>
-          <p className="mt-1 text-sm text-slate-600">Only an approved Seller request can authorize this submission. The account identifier is encrypted by the server and returned only in masked form.</p>
-          <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={submitDestination}>
-            <label className="grid gap-1 text-sm font-medium text-slate-700">Approved request
-              <select required value={selectedRequestId} onChange={(event) => setSelectedRequestId(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2">
-                <option value="">Select approved request</option>
-                {approvedRequests.map((request) => <option key={request.id} value={request.id}>{dateLabel(request.created_at)} · {request.requested_by_name || 'Seller'} · {request.id.slice(0, 8)}</option>)}
-              </select>
-            </label>
-            <label className="grid gap-1 text-sm font-medium text-slate-700">Method
-              <input value="Bank account" readOnly className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2" />
-            </label>
-            <label className="grid gap-1 text-sm font-medium text-slate-700">Account holder name
-              <input required minLength={2} maxLength={120} autoComplete="off" value={destination.accountHolderName} onChange={(event) => setDestination((current) => ({ ...current, accountHolderName: event.target.value }))} className="rounded-lg border border-slate-300 px-3 py-2" />
-            </label>
-            <label className="grid gap-1 text-sm font-medium text-slate-700">Bank or provider
-              <input required minLength={2} maxLength={100} autoComplete="off" value={destination.provider} onChange={(event) => setDestination((current) => ({ ...current, provider: event.target.value }))} className="rounded-lg border border-slate-300 px-3 py-2" />
-            </label>
-            <label className="grid gap-1 text-sm font-medium text-slate-700 sm:col-span-2">Account identifier
-              <input required minLength={6} maxLength={40} type="text" inputMode="text" autoComplete="off" spellCheck="false" value={destination.accountIdentifier} onChange={(event) => setDestination((current) => ({ ...current, accountIdentifier: event.target.value }))} className="rounded-lg border border-slate-300 px-3 py-2" />
-              <span className="font-normal text-slate-500">Enter 6–34 letters or digits (spaces and hyphens are ignored). Never enter a PIN, password, or OTP.</span>
-            </label>
-            <div className="sm:col-span-2"><button type="submit" disabled={busy || !selectedRequestId || approvedRequests.length === 0} className="rounded-lg bg-emerald-800 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'Submitting…' : 'Submit for Admin/Finance verification'}</button></div>
-          </form>
-          {approvedRequests.length === 0 && <p className="mt-2 text-sm text-slate-600">No approved Seller request is available to authorize a destination change.</p>}
-        </section>
-      </div>}
+        <form className="mt-4 grid gap-3 rounded-xl border border-slate-200 p-4" onSubmit={submitChangeRequest}>
+          <div><h3 className="font-semibold text-slate-900">Request a destination change</h3><p className="mt-1 text-sm text-slate-600">Explain why the business needs a new destination. The Manager must approve before you can submit its details.</p></div>
+          <label className="grid gap-1 text-sm font-medium text-slate-700">Reason
+            <textarea required minLength={10} maxLength={500} rows={3} value={sellerReason} onChange={(event) => setSellerReason(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+          <button type="submit" disabled={busy || hasUnfinishedRequest || sellerReason.trim().length < 10} className="store-hub-payout-primary w-fit rounded-lg px-4 py-2 font-semibold disabled:cursor-not-allowed">{busy ? 'Sending…' : 'Send request to Manager'}</button>
+          {hasUnfinishedRequest && <p className="text-sm text-slate-600">Finish the existing open or approved request before starting another change.</p>}
+        </form>
+
+        {approvedRequests.length > 0 && <form className="mt-4 grid gap-3 rounded-xl border border-slate-200 p-4" onSubmit={submitDestination}>
+          <div><h3 className="font-semibold text-slate-900">Submit the approved payout destination</h3><p className="mt-1 text-sm text-slate-600">The account number is encrypted and shown only in masked form after submission. Never enter a PIN, password, or OTP.</p></div>
+          <label className="grid gap-1 text-sm font-medium text-slate-700">Approved request
+            <select required value={selectedRequestId} onChange={(event) => setSelectedRequestId(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2">
+              <option value="">Select approved request</option>
+              {approvedRequests.map((request) => <option key={request.id} value={request.id}>{dateLabel(request.created_at)} · {request.id.slice(0, 8)}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-medium text-slate-700">Destination type
+            <select value={destination.method} onChange={(event) => setDestination((current) => ({ ...current, method: event.target.value, provider: '' }))} className="rounded-lg border border-slate-300 px-3 py-2">
+              <option value="BANK_ACCOUNT">Bank account</option><option value="GCASH">GCash</option><option value="MAYA">Maya</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-medium text-slate-700">Account holder name
+            <input required minLength={2} maxLength={120} autoComplete="off" value={destination.accountHolderName} onChange={(event) => setDestination((current) => ({ ...current, accountHolderName: event.target.value }))} className="rounded-lg border border-slate-300 px-3 py-2" />
+          </label>
+          {!isEWallet && <label className="grid gap-1 text-sm font-medium text-slate-700">Bank name
+            <input required minLength={2} maxLength={100} autoComplete="off" value={destination.provider} onChange={(event) => setDestination((current) => ({ ...current, provider: event.target.value }))} className="rounded-lg border border-slate-300 px-3 py-2" />
+          </label>}
+          <label className="grid gap-1 text-sm font-medium text-slate-700">{isEWallet ? 'Wallet mobile number' : 'Bank account number'}
+            <input required minLength={isEWallet ? 10 : 6} maxLength={isEWallet ? 16 : 34} type="text" inputMode={isEWallet ? 'tel' : 'text'} autoComplete="off" spellCheck="false" placeholder={isEWallet ? '09XXXXXXXXX or +639XXXXXXXXX' : ''} value={destination.accountIdentifier} onChange={(event) => setDestination((current) => ({ ...current, accountIdentifier: event.target.value }))} className="rounded-lg border border-slate-300 px-3 py-2" />
+            <span className="font-normal text-slate-500">{isEWallet ? 'Enter a Philippine mobile number linked to this wallet.' : 'Enter 6–34 letters or digits; spaces and hyphens are ignored.'} Never enter a PIN, password, or OTP.</span>
+          </label>
+          <button type="submit" disabled={busy || !selectedRequestId} className="store-hub-payout-primary w-fit rounded-lg px-4 py-2 font-semibold disabled:cursor-not-allowed">{busy ? 'Submitting…' : 'Submit for Admin/Finance verification'}</button>
+        </form>}
+      </>}
+
     </section>
   );
 }

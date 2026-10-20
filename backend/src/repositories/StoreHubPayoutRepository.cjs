@@ -45,13 +45,14 @@ class StoreHubPayoutRepository {
         return result.rows[0];
     }
 
-    async listChangeRequests(businessId) {
+    async listChangeRequests(businessId, requesterId = null) {
         const result = await this.db.query(`SELECT r.id,r.reason,r.status,r.review_reason,r.created_at,r.reviewed_at,
                 r.requested_by,u.name AS requested_by_name,r.reviewed_by,reviewer.name AS reviewed_by_name
             FROM store_hub_payout_change_requests r
             JOIN users u ON u.id=r.requested_by
             LEFT JOIN users reviewer ON reviewer.id=r.reviewed_by
-            WHERE r.business_id=$1 ORDER BY r.created_at DESC LIMIT 100`, [businessId]);
+            WHERE r.business_id=$1 AND ($2::uuid IS NULL OR r.requested_by=$2)
+            ORDER BY r.created_at DESC LIMIT 100`, [businessId, requesterId]);
         return result.rows;
     }
 
@@ -70,7 +71,7 @@ class StoreHubPayoutRepository {
     async submitDestination({ id,businessId,actorId,requestId,method,holder,provider,encrypted,last4,traceId }, client) {
         await client.query('SELECT id FROM businesses WHERE id=$1 FOR UPDATE', [businessId]);
         const request = await client.query(`SELECT id FROM store_hub_payout_change_requests
-            WHERE id=$1 AND business_id=$2 AND status='APPROVED' FOR UPDATE`, [requestId,businessId]);
+            WHERE id=$1 AND business_id=$2 AND requested_by=$3 AND status='APPROVED' FOR UPDATE`, [requestId,businessId,actorId]);
         if (!request.rowCount) return null;
         const versionResult = await client.query(`SELECT COALESCE(MAX(version),0)::int AS version
             FROM store_hub_payout_destinations WHERE business_id=$1`, [businessId]);
@@ -85,7 +86,7 @@ class StoreHubPayoutRepository {
             reviewed_at=NOW(),completed_destination_id=$2 WHERE id=$3 AND business_id=$4 AND status='APPROVED'`,
         [actorId,id,requestId,businessId]);
         await this.writeEvent({ businessId, actorId, eventType: 'DESTINATION_SUBMITTED', targetId: id,
-            reason: 'Manager submitted a new payout destination version.', requestId: traceId }, client);
+            reason: 'Seller submitted a new payout destination version.', requestId: traceId }, client);
         return inserted.rows[0] ?? null;
     }
 

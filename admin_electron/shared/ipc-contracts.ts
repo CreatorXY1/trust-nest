@@ -103,6 +103,7 @@ export const ADMIN_CHANNELS = {
 
   // Platform Governance — narrowly scoped DELIVERY_COMPLETION gate change
   DELIVERY_COMPLETION_GATE_OPEN: 'admin:delivery:completionGate:open',
+  DELIVERY_COMPLETION_GATE_CLOSE: 'admin:delivery:completionGate:close',
 
   // Job 2.6.2 Gate 4 — Enrollment channels
   REGISTER_ENROLLMENT: 'admin:register:enrollment',        // unauthenticated — registration page
@@ -1478,9 +1479,16 @@ export const OpenDeliveryCompletionGateRequestSchema = z.object({
 });
 export type OpenDeliveryCompletionGateRequest = z.infer<typeof OpenDeliveryCompletionGateRequestSchema>;
 
+export const CloseDeliveryCompletionGateRequestSchema = z.object({
+  expectedVersion: z.number().int().positive().safe(),
+  reason: z.string().trim().min(1, 'A close reason is required').max(1024),
+  evidenceReference: z.string().trim().min(1, 'A change record reference is required').max(512),
+}).strict();
+export type CloseDeliveryCompletionGateRequest = z.infer<typeof CloseDeliveryCompletionGateRequestSchema>;
+
 export interface DeliveryCompletionGateChangeResult {
   gate_id: 'DELIVERY_COMPLETION';
-  state: 'OPEN';
+  state: 'OPEN' | 'CLOSED';
   version: number;
   owner_subject_type?: string | null;
   owner_subject_id?: string | null;

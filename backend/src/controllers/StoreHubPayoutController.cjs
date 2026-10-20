@@ -22,7 +22,8 @@ class StoreHubPayoutController {
             reason:req.body?.reason, requestId:req.id ?? req.requestId }),201);
 
     listRequests = (req,res) => this.run(res,'StoreHubPayoutRequests','Failed to load payout change requests.',
-        () => this.service.listChangeRequests(req.storeHubContext?.businessId));
+        () => this.service.listChangeRequests(req.storeHubContext?.businessId,
+            req.storeHubContext?.relationshipType === 'SELLER' ? req.user.id : null));
 
     reviewRequest = (req,res) => this.run(res,'StoreHubPayoutRequestReview','Failed to review payout change request.',
         () => this.service.reviewChangeRequest({ businessId:req.storeHubContext?.businessId, requestId:req.params.requestId,

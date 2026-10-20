@@ -514,7 +514,7 @@ function createStoreHubReadinessContracts() {
             ['store_hub_payout_destinations','store_hub_payout_destinations_submitted_by_fkey','f',['submitted_by','references users(id)','on delete restrict']],
             ['store_hub_payout_destinations','store_hub_payout_destinations_verified_by_fkey','f',['verified_by','references users(id)','on delete set null']],
             ['store_hub_payout_destinations','store_hub_payout_destinations_version_check','c',['version > 0']],
-            ['store_hub_payout_destinations','store_hub_payout_destinations_method_check','c',["method = 'bank_account'"]],
+            ['store_hub_payout_destinations','store_hub_payout_destinations_method_check','c',['bank_account','gcash','maya']],
             ['store_hub_payout_destinations','store_hub_payout_destinations_account_holder_name_check','c',['char_length(account_holder_name) >= 2','char_length(account_holder_name) <= 120']],
             ['store_hub_payout_destinations','store_hub_payout_destinations_provider_check','c',['char_length(provider) >= 2','char_length(provider) <= 100']],
             ['store_hub_payout_destinations','store_hub_payout_destinations_account_identifier_last4_check','c',['char_length(account_identifier_last4) = 4']],

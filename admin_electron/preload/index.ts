@@ -111,6 +111,7 @@ import {
   AdminPaymentsReportsData,
   AdminPaymentsActionResult,
   OpenDeliveryCompletionGateRequest,
+  CloseDeliveryCompletionGateRequest,
   DeliveryCompletionGateChangeResult,
 } from '../shared/ipc-contracts';
 
@@ -212,6 +213,7 @@ export interface AdminApi {
   freezeEscrow(req: PaymentsFreezeRequest): Promise<AdminPaymentsActionResult>;
   adjustEscrow(req: PaymentsAdjustmentRequest): Promise<AdminPaymentsActionResult>;
   openDeliveryCompletionGate(req: OpenDeliveryCompletionGateRequest): Promise<DeliveryCompletionGateChangeResult>;
+  closeDeliveryCompletionGate(req: CloseDeliveryCompletionGateRequest): Promise<DeliveryCompletionGateChangeResult>;
 }
 
 async function invokeChannel<T>(channel: string, payload?: unknown): Promise<T> {
@@ -339,6 +341,7 @@ const adminApi: AdminApi = {
   freezeEscrow: (req) => invokeChannel<AdminPaymentsActionResult>(ADMIN_CHANNELS.PAYMENTS_FREEZE, req),
   adjustEscrow: (req) => invokeChannel<AdminPaymentsActionResult>(ADMIN_CHANNELS.PAYMENTS_ADJUSTMENT, req),
   openDeliveryCompletionGate: (req) => invokeChannel<DeliveryCompletionGateChangeResult>(ADMIN_CHANNELS.DELIVERY_COMPLETION_GATE_OPEN, req),
+  closeDeliveryCompletionGate: (req) => invokeChannel<DeliveryCompletionGateChangeResult>(ADMIN_CHANNELS.DELIVERY_COMPLETION_GATE_CLOSE, req),
 };
 
 contextBridge.exposeInMainWorld('adminApi', adminApi);
