@@ -13,8 +13,8 @@ function dateLabel(value) {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 }
 
-function DestinationCard({ destination, title }) {
-  if (!destination) return <p className="text-sm text-slate-600">No payout destination has been submitted.</p>;
+function DestinationCard({ destination, title, isSeller }) {
+  if (!destination) return <p className={`mt-5 text-sm${isSeller ? ' store-hub-payout-copy' : ' text-slate-600'}`}>No payout destination has been submitted.</p>;
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -120,22 +120,22 @@ export default function StoreHubPayoutPanel({ role }) {
   }
 
   return (
-    <section className={`mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm${role === 'SELLER' ? ' store-hub-payout-panel--seller' : ''}`} aria-labelledby="store-hub-payout-title">
+    <section className={`mt-6 rounded-2xl border border-slate-200 p-5 shadow-sm${role === 'SELLER' ? ' store-hub-payout-panel--seller' : ' bg-white'}`} aria-labelledby="store-hub-payout-title">
       <p className={`text-sm font-semibold uppercase tracking-wide${role === 'SELLER' ? ' store-hub-payout-eyebrow' : ' text-emerald-700'}`}>Store Hub · {isManager ? 'Manager' : 'Seller'}</p>
       <h2 id="store-hub-payout-title" className="mt-1 text-xl font-bold text-slate-900">Business payout</h2>
-      <p className="mt-2 text-sm text-slate-600">Payout destination changes are reviewed and versioned. Only masked account details are shown here. This workspace does not provide escrow or payment controls.</p>
+      <p className={`mt-2 text-sm${role === 'SELLER' ? ' store-hub-payout-copy' : ' text-slate-600'}`}>Payout destination changes are reviewed and versioned. Only masked account details are shown here. This workspace does not provide escrow or payment controls.</p>
       {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
       {message && <p className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{message}</p>}
       {loading ? <p className="mt-5 text-sm text-slate-600" role="status">Loading payout status…</p> : overview && <div className="mt-5 grid gap-4">
-        <DestinationCard destination={overview.currentDestination} title={overview.ready ? 'Verified current destination' : 'Current destination'} />
-        {overview.latestDestination && overview.latestDestination.id !== overview.currentDestination?.id && <DestinationCard destination={overview.latestDestination} title="Latest submitted destination" />}
+        <DestinationCard destination={overview.currentDestination} title={overview.ready ? 'Verified current destination' : 'Current destination'} isSeller={role === 'SELLER'} />
+        {overview.latestDestination && overview.latestDestination.id !== overview.currentDestination?.id && <DestinationCard destination={overview.latestDestination} title="Latest submitted destination" isSeller={role === 'SELLER'} />}
       </div>}
 
-      {!loading && !overview && !error && <p className="mt-5 text-sm text-slate-600">Payout status is unavailable.</p>}
+      {!loading && !overview && !error && <p className={`mt-5 text-sm${role === 'SELLER' ? ' store-hub-payout-copy' : ' text-slate-600'}`}>Payout status is unavailable.</p>}
 
       {!isManager && <form className="mt-5 grid gap-3 rounded-xl border border-slate-200 p-4" onSubmit={submitChangeRequest}>
-        <div><h3 className="font-semibold text-slate-900">Request a destination change</h3><p className="mt-1 text-sm text-slate-600">Explain why a change is needed. The Manager reviews the request and submits any new account details.</p></div>
-        <label className="grid gap-1 text-sm font-medium text-slate-700">Reason
+        <div><h3 className="font-semibold text-slate-900">Request a destination change</h3><p className={`mt-1 text-sm${role === 'SELLER' ? ' store-hub-payout-copy' : ' text-slate-600'}`}>Explain why a change is needed. The Manager reviews the request and submits any new account details.</p></div>
+        <label className={`grid gap-1 text-sm font-medium${role === 'SELLER' ? ' store-hub-payout-label' : ' text-slate-700'}`}>Reason
           <textarea required minLength={10} maxLength={500} rows={3} value={sellerReason} onChange={(event) => setSellerReason(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2" />
         </label>
         <button type="submit" disabled={busy || sellerReason.trim().length < 10} className="store-hub-payout-primary w-fit rounded-lg px-4 py-2 font-semibold disabled:cursor-not-allowed">{busy ? 'Sending…' : 'Send request to Manager'}</button>
