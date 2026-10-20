@@ -20,6 +20,12 @@ For this candidate only, a fresh custom-format production `pg_dump` plus a succe
 
 This recovery path does not authorize a production write, alter the required release-specific risk acceptance/window, resume or complete S6-02, or extend the dump substitute to any other candidate. The candidate-specific runner profile must be committed and its exact release-control commit must pass CI before this evidence can be used for a hosted attempt. Preserve the dump in restricted storage and retain T0/T1 and post-apply comparisons.
 
+### Forward-only seller catalog repair candidate (prepared 2026-10-20; not approved)
+
+The v11 candidate is blocked: the production dump records version `2026101601` as applied with checksum `678bb798595de1ada20d6110cb6c1423cdd0a10c38244e728b1c6b2e166e11cc`, while the v11 manifest substituted a different checksum for that same historical migration. The release runner refused the replay at the existing ledger row. Do not alter or rewrite that applied migration's ledger history.
+
+Candidate v12 keeps versions `2026101403` through `2026101601` unchanged, retains the 3.00% global fee assertion, and adds only new migration `20261020_store_hub_audit_actor_fk_repair.sql` (version `2026102001`, SHA-256 `bf30fc3eb05dc6f499b16a9bc1b738a45c8dbbfbf5bf3bc85f140341ee131bfc`). This forward-only migration repeats the bounded orphan-reference handling and FK postconditions under its own request identifier. It is still a candidate: require exact-commit CI and successful isolated replay against the release dump, with counts and outcomes recorded, before considering any hosted release evidence. No production write or deployment is authorized.
+
 ## What existing Gate 0 evidence proves
 
 The Gate 0 report records a production-target custom-format dump created 2026-10-07 and a successful `pg_restore --list` with 815 entries. That establishes an operational backup asset and archive readability at that date. It does not prove that the dump can be restored. It is also not fresh enough to serve as the backup for a later release. A new release must complete the evidence below.

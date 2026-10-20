@@ -10,6 +10,7 @@ const {
     SOLO_RELEASE_ID,
     READINESS_RELEASE_ID,
     READINESS_SOURCE_COMMIT_SHA,
+    SELLER_CATALOG_FORWARD_RELEASE_ID,
     TIMER_RELEASE_ID,
     assertCandidateSourceIncluded,
     assertMutationCandidateCountsUnchanged,
@@ -25,6 +26,8 @@ const readinessManifest = loadManifest(readinessCandidatePath);
 const timerCandidatePath = path.resolve(__dirname, '../release-manifest-v10-escrow-review-timer-candidate.cjs');
 const timerManifest = loadManifest(timerCandidatePath);
 const timerManifestHash = sha256File(timerCandidatePath);
+const sellerCatalogForwardCandidatePath = path.resolve(__dirname, '../release-manifest-v12-seller-catalog-forward-repair-candidate.cjs');
+const sellerCatalogForwardManifest = loadManifest(sellerCatalogForwardCandidatePath);
 const now = Date.parse('2026-10-13T10:10:00.000Z');
 const manifestHash = 'b'.repeat(64);
 const dumpHash = 'c'.repeat(64);
@@ -290,6 +293,22 @@ test('accepts a fully bound solo-maintainer evidence record only with explicit o
     assert.equal(result.mode, 'SOLO_MAINTAINER_BOUNDED_ADMIN_RECONCILIATION');
     assert.equal(result.baseArtifactCount, 13);
     assert.equal(result.soloArtifactCount, 5);
+});
+
+test('forward-only seller catalog candidate keeps the applied migration immutable and appends a new repair version', () => {
+    const eligibility = assertSoloEligibleManifest(sellerCatalogForwardManifest);
+    assert.equal(sellerCatalogForwardManifest.RELEASE_ID, SELLER_CATALOG_FORWARD_RELEASE_ID);
+    assert.equal(eligibility.baseArtifactCount, 13);
+    assert.equal(eligibility.soloArtifactCount, 5);
+    const historicalAuditMigration = sellerCatalogForwardManifest.ARTIFACTS.find((artifact) => artifact.version === 2026101601);
+    const repairMigration = sellerCatalogForwardManifest.ARTIFACTS.find((artifact) => artifact.version === 2026102001);
+    assert.equal(historicalAuditMigration.checksum, '678bb798595de1ada20d6110cb6c1423cdd0a10c38244e728b1c6b2e166e11cc');
+    assert.equal(repairMigration.file, '20261020_store_hub_audit_actor_fk_repair.sql');
+    assert.equal(repairMigration.order, 18);
+    const escrowFeeCheck = sellerCatalogForwardManifest.ARTIFACTS
+        .find((artifact) => artifact.file === '20261015_platform_escrow_fee_policy.sql')
+        .checks.find((check) => check.id === '16:initial-global-rate');
+    assert.match(escrowFeeCheck.sql, /fee_percent = 3\.00/);
 });
 
 test('refuses solo evidence without the dedicated CLI opt-in', () => {
