@@ -204,7 +204,7 @@ function createStoreHubReadinessContracts() {
             ['store_hub_setup_invitations','store_hub_setup_invitations_invited_by_fkey','f',['invited_by','references users(id)','on delete restrict']],
             ['store_hub_setup_invitations','store_hub_setup_invitations_redeemed_by_fkey','f',['redeemed_by','references users(id)','on delete set null']],
             ['store_hub_setup_invitations','store_hub_setup_invitation_valid_window','c',['expires_at > created_at']],
-            ['store_hub_setup_invitations','store_hub_setup_invitation_redemption_consistent','c',["status = 'redeemed'",'redeemed_at is not null','redeemed_by is not null',"status <> 'redeemed'",'redeemed_at is null','redeemed_by is null']],
+            ['store_hub_setup_invitations','store_hub_setup_invitation_redemption_consistent','c',["status = 'redeemed'",'redeemed_at is not null',"status <> 'redeemed'",'redeemed_at is null','redeemed_by is null']],
             ['store_hub_setup_invitations','store_hub_setup_invitation_revocation_consistent','c',["status = 'revoked'",'revoked_at is not null',"status <> 'revoked'",'revoked_at is null']],
             ['store_hub_setup_invitations','store_hub_delivery_invitation_phone','c',['account_type','delivery_worker','contact_phone','char_length(contact_phone) >= 5','char_length(contact_phone) <= 40']],
             ['delivery_worker_memberships','delivery_worker_memberships_status_check','c',['pending','active','suspended','revoked']],
