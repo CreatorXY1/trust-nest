@@ -402,3 +402,54 @@
 .buyer-signup .buyer-signup__google-button:focus-visible { outline-color: #ffd08f; }
 .buyer-signup__notice--error { border-color: rgba(246, 139, 126, 0.66); background: rgba(92, 35, 29, 0.8); color: #ffe2dc; }
 .buyer-signup__notice--info, .buyer-signup__notice--success { border-color: rgba(224, 178, 125, 0.56); background: rgba(91, 61, 35, 0.74); color: #fff0dc; }
+
+/* Keep the portrait source fully in frame on compact and tablet viewports. */
+@media (max-width: 1100px) {
+  .buyer-signup { background-position: center center; background-size: contain; }
+}
+
+@media (max-width: 900px) {
+  .buyer-signup__layout { width: min(100%, 540px); }
+  .buyer-signup__card { width: min(100%, 430px); max-width: 430px; justify-self: center; }
+}
+
+@media (min-width: 521px) and (max-width: 900px) and (min-height: 781px) {
+  .buyer-signup__card { padding: 1.25rem 1.5rem; }
+  .buyer-signup__form { display: flex; flex-direction: column; gap: 0.55rem; }
+  .buyer-signup__passwords { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.55rem; }
+  .buyer-signup__form .form-input { min-height: 2.7rem; }
+  .buyer-signup__requirements { padding: 0.55rem 0.7rem; }
+}
+
+@media (max-width: 520px) {
+  .buyer-signup__layout { width: min(100%, 430px); }
+  .buyer-signup__card { width: 100%; max-width: 100%; }
+  .buyer-signup__form { grid-template-areas: 'name name' 'email email' 'phone phone' 'password confirm' 'requirements requirements' 'terms terms' 'actions actions'; row-gap: 0.55rem; }
+  .buyer-signup__form > div:nth-child(1), .buyer-signup__form > div:nth-child(2) { grid-column: 1 / -1; }
+  .buyer-signup__form .form-input { min-height: 2.65rem; }
+  .buyer-signup__requirements { padding: 0.55rem 0.65rem; }
+}
+
+@media (max-width: 520px) and (max-height: 700px) {
+  .buyer-signup__intro { display: none; }
+  .buyer-signup__layout { margin-top: 0.25rem; }
+  .buyer-signup__card { padding: 0.55rem 0.65rem; }
+  .buyer-signup__card h1 { margin-bottom: 0.3rem; font-size: 1.35rem; }
+  .buyer-signup__form { grid-template-areas: 'name email' 'phone phone' 'password confirm' 'requirements requirements' 'terms terms' 'actions actions'; row-gap: 0.22rem; }
+  .buyer-signup__form > div:nth-child(1), .buyer-signup__form > div:nth-child(2) { grid-column: auto; }
+  .buyer-signup__form .form-input { min-height: 2.1rem; }
+  .buyer-signup__requirements { padding: 0.3rem 0.45rem; }
+  .buyer-signup__requirements p { margin-bottom: 0.1rem; font-size: 0.52rem; }
+  .buyer-signup__requirements ul { gap: 0.1rem 0.3rem; }
+  .buyer-signup__requirements li { font-size: 0.54rem; line-height: 1.12; }
+  .buyer-signup__terms { font-size: 0.68rem; }
+  .buyer-signup__actions { gap: 0.2rem 0.55rem; }
+  .buyer-signup__submit { min-height: 2.25rem; }
+  .buyer-signup__divider { margin: 0.2rem 0; }
+  .buyer-signup .buyer-signup__google-button { min-height: 2.2rem; }
+}
+
+@media (max-width: 360px) and (min-height: 701px) {
+  .buyer-signup__form { grid-template-areas: 'name name' 'email email' 'phone phone' 'password confirm' 'requirements requirements' 'terms terms' 'actions actions'; }
+  .buyer-signup__form > div:nth-child(1), .buyer-signup__form > div:nth-child(2) { grid-column: 1 / -1; }
+}
