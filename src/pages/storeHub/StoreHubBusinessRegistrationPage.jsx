@@ -4,14 +4,16 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { authAPI } from '../../services/api';
 import BrandLogo from '../../components/layout/BrandLogo';
+import { ArrowRight, ChartNoAxesCombined, Check, Eye, EyeOff, Mail, Phone, ShieldCheck, Store, UserRound, UsersRound } from 'lucide-react';
+import './store-hub-business-registration.css';
 
 // ── Stepper definition ───────────────────────────────────────────────────────
 const STEPS = [
   { number: 1, title: 'Manager Designation', short: 'Manager' },
-  { number: 2, title: 'Business Identity', short: 'Business' },
-  { number: 3, title: 'Ownership & Authorization', short: 'Ownership' },
-  { number: 4, title: 'Verification & Compliance', short: 'Compliance' },
-  { number: 5, title: 'Review & Submit', short: 'Review' },
+  { number: 2, title: 'Business Details', short: 'Business Details' },
+  { number: 3, title: 'Ownership', short: 'Ownership' },
+  { number: 4, title: 'Compliance', short: 'Compliance' },
+  { number: 5, title: 'Review', short: 'Review' },
 ];
 
 // ── Initial form states ─────────────────────────────────────────────────────
@@ -103,122 +105,53 @@ function roleLabel(ctx) {
 
 function PageShell({ children, isDark }) {
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        background: isDark
-          ? 'linear-gradient(145deg, #090e17 0%, #0f172a 45%, #0d2822 100%)'
-          : 'linear-gradient(145deg, #f8fafc 0%, #f1f5f9 50%, #ecfdf5 100%)',
-        color: isDark ? '#f8fafc' : '#0f172a',
-        transition: 'background 0.2s, color 0.2s',
-      }}
-    >
-      <style>{`
-        @keyframes sh-spin { to { transform: rotate(360deg); } }
-        .sh-input:focus { border-color: #10b981 !important; box-shadow: 0 0 0 2px rgba(16,185,129,0.2) !important; }
-        @media (max-width: 640px) {
-          .sh-stepper-item span.sh-step-title { display: none; }
-          .sh-grid-2 { grid-template-columns: 1fr !important; }
-          .sh-grid-3 { grid-template-columns: 1fr !important; }
-          .sh-grid-4 { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
-      <header
-        style={{
-          borderBottom: isDark ? '1px solid rgba(255,255,255,0.08)' : '1px solid #e2e8f0',
-          padding: '0 24px',
-          background: isDark ? 'rgba(15,23,42,0.85)' : 'rgba(255,255,255,0.92)',
-          backdropFilter: 'blur(8px)',
-        }}
-      >
-        <div
-          style={{
-            maxWidth: 960,
-            margin: '0 auto',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            height: 64,
-          }}
-        >
+    <div className={`sh-registration ${isDark ? 'sh-registration--dark' : ''}`}>
+      <header className="sh-public-header">
+        <div className="sh-public-header__inner">
           <BrandLogo
             to="/"
-            subtitle="Store Hub"
+            subtitle="Home Essentials · Tools · More"
             imageClassName="h-9 w-9 rounded-xl"
             nameClassName="font-display font-bold text-lg"
-            nameStyle={{ color: isDark ? '#f8fafc' : '#0f172a' }}
+            nameStyle={{ color: '#102a56' }}
             subtitleClassName="text-xs font-semibold tracking-wider uppercase"
-            subtitleStyle={{ color: '#10b981' }}
+            subtitleStyle={{ color: '#647a9e' }}
             textWrapperClassName="leading-tight"
           />
-          <Link
-            to="/store-hub/login"
-            style={{
-              fontSize: 13,
-              fontWeight: 600,
-              color: isDark ? '#94a3b8' : '#475569',
-              textDecoration: 'none',
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid #cbd5e1',
-            }}
-          >
-            Already registered? <span style={{ color: '#10b981', fontWeight: 700 }}>Sign in →</span>
-          </Link>
+          <nav aria-label="Public navigation" className="sh-public-nav">
+            <Link to="/">Home</Link>
+            <Link to="/products">For Shoppers</Link>
+            <a href="#registration" aria-current="page">For Business Owners</a>
+            <Link className="sh-login-link" to="/store-hub/login">Already registered? <strong>Sign in →</strong></Link>
+            <a className="sh-contact-link" href="mailto:support@trustnest.com"><Mail size={16} /> Contact Us</a>
+          </nav>
         </div>
       </header>
 
-      <main style={{ maxWidth: 860, margin: '0 auto', padding: '32px 20px 80px' }}>
-        <div style={{ textAlign: 'center', marginBottom: 28 }}>
-          <p
-            style={{
-              fontSize: 11,
-              fontWeight: 800,
-              letterSpacing: '0.14em',
-              textTransform: 'uppercase',
-              color: '#10b981',
-              marginBottom: 6,
-            }}
-          >
-            STORE HUB · BUSINESS SHOP REGISTRATION
-          </p>
-          <h1
-            style={{
-              fontSize: 'clamp(24px, 4vw, 32px)',
-              fontWeight: 800,
-              color: isDark ? '#f8fafc' : '#0f172a',
-              marginBottom: 8,
-              lineHeight: 1.25,
-            }}
-          >
-            Register Your Business Shop with TrustNest
-          </h1>
-          <p
-            style={{
-              fontSize: 14,
-              color: isDark ? '#94a3b8' : '#475569',
-              maxWidth: 640,
-              margin: '0 auto',
-              lineHeight: 1.5,
-            }}
-          >
-            The legal Owner submits business evidence and designates the employee who will operate Store Hub as Manager. Admin reviews the Owner and business information.
-          </p>
+      <section className="sh-registration-hero" aria-labelledby="registration-title">
+        <div className="sh-registration-hero__inner">
+          <div className="sh-registration-hero__copy">
+            <span className="sh-eyebrow"><Store size={15} /> Business Registration</span>
+            <h1 id="registration-title">Register Your Business Shop with TrustNest</h1>
+            <p>Join our growing marketplace and get your business in front of more customers. It’s quick, easy, and free to get started.</p>
+            <ul className="sh-benefits" aria-label="Business benefits">
+              <li><UsersRound /><span>More<br />Customers</span></li>
+              <li><ShieldCheck /><span>Trusted<br />Platform</span></li>
+              <li><ChartNoAxesCombined /><span>Grow Your<br />Business</span></li>
+            </ul>
+          </div>
+          <img className="sh-registration-hero__art" src="/images/store-hub/furniture-store-storyset.svg" alt="A customer browsing household furniture in a home goods shop" />
         </div>
+      </section>
 
+      <main className="sh-registration-main" id="registration">
         {children}
       </main>
 
-      <footer
-        style={{
-          borderTop: isDark ? '1px solid rgba(255,255,255,0.08)' : '1px solid #e2e8f0',
-          padding: '20px 24px',
-          textAlign: 'center',
-        }}
-      >
-        <p style={{ fontSize: 12, color: isDark ? '#64748b' : '#94a3b8' }}>
-          TrustNest Store Hub · Business Registration Portal · Davao City, Davao del Sur, Philippines
-        </p>
+      <footer className="sh-registration-footer">
+        <ShieldCheck size={18} aria-hidden="true" />
+        <span>Trusted by Home Essentials &amp; Tool Businesses</span>
+        <small>Built for a stronger, safer, and more connected marketplace. · <a href="https://storyset.com/illustration/furniture-store/pana" target="_blank" rel="noreferrer">Illustration by Storyset</a></small>
       </footer>
     </div>
   );
@@ -228,7 +161,7 @@ function PageShell({ children, isDark }) {
 
 function Stepper({ activeStep, onStepClick, completedSteps, isDark }) {
   return (
-    <nav aria-label="Business registration steps" style={{ marginBottom: 28 }}>
+    <nav aria-label="Business registration steps" className="sh-stepper" style={{ marginBottom: 28 }}>
       <div
         style={{
           display: 'grid',
@@ -252,16 +185,17 @@ function Stepper({ activeStep, onStepClick, completedSteps, isDark }) {
               disabled={!isClickable}
               onClick={() => onStepClick(step.number)}
               className="sh-stepper-item"
+              aria-current={isActive ? 'step' : undefined}
               style={{
                 background: isActive
-                  ? (isDark ? 'rgba(16,185,129,0.15)' : '#ecfdf5')
+                  ? (isDark ? 'rgba(22,119,255,0.15)' : '#eaf3ff')
                   : isDone
                     ? (isDark ? 'rgba(255,255,255,0.05)' : '#f8fafc')
                     : 'transparent',
                 border: isActive
-                  ? '2px solid #10b981'
+                  ? '2px solid #1677ff'
                   : isDone
-                    ? (isDark ? '1px solid rgba(16,185,129,0.4)' : '1px solid #a7f3d0')
+                    ? (isDark ? '1px solid rgba(22,119,255,0.4)' : '1px solid #b8d5ff')
                     : (isDark ? '1px solid rgba(255,255,255,0.06)' : '1px solid #e2e8f0'),
                 borderRadius: 10,
                 padding: '8px 10px',
@@ -283,14 +217,14 @@ function Stepper({ activeStep, onStepClick, completedSteps, isDark }) {
                     fontSize: 11,
                     fontWeight: 800,
                     background: isDone
-                      ? '#10b981'
+                      ? '#1677ff'
                       : isActive
-                        ? '#059669'
+                        ? '#0c65e8'
                         : (isDark ? 'rgba(255,255,255,0.1)' : '#e2e8f0'),
                     color: isDone || isActive ? '#ffffff' : (isDark ? '#94a3b8' : '#64748b'),
                   }}
                 >
-                  {isDone ? '✓' : step.number}
+                  {isDone ? <Check size={13} aria-label="Completed" /> : step.number}
                 </span>
                 <span
                   style={{
@@ -299,9 +233,9 @@ function Stepper({ activeStep, onStepClick, completedSteps, isDark }) {
                     textTransform: 'uppercase',
                     letterSpacing: '0.04em',
                     color: isActive
-                      ? (isDark ? '#34d399' : '#059669')
+                      ? (isDark ? '#61a4ff' : '#0c65e8')
                       : isDone
-                        ? (isDark ? '#a7f3d0' : '#10b981')
+                        ? (isDark ? '#b8d5ff' : '#1677ff')
                         : (isDark ? '#64748b' : '#94a3b8'),
                   }}
                 >
@@ -352,7 +286,7 @@ function ErrorBanner({ message }) {
         lineHeight: 1.5,
       }}
     >
-      ⚠️ {message}
+      {message}
     </div>
   );
 }
@@ -392,7 +326,7 @@ function FieldGroup({ label, hint, required, children, isDark, htmlFor }) {
   );
 }
 
-function TextInput({ value, onChange, placeholder, maxLength, type = 'text', required, readOnly, disabled, isDark, id, autoComplete }) {
+function TextInput({ value, onChange, placeholder, maxLength, type = 'text', required, readOnly, disabled, isDark, id, autoComplete, icon: Icon }) {
   const [showPassword, setShowPassword] = useState(false);
   const isPassword = type === 'password';
   const input = (
@@ -416,6 +350,7 @@ function TextInput({ value, onChange, placeholder, maxLength, type = 'text', req
         border: isDark ? '1px solid rgba(255,255,255,0.18)' : '1px solid #cbd5e1',
         borderRadius: 10,
         padding: '10px 14px',
+        paddingLeft: Icon ? 42 : 14,
         paddingRight: isPassword ? 44 : 14,
         color: isDark ? '#f8fafc' : '#0f172a',
         fontSize: 14,
@@ -426,22 +361,23 @@ function TextInput({ value, onChange, placeholder, maxLength, type = 'text', req
     />
   );
 
-  if (!isPassword) return input;
+  if (!isPassword && !Icon) return input;
 
   return (
-    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+    <div className="sh-input-wrap" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+      {Icon && <Icon className="sh-leading-icon" size={17} aria-hidden="true" />}
       {input}
-      <button
+      {isPassword && <button
         type="button"
         onClick={() => setShowPassword((current) => !current)}
         aria-label={showPassword ? 'Hide password' : 'Show password'}
         aria-pressed={showPassword}
         className="password-toggle"
-        tabIndex={-1}
+        tabIndex={0}
         style={{ color: isDark ? '#cbd5e1' : '#64748b' }}
       >
-        <i className={`ti ${showPassword ? 'ti-eye-off' : 'ti-eye'}`} aria-hidden="true" />
-      </button>
+        {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+      </button>}
     </div>
   );
 }
@@ -481,7 +417,7 @@ function SectionHead({ title, subtitle, isDark }) {
         borderBottom: isDark ? '1px solid rgba(255,255,255,0.08)' : '1px solid #e2e8f0',
       }}
     >
-      <h3 style={{ fontSize: 14, fontWeight: 800, color: '#10b981', marginBottom: 2 }}>{title}</h3>
+      <h3 style={{ fontSize: 14, fontWeight: 800, color: '#1677ff', marginBottom: 2 }}>{title}</h3>
       {subtitle && <p style={{ fontSize: 12, color: isDark ? '#94a3b8' : '#64748b', margin: 0 }}>{subtitle}</p>}
     </div>
   );
@@ -497,7 +433,7 @@ function PrimaryButton({ onClick, type = 'button', disabled, busy, children, id 
       style={{
         padding: '12px 24px',
         borderRadius: 12,
-        background: (disabled || busy) ? '#064e3b' : '#059669',
+        background: (disabled || busy) ? '#104a9b' : '#0c65e8',
         color: '#ffffff',
         fontSize: 14,
         fontWeight: 800,
@@ -575,13 +511,13 @@ function Step1AccountSetup({ accountForm, setAccountForm, onContinue, isDark }) 
     <ErrorBanner message={error}/>
     <form className="mt-5 grid gap-4" onSubmit={submit} noValidate>
       <div className="sh-grid-2" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14}}>
-        <FieldGroup label="Manager first name" required htmlFor="manager-first-name" isDark={isDark}><TextInput id="manager-first-name" placeholder="e.g. Maria" value={accountForm.firstName} onChange={(event)=>update('firstName',event.target.value)} maxLength={80} required isDark={isDark}/></FieldGroup>
-        <FieldGroup label="Middle name" hint="optional" htmlFor="manager-middle-name" isDark={isDark}><TextInput id="manager-middle-name" placeholder="optional" value={accountForm.middleName} onChange={(event)=>update('middleName',event.target.value)} maxLength={80} isDark={isDark}/></FieldGroup>
+      <FieldGroup label="Manager first name" required htmlFor="manager-first-name" isDark={isDark}><TextInput id="manager-first-name" placeholder="e.g. Maria" value={accountForm.firstName} onChange={(event)=>update('firstName',event.target.value)} maxLength={80} required isDark={isDark} icon={UserRound}/></FieldGroup>
+      <FieldGroup label="Middle name" hint="optional" htmlFor="manager-middle-name" isDark={isDark}><TextInput id="manager-middle-name" placeholder="optional" value={accountForm.middleName} onChange={(event)=>update('middleName',event.target.value)} maxLength={80} isDark={isDark} icon={UserRound}/></FieldGroup>
       </div>
-      <FieldGroup label="Manager last name" required htmlFor="manager-last-name" isDark={isDark}><TextInput id="manager-last-name" placeholder="e.g. Santos" value={accountForm.lastName} onChange={(event)=>update('lastName',event.target.value)} maxLength={80} required isDark={isDark}/></FieldGroup>
-      <FieldGroup label="Manager email" hint="Contact and setup delivery; not the Store Hub sign-in ID" required htmlFor="manager-email" isDark={isDark}><TextInput id="manager-email" type="email" placeholder="maria.santos@example.com" value={accountForm.email} onChange={(event)=>update('email',event.target.value)} maxLength={254} required isDark={isDark}/></FieldGroup>
-      <FieldGroup label="Manager contact phone" required htmlFor="manager-phone" isDark={isDark}><TextInput id="manager-phone" type="tel" placeholder="+63 917 123 4567" value={accountForm.phone} onChange={(event)=>update('phone',event.target.value)} maxLength={40} required isDark={isDark}/></FieldGroup>
-      <div className="flex justify-end"><PrimaryButton type="submit">Continue to Business Identity →</PrimaryButton></div>
+      <FieldGroup label="Manager last name" required htmlFor="manager-last-name" isDark={isDark}><TextInput id="manager-last-name" placeholder="e.g. Santos" value={accountForm.lastName} onChange={(event)=>update('lastName',event.target.value)} maxLength={80} required isDark={isDark} icon={UserRound}/></FieldGroup>
+      <FieldGroup label="Manager email" hint="Contact and setup delivery; not the Store Hub sign-in ID" required htmlFor="manager-email" isDark={isDark}><TextInput id="manager-email" type="email" placeholder="maria.santos@example.com" value={accountForm.email} onChange={(event)=>update('email',event.target.value)} maxLength={254} required isDark={isDark} icon={Mail}/></FieldGroup>
+      <FieldGroup label="Manager contact phone" required htmlFor="manager-phone" isDark={isDark}><TextInput id="manager-phone" type="tel" placeholder="+63 917 123 4567" value={accountForm.phone} onChange={(event)=>update('phone',event.target.value)} maxLength={40} required isDark={isDark} icon={Phone}/></FieldGroup>
+      <div className="flex justify-end"><PrimaryButton type="submit">Continue to Business Identity <ArrowRight size={16} aria-hidden="true" /></PrimaryButton></div>
     </form>
   </section>;
 }
@@ -709,7 +645,7 @@ function Step2BusinessIdentity({
           <FieldGroup label="City / Municipality" isDark={isDark}>
             <div style={{ position: 'relative' }}>
               <TextInput value="Davao City" readOnly isDark={isDark} />
-              <span style={{ position: 'absolute', right: 8, top: 10, fontSize: 10, background: '#059669', color: '#fff', padding: '2px 6px', borderRadius: 4, fontWeight: 700 }}>
+              <span style={{ position: 'absolute', right: 8, top: 10, fontSize: 10, background: '#0c65e8', color: '#fff', padding: '2px 6px', borderRadius: 4, fontWeight: 700 }}>
                 Fixed
               </span>
             </div>
@@ -851,14 +787,14 @@ function Step3Ownership({
       {/* Architectural Notice */}
       <div
         style={{
-          background: isDark ? 'rgba(16,185,129,0.08)' : '#ecfdf5',
-          border: isDark ? '1px solid rgba(16,185,129,0.25)' : '1px solid #a7f3d0',
+          background: isDark ? 'rgba(22,119,255,0.08)' : '#eaf3ff',
+          border: isDark ? '1px solid rgba(22,119,255,0.25)' : '1px solid #b8d5ff',
           borderRadius: 14,
           padding: 16,
           marginBottom: 24,
         }}
       >
-        <p style={{ fontSize: 13, fontWeight: 700, color: isDark ? '#34d399' : '#059669', marginBottom: 4 }}>
+        <p style={{ fontSize: 13, fontWeight: 700, color: isDark ? '#61a4ff' : '#0c65e8', marginBottom: 4 }}>
           ⚖️ Legal Owner vs. Operational Manager
         </p>
         <p style={{ fontSize: 12, color: isDark ? '#cbd5e1' : '#334155', margin: 0, lineHeight: 1.6 }}>
@@ -1176,7 +1112,7 @@ function Step4Compliance({
               type="checkbox"
               checked={complianceForm.taxNotApplicable}
               onChange={(e) => update('taxNotApplicable', e.target.checked)}
-              style={{ accentColor: '#10b981' }}
+              style={{ accentColor: '#1677ff' }}
             />
             <span>Tax Identification Number (TIN) is not applicable or exempt for this entity</span>
           </label>
@@ -1201,7 +1137,7 @@ function Step4Compliance({
                     {card.label} {card.required && <span style={{ color: '#ef4444' }}>*</span>}
                   </label>
                   {hasFile && (
-                    <span style={{ fontSize: 10, background: '#10b981', color: '#fff', padding: '1px 6px', borderRadius: 4, fontWeight: 700 }}>
+                    <span style={{ fontSize: 10, background: '#1677ff', color: '#fff', padding: '1px 6px', borderRadius: 4, fontWeight: 700 }}>
                       Selected
                     </span>
                   )}
@@ -1275,7 +1211,7 @@ function Step5Payout({ acknowledged,setAcknowledged,onBack,onSubmit,busy,isDark 
           type="checkbox"
           checked={acknowledged}
           onChange={(event)=>setAcknowledged(event.target.checked)}
-          style={{ marginTop: 4, accentColor: '#10b981', flex: '0 0 auto' }}
+          style={{ marginTop: 4, accentColor: '#1677ff', flex: '0 0 auto' }}
         />
         <span>
           I am the legal business Owner submitting this application. The Owner information and the designated Manager employee information are accurate. I understand Admin reviews the Owner and business evidence, then provisions the Manager account after business verification. This submission does not create a Store Hub account for the Owner.
@@ -1460,8 +1396,8 @@ export default function StoreHubBusinessRegistrationPage() {
             style={{
               width: 36,
               height: 36,
-              border: '3px solid rgba(16,185,129,0.2)',
-              borderTopColor: '#10b981',
+              border: '3px solid rgba(22,119,255,0.2)',
+              borderTopColor: '#1677ff',
               borderRadius: '50%',
               animation: 'sh-spin 0.7s linear infinite',
               margin: '0 auto 16px',
@@ -1481,7 +1417,7 @@ export default function StoreHubBusinessRegistrationPage() {
     }
 
     return (
-      <div>
+      <div className="sh-wizard">
         <Stepper
           activeStep={activeStep}
           onStepClick={handleStepClick}
@@ -1489,8 +1425,19 @@ export default function StoreHubBusinessRegistrationPage() {
           isDark={isDark}
         />
 
-        <ErrorBanner message={submitError} />
-
+        <div className="sh-registration-card">
+          <aside className="sh-registration-aside">
+            <Store size={38} strokeWidth={2.2} aria-hidden="true" />
+            <h2>Let’s Get Started</h2>
+            <p>Tell us about the people managing your business. These details support verification and communication.</p>
+            <ul>
+              <li><Check size={17} /> Quick and easy setup</li>
+              <li><Check size={17} /> Secure and verified</li>
+              <li><Check size={17} /> Free to join</li>
+            </ul>
+          </aside>
+          <div className="sh-registration-form">
+            <ErrorBanner message={submitError} />
         {activeStep === 1 && (
           <Step1AccountSetup
             accountForm={accountForm}
@@ -1554,6 +1501,8 @@ export default function StoreHubBusinessRegistrationPage() {
             isDark={isDark}
           />
         )}
+          </div>
+        </div>
       </div>
     );
   }
