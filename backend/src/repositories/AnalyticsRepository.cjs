@@ -605,31 +605,6 @@ class AnalyticsRepository {
         return result.rows;
     }
 
-    async updateUserVerification(userId, isVerified) {
-        const result = await this.db.query(
-            `UPDATE users
-         SET is_verified = $2,
-             updated_at = NOW()
-       WHERE id = $1
-         AND (
-           role = 'buyer'
-           OR (
-             role = 'store_hub'
-             AND EXISTS (
-               SELECT 1
-                 FROM business_memberships bm
-                WHERE bm.user_id = users.id
-                  AND bm.authority_model = 'STORE_HUB'
-                  AND bm.business_role = 'MANAGER'
-             )
-           )
-         )
-       RETURNING id, name, email, role, admin_role, seller_type, is_verified`,
-            [userId, isVerified]
-        );
-        return result.rows[0] ?? null;
-    }
-
     async updateAdminAccountStatus({ userId, actorId, status, reason, requestId }) {
         const client = await this.db.connect();
         try {

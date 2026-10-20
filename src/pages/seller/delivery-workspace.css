@@ -151,8 +151,8 @@
 .delivery-callout { margin: 0; padding: 11px 12px; border: 1px solid var(--sv-warn-border, #fcd34d); border-radius: 9px; background: var(--sv-warn-bg, #fffbeb); color: var(--sv-warn-text, #92400e); font-size: 12px; line-height: 1.45; }
 
 .delivery-alert { padding: 11px 14px; border: 1px solid var(--delivery-border); border-radius: 9px; font-size: 13px; }
-.delivery-alert--success { color: var(--sv-success-text-color, #166534); border-color: var(--sv-success, #86efac); background: var(--sv-warn-bg, #f0fdf4); }
-.delivery-alert--error { color: var(--sv-danger-text-color, #991b1b); border-color: var(--sv-danger, #fecaca); background: var(--sv-btn-danger-bg, #fef2f2); }
+.delivery-alert--success { color: var(--status-success); border-color: var(--status-success-border); background: var(--status-success-bg); }
+.delivery-alert--error { color: var(--status-danger); border-color: var(--status-danger-border); background: var(--status-danger-bg); }
 .delivery-empty, .delivery-empty-state { padding: 22px 18px; color: var(--delivery-muted); text-align: center; font-size: 13px; }
 .delivery-empty-state { display: grid; justify-items: center; gap: 7px; min-height: 190px; align-content: center; }
 .delivery-empty-state i { color: var(--delivery-accent); font-size: 26px; }

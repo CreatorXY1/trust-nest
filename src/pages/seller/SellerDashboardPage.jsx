@@ -175,8 +175,8 @@ function AreaChart({ data, width = 1000, height = 220, compact = false }) {
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="rgba(52,211,153,0.35)" />
-          <stop offset="100%" stopColor="rgba(52,211,153,0)" />
+          <stop offset="0%" stopColor="var(--chart-teal)" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="var(--chart-teal)" stopOpacity="0" />
         </linearGradient>
       </defs>
       {!compact &&
@@ -499,7 +499,8 @@ export default function SellerDashboardPage() {
           --tn-text:        var(--sv-text, #0F172A);
           --tn-text-muted:  var(--sv-muted, #475569);
           --tn-radius:      14px;
-          --tn-emerald:     var(--sv-success, #16A34A);
+          --tn-emerald:     var(--success, #047857);
+          --tn-chart:       var(--chart-teal);
           --tn-gold:        var(--sv-warn, #D97706);
           --tn-danger:      var(--sv-danger, #DC2626);
           font-family: var(--font-body, 'Inter', sans-serif);
@@ -524,7 +525,7 @@ export default function SellerDashboardPage() {
         .tn-header__status { display:flex; align-items:center; gap:.5rem; color:var(--tn-text-muted); font-weight:500; margin-top:.375rem; font-size:.875rem; }
         .tn-header__dot { width:.45rem; height:.45rem; border-radius:50%; background:var(--tn-emerald); }
         .tn-header__dot.is-loading { background:var(--sv-dim,#64748B); }
-        .tn-error { padding:.875rem 1rem; border-radius:10px; background:rgba(220,38,38,0.08); border:1px solid rgba(220,38,38,0.22); color:var(--sv-danger-text-color,#DC2626); }
+        .tn-error { padding:.875rem 1rem; border-radius:10px; background:var(--status-danger-bg); border:1px solid var(--status-danger-border); color:var(--status-danger); }
         .tn-card { background:var(--tn-card); border:1px solid var(--tn-border); border-radius:var(--tn-radius); padding:1.5rem; box-shadow:var(--md-shadow-card); transition:border-color .2s,background .2s,box-shadow .2s; }
         .tn-card__title { font-size:1rem; font-weight:700; color:var(--tn-text); }
         .tn-card__title--tight { display:flex; align-items:center; gap:.5rem; margin-bottom:1.1rem; }
@@ -555,8 +556,8 @@ export default function SellerDashboardPage() {
         .tn-chart { width:100%; height:220px; }
         .tn-chart--spark { height:90px; }
         .tn-chart__grid { stroke:var(--tn-border,#E2E8F0); stroke-width:1; }
-        .tn-chart__line { fill:none; stroke:var(--tn-emerald); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
-        .tn-chart__dot { fill:var(--tn-card); stroke:var(--tn-emerald); stroke-width:2; }
+        .tn-chart__line { fill:none; stroke:var(--tn-chart); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+        .tn-chart__dot { fill:var(--tn-card); stroke:var(--tn-chart); stroke-width:2; }
         .tn-chart-empty { padding:3rem 1rem; text-align:center; color:var(--tn-text-muted); font-size:.9rem; }
         .tn-chart-labels { display:flex; justify-content:space-between; margin-top:.5rem; color:var(--tn-text-muted); font-size:.75rem; }
         .tn-bottom-grid { display:grid; grid-template-columns:2fr 1fr; gap:1.75rem; align-items:start; }
@@ -583,10 +584,10 @@ export default function SellerDashboardPage() {
         .tn-customer__name { font-weight:600; color:var(--tn-text); }
         .tn-customer__meta { color:var(--tn-text-muted); font-size:.78rem; }
         .tn-value-cell { font-family:var(--font-mono,monospace); font-weight:700; color:var(--sv-money,var(--tn-emerald)); }
-        .tn-status { display:inline-block; padding:.25rem .65rem; border-radius:999px; font-size:.72rem; font-weight:700; background:rgba(148,163,184,0.12); color:var(--sv-dim,#64748B); }
-        .tn-status--completed,.tn-status--delivered { background:rgba(22,163,74,0.10); color:var(--tn-emerald); }
+        .tn-status { display:inline-block; padding:.25rem .65rem; border-radius:999px; font-size:.72rem; font-weight:700; background:var(--status-neutral-bg); color:var(--status-neutral); }
+        .tn-status--completed,.tn-status--delivered { background:var(--status-success-bg); color:var(--status-success); }
         .tn-status--pending,.tn-status--processing,.tn-status--payment-held,.tn-status--confirmed { background:var(--tn-accent-pale); color:var(--tn-accent); }
-        .tn-status--cancelled,.tn-status--disputed { background:rgba(220,38,38,0.10); color:var(--tn-danger); }
+        .tn-status--cancelled,.tn-status--disputed { background:var(--status-danger-bg); color:var(--status-danger); }
         .tn-qa-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:.75rem; }
         .tn-qa-link { text-decoration:none; }
         .tn-qa-btn { width:100%; display:flex; flex-direction:column; align-items:center; gap:.5rem; padding:1.1rem .5rem; border-radius:12px; border:1px solid var(--tn-border); background:var(--tn-card); color:var(--tn-text); cursor:pointer; font-family:inherit; transition:border-color .15s,transform .15s,box-shadow .15s; }

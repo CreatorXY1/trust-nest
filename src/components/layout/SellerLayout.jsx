@@ -14,78 +14,66 @@ import '../../pages/seller/styles/seller-portal-redesign.css';
    Kept in this file so the component is fully self-contained.
    ============================================================ */
 const SELLER_SHELL_STYLES = `
-/* ── Light theme (default) ── */
-:root,
-[data-seller-theme='light'],
-[data-theme='light'],
-.md-shell[data-theme='light'] {
-  --ink:           #0F172A;
-  --ink-soft:      #475569;
-  --ink-faint:     #64748B;
-  --paper:         #F8FAFC;
-  --surface:       #FFFFFF;
-  --surface-sunken:#F1F5F9;
-  --sidebar:       #FFFFFF;
-  --sidebar-text:  #334155;
-  --sidebar-muted: #64748B;
-  --sidebar-hover: rgba(79,70,229,0.06);
-  --sidebar-active:rgba(79,70,229,0.10);
-  /* Indigo accent */
-  --brand:         #4F46E5;
-  --brand-dark:    #181F2C;
-  --brand-mid:     #242D3D;
-  --brand-light:   #6366F1;
-  --accent:        #4F46E5;
-  --accent-dark:   #4338CA;
-  --accent-soft:   rgba(79, 70, 229, 0.08);
-  --border:        #E2E8F0;
-  --border-dark:   rgba(0,0,0,0.06);
-  /* Green = success/money only */
-  --danger:        #DC2626;
-  --success:       #16A34A;
-  --warning:       #D97706;
-  --radius-sm:     6px;
-  --radius-md:     10px;
-  --radius-lg:     16px;
-  --shadow-sm:     0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
-  --shadow-md:     0 4px 16px rgba(0,0,0,0.08), 0 1px 4px rgba(0,0,0,0.04);
-  --shadow-lg:     0 10px 32px rgba(0,0,0,0.10), 0 2px 8px rgba(0,0,0,0.06);
-  --sidebar-w:         248px;
+/* Portal chrome tokens stay attached to the Seller shell. */
+.md-shell {
+  --sidebar-w: 248px;
   --sidebar-w-collapsed: 76px;
-  --header-h:      64px;
-  --font-display:  'Poppins', 'Inter', 'Segoe UI', sans-serif;
-  --font-body:     'Inter', 'Segoe UI', sans-serif;
-  --font-mono:     'IBM Plex Mono', 'SFMono-Regular', monospace;
-  --ease:          cubic-bezier(0.4, 0, 0.2, 1);
+  --header-h: 64px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --font-display: var(--md-font-display);
+  --font-body: var(--md-font-body);
+  --font-mono: var(--md-font-mono);
 }
 
-/* ── Dark theme ── */
-[data-seller-theme='dark'],
-[data-theme='dark'],
+.md-shell[data-theme='light'] {
+  --ink:           var(--foreground);
+  --ink-soft:      var(--muted-foreground);
+  --ink-faint:     var(--muted-foreground);
+  --paper:         var(--background);
+  --surface:       var(--card);
+  --surface-sunken:var(--surface-secondary);
+  --sidebar-text:  var(--foreground);
+  --sidebar-muted: var(--muted-foreground);
+  --sidebar-hover: color-mix(in srgb, var(--primary) 7%, var(--sidebar));
+  --sidebar-active:color-mix(in srgb, var(--primary) 11%, var(--sidebar));
+  --brand:         var(--primary);
+  --brand-dark:    #5B21B6;
+  --brand-mid:     #6D28D9;
+  --brand-light:   #A78BFA;
+  --accent:        var(--primary);
+  --accent-dark:   #6D28D9;
+  --accent-soft:   color-mix(in srgb, var(--primary) 9%, transparent);
+  --border-dark:   rgba(0,0,0,0.06);
+  --shadow-sm:     0 1px 2px rgba(15,23,42,0.04);
+  --shadow-md:     0 4px 12px rgba(15,23,42,0.06);
+  --shadow-lg:     0 10px 26px rgba(15,23,42,0.08);
+}
+
 .md-shell[data-theme='dark'] {
-  --ink:           #F1F5F9;
-  --ink-soft:      #94A3B8;
-  --ink-faint:     #64748B;
-  --paper:         #0F1117;
-  --surface:       #1A1D27;
-  --surface-sunken:#222634;
-  --sidebar:       #151923;
-  --sidebar-text:  #CBD5E1;
-  --sidebar-muted: #94A3B8;
-  --sidebar-hover: rgba(255,255,255,0.08);
-  --sidebar-active:rgba(129,140,248,0.16);
-  --brand:         #818CF8;
-  --brand-dark:    #181F2C;
-  --brand-mid:     #242D3D;
-  --brand-light:   #A5B4FC;
-  --accent:        #818CF8;
-  --accent-dark:   #6366F1;
-  --accent-soft:   rgba(129, 140, 248, 0.12);
-  --border:        rgba(255, 255, 255, 0.08);
+  --ink:           var(--foreground);
+  --ink-soft:      var(--muted-foreground);
+  --ink-faint:     var(--muted-foreground);
+  --paper:         var(--background);
+  --surface:       var(--card);
+  --surface-sunken:var(--surface-secondary);
+  --sidebar-text:  var(--foreground);
+  --sidebar-muted: var(--muted-foreground);
+  --sidebar-hover: color-mix(in srgb, var(--primary) 10%, var(--sidebar));
+  --sidebar-active:color-mix(in srgb, var(--primary) 18%, var(--sidebar));
+  --brand:         var(--primary);
+  --brand-dark:    #6D28D9;
+  --brand-mid:     #7C3AED;
+  --brand-light:   #A78BFA;
+  --accent:        var(--primary);
+  --accent-dark:   #7C3AED;
+  --accent-soft:   color-mix(in srgb, var(--primary) 14%, transparent);
   --border-dark:   rgba(255, 255, 255, 0.05);
-  --danger:        #F87171;
-  --success:       #34D399;
-  --warning:       #FBBF24;
+  --shadow-sm:     0 1px 2px rgba(0,0,0,0.18);
+  --shadow-md:     0 4px 12px rgba(0,0,0,0.2);
+  --shadow-lg:     0 10px 26px rgba(0,0,0,0.24);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -324,35 +312,55 @@ const SELLER_SHELL_STYLES = `
 
 const SellerThemeContext = createContext(null);
 
-function SellerThemeProvider({ children }) {
-  const [theme, setThemeState] = useState(() => {
-    try {
-      const stored = localStorage.getItem('seller-theme');
-      if (stored === 'light' || stored === 'dark') return stored;
-    } catch { /* localStorage may be unavailable in privacy mode */ }
-    return 'dark';
-  });
+const SELLER_THEME_STORAGE_KEY = 'seller-theme';
+const SELLER_THEME_OPTIONS = new Set(['light', 'dark', 'system']);
+
+function readSellerThemePreference() {
+  try {
+    const saved = localStorage.getItem(SELLER_THEME_STORAGE_KEY);
+    if (SELLER_THEME_OPTIONS.has(saved)) return saved;
+  } catch { /* localStorage may be unavailable in privacy mode */ }
+  return 'dark';
+}
+
+function readSystemTheme() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches
+    ? 'light'
+    : 'dark';
+}
+
+export function SellerThemeProvider({ children }) {
+  const [themePreference, setThemePreference] = useState(readSellerThemePreference);
+  const [systemTheme, setSystemTheme] = useState(readSystemTheme);
+  const theme = themePreference === 'system' ? systemTheme : themePreference;
 
   useEffect(() => {
-    try { localStorage.setItem('seller-theme', theme); } catch { /* Theme still applies for this session */ }
-  }, [theme]);
+    try { localStorage.setItem(SELLER_THEME_STORAGE_KEY, themePreference); } catch { /* Theme still applies for this session */ }
+  }, [themePreference]);
+
+  useEffect(() => {
+    if (themePreference !== 'system' || typeof window.matchMedia !== 'function') return undefined;
+    const media = window.matchMedia('(prefers-color-scheme: light)');
+    const updateSystemTheme = (event) => setSystemTheme(event.matches ? 'light' : 'dark');
+    setSystemTheme(media.matches ? 'light' : 'dark');
+    media.addEventListener?.('change', updateSystemTheme);
+    if (!media.addEventListener) media.addListener?.(updateSystemTheme);
+    return () => {
+      media.removeEventListener?.('change', updateSystemTheme);
+      if (!media.removeEventListener) media.removeListener?.(updateSystemTheme);
+    };
+  }, [themePreference]);
 
   const setTheme = useCallback((next) => {
-    const value = next === 'light' ? 'light' : 'dark';
-    setThemeState(value);
-    try { localStorage.setItem('seller-theme', value); } catch { /* Theme still changes for this session */ }
+    if (SELLER_THEME_OPTIONS.has(next)) setThemePreference(next);
   }, []);
 
   const toggle = useCallback(() => {
-    setThemeState((current) => {
-      const next = current === 'dark' ? 'light' : 'dark';
-      try { localStorage.setItem('seller-theme', next); } catch { /* Theme still changes for this session */ }
-      return next;
-    });
-  }, []);
+    setThemePreference(theme === 'dark' ? 'light' : 'dark');
+  }, [theme]);
 
   return (
-    <SellerThemeContext.Provider value={{ theme, setTheme, toggle, isDark: theme === 'dark' }}>
+    <SellerThemeContext.Provider value={{ theme, themePreference, setTheme, toggle, isDark: theme === 'dark' }}>
       {children}
     </SellerThemeContext.Provider>
   );
@@ -521,13 +529,19 @@ function SellerAvatar({ user, sellerName }) {
 /* ============================================================
    Theme Switch Row — used inside profile dropdown
    ============================================================ */
-function ThemeSwitchRow({ isDark, onToggle }) {
+function ThemeSwitchRow({ isDark, preference, onToggle }) {
+  const label = preference === 'system' ? `System · ${isDark ? 'Dark' : 'Light'}` : `${isDark ? 'Dark' : 'Light'} mode`;
   return (
     <div className="md-theme-toggle-row" onClick={onToggle} role="button" tabIndex={0}
-      onKeyDown={(e) => e.key === 'Enter' && onToggle()}>
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onToggle();
+        }
+      }}>
       <span className="md-theme-toggle-row__left">
         <i className={`ti ${isDark ? 'ti-moon' : 'ti-sun'}`} />
-        {isDark ? 'Dark Mode' : 'Light Mode'}
+        {label}
       </span>
       <label className="md-theme-switch" onClick={(e) => e.stopPropagation()}>
         <input
@@ -548,7 +562,7 @@ function ThemeSwitchRow({ isDark, onToggle }) {
 function SellerShell({ children }) {
   const navigate = useNavigate();
   const { user, sellerContext, storeHubContext, logout } = useAuth();
-  const { theme, toggle: toggleTheme, isDark } = useSellerTheme();
+  const { theme, themePreference, toggle: toggleTheme, isDark } = useSellerTheme();
   const { collapsed, toggle: toggleCollapsed } = useSidebarCollapse();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -588,7 +602,7 @@ function SellerShell({ children }) {
   }
 
   return (
-    <div className={`md-shell${collapsed ? ' is-collapsed' : ''}`} data-theme={theme} data-seller-theme={theme}>
+    <div className={`md-shell${collapsed ? ' is-collapsed' : ''}`} data-theme={theme} data-seller-theme={theme} data-theme-preference={themePreference}>
       <SellerShellStyles />
 
       {/* ── Header ── */}
@@ -700,7 +714,7 @@ function SellerShell({ children }) {
 
                   {/* Theme toggle row */}
                   <div className="md-profile-dropdown__separator" />
-                  <ThemeSwitchRow isDark={isDark} onToggle={toggleTheme} />
+                  <ThemeSwitchRow isDark={isDark} preference={themePreference} onToggle={toggleTheme} />
                   <div className="md-profile-dropdown__separator" />
 
                   {/* Sign out */}

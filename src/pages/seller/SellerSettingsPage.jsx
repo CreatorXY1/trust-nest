@@ -24,10 +24,10 @@ const THEME = `
 @media (max-width:860px){.tn-settings-grid{grid-template-columns:1fr;}}
 /* Vertical nav — no horizontal scrollbar */
 .tn-navbtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;border-radius:10px;border:none;background:transparent;color:var(--ink-soft,#4A5160);font-size:13px;font-weight:600;font-family:var(--md-font-display);cursor:pointer;border-left:3px solid transparent;transition:background .12s,color .12s;}
-.tn-navbtn.active{background:rgba(99,102,241,0.10);color:var(--accent,#6366F1);border-left:3px solid var(--accent,#6366F1);}
+.tn-navbtn.active{background:color-mix(in srgb,var(--primary) 10%,transparent);color:var(--accent,var(--primary));border-left:3px solid var(--accent,var(--primary));}
 .tn-navbtn:hover:not(.active){background:var(--surface-sunken,#EEF0F4);color:var(--ink,#1A1D21);}
 .tn-paymethod{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;border-radius:12px;border:1px solid var(--border,#E2E5ED);background:var(--surface-sunken,#EEF0F4);cursor:pointer;text-align:left;transition:border-color .15s,background .15s;}
-.tn-paymethod.active{border-color:var(--accent,#6366F1);background:rgba(99,102,241,0.08);}
+.tn-paymethod.active{border-color:var(--accent,var(--primary));background:color-mix(in srgb,var(--primary) 8%,transparent);}
 @keyframes tn-spin{to{transform:rotate(360deg);}}
 `;
 
@@ -59,12 +59,17 @@ function SectionCard({ icon, title, children, note }) {
 }
 
 function ThemeCard({ themeKey, label, isActive, onClick }) {
+  const preview = {
+    light: { background: '#F8FAFC', border: '#E2E8F0', primary: '#7C3AED', secondary: '#CBD5E1' },
+    dark: { background: '#0D0E13', border: '#414149', primary: '#8B5CF6', secondary: '#414149' },
+    system: { background: 'linear-gradient(90deg, #F8FAFC 0 50%, #0D0E13 50% 100%)', border: '#A1A1AA', primary: '#8B5CF6', secondary: '#A1A1AA' },
+  }[themeKey];
   return (
     <button
       type="button"
       onClick={() => onClick(themeKey)}
       aria-pressed={isActive}
-      aria-label={`Switch to ${label}`}
+      aria-label={`Use ${label.toLowerCase()} theme`}
       style={{
         display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'var(--sv-surface-soft)',
         border: isActive ? '2px solid var(--sv-accent)' : '1px solid var(--sv-border-dim)',
@@ -72,12 +77,12 @@ function ThemeCard({ themeKey, label, isActive, onClick }) {
       }}
     >
       <div style={{
-        width: '100%', height: 60, borderRadius: 8, background: themeKey === 'dark' ? '#0F1117' : '#F8FAFC',
-        border: themeKey === 'dark' ? '1px solid rgba(255,255,255,0.1)' : '1px solid #E2E8F0',
+        width: '100%', height: 60, borderRadius: 8, background: preview.background,
+        border: `1px solid ${preview.border}`,
         display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6, padding: 10, marginBottom: 8,
       }}>
-        <div style={{ width: '40%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? '#818CF8' : '#4F46E5' }} />
-        <div style={{ width: '70%', height: 6, borderRadius: 3, background: themeKey === 'dark' ? 'rgba(255,255,255,0.12)' : '#CBD5E1' }} />
+        <div style={{ width: '40%', height: 6, borderRadius: 3, background: preview.primary }} />
+        <div style={{ width: '70%', height: 6, borderRadius: 3, background: preview.secondary }} />
       </div>
       <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--sv-text)' }}>{label}</span>
     </button>
@@ -90,7 +95,7 @@ export default function SellerSettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'business';
   const isStoreHubSeller = storeHubContext?.interface === 'seller';
-  const { theme, setTheme } = useSellerTheme();
+  const { themePreference, setTheme } = useSellerTheme();
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -189,9 +194,9 @@ export default function SellerSettingsPage() {
       {(error || success) && (
         <div style={{
           padding: '12px 16px', borderRadius: 12, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 8,
-          background: error ? 'rgba(241,101,101,.08)' : 'rgba(16,185,129,.08)',
-          border: `1px solid ${error ? 'rgba(241,101,101,.25)' : 'rgba(16,185,129,.25)'}`,
-          color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
+          background: error ? 'var(--status-danger-bg)' : 'var(--status-success-bg)',
+          border: `1px solid ${error ? 'var(--status-danger-border)' : 'var(--status-success-border)'}`,
+          color: error ? 'var(--status-danger)' : 'var(--status-success)',
         }}>
           <i className={`ti ${error ? 'ti-alert-circle' : 'ti-circle-check'}`} style={{ fontSize: 16 }} />
           {error || success}
@@ -234,10 +239,10 @@ export default function SellerSettingsPage() {
                   ];
                   const statusColor = (s) => {
                     const v = String(s ?? 'NOT_STARTED').toUpperCase();
-                    if (['VERIFIED', 'SELLER_ACTIVATED', 'COMPLETE'].includes(v)) return { color: '#10b981', bg: 'rgba(16,185,129,.12)', border: 'rgba(16,185,129,.3)' };
-                    if (['NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED'].includes(v)) return { color: '#F58484', bg: 'rgba(241,101,101,.10)', border: 'rgba(241,101,101,.28)' };
-                    if (['SUBMITTED', 'UNDER_REVIEW'].includes(v)) return { color: '#60a5fa', bg: 'rgba(96,165,250,.10)', border: 'rgba(96,165,250,.28)' };
-                    return { color: 'var(--sv-muted)', bg: 'rgba(255,255,255,.04)', border: 'rgba(255,255,255,.10)' };
+                    if (['VERIFIED', 'SELLER_ACTIVATED', 'COMPLETE'].includes(v)) return { color: 'var(--status-success)', bg: 'var(--status-success-bg)', border: 'var(--status-success-border)' };
+                    if (['NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED'].includes(v)) return { color: 'var(--status-danger)', bg: 'var(--status-danger-bg)', border: 'var(--status-danger-border)' };
+                    if (['SUBMITTED', 'UNDER_REVIEW'].includes(v)) return { color: 'var(--status-info)', bg: 'var(--status-info-bg)', border: 'var(--status-info-border)' };
+                    return { color: 'var(--status-neutral)', bg: 'var(--status-neutral-bg)', border: 'var(--status-neutral-border)' };
                   };
                   const friendlyLabel = (s) => {
                     const map = {
@@ -317,10 +322,10 @@ export default function SellerSettingsPage() {
                   const payoutStatus = onboarding?.onboarding?.payoutStatus ?? 'NOT_STARTED';
                   const statusColor = (s) => {
                     const v = String(s ?? '').toUpperCase();
-                    if (['VERIFIED', 'COMPLETE'].includes(v)) return { color: '#10b981', bg: 'rgba(16,185,129,.12)', border: 'rgba(16,185,129,.3)' };
-                    if (['NEEDS_RESUBMISSION', 'REJECTED'].includes(v)) return { color: '#F58484', bg: 'rgba(241,101,101,.10)', border: 'rgba(241,101,101,.28)' };
-                    if (['SUBMITTED', 'UNDER_REVIEW'].includes(v)) return { color: '#60a5fa', bg: 'rgba(96,165,250,.10)', border: 'rgba(96,165,250,.28)' };
-                    return { color: 'var(--sv-muted)', bg: 'rgba(255,255,255,.04)', border: 'rgba(255,255,255,.10)' };
+                    if (['VERIFIED', 'COMPLETE'].includes(v)) return { color: 'var(--status-success)', bg: 'var(--status-success-bg)', border: 'var(--status-success-border)' };
+                    if (['NEEDS_RESUBMISSION', 'REJECTED'].includes(v)) return { color: 'var(--status-danger)', bg: 'var(--status-danger-bg)', border: 'var(--status-danger-border)' };
+                    if (['SUBMITTED', 'UNDER_REVIEW'].includes(v)) return { color: 'var(--status-info)', bg: 'var(--status-info-bg)', border: 'var(--status-info-border)' };
+                    return { color: 'var(--status-neutral)', bg: 'var(--status-neutral-bg)', border: 'var(--status-neutral-border)' };
                   };
                   const friendlyLabel = (s) => {
                     const map = { NOT_STARTED: 'Not Set Up', SUBMITTED: 'Submitted', UNDER_REVIEW: 'Under Review', VERIFIED: 'Verified', NEEDS_RESUBMISSION: 'Needs Resubmission', REJECTED: 'Rejected' };
@@ -422,9 +427,10 @@ export default function SellerSettingsPage() {
               <SectionCard icon="ti-palette" title="Color theme">
                 <div style={{ ...T.cardBody, gap: 14 }}>
                   <p style={{ fontSize: 13, color: 'var(--sv-muted)', margin: 0 }}>Choose the display mode for your seller portal.</p>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <ThemeCard themeKey="light" label="Light mode" isActive={theme === 'light'} onClick={setTheme} />
-                    <ThemeCard themeKey="dark" label="Dark mode (default)" isActive={theme === 'dark'} onClick={setTheme} />
+                  <div className="grid gap-3 sm:grid-cols-3" role="group" aria-label="Seller portal color theme">
+                    <ThemeCard themeKey="light" label="Light" isActive={themePreference === 'light'} onClick={setTheme} />
+                    <ThemeCard themeKey="dark" label="Dark" isActive={themePreference === 'dark'} onClick={setTheme} />
+                    <ThemeCard themeKey="system" label="System" isActive={themePreference === 'system'} onClick={setTheme} />
                   </div>
                 </div>
               </SectionCard>

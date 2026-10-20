@@ -687,6 +687,13 @@
   color: var(--text-main);
   box-shadow: var(--shadow-card);
 }
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-detail .store-hub-detail-heading h2,
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-detail .store-hub-detail-panel > h3 {
+  color: #edf3fb;
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-back-button {
+  color: #a9c5ff;
+}
 .shell-layout[data-admin-theme='dark'] .store-hub-evidence-record,
 .shell-layout[data-admin-theme='dark'] .store-hub-history-unavailable {
   border-color: var(--border-color);

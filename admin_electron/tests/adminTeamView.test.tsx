@@ -11,7 +11,7 @@ function makeApi(overrides: Partial<AdminApi> = {}): AdminApi {
     getSystemInfo: vi.fn(), getSessionStatus: vi.fn(), pingBackend: vi.fn(), openExternal: vi.fn(),
     login: vi.fn(), verifyOtp: vi.fn(), getSession: vi.fn(), logout: vi.fn(), register: vi.fn(),
     listDisputes: vi.fn(), getDisputeDetail: vi.fn(), updateDisputeStatus: vi.fn(),
-    listUsers: vi.fn(), verifyUser: vi.fn(), getAssignment: vi.fn(), acceptAssignment: vi.fn(),
+    listUsers: vi.fn(), getAssignment: vi.fn(), acceptAssignment: vi.fn(),
     listAdminTeamMembers: vi.fn().mockResolvedValue({
       members: [{
         id: 'admin-1', assignmentId: 'assignment-1', name: 'Team Member', email: 'member@trustnest.com',

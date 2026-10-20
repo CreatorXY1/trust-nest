@@ -34,7 +34,7 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
     ping: vi.fn(), login: vi.fn(), verifyOtp: vi.fn(), getMe: vi.fn(), logout: vi.fn(), registerAdmin: vi.fn(),
     getAdminOverview: vi.fn(),
     listAdminDisputes: vi.fn(), getAdminDisputeDetail: vi.fn(), updateAdminDisputeStatus: vi.fn(),
-    listAdminUsers: vi.fn(), updateUserVerification: vi.fn(), getAssignment: vi.fn(), acceptAssignment: vi.fn(),
+    listAdminUsers: vi.fn(), getAssignment: vi.fn(), acceptAssignment: vi.fn(),
     listAdminTeamMembers: vi.fn().mockResolvedValue({ members: [] }),
     listAdminTeamInvites: vi.fn().mockResolvedValue({ invites: [] }),
     createAdminTeamInvite: vi.fn().mockResolvedValue({ invite: {}, inviteCode: '1234567890', accessCode: '1234567890', assignedEmployeeId: null, message: 'created' }),

@@ -16,7 +16,6 @@ import {
   AdminDisputeDetail,
   AdminDisputeUpdateResult,
   AdminUsersData,
-  AdminUserVerifyResult,
   AdminUserAccountStatusResult,
   AdminAssignmentData,
   AcceptAssignmentResult,
@@ -58,7 +57,6 @@ import {
   DisputesListRequest,
   DisputesUpdateRequest,
   UsersListRequest,
-  UsersVerifyRequest,
   UsersAccountStatusRequest,
   AppError,
   // Wave-2 types
@@ -145,7 +143,6 @@ export interface AdminApi {
   getDisputeDetail(disputeId: string): Promise<AdminDisputeDetail>;
   updateDisputeStatus(req: DisputesUpdateRequest): Promise<AdminDisputeUpdateResult>;
   listUsers(query?: UsersListRequest): Promise<AdminUsersData>;
-  verifyUser(req: UsersVerifyRequest): Promise<AdminUserVerifyResult>;
   updateUserAccountStatus(req: UsersAccountStatusRequest): Promise<AdminUserAccountStatusResult>;
   getAssignment(): Promise<AdminAssignmentData>;
   acceptAssignment(code: string): Promise<AcceptAssignmentResult>;
@@ -250,8 +247,6 @@ const adminApi: AdminApi = {
     invokeChannel<AdminDisputeUpdateResult>(ADMIN_CHANNELS.DISPUTES_UPDATE, req),
   listUsers: (query?) =>
     invokeChannel<AdminUsersData>(ADMIN_CHANNELS.USERS_LIST, query),
-  verifyUser: (req) =>
-    invokeChannel<AdminUserVerifyResult>(ADMIN_CHANNELS.USERS_VERIFY, req),
   updateUserAccountStatus: (req) =>
     invokeChannel<AdminUserAccountStatusResult>(ADMIN_CHANNELS.USERS_ACCOUNT_STATUS, req),
   getAssignment: () =>

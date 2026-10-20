@@ -221,25 +221,6 @@ class AnalyticsController {
         }
     };
 
-    /**
-     * PATCH /api/admin/users/:id/verify
-     */
-    updateUserVerification = async (req, res) => {
-        const isVerified = this.toBoolean(req.body?.isVerified, false);
-
-        try {
-            const data = await this.analyticsService.updateUserVerification(req.params.id, isVerified);
-            if (!data) {
-                return res.status(404).json({ message: 'User not found' });
-            }
-            this.securityLogger?.warn('admin_user_verification_updated', req, { targetUserId: req.params.id, isVerified });
-            return res.json(data);
-        } catch (err) {
-            console.error('[AdminUserVerify]', this.formatError(err));
-            return res.status(500).json({ message: 'Failed to update verification status' });
-        }
-    };
-
     updateAdminAccountStatus = async (req, res) => {
         const status = String(req.body?.status ?? '').trim().toUpperCase();
         const reason = this.sanitizeText(req.body?.reason, 1000);

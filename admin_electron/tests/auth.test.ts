@@ -157,7 +157,6 @@ describe('IPC Channels — Allowlist (backward-compatible with Job 2.2)', () => 
       ADMIN_CHANNELS.DISPUTES_GET,
       ADMIN_CHANNELS.DISPUTES_UPDATE,
       ADMIN_CHANNELS.USERS_LIST,
-      ADMIN_CHANNELS.USERS_VERIFY,
       // Job 2.6 assignment channels
       ADMIN_CHANNELS.ASSIGNMENT_GET,
       ADMIN_CHANNELS.ASSIGNMENT_ACCEPT,

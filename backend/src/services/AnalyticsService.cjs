@@ -301,22 +301,6 @@ class AnalyticsService {
         };
     }
 
-    async updateUserVerification(userId, isVerified) {
-        const row = await this.analyticsRepository.updateUserVerification(userId, isVerified);
-        if (!row) return null;
-        return {
-            user: {
-                id: row.id,
-                name: row.name,
-                email: row.email,
-                role: row.role,
-                adminRole: row.admin_role,
-                sellerType: row.seller_type,
-                isVerified: Boolean(row.is_verified),
-            },
-        };
-    }
-
     async updateAdminAccountStatus({ userId, actorId, status, reason, requestId }) {
         return this.analyticsRepository.updateAdminAccountStatus({ userId, actorId, status, reason, requestId });
     }

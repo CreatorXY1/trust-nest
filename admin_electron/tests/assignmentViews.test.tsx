@@ -90,7 +90,6 @@ describe('Job 2.6 — UI Navigation Filtering & Assignment Required View', () =>
       getDisputeDetail: vi.fn().mockResolvedValue({} as any),
       updateDisputeStatus: vi.fn().mockResolvedValue({ success: true }),
       listUsers: vi.fn().mockResolvedValue({ users: [] }),
-      verifyUser: vi.fn().mockResolvedValue({ user: {} as any }),
       getAssignment: vi.fn().mockResolvedValue({ assignment: null, assignmentStatus: 'ACTIVE' }),
       acceptAssignment: vi.fn().mockResolvedValue({
         success: true,

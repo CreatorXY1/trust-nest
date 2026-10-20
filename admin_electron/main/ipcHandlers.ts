@@ -10,7 +10,6 @@ import {
   DisputesGetRequestSchema,
   DisputesUpdateRequestSchema,
   UsersListRequestSchema,
-  UsersVerifyRequestSchema,
   UsersAccountStatusRequestSchema,
   AcceptAssignmentRequestSchema,
   TeamMembersListRequestSchema,
@@ -65,7 +64,6 @@ import {
   AdminDisputeDetail,
   AdminDisputeUpdateResult,
   AdminUsersData,
-  AdminUserVerifyResult,
   AdminUserAccountStatusResult,
   AdminAssignmentData,
   AcceptAssignmentResult,
@@ -613,18 +611,6 @@ export function registerIpcHandlers({
         rawPayload,
         UsersListRequestSchema,
         (token, query) => apiClient.listAdminUsers(token, query ?? undefined)
-      )
-  );
-
-  // 17. admin:users:verify
-  // Confirmed: mutates ONLY users.is_verified (AnalyticsRepository.cjs:547-557).
-  ipcMain.handle(
-    ADMIN_CHANNELS.USERS_VERIFY,
-    (_, rawPayload: unknown): Promise<IpcResult<AdminUserVerifyResult>> =>
-      handleAuthenticated(
-        rawPayload,
-        UsersVerifyRequestSchema,
-        (token, req) => apiClient.updateUserVerification(token, req.userId, req.isVerified)
       )
   );
 

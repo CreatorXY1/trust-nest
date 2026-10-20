@@ -18,9 +18,9 @@ function StatusBadge({ status }) {
     const s = String(status ?? '').toLowerCase();
     const map = {
         open: { color: 'var(--sv-accent)', bg: 'var(--sv-accent-pale)', border: 'var(--sv-border-bright)' },
-        in_review: { color: 'var(--md-amber)', bg: 'rgba(245,158,11,.10)', border: 'rgba(245,158,11,.28)' },
-        resolved: { color: 'var(--md-emerald)', bg: 'rgba(16,185,129,.10)', border: 'rgba(16,185,129,.25)' },
-        closed: { color: 'var(--sv-dim)', bg: 'rgba(100,116,139,.10)', border: 'rgba(100,116,139,.25)' },
+        in_review: { color: 'var(--status-warning)', bg: 'var(--status-warning-bg)', border: 'var(--status-warning-border)' },
+        resolved: { color: 'var(--status-success)', bg: 'var(--status-success-bg)', border: 'var(--status-success-border)' },
+        closed: { color: 'var(--status-neutral)', bg: 'var(--status-neutral-bg)', border: 'var(--status-neutral-border)' },
     };
     const c = map[s] ?? map.open;
     return (
@@ -110,7 +110,7 @@ export default function SellerFeedbackPage() {
 
             {/* Alert */}
             {(error || success) && (
-                <div style={{ padding: '12px 16px', borderRadius: 12, fontSize: 13.5, background: error ? 'rgba(239,68,68,.08)' : 'rgba(34,197,94,.08)', border: `1px solid ${error ? 'rgba(239,68,68,.25)' : 'rgba(34,197,94,.25)'}`, color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)' }}>
+                <div style={{ padding: '12px 16px', borderRadius: 12, fontSize: 13.5, background: error ? 'var(--status-danger-bg)' : 'var(--status-success-bg)', border: `1px solid ${error ? 'var(--status-danger-border)' : 'var(--status-success-border)'}`, color: error ? 'var(--status-danger)' : 'var(--status-success)' }}>
                     {error || success}
                 </div>
             )}

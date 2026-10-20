@@ -141,37 +141,3 @@ describe('AdminApiClient — listAdminUsers', () => {
     vi.unstubAllGlobals();
   });
 });
-
-describe('AdminApiClient — updateUserVerification', () => {
-  it('PATCH /admin/users/:id/verify with isVerified only', async () => {
-    const fetch = makeFetchMock(200, { user: { id: 'u1', isVerified: true } });
-    vi.stubGlobal('fetch', fetch);
-    const client = new AdminApiClient(BACKEND);
-    await client.updateUserVerification(TOKEN, 'u1', true);
-    const [url, opts] = fetch.mock.calls[0];
-    expect(url).toBe(`${BACKEND}/admin/users/u1/verify`);
-    expect(opts.method).toBe('PATCH');
-    const body = JSON.parse(opts.body);
-    expect(body.isVerified).toBe(true);
-    expect(body.sellerCanSell).toBeUndefined();
-    expect(body.seller_onboarding_completed).toBeUndefined();
-    vi.unstubAllGlobals();
-  });
-
-  it('isVerified: false sends false (not omitted)', async () => {
-    const fetch = makeFetchMock(200, { user: { id: 'u1', isVerified: false } });
-    vi.stubGlobal('fetch', fetch);
-    const client = new AdminApiClient(BACKEND);
-    await client.updateUserVerification(TOKEN, 'u1', false);
-    const body = JSON.parse(fetch.mock.calls[0][1].body);
-    expect(body.isVerified).toBe(false);
-    vi.unstubAllGlobals();
-  });
-
-  it('throws ApiError on 401', async () => {
-    vi.stubGlobal('fetch', makeFetchMock(401, { message: 'Unauthorized' }));
-    const client = new AdminApiClient(BACKEND);
-    await expect(client.updateUserVerification(TOKEN, 'u1', true)).rejects.toMatchObject({ httpStatus: 401 });
-    vi.unstubAllGlobals();
-  });
-});

@@ -5,14 +5,14 @@ import { dateTime } from '../../utils/formatters';
 /* ── Status badge — uses --sv-* tokens to respect dark/light theme ── */
 const STATUS_META = {
   OPEN:              { label: 'Open',              color: 'var(--sv-accent)',   bg: 'var(--sv-accent-pale)',           border: 'var(--sv-border-bright)' },
-  UNDER_REVIEW:      { label: 'Under Review',      color: '#60a5fa',            bg: 'rgba(96,165,250,.10)',            border: 'rgba(96,165,250,.28)' },
-  RESOLVED:          { label: 'Resolved',          color: 'var(--md-emerald)',  bg: 'rgba(16,185,129,.10)',            border: 'rgba(16,185,129,.25)' },
-  CLOSED:            { label: 'Closed',            color: 'var(--sv-dim)',      bg: 'rgba(100,116,139,.10)',           border: 'rgba(100,116,139,.25)' },
-  APPEALED:          { label: 'Appealed',          color: '#f59e0b',            bg: 'rgba(245,158,11,.10)',            border: 'rgba(245,158,11,.28)' },
+  UNDER_REVIEW:      { label: 'Under Review',      color: 'var(--status-info)',    bg: 'var(--status-info-bg)',    border: 'var(--status-info-border)' },
+  RESOLVED:          { label: 'Resolved',          color: 'var(--status-success)', bg: 'var(--status-success-bg)', border: 'var(--status-success-border)' },
+  CLOSED:            { label: 'Closed',            color: 'var(--status-neutral)', bg: 'var(--status-neutral-bg)', border: 'var(--status-neutral-border)' },
+  APPEALED:          { label: 'Appealed',          color: 'var(--status-warning)', bg: 'var(--status-warning-bg)', border: 'var(--status-warning-border)' },
 };
 
 function StatusBadge({ status }) {
-  const m = STATUS_META[String(status ?? '').toUpperCase()] ?? { label: status, color: 'var(--sv-muted)', bg: 'rgba(255,255,255,.05)', border: 'rgba(255,255,255,.12)' };
+  const m = STATUS_META[String(status ?? '').toUpperCase()] ?? { label: status, color: 'var(--status-neutral)', bg: 'var(--status-neutral-bg)', border: 'var(--status-neutral-border)' };
   return (
     <span style={{
       display: 'inline-block', padding: '2px 10px', borderRadius: 9999,
@@ -122,7 +122,7 @@ export default function SellerDisputesPage() {
 
       {/* Alert */}
       {(error || success) && (
-        <div style={{ padding: '12px 16px', borderRadius: 12, fontSize: 13.5, background: error ? 'rgba(239,68,68,.08)' : 'rgba(34,197,94,.08)', border: `1px solid ${error ? 'rgba(239,68,68,.25)' : 'rgba(34,197,94,.25)'}`, color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)' }}>
+        <div style={{ padding: '12px 16px', borderRadius: 12, fontSize: 13.5, background: error ? 'var(--status-danger-bg)' : 'var(--status-success-bg)', border: `1px solid ${error ? 'var(--status-danger-border)' : 'var(--status-success-border)'}`, color: error ? 'var(--status-danger)' : 'var(--status-success)' }}>
           {error || success}
         </div>
       )}

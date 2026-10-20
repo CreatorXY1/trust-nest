@@ -48,7 +48,6 @@ describe('Preload API Surface & Renderer Isolation', () => {
       'updateDisputeStatus',
       'updateDisputedBusinessStatus',
       'listUsers',
-      'verifyUser',
       // Job 2.6 (assignment)
       'getAssignment',
       'acceptAssignment',
@@ -115,7 +114,6 @@ describe('Preload API Surface & Renderer Isolation', () => {
     expect(typeof exposedApi.getDisputeDetail).toBe('function');
     expect(typeof exposedApi.updateDisputeStatus).toBe('function');
     expect(typeof exposedApi.listUsers).toBe('function');
-    expect(typeof exposedApi.verifyUser).toBe('function');
 
     // Job 2.6 methods are typed
     expect(typeof exposedApi.getAssignment).toBe('function');

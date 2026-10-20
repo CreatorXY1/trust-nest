@@ -41,7 +41,6 @@ describe('IPC Channels, Allowlisting & Runtime Schema Validation', () => {
     getAdminDisputeDetail: vi.fn().mockResolvedValue({ dispute: {}, evidence: [], messages: [], statusLogs: [], resolutions: [], appeals: [] }),
     updateAdminDisputeStatus: vi.fn().mockResolvedValue({ success: true }),
     listAdminUsers: vi.fn().mockResolvedValue({ users: [] }),
-    updateUserVerification: vi.fn().mockResolvedValue({ user: {} }),
     getAssignment: vi.fn().mockResolvedValue({ assignment: null, assignmentStatus: 'UNASSIGNED' }),
     acceptAssignment: vi.fn().mockResolvedValue({ success: true, assignmentStatus: 'ACTIVE', assignment: {} }),
   } as any;
@@ -74,7 +73,6 @@ describe('IPC Channels, Allowlisting & Runtime Schema Validation', () => {
       ADMIN_CHANNELS.DISPUTES_GET,
       ADMIN_CHANNELS.DISPUTES_UPDATE,
       ADMIN_CHANNELS.USERS_LIST,
-      ADMIN_CHANNELS.USERS_VERIFY,
       // Job 2.6
       ADMIN_CHANNELS.ASSIGNMENT_GET,
       ADMIN_CHANNELS.ASSIGNMENT_ACCEPT,

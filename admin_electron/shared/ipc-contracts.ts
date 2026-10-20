@@ -24,7 +24,6 @@ export const ADMIN_CHANNELS = {
   DISPUTES_GET: 'admin:disputes:get',
   DISPUTES_UPDATE: 'admin:disputes:update',
   USERS_LIST: 'admin:users:list',
-  USERS_VERIFY: 'admin:users:verify',
   USERS_ACCOUNT_STATUS: 'admin:users:accountStatus',
 
   // Job 2.6 — Admin assignment & module access enforcement channels
@@ -732,13 +731,6 @@ export const UsersListRequestSchema = z.object({
 }).optional();
 export type UsersListRequest = z.infer<typeof UsersListRequestSchema>;
 
-export const UsersVerifyRequestSchema = z.object({
-  userId: z.string().min(1, 'User ID is required'),
-  /** Mutates ONLY users.is_verified. Does NOT affect seller_can_sell. */
-  isVerified: z.boolean(),
-});
-export type UsersVerifyRequest = z.infer<typeof UsersVerifyRequestSchema>;
-
 export const UsersAccountStatusRequestSchema = z.object({
   userId: z.string().min(1, 'User ID is required'),
   status: z.enum(['ACTIVE', 'SUSPENDED']),
@@ -917,18 +909,6 @@ export interface AdminUserRecord {
 
 export interface AdminUsersData {
   users: AdminUserRecord[];
-}
-
-export interface AdminUserVerifyResult {
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    role: string;
-    adminRole: string | null;
-    sellerType: string | null;
-    isVerified: boolean;
-  };
 }
 
 export interface AdminUserAccountStatusResult {
