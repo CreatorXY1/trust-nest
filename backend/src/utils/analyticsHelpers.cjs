@@ -77,7 +77,6 @@ function normalizePayoutSeller(row) {
     return {
         sellerId: row.seller_id,
         sellerName: row.seller_name,
-        sellerEmail: row.seller_email,
         completedOrders: parseInt(row.completed_orders ?? 0, 10),
         sellerNetAmount: parseFloat(row.seller_net_amount ?? 0),
         payoutMethod: row.payout_method,
@@ -279,7 +278,6 @@ function normalizeFilteredProduct(row) {
         name: row.name,
         description: row.description,
         sellerName: row.seller_name,
-        sellerEmail: row.seller_email,
         price: parseFloat(row.seller_price ?? row.price ?? 0),
         currency: row.seller_currency ?? 'PHP',
         stock: parseInt(row.stock ?? 0, 10),

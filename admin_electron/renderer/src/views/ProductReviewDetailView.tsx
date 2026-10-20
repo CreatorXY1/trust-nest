@@ -151,7 +151,7 @@ export const ProductReviewDetailView: React.FC<Props> = ({
                 <div style={{ display: 'flex', gap: 12, alignItems: 'start', justifyContent: 'space-between', flexWrap: 'wrap' }}>
                   <div>
                     <h2 id="product-review-heading" className="view-title" style={{ marginBottom: 6 }}>{product.name}</h2>
-                    <div className="text-sm">Sold by {product.sellerName}</div>
+                    <div className="text-sm">Business: {product.sellerName}</div>
                   </div>
                   <span className={`badge ${product.isArchived ? 'badge-neutral' : product.isActive ? 'badge-success' : 'badge-neutral'}`}>
                     {product.isArchived ? 'Archived' : product.isActive ? 'Active' : 'Inactive'}

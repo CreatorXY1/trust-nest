@@ -103,16 +103,16 @@ class CollaborationService {
         };
     }
 
-    async searchEligibleMerchantSellers(query, assignment) {
+    async searchEligibleMerchantBusinesses(query, assignment) {
         if (!OPERATIONAL_TEAMS.has(assignment?.team)) {
-            throw collaborationError('PERMISSION_DENIED', 'This team cannot search merchant investigation cases', 403);
+            throw collaborationError('PERMISSION_DENIED', 'This team cannot search merchant investigation businesses', 403);
         }
         const normalized = normalizeText(query);
         if (normalized.length < 2 || normalized.length > 100) {
-            throw collaborationError('INVALID_SELLER_SEARCH', 'Enter at least 2 and no more than 100 characters to search sellers', 400);
+            throw collaborationError('INVALID_BUSINESS_SEARCH', 'Enter at least 2 and no more than 100 characters to search businesses', 400);
         }
-        const rows = await this.repository.searchEligibleMerchantSellers(normalized, 20);
-        return rows.map((row) => ({ id: row.id, name: row.name }));
+        const rows = await this.repository.searchEligibleMerchantBusinesses(normalized, 20);
+        return rows.map((row) => ({ id: row.id, displayName: row.display_name }));
     }
 
     async findGrant(adminId, caseType, caseId, client = this.db, includeRevoked = false) {
@@ -252,9 +252,26 @@ class CollaborationService {
             }
             return sections;
         }
+        const products = await this.repository.getMerchantBusinessProducts(row.id);
         return {
-            seller: { id: row.id, name: row.name, verificationStatus: row.verification_status ?? null, isVerified: row.is_verified },
-            risk: { hasOpenFlags: Boolean(row.has_risk_flags), hasAdminActions: Boolean(row.has_admin_actions), hasCatalogEvidence: Boolean(row.has_catalog_evidence) },
+            business: {
+                displayName: row.display_name,
+                verificationStatus: row.verification_status,
+                status: row.business_status,
+            },
+            investigationSignals: {
+                hasSellerVerificationEvidence: Boolean(row.has_verification_evidence),
+                hasOpenRiskFlags: Boolean(row.has_risk_flags),
+                hasAdminActions: Boolean(row.has_admin_actions),
+                hasCatalogEvidence: Boolean(row.has_catalog_evidence),
+            },
+            products: products.map((product) => ({
+                id: product.id,
+                name: product.product_name,
+                category: product.category,
+                active: Boolean(product.is_active),
+                updatedAt: product.updated_at,
+            })),
             rfis: { available: true },
         };
     }

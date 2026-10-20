@@ -187,7 +187,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({ api, onAuthError, on
             <thead>
               <tr>
                 <th>Product</th>
-                <th>Seller</th>
+                <th>Business</th>
                 <th>Category</th>
                 <th>Price</th>
                 <th>Stock</th>

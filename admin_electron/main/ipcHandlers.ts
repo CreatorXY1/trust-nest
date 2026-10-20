@@ -114,7 +114,7 @@ import {
   CreateRfiIpcSchema,
   ListCaseRfisIpcSchema,
   RfiInboxIpcSchema,
-  MerchantSellerSearchIpcSchema,
+  MerchantBusinessSearchIpcSchema,
   GetRfiIpcSchema,
   RespondRfiIpcSchema,
   ResolveRfiIpcSchema,
@@ -131,7 +131,7 @@ import {
   CaseDocketDto,
   DisputedBusinessStatusUpdateResult,
   RfiDto,
-  MerchantSellerLookupDto,
+  MerchantBusinessLookupDto,
   CaseGrantDto,
   RfiAttachmentDto,
   CollaborationBinaryResult,
@@ -723,8 +723,8 @@ export function registerIpcHandlers({
     handleAuthenticated(rawPayload, ListCaseRfisIpcSchema, (token, req) => apiClient.listCaseRfis(token, req.caseType, req.caseId)));
   ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_LIST_TEAM_RFI_INBOX, (_, rawPayload: unknown): Promise<IpcResult<RfiDto[]>> =>
     handleAuthenticated(rawPayload, RfiInboxIpcSchema, (token) => apiClient.listTeamRfiInbox(token)));
-  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_SEARCH_MERCHANT_SELLERS, (_, rawPayload: unknown): Promise<IpcResult<MerchantSellerLookupDto[]>> =>
-    handleAuthenticated(rawPayload, MerchantSellerSearchIpcSchema, (token, req) => apiClient.searchMerchantSellers(token, req.query)));
+  ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_SEARCH_MERCHANT_BUSINESSES, (_, rawPayload: unknown): Promise<IpcResult<MerchantBusinessLookupDto[]>> =>
+    handleAuthenticated(rawPayload, MerchantBusinessSearchIpcSchema, (token, req) => apiClient.searchMerchantBusinesses(token, req.query)));
   ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_GET_RFI, (_, rawPayload: unknown): Promise<IpcResult<RfiDto>> =>
     handleAuthenticated(rawPayload, GetRfiIpcSchema, (token, req) => apiClient.getRfi(token, req.rfiId)));
   ipcMain.handle(ADMIN_CHANNELS.COLLABORATION_ACKNOWLEDGE_RFI, (_, rawPayload: unknown): Promise<IpcResult<RfiDto>> =>
