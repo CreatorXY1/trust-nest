@@ -9,6 +9,8 @@ vi.mock('../../services/api', () => ({
     storeHubPayoutOverview: vi.fn(),
     requestStoreHubPayoutChange: vi.fn(),
     storeHubPayoutChangeRequests: vi.fn(),
+    reviewStoreHubPayoutChange: vi.fn(),
+    submitStoreHubPayoutDestination: vi.fn(),
   },
 }));
 
