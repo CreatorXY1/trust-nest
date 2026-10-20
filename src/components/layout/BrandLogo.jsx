@@ -6,6 +6,7 @@ export default function BrandLogo({
   to = '/',
   className = '',
   style,
+  imageSrc = TRUSTNEST_LOGO_PATH,
   imageClassName = 'w-9 h-9 rounded-xl',
   imageStyle,
   textWrapperClassName = '',
@@ -20,7 +21,7 @@ export default function BrandLogo({
   const content = (
     <>
       <img
-        src={TRUSTNEST_LOGO_PATH}
+        src={imageSrc}
         alt={logoAlt}
         className={imageClassName}
         style={{

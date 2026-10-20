@@ -235,6 +235,7 @@ export default function RegisterPage({ sellerPortal = false }) {
           <BrandLogo
             to="/"
             className="buyer-signup__brand"
+            imageSrc="/trustnest-logo-circle.png"
             imageClassName="buyer-signup__brand-icon"
             imageStyle={{ background: 'transparent', border: 0, boxShadow: 'none' }}
             nameClassName="buyer-signup__brand-name"

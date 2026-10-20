@@ -453,3 +453,143 @@
   .buyer-signup__form { grid-template-areas: 'name name' 'email email' 'phone phone' 'password confirm' 'requirements requirements' 'terms terms' 'actions actions'; }
   .buyer-signup__form > div:nth-child(1), .buyer-signup__form > div:nth-child(2) { grid-column: 1 / -1; }
 }
+
+/* Keep the complete portrait photo visible over a cover layer on every aspect ratio. */
+.buyer-signup {
+  min-height: 100svh;
+  padding: max(1rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+  overflow-x: clip;
+  overflow-y: auto;
+  background-color: #2c1d16;
+  background-image: url('/images/auth/kitchen-tools-background.jpg');
+  background-size: cover;
+  background-position: center 47%;
+}
+.buyer-signup::before {
+  background: linear-gradient(90deg,rgba(38,24,16,.48),rgba(43,28,18,.28) 48%,rgba(32,21,15,.5)),linear-gradient(180deg,rgba(35,23,16,.22),rgba(31,20,14,.42));
+}
+.buyer-signup::after {
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  content:'';
+  pointer-events:none;
+  background-image:linear-gradient(180deg,rgba(37,24,17,.12),rgba(37,24,17,.25)),url('/images/auth/kitchen-tools-background.jpg');
+  background-size:cover,contain;
+  background-position:center,center;
+  background-repeat:no-repeat;
+}
+.buyer-signup__brand-icon {
+  display:block;
+  width:3.1rem;
+  height:3.1rem;
+  padding:.28rem;
+  border-radius:50%;
+  object-fit:contain;
+  background:rgba(255,248,239,.12) !important;
+  border:1px solid rgba(255,239,218,.3) !important;
+  box-shadow:0 3px 16px rgba(23,14,9,.22) !important;
+}
+.buyer-signup__brand { gap:.75rem; }
+.buyer-signup__card {
+  max-width:760px;
+  padding:clamp(1.55rem,2.5vw,2.35rem);
+  border-color:rgba(236,202,169,.72);
+  border-radius:1.35rem;
+  background:rgba(43,29,22,.74);
+  box-shadow:0 20px 60px rgba(28,16,9,.22),inset 0 1px 0 rgba(255,248,239,.1);
+  -webkit-backdrop-filter:blur(9px) saturate(112%);
+  backdrop-filter:blur(9px) saturate(112%);
+}
+.buyer-signup__layout { width:min(100%,1480px); grid-template-columns:minmax(0,.9fr) minmax(36rem,1.05fr); gap:clamp(2rem,4vw,4.5rem); padding-top:1rem; }
+.buyer-signup__intro { transform:none; }
+.buyer-signup__intro h2 { margin-bottom:1rem; }
+.buyer-signup__card h1 { margin-bottom:1.35rem; }
+.buyer-signup__form { gap:.8rem; }
+.buyer-signup__form .form-input { min-height:3.2rem; }
+.buyer-signup__requirements { padding:.75rem .9rem; }
+.buyer-signup__requirements ul { gap:.4rem 1rem; }
+.buyer-signup__actions { gap:1rem 2rem; }
+.buyer-signup__divider { margin:.85rem 0 .7rem; }
+.buyer-signup .buyer-signup__google-button { min-height:3.15rem; }
+
+@media (max-width: 1100px) {
+  .buyer-signup { background-position:center 47%; }
+  .buyer-signup__layout { grid-template-columns:minmax(0,.72fr) minmax(28rem,1.08fr); gap:clamp(1.4rem,2.8vw,2.4rem); }
+}
+@media (max-width: 900px) {
+  .buyer-signup__layout { grid-template-columns:minmax(0,1fr); width:min(100%,680px); margin:1rem auto 0; gap:.9rem; }
+  .buyer-signup__intro { max-width:42rem; }
+  .buyer-signup__intro h2 { font-size:clamp(1.7rem,4.8vw,2.5rem); }
+  .buyer-signup__card { width:100%; max-width:none; justify-self:stretch; padding:clamp(1.25rem,3vw,1.8rem); }
+}
+@media (max-height: 780px) and (min-width: 700px) {
+  .buyer-signup { padding-block:max(.65rem,env(safe-area-inset-top)) max(.65rem,env(safe-area-inset-bottom)); }
+  .buyer-signup__brand-icon { width:2.6rem; height:2.6rem; }
+  .buyer-signup__layout { grid-template-columns:minmax(0,.74fr) minmax(0,1.12fr); width:min(100%,1480px); margin:auto; gap:clamp(1.1rem,2.5vw,2.4rem); padding-top:.3rem; }
+  .buyer-signup__intro { display:block; transform:none; }
+  .buyer-signup__intro h2 { font-size:clamp(1.8rem,3.2vw,3rem); }
+  .buyer-signup__card { width:100%; max-width:760px; padding:1.25rem clamp(1.3rem,2vw,1.8rem); }
+  .buyer-signup__card h1 { margin-bottom:.8rem; font-size:2rem; }
+  .buyer-signup__form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:'name email' 'phone password' 'confirm confirm' 'requirements requirements' 'terms terms' 'actions actions'; gap:.55rem .85rem; }
+  .buyer-signup__form > div:nth-child(1) { grid-area:name; }
+  .buyer-signup__form > div:nth-child(2) { grid-area:email; }
+  .buyer-signup__form > div:nth-child(3) { grid-area:phone; }
+  .buyer-signup__passwords { display:contents; }
+  .buyer-signup__passwords > div:first-child { grid-area:password; }
+  .buyer-signup__passwords > div:last-child { grid-area:confirm; }
+  .buyer-signup__form > div:nth-child(5) { grid-area:requirements; }
+  .buyer-signup__form > .buyer-signup__terms { grid-area:terms; }
+  .buyer-signup__form > .buyer-signup__actions { grid-area:actions; }
+  .buyer-signup__form label:not(.buyer-signup__terms) { font-size:.82rem; line-height:1.25; }
+  .buyer-signup__form .form-input { min-height:2.65rem; padding-block:.55rem; }
+  .buyer-signup__requirements { padding:.6rem .75rem; }
+  .buyer-signup__requirements p { font-size:.62rem; }
+  .buyer-signup__requirements li { font-size:.66rem; line-height:1.28; }
+  .buyer-signup__terms { font-size:.82rem; }
+  .buyer-signup__submit { min-height:2.8rem; }
+  .buyer-signup__divider { margin:.45rem 0 .4rem; }
+  .buyer-signup .buyer-signup__google-button { min-height:2.8rem; }
+}
+@media (max-width: 699px) {
+  .buyer-signup { padding-inline:max(.85rem,env(safe-area-inset-left)) max(.85rem,env(safe-area-inset-right)); }
+  .buyer-signup::after { background-size:cover,contain; background-position:center,center top; }
+  .buyer-signup__brand-icon { width:2.6rem; height:2.6rem; }
+  .buyer-signup__layout { width:min(100%,560px); margin-top:.75rem; gap:.7rem; }
+  .buyer-signup__intro h2 { margin-bottom:.45rem; font-size:clamp(1.45rem,6vw,2rem); }
+  .buyer-signup__intro p { font-size:.88rem; line-height:1.4; }
+  .buyer-signup__card { padding:1rem; border-radius:1.15rem; }
+  .buyer-signup__card h1 { margin-bottom:.7rem; font-size:1.75rem; }
+  .buyer-signup__form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:'name name' 'email email' 'phone phone' 'password confirm' 'requirements requirements' 'terms terms' 'actions actions'; gap:.55rem .65rem; }
+  .buyer-signup__form > div:nth-child(1) { grid-area:name; }
+  .buyer-signup__form > div:nth-child(2) { grid-area:email; }
+  .buyer-signup__form > div:nth-child(3) { grid-area:phone; }
+  .buyer-signup__passwords { display:contents; }
+  .buyer-signup__passwords > div:first-child { grid-area:password; }
+  .buyer-signup__passwords > div:last-child { grid-area:confirm; }
+  .buyer-signup__form > div:nth-child(5) { grid-area:requirements; }
+  .buyer-signup__form > .buyer-signup__terms { grid-area:terms; }
+  .buyer-signup__form > .buyer-signup__actions { grid-area:actions; }
+  .buyer-signup__form .form-input { min-height:2.65rem; font-size:.82rem; }
+  .buyer-signup__passwords .form-input { padding-left:2rem; padding-right:2rem; }
+  .buyer-signup__requirements { padding:.6rem .7rem; }
+  .buyer-signup__requirements ul { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.3rem .5rem; }
+  .buyer-signup__requirements li { font-size:.65rem; }
+  .buyer-signup__terms { font-size:.8rem; }
+  .buyer-signup__actions { gap:.6rem 1rem; }
+  .buyer-signup__submit { min-width:9rem; min-height:2.8rem; }
+  .buyer-signup__login-link { font-size:.85rem; }
+  .buyer-signup__divider { margin:.45rem 0 .35rem; }
+  .buyer-signup .buyer-signup__google-button { min-height:2.8rem; }
+}
+@media (max-width: 390px) {
+  .buyer-signup__card { padding:.85rem; }
+  .buyer-signup__form { gap:.45rem .5rem; }
+  .buyer-signup__form label:not(.buyer-signup__terms) { font-size:.76rem; }
+  .buyer-signup__form .form-input { min-height:2.5rem; padding-left:2rem; font-size:.76rem; }
+  .buyer-signup__passwords .form-input { padding-left:1.8rem; padding-right:1.8rem; }
+  .buyer-signup__requirements { padding:.5rem .55rem; }
+  .buyer-signup__requirements li { font-size:.59rem; }
+  .buyer-signup__terms { gap:.5rem; font-size:.74rem; }
+  .buyer-signup__submit { min-width:8rem; }
+}
