@@ -11,6 +11,7 @@ const {
     READINESS_RELEASE_ID,
     READINESS_SOURCE_COMMIT_SHA,
     SELLER_CATALOG_FORWARD_RELEASE_ID,
+    PAYOUT_METHOD_RELEASE_ID,
     TIMER_RELEASE_ID,
     assertCandidateSourceIncluded,
     assertMutationCandidateCountsUnchanged,
@@ -28,6 +29,8 @@ const timerManifest = loadManifest(timerCandidatePath);
 const timerManifestHash = sha256File(timerCandidatePath);
 const sellerCatalogForwardCandidatePath = path.resolve(__dirname, '../release-manifest-v12-seller-catalog-forward-repair-candidate.cjs');
 const sellerCatalogForwardManifest = loadManifest(sellerCatalogForwardCandidatePath);
+const payoutMethodCandidatePath = path.resolve(__dirname, '../release-manifest-v14-store-hub-payout-method-repair-candidate.cjs');
+const payoutMethodManifest = loadManifest(payoutMethodCandidatePath);
 const now = Date.parse('2026-10-13T10:10:00.000Z');
 const manifestHash = 'b'.repeat(64);
 const dumpHash = 'c'.repeat(64);
@@ -309,6 +312,17 @@ test('forward-only seller catalog candidate keeps the applied migration immutabl
         .find((artifact) => artifact.file === '20261015_platform_escrow_fee_policy.sql')
         .checks.find((check) => check.id === '16:initial-global-rate');
     assert.match(escrowFeeCheck.sql, /fee_percent = 3\.00/);
+});
+
+test('payout method repair is an exact solo-maintainer candidate with one additive migration', () => {
+    const eligibility = assertSoloEligibleManifest(payoutMethodManifest);
+    assert.equal(payoutMethodManifest.RELEASE_ID, PAYOUT_METHOD_RELEASE_ID);
+    assert.equal(eligibility.baseArtifactCount, 13);
+    assert.equal(eligibility.soloArtifactCount, 7);
+    const repair = payoutMethodManifest.ARTIFACTS.find((artifact) => artifact.version === 2026102003);
+    assert.equal(repair.file, '20261020_store_hub_payout_method_contract_repair.sql');
+    assert.equal(repair.order, 20);
+    assert.equal(repair.allowReconcile, false);
 });
 
 test('refuses solo evidence without the dedicated CLI opt-in', () => {
