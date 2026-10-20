@@ -39,6 +39,8 @@
   --sv-accent-light: #b8e9df;
   --sv-accent-pale: rgba(142, 214, 199, 0.1);
   --sv-text: var(--seller-text);
+  --sv-page-title-color: var(--seller-text);
+  --sv-label-color: var(--seller-muted);
   --sv-muted: var(--seller-muted);
   --sv-dim: var(--seller-dim);
   --sv-text-secondary: var(--seller-muted);
@@ -101,6 +103,8 @@
   --sv-accent-light: #2c8b7d;
   --sv-accent-pale: rgba(32, 125, 112, 0.09);
   --sv-text: var(--seller-text);
+  --sv-page-title-color: var(--seller-text);
+  --sv-label-color: var(--seller-muted);
   --sv-muted: var(--seller-muted);
   --sv-dim: var(--seller-dim);
   --sv-text-secondary: var(--seller-muted);
