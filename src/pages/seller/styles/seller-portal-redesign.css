@@ -1,14 +1,47 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 
 .md-shell {
-  --seller-canvas: #101216;
-  --seller-surface: #181b21;
-  --seller-surface-raised: #20242c;
-  --seller-hairline: rgba(230, 236, 245, 0.075);
-  --seller-text: #f2f4f7;
-  --seller-muted: #a2a8b3;
-  --seller-dim: #737b88;
-  --seller-accent: #8ed6c7;
+  color-scheme: dark;
+  --background: #0D0E13;
+  --foreground: #F5F5F7;
+  --sidebar: #1F2025;
+  --card: #292A30;
+  --surface-secondary: #23242A;
+  --border: #414149;
+  --muted-foreground: #A1A1AA;
+  --primary: #8B5CF6;
+  --chart-teal: #14B8A6;
+  --chart-blue: #38BDF8;
+  --chart-amber: #F59E0B;
+  --success: #34D399;
+  --warning: #F59E0B;
+  --danger: #F87171;
+  --status-success: #34D399;
+  --status-success-bg: rgba(52, 211, 153, 0.12);
+  --status-success-border: rgba(52, 211, 153, 0.3);
+  --status-warning: #F59E0B;
+  --status-warning-bg: rgba(245, 158, 11, 0.12);
+  --status-warning-border: rgba(245, 158, 11, 0.3);
+  --status-danger: #F87171;
+  --status-danger-bg: rgba(248, 113, 113, 0.12);
+  --status-danger-border: rgba(248, 113, 113, 0.3);
+  --status-info: #38BDF8;
+  --status-info-bg: rgba(56, 189, 248, 0.12);
+  --status-info-border: rgba(56, 189, 248, 0.3);
+  --status-neutral: #A1A1AA;
+  --status-neutral-bg: rgba(161, 161, 170, 0.12);
+  --status-neutral-border: rgba(161, 161, 170, 0.24);
+  --input-background: #23242A;
+  --input-border: #414149;
+  --focus-ring: #A78BFA;
+  --seller-canvas: var(--background);
+  --seller-surface: var(--card);
+  --seller-surface-raised: var(--surface-secondary);
+  --seller-hairline: var(--border);
+  --seller-text: var(--foreground);
+  --seller-muted: var(--muted-foreground);
+  --seller-dim: var(--muted-foreground);
+  --seller-accent: var(--primary);
   --paper: var(--seller-canvas);
   --surface: var(--seller-surface);
   --surface-sunken: var(--seller-surface-raised);
@@ -16,7 +49,7 @@
   --ink-soft: var(--seller-muted);
   --ink-faint: var(--seller-dim);
   --accent: var(--seller-accent);
-  --accent-dark: #70bfb1;
+  --accent-dark: #7C3AED;
   --md-primary: var(--seller-accent);
   --md-text-primary: var(--seller-text);
   --md-text-secondary: var(--seller-muted);
@@ -27,29 +60,45 @@
   --sv-bg-surface: var(--seller-surface);
   --sv-bg-card: var(--seller-surface);
   --sv-bg-raised: var(--seller-surface-raised);
-  --sv-bg-input: #13161b;
+  --sv-bg-input: var(--input-background);
   --sv-surface: var(--seller-surface);
   --sv-surface-soft: var(--seller-surface-raised);
   --sv-border-dim: var(--seller-hairline);
   --sv-border: var(--seller-hairline);
   --sv-border-light: var(--seller-hairline);
-  --sv-border-bright: rgba(142, 214, 199, 0.3);
+  --sv-border-bright: color-mix(in srgb, var(--primary) 42%, transparent);
   --sv-accent: var(--seller-accent);
-  --sv-accent-mid: #70bfb1;
-  --sv-accent-light: #b8e9df;
-  --sv-accent-pale: rgba(142, 214, 199, 0.1);
+  --sv-accent-mid: #7C3AED;
+  --sv-accent-light: #A78BFA;
+  --sv-accent-pale: color-mix(in srgb, var(--primary) 14%, transparent);
   --sv-text: var(--seller-text);
   --sv-page-title-color: var(--seller-text);
   --sv-label-color: var(--seller-muted);
   --sv-muted: var(--seller-muted);
   --sv-dim: var(--seller-dim);
   --sv-text-secondary: var(--seller-muted);
-  --sv-row-hover: rgba(245, 247, 250, 0.035);
-  --sv-row-divider: var(--seller-hairline);
-  --sv-input-bg: #13161b;
+  --sv-row-hover: rgba(245, 245, 247, 0.04);
+  --sv-row-divider: var(--border);
+  --sv-input-bg: var(--input-background);
   --sv-input-border: var(--seller-hairline);
   --sv-input-border-focus: var(--seller-accent);
-  --sv-input-ring: rgba(142, 214, 199, 0.18);
+  --sv-input-ring: color-mix(in srgb, var(--focus-ring) 24%, transparent);
+  --sv-money: var(--success);
+  --sv-success: var(--success);
+  --sv-success-text-color: var(--success);
+  --sv-warn: var(--warning);
+  --sv-danger: var(--danger);
+  --sv-danger-text-color: var(--danger);
+  --sv-heading-section: var(--foreground);
+  --sv-page-title-color: var(--foreground);
+  --sv-btn-primary-bg: var(--primary);
+  --sv-btn-primary-text: #FFFFFF;
+  --sv-btn-secondary-bg: var(--surface-secondary);
+  --sv-btn-secondary-border: var(--border);
+  --sv-btn-secondary-text: var(--foreground);
+  --md-emerald: var(--success);
+  --md-amber: var(--warning);
+  --md-secondary: var(--danger);
   --md-font-display: 'Plus Jakarta Sans', 'DM Sans', sans-serif;
   --md-font-body: 'DM Sans', sans-serif;
   --md-font-mono: 'IBM Plex Mono', monospace;
@@ -57,22 +106,55 @@
   --font-body: var(--md-font-body);
   --md-radius-card: 1.05rem;
   --md-radius-section: 1.2rem;
-  --md-shadow-card: 0 16px 42px rgba(0, 0, 0, 0.14);
-  --md-shadow-section: 0 18px 50px rgba(0, 0, 0, 0.18);
+  --md-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.2);
+  --md-shadow-section: 0 4px 16px rgba(0, 0, 0, 0.22);
   background: var(--seller-canvas);
   color: var(--seller-text);
   font-family: var(--md-font-body);
 }
 
 .md-shell[data-theme='light'] {
-  --seller-canvas: #f4f5f4;
-  --seller-surface: #ffffff;
-  --seller-surface-raised: #f0f2f1;
-  --seller-hairline: rgba(22, 35, 39, 0.1);
-  --seller-text: #182326;
-  --seller-muted: #59676a;
-  --seller-dim: #788588;
-  --seller-accent: #207d70;
+  color-scheme: light;
+  --background: #F8FAFC;
+  --foreground: #0F172A;
+  --sidebar: #FFFFFF;
+  --card: #FFFFFF;
+  --surface-secondary: #F1F5F9;
+  --border: #E2E8F0;
+  --muted-foreground: #64748B;
+  --primary: #7C3AED;
+  --chart-teal: #0F766E;
+  --chart-blue: #0284C7;
+  --chart-amber: #B45309;
+  --success: #047857;
+  --warning: #B45309;
+  --danger: #DC2626;
+  --status-success: #047857;
+  --status-success-bg: rgba(4, 120, 87, 0.1);
+  --status-success-border: rgba(4, 120, 87, 0.28);
+  --status-warning: #B45309;
+  --status-warning-bg: rgba(180, 83, 9, 0.1);
+  --status-warning-border: rgba(180, 83, 9, 0.28);
+  --status-danger: #DC2626;
+  --status-danger-bg: rgba(220, 38, 38, 0.08);
+  --status-danger-border: rgba(220, 38, 38, 0.24);
+  --status-info: #0284C7;
+  --status-info-bg: rgba(2, 132, 199, 0.1);
+  --status-info-border: rgba(2, 132, 199, 0.28);
+  --status-neutral: #64748B;
+  --status-neutral-bg: rgba(100, 116, 139, 0.1);
+  --status-neutral-border: rgba(100, 116, 139, 0.22);
+  --input-background: #FFFFFF;
+  --input-border: #CBD5E1;
+  --focus-ring: #7C3AED;
+  --seller-canvas: var(--background);
+  --seller-surface: var(--card);
+  --seller-surface-raised: var(--surface-secondary);
+  --seller-hairline: var(--border);
+  --seller-text: var(--foreground);
+  --seller-muted: var(--muted-foreground);
+  --seller-dim: #64748B;
+  --seller-accent: var(--primary);
   --paper: var(--seller-canvas);
   --surface: var(--seller-surface);
   --surface-sunken: var(--seller-surface-raised);
@@ -80,7 +162,7 @@
   --ink-soft: var(--seller-muted);
   --ink-faint: var(--seller-dim);
   --accent: var(--seller-accent);
-  --accent-dark: #176b60;
+  --accent-dark: #6D28D9;
   --md-primary: var(--seller-accent);
   --md-text-primary: var(--seller-text);
   --md-text-secondary: var(--seller-muted);
@@ -91,36 +173,210 @@
   --sv-bg-surface: var(--seller-surface);
   --sv-bg-card: var(--seller-surface);
   --sv-bg-raised: var(--seller-surface-raised);
-  --sv-bg-input: #ffffff;
+  --sv-bg-input: var(--input-background);
   --sv-surface: var(--seller-surface);
   --sv-surface-soft: var(--seller-surface-raised);
   --sv-border-dim: var(--seller-hairline);
   --sv-border: var(--seller-hairline);
   --sv-border-light: var(--seller-hairline);
-  --sv-border-bright: rgba(32, 125, 112, 0.26);
+  --sv-border-bright: color-mix(in srgb, var(--primary) 36%, transparent);
   --sv-accent: var(--seller-accent);
-  --sv-accent-mid: #176b60;
-  --sv-accent-light: #2c8b7d;
-  --sv-accent-pale: rgba(32, 125, 112, 0.09);
+  --sv-accent-mid: #6D28D9;
+  --sv-accent-light: #8B5CF6;
+  --sv-accent-pale: color-mix(in srgb, var(--primary) 9%, transparent);
   --sv-text: var(--seller-text);
   --sv-page-title-color: var(--seller-text);
   --sv-label-color: var(--seller-muted);
   --sv-muted: var(--seller-muted);
   --sv-dim: var(--seller-dim);
   --sv-text-secondary: var(--seller-muted);
-  --sv-row-hover: rgba(22, 35, 39, 0.035);
-  --sv-row-divider: var(--seller-hairline);
-  --sv-input-bg: #ffffff;
+  --sv-row-hover: rgba(15, 23, 42, 0.035);
+  --sv-row-divider: var(--border);
+  --sv-input-bg: var(--input-background);
   --sv-input-border: var(--seller-hairline);
   --sv-input-border-focus: var(--seller-accent);
-  --sv-input-ring: rgba(32, 125, 112, 0.15);
-  --sv-btn-primary-text: #ffffff;
-  --sv-money: #16815f;
-  --sv-success: #16815f;
-  --sv-success-text-color: #16815f;
-  --sv-danger: #b94343;
-  --sv-danger-text-color: #a92d2d;
+  --sv-input-ring: color-mix(in srgb, var(--focus-ring) 16%, transparent);
+  --sv-btn-primary-bg: var(--primary);
+  --sv-btn-primary-text: #FFFFFF;
+  --sv-btn-secondary-bg: var(--card);
+  --sv-btn-secondary-border: var(--border);
+  --sv-btn-secondary-text: var(--foreground);
+  --sv-money: var(--success);
+  --sv-success: var(--success);
+  --sv-success-text-color: var(--success);
+  --sv-warn: var(--warning);
+  --sv-danger: var(--danger);
+  --sv-danger-text-color: var(--danger);
+  --sv-heading-section: var(--foreground);
+  --sv-page-title-color: var(--foreground);
+  --md-emerald: var(--success);
+  --md-amber: var(--warning);
+  --md-secondary: var(--danger);
 }
+
+.md-shell[data-theme='dark'] {
+  --paper: var(--background);
+  --surface: var(--card);
+  --surface-sunken: var(--surface-secondary);
+  --ink: var(--foreground);
+  --ink-soft: var(--muted-foreground);
+  --ink-faint: var(--muted-foreground);
+  --accent: var(--primary);
+  --accent-dark: #7C3AED;
+  --md-primary: var(--primary);
+  --md-secondary: var(--danger);
+  --md-text-primary: var(--foreground);
+  --md-text-secondary: var(--muted-foreground);
+  --md-bg-deep: var(--background);
+  --md-surface: var(--card);
+  --md-border: var(--border);
+  --md-bg-input: var(--input-background);
+  --md-emerald: var(--success);
+  --md-amber: var(--warning);
+  --sv-bg-primary: var(--background);
+  --sv-bg-surface: var(--card);
+  --sv-bg-card: var(--card);
+  --sv-bg-raised: var(--surface-secondary);
+  --sv-bg-input: var(--input-background);
+  --sv-surface: var(--card);
+  --sv-surface-soft: var(--surface-secondary);
+  --sv-border-dim: var(--border);
+  --sv-border: var(--border);
+  --sv-border-light: var(--border);
+  --sv-border-bright: color-mix(in srgb, var(--primary) 42%, transparent);
+  --sv-accent: var(--primary);
+  --sv-accent-mid: #7C3AED;
+  --sv-accent-light: #A78BFA;
+  --sv-accent-pale: color-mix(in srgb, var(--primary) 14%, transparent);
+  --sv-text: var(--foreground);
+  --sv-page-title-color: var(--foreground);
+  --sv-label-color: var(--muted-foreground);
+  --sv-muted: var(--muted-foreground);
+  --sv-dim: var(--muted-foreground);
+  --sv-text-secondary: var(--muted-foreground);
+  --sv-row-hover: rgba(245, 245, 247, 0.04);
+  --sv-row-divider: var(--border);
+  --sv-input-bg: var(--input-background);
+  --sv-input-border: var(--input-border);
+  --sv-input-border-focus: var(--focus-ring);
+  --sv-input-ring: color-mix(in srgb, var(--focus-ring) 24%, transparent);
+  --sv-money: var(--success);
+  --sv-success: var(--success);
+  --sv-success-text-color: var(--success);
+  --sv-warn: var(--warning);
+  --sv-warn-text: var(--warning);
+  --sv-danger: var(--danger);
+  --sv-danger-text-color: var(--danger);
+  --sv-heading-section: var(--foreground);
+  --sv-btn-primary-bg: var(--primary);
+  --sv-btn-primary-text: #FFFFFF;
+  --sv-btn-secondary-bg: var(--surface-secondary);
+  --sv-btn-secondary-border: var(--border);
+  --sv-btn-secondary-text: var(--foreground);
+}
+
+/* Legacy Tailwind utilities inside Seller Portal pages resolve to these tokens. */
+.md-shell[data-theme='light'] :is(.bg-white, .bg-gray-50, .bg-slate-50, .bg-gray-100, .bg-slate-100) {
+  background-color: var(--card) !important;
+}
+.md-shell[data-theme='light'] :is(.bg-gray-50, .bg-slate-50, .bg-gray-100, .bg-slate-100) {
+  background-color: var(--surface-secondary) !important;
+}
+.md-shell[data-theme='light'] :is(.text-slate-950, .text-slate-900, .text-slate-800, .text-slate-700, .text-gray-900, .text-gray-800, .text-gray-700) {
+  color: var(--foreground) !important;
+}
+.md-shell[data-theme='light'] :is(.text-slate-600, .text-slate-500, .text-slate-400, .text-gray-600, .text-gray-500, .text-gray-400) {
+  color: var(--muted-foreground) !important;
+}
+.md-shell[data-theme='light'] :is(.border-slate-100, .border-slate-200, .border-slate-300, .border-gray-100, .border-gray-200, .border-gray-300) {
+  border-color: var(--border) !important;
+}
+.md-shell[data-theme='light'] :is(input, select, textarea, [role='combobox']) {
+  background-color: var(--input-background);
+  border-color: var(--input-border);
+  color: var(--foreground);
+  accent-color: var(--primary);
+}
+.md-shell[data-theme='light'] :is(input, select, textarea):disabled {
+  background-color: var(--surface-secondary);
+  color: var(--muted-foreground);
+}
+.md-shell[data-theme='light'] :is(input, select, textarea)::placeholder { color: var(--muted-foreground); opacity: 1; }
+
+.md-shell[data-theme='dark'] :is(.bg-white, .bg-gray-50, .bg-slate-50, .bg-gray-100, .bg-slate-100) {
+  background-color: var(--card) !important;
+}
+.md-shell[data-theme='dark'] :is(.bg-gray-50, .bg-slate-50, .bg-gray-100, .bg-slate-100) {
+  background-color: var(--surface-secondary) !important;
+}
+.md-shell[data-theme='dark'] :is(.text-slate-950, .text-slate-900, .text-slate-800, .text-slate-700, .text-gray-900, .text-gray-800, .text-gray-700) {
+  color: var(--foreground) !important;
+}
+.md-shell[data-theme='dark'] :is(.text-slate-600, .text-slate-500, .text-slate-400, .text-gray-600, .text-gray-500, .text-gray-400) {
+  color: var(--muted-foreground) !important;
+}
+.md-shell[data-theme='dark'] :is(.border-slate-100, .border-slate-200, .border-slate-300, .border-gray-100, .border-gray-200, .border-gray-300) {
+  border-color: var(--border) !important;
+}
+.md-shell[data-theme='dark'] :is(input, select, textarea, [role='combobox']) {
+  background-color: var(--input-background);
+  border-color: var(--input-border);
+  color: var(--foreground);
+  accent-color: var(--primary);
+}
+.md-shell[data-theme='dark'] :is(input, select, textarea):disabled {
+  background-color: var(--surface-secondary);
+  color: var(--muted-foreground);
+}
+.md-shell[data-theme='dark'] :is(input, select, textarea)::placeholder { color: var(--muted-foreground); opacity: 1; }
+
+/* Semantic utility colors used by shared forms, banners, and confirmation dialogs. */
+.md-shell :is(.bg-red-50, .bg-rose-50, .bg-red-100) { background-color: var(--status-danger-bg) !important; }
+.md-shell :is(.text-red-900, .text-red-800, .text-red-700, .text-rose-700) { color: var(--status-danger) !important; }
+.md-shell :is(.border-red-200, .border-red-300, .border-rose-200) { border-color: var(--status-danger-border) !important; }
+.md-shell :is(.bg-green-50, .bg-emerald-50, .bg-emerald-100) { background-color: var(--status-success-bg) !important; }
+.md-shell :is(.text-green-900, .text-green-800, .text-green-700, .text-emerald-800, .text-emerald-700) { color: var(--status-success) !important; }
+.md-shell :is(.border-green-200, .border-emerald-200) { border-color: var(--status-success-border) !important; }
+.md-shell :is(.bg-amber-50, .bg-yellow-50, .bg-orange-50) { background-color: var(--status-warning-bg) !important; }
+.md-shell :is(.text-amber-900, .text-amber-800, .text-amber-700, .text-yellow-800, .text-yellow-700, .text-orange-800, .text-orange-700) { color: var(--status-warning) !important; }
+.md-shell :is(.border-amber-200, .border-yellow-200, .border-orange-200) { border-color: var(--status-warning-border) !important; }
+.md-shell :is(.bg-blue-50, .bg-sky-50, .bg-cyan-50) { background-color: var(--status-info-bg) !important; }
+.md-shell :is(.text-blue-900, .text-blue-800, .text-blue-700, .text-sky-800, .text-sky-700, .text-cyan-800, .text-cyan-700) { color: var(--status-info) !important; }
+.md-shell :is(.border-blue-200, .border-sky-200, .border-cyan-200) { border-color: var(--status-info-border) !important; }
+.md-shell :is(.bg-purple-50, .bg-violet-50, .bg-indigo-50) { background-color: color-mix(in srgb, var(--primary) 10%, var(--card)) !important; }
+.md-shell :is(.text-purple-900, .text-purple-800, .text-purple-700, .text-violet-800, .text-violet-700, .text-indigo-800, .text-indigo-700) { color: var(--primary) !important; }
+.md-shell :is(.border-purple-200, .border-violet-200, .border-indigo-200) { border-color: color-mix(in srgb, var(--primary) 32%, var(--border)) !important; }
+.md-shell .bg-gold-400 { background-color: var(--primary) !important; color: #fff !important; }
+.md-shell .hover\:bg-gold-500:hover { background-color: color-mix(in srgb, var(--primary) 86%, #000) !important; }
+
+.md-shell .glass {
+  background: var(--card);
+  border-color: var(--border);
+  box-shadow: var(--md-shadow-card);
+}
+.md-shell .glass-gold {
+  background: var(--card);
+  border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+}
+
+.md-shell :is(button, a, input, select, textarea) { accent-color: var(--primary); }
+.md-shell :is(.text-slate-muted, .text-slate-dim) { color: var(--muted-foreground) !important; }
+.md-shell :is(button, a, input, select, textarea):focus-visible {
+  outline-color: var(--focus-ring) !important;
+}
+.md-shell :is(.seller-btn-primary, .md-header__cta, .tn-qa-btn.is-primary) {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.md-shell :is(.seller-btn-primary, .md-header__cta, .tn-qa-btn.is-primary):hover { filter: brightness(1.06); }
+
+/* Chart axes and shared SVG-based chart labels inherit theme contrast. */
+.md-shell :is(.recharts-cartesian-axis-tick-value, .recharts-legend-item-text, .chart-axis-label) {
+  fill: var(--muted-foreground);
+  color: var(--muted-foreground);
+}
+.md-shell :is(.recharts-cartesian-grid-horizontal line, .recharts-cartesian-grid-vertical line) { stroke: var(--border); }
 
 .md-shell,
 .md-shell * { box-sizing: border-box; }
@@ -148,7 +404,7 @@
 .md-shell .md-sidebar__link { min-height: 42px; border-radius: 0 10px 10px 0; }
 .md-shell .md-sidebar__link--active { background: var(--sv-accent-pale); color: var(--seller-text); }
 .md-shell .md-sidebar__link--active::before { background: var(--seller-accent); }
-.md-shell .md-header__cta { background: var(--seller-accent); color: #12201d; box-shadow: none; }
+.md-shell .md-header__cta { background: var(--seller-accent); color: #fff; box-shadow: none; }
 .md-shell .md-header__cta:hover { background: color-mix(in srgb, var(--seller-accent) 84%, white); box-shadow: none; }
 .md-shell .md-content { width: min(100%, 1560px); padding: clamp(1.3rem, 2.6vw, 2.6rem); }
 .md-shell .md-footer { border-top-color: var(--seller-hairline); }
@@ -185,6 +441,51 @@
 .md-shell :is(button, .md-sidebar__link, .seller-tab, .tn-qa-btn):active { transform: translateY(1px); }
 .md-shell :is(.md-profile-dropdown, .md-mobile-nav__backdrop) { backdrop-filter: blur(16px); }
 
+/* Keep page and section headings on the foreground token, independent of old page-level colors. */
+.md-shell :is(h1, h2, h3, h4, h5, h6, .tn-card__title, .md-section-title, .sv-section-title, .delivery-page-header h2, [class*='__title']) {
+  color: var(--foreground) !important;
+}
+
+.md-shell .seller-product-category-badge {
+  background: rgba(16, 18, 22, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+.md-shell[data-theme='light'] .seller-product-category-badge {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(22, 35, 39, 0.16);
+  color: #182326;
+  box-shadow: 0 1px 4px rgba(22, 35, 39, 0.14);
+}
+
+/* This shared Store Hub panel also renders for Managers; these overrides apply only to Seller Portal. */
+.md-shell[data-theme='light'] .store-hub-payout-panel--seller {
+  background: var(--seller-surface) !important;
+  border-color: var(--seller-hairline) !important;
+  color: var(--seller-text) !important;
+  box-shadow: var(--md-shadow-card) !important;
+}
+.md-shell[data-theme='light'] .store-hub-payout-panel--seller .bg-slate-50,
+.md-shell[data-theme='light'] .store-hub-payout-panel--seller .bg-white {
+  background: var(--seller-surface-raised) !important;
+}
+.md-shell[data-theme='light'] .store-hub-payout-panel--seller :is(.text-slate-900, .text-slate-800, .text-slate-700) {
+  color: var(--seller-text) !important;
+}
+.md-shell[data-theme='light'] .store-hub-payout-panel--seller :is(.text-slate-600, .text-slate-500) {
+  color: var(--seller-muted) !important;
+}
+.md-shell[data-theme='light'] .store-hub-payout-panel--seller :is(.border-slate-200, .border-slate-300) {
+  border-color: var(--seller-hairline) !important;
+}
+.md-shell[data-theme='light'] .store-hub-payout-panel--seller :is(input, select, textarea) {
+  background: #fff !important;
+  border-color: rgba(22, 35, 39, 0.2) !important;
+  color: var(--seller-text) !important;
+}
+
 .tn-dashboard { gap: clamp(1.15rem, 2vw, 1.8rem) !important; }
 .tn-dashboard__header { padding: 0.25rem 0 0.15rem; }
 .tn-dashboard__metrics { display: grid; grid-template-columns: minmax(0, 1.12fr) repeat(3, minmax(0, 1fr)); gap: 0.85rem; }
@@ -219,7 +520,7 @@
 .tn-dashboard .tn-card__subtitle { color: var(--seller-dim); }
 .tn-dashboard .tn-tabs { background: var(--seller-surface-raised); border-color: var(--seller-hairline); }
 .tn-dashboard .tn-tabs__btn { color: var(--seller-muted); }
-.tn-dashboard .tn-tabs__btn.is-active { background: var(--seller-accent); color: #12201d; }
+.tn-dashboard .tn-tabs__btn.is-active { background: var(--seller-accent); color: #fff; }
 .tn-dashboard .tn-chart { height: 230px; }
 .tn-dashboard .tn-chart__grid { stroke: var(--seller-hairline); }
 .tn-dashboard .tn-chart__line { stroke: var(--seller-accent); }
@@ -232,7 +533,7 @@
 .tn-dashboard .tn-table th { font-size: 0.68rem; letter-spacing: 0.07em; }
 .tn-dashboard .tn-table td { padding: 0.85rem 0.7rem; }
 .tn-dashboard .tn-qa-btn { border-color: var(--seller-hairline); border-radius: 0.8rem; box-shadow: none; }
-.tn-dashboard .tn-qa-btn.is-primary { background: var(--seller-accent); color: #12201d; }
+.tn-dashboard .tn-qa-btn.is-primary { background: var(--seller-accent); color: #fff; }
 .tn-dashboard .tn-error { border-radius: 0.8rem; }
 
 @media (max-width: 1120px) {

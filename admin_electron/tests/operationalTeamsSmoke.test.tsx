@@ -41,7 +41,6 @@ describe('Job 2.9 — 5 Operational Teams End-to-End Smoke Tests', () => {
       updateDisputeStatus: vi.fn().mockResolvedValue({ success: true }),
       // Users & Admin Governance
       listUsers: vi.fn().mockResolvedValue({ users: [] }),
-      verifyUser: vi.fn().mockResolvedValue({ user: {} as any }),
       getAssignment: vi.fn().mockResolvedValue({ assignment: null, assignmentStatus: 'ACTIVE' }),
       acceptAssignment: vi.fn().mockResolvedValue({ success: true, assignmentStatus: 'ACTIVE', assignment: {} as any }),
       listAdminTeamMembers: vi.fn().mockResolvedValue({ members: [] }),

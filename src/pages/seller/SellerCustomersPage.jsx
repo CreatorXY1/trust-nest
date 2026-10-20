@@ -109,8 +109,8 @@ export default function SellerCustomersPage() {
       {error && (
         <div style={{
           padding: '12px 16px', borderRadius: 12, fontSize: 13.5,
-          background: 'rgba(239,68,68,.08)',
-          border: '1px solid rgba(239,68,68,.25)',
+          background: 'var(--status-danger-bg)',
+          border: '1px solid var(--status-danger-border)',
           color: 'var(--sv-danger-text-color)',
         }}>
           {error}

@@ -253,7 +253,7 @@ export default function SellerMessagesPage() {
       </div>
 
       {error && (
-        <div style={{ padding: '11px 16px', borderRadius: 10, background: 'rgba(239,68,68,.08)', border: '1px solid rgba(239,68,68,.25)', color: 'var(--sv-danger-text-color)', fontSize: 13.5 }}>{error}</div>
+        <div style={{ padding: '11px 16px', borderRadius: 10, background: 'var(--status-danger-bg)', border: '1px solid var(--status-danger-border)', color: 'var(--status-danger)', fontSize: 13.5 }}>{error}</div>
       )}
 
       <div className="seller-messages-grid" style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: 16, minHeight: '65vh' }}>
@@ -370,7 +370,7 @@ export default function SellerMessagesPage() {
                 onClick={handleSend}
                 disabled={!draft.trim() || sending}
                 className="sv-send-btn"
-                style={{ flexShrink: 0, width: 38, height: 38, borderRadius: 10, background: !draft.trim() || sending ? 'var(--sv-bg-card)' : 'var(--sv-accent)', border: '1px solid var(--sv-border-dim)', color: !draft.trim() || sending ? 'var(--sv-dim)' : '#000', cursor: !draft.trim() || sending ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all .15s', boxShadow: !draft.trim() || sending ? 'none' : 'var(--md-shadow-btn-cyan)' }}
+                style={{ flexShrink: 0, width: 38, height: 38, borderRadius: 10, background: !draft.trim() || sending ? 'var(--sv-bg-card)' : 'var(--sv-accent)', border: '1px solid var(--sv-border-dim)', color: !draft.trim() || sending ? 'var(--sv-dim)' : '#fff', cursor: !draft.trim() || sending ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all .15s', boxShadow: !draft.trim() || sending ? 'none' : 'var(--md-shadow-btn-cyan)' }}
               >
                 {sending
                   ? <i className="ti ti-loader-2" style={{ animation: 'spin 1s linear infinite', fontSize: 17 }} />

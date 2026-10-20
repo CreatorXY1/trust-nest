@@ -40,7 +40,6 @@ function makeDeps(overrides?: any) {
     getAdminDisputeDetail: vi.fn().mockResolvedValue(DETAIL_STUB),
     updateAdminDisputeStatus: vi.fn().mockResolvedValue({ success: true, status: 'IN_REVIEW' }),
     listAdminUsers: vi.fn().mockResolvedValue({ users: [] }),
-    updateUserVerification: vi.fn().mockResolvedValue({ user: {} }),
     ...overrides,
   };
   return { secureStore, apiClient } as any;

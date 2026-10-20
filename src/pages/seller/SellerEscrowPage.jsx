@@ -26,22 +26,22 @@ function StatCard({ label, value }) {
 
 /* ── Status pill — uses --sv-* tokens ── */
 const STATUS_COLOR = {
-  HELD:               { color: '#60a5fa', bg: 'rgba(96,165,250,.10)',   border: 'rgba(96,165,250,.28)' },
-  PAYMENT_HELD:       { color: '#60a5fa', bg: 'rgba(96,165,250,.10)',   border: 'rgba(96,165,250,.28)' },
-  PENDING_RELEASE:    { color: '#f59e0b', bg: 'rgba(245,158,11,.10)',   border: 'rgba(245,158,11,.28)' },
-  RELEASED:           { color: '#10b981', bg: 'rgba(16,185,129,.10)',   border: 'rgba(16,185,129,.28)' },
-  REFUNDED:           { color: '#ef4444', bg: 'rgba(239,68,68,.10)',    border: 'rgba(239,68,68,.28)' },
-  PARTIALLY_REFUNDED: { color: '#a78bfa', bg: 'rgba(167,139,250,.10)', border: 'rgba(167,139,250,.28)' },
-  FROZEN:             { color: 'var(--sv-muted)', bg: 'rgba(100,116,139,.10)', border: 'rgba(100,116,139,.25)' },
-  COMPLETED:          { color: '#10b981', bg: 'rgba(16,185,129,.10)',   border: 'rgba(16,185,129,.28)' },
-  PROCESSING:         { color: '#60a5fa', bg: 'rgba(96,165,250,.10)',   border: 'rgba(96,165,250,.28)' },
-  FAILED:             { color: '#ef4444', bg: 'rgba(239,68,68,.10)',    border: 'rgba(239,68,68,.28)' },
-  PENDING:            { color: '#f59e0b', bg: 'rgba(245,158,11,.10)',   border: 'rgba(245,158,11,.28)' },
+  HELD:               { color: 'var(--status-info)', bg: 'var(--status-info-bg)', border: 'var(--status-info-border)' },
+  PAYMENT_HELD:       { color: 'var(--status-info)', bg: 'var(--status-info-bg)', border: 'var(--status-info-border)' },
+  PENDING_RELEASE:    { color: 'var(--status-warning)', bg: 'var(--status-warning-bg)', border: 'var(--status-warning-border)' },
+  RELEASED:           { color: 'var(--status-success)', bg: 'var(--status-success-bg)', border: 'var(--status-success-border)' },
+  REFUNDED:           { color: 'var(--status-danger)', bg: 'var(--status-danger-bg)', border: 'var(--status-danger-border)' },
+  PARTIALLY_REFUNDED: { color: 'var(--primary)', bg: 'var(--sv-accent-pale)', border: 'var(--sv-border-bright)' },
+  FROZEN:             { color: 'var(--status-neutral)', bg: 'var(--status-neutral-bg)', border: 'var(--status-neutral-border)' },
+  COMPLETED:          { color: 'var(--status-success)', bg: 'var(--status-success-bg)', border: 'var(--status-success-border)' },
+  PROCESSING:         { color: 'var(--status-info)', bg: 'var(--status-info-bg)', border: 'var(--status-info-border)' },
+  FAILED:             { color: 'var(--status-danger)', bg: 'var(--status-danger-bg)', border: 'var(--status-danger-border)' },
+  PENDING:            { color: 'var(--status-warning)', bg: 'var(--status-warning-bg)', border: 'var(--status-warning-border)' },
 };
 
 function StatusPill({ status }) {
   const s = String(status ?? '').toUpperCase();
-  const c = STATUS_COLOR[s] ?? { color: 'var(--sv-muted)', bg: 'rgba(255,255,255,.05)', border: 'rgba(255,255,255,.12)' };
+  const c = STATUS_COLOR[s] ?? { color: 'var(--status-neutral)', bg: 'var(--status-neutral-bg)', border: 'var(--status-neutral-border)' };
   return (
     <span style={{
       display: 'inline-block', padding: '2px 10px', borderRadius: 9999,
@@ -126,7 +126,7 @@ export default function SellerEscrowPage() {
 
       {/* Error */}
       {!loading && error && (
-        <div style={{ padding: '12px 16px', borderRadius: 12, fontSize: 13.5, background: 'rgba(239,68,68,.08)', border: '1px solid rgba(239,68,68,.25)', color: 'var(--sv-danger-text-color)' }}>
+        <div style={{ padding: '12px 16px', borderRadius: 12, fontSize: 13.5, background: 'var(--status-danger-bg)', border: '1px solid var(--status-danger-border)', color: 'var(--status-danger)' }}>
           {error}
         </div>
       )}

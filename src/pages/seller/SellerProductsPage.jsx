@@ -167,9 +167,9 @@ function Field({ label, children, style }) {
 
 function StatusBadge({ isActive, isArchived, small }) {
   const base = { fontSize: small ? 10.5 : 11, padding: small ? '2px 8px' : '3px 10px', borderRadius: 100, fontWeight: 700, letterSpacing: '.02em' };
-  if (isArchived) return <span style={{ ...base, background: 'rgba(240,180,41,.12)', border: '1px solid rgba(240,180,41,.3)', color: 'var(--md-amber)' }}>ARCHIVED</span>;
+  if (isArchived) return <span style={{ ...base, background: 'var(--status-warning-bg)', border: '1px solid var(--status-warning-border)', color: 'var(--status-warning)' }}>ARCHIVED</span>;
   return (
-    <span style={{ ...base, background: isActive ? 'rgba(16,185,129,.12)' : 'rgba(147,166,158,.12)', border: `1px solid ${isActive ? 'rgba(16,185,129,.3)' : 'var(--sv-border-dim)'}`, color: isActive ? 'var(--md-emerald)' : 'var(--sv-muted)' }}>
+    <span style={{ ...base, background: isActive ? 'var(--status-success-bg)' : 'var(--status-neutral-bg)', border: `1px solid ${isActive ? 'var(--status-success-border)' : 'var(--status-neutral-border)'}`, color: isActive ? 'var(--status-success)' : 'var(--status-neutral)' }}>
       {isActive ? 'LIVE' : 'HIDDEN'}
     </span>
   );
@@ -244,11 +244,11 @@ function CatalogCard({ product, preview, onEdit, onToggle, onArchive, toggleLoad
         )}
 
         <div style={{ position: 'absolute', top: 10, left: 10, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 100, background: 'rgba(10,15,13,.72)', color: 'var(--sv-muted)', backdropFilter: 'blur(2px)' }}>
+          <span className="seller-product-category-badge" style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 100 }}>
             {product.category || 'Uncategorized'}
           </span>
           {hasDiscount && (
-            <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 100, background: 'rgba(240,180,41,.16)', border: '1px solid rgba(240,180,41,.35)', color: 'var(--md-amber)' }}>
+            <span style={{ fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 100, background: 'var(--status-warning-bg)', border: '1px solid var(--status-warning-border)', color: 'var(--status-warning)' }}>
               -{product.discount}%
             </span>
           )}
@@ -259,7 +259,7 @@ function CatalogCard({ product, preview, onEdit, onToggle, onArchive, toggleLoad
         </div>
 
         {!!product.stock && product.stock <= 5 && !product.isArchived && (
-          <div style={{ position: 'absolute', bottom: 10, left: 10, fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 100, background: 'rgba(241,101,101,.14)', border: '1px solid rgba(241,101,101,.3)', color: 'var(--sv-danger-text-color)' }}>
+          <div style={{ position: 'absolute', bottom: 10, left: 10, fontSize: 10.5, fontWeight: 700, padding: '3px 9px', borderRadius: 100, background: 'var(--status-danger-bg)', border: '1px solid var(--status-danger-border)', color: 'var(--status-danger)' }}>
             Only {product.stock} left
           </div>
         )}
@@ -534,9 +534,9 @@ export default function SellerProductsPage() {
       {(error || success) && (
         <div style={{
           padding: '12px 16px', borderRadius: 12, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 8,
-          background: error ? 'rgba(241,101,101,.08)' : 'rgba(16,185,129,.08)',
-          border: `1px solid ${error ? 'rgba(241,101,101,.25)' : 'rgba(16,185,129,.25)'}`,
-          color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)',
+          background: error ? 'var(--status-danger-bg)' : 'var(--status-success-bg)',
+          border: `1px solid ${error ? 'var(--status-danger-border)' : 'var(--status-success-border)'}`,
+          color: error ? 'var(--status-danger)' : 'var(--status-success)',
         }}>
           <i className={`ti ${error ? 'ti-alert-circle' : 'ti-circle-check'}`} style={{ fontSize: 16 }} />
           {error || success}
@@ -585,7 +585,7 @@ export default function SellerProductsPage() {
 
               {archived.length > 0 && (
                 <div style={{ ...T.card, marginTop: 6 }}>
-                  <div style={{ padding: '12px 20px', fontSize: 12.5, fontWeight: 700, color: 'var(--md-amber)', background: 'rgba(240,180,41,.06)', borderBottom: '1px solid var(--sv-border-dim)', letterSpacing: '.03em' }}>
+                  <div style={{ padding: '12px 20px', fontSize: 12.5, fontWeight: 700, color: 'var(--status-warning)', background: 'var(--status-warning-bg)', borderBottom: '1px solid var(--sv-border-dim)', letterSpacing: '.03em' }}>
                     ARCHIVED — RESTORABLE WITHIN 30 DAYS
                   </div>
                   {archived.map((p, idx) => {

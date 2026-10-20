@@ -43,11 +43,11 @@ function EmptyState({ title, description, icon }) {
 }
 
 function StockBadge({ stock, isArchived }) {
-  if (isArchived) return <span style={badgeStyle('var(--sv-dim)', 'rgba(100,116,139,.12)', 'rgba(100,116,139,.25)')}><Dot color="var(--sv-dim)" />Archived</span>;
+  if (isArchived) return <span style={badgeStyle('var(--status-neutral)', 'var(--status-neutral-bg)', 'var(--status-neutral-border)')}><Dot color="var(--status-neutral)" />Archived</span>;
   const n = Number(stock) || 0;
-  if (n <= 2) return <span style={badgeStyle('var(--md-secondary)', 'rgba(239,68,68,.10)', 'rgba(239,68,68,.25)')}><Dot color="var(--md-secondary)" />{n} left</span>;
-  if (n <= 5) return <span style={badgeStyle('var(--md-amber)', 'rgba(245,158,11,.10)', 'rgba(245,158,11,.25)')}><Dot color="var(--md-amber)" />{n} left</span>;
-  return <span style={badgeStyle('var(--md-emerald)', 'rgba(16,185,129,.10)', 'rgba(16,185,129,.25)')}><Dot color="var(--md-emerald)" />{n} in stock</span>;
+  if (n <= 2) return <span style={badgeStyle('var(--status-danger)', 'var(--status-danger-bg)', 'var(--status-danger-border)')}><Dot color="var(--status-danger)" />{n} left</span>;
+  if (n <= 5) return <span style={badgeStyle('var(--status-warning)', 'var(--status-warning-bg)', 'var(--status-warning-border)')}><Dot color="var(--status-warning)" />{n} left</span>;
+  return <span style={badgeStyle('var(--status-success)', 'var(--status-success-bg)', 'var(--status-success-border)')}><Dot color="var(--status-success)" />{n} in stock</span>;
 }
 
 function Dot({ color }) {
@@ -114,7 +114,7 @@ export default function SellerInventoryPage() {
 
   if (error) {
     return (
-      <div style={{ borderRadius: 12, padding: 16, background: 'rgba(239,68,68,.06)', border: '1px solid rgba(239,68,68,.20)', display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{ borderRadius: 12, padding: 16, background: 'var(--status-danger-bg)', border: '1px solid var(--status-danger-border)', display: 'flex', alignItems: 'center', gap: 10 }}>
         <i className="ti ti-alert-triangle" style={{ fontSize: 18, color: 'var(--sv-danger-text-color)' }} />
         <p style={{ color: 'var(--sv-danger-text-color)', fontSize: 14, margin: 0 }}>{error}</p>
       </div>
@@ -217,7 +217,7 @@ export default function SellerInventoryPage() {
         {/* Low Stock Alerts */}
         <div className="sv-panel" style={{ ...T.card, minHeight: 420, display: 'flex', flexDirection: 'column' }}>
           <div style={T.cardHead}>
-            <span style={T.iconBadge('var(--sv-warn, var(--md-amber))', 'rgba(245,158,11,.12)')}><i className="ti ti-bell-ringing" /></span>
+            <span style={T.iconBadge('var(--status-warning)', 'var(--status-warning-bg)')}><i className="ti ti-bell-ringing" /></span>
             <div>
               <h2 style={{ fontFamily: 'var(--md-font-display)', fontSize: 17, fontWeight: 800, color: 'var(--sv-text)', margin: '0 0 3px' }}>Low Stock Alerts</h2>
               <p style={{ fontSize: 12.5, color: 'var(--sv-muted)', margin: 0 }}>Products with 5 or fewer units remaining.</p>
@@ -232,7 +232,7 @@ export default function SellerInventoryPage() {
                   const stock = Number(p.stock) || 0;
                   const isCritical = stock <= 2;
                   return (
-                    <div key={p.id} className="sv-alert-item" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 14px', borderRadius: 12, border: `1px solid ${isCritical ? 'rgba(239,68,68,.20)' : 'rgba(245,158,11,.20)'}`, borderLeft: `3px solid ${isCritical ? 'var(--md-secondary)' : 'var(--md-amber)'}`, background: isCritical ? 'rgba(239,68,68,.04)' : 'rgba(245,158,11,.04)' }}>
+                    <div key={p.id} className="sv-alert-item" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 14px', borderRadius: 12, border: `1px solid ${isCritical ? 'var(--status-danger-border)' : 'var(--status-warning-border)'}`, borderLeft: `3px solid ${isCritical ? 'var(--status-danger)' : 'var(--status-warning)'}`, background: isCritical ? 'var(--status-danger-bg)' : 'var(--status-warning-bg)' }}>
                       <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
                         <i className={`ti ${isCritical ? 'ti-flame' : 'ti-alert-triangle'}`} style={{ fontSize: 15, color: isCritical ? 'var(--md-secondary)' : 'var(--md-amber)', flexShrink: 0 }} />
                         <div style={{ minWidth: 0 }}>

@@ -120,7 +120,7 @@ export default function StoreHubPayoutPanel({ role }) {
   }
 
   return (
-    <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="store-hub-payout-title">
+    <section className={`mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm${role === 'SELLER' ? ' store-hub-payout-panel--seller' : ''}`} aria-labelledby="store-hub-payout-title">
       <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Store Hub · {isManager ? 'Manager' : 'Seller'}</p>
       <h2 id="store-hub-payout-title" className="mt-1 text-xl font-bold text-slate-900">Business payout</h2>
       <p className="mt-2 text-sm text-slate-600">Payout destination changes are reviewed and versioned. Only masked account details are shown here. This workspace does not provide escrow or payment controls.</p>

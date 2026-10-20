@@ -16,7 +16,7 @@ import {
 } from '../../utils/sellerDashboard';
 import { getOrderStatus, timeAgo } from '../../utils/formatters';
 
-function LineChart({ data, width = 1000, height = 300, showArea = true, color = 'var(--md-primary)', id = 'default' }) {
+function LineChart({ data, width = 1000, height = 300, showArea = true, color = 'var(--chart-teal)', id = 'default' }) {
   const rows = normalizeChartRows(data);
   const max = chartMaxValue(rows);
   const padX = 20;
@@ -279,9 +279,9 @@ function ProductsByCategoryCard({ productsByCategory, loading }) {
 
       <div className="md-category-revenue__list">
         {loading ? (
-          <p style={{ padding: '1rem', color: '#9ca3af' }}>Loading categories…</p>
+          <p style={{ padding: '1rem', color: 'var(--muted-foreground)' }}>Loading categories…</p>
         ) : !categories.length ? (
-          <p style={{ padding: '1rem', color: '#9ca3af' }}>No categorized products yet.</p>
+          <p style={{ padding: '1rem', color: 'var(--muted-foreground)' }}>No categorized products yet.</p>
         ) : categories.map((cat) => (
           <div key={cat.name} className="md-category-revenue__item">
             <div className="md-category-revenue__item-labels">
@@ -358,7 +358,7 @@ export default function SellerAnalyticsPage() {
           </p>
         </div>
 
-        <div className="md-time-filter" style={{ boxShadow: '0 8px 24px rgba(0,0,0,0.25)' }}>
+        <div className="md-time-filter" style={{ boxShadow: 'var(--md-shadow-card)' }}>
           {ANALYTICS_RANGE_OPTIONS.map(({ label, value }) => (
             <button
               key={label}
@@ -378,9 +378,9 @@ export default function SellerAnalyticsPage() {
           style={{
             padding: '0.875rem 1rem',
             borderRadius: 10,
-            background: 'rgba(239,68,68,0.12)',
-            border: '1px solid rgba(239,68,68,0.25)',
-            color: '#fca5a5',
+            background: 'var(--status-danger-bg)',
+            border: '1px solid var(--status-danger-border)',
+            color: 'var(--status-danger)',
           }}
         >
           {error}

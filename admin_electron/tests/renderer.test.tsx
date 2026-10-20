@@ -54,7 +54,6 @@ describe('React Admin Shell Component (Renderer Process)', () => {
       getDisputeDetail: vi.fn().mockResolvedValue({} as any),
       updateDisputeStatus: vi.fn().mockResolvedValue({ success: true }),
       listUsers: vi.fn().mockResolvedValue({ users: [] }),
-      verifyUser: vi.fn().mockResolvedValue({ user: {} as any }),
       getAssignment: vi.fn().mockResolvedValue({ assignment: null, assignmentStatus: 'ACTIVE' }),
       acceptAssignment: vi.fn().mockResolvedValue({ success: true, assignmentStatus: 'ACTIVE', assignment: {} as any }),
       listAdminTeamMembers: vi.fn().mockResolvedValue({ members: [] }),

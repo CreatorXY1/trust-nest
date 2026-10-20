@@ -14,7 +14,6 @@ import {
   AdminDisputeDetail,
   AdminDisputeUpdateResult,
   AdminUsersData,
-  AdminUserVerifyResult,
   AdminUserAccountStatusResult,
   TeamMembersListRequest,
   TeamInvitesListRequest,
@@ -739,36 +738,6 @@ export class AdminApiClient {
     try { body = (await response.json()) as AdminUsersData; }
     catch { throw new ApiError('Server returned an invalid response', response.status); }
     if (!response.ok) throw backendError(body as unknown as BackendErrorBody, 'Failed to fetch users', response.status);
-    return body;
-  }
-
-  /**
-   * PATCH /api/admin/users/:id/verify — Toggle user identity verification.
-   * Confirmed by AnalyticsRepository.cjs:547-557: mutates ONLY users.is_verified.
-   * Does NOT affect seller_can_sell or seller_onboarding_completed.
-   */
-  public async updateUserVerification(
-    token: string,
-    userId: string,
-    isVerified: boolean
-  ): Promise<AdminUserVerifyResult> {
-    const response = await this.fetchWithTimeout(
-      `${this.baseUrl}/admin/users/${encodeURIComponent(userId)}/verify`,
-      {
-        method: 'PATCH',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'User-Agent': 'TrustNest-AdminElectron/1.0.0',
-        },
-        body: JSON.stringify({ isVerified }),
-      }
-    );
-    let body: AdminUserVerifyResult;
-    try { body = (await response.json()) as AdminUserVerifyResult; }
-    catch { throw new ApiError('Server returned an invalid response', response.status); }
-    if (!response.ok) throw backendError(body as unknown as BackendErrorBody, 'Failed to update user verification', response.status);
     return body;
   }
 

@@ -130,13 +130,6 @@ function registerAnalyticsAdminRoutes(app, deps) {
         controller.listAdminUsers
     );
     app.patch(
-        '/api/admin/users/:id/verify',
-        auth,
-        requireModuleAccess('users'),
-        requirePermissionCheck('users.verify', 'STORE_HUB_AND_ACCOUNT_OPERATIONS'),
-        controller.updateUserVerification
-    );
-    app.patch(
         '/api/admin/users/:id/account-status',
         auth,
         requireModuleAccess('users'),

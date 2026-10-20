@@ -18,16 +18,16 @@ const T = {
 function StatusPill({ status }) {
   const s = String(status ?? '').toUpperCase();
   const map = {
-    COMPLETED: { bg: 'rgba(16,185,129,.10)', border: 'rgba(16,185,129,.25)', color: 'var(--md-emerald)' },
-    DISPUTED: { bg: 'rgba(239,68,68,.10)', border: 'rgba(239,68,68,.25)', color: 'var(--md-secondary)' },
-    CANCELLED: { bg: 'rgba(100,116,139,.10)', border: 'rgba(100,116,139,.25)', color: 'var(--sv-dim)' },
-    DELIVERED: { bg: 'rgba(20,184,166,.10)', border: 'rgba(20,184,166,.25)', color: '#14b8a6' },
-    OUT_FOR_DELIVERY: { bg: 'rgba(234,88,12,.10)', border: 'rgba(234,88,12,.25)', color: '#ea580c' },
-    SHIPPED: { bg: 'rgba(37,99,235,.10)', border: 'rgba(37,99,235,.25)', color: '#60a5fa' },
+    COMPLETED: { bg: 'var(--status-success-bg)', border: 'var(--status-success-border)', color: 'var(--status-success)' },
+    DISPUTED: { bg: 'var(--status-danger-bg)', border: 'var(--status-danger-border)', color: 'var(--status-danger)' },
+    CANCELLED: { bg: 'var(--status-neutral-bg)', border: 'var(--status-neutral-border)', color: 'var(--status-neutral)' },
+    DELIVERED: { bg: 'var(--status-success-bg)', border: 'var(--status-success-border)', color: 'var(--status-success)' },
+    OUT_FOR_DELIVERY: { bg: 'var(--status-warning-bg)', border: 'var(--status-warning-border)', color: 'var(--status-warning)' },
+    SHIPPED: { bg: 'var(--status-info-bg)', border: 'var(--status-info-border)', color: 'var(--status-info)' },
     PAYMENT_HELD: { bg: 'var(--sv-accent-pale)', border: 'var(--sv-border-bright)', color: 'var(--sv-accent)' },
     CONFIRMED: { bg: 'var(--sv-accent-pale)', border: 'var(--sv-border-bright)', color: 'var(--sv-accent)' },
   };
-  const c = map[s] ?? { bg: 'rgba(100,116,139,.10)', border: 'rgba(100,116,139,.25)', color: 'var(--sv-dim)' };
+  const c = map[s] ?? { bg: 'var(--status-neutral-bg)', border: 'var(--status-neutral-border)', color: 'var(--status-neutral)' };
   return (
     <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 9999, fontSize: 10.5, fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase', background: c.bg, border: `1px solid ${c.border}`, color: c.color }}>
       {getOrderStatus(status).label}
@@ -36,8 +36,8 @@ function StatusPill({ status }) {
 }
 
 function Dot({ status }) {
-  const map = { COMPLETED: 'var(--md-emerald)', DISPUTED: 'var(--md-secondary)', CANCELLED: 'var(--sv-dim)', DELIVERED: '#14b8a6', OUT_FOR_DELIVERY: '#ea580c', SHIPPED: '#60a5fa', PAYMENT_HELD: 'var(--sv-accent)', CONFIRMED: 'var(--sv-accent)' };
-  return <span style={{ position: 'absolute', bottom: -3, right: -3, width: 10, height: 10, borderRadius: '50%', background: map[String(status ?? '').toUpperCase()] ?? 'var(--sv-dim)', border: '2px solid var(--sv-bg-card)', boxShadow: `0 0 5px ${map[String(status ?? '').toUpperCase()] ?? 'transparent'}60` }} />;
+  const map = { COMPLETED: 'var(--status-success)', DISPUTED: 'var(--status-danger)', CANCELLED: 'var(--status-neutral)', DELIVERED: 'var(--status-success)', OUT_FOR_DELIVERY: 'var(--status-warning)', SHIPPED: 'var(--status-info)', PAYMENT_HELD: 'var(--sv-accent)', CONFIRMED: 'var(--sv-accent)' };
+  return <span style={{ position: 'absolute', bottom: -3, right: -3, width: 10, height: 10, borderRadius: '50%', background: map[String(status ?? '').toUpperCase()] ?? 'var(--status-neutral)', border: '2px solid var(--card)' }} />;
 }
 
 function Btn({ children, onClick, loading, disabled, variant = 'secondary', fullWidth }) {
@@ -114,7 +114,7 @@ export default function SellerOrdersPage() {
 
       {/* Alert */}
       {(error || success) && (
-        <div style={{ padding: '12px 16px', borderRadius: 12, fontSize: 13.5, background: error ? 'rgba(239,68,68,.08)' : 'rgba(34,197,94,.08)', border: `1px solid ${error ? 'rgba(239,68,68,.25)' : 'rgba(34,197,94,.25)'}`, color: error ? 'var(--sv-danger-text-color)' : 'var(--sv-success-text-color)' }}>
+        <div style={{ padding: '12px 16px', borderRadius: 12, fontSize: 13.5, background: error ? 'var(--status-danger-bg)' : 'var(--status-success-bg)', border: `1px solid ${error ? 'var(--status-danger-border)' : 'var(--status-success-border)'}`, color: error ? 'var(--status-danger)' : 'var(--status-success)' }}>
           {error || success}
         </div>
       )}

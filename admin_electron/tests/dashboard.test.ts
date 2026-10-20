@@ -52,7 +52,6 @@ function makeDeps(overrides?: Partial<{
     getAdminDisputeDetail: vi.fn().mockResolvedValue({ dispute: {}, evidence: [], messages: [], statusLogs: [], resolutions: [], appeals: [] }),
     updateAdminDisputeStatus: vi.fn().mockResolvedValue({ success: true, status: 'IN_REVIEW' }),
     listAdminUsers: vi.fn().mockResolvedValue({ users: [] }),
-    updateUserVerification: vi.fn().mockResolvedValue({ user: { id: 'u1', name: 'Test', email: 't@t.com', role: 'buyer', adminRole: null, sellerType: null, isVerified: true } }),
   };
   return { secureStore, apiClient } as any;
 }

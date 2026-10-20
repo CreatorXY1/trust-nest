@@ -13,13 +13,6 @@ interface UsersViewProps {
 const ROLE_OPTIONS = ['', 'buyer', 'store_hub'];
 const ROLE_LABELS: Record<string, string> = { '': 'All Buyer & Manager Accounts', buyer: 'Buyer', store_hub: 'Store Hub Manager' };
 
-interface VerifyModalState {
-  user: AdminUserRecord;
-  targetValue: boolean;
-  submitting: boolean;
-  error: string | null;
-}
-
 interface AccountStatusModalState {
   user: AdminUserRecord;
   targetStatus: 'ACTIVE' | 'SUSPENDED';
@@ -35,7 +28,6 @@ export const UsersView: React.FC<UsersViewProps> = ({ api, onAuthError, onForbid
   const [roleFilter, setRoleFilter] = useState('');
   const [search, setSearch] = useState('');
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const [modal, setModal] = useState<VerifyModalState | null>(null);
   const [accountStatusModal, setAccountStatusModal] = useState<AccountStatusModalState | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -70,27 +62,6 @@ export const UsersView: React.FC<UsersViewProps> = ({ api, onAuthError, onForbid
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     load(search, roleFilter, includeDeleted);
-  };
-
-  const openVerifyModal = (user: AdminUserRecord, target: boolean) => {
-    setModal({ user, targetValue: target, submitting: false, error: null });
-  };
-
-  const handleVerify = async () => {
-    if (!modal) return;
-    setModal((m) => m ? { ...m, submitting: true, error: null } : m);
-    try {
-      await api.verifyUser({ userId: modal.user.id, isVerified: modal.targetValue });
-      setModal(null);
-      setSuccessMsg(`User ${modal.user.name} ${modal.targetValue ? 'verified' : 'unverified'} successfully`);
-      setTimeout(() => setSuccessMsg(null), 3000);
-      load(search, roleFilter, includeDeleted);
-    } catch (err) {
-      const msg = err instanceof AppError ? err.message : 'Update failed';
-      if (err instanceof AppError && err.code === 'AUTH_ERROR') { onAuthError(); return; }
-      if (err instanceof AppError && ['FORBIDDEN', 'ASSIGNMENT_REQUIRED', 'ASSIGNMENT_SUSPENDED', 'ASSIGNMENT_REVOKED'].includes(err.code)) { onForbidden(msg); setModal(null); return; }
-      setModal((m) => m ? { ...m, submitting: false, error: msg } : m);
-    }
   };
 
   const handleAccountStatusUpdate = async () => {
@@ -219,9 +190,8 @@ export const UsersView: React.FC<UsersViewProps> = ({ api, onAuthError, onForbid
                     </td>
                     <td className="text-sm">{new Date(u.createdAt).toLocaleDateString()}</td>
                     <td>
-                      {!u.deletedAt && (
+                      {!u.deletedAt && canManageAccounts && (u.role === 'buyer' || (u.role === 'store_hub' && u.storeHubRelationships.some((relationship) => relationship.role === 'MANAGER'))) && (
                         <div className="flex gap-1">
-                        {canManageAccounts && (u.role === 'buyer' || (u.role === 'store_hub' && u.storeHubRelationships.some((relationship) => relationship.role === 'MANAGER'))) && (
                           <button
                             type="button"
                             className={`btn btn-sm ${u.accountStatus === 'SUSPENDED' ? 'btn-primary' : 'btn-danger'}`}
@@ -229,15 +199,6 @@ export const UsersView: React.FC<UsersViewProps> = ({ api, onAuthError, onForbid
                           >
                             {u.accountStatus === 'SUSPENDED' ? 'Activate account' : 'Suspend account'}
                           </button>
-                        )}
-                        <button
-                          id={`user-verify-btn-${u.id.slice(-6)}`}
-                          type="button"
-                          className={`btn btn-sm ${u.isVerified ? 'btn-secondary' : 'btn-primary'}`}
-                          onClick={() => openVerifyModal(u, !u.isVerified)}
-                        >
-                          {u.isVerified ? 'Unverify' : 'Verify'}
-                        </button>
                         </div>
                       )}
                     </td>
@@ -249,40 +210,6 @@ export const UsersView: React.FC<UsersViewProps> = ({ api, onAuthError, onForbid
         </div>
       )}
 
-      {/* Verify Confirmation Modal */}
-      {modal && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="verify-modal-title">
-          <div className="modal-card">
-            <h2 id="verify-modal-title" className="modal-title">
-              {modal.targetValue ? 'Verify User' : 'Remove Verification'}
-            </h2>
-            <p className="modal-subtitle">
-              {modal.targetValue
-                ? `Mark ${modal.user.name} as identity-verified?`
-                : `Remove identity verification from ${modal.user.name}?`
-              }
-            </p>
-            <p className="form-hint">
-              This updates the user's identity verification status only (users.is_verified).
-              It does not affect seller operating permissions or onboarding status.
-            </p>
-            {modal.error && <div className="alert alert-danger">{modal.error}</div>}
-            <div className="modal-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => setModal(null)} disabled={modal.submitting}>Cancel</button>
-              <button
-                id="confirm-verify-btn"
-                type="button"
-                className={`btn ${modal.targetValue ? 'btn-primary' : 'btn-danger'}`}
-                onClick={handleVerify}
-                disabled={modal.submitting}
-                aria-busy={modal.submitting}
-              >
-                {modal.submitting ? 'Updating…' : modal.targetValue ? 'Confirm Verify' : 'Confirm Unverify'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
       {accountStatusModal && (
         <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="account-status-modal-title">
           <div className="modal-card">
