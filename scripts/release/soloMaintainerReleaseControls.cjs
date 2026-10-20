@@ -27,6 +27,11 @@ const ESCROW_FEE_SOURCE_COMMIT_SHA = 'cdf19e82f027820a1428a59b0cba440e4e75bdc4';
 const AUDIT_ACTOR_RELEASE_ID = 'trustnest-store-hub-audit-actor-fk-candidate-20261016';
 const AUDIT_ACTOR_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v7-store-hub-audit-actor-fk-candidate.cjs');
 const AUDIT_ACTOR_MANIFEST_SHA256 = '29ccb6424673d931723850a6a89563503bc965d7269d2037e79bd79ea2af3148';
+const SELLER_CATALOG_REPAIR_RELEASE_ID = 'trustnest-store-hub-seller-catalog-repair-candidate-20261020';
+const SELLER_CATALOG_REPAIR_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v11-seller-catalog-repair-candidate.cjs');
+const SELLER_CATALOG_REPAIR_MANIFEST_SHA256 = '2ee011ddfe9c487396775fa3f04c9fd8665a0b01928fdcda27ada43535d7ca22';
+const SELLER_CATALOG_REPAIR_BASE_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v7-store-hub-audit-actor-fk-candidate.cjs');
+const SELLER_CATALOG_REPAIR_BASE_MANIFEST_SHA256 = '29ccb6424673d931723850a6a89563503bc965d7269d2037e79bd79ea2af3148';
 const TIMER_RELEASE_ID = 'trustnest-escrow-review-timer-candidate-20261018';
 const TIMER_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs');
 const TIMER_MANIFEST_SHA256 = '73ee6af11ca2dfdafbb5a7578d8a37979c6508b218a16f09fdc705f97b558976';
@@ -81,6 +86,18 @@ const AUDIT_ACTOR_SOLO_ARTIFACTS = [
         version: 2026101601,
         file: '20261016_store_hub_audit_actor_user_fk.sql',
         checksum: '678bb798595de1ada20d6110cb6c1423cdd0a10c38244e728b1c6b2e166e11cc',
+        ledger: 'release',
+        handledBy: 'runner',
+        allowReconcile: false,
+    },
+];
+const SELLER_CATALOG_REPAIR_SOLO_ARTIFACTS = [
+    ...AUDIT_ACTOR_SOLO_ARTIFACTS.slice(0, 3),
+    {
+        order: 17,
+        version: 2026101601,
+        file: '20261016_store_hub_audit_actor_user_fk.sql',
+        checksum: 'f7f98dbaa19408670249955e66ee43c26ba90da9c126c63cdb86c17e67f5dd2e',
         ledger: 'release',
         handledBy: 'runner',
         allowReconcile: false,
@@ -175,6 +192,16 @@ const SOLO_PROFILES = [
         manifestSha256: AUDIT_ACTOR_MANIFEST_SHA256,
         target: { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' },
         artifacts: AUDIT_ACTOR_SOLO_ARTIFACTS,
+    },
+    {
+        releaseId: SELLER_CATALOG_REPAIR_RELEASE_ID,
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_SELLER_CATALOG_REPAIR',
+        manifestPath: SELLER_CATALOG_REPAIR_MANIFEST_PATH,
+        manifestSha256: SELLER_CATALOG_REPAIR_MANIFEST_SHA256,
+        target: { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' },
+        artifacts: SELLER_CATALOG_REPAIR_SOLO_ARTIFACTS,
+        sourcePaths: [SELLER_CATALOG_REPAIR_MANIFEST_PATH, SELLER_CATALOG_REPAIR_BASE_MANIFEST_PATH],
+        sourceFileHashes: { [SELLER_CATALOG_REPAIR_BASE_MANIFEST_PATH]: SELLER_CATALOG_REPAIR_BASE_MANIFEST_SHA256 },
     },
     {
         releaseId: TIMER_RELEASE_ID,
@@ -286,6 +313,11 @@ function assertSoloEligibleManifest(manifest) {
     getReadOnlyMutationQueries(manifest.MUTATIONS);
     if (profile.manifestSha256 && sha256File(profile.manifestPath) !== profile.manifestSha256) {
         throw new Error('solo-maintainer candidate manifest bytes do not match the explicitly approved SHA-256.');
+    }
+    for (const [sourcePath, expectedSha256] of Object.entries(profile.sourceFileHashes ?? {})) {
+        if (sha256File(sourcePath) !== expectedSha256) {
+            throw new Error(`solo-maintainer candidate dependency bytes do not match the explicitly approved SHA-256: ${path.basename(sourcePath)}.`);
+        }
     }
     return { baseArtifactCount: base.ARTIFACTS.length, soloArtifactCount: profile.artifacts.length };
 }
@@ -446,6 +478,7 @@ module.exports = {
     READINESS_MANIFEST_SHA256,
     READINESS_SOURCE_COMMIT_SHA,
     ESCROW_FEE_RELEASE_ID,
+    SELLER_CATALOG_REPAIR_RELEASE_ID,
     TIMER_RELEASE_ID,
     getSoloSourcePaths,
     getSoloReleaseProfile,

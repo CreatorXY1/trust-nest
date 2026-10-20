@@ -77,6 +77,7 @@ function parseArgs(argv) {
             path.resolve(__dirname, 'release-manifest-v5-catalog-authoritative-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v6-global-escrow-fee-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v7-store-hub-audit-actor-fk-candidate.cjs'),
+            path.resolve(__dirname, 'release-manifest-v11-seller-catalog-repair-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs'),
         ];
         if (!options.manifest) {
@@ -109,8 +110,9 @@ function getCurrentCommitSha() {
 function assertSoloSourceTreeClean(manifest) {
     const readinessMode = manifest.RELEASE_ID === READINESS_RELEASE_ID;
     const timerMode = manifest.RELEASE_ID === TIMER_RELEASE_ID;
+    const sellerCatalogRepairMode = manifest.RELEASE_ID === 'trustnest-store-hub-seller-catalog-repair-candidate-20261020';
     const trackedPaths = [
-        ...(readinessMode || timerMode ? getSoloSourcePaths(manifest) : []),
+        ...(readinessMode || timerMode || sellerCatalogRepairMode ? getSoloSourcePaths(manifest) : []),
         manifest.manifestPath,
         path.resolve(__dirname, 'release-manifest.cjs'),
         ...(readinessMode ? [] : [path.resolve(__dirname, 'release-manifest-v3-candidate.cjs')]),
