@@ -121,7 +121,7 @@ export default function StoreHubPayoutPanel({ role }) {
 
   return (
     <section className={`mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm${role === 'SELLER' ? ' store-hub-payout-panel--seller' : ''}`} aria-labelledby="store-hub-payout-title">
-      <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Store Hub · {isManager ? 'Manager' : 'Seller'}</p>
+      <p className={`text-sm font-semibold uppercase tracking-wide${role === 'SELLER' ? ' store-hub-payout-eyebrow' : ' text-emerald-700'}`}>Store Hub · {isManager ? 'Manager' : 'Seller'}</p>
       <h2 id="store-hub-payout-title" className="mt-1 text-xl font-bold text-slate-900">Business payout</h2>
       <p className="mt-2 text-sm text-slate-600">Payout destination changes are reviewed and versioned. Only masked account details are shown here. This workspace does not provide escrow or payment controls.</p>
       {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
@@ -138,7 +138,7 @@ export default function StoreHubPayoutPanel({ role }) {
         <label className="grid gap-1 text-sm font-medium text-slate-700">Reason
           <textarea required minLength={10} maxLength={500} rows={3} value={sellerReason} onChange={(event) => setSellerReason(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2" />
         </label>
-        <button type="submit" disabled={busy || sellerReason.trim().length < 10} className="w-fit rounded-lg bg-emerald-800 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{busy ? 'Sending…' : 'Send request to Manager'}</button>
+        <button type="submit" disabled={busy || sellerReason.trim().length < 10} className="store-hub-payout-primary w-fit rounded-lg px-4 py-2 font-semibold disabled:cursor-not-allowed">{busy ? 'Sending…' : 'Send request to Manager'}</button>
       </form>}
 
       {isManager && <div className="mt-5 grid gap-5">

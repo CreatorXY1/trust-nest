@@ -34,6 +34,20 @@
   --input-background: #23242A;
   --input-border: #414149;
   --focus-ring: #A78BFA;
+  --payout-panel-bg: #292A30;
+  --payout-form-bg: #23242A;
+  --payout-border: #414149;
+  --payout-heading: #F5F5F7;
+  --payout-text: #F5F5F7;
+  --payout-muted: #A1A1AA;
+  --payout-label: #A1A1AA;
+  --payout-input-bg: #1F2025;
+  --payout-input-text: #F5F5F7;
+  --payout-input-border: #414149;
+  --payout-primary: #8B5CF6;
+  --payout-primary-text: #FFFFFF;
+  --payout-disabled-bg: #414149;
+  --payout-disabled-text: #A1A1AA;
   --seller-canvas: var(--background);
   --seller-surface: var(--card);
   --seller-surface-raised: var(--surface-secondary);
@@ -147,6 +161,20 @@
   --input-background: #FFFFFF;
   --input-border: #CBD5E1;
   --focus-ring: #7C3AED;
+  --payout-panel-bg: #FFFFFF;
+  --payout-form-bg: #F1F5F9;
+  --payout-border: #E2E8F0;
+  --payout-heading: #0F172A;
+  --payout-text: #0F172A;
+  --payout-muted: #475569;
+  --payout-label: #64748B;
+  --payout-input-bg: #FFFFFF;
+  --payout-input-text: #0F172A;
+  --payout-input-border: #CBD5E1;
+  --payout-primary: #7C3AED;
+  --payout-primary-text: #FFFFFF;
+  --payout-disabled-bg: #E2E8F0;
+  --payout-disabled-text: #64748B;
   --seller-canvas: var(--background);
   --seller-surface: var(--card);
   --seller-surface-raised: var(--surface-secondary);
@@ -463,51 +491,69 @@
 /* The shared payout component is also used in Store Hub Manager. Keep the
    Seller Portal instance entirely on the active Seller theme tokens. */
 .md-shell .store-hub-payout-panel--seller {
-  background: var(--card) !important;
-  border-color: var(--border) !important;
-  color: var(--foreground) !important;
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--foreground) 7%, transparent) !important;
+  background: var(--payout-panel-bg);
+  border-color: var(--payout-border);
+  color: var(--payout-text);
 }
-.md-shell .store-hub-payout-panel--seller :is(.bg-white, .bg-slate-50) {
-  background: var(--surface-secondary) !important;
+.md-shell .store-hub-payout-panel--seller :is(.bg-white, .bg-slate-50, form) {
+  background: var(--payout-form-bg);
 }
 .md-shell .store-hub-payout-panel--seller :is(.text-slate-900, .text-slate-800, .text-slate-700) {
-  color: var(--foreground) !important;
+  color: var(--payout-text);
 }
 .md-shell .store-hub-payout-panel--seller :is(.text-slate-600, .text-slate-500) {
-  color: var(--muted-foreground) !important;
+  color: var(--payout-muted);
+}
+.md-shell .store-hub-payout-panel--seller #store-hub-payout-title {
+  color: var(--payout-heading) !important;
 }
 .md-shell .store-hub-payout-panel--seller :is(.border-slate-200, .border-slate-300) {
-  border-color: var(--border) !important;
-}
-.md-shell .store-hub-payout-panel--seller :is(form, form > section) {
-  background: var(--surface-secondary) !important;
-  border-color: var(--border) !important;
+  border-color: var(--payout-border);
 }
 .md-shell .store-hub-payout-panel--seller :is(input, select, textarea) {
-  background: var(--input-background) !important;
-  border-color: var(--input-border) !important;
-  color: var(--foreground) !important;
+  background: var(--payout-input-bg);
+  border-color: var(--payout-input-border);
+  color: var(--payout-input-text);
 }
 .md-shell .store-hub-payout-panel--seller :is(input, select, textarea)::placeholder {
-  color: var(--muted-foreground) !important;
+  color: var(--payout-label);
+  opacity: 1;
 }
 .md-shell .store-hub-payout-panel--seller :is(input, select, textarea):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.md-shell .store-hub-payout-panel--seller > p:first-child { color: var(--success) !important; }
+.md-shell .store-hub-payout-panel--seller .store-hub-payout-eyebrow {
+  color: var(--payout-label);
+}
 .md-shell .store-hub-payout-panel--seller [role='alert'] {
-  background: color-mix(in srgb, var(--danger) 12%, var(--card)) !important;
-  color: var(--danger) !important;
+  background: color-mix(in srgb, var(--danger) 12%, var(--payout-panel-bg));
+  color: var(--danger);
 }
 .md-shell .store-hub-payout-panel--seller [role='status'] {
-  background: color-mix(in srgb, var(--success) 12%, var(--card)) !important;
-  color: var(--success) !important;
+  background: color-mix(in srgb, var(--success) 12%, var(--payout-panel-bg));
+  color: var(--success);
 }
-.md-shell .store-hub-payout-panel--seller button[type='submit'] {
-  background: var(--primary) !important;
-  color: #fff !important;
+.md-shell .store-hub-payout-panel--seller .store-hub-payout-primary {
+  background: var(--payout-primary);
+  color: var(--payout-primary-text);
+  transition: filter 140ms ease, transform 100ms ease;
+}
+.md-shell .store-hub-payout-panel--seller .store-hub-payout-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.md-shell .store-hub-payout-panel--seller .store-hub-payout-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.md-shell .store-hub-payout-panel--seller .store-hub-payout-primary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.md-shell .store-hub-payout-panel--seller .store-hub-payout-primary:disabled {
+  background: var(--payout-disabled-bg);
+  color: var(--payout-disabled-text);
+  opacity: 1;
+  cursor: not-allowed;
 }
 
 .tn-dashboard { gap: clamp(1.15rem, 2vw, 1.8rem) !important; }
