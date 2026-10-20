@@ -1449,8 +1449,6 @@ function CatalogModule({ ctx }) {
 // ═══════════════════════════════════════════════════════════════════════════
 // MODULE E — BUSINESS PAYOUT MANAGEMENT
 // ═══════════════════════════════════════════════════════════════════════════
-const emptyDest = { method: 'BANK_ACCOUNT', accountHolderName: '', provider: '', accountIdentifier: '' };
-
 function PayoutModule({ ctx }) {
   const [overview, setOverview] = useState(null);
   const [requests, setRequests] = useState([]);
@@ -1458,8 +1456,6 @@ function PayoutModule({ ctx }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [selectedRequestId, setSelectedRequestId] = useState('');
-  const [destination, setDestination] = useState(emptyDest);
   const [reviewReasons, setReviewReasons] = useState({});
 
   const refresh = useCallback(async () => {
@@ -1475,28 +1471,6 @@ function PayoutModule({ ctx }) {
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
-
-  const approvedRequests = requests.filter(r => r.status === 'APPROVED');
-
-  async function submitDestination(event) {
-    event.preventDefault();
-    if (!selectedRequestId) { setError('Select an approved seller request before submitting.'); return; }
-    setBusy(true); setError(''); setMessage('');
-    try {
-      await authAPI.submitStoreHubPayoutDestination({
-        changeRequestId: selectedRequestId,
-        method: destination.method,
-        accountHolderName: destination.accountHolderName,
-        provider: destination.provider,
-        accountIdentifier: destination.accountIdentifier,
-      });
-      setMessage('Payout destination submitted for Admin/Finance verification.');
-      setDestination(emptyDest);
-      setSelectedRequestId('');
-      await refresh();
-    } catch (e) { setError(e.message || 'Payout destination could not be submitted.'); }
-    finally { setBusy(false); }
-  }
 
   function reviewRequest(req, decision) {
     const reason = String(reviewReasons[req.id] ?? '').trim();
@@ -1560,7 +1534,7 @@ function PayoutModule({ ctx }) {
           <div style={{ textAlign: 'center', padding: '32px 16px' }}>
             <Icon name="account_balance" size={36} style={{ color: 'var(--hub-text-muted)', marginBottom: 8 }} />
             <p className="hub-body-sm">No active payout destination configured.</p>
-            <p className="hub-body-sm" style={{ marginTop: 4 }}>Submit a payout destination using an approved seller request below.</p>
+            <p className="hub-body-sm" style={{ marginTop: 4 }}>Approve a Seller request so the Seller can submit a bank or e-wallet destination for Finance review.</p>
           </div>
         )}
         {dest?.verification_reason && (
@@ -1618,7 +1592,7 @@ function PayoutModule({ ctx }) {
             <h3 className="hub-section-title">Seller Change Requests</h3>
             <p className="hub-body-sm" style={{ marginTop: 4 }}>Review seller-submitted payout destination change requests</p>
           </div>
-          <span className="hub-badge hub-badge-neutral">{requests.filter(r => r.status === 'PENDING_REVIEW').length} pending</span>
+          <span className="hub-badge hub-badge-neutral">{requests.filter(r => r.status === 'OPEN').length} pending</span>
         </div>
         {requests.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '24px 0' }}>
@@ -1640,7 +1614,7 @@ function PayoutModule({ ctx }) {
                       Submitted: {req.created_at ? new Date(req.created_at).toLocaleString('en-PH') : '—'}
                     </p>
                   </div>
-                  {req.status === 'PENDING_REVIEW' && (
+                  {req.status === 'OPEN' && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 200 }}>
                       <textarea
                         className="hub-textarea"
@@ -1653,69 +1627,27 @@ function PayoutModule({ ctx }) {
                         <button type="button" className="hub-btn-primary" style={{ flex: 1, justifyContent: 'center' }} disabled={busy} onClick={() => reviewRequest(req, 'APPROVED')}>
                           Approve
                         </button>
-                        <button type="button" className="hub-btn-danger" style={{ flex: 1, justifyContent: 'center' }} disabled={busy} onClick={() => reviewRequest(req, 'DECLINED')}>
+                        <button type="button" className="hub-btn-danger" style={{ flex: 1, justifyContent: 'center' }} disabled={busy || String(reviewReasons[req.id] ?? '').trim().length < 10} onClick={() => reviewRequest(req, 'DECLINED')}>
                           Decline
                         </button>
                       </div>
                     </div>
                   )}
                 </div>
+                {req.status === 'APPROVED' && <p className="hub-body-sm" style={{ marginTop: 10 }}>Approved. The Seller can now submit the bank or e-wallet details for Finance verification.</p>}
               </div>
             ))}
           </div>
         )}
       </div>
 
-      {/* Submit Replacement Destination */}
       <div className="hub-card">
         <div style={{ marginBottom: 16 }}>
-          <h3 className="hub-section-title">Submit Replacement Destination</h3>
+          <h3 className="hub-section-title">Destination change controls</h3>
           <p className="hub-body" style={{ marginTop: 4 }}>
-            A payout destination change must be tied to an approved seller-originated request. Managers cannot bypass the authorization process by directly editing a destination.
+            Approve a Seller request to let that Seller submit the replacement bank or e-wallet details. Finance verifies the submitted destination before it becomes active; Managers do not enter or see full account identifiers.
           </p>
         </div>
-        {approvedRequests.length === 0 ? (
-          <div className="hub-alert hub-alert-info">
-            <Icon name="info" size={14} /> No approved seller requests. Approve a seller change request above before submitting a new destination.
-          </div>
-        ) : (
-          <form onSubmit={submitDestination} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
-            <div className="hub-alert hub-alert-warning" style={{ gridColumn: '1 / -1' }}>
-              <Icon name="warning" size={14} /> Never enter a PIN, password, or OTP in the account identifier field. Only enter the bank account number or e-wallet identifier.
-            </div>
-            <Field label="Approved Request" required>
-              <select className="hub-select" value={selectedRequestId} required onChange={e => setSelectedRequestId(e.target.value)}>
-                <option value="">Select approved request</option>
-                {approvedRequests.map(r => (
-                  <option key={r.id} value={r.id}>
-                    {r.id?.slice(0, 12)}… — {new Date(r.created_at).toLocaleDateString('en-PH')}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Settlement Method" required>
-              <select className="hub-select" value={destination.method} required onChange={e => setDestination(d => ({ ...d, method: e.target.value }))}>
-                <option value="BANK_ACCOUNT">Bank Account (Electronic ACH/EFT)</option>
-                <option value="GCASH">GCash</option>
-                <option value="MAYA">Maya</option>
-              </select>
-            </Field>
-            <Field label="Bank / Provider" required>
-              <input className="hub-input" type="text" required maxLength={120} placeholder="e.g. BPI, BDO, UnionBank" value={destination.provider} onChange={e => setDestination(d => ({ ...d, provider: e.target.value }))} />
-            </Field>
-            <Field label="Account Holder Name" required hint="Must match the account holder's legal name exactly.">
-              <input className="hub-input" type="text" required maxLength={200} value={destination.accountHolderName} onChange={e => setDestination(d => ({ ...d, accountHolderName: e.target.value }))} />
-            </Field>
-            <Field label="Account Identifier" required hint="Bank account number or e-wallet identifier. No PINs or passwords.">
-              <input className="hub-input" type="text" required maxLength={64} value={destination.accountIdentifier} onChange={e => setDestination(d => ({ ...d, accountIdentifier: e.target.value }))} />
-            </Field>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <button type="submit" className="hub-btn-primary" disabled={busy || !selectedRequestId}>
-                {busy ? 'Submitting…' : <><Icon name="send" size={15} /> Submit for Admin/Finance Verification</>}
-              </button>
-            </div>
-          </form>
-        )}
       </div>
 
       {/* Escrow & Release Policy */}

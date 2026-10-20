@@ -2452,7 +2452,7 @@ CREATE TABLE IF NOT EXISTS store_hub_payout_destinations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE RESTRICT,
   version INTEGER NOT NULL CHECK (version > 0),
-  method TEXT NOT NULL CHECK (method = 'BANK_ACCOUNT'),
+  method TEXT NOT NULL CHECK (method IN ('BANK_ACCOUNT','GCASH','MAYA')),
   account_holder_name TEXT NOT NULL CHECK (char_length(account_holder_name) BETWEEN 2 AND 120),
   provider TEXT NOT NULL CHECK (char_length(provider) BETWEEN 2 AND 100),
   account_identifier_encrypted TEXT NOT NULL,
@@ -2471,6 +2471,9 @@ CREATE TABLE IF NOT EXISTS store_hub_payout_destinations (
   UNIQUE (business_id, version)
 );
 ALTER TABLE store_hub_payout_destinations ALTER COLUMN request_id SET NOT NULL;
+ALTER TABLE store_hub_payout_destinations DROP CONSTRAINT IF EXISTS store_hub_payout_destinations_method_check;
+ALTER TABLE store_hub_payout_destinations ADD CONSTRAINT store_hub_payout_destinations_method_check
+  CHECK (method IN ('BANK_ACCOUNT','GCASH','MAYA'));
 ALTER TABLE store_hub_payout_destinations DROP CONSTRAINT IF EXISTS store_hub_payout_destinations_check;
 ALTER TABLE store_hub_payout_destinations DROP CONSTRAINT IF EXISTS store_hub_payout_destinations_check1;
 ALTER TABLE store_hub_payout_destinations DROP CONSTRAINT IF EXISTS store_hub_payout_destination_current_status_check;

@@ -47,9 +47,9 @@ class StoreHubPayoutService {
         }
     }
 
-    async listChangeRequests(businessId) {
+    async listChangeRequests(businessId, requesterId = null) {
         this.requireBusiness(businessId);
-        return this.repository.listChangeRequests(businessId);
+        return this.repository.listChangeRequests(businessId, requesterId);
     }
 
     async reviewChangeRequest({ businessId, requestId, actorId, decision, reason, traceId }) {
@@ -69,12 +69,24 @@ class StoreHubPayoutService {
         if (!UUID_PATTERN.test(String(requestId ?? ''))) throw new StoreHubPayoutError('A valid approved payout change request is required.', 400);
         const method = String(body?.method ?? '').trim().toUpperCase();
         const holder = String(body?.accountHolderName ?? '').trim();
-        const provider = String(body?.provider ?? '').trim();
-        const identifier = String(body?.accountIdentifier ?? '').replace(/[\s-]/g, '');
-        if (method !== 'BANK_ACCOUNT') throw new StoreHubPayoutError('Only bank account destinations are currently supported.', 400);
+        const providerInput = String(body?.provider ?? '').trim();
+        const rawIdentifier = String(body?.accountIdentifier ?? '').trim().replace(/[\s-]/g, '');
+        if (!['BANK_ACCOUNT', 'GCASH', 'MAYA'].includes(method)) {
+            throw new StoreHubPayoutError('Choose a supported bank or e-wallet destination.', 400);
+        }
         if (holder.length < 2 || holder.length > 120) throw new StoreHubPayoutError('Account holder name must be 2 to 120 characters.', 400);
-        if (provider.length < 2 || provider.length > 100) throw new StoreHubPayoutError('Bank or provider name must be 2 to 100 characters.', 400);
-        if (!/^[A-Za-z0-9]{6,34}$/.test(identifier)) throw new StoreHubPayoutError('Account identifier must contain 6 to 34 letters or digits.', 400);
+        let provider = providerInput;
+        let identifier = rawIdentifier;
+        if (method === 'BANK_ACCOUNT') {
+            if (provider.length < 2 || provider.length > 100) throw new StoreHubPayoutError('Bank name must be 2 to 100 characters.', 400);
+            if (!/^[A-Za-z0-9]{6,34}$/.test(identifier)) throw new StoreHubPayoutError('Bank account number must contain 6 to 34 letters or digits.', 400);
+        } else {
+            provider = method === 'GCASH' ? 'GCash' : 'Maya';
+            identifier = identifier.replace(/^\+/, '');
+            if (!/^(?:09\d{9}|639\d{9})$/.test(identifier)) {
+                throw new StoreHubPayoutError('Enter a Philippine mobile number in 09XXXXXXXXX or +639XXXXXXXXX format.', 400);
+            }
+        }
         const result = await this.repository.withTransaction((client) => this.repository.submitDestination({
             id: this.uuid(), businessId, actorId, requestId, method, holder, provider,
             encrypted: this.cipher.encrypt(identifier), last4: identifier.slice(-4), traceId,

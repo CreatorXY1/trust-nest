@@ -30,9 +30,9 @@ test('Store Hub payout routes keep Seller, Manager, and Admin/Finance authoritie
     const route = (method, path) => routes.find((entry) => entry.method === method && entry.path === path);
     assert.deepEqual(route('GET','/api/store-hub/payout').handlers[1].roles, ['MANAGER','SELLER']);
     assert.deepEqual(route('POST','/api/store-hub/payout-change-requests').handlers[1].roles, ['SELLER']);
-    assert.deepEqual(route('GET','/api/store-hub/payout-change-requests').handlers[1].roles, ['MANAGER']);
+    assert.deepEqual(route('GET','/api/store-hub/payout-change-requests').handlers[1].roles, ['MANAGER','SELLER']);
     assert.deepEqual(route('PATCH','/api/store-hub/payout-change-requests/:requestId').handlers[1].roles, ['MANAGER']);
-    assert.deepEqual(route('POST','/api/store-hub/payout-destinations').handlers[1].roles, ['MANAGER']);
+    assert.deepEqual(route('POST','/api/store-hub/payout-destinations').handlers[1].roles, ['SELLER']);
     assert.equal(route('GET','/api/store-hub/payout').handlers[2].label, 'readiness:PAYOUT');
     assert.equal(route('GET','/api/store-hub/catalog').handlers[2].label, 'readiness:CATALOG');
     const documentUpload = route('POST','/api/store-hub/businesses/:businessId/registration/documents');

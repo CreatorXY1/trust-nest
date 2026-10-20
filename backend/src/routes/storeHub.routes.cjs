@@ -122,9 +122,9 @@ function registerStoreHubRoutes(app, deps) {
         workforceManagerLimiter,readinessGate('CATALOG'),catalogImageUpload,catalogController.uploadImages);
     app.get('/api/store-hub/payout',requireAuth,requireStoreHubRole('MANAGER','SELLER'),readinessGate('PAYOUT'),payoutController.getOverview);
     app.post('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('SELLER'),readinessGate('PAYOUT'),payoutController.requestChange);
-    app.get('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('PAYOUT'),payoutController.listRequests);
+    app.get('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('MANAGER','SELLER'),readinessGate('PAYOUT'),payoutController.listRequests);
     app.patch('/api/store-hub/payout-change-requests/:requestId',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('PAYOUT'),payoutController.reviewRequest);
-    app.post('/api/store-hub/payout-destinations',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('PAYOUT'),payoutController.submitDestination);
+    app.post('/api/store-hub/payout-destinations',requireAuth,requireStoreHubRole('SELLER'),readinessGate('PAYOUT'),payoutController.submitDestination);
     const documentUpload = deps.sellerOnboardingDocumentUpload
         ? deps.sellerOnboardingDocumentUpload.single('file')
         : (_req,_res,next)=>next();

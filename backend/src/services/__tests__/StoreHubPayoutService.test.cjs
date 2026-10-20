@@ -26,10 +26,10 @@ test('Seller payout-change request stores bounded intent without destination cre
     assert.equal(Object.hasOwn(calls[0][1], 'accountIdentifier'), false);
 });
 
-test('Manager payout submission encrypts credentials and returns only last four digits', async () => {
+test('Seller payout submission encrypts credentials and returns only last four digits', async () => {
     const { service, calls } = harness();
     const result = await service.submitDestination({
-        businessId: 'business-a', actorId: 'manager-a', requestId: '00000000-0000-4000-8000-000000000002', traceId: 'trace-2',
+        businessId: 'business-a', actorId: 'seller-a', requestId: '00000000-0000-4000-8000-000000000002', traceId: 'trace-2',
         body: { method: 'BANK_ACCOUNT', accountHolderName: 'Sample Shop', provider: 'Sample Bank', accountIdentifier: '1234-5678-9012' },
     });
     const saved = calls[0][1];
