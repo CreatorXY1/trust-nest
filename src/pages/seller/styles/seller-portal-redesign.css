@@ -460,30 +460,54 @@
   box-shadow: 0 1px 4px rgba(22, 35, 39, 0.14);
 }
 
-/* This shared Store Hub panel also renders for Managers; these overrides apply only to Seller Portal. */
-.md-shell[data-theme='light'] .store-hub-payout-panel--seller {
-  background: var(--seller-surface) !important;
-  border-color: var(--seller-hairline) !important;
-  color: var(--seller-text) !important;
-  box-shadow: var(--md-shadow-card) !important;
+/* The shared payout component is also used in Store Hub Manager. Keep the
+   Seller Portal instance entirely on the active Seller theme tokens. */
+.md-shell .store-hub-payout-panel--seller {
+  background: var(--card) !important;
+  border-color: var(--border) !important;
+  color: var(--foreground) !important;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--foreground) 7%, transparent) !important;
 }
-.md-shell[data-theme='light'] .store-hub-payout-panel--seller .bg-slate-50,
-.md-shell[data-theme='light'] .store-hub-payout-panel--seller .bg-white {
-  background: var(--seller-surface-raised) !important;
+.md-shell .store-hub-payout-panel--seller :is(.bg-white, .bg-slate-50) {
+  background: var(--surface-secondary) !important;
 }
-.md-shell[data-theme='light'] .store-hub-payout-panel--seller :is(.text-slate-900, .text-slate-800, .text-slate-700) {
-  color: var(--seller-text) !important;
+.md-shell .store-hub-payout-panel--seller :is(.text-slate-900, .text-slate-800, .text-slate-700) {
+  color: var(--foreground) !important;
 }
-.md-shell[data-theme='light'] .store-hub-payout-panel--seller :is(.text-slate-600, .text-slate-500) {
-  color: var(--seller-muted) !important;
+.md-shell .store-hub-payout-panel--seller :is(.text-slate-600, .text-slate-500) {
+  color: var(--muted-foreground) !important;
 }
-.md-shell[data-theme='light'] .store-hub-payout-panel--seller :is(.border-slate-200, .border-slate-300) {
-  border-color: var(--seller-hairline) !important;
+.md-shell .store-hub-payout-panel--seller :is(.border-slate-200, .border-slate-300) {
+  border-color: var(--border) !important;
 }
-.md-shell[data-theme='light'] .store-hub-payout-panel--seller :is(input, select, textarea) {
-  background: #fff !important;
-  border-color: rgba(22, 35, 39, 0.2) !important;
-  color: var(--seller-text) !important;
+.md-shell .store-hub-payout-panel--seller :is(form, form > section) {
+  background: var(--surface-secondary) !important;
+  border-color: var(--border) !important;
+}
+.md-shell .store-hub-payout-panel--seller :is(input, select, textarea) {
+  background: var(--input-background) !important;
+  border-color: var(--input-border) !important;
+  color: var(--foreground) !important;
+}
+.md-shell .store-hub-payout-panel--seller :is(input, select, textarea)::placeholder {
+  color: var(--muted-foreground) !important;
+}
+.md-shell .store-hub-payout-panel--seller :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.md-shell .store-hub-payout-panel--seller > p:first-child { color: var(--success) !important; }
+.md-shell .store-hub-payout-panel--seller [role='alert'] {
+  background: color-mix(in srgb, var(--danger) 12%, var(--card)) !important;
+  color: var(--danger) !important;
+}
+.md-shell .store-hub-payout-panel--seller [role='status'] {
+  background: color-mix(in srgb, var(--success) 12%, var(--card)) !important;
+  color: var(--success) !important;
+}
+.md-shell .store-hub-payout-panel--seller button[type='submit'] {
+  background: var(--primary) !important;
+  color: #fff !important;
 }
 
 .tn-dashboard { gap: clamp(1.15rem, 2vw, 1.8rem) !important; }
@@ -556,4 +580,68 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .md-shell *, .md-shell *::before, .md-shell *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* Shared Seller Portal responsive behavior. Keep breakpoints on the shell so
+   every seller route (including onboarding and settings) follows one layout. */
+.md-shell { width: 100%; max-width: 100%; overflow-x: clip; }
+.md-shell .md-body, .md-shell .md-main, .md-shell .md-content { min-width: 0; }
+.md-shell .md-content > *, .md-shell .md-content :is(section, article, form, .md-section-card) { min-width: 0; }
+.md-shell :is(img, svg, canvas, video) { max-width: 100%; }
+.md-shell :is(table) { max-width: 100%; }
+.md-shell :is(input, select, textarea) { max-width: 100%; }
+
+@media (max-width: 1024px) {
+  .md-shell .md-header { gap: 12px; padding-inline: 16px; }
+  .md-shell .md-header__search { flex: 1 1 220px; min-width: 0; max-width: 360px; margin: 0; }
+  .md-shell .md-content { padding: 22px 20px; }
+  .md-shell .md-mobile-nav { inset: var(--header-h) 0 0; }
+  .md-shell .md-sidebar--mobile { height: 100%; max-height: 100%; max-width: min(300px, 86vw); }
+  .md-shell .md-mobile-nav__backdrop { min-height: 100%; }
+}
+
+@media (max-width: 768px) {
+  .md-shell .md-header { min-height: var(--header-h); height: auto; gap: 8px; padding: 8px 12px; }
+  .md-shell .md-header__brand { flex: 0 0 auto; }
+  .md-shell .md-header__brand-text { display: flex; }
+  .md-shell .md-header__brand-name { font-size: 15px; }
+  .md-shell .md-header__brand-subtitle { font-size: 9px; }
+  .md-shell .md-header__search { display: none; }
+  .md-shell .md-header__actions { gap: 8px; }
+  .md-shell .md-header__icons,
+  .md-shell .md-header__divider { display: none; }
+  .md-shell .md-header__user-chip { display: inline-flex; padding: 4px; }
+  .md-shell .md-header__user-name,
+  .md-shell .md-header__user-role,
+  .md-shell .md-header__chevron { display: none; }
+  .md-shell .md-header__cta { width: 40px; min-width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 50%; }
+  .md-shell .md-content { padding: 16px; }
+  .md-shell .md-footer { padding: 12px 16px; }
+  .md-shell .seller-messages-grid { grid-template-columns: minmax(0, 1fr) !important; min-height: 0 !important; }
+  .md-shell .tn-settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .md-shell .tn-settings-nav { display: flex !important; flex-direction: row !important; flex-wrap: wrap; }
+  .md-shell .tn-settings-nav .tn-navbtn { flex: 1 1 180px; width: auto; }
+  .md-shell .delivery-actor-layout { grid-template-columns: minmax(0, 1fr); }
+  .md-shell .md-analytics-mid-grid,
+  .md-shell .md-analytics-bottom-grid,
+  .md-shell .md-bottom-grid { grid-template-columns: minmax(0, 1fr); }
+  .md-shell .md-revenue-chart__stats { flex-wrap: wrap; }
+  .md-shell .md-revenue-chart__side-stats { flex-wrap: wrap; }
+  .md-shell :is(.md-table-wrap, .md-table-container, .table-responsive, .overflow-x-auto) { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+
+@media (max-width: 480px) {
+  .md-shell .md-content { padding: 12px; }
+  .md-shell .md-header { gap: 6px; padding-inline: 8px; }
+  .md-shell .md-header__menu { width: 36px; height: 36px; }
+  .md-shell .md-header__brand { gap: 6px; }
+  .md-shell .md-header__brand-logo { height: 26px; }
+  .md-shell .md-header__brand-name { font-size: 14px; }
+  .md-shell .md-header__actions { gap: 4px; }
+  .md-shell .md-header__cta { width: 36px; min-width: 36px; height: 36px; }
+  .md-shell .md-profile-dropdown { position: fixed; top: calc(var(--header-h) + 4px); right: 8px; width: min(280px, calc(100vw - 16px)); }
+  .md-shell .tn-settings-nav .tn-navbtn { flex-basis: 100%; }
+  .md-shell .seller-tab { flex: 1 1 auto; justify-content: center; }
+  .md-shell .md-revenue-chart__main-value { font-size: clamp(1.5rem, 8vw, 2rem); overflow-wrap: anywhere; }
+  .md-shell .md-footer__left { justify-content: center; gap: 12px; flex-wrap: wrap; }
 }
