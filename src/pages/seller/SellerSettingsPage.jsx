@@ -423,8 +423,8 @@ export default function SellerSettingsPage() {
                 <div style={{ ...T.cardBody, gap: 14 }}>
                   <p style={{ fontSize: 13, color: 'var(--sv-muted)', margin: 0 }}>Choose the display mode for your seller portal.</p>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <ThemeCard themeKey="light" label="Light mode (default)" isActive={theme === 'light'} onClick={setTheme} />
-                    <ThemeCard themeKey="dark" label="Dark mode" isActive={theme === 'dark'} onClick={setTheme} />
+                    <ThemeCard themeKey="light" label="Light mode" isActive={theme === 'light'} onClick={setTheme} />
+                    <ThemeCard themeKey="dark" label="Dark mode (default)" isActive={theme === 'dark'} onClick={setTheme} />
                   </div>
                 </div>
               </SectionCard>

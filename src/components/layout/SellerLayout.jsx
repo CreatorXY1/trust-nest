@@ -327,7 +327,7 @@ const SellerThemeContext = createContext(null);
 function SellerThemeProvider({ children }) {
   const [theme, setThemeState] = useState(() => {
     try {
-      const stored = localStorage.getItem('seller-theme') || localStorage.getItem('trustnest-theme');
+      const stored = localStorage.getItem('seller-theme');
       if (stored === 'light' || stored === 'dark') return stored;
     } catch { /* localStorage may be unavailable in privacy mode */ }
     return 'dark';
