@@ -22,8 +22,8 @@ const GUIDELINES = [
   },
   {
     name: 'Merchant Catalog Investigation',
-    identifier: 'Seller account UUID',
-    use: 'Review a seller with a qualifying verification status, an open or investigating risk flag, an admin action, or an inactive product. An active product listing alone does not qualify.',
+    identifier: 'Registered business name; select the matching business from search. The business UUID is used in the background.',
+    use: 'Review a business with qualifying business or seller verification evidence, an open risk flag, an administrative action, or inactive catalog evidence. An ordinary active listing alone does not qualify.',
   },
 ];
 
@@ -55,12 +55,12 @@ export const CaseDocketGuidelinesView: React.FC<CaseDocketGuidelinesViewProps> =
       <h2 id="how-to-use-title" className="section-title">How to use the page</h2>
       <ol className="collaboration-guidelines-steps">
         <li>Select a case type and enter its identifier. A complete identifier loads automatically; you do not need to press Refresh to open it.</li>
-        <li>For Merchant Catalog Investigation, use <strong>Find seller account</strong> to search eligible sellers by name or UUID fragment, then select the matching account.</li>
+        <li>For Merchant Catalog Investigation, use <strong>Find business</strong> to search by the registered business display name, then select the matching business. The business identifier is handled in the background; the seller account UUID is not shown or required.</li>
         <li>Use the Team RFI inbox to open an active request’s linked case. Your team must have the required case access to view its docket.</li>
         <li>Use <strong>Refresh</strong> to refresh the inbox and any case already loaded on the page. Refresh does not open a case that has not loaded yet.</li>
         <li>Case dockets are read-only. Use Request Information to send a question to another team when you have permission and access to the case.</li>
       </ol>
-      <p className="text-muted">If a case does not load, check that the identifier belongs to the selected case type and that your team has access. A seller search with no results can mean no eligible seller matched; it does not prove that the seller account does not exist.</p>
+      <p className="text-muted">If a case does not load, check that the identifier belongs to the selected case type and that your team has access. A business search with no results can mean no eligible business matched; it does not prove that the business record does not exist.</p>
     </section>
   </div>
 );

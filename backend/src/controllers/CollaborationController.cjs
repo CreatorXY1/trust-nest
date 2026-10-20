@@ -5,7 +5,7 @@ class CollaborationController {
         this.collaborationService = collaborationService;
         this.formatError = formatError || ((error) => error?.message || String(error));
         for (const method of [
-            'getCaseDocket', 'createRfi', 'listCaseRfis', 'listTeamRfiInbox', 'searchMerchantSellers', 'getRfiDetails',
+            'getCaseDocket', 'createRfi', 'listCaseRfis', 'listTeamRfiInbox', 'searchMerchantBusinesses', 'getRfiDetails',
             'acknowledgeRfi', 'respondRfi', 'resolveRfi', 'rejectRfi', 'cancelRfi',
             'createGrant', 'revokeGrant', 'listCaseGrants', 'downloadRfiAttachment',
             'downloadCaseEvidence', 'uploadRfiRequestAttachment',
@@ -78,9 +78,9 @@ class CollaborationController {
         }));
     }
 
-    async searchMerchantSellers(req, res) {
+    async searchMerchantBusinesses(req, res) {
         return this.execute(req, res, async () => res.json({
-            sellers: await this.collaborationService.searchEligibleMerchantSellers(req.query?.q, req.adminAssignment),
+            businesses: await this.collaborationService.searchEligibleMerchantBusinesses(req.query?.q, req.adminAssignment),
         }));
     }
 

@@ -104,36 +104,63 @@ class CollaborationRepository {
 
         if (caseType === 'MERCHANT_CATALOG_INVESTIGATION') {
             const result = await this.db.query(`
-                SELECT u.id, u.name, u.email, u.is_verified, u.created_at,
-                       sv.status AS verification_status,
+                SELECT b.id, b.display_name, b.legal_name, b.verification_status,
+                       b.status AS business_status,
                        EXISTS (
+                           SELECT 1
+                             FROM businesses related
+                             JOIN LATERAL (
+                                 SELECT DISTINCT linked.user_id
+                                   FROM (
+                                       SELECT related.seller_account_id AS user_id
+                                       UNION ALL SELECT related.legacy_source_user_id
+                                       UNION ALL
+                                       SELECT bm.user_id FROM business_memberships bm
+                                        WHERE bm.business_id = related.id AND bm.status = 'ACTIVE'
+                                   ) linked
+                                  WHERE linked.user_id IS NOT NULL
+                             ) seller ON TRUE
+                             JOIN LATERAL (
+                                 SELECT sv.status
+                                   FROM seller_verifications sv
+                                  WHERE sv.seller_id = seller.user_id
+                                  ORDER BY sv.updated_at DESC NULLS LAST, sv.created_at DESC
+                                  LIMIT 1
+                             ) sv ON TRUE
+                            WHERE related.id = b.id
+                              AND sv.status IN ('PENDING', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED')
+                       ) AS has_verification_evidence,
+                       EXISTS (
+                           SELECT 1 FROM business_memberships bm
+                           JOIN seller_risk_flags rf ON rf.seller_id = bm.user_id
+                            WHERE bm.business_id = b.id AND bm.status = 'ACTIVE'
+                              AND rf.status IN ('OPEN', 'INVESTIGATING')
+                       ) OR EXISTS (
                            SELECT 1 FROM seller_risk_flags rf
-                            WHERE rf.seller_id = u.id
+                            WHERE rf.seller_id IN (b.seller_account_id, b.legacy_source_user_id)
                               AND rf.status IN ('OPEN', 'INVESTIGATING')
                        ) AS has_risk_flags,
                        EXISTS (
+                           SELECT 1 FROM business_memberships bm
+                           JOIN admin_seller_actions asa ON asa.seller_id = bm.user_id
+                            WHERE bm.business_id = b.id AND bm.status = 'ACTIVE'
+                       ) OR EXISTS (
                            SELECT 1 FROM admin_seller_actions asa
-                            WHERE asa.seller_id = u.id
+                            WHERE asa.seller_id IN (b.seller_account_id, b.legacy_source_user_id)
                        ) AS has_admin_actions,
-                       EXISTS (
-                           SELECT 1 FROM products p
-                            WHERE p.seller_id = u.id AND p.is_active = FALSE
+                       EXISTS (SELECT 1 FROM products p WHERE p.business_id = b.id AND p.is_active = FALSE)
+                       OR EXISTS (
+                           SELECT 1 FROM business_memberships bm JOIN products p ON p.seller_id = bm.user_id
+                            WHERE bm.business_id = b.id AND bm.status = 'ACTIVE' AND p.is_active = FALSE
                        ) AS has_catalog_evidence
-                  FROM users u
-             LEFT JOIN LATERAL (
-                    SELECT status
-                      FROM seller_verifications
-                     WHERE seller_id = u.id
-                     ORDER BY updated_at DESC NULLS LAST, created_at DESC
-                     LIMIT 1
-                  ) sv ON TRUE
-                 WHERE u.id = $1 AND u.role = 'seller'`, [caseId]);
+                  FROM businesses b
+                 WHERE b.id = $1`, [caseId]);
             if (result.rows.length === 0) return null;
             const row = result.rows[0];
-            row.qualified = ['PENDING', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED']
-                .includes(row.verification_status)
-                || row.has_risk_flags || row.has_admin_actions || row.has_catalog_evidence;
-            return { row, source: 'users' };
+            row.qualified = ['PENDING', 'REJECTED', 'SUSPENDED'].includes(row.verification_status)
+                || ['SUSPENDED', 'INACTIVE'].includes(row.business_status)
+                || row.has_verification_evidence || row.has_risk_flags || row.has_admin_actions || row.has_catalog_evidence;
+            return { row, source: 'businesses' };
         }
 
         return null;
@@ -159,30 +186,64 @@ class CollaborationRepository {
         return result.rows;
     }
 
-    async searchEligibleMerchantSellers(query, limit = 20) {
+    async searchEligibleMerchantBusinesses(query, limit = 20) {
         const result = await this.db.query(`
-            SELECT u.id, u.name
-              FROM users u
-             WHERE u.role = 'seller'
-               AND (u.name ILIKE $1 ESCAPE '\\' OR u.id::text ILIKE $1 ESCAPE '\\')
+            SELECT b.id, b.display_name
+              FROM businesses b
+             WHERE (b.display_name ILIKE $1 ESCAPE '\\' OR b.id::text ILIKE $1 ESCAPE '\\')
                AND (
                    (
-                       SELECT sv.status
-                         FROM seller_verifications sv
-                        WHERE sv.seller_id = u.id
-                        ORDER BY sv.updated_at DESC NULLS LAST, sv.created_at DESC
-                        LIMIT 1
-                   ) IN ('PENDING', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED')
+                       b.verification_status IN ('PENDING', 'REJECTED', 'SUSPENDED')
+                       OR b.status IN ('SUSPENDED', 'INACTIVE')
+                   )
+                   OR EXISTS (
+                       SELECT 1
+                         FROM (
+                             SELECT b.seller_account_id AS user_id
+                             UNION ALL SELECT b.legacy_source_user_id
+                             UNION ALL SELECT bm.user_id FROM business_memberships bm
+                                 WHERE bm.business_id = b.id AND bm.status = 'ACTIVE'
+                         ) linked
+                         JOIN LATERAL (
+                             SELECT sv.status FROM seller_verifications sv
+                              WHERE sv.seller_id = linked.user_id
+                              ORDER BY sv.updated_at DESC NULLS LAST, sv.created_at DESC
+                              LIMIT 1
+                         ) sv ON TRUE
+                        WHERE sv.status IN ('PENDING', 'UNDER_REVIEW', 'NEEDS_RESUBMISSION', 'REJECTED', 'SUSPENDED')
+                   )
                    OR EXISTS (
                        SELECT 1 FROM seller_risk_flags rf
-                        WHERE rf.seller_id = u.id
+                        WHERE rf.seller_id IN (b.seller_account_id, b.legacy_source_user_id)
                           AND rf.status IN ('OPEN', 'INVESTIGATING')
                    )
-                   OR EXISTS (SELECT 1 FROM admin_seller_actions asa WHERE asa.seller_id = u.id)
-                   OR EXISTS (SELECT 1 FROM products p WHERE p.seller_id = u.id AND p.is_active = FALSE)
+                   OR EXISTS (SELECT 1 FROM business_memberships bm JOIN seller_risk_flags rf ON rf.seller_id = bm.user_id WHERE bm.business_id = b.id AND bm.status = 'ACTIVE' AND rf.status IN ('OPEN', 'INVESTIGATING'))
+                   OR EXISTS (SELECT 1 FROM admin_seller_actions asa WHERE asa.seller_id IN (b.seller_account_id, b.legacy_source_user_id))
+                   OR EXISTS (SELECT 1 FROM business_memberships bm JOIN admin_seller_actions asa ON asa.seller_id = bm.user_id WHERE bm.business_id = b.id AND bm.status = 'ACTIVE')
+                   OR EXISTS (SELECT 1 FROM products p WHERE p.business_id = b.id AND p.is_active = FALSE)
+                   OR EXISTS (SELECT 1 FROM business_memberships bm JOIN products p ON p.seller_id = bm.user_id WHERE bm.business_id = b.id AND bm.status = 'ACTIVE' AND p.is_active = FALSE)
                )
-             ORDER BY u.name ASC, u.id ASC
+             ORDER BY b.display_name ASC, b.id ASC
              LIMIT $2`, [`%${query.replace(/[\\%_]/g, '\\$&')}%`, limit]);
+        return result.rows;
+    }
+
+    async getMerchantBusinessProducts(businessId) {
+        const result = await this.db.query(`
+            SELECT p.id, COALESCE(cp.name, p.name) AS product_name,
+                   COALESCE(cp.category, p.category) AS category,
+                   p.is_active, p.updated_at
+              FROM products p
+              LEFT JOIN store_hub_product_catalog cp
+                ON cp.id = p.catalog_product_id AND cp.business_id = p.business_id
+             WHERE p.business_id = $1
+                OR p.seller_id IN (
+                    SELECT bm.user_id FROM business_memberships bm
+                     WHERE bm.business_id = $1 AND bm.status = 'ACTIVE'
+                    UNION SELECT b.seller_account_id FROM businesses b WHERE b.id = $1 AND b.seller_account_id IS NOT NULL
+                    UNION SELECT b.legacy_source_user_id FROM businesses b WHERE b.id = $1 AND b.legacy_source_user_id IS NOT NULL
+                )
+             ORDER BY p.updated_at DESC, p.id`, [businessId]);
         return result.rows;
     }
 

@@ -180,7 +180,7 @@ class AnalyticsService {
 
         const normalizedQ = String(q ?? '').trim();
         if (normalizedQ) {
-            where.push(`(p.name ILIKE $${idx} OR p.description ILIKE $${idx} OR u.name ILIKE $${idx} OR u.email ILIKE $${idx})`);
+            where.push(`(p.name ILIKE $${idx} OR p.description ILIKE $${idx} OR b.display_name ILIKE $${idx} OR u.store_name ILIKE $${idx})`);
             params.push(`%${normalizedQ}%`);
             idx += 1;
         }
@@ -206,7 +206,6 @@ class AnalyticsService {
         const images = mapProductMediaUrls(Array.isArray(row.images) ? row.images : []);
         return {
             ...normalizeFilteredProduct(row),
-            sellerId: row.seller_id,
             productOrigin: row.product_origin ?? null,
             description: row.description ?? null,
             condition: row.condition ?? 'NEW',

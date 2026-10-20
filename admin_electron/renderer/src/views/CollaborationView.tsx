@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AdminApi,
 } from '../../../preload/index';
-import type { AdminUser, CaseDocketDto, CaseType, MerchantSellerLookupDto, OperationalTeam, RfiDto, RfiPriority } from '../../../shared/ipc-contracts';
+import type { AdminUser, CaseDocketDto, CaseType, MerchantBusinessLookupDto, OperationalTeam, RfiDto, RfiPriority } from '../../../shared/ipc-contracts';
 import { AppError, OPERATIONAL_TEAMS } from '../../../shared/ipc-contracts';
 import { CaseDocketGuidelinesView } from './CaseDocketGuidelinesView';
 
@@ -36,9 +36,9 @@ const CASE_TYPE_GUIDANCE: Record<CaseType, { identifier: string; placeholder: st
     owner: 'TRUST_SAFETY_AND_RESOLUTION',
   },
   MERCHANT_CATALOG_INVESTIGATION: {
-    identifier: 'Enter the seller account UUID. Do not enter a store name or order reference.',
-    placeholder: 'Seller account UUID',
-    qualification: 'Merchant investigations require a seller account with a qualifying verification, risk, moderation, or catalog record.',
+    identifier: 'Search for the registered business name and select the matching business. The business UUID is used in the background.',
+    placeholder: 'Search for a registered business',
+    qualification: 'Merchant investigations require a business with qualifying verification, risk, administrative, or catalog evidence.',
     owner: 'MARKETPLACE_AND_CATALOG',
   },
 };
@@ -68,10 +68,11 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   const [rfis, setRfis] = useState<RfiDto[]>([]);
   const [teamInbox, setTeamInbox] = useState<RfiDto[]>([]);
   const [inboxLoading, setInboxLoading] = useState(false);
-  const [sellerQuery, setSellerQuery] = useState('');
-  const [sellerMatches, setSellerMatches] = useState<MerchantSellerLookupDto[]>([]);
-  const [sellerSearchLoading, setSellerSearchLoading] = useState(false);
-  const [sellerSearchError, setSellerSearchError] = useState<string | null>(null);
+  const [businessQuery, setBusinessQuery] = useState('');
+  const [businessMatches, setBusinessMatches] = useState<MerchantBusinessLookupDto[]>([]);
+  const [selectedBusiness, setSelectedBusiness] = useState<MerchantBusinessLookupDto | null>(null);
+  const [businessSearchLoading, setBusinessSearchLoading] = useState(false);
+  const [businessSearchError, setBusinessSearchError] = useState<string | null>(null);
   const [showGuidelines, setShowGuidelines] = useState(false);
   const [selectedRfi, setSelectedRfi] = useState<RfiDto | null>(null);
   const [loading, setLoading] = useState(false);
@@ -87,8 +88,8 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   const requestSequence = useRef(0);
   const pendingRfiId = useRef<string | null>(null);
   const autoLoadTimer = useRef<number | null>(null);
-  const sellerSearchTimer = useRef<number | null>(null);
-  const sellerSearchSequence = useRef(0);
+  const businessSearchTimer = useRef<number | null>(null);
+  const businessSearchSequence = useRef(0);
 
   const permissions = useMemo(() => new Set(user.assignmentContext?.effectivePermissions ?? []), [user.assignmentContext?.effectivePermissions]);
   const can = useCallback((permission: string) => permissions.has(permission), [permissions]);
@@ -133,39 +134,42 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
   useEffect(() => { void refreshTeamInbox(); }, [refreshTeamInbox]);
 
   useEffect(() => {
-    const query = sellerQuery.trim();
-    const sequence = ++sellerSearchSequence.current;
-    if (caseType !== 'MERCHANT_CATALOG_INVESTIGATION' || query.length < 2 || !api.searchMerchantSellers) {
-      setSellerMatches([]);
-      setSellerSearchError(null);
-      setSellerSearchLoading(false);
+    const query = businessQuery.trim();
+    const sequence = ++businessSearchSequence.current;
+    if (caseType !== 'MERCHANT_CATALOG_INVESTIGATION' || query.length < 2 || !api.searchMerchantBusinesses) {
+      setBusinessMatches([]);
+      setBusinessSearchError(null);
+      setBusinessSearchLoading(false);
       return undefined;
     }
-    setSellerMatches([]);
-    setSellerSearchError(null);
-    sellerSearchTimer.current = window.setTimeout(() => {
-      sellerSearchTimer.current = null;
-      setSellerSearchLoading(true);
-      void api.searchMerchantSellers!(query).then((matches) => {
-        if (sequence === sellerSearchSequence.current) {
-          setSellerMatches(matches);
-          setSellerSearchError(null);
+    setBusinessMatches([]);
+    setBusinessSearchError(null);
+    businessSearchTimer.current = window.setTimeout(() => {
+      businessSearchTimer.current = null;
+      setBusinessSearchLoading(true);
+      void api.searchMerchantBusinesses!(query).then((matches) => {
+        if (sequence === businessSearchSequence.current) {
+          setBusinessMatches(matches);
+          setBusinessSearchError(null);
+          if (caseId.trim() && matches.some((business) => business.id === caseId.trim())) {
+            setSelectedBusiness(matches.find((business) => business.id === caseId.trim()) ?? null);
+          }
         }
       }).catch((err: unknown) => {
-        if (sequence !== sellerSearchSequence.current) return;
-        setSellerMatches([]);
-        setSellerSearchError(err instanceof Error ? err.message : 'Seller search failed.');
+        if (sequence !== businessSearchSequence.current) return;
+        setBusinessMatches([]);
+        setBusinessSearchError(err instanceof Error ? err.message : 'Business search failed.');
       }).finally(() => {
-        if (sequence === sellerSearchSequence.current) setSellerSearchLoading(false);
+        if (sequence === businessSearchSequence.current) setBusinessSearchLoading(false);
       });
     }, 250);
     return () => {
-      if (sellerSearchTimer.current !== null) {
-        window.clearTimeout(sellerSearchTimer.current);
-        sellerSearchTimer.current = null;
+      if (businessSearchTimer.current !== null) {
+        window.clearTimeout(businessSearchTimer.current);
+        businessSearchTimer.current = null;
       }
     };
-  }, [api, caseType, sellerQuery]);
+  }, [api, caseId, caseType, businessQuery]);
 
   const loadCase = useCallback(async () => {
     if (!caseId.trim()) {
@@ -246,6 +250,8 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
     setNotice(null);
     setCaseType(rfi.caseType);
     setCaseId(rfi.caseId);
+    setSelectedBusiness(null);
+    setBusinessQuery(rfi.caseType === 'MERCHANT_CATALOG_INVESTIGATION' ? rfi.caseId : '');
   };
 
   const createRfi = async () => {
@@ -301,23 +307,25 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
     <div className="view-container collaboration-view admin-workspace">
       <div className="view-header"><div><p className="workspace-eyebrow">CROSS-TEAM COLLABORATION</p><h1 className="view-title">Case Dockets &amp; RFIs</h1><p className="view-subtitle">Read-only dockets and governed cross-team information requests for Trust, Safety &amp; Resolution, Marketplace &amp; Catalog, Store Hub &amp; Account Operations, and Finance &amp; Escrow.</p></div><div className="collaboration-page-actions"><button className="btn btn-secondary" type="button" onClick={() => setShowGuidelines(true)}>Guidelines</button><button className="btn btn-secondary" type="button" onClick={() => void refreshPage()} aria-busy={loading || inboxLoading}>{loading || inboxLoading ? 'Refreshing…' : 'Refresh'}</button></div></div>
       <div className="filter-bar collaboration-case-picker">
-        <label className="form-field"><span className="form-label">Case type</span><select className="filter-select" value={caseType} onChange={(event) => { requestSequence.current += 1; setLoading(false); setCaseType(event.target.value as CaseType); setCaseId(''); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }}>{CASE_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
-        <label className="form-field"><span className="form-label">Case identifier</span><input className="filter-input" aria-describedby="collaboration-case-id-help" value={caseId} onChange={(event) => { requestSequence.current += 1; setLoading(false); setCaseId(event.target.value); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }} placeholder={CASE_TYPE_GUIDANCE[caseType].placeholder} /></label>
+        <label className="form-field"><span className="form-label">Case type</span><select className="filter-select" value={caseType} onChange={(event) => { requestSequence.current += 1; setLoading(false); setCaseType(event.target.value as CaseType); setCaseId(''); setBusinessQuery(''); setSelectedBusiness(null); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }}>{CASE_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
+        {caseType !== 'MERCHANT_CATALOG_INVESTIGATION' && <label className="form-field"><span className="form-label">Case identifier</span><input className="filter-input" aria-describedby="collaboration-case-id-help" value={caseId} onChange={(event) => { requestSequence.current += 1; setLoading(false); setCaseId(event.target.value); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }} placeholder={CASE_TYPE_GUIDANCE[caseType].placeholder} /></label>}
       </div>
-      {caseType === 'MERCHANT_CATALOG_INVESTIGATION' && can('cases.docket.view') && <section className="collaboration-seller-lookup" aria-label="Find an eligible seller account">
-        <label className="form-field"><span className="form-label">Find seller account</span><input className="filter-input" value={sellerQuery} onChange={(event) => setSellerQuery(event.target.value)} placeholder="Search seller name or paste part of the UUID" autoComplete="off" /></label>
-        <p className="text-muted">Search results include sellers with an eligible verification, risk, action, or catalog record. Select a result to load its merchant investigation.</p>
-        {sellerSearchLoading && <p className="empty-cell" role="status">Searching sellers…</p>}
-        {sellerSearchError && <p className="alert alert-danger" role="alert">{sellerSearchError}</p>}
-        {!sellerSearchLoading && sellerQuery.trim().length >= 2 && !sellerSearchError && sellerMatches.length === 0 && <p className="empty-cell">No eligible sellers matched that search.</p>}
-        {sellerMatches.length > 0 && <div className="collaboration-seller-results" role="list" aria-label="Eligible sellers">{sellerMatches.map((seller) => <button key={seller.id} type="button" className="collaboration-seller-result" role="listitem" onClick={() => { setCaseId(seller.id); setSellerMatches([]); }}>
-          <span><strong>{seller.name || 'Unnamed seller'}</strong><code>{seller.id}</code></span>
+      {caseType === 'MERCHANT_CATALOG_INVESTIGATION' && can('cases.docket.view') && <section className="collaboration-seller-lookup" aria-label="Find an eligible business">
+        {!selectedBusiness && !caseId.trim() && <label className="form-field"><span className="form-label">Find business</span><input className="filter-input" value={businessQuery} onChange={(event) => { setBusinessQuery(event.target.value); setCaseId(''); setDocket(null); setRfis([]); setSelectedRfi(null); setError(null); setNotice(null); }} placeholder="Search by registered business name" autoComplete="off" /></label>}
+        {!selectedBusiness && caseId.trim() && <p className="text-muted" role="status">Resolving the business linked to this request…</p>}
+        {selectedBusiness && <div className="collaboration-selected-business"><strong>Selected business</strong><span>{selectedBusiness.displayName}</span><button type="button" className="btn btn-secondary btn-sm" onClick={() => { setSelectedBusiness(null); setCaseId(''); setBusinessQuery(''); setDocket(null); setRfis([]); setSelectedRfi(null); }}>Choose another business</button></div>}
+        <p className="text-muted">Search registered businesses with qualifying verification, risk, administrative, or catalog evidence. Select a business to load its investigation; personal seller account identifiers remain internal.</p>
+        {businessSearchLoading && <p className="empty-cell" role="status">Searching businesses…</p>}
+        {businessSearchError && <p className="alert alert-danger" role="alert">{businessSearchError}</p>}
+        {!businessSearchLoading && businessQuery.trim().length >= 2 && !businessSearchError && businessMatches.length === 0 && <p className="empty-cell">No eligible businesses matched that search.</p>}
+        {businessMatches.length > 0 && !selectedBusiness && <div className="collaboration-seller-results" role="list" aria-label="Eligible businesses">{businessMatches.map((business) => <button key={business.id} type="button" className="collaboration-seller-result" role="listitem" onClick={() => { setSelectedBusiness(business); setCaseId(business.id); setBusinessQuery(''); setBusinessMatches([]); }}>
+          <span><strong>{business.displayName || 'Unnamed business'}</strong></span>
           <small>Eligible for Merchant Catalog Investigation</small>
         </button>)}</div>}
       </section>}
       <section className="collaboration-case-guidance" id="collaboration-case-id-help" aria-label="Case identifier requirements">
         <div className="collaboration-case-guidance__current"><strong>{caseType.replaceAll('_', ' ')}</strong><span>{CASE_TYPE_GUIDANCE[caseType].identifier}</span><span>Case owner: {CASE_TYPE_GUIDANCE[caseType].owner.replaceAll('_', ' ')}.</span></div>
-        <div className="collaboration-identifier-guide"><strong>Accepted case identifier formats</strong><ul>{CASE_TYPES.map((type) => <li key={type}><strong>{type.replaceAll('_', ' ')}:</strong> {type === 'DISPUTE_INVESTIGATION' ? 'dispute record UUID' : type === 'MERCHANT_CATALOG_INVESTIGATION' ? 'seller account UUID' : 'complete ORD-… order reference'}</li>)}</ul><p>Complete identifiers load automatically. Access is limited to the owning team, active authorized case grants, or participating teams.</p></div>
+        <div className="collaboration-identifier-guide"><strong>Accepted case identifier formats</strong><ul>{CASE_TYPES.map((type) => <li key={type}><strong>{type.replaceAll('_', ' ')}:</strong> {type === 'DISPUTE_INVESTIGATION' ? 'dispute record UUID' : type === 'MERCHANT_CATALOG_INVESTIGATION' ? 'registered business UUID (select by business name above)' : 'complete ORD-… order reference'}</li>)}</ul><p>Complete identifiers load automatically. Access is limited to the owning team, active authorized case grants, or participating teams.</p></div>
       </section>
       {can('cases.rfi.view') && <section className="collaboration-card" aria-labelledby="team-rfi-inbox-title">
         <div className="collaboration-card-header">
@@ -325,7 +333,7 @@ export const CollaborationView: React.FC<CollaborationViewProps> = ({ api, user,
           <div className="collaboration-inbox-header-actions"><span className="text-muted">{teamInbox.length} request{teamInbox.length === 1 ? '' : 's'}</span><button type="button" className="btn btn-secondary btn-sm" onClick={() => void refreshTeamInbox()} disabled={inboxLoading}>{inboxLoading ? 'Refreshing…' : 'Refresh inbox'}</button></div>
         </div>
         {inboxLoading && teamInbox.length === 0 ? <p className="empty-cell">Loading team requests…</p> : teamInbox.length === 0 ? <p className="empty-cell">No team requests found.</p> : <div className="collaboration-rfi-list">{teamInbox.map((rfi) => <article className="collaboration-inbox-item" key={rfi.id}>
-          <div className="collaboration-inbox-item__main"><strong>{rfi.subject}</strong><span>{rfi.requestingTeam.replaceAll('_', ' ')} → {rfi.targetTeam.replaceAll('_', ' ')}</span><small>{rfi.caseType.replaceAll('_', ' ')} · <code>{rfi.caseId}</code></small></div>
+          <div className="collaboration-inbox-item__main"><strong>{rfi.subject}</strong><span>{rfi.requestingTeam.replaceAll('_', ' ')} → {rfi.targetTeam.replaceAll('_', ' ')}</span><small>{rfi.caseType.replaceAll('_', ' ')}</small></div>
           <div className="collaboration-inbox-item__actions"><span className="badge badge-neutral">{rfi.status}</span><button type="button" className="btn btn-primary btn-sm" onClick={() => openInboxCase(rfi)} disabled={!['OPEN', 'ACKNOWLEDGED', 'RESPONDED'].includes(rfi.status)}>Open case</button></div>
         </article>)}</div>}
       </section>}

@@ -37,7 +37,7 @@ class ProductRepository {
       SELECT p.id, COALESCE(cp.name,p.name) AS name, p.price, p.original_price, p.seller_currency, p.seller_price, p.seller_original_price, p.discount,
              p.images, p.avg_rating, p.review_count,
              p.stock, COALESCE(cp.category,p.category) AS category, p.condition, p.condition_note, p.seller_id, p.escrow_fee,
-             COALESCE(NULLIF(BTRIM(b.legal_name), ''), NULLIF(BTRIM(b.display_name), ''),
+             COALESCE(NULLIF(BTRIM(b.display_name), ''), NULLIF(BTRIM(b.legal_name), ''),
                       NULLIF(BTRIM(u.store_name), ''), 'Verified business') AS business_name,
              u.is_verified AS seller_verified
       FROM products p
@@ -65,7 +65,7 @@ class ProductRepository {
         const result = await this.db.query(
             `SELECT p.*,COALESCE(cp.name,p.name) AS catalog_name,COALESCE(cp.description,p.description) AS catalog_description,
                          COALESCE(cp.category,p.category) AS catalog_category,cp.sku AS catalog_sku,
-                         COALESCE(NULLIF(BTRIM(b.legal_name), ''), NULLIF(BTRIM(b.display_name), ''),
+                         COALESCE(NULLIF(BTRIM(b.display_name), ''), NULLIF(BTRIM(b.legal_name), ''),
                                   NULLIF(BTRIM(u.store_name), ''), 'Verified business') AS business_name,
                          u.is_verified AS seller_verified,
                          u.trust_score AS seller_trust_score,

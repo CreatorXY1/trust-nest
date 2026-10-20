@@ -394,16 +394,10 @@ class AnalyticsRepository {
                 p.stock,
                 p.is_active,
                 p.created_at,
-                CASE
-                  WHEN u.seller_can_sell = TRUE
-                   AND u.seller_type = 'business'
-                   AND u.store_name IS NOT NULL
-                   AND trim(u.store_name) != ''
-                  THEN u.store_name
-                  ELSE u.name
-                END AS seller_name
+                COALESCE(NULLIF(BTRIM(b.display_name), ''), NULLIF(BTRIM(u.store_name), ''), 'Business name unavailable') AS seller_name
                FROM products p
                JOIN users u ON u.id = p.seller_id
+               LEFT JOIN businesses b ON b.id = p.business_id
               WHERE p.purged_at IS NULL
               ORDER BY p.created_at DESC
               LIMIT $1`,
@@ -431,15 +425,7 @@ class AnalyticsRepository {
               p.created_at,
               p.avg_rating,
               p.review_count,
-              CASE
-                WHEN u.seller_can_sell = TRUE
-                 AND u.seller_type = 'business'
-                 AND u.store_name IS NOT NULL
-                 AND trim(u.store_name) != ''
-                THEN u.store_name
-                ELSE u.name
-              END AS seller_name,
-              u.email AS seller_email,
+              COALESCE(NULLIF(BTRIM(b.display_name), ''), NULLIF(BTRIM(u.store_name), ''), 'Business name unavailable') AS seller_name,
               COALESCE((SELECT json_agg(json_build_object(
                 'id', recent.id, 'rating', recent.rating, 'body', recent.body,
                 'createdAt', recent.created_at, 'buyerName', recent.buyer_name
@@ -456,6 +442,7 @@ class AnalyticsRepository {
                 : 'NULL::json'} AS moderation_flag
            FROM products p
            JOIN users u ON u.id = p.seller_id
+           LEFT JOIN businesses b ON b.id = p.business_id
           WHERE ${where.join(' AND ')}
           ORDER BY p.updated_at DESC, p.created_at DESC
           LIMIT $${params.length + 1}`,
@@ -468,7 +455,6 @@ class AnalyticsRepository {
         const result = await this.db.query(
             `SELECT
               p.id,
-              p.seller_id,
               p.product_origin,
               p.name,
               COALESCE(cp.description, p.description) AS description,
@@ -496,14 +482,7 @@ class AnalyticsRepository {
               p.archived_at,
               p.created_at,
               p.updated_at,
-              CASE
-                WHEN u.seller_can_sell = TRUE
-                 AND u.seller_type = 'business'
-                 AND u.store_name IS NOT NULL
-                 AND trim(u.store_name) != ''
-                THEN u.store_name
-                ELSE u.name
-              END AS seller_name,
+              COALESCE(NULLIF(BTRIM(b.display_name), ''), NULLIF(BTRIM(u.store_name), ''), 'Business name unavailable') AS seller_name,
               COALESCE((SELECT AVG(r.rating)::numeric(3,2) FROM reviews r WHERE r.product_id=p.id), 0) AS avg_rating,
               (SELECT COUNT(*)::int FROM reviews r WHERE r.product_id=p.id) AS review_count,
               COALESCE((SELECT json_agg(recent.review ORDER BY recent.created_at DESC) FROM (
@@ -526,6 +505,7 @@ class AnalyticsRepository {
               (SELECT COUNT(*) > 100 FROM reviews r WHERE r.product_id=p.id) AS reviews_truncated
              FROM products p
              JOIN users u ON u.id=p.seller_id
+             LEFT JOIN businesses b ON b.id=p.business_id
              LEFT JOIN store_hub_product_catalog cp
                ON cp.id=p.catalog_product_id AND cp.business_id=p.business_id
             WHERE p.id=$1 AND p.purged_at IS NULL

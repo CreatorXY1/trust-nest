@@ -670,3 +670,129 @@
   .shell-layout .payment-metric-value-row { gap: 8px; }
   .shell-layout .payment-metric-icon { width: 29px; height: 29px; }
 }
+
+/* Store Hub business verification needs explicit dark surfaces because its
+   workspace styles define their own light-mode colors. */
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-title-icon,
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-store > span {
+  border-color: #355174;
+  background: #1b2d43;
+  color: #a9c5ff;
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-toolbar,
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-table-card,
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-detail {
+  border-color: var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+  box-shadow: var(--shadow-card);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-tabs button {
+  color: var(--text-muted);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-tabs button:hover {
+  border-color: var(--border-highlight);
+  background: var(--bg-card-hover);
+  color: var(--text-main);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-tabs button.is-active {
+  border-color: #547fc7;
+  background: #294c82;
+  color: #eff5ff;
+  box-shadow: none;
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-tabs button b {
+  border-color: var(--border-highlight);
+  background: #111a27;
+  color: var(--text-main);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-tabs button.is-active b {
+  border-color: rgba(255, 255, 255, .24);
+  background: rgba(255, 255, 255, .12);
+  color: #eff5ff;
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-search {
+  border-color: var(--border-input);
+  background: var(--bg-input);
+  color: var(--text-muted);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-search input {
+  color: var(--text-main);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-search input::placeholder {
+  color: var(--text-subtle);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-table thead {
+  background: #101825;
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-table th {
+  color: var(--text-muted);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-table td {
+  border-color: var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-table tbody tr:hover td {
+  background: var(--bg-card-hover);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-store strong,
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-table td > strong,
+.shell-layout[data-admin-theme='dark'] .store-hub-business-summary strong,
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-detail-grid dd {
+  color: var(--text-main);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-table td > small,
+.shell-layout[data-admin-theme='dark'] .store-hub-business-summary small,
+.shell-layout[data-admin-theme='dark'] .store-hub-business-summary span,
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-detail-grid dt {
+  color: var(--text-muted);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-date {
+  color: var(--text-subtle);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-status {
+  border-color: var(--border-highlight);
+  background: #203149;
+  color: #d4e0ef;
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-status.status-verified {
+  border-color: #286b58;
+  background: #17382f;
+  color: #81e2ba;
+}
+.shell-layout[data-admin-theme='dark'] :is(.store-hub-registration-status.status-pending, .store-hub-registration-status.status-submitted, .store-hub-registration-status.status-under-review) {
+  border-color: #795d2d;
+  background: #3a301d;
+  color: #f4d18a;
+}
+.shell-layout[data-admin-theme='dark'] :is(.store-hub-registration-status.status-rejected, .store-hub-registration-status.status-suspended) {
+  border-color: #82414b;
+  background: #3d252e;
+  color: #ffadb2;
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-status.status-needs-resubmission {
+  border-color: #795d2d;
+  background: #3a301d;
+  color: #f4d18a;
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-business-summary {
+  border-color: var(--border-color);
+  background: var(--bg-secondary);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-business-summary > div {
+  border-color: var(--border-color);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-detail .form-group {
+  border-color: var(--border-color);
+  background: var(--bg-secondary);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-detail .form-group .form-select,
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-detail .form-group .form-textarea {
+  border-color: var(--border-input);
+  background: var(--bg-input);
+  color: var(--text-main);
+}
+.shell-layout[data-admin-theme='dark'] .store-hub-registration-detail .form-group p {
+  color: var(--text-muted);
+}
