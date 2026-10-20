@@ -32,6 +32,11 @@ const SELLER_CATALOG_REPAIR_MANIFEST_PATH = path.resolve(__dirname, 'release-man
 const SELLER_CATALOG_REPAIR_MANIFEST_SHA256 = '2ee011ddfe9c487396775fa3f04c9fd8665a0b01928fdcda27ada43535d7ca22';
 const SELLER_CATALOG_REPAIR_BASE_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v7-store-hub-audit-actor-fk-candidate.cjs');
 const SELLER_CATALOG_REPAIR_BASE_MANIFEST_SHA256 = '29ccb6424673d931723850a6a89563503bc965d7269d2037e79bd79ea2af3148';
+const SELLER_CATALOG_FORWARD_RELEASE_ID = 'trustnest-store-hub-seller-catalog-forward-repair-candidate-20261020';
+const SELLER_CATALOG_FORWARD_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v12-seller-catalog-forward-repair-candidate.cjs');
+const SELLER_CATALOG_FORWARD_BASE_MANIFEST_PATH = SELLER_CATALOG_REPAIR_BASE_MANIFEST_PATH;
+const SELLER_CATALOG_FORWARD_BASE_MANIFEST_SHA256 = SELLER_CATALOG_REPAIR_BASE_MANIFEST_SHA256;
+const SELLER_CATALOG_FORWARD_MANIFEST_SHA256 = '68194f9a8001239030f2a713252f2d40493449d01cc69abe9e71345251f8a9d9';
 const TIMER_RELEASE_ID = 'trustnest-escrow-review-timer-candidate-20261018';
 const TIMER_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs');
 const TIMER_MANIFEST_SHA256 = '73ee6af11ca2dfdafbb5a7578d8a37979c6508b218a16f09fdc705f97b558976';
@@ -98,6 +103,18 @@ const SELLER_CATALOG_REPAIR_SOLO_ARTIFACTS = [
         version: 2026101601,
         file: '20261016_store_hub_audit_actor_user_fk.sql',
         checksum: 'f7f98dbaa19408670249955e66ee43c26ba90da9c126c63cdb86c17e67f5dd2e',
+        ledger: 'release',
+        handledBy: 'runner',
+        allowReconcile: false,
+    },
+];
+const SELLER_CATALOG_FORWARD_SOLO_ARTIFACTS = [
+    ...AUDIT_ACTOR_SOLO_ARTIFACTS,
+    {
+        order: 18,
+        version: 2026102001,
+        file: '20261020_store_hub_audit_actor_fk_repair.sql',
+        checksum: 'bf30fc3eb05dc6f499b16a9bc1b738a45c8dbbfbf5bf3bc85f140341ee131bfc',
         ledger: 'release',
         handledBy: 'runner',
         allowReconcile: false,
@@ -202,6 +219,16 @@ const SOLO_PROFILES = [
         artifacts: SELLER_CATALOG_REPAIR_SOLO_ARTIFACTS,
         sourcePaths: [SELLER_CATALOG_REPAIR_MANIFEST_PATH, SELLER_CATALOG_REPAIR_BASE_MANIFEST_PATH],
         sourceFileHashes: { [SELLER_CATALOG_REPAIR_BASE_MANIFEST_PATH]: SELLER_CATALOG_REPAIR_BASE_MANIFEST_SHA256 },
+    },
+    {
+        releaseId: SELLER_CATALOG_FORWARD_RELEASE_ID,
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_SELLER_CATALOG_FORWARD_REPAIR',
+        manifestPath: SELLER_CATALOG_FORWARD_MANIFEST_PATH,
+        manifestSha256: SELLER_CATALOG_FORWARD_MANIFEST_SHA256,
+        target: { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' },
+        artifacts: SELLER_CATALOG_FORWARD_SOLO_ARTIFACTS,
+        sourcePaths: [SELLER_CATALOG_FORWARD_MANIFEST_PATH, SELLER_CATALOG_FORWARD_BASE_MANIFEST_PATH],
+        sourceFileHashes: { [SELLER_CATALOG_FORWARD_BASE_MANIFEST_PATH]: SELLER_CATALOG_FORWARD_BASE_MANIFEST_SHA256 },
     },
     {
         releaseId: TIMER_RELEASE_ID,
@@ -479,6 +506,7 @@ module.exports = {
     READINESS_SOURCE_COMMIT_SHA,
     ESCROW_FEE_RELEASE_ID,
     SELLER_CATALOG_REPAIR_RELEASE_ID,
+    SELLER_CATALOG_FORWARD_RELEASE_ID,
     TIMER_RELEASE_ID,
     getSoloSourcePaths,
     getSoloReleaseProfile,
