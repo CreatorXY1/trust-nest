@@ -79,6 +79,8 @@ function parseArgs(argv) {
             path.resolve(__dirname, 'release-manifest-v7-store-hub-audit-actor-fk-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v11-seller-catalog-repair-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v12-seller-catalog-forward-repair-candidate.cjs'),
+            path.resolve(__dirname, 'release-manifest-v13-store-hub-invitation-redeemer-repair-candidate.cjs'),
+            path.resolve(__dirname, 'release-manifest-v14-store-hub-payout-method-repair-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs'),
         ];
         if (!options.manifest) {
@@ -112,7 +114,9 @@ function assertSoloSourceTreeClean(manifest) {
     const readinessMode = manifest.RELEASE_ID === READINESS_RELEASE_ID;
     const timerMode = manifest.RELEASE_ID === TIMER_RELEASE_ID;
     const sellerCatalogRepairMode = manifest.RELEASE_ID === 'trustnest-store-hub-seller-catalog-repair-candidate-20261020'
-        || manifest.RELEASE_ID === 'trustnest-store-hub-seller-catalog-forward-repair-candidate-20261020';
+        || manifest.RELEASE_ID === 'trustnest-store-hub-seller-catalog-forward-repair-candidate-20261020'
+        || manifest.RELEASE_ID === 'trustnest-store-hub-invitation-redeemer-forward-repair-candidate-20261020'
+        || manifest.RELEASE_ID === 'trustnest-store-hub-payout-method-contract-repair-candidate-20261020';
     const trackedPaths = [
         ...(readinessMode || timerMode || sellerCatalogRepairMode ? getSoloSourcePaths(manifest) : []),
         manifest.manifestPath,

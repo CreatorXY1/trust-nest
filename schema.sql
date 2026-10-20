@@ -1346,7 +1346,7 @@ CREATE TABLE IF NOT EXISTS store_hub_setup_invitations (
     OR (contact_phone IS NOT NULL AND char_length(contact_phone) BETWEEN 5 AND 40)
   ),
   CONSTRAINT store_hub_setup_invitation_redemption_consistent CHECK (
-    (status = 'REDEEMED' AND redeemed_at IS NOT NULL AND redeemed_by IS NOT NULL)
+    (status = 'REDEEMED' AND redeemed_at IS NOT NULL)
     OR (status <> 'REDEEMED' AND redeemed_at IS NULL AND redeemed_by IS NULL)
   ),
   CONSTRAINT store_hub_setup_invitation_revocation_consistent CHECK (

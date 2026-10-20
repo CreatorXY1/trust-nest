@@ -37,6 +37,16 @@ const SELLER_CATALOG_FORWARD_MANIFEST_PATH = path.resolve(__dirname, 'release-ma
 const SELLER_CATALOG_FORWARD_BASE_MANIFEST_PATH = SELLER_CATALOG_REPAIR_BASE_MANIFEST_PATH;
 const SELLER_CATALOG_FORWARD_BASE_MANIFEST_SHA256 = SELLER_CATALOG_REPAIR_BASE_MANIFEST_SHA256;
 const SELLER_CATALOG_FORWARD_MANIFEST_SHA256 = '68194f9a8001239030f2a713252f2d40493449d01cc69abe9e71345251f8a9d9';
+const INVITATION_REDEEMER_RELEASE_ID = 'trustnest-store-hub-invitation-redeemer-forward-repair-candidate-20261020';
+const INVITATION_REDEEMER_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v13-store-hub-invitation-redeemer-repair-candidate.cjs');
+const INVITATION_REDEEMER_MANIFEST_SHA256 = '2a597a4579c9975b818eac80ffb5db41b79d9b163128cf06f65d977ba279306e';
+const INVITATION_REDEEMER_BASE_MANIFEST_PATH = SELLER_CATALOG_FORWARD_MANIFEST_PATH;
+const INVITATION_REDEEMER_BASE_MANIFEST_SHA256 = SELLER_CATALOG_FORWARD_MANIFEST_SHA256;
+const PAYOUT_METHOD_RELEASE_ID = 'trustnest-store-hub-payout-method-contract-repair-candidate-20261020';
+const PAYOUT_METHOD_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v14-store-hub-payout-method-repair-candidate.cjs');
+const PAYOUT_METHOD_MANIFEST_SHA256 = '56115720e44de839d488a777e2ffe50bb815b4b26950a641ac564bbc6589ff9b';
+const PAYOUT_METHOD_SOURCE_COMMIT_SHA = 'fcec28b5d2385b96a5da421e5239edd8f2e0530e';
+const PAYOUT_METHOD_TARGET = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
 const TIMER_RELEASE_ID = 'trustnest-escrow-review-timer-candidate-20261018';
 const TIMER_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs');
 const TIMER_MANIFEST_SHA256 = '73ee6af11ca2dfdafbb5a7578d8a37979c6508b218a16f09fdc705f97b558976';
@@ -115,6 +125,30 @@ const SELLER_CATALOG_FORWARD_SOLO_ARTIFACTS = [
         version: 2026102001,
         file: '20261020_store_hub_audit_actor_fk_repair.sql',
         checksum: 'bf30fc3eb05dc6f499b16a9bc1b738a45c8dbbfbf5bf3bc85f140341ee131bfc',
+        ledger: 'release',
+        handledBy: 'runner',
+        allowReconcile: false,
+    },
+];
+const INVITATION_REDEEMER_SOLO_ARTIFACTS = [
+    ...SELLER_CATALOG_FORWARD_SOLO_ARTIFACTS,
+    {
+        order: 19,
+        version: 2026102002,
+        file: '20261020_store_hub_invitation_redeemer_fk_repair.sql',
+        checksum: '5ae7dc57e292e9531856cb22bdb946d7be0605bdf4c9e738eeeeec2976a08e55',
+        ledger: 'release',
+        handledBy: 'runner',
+        allowReconcile: false,
+    },
+];
+const PAYOUT_METHOD_SOLO_ARTIFACTS = [
+    ...INVITATION_REDEEMER_SOLO_ARTIFACTS,
+    {
+        order: 20,
+        version: 2026102003,
+        file: '20261020_store_hub_payout_method_contract_repair.sql',
+        checksum: '3d7f6b5b0fe07fbc38cc72eaf7fee040585691d40b190435244ee094a293943c',
         ledger: 'release',
         handledBy: 'runner',
         allowReconcile: false,
@@ -229,6 +263,47 @@ const SOLO_PROFILES = [
         artifacts: SELLER_CATALOG_FORWARD_SOLO_ARTIFACTS,
         sourcePaths: [SELLER_CATALOG_FORWARD_MANIFEST_PATH, SELLER_CATALOG_FORWARD_BASE_MANIFEST_PATH],
         sourceFileHashes: { [SELLER_CATALOG_FORWARD_BASE_MANIFEST_PATH]: SELLER_CATALOG_FORWARD_BASE_MANIFEST_SHA256 },
+    },
+    {
+        releaseId: INVITATION_REDEEMER_RELEASE_ID,
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_INVITATION_REDEEMER_FORWARD_REPAIR',
+        manifestPath: INVITATION_REDEEMER_MANIFEST_PATH,
+        manifestSha256: INVITATION_REDEEMER_MANIFEST_SHA256,
+        target: { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' },
+        artifacts: INVITATION_REDEEMER_SOLO_ARTIFACTS,
+        sourcePaths: [
+            INVITATION_REDEEMER_MANIFEST_PATH,
+            INVITATION_REDEEMER_BASE_MANIFEST_PATH,
+            SELLER_CATALOG_FORWARD_BASE_MANIFEST_PATH,
+        ],
+        sourceFileHashes: {
+            [INVITATION_REDEEMER_BASE_MANIFEST_PATH]: INVITATION_REDEEMER_BASE_MANIFEST_SHA256,
+            [SELLER_CATALOG_FORWARD_BASE_MANIFEST_PATH]: SELLER_CATALOG_FORWARD_BASE_MANIFEST_SHA256,
+        },
+    },
+    {
+        releaseId: PAYOUT_METHOD_RELEASE_ID,
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_PAYOUT_METHOD_REPAIR',
+        manifestPath: PAYOUT_METHOD_MANIFEST_PATH,
+        manifestSha256: PAYOUT_METHOD_MANIFEST_SHA256,
+        candidateSourceCommitSha: PAYOUT_METHOD_SOURCE_COMMIT_SHA,
+        target: PAYOUT_METHOD_TARGET,
+        artifacts: PAYOUT_METHOD_SOLO_ARTIFACTS,
+        sourcePaths: [
+            PAYOUT_METHOD_MANIFEST_PATH,
+            INVITATION_REDEEMER_MANIFEST_PATH,
+            INVITATION_REDEEMER_BASE_MANIFEST_PATH,
+            SELLER_CATALOG_FORWARD_BASE_MANIFEST_PATH,
+        ],
+        sourceFileHashes: {
+            [INVITATION_REDEEMER_MANIFEST_PATH]: INVITATION_REDEEMER_MANIFEST_SHA256,
+            [INVITATION_REDEEMER_BASE_MANIFEST_PATH]: INVITATION_REDEEMER_BASE_MANIFEST_SHA256,
+            [SELLER_CATALOG_FORWARD_BASE_MANIFEST_PATH]: SELLER_CATALOG_FORWARD_BASE_MANIFEST_SHA256,
+        },
+        sourceFiles: {
+            'scripts/migrations/20261020_store_hub_payout_method_contract_repair.sql': '3d7f6b5b0fe07fbc38cc72eaf7fee040585691d40b190435244ee094a293943c',
+            'scripts/release/release-manifest-v14-store-hub-payout-method-repair-candidate.cjs': PAYOUT_METHOD_MANIFEST_SHA256,
+        },
     },
     {
         releaseId: TIMER_RELEASE_ID,
@@ -507,6 +582,8 @@ module.exports = {
     ESCROW_FEE_RELEASE_ID,
     SELLER_CATALOG_REPAIR_RELEASE_ID,
     SELLER_CATALOG_FORWARD_RELEASE_ID,
+    INVITATION_REDEEMER_RELEASE_ID,
+    PAYOUT_METHOD_RELEASE_ID,
     TIMER_RELEASE_ID,
     getSoloSourcePaths,
     getSoloReleaseProfile,
