@@ -170,7 +170,7 @@
   --sh-brand-accent:#4ade80;
   --sh-page:#0c1830;
   --sh-surface:#122442;
-  --sh-surface-muted:#172c4b;
+  --sh-surface-muted:#18345a;
   --sh-hero:#132a4d;
   --sh-text:#eaf2ff;
   --sh-text-muted:#b7c8e0;
@@ -210,6 +210,11 @@
   mask-image:none;
 }
 .sh-registration-card { background:var(--sh-surface); border-color:var(--sh-border); }
+.sh-registration-form > section.rounded-2xl.border {
+  background:var(--sh-surface-muted) !important;
+  border:1px solid var(--sh-border) !important;
+  border-radius:16px !important;
+}
 .sh-registration-aside { background:var(--sh-aside); color:var(--sh-text); }
 .sh-registration-aside ul { color:var(--sh-text-muted); border-color:var(--sh-border); }
 .sh-registration-aside li svg { color:#1677ff; }
