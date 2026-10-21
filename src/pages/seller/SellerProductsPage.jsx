@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { PRODUCT_CATEGORY_GROUPS, PRODUCT_CATEGORY_OPTIONS } from '../../constants/productCategories';
+import { PRODUCT_CATEGORY_GROUPS, PRODUCT_CATEGORY_OPTIONS, normalizeProductCategory } from '../../constants/productCategories';
 import { authAPI, sellerAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import SellerInventoryPage from './SellerInventoryPage';
@@ -79,7 +79,7 @@ function getQualError(err) {
 
 function toFormProduct(p) {
   return {
-    name: p.name ?? '', category: p.category ?? DEFAULT_CATEGORY,
+    name: p.name ?? '', category: normalizeProductCategory(p.category ?? DEFAULT_CATEGORY),
     description: p.description ?? '', catalogProductId: p.catalogProductId ?? '', catalogSku: p.sku ?? '',
     originalPrice: p.sellerOriginalPrice == null ? String(p.sellerPrice ?? p.price ?? '') : String(p.sellerOriginalPrice),
     discount: p.discount == null ? '' : String(p.discount),

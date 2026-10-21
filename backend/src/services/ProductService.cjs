@@ -2,6 +2,7 @@
 
 const { normalizeImageUrls } = require('../utils/sellerHelpers.cjs');
 const { mapProductMediaUrls, toProductMediaUrl } = require('../utils/productMediaUrls.cjs');
+const { normalizeProductCategory } = require('../constants/productCategories.cjs');
 
 class ProductService {
     constructor({ productRepository, normalizeCurrencyCode, normalizeProductTextList }) {
@@ -79,7 +80,7 @@ class ProductService {
             rating: parseFloat(row.avg_rating ?? 0),
             reviewCount: parseInt(row.review_count ?? 0),
             stock: parseInt(row.stock ?? 0),
-            category: row.category,
+            category: normalizeProductCategory(row.catalog_category ?? row.category),
             condition: row.condition ?? 'NEW',
             conditionNote: row.condition_note ?? null,
             sellerId: row.seller_id,

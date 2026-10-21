@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
+import { BadgeCheck, Eye, ShieldCheck } from 'lucide-react';
 
 const trustStats = [
-    { value: 'Verified', label: 'seller checks and business accountability' },
-    { value: 'Protected', label: 'checkout flow with escrow-style confidence' },
-    { value: 'Transparent', label: 'communication and order tracking from start to finish' },
+    { value: 'Verified', label: 'seller checks and business accountability', Icon: BadgeCheck },
+    { value: 'Protected', label: 'checkout flow with escrow-style confidence', Icon: ShieldCheck },
+    { value: 'Transparent', label: 'communication and order tracking from start to finish', Icon: Eye },
 ];
 
 const missionPillars = [
@@ -51,8 +52,8 @@ const protections = [
 
 export default function AboutPage() {
     return (
-        <main className="about-page max-w-6xl mx-auto px-4 py-8 md:py-12">
-            <section className="about-page-hero rounded-[30px] border border-slate-200 bg-gradient-to-br from-slate-50 via-white to-[#edf4f6] p-6 md:p-10 shadow-[0_18px_45px_rgba(15,17,17,0.08)]">
+        <main className="about-page w-full max-w-none mx-0 px-0 py-8 md:py-12">
+            <section className="about-page-hero">
                 <p className="tn-section-eyebrow">About TrustNest</p>
                 <div className="grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
                     <div>
@@ -73,6 +74,7 @@ export default function AboutPage() {
                     <div className="grid gap-4">
                         {trustStats.map((item) => (
                             <div key={item.label} className="about-page-stat-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                                <item.Icon className="about-page-stat-icon" size={24} strokeWidth={1.8} aria-hidden="true" />
                                 <p className="text-2xl font-bold text-slate-900">{item.value}</p>
                                 <p className="mt-2 text-sm leading-6 text-slate-600">{item.label}</p>
                             </div>
@@ -81,27 +83,60 @@ export default function AboutPage() {
                 </div>
             </section>
 
-            <section className="mt-12 grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
-                <div className="about-page-surface rounded-[28px] border border-slate-200 bg-white p-6 md:p-8 shadow-[0_10px_30px_rgba(15,17,17,0.04)]">
-                    <p className="tn-section-eyebrow">Our mission</p>
-                    <h2 className="text-3xl font-semibold tracking-[-0.04em] text-slate-900">We make online commerce feel safer and easier to trust.</h2>
-                    <p className="mt-4 text-base leading-7 text-slate-600">
-                        We founded TrustNest to solve a problem many online shoppers and sellers face: uncertainty. Buyers worry about
-                        scams, unclear processes, and unreliable sellers. Sellers worry about trust, credibility, and transaction risk.
-                    </p>
-                    <p className="mt-4 text-base leading-7 text-slate-600">
-                        TrustNest was built to bridge that gap by creating a marketplace where secure transactions, transparent order flow,
-                        and verified commerce are part of the experience rather than an afterthought.
+            <section className="about-page-story" aria-labelledby="about-story-title">
+                <div className="about-page-story__intro">
+                    <p className="tn-section-eyebrow">Trust in practice</p>
+                    <h2 id="about-story-title">A marketplace made for real homes and real decisions.</h2>
+                    <p>
+                        From the first product search to the final handover, TrustNest keeps the useful context close:
+                        who is selling, what you are buying, and how your payment is protected.
                     </p>
                 </div>
+                <div className="about-page-story__images">
+                    <figure className="about-page-story__image about-page-story__image--wide">
+                        <img src="/images/auth/trustnest-living-room.webp" alt="A calm living room with everyday home essentials" loading="lazy" />
+                        <figcaption>Everyday essentials, chosen with confidence.</figcaption>
+                    </figure>
+                    <figure className="about-page-story__image">
+                        <img src="/images/auth/trustnest-dining-room.webp" alt="A dining room prepared for a shared meal" loading="lazy" />
+                        <figcaption>Products that belong in everyday life.</figcaption>
+                    </figure>
+                    <figure className="about-page-story__image">
+                        <img src="/images/auth/kitchen-tools-background.jpg" alt="Kitchen tools arranged on a work surface" loading="lazy" />
+                        <figcaption>Clear details before you decide.</figcaption>
+                    </figure>
+                </div>
+            </section>
 
-                <div className="about-page-dark-panel rounded-[28px] border border-slate-200 bg-[#0f1111] p-6 md:p-8 text-white shadow-[0_15px_30px_rgba(15,17,17,0.12)]">
-                    <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#f5f5f5]">Why it exists</p>
-                    <h3 className="mt-4 text-2xl font-semibold tracking-[-0.04em] text-white">Trust should be part of the product.</h3>
-                    <p className="mt-4 text-base leading-7 text-slate-300">
-                        In local and digital commerce, confidence is what turns interest into action. TrustNest is designed to help people
-                        make better decisions, feel informed, and complete transactions with less risk.
-                    </p>
+            <section className="mt-12 grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
+                <div className="about-page-image-panel about-page-image-panel--mission">
+                    <img className="about-page-image-panel__image" src="/images/about/trust-mission.png" alt="A person holding a glowing trust shield representing safer commerce" loading="lazy" />
+                    <div className="about-page-image-panel__wash" aria-hidden="true" />
+                    <div className="about-page-image-panel__content">
+                        <p className="tn-section-eyebrow">Our mission</p>
+                        <h2 className="text-3xl font-semibold tracking-[-0.04em]">We make online commerce feel safer and easier to trust.</h2>
+                        <p className="mt-4 text-base leading-7">
+                            We founded TrustNest to solve a problem many online shoppers and sellers face: uncertainty. Buyers worry about
+                            scams, unclear processes, and unreliable sellers. Sellers worry about trust, credibility, and transaction risk.
+                        </p>
+                        <p className="mt-4 text-base leading-7">
+                            TrustNest was built to bridge that gap by creating a marketplace where secure transactions, transparent order flow,
+                            and verified commerce are part of the experience rather than an afterthought.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="about-page-image-panel about-page-image-panel--why">
+                    <img className="about-page-image-panel__image" src="/images/about/why-it-exists.png" alt="A shopper using a laptop with a connected online commerce storefront" loading="lazy" />
+                    <div className="about-page-image-panel__wash" aria-hidden="true" />
+                    <div className="about-page-image-panel__content">
+                        <p className="text-xs font-bold uppercase tracking-[0.18em]">Why it exists</p>
+                        <h3 className="mt-4 text-2xl font-semibold tracking-[-0.04em]">Trust should be part of the product.</h3>
+                        <p className="mt-4 text-base leading-7">
+                            In local and digital commerce, confidence is what turns interest into action. TrustNest is designed to help people
+                            make better decisions, feel informed, and complete transactions with less risk.
+                        </p>
+                    </div>
                 </div>
             </section>
 
@@ -143,7 +178,7 @@ export default function AboutPage() {
                     <ul className="space-y-4">
                         {principles.map((item) => (
                             <li key={item} className="about-page-principle-item flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                                <span className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#fff2df] text-sm font-bold text-[#c45500]">
+                                <span className="about-page-principle-check mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-bold">
                                     ✓
                                 </span>
                                 <span className="text-sm leading-7 text-slate-700">{item}</span>

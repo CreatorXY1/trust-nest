@@ -14,6 +14,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useStoreHubTheme } from '../../context/StoreHubThemeContext';
 import { authAPI } from '../../services/api';
+import { PRODUCT_CATEGORY_OPTIONS, normalizeProductCategory } from '../../constants/productCategories';
 
 // ── Icon helper (Material Symbols via Google Fonts CDN) ─────────────────────
 function Icon({ name, size = 20, filled = false, className = '' }) {
@@ -1130,7 +1131,7 @@ function CatalogModule({ ctx }) {
       ...EMPTY_PRODUCT,
       sku: product.sku ?? '',
       name: product.name ?? '',
-      category: product.category ?? '',
+      category: normalizeProductCategory(product.category),
       description: product.description ?? '',
       barcode: product.barcode ?? '',
       gtin: product.gtin ?? '',
@@ -1252,12 +1253,7 @@ function CatalogModule({ ctx }) {
           <Field label="Category" required>
             <select className="hub-select" value={form.category} required onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>
               <option value="">Select category</option>
-              <option value="Furniture">Furniture</option>
-              <option value="Kitchen & Dining">Kitchen &amp; Dining</option>
-              <option value="Shoe & Apparel">Shoe &amp; Apparel</option>
-              <option value="Consumer Electronics">Consumer Electronics</option>
-              <option value="Home Storage">Home Storage</option>
-              <option value="Other">Other</option>
+              {PRODUCT_CATEGORY_OPTIONS.map((category) => <option key={category} value={category}>{category}</option>)}
             </select>
           </Field>
           <Field label="Barcode (optional)" hint="e.g. 012345678901">

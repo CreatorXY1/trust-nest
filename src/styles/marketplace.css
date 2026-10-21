@@ -1910,8 +1910,9 @@
   background: #ffbd52;
 }
 
-/* Homepage storefront implementation. These tokens are intentionally scoped
-   to the route so the shared buyer shell remains unchanged elsewhere. */
+/* Homepage storefront implementation. The shared buyer contract below aliases
+   these tokens for every marketplace route; the homepage keeps the route
+   marker for its composition-specific spacing and sections. */
 .buyer-shell.tn-home-route {
   --tn-home-bg: #f5f1e8;
   --tn-home-surface: #fbf9f4;
@@ -2335,6 +2336,7 @@
 .tn-kit-card__media .tn-product-media-empty { min-height: 9rem; }
 .tn-kit-card__items { display: grid; gap: 0.25rem; margin-top: 0.45rem; }
 .tn-kit-card__items a { overflow: hidden; color: var(--tn-home-muted); font-size: 0.56rem; text-overflow: ellipsis; white-space: nowrap; }
+.tn-kit-card__empty { color: var(--tn-home-muted); font-size: 0.56rem; }
 .tn-kit-card__body { display: grid; gap: 0.26rem; padding: 0.75rem; }
 .tn-kit-card__body strong { font-size: 0.82rem; }
 .tn-kit-card__body small { min-height: 2.1em; color: var(--tn-home-muted); font-size: 0.62rem; }
@@ -2452,10 +2454,8 @@
   .tn-faq-grid { grid-template-columns: 1fr; }
 }
 
-/* Final homepage theme contract. The shared shell keeps its existing styling
-   on every other route; only the homepage receives these stronger selectors so
-   utility classes and legacy dark-mode rules cannot reintroduce blue surfaces
-   or low-contrast text. */
+/* Final homepage theme contract. These stronger selectors keep utility classes
+   and legacy dark-mode rules from reintroducing blue surfaces on the homepage. */
 .buyer-shell.tn-home-route > header,
 .buyer-shell.tn-home-route > header nav,
 .buyer-shell.tn-home-route > header .page-container {
@@ -2774,6 +2774,132 @@ html[data-theme="dark"] body .buyer-shell.tn-home-route[data-theme="dark"] > hea
   color: var(--tn-home-ink) !important;
 }
 
+/* Products catalog editorial layout */
+.products-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+  color: var(--tn-ink);
+}
+
+.products-page__hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.78fr);
+  gap: 1.5rem 2.5rem;
+  align-items: end;
+  padding: clamp(1.6rem, 4vw, 3.5rem);
+  border: 1px solid var(--tn-border);
+  border-radius: 26px;
+  background: linear-gradient(135deg, var(--tn-soft) 0%, var(--tn-surface) 72%);
+}
+
+.products-page__hero-copy h1,
+.products-category-rail__heading h2 {
+  margin: 0;
+  color: var(--tn-ink-soft);
+  font-family: var(--font-display);
+  letter-spacing: -0.04em;
+}
+
+.products-page__hero-copy h1 { max-width: 620px; font-size: clamp(2.2rem, 5vw, 4.4rem); line-height: 0.98; }
+.products-page__hero-copy > p:last-child { max-width: 560px; margin: 1rem 0 0; color: var(--tn-muted); line-height: 1.65; }
+.products-page__search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.65rem; align-items: end; }
+.products-page__search button { min-height: 44px; }
+.products-page__hero-note { grid-column: 1 / -1; color: var(--tn-dim); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; }
+.products-page__hero-note span { color: var(--tn-gold-dark); margin-right: 0.3rem; }
+
+.products-category-rail { padding: 0.5rem 0 0.35rem; }
+.products-category-rail__heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: 0.8rem; }
+.products-category-rail__heading h2 { font-size: clamp(1.55rem, 3vw, 2.35rem); }
+.products-category-rail__heading > span { color: var(--tn-dim); font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; }
+.products-category-rail__items { display: flex; gap: 0.65rem; overflow-x: auto; padding: 0.2rem 0.1rem 0.7rem; scrollbar-width: thin; }
+.products-category-pill { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.55rem; min-height: 42px; padding: 0.58rem 0.85rem; border: 1px solid var(--tn-border); border-radius: 999px; color: var(--tn-muted); background: var(--tn-surface); cursor: pointer; font-size: 0.78rem; font-weight: 750; transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease, transform 0.18s ease; }
+.products-category-pill:hover { border-color: var(--tn-gold); color: var(--tn-ink-soft); transform: translateY(-1px); }
+.products-category-pill.is-selected { border-color: var(--tn-gold-dark); color: var(--tn-ink-soft); background: rgba(255, 153, 0, 0.12); }
+.products-category-pill__icon { display: inline-grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; color: var(--tn-gold-dark); background: var(--tn-soft-strong); font-size: 0.85rem; }
+
+.products-page__layout { display: grid; grid-template-columns: minmax(220px, 250px) minmax(0, 1fr); gap: clamp(1rem, 2.5vw, 2rem); align-items: start; }
+.products-page__desktop-filters { min-width: 0; }
+.products-filter-panel { display: flex; flex-direction: column; gap: 0.7rem; padding: 1rem; border: 1px solid var(--tn-border); border-radius: 18px; background: var(--tn-surface); box-shadow: var(--tn-shadow-sm); }
+.products-page__desktop-filters .products-filter-panel { position: sticky; top: 5.5rem; max-height: calc(100vh - 6.5rem); overflow-y: auto; }
+.products-filter-panel__heading { display: flex; align-items: start; justify-content: space-between; gap: 0.5rem; padding-bottom: 0.35rem; border-bottom: 1px solid var(--tn-border); }
+.products-filter-panel__heading h2, .products-filter-sheet__header h2 { margin: 0; color: var(--tn-ink-soft); font-family: var(--font-display); font-size: 1.2rem; letter-spacing: -0.025em; }
+.products-filter-panel__clear { border: 0; color: var(--tn-gold-dark); background: transparent; cursor: pointer; font-size: 0.7rem; font-weight: 800; }
+.products-filter-panel__clear:disabled { color: var(--tn-dim); cursor: default; }
+.products-filter-panel__groups { display: flex; flex-direction: column; gap: 0.35rem; }
+.products-filter-group { overflow: hidden; border: 1px solid var(--tn-border); border-radius: 10px; }
+.products-filter-group__toggle { display: flex; width: 100%; align-items: center; justify-content: space-between; padding: 0.65rem 0.7rem; border: 0; color: var(--tn-ink-soft); background: var(--tn-soft); cursor: pointer; font-size: 0.75rem; font-weight: 750; text-align: left; }
+.products-filter-group__options { padding: 0.25rem; background: var(--tn-surface); }
+.products-category-option { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.58rem 0.65rem; border: 0; border-radius: 8px; color: var(--tn-muted); background: transparent; cursor: pointer; font-size: 0.75rem; text-align: left; }
+.products-category-option:hover { color: var(--tn-ink-soft); background: var(--tn-soft); }
+.products-category-option.is-selected { color: var(--tn-gold-dark); background: rgba(255, 153, 0, 0.12); font-weight: 800; }
+.products-filter-panel__price { display: grid; gap: 0.65rem; padding-top: 0.55rem; border-top: 1px solid var(--tn-border); }
+.products-filter-panel__label { margin: 0; color: var(--tn-ink-soft); font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; }
+
+.products-page__results { min-width: 0; }
+.products-results-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
+.products-results-toolbar__count { margin: 0; color: var(--tn-ink-soft); font-size: 1rem; font-weight: 800; }
+.products-results-toolbar__hint { margin: 0.25rem 0 0; color: var(--tn-dim); font-size: 0.72rem; }
+.products-results-toolbar__sort { width: min(190px, 40%); }
+.products-active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin-bottom: 0.85rem; color: var(--tn-dim); font-size: 0.7rem; }
+.products-active-filters button { padding: 0.35rem 0.55rem; border: 1px solid var(--tn-border); border-radius: 999px; color: var(--tn-ink-soft); background: var(--tn-surface); cursor: pointer; font-size: 0.7rem; }
+.products-page__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(0.75rem, 1.5vw, 1.25rem); }
+.products-pagination { display: flex; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem 0 0.5rem; color: var(--tn-muted); font-size: 0.78rem; }
+.products-page__mobile-controls { display: none; }
+.products-filter-sheet { position: fixed; inset: 0; z-index: 60; display: flex; align-items: end; }
+.products-filter-sheet__backdrop { position: absolute; inset: 0; border: 0; background: rgba(15, 17, 17, 0.48); cursor: pointer; }
+.products-filter-sheet__panel { position: relative; width: 100%; max-height: 88vh; overflow-y: auto; padding: 1rem; border-radius: 22px 22px 0 0; background: var(--tn-surface); box-shadow: 0 -15px 40px rgba(15, 17, 17, 0.2); }
+.products-filter-sheet__header { display: flex; align-items: start; justify-content: space-between; gap: 1rem; margin-bottom: 0.8rem; }
+.products-filter-sheet__header > button { width: 34px; height: 34px; border: 1px solid var(--tn-border); border-radius: 50%; color: var(--tn-muted); background: transparent; cursor: pointer; font-size: 1.3rem; }
+
+.tn-product-card__seller-identity { display: flex; min-width: 0; align-items: center; gap: 0.4rem; }
+.tn-product-card__seller-avatar { width: 24px; height: 24px; flex: 0 0 auto; border-radius: 50%; object-fit: cover; border: 1px solid var(--tn-border); }
+.tn-product-card__seller-avatar--fallback { display: grid; place-items: center; color: var(--tn-gold-dark); background: var(--tn-soft-strong); font-size: 0.78rem; }
+
+@media (max-width: 1180px) { .products-page__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px) {
+  .products-page__hero { grid-template-columns: 1fr; }
+  .products-page__hero-note { grid-column: auto; }
+  .products-page__layout { grid-template-columns: 1fr; }
+  .products-page__desktop-filters { display: none; }
+  .products-page__mobile-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 0.7fr); gap: 0.65rem; align-items: end; }
+  .products-page__filter-trigger { display: flex; min-height: 44px; align-items: center; justify-content: space-between; padding: 0.7rem 0.85rem; border: 1px solid var(--tn-border); border-radius: 10px; color: var(--tn-ink-soft); background: var(--tn-surface); cursor: pointer; font-size: 0.78rem; font-weight: 800; }
+}
+@media (max-width: 640px) {
+  .products-page__hero { padding: 1.25rem; border-radius: 20px; }
+  .products-page__search { grid-template-columns: 1fr; }
+  .products-page__search button { width: 100%; }
+  .products-category-rail__heading { align-items: start; flex-direction: column; gap: 0.25rem; }
+  .products-results-toolbar { align-items: stretch; flex-direction: column; }
+  .products-results-toolbar__sort { width: 100%; }
+  .products-page__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
+}
+@media (max-width: 420px) { .products-page__grid { grid-template-columns: 1fr; } }
+
+[data-theme="dark"] .products-page {
+  --tn-ink: #e3e6e6;
+  --tn-ink-soft: #e3e6e6;
+  --tn-muted: #a2b1c3;
+  --tn-dim: #7d8fa3;
+  --tn-border: rgba(55, 71, 90, 0.72);
+  --tn-surface: #1a1a2e;
+  --tn-soft: #182331;
+  --tn-soft-strong: #232f3e;
+  --tn-gold-dark: #ffbd52;
+  --tn-shadow-sm: 0 5px 16px rgba(0, 0, 0, 0.2);
+}
+[data-theme="dark"] .products-page__hero { background: linear-gradient(135deg, #182331 0%, #1a1a2e 72%); }
+[data-theme="dark"] .products-page__hero-copy h1,
+[data-theme="dark"] .products-category-rail__heading h2,
+[data-theme="dark"] .products-filter-panel__heading h2,
+[data-theme="dark"] .products-filter-sheet__header h2,
+[data-theme="dark"] .products-results-toolbar__count { color: var(--tn-ink-soft); }
+[data-theme="dark"] .products-category-pill.is-selected,
+[data-theme="dark"] .products-category-option.is-selected { color: #ffbd52; background: rgba(255, 153, 0, 0.16); }
+[data-theme="dark"] .products-filter-group__toggle { background: var(--tn-soft-strong); }
+[data-theme="dark"] .products-filter-sheet__backdrop { background: rgba(0, 0, 0, 0.65); }
+
 .buyer-shell.tn-home-route > header {
   border-bottom-color: var(--tn-home-line) !important;
   box-shadow: 0 1px 0 color-mix(in srgb, var(--tn-home-line) 78%, transparent) !important;
@@ -2801,4 +2927,1498 @@ html[data-theme="dark"] body .buyer-shell.tn-home-route[data-theme="dark"] > hea
   .buyer-shell.tn-home-route > header .tn-navbar-actions {
     gap: 0.25rem;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Shared buyer marketplace theme
+
+   The homepage is the visual source of truth for the public marketplace. Keep
+   these tokens on the shared buyer shell so Products, About, Cart, Checkout,
+   Orders, Messages, Profile, Feedback, and public seller guidance all render
+   on the same warm editorial canvas. Store Hub and seller/delivery portals do
+   not receive this class and retain their operational design systems.
+--------------------------------------------------------------------------- */
+.buyer-shell.tn-buyer-theme {
+  --tn-site-bg: #f5f1e8;
+  --tn-site-surface: #fbf9f4;
+  --tn-site-surface-muted: #ebe6da;
+  --tn-site-ink: #292820;
+  --tn-site-muted: #746f64;
+  --tn-site-dim: #8b8377;
+  --tn-site-line: #d8d1c3;
+  --tn-site-accent: #e9874d;
+  --tn-site-accent-soft: #f5d8bd;
+  --tn-site-shadow: 0 18px 45px rgba(41, 40, 32, 0.08);
+
+  /* Legacy marketplace components consume these names. Alias them to the
+     shared contract instead of maintaining a second page-specific palette. */
+  --tn-ink: var(--tn-site-ink);
+  --tn-ink-soft: var(--tn-site-ink);
+  --tn-muted: var(--tn-site-muted);
+  --tn-dim: var(--tn-site-dim);
+  --tn-border: var(--tn-site-line);
+  --tn-surface: var(--tn-site-surface);
+  --tn-soft: var(--tn-site-surface-muted);
+  --tn-soft-strong: #dfd8cb;
+  --tn-gold: var(--tn-site-accent);
+  --tn-gold-dark: #c96e3b;
+  --tn-shadow: var(--tn-site-shadow);
+  --tn-shadow-sm: 0 5px 16px rgba(41, 40, 32, 0.07);
+
+  /* Homepage components use the home-prefixed names. Defining them here keeps
+     the same values available to shared sections on non-home routes. */
+  --tn-home-bg: var(--tn-site-bg);
+  --tn-home-surface: var(--tn-site-surface);
+  --tn-home-surface-muted: var(--tn-site-surface-muted);
+  --tn-home-ink: var(--tn-site-ink);
+  --tn-home-muted: var(--tn-site-muted);
+  --tn-home-line: var(--tn-site-line);
+  --tn-home-accent: var(--tn-site-accent);
+  --tn-home-accent-soft: var(--tn-site-accent-soft);
+
+  background: var(--tn-site-bg) !important;
+  background-color: var(--tn-site-bg) !important;
+  color: var(--tn-site-ink);
+}
+
+/* The shell carries Tailwind's legacy `bg-white` class and the product hero
+   is a semantic <header>. These explicit selectors keep utility and generic
+   header dark-mode rules from winning over the shared contract. */
+html body .buyer-shell.tn-buyer-theme,
+html body .buyer-shell.tn-buyer-theme.bg-white {
+  background: var(--tn-site-bg) !important;
+  background-color: var(--tn-site-bg) !important;
+}
+
+.buyer-shell.tn-buyer-theme > main,
+.buyer-shell.tn-buyer-theme > main > .page-container {
+  background: var(--tn-site-bg);
+  color: var(--tn-site-ink);
+}
+
+.buyer-shell.tn-buyer-theme h1,
+.buyer-shell.tn-buyer-theme h2,
+.buyer-shell.tn-buyer-theme h3,
+.buyer-shell.tn-buyer-theme h4,
+.buyer-shell.tn-buyer-theme h5,
+.buyer-shell.tn-buyer-theme h6 {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header,
+.buyer-shell.tn-buyer-theme > header > nav,
+.buyer-shell.tn-buyer-theme > header .page-container,
+.buyer-shell.tn-buyer-theme > footer {
+  border-color: var(--tn-site-line) !important;
+  background-color: var(--tn-site-bg) !important;
+  background-image: none !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header a,
+.buyer-shell.tn-buyer-theme > header button,
+.buyer-shell.tn-buyer-theme > header label,
+.buyer-shell.tn-buyer-theme > header .text-gray-500,
+.buyer-shell.tn-buyer-theme > header .text-gray-600,
+.buyer-shell.tn-buyer-theme > header .text-slate-dim,
+.buyer-shell.tn-buyer-theme > header .text-navy-950,
+.buyer-shell.tn-buyer-theme > footer h2,
+.buyer-shell.tn-buyer-theme > footer a,
+.buyer-shell.tn-buyer-theme > footer p,
+.buyer-shell.tn-buyer-theme > footer span {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header input[type="search"],
+.buyer-shell.tn-buyer-theme > header select,
+.buyer-shell.tn-buyer-theme > header label {
+  border-color: var(--tn-site-line) !important;
+  background-color: var(--tn-site-surface) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header input[type="search"]::placeholder {
+  color: var(--tn-site-muted) !important;
+  opacity: 1;
+}
+
+.buyer-shell.tn-buyer-theme > header input[type="search"]:focus {
+  border-color: var(--tn-site-accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tn-site-accent) 22%, transparent) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header button[aria-label^="Switch to"] {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header button[aria-label="Open cart"],
+.buyer-shell.tn-buyer-theme > header button[aria-label="Close menu"],
+.buyer-shell.tn-buyer-theme > header button[aria-label="Open menu"] {
+  background: transparent !important;
+  color: var(--tn-site-ink) !important;
+}
+
+/* Shared surface utilities used by Cart, Checkout, Orders, Feedback, and
+   account pages. Keep imagery and status colors intact while replacing the
+   old white/blue canvas and cards. */
+.buyer-shell.tn-buyer-theme .glass,
+.buyer-shell.tn-buyer-theme .glass-gold {
+  border-color: var(--tn-site-line) !important;
+  background-color: var(--tn-site-surface) !important;
+  color: var(--tn-site-ink);
+  box-shadow: var(--tn-site-shadow);
+}
+
+.buyer-shell.tn-buyer-theme .bg-white,
+.buyer-shell.tn-buyer-theme .bg-gray-50,
+.buyer-shell.tn-buyer-theme .bg-gray-100 {
+  background-color: var(--tn-site-surface) !important;
+}
+
+.buyer-shell.tn-buyer-theme .border-gray-200,
+.buyer-shell.tn-buyer-theme .border-slate-200,
+.buyer-shell.tn-buyer-theme .border-slate-300,
+.buyer-shell.tn-buyer-theme .border-gray-100 {
+  border-color: var(--tn-site-line) !important;
+}
+
+.buyer-shell.tn-buyer-theme .text-navy-950,
+.buyer-shell.tn-buyer-theme .text-slate-900,
+.buyer-shell.tn-buyer-theme .text-slate-700,
+.buyer-shell.tn-buyer-theme .text-slate-600,
+.buyer-shell.tn-buyer-theme .text-slate-500,
+.buyer-shell.tn-buyer-theme .text-gray-600,
+.buyer-shell.tn-buyer-theme .text-gray-500 {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .text-slate-muted,
+.buyer-shell.tn-buyer-theme .text-slate-dim {
+  color: var(--tn-site-muted) !important;
+}
+
+.buyer-shell.tn-buyer-theme .section-divider {
+  background: var(--tn-site-line) !important;
+}
+
+.buyer-shell.tn-buyer-theme .form-input,
+.buyer-shell.tn-buyer-theme select,
+.buyer-shell.tn-buyer-theme textarea {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .form-input::placeholder,
+.buyer-shell.tn-buyer-theme textarea::placeholder {
+  color: var(--tn-site-muted) !important;
+  opacity: 1;
+}
+
+/* About and other editorial surfaces use explicit classes in addition to the
+   utility aliases above, so gradients cannot reintroduce the old cool palette. */
+.buyer-shell.tn-buyer-theme .about-page-surface,
+.buyer-shell.tn-buyer-theme .about-page-stat-card,
+.buyer-shell.tn-buyer-theme .about-page-value-card,
+.buyer-shell.tn-buyer-theme .about-page-soft-panel,
+.buyer-shell.tn-buyer-theme .about-page-protection-card,
+.buyer-shell.tn-buyer-theme .about-page-principle-item,
+.buyer-shell.tn-buyer-theme .about-page-footer-cta {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface) !important;
+  color: var(--tn-site-ink) !important;
+  box-shadow: var(--tn-site-shadow);
+}
+
+.buyer-shell.tn-buyer-theme .about-page-dark-panel {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface-muted) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .about-page h1,
+.buyer-shell.tn-buyer-theme .about-page h2,
+.buyer-shell.tn-buyer-theme .about-page h3,
+.buyer-shell.tn-buyer-theme .about-page p,
+.buyer-shell.tn-buyer-theme .about-page span,
+.buyer-shell.tn-buyer-theme .about-page strong {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .about-page .tn-section-eyebrow {
+  color: var(--tn-site-accent) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-cta--outline {
+  border-color: var(--tn-site-line) !important;
+  color: var(--tn-site-ink) !important;
+  background: transparent !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-cta--gold,
+.buyer-shell.tn-buyer-theme button.bg-gold-400,
+.buyer-shell.tn-buyer-theme a.bg-gold-400 {
+  border-color: var(--tn-site-accent) !important;
+  background: var(--tn-site-accent) !important;
+  color: #2c2923 !important;
+}
+
+.buyer-shell.tn-buyer-theme[data-theme="dark"] {
+  --tn-site-bg: #1e1d19;
+  --tn-site-surface: #282620;
+  --tn-site-surface-muted: #37332a;
+  --tn-site-ink: #f2ede2;
+  --tn-site-muted: #b6ad9f;
+  --tn-site-dim: #988f82;
+  --tn-site-line: #484238;
+  --tn-site-accent: #ed9861;
+  --tn-site-accent-soft: #3d3328;
+  --tn-site-shadow: 0 18px 45px rgba(0, 0, 0, 0.22);
+  --tn-soft-strong: #403a30;
+  --tn-gold-dark: #ed9861;
+}
+
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .text-navy-950,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .text-slate-900,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .text-slate-700,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .text-slate-600,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .text-slate-500,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .text-gray-600,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .text-gray-500 {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .bg-white,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .bg-gray-50,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .bg-gray-100 {
+  background-color: var(--tn-site-surface) !important;
+}
+
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .about-page-surface,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .about-page-stat-card,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .about-page-value-card,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .about-page-soft-panel,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .about-page-protection-card,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .about-page-principle-item,
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .about-page-footer-cta {
+  background: var(--tn-site-surface) !important;
+}
+
+/* Products previously declared a navy palette under [data-theme="dark"].
+   Rebind its local variables to the shared warm contract in both themes. */
+.buyer-shell.tn-buyer-theme .products-page {
+  --tn-ink: var(--tn-site-ink);
+  --tn-ink-soft: var(--tn-site-ink);
+  --tn-muted: var(--tn-site-muted);
+  --tn-dim: var(--tn-site-dim);
+  --tn-border: var(--tn-site-line);
+  --tn-surface: var(--tn-site-surface);
+  --tn-soft: var(--tn-site-surface-muted);
+  --tn-soft-strong: var(--tn-site-accent-soft);
+  --tn-gold: var(--tn-site-accent);
+  --tn-gold-dark: var(--tn-site-accent);
+  --tn-shadow-sm: var(--tn-site-shadow);
+}
+
+.buyer-shell.tn-buyer-theme .products-page__hero {
+  border-color: var(--tn-site-line) !important;
+  background: linear-gradient(135deg, var(--tn-site-surface-muted), var(--tn-site-surface) 72%) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.buyer-shell.tn-buyer-theme .products-category-pill.is-selected,
+.buyer-shell.tn-buyer-theme .products-category-option.is-selected {
+  color: var(--tn-site-ink);
+  background: color-mix(in srgb, var(--tn-site-accent) 18%, transparent);
+}
+
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .products-page__hero {
+  background: linear-gradient(135deg, var(--tn-site-surface-muted), var(--tn-site-surface) 72%) !important;
+}
+
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .products-filter-sheet__backdrop {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+/* -------------------------------------------------------------------------
+   Buyer-wide warm surfaces: product cards and the public seller guide were
+   authored before the homepage palette became the shared marketplace
+   contract.  Keep these selectors inside the buyer shell so Store Hub and
+   Seller Portal themes remain isolated.
+--------------------------------------------------------------------------- */
+.buyer-shell.tn-buyer-theme .tn-product-card {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface) !important;
+  color: var(--tn-site-ink) !important;
+  box-shadow: var(--tn-site-shadow) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-product-card__body {
+  background: var(--tn-site-surface) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-product-card__media,
+.buyer-shell.tn-buyer-theme .tn-product-card__placeholder {
+  background: var(--tn-site-surface-muted) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-product-card__seller-name,
+.buyer-shell.tn-buyer-theme .tn-product-card__rating,
+.buyer-shell.tn-buyer-theme .tn-product-card__old-price {
+  color: var(--tn-site-muted) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-product-card__title,
+.buyer-shell.tn-buyer-theme .tn-product-card__price {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-product-card__condition,
+.buyer-shell.tn-buyer-theme .tn-product-card__stock {
+  color: var(--tn-site-accent) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-product-card__add {
+  border-color: var(--tn-site-line) !important;
+  background: color-mix(in srgb, var(--tn-site-accent) 14%, var(--tn-site-surface)) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-product-card__add:hover,
+.buyer-shell.tn-buyer-theme .tn-product-card__add--added {
+  border-color: var(--tn-site-accent) !important;
+  background: var(--tn-site-accent) !important;
+  color: #2c2923 !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-product-card:hover {
+  border-color: var(--tn-site-accent) !important;
+  box-shadow: var(--tn-site-shadow) !important;
+}
+
+/* Editorial Products refresh. These rules consume the existing warm buyer
+   tokens so the layout can evolve without changing light/dark background
+   coding or the operational portal themes. */
+.buyer-shell.tn-buyer-theme .products-page__showcase {
+  width: 100vw;
+  margin-top: -1.5rem;
+  margin-right: calc(50% - 50vw);
+  margin-left: calc(50% - 50vw);
+  padding: 0;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.buyer-shell.tn-buyer-theme .products-page__showcase-panel {
+  position: relative;
+  min-height: clamp(390px, 47vw, 560px);
+  overflow: hidden;
+  isolation: isolate;
+  display: flex;
+  align-items: end;
+  padding: clamp(1.4rem, 4vw, 3.25rem);
+  border: 0 !important;
+  border-radius: 0;
+  box-shadow: none !important;
+  background: var(--tn-site-surface-muted) !important;
+}
+.buyer-shell.tn-buyer-theme .products-page__showcase--empty { min-height: 350px; }
+.products-page__showcase-media { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.products-page__showcase-scrim { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(23, 22, 18, 0.92) 0%, rgba(23, 22, 18, 0.76) 42%, rgba(23, 22, 18, 0.3) 78%, rgba(23, 22, 18, 0.12) 100%); }
+.products-page__showcase--empty .products-page__showcase-scrim { background: linear-gradient(135deg, var(--tn-site-surface-muted), var(--tn-site-surface)); }
+.products-page__showcase-content { display: grid; width: min(100%, 980px); gap: 1.2rem; color: #fffaf1; }
+.products-page__showcase--empty .products-page__showcase-content { color: var(--tn-site-ink); }
+.products-page__showcase-panel:not(.products-page__showcase--empty) .products-page__hero-copy h1 { color: #fffaf1 !important; }
+.products-page__showcase .products-page__hero-copy > p:last-child { color: rgba(255, 250, 241, 0.82); }
+.products-page__showcase--empty .products-page__hero-copy > p:last-child { color: var(--tn-site-muted); }
+.products-page__showcase-meta { display: flex; flex-wrap: wrap; gap: 0.55rem; }
+.products-page__showcase-meta span { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 30px; padding: 0.35rem 0.65rem; border: 1px solid rgba(255, 250, 241, 0.3); border-radius: 999px; color: rgba(255, 250, 241, 0.9); background: rgba(23, 22, 18, 0.28); font-size: 0.72rem; font-weight: 750; }
+.products-page__showcase--empty .products-page__showcase-meta span { border-color: var(--tn-site-line); color: var(--tn-site-muted); background: var(--tn-site-surface); }
+.products-page__search-input { display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding-left: 0.8rem; border: 1px solid var(--tn-site-line); border-radius: 10px; background: var(--tn-site-surface); color: var(--tn-site-muted); }
+.products-page__search-input .w-full { flex: 1; }
+.products-page__search-input input { border: 0 !important; box-shadow: none !important; }
+.products-page__hero-note { display: inline-flex; align-items: center; gap: 0.35rem; color: rgba(255, 250, 241, 0.8); }
+.products-page__showcase--empty .products-page__hero-note { color: var(--tn-site-muted); }
+.products-page__showcase .products-page__search button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; }
+.products-filter-group__label, .products-category-option__label, .products-page__filter-trigger span { display: inline-flex; align-items: center; gap: 0.45rem; }
+.products-filter-group__label svg, .products-category-option__label svg { color: var(--tn-site-accent); }
+.products-page__filter-trigger { gap: 0.5rem; }
+.products-active-filters button { display: inline-flex; align-items: center; gap: 0.2rem; }
+.products-recommendations { display: grid; gap: 1rem; padding-top: clamp(2rem, 5vw, 4rem); }
+.products-recommendations__heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; }
+.products-recommendations__heading h2 { margin: 0; color: var(--tn-site-ink); font-family: var(--font-display); font-size: clamp(1.7rem, 3.5vw, 2.75rem); letter-spacing: -0.04em; }
+.products-recommendations__rail { display: grid; grid-auto-columns: minmax(220px, 260px); grid-auto-flow: column; gap: 0.9rem; overflow-x: auto; padding: 0.2rem 0.1rem 0.9rem; scroll-behavior: smooth; scrollbar-width: thin; overscroll-behavior-inline: contain; }
+.products-page__cta { display: flex; align-items: end; justify-content: space-between; gap: 2rem; margin-top: clamp(2.2rem, 6vw, 5rem); padding: clamp(1.5rem, 4vw, 3rem); border: 1px solid var(--tn-site-line); border-radius: 24px; background: var(--tn-site-surface-muted); }
+.products-page__cta .tn-section-eyebrow { display: inline-flex; align-items: center; gap: 0.35rem; }
+.products-page__cta h2 { max-width: 540px; margin: 0.35rem 0 0; color: var(--tn-site-ink); font-family: var(--font-display); font-size: clamp(1.9rem, 4.2vw, 3.3rem); line-height: 0.98; letter-spacing: -0.05em; }
+.products-page__cta p:not(.tn-section-eyebrow) { max-width: 570px; margin: 0.8rem 0 0; color: var(--tn-site-muted); line-height: 1.6; }
+.products-page__cta-link { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.45rem; padding: 0.75rem 1rem; border: 1px solid var(--tn-site-accent); border-radius: 999px; color: #2c2923; background: var(--tn-site-accent); font-size: 0.78rem; font-weight: 800; }
+.buyer-shell.tn-buyer-theme .tn-product-card__discount, .buyer-shell.tn-buyer-theme .tn-product-card__stock, .buyer-shell.tn-buyer-theme .tn-product-card__add { display: inline-flex; align-items: center; gap: 0.35rem; }
+.buyer-shell.tn-buyer-theme .tn-product-card__seller-trust { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--tn-site-accent); }
+.buyer-shell.tn-buyer-theme .tn-product-card__rating-stars { display: inline-flex; align-items: center; gap: 0.1rem; color: var(--tn-site-accent); }
+.buyer-shell.tn-buyer-theme .tn-product-card__rating-stars svg { width: 14px; height: 14px; }
+
+@media (min-width: 1181px) {
+  .buyer-shell.tn-buyer-theme .products-page__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .buyer-shell.tn-buyer-theme .products-page__showcase { margin-top: -1.5rem; }
+  .buyer-shell.tn-buyer-theme .products-page__showcase-panel { min-height: 480px; padding: 1.2rem; border-radius: 0; }
+  .products-page__showcase-scrim { background: linear-gradient(180deg, rgba(23, 22, 18, 0.28), rgba(23, 22, 18, 0.9)); }
+  .products-page__showcase-content { gap: 0.9rem; }
+  .products-page__showcase-meta span { font-size: 0.67rem; }
+  .products-recommendations__heading { align-items: start; flex-direction: column; }
+  .products-page__cta { align-items: start; flex-direction: column; }
+  .products-page__cta-link { width: 100%; justify-content: center; }
+}
+
+/* The guide is a public buyer-shell page.  Its older seller-public rules
+   used navy/teal surfaces, so map every authored panel to the homepage
+   tokens while retaining the guide's information hierarchy and spacing. */
+.buyer-shell.tn-buyer-theme .seller-guide-page {
+  background: var(--tn-site-bg) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero {
+  border: 1px solid var(--tn-site-line) !important;
+  background: linear-gradient(135deg, var(--tn-site-surface-muted), var(--tn-site-surface) 74%) !important;
+  box-shadow: var(--tn-site-shadow) !important;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero h1,
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-card,
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-card strong {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-copy,
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-card p,
+.buyer-shell.tn-buyer-theme .seller-guide-page__section-heading p,
+.buyer-shell.tn-buyer-theme .seller-guide-page__card p,
+.buyer-shell.tn-buyer-theme .seller-guide-page__card li {
+  color: var(--tn-site-muted) !important;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__eyebrow,
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-card-label {
+  color: var(--tn-site-accent) !important;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-card,
+.buyer-shell.tn-buyer-theme .seller-guide-page__card,
+.buyer-shell.tn-buyer-theme .seller-guide-page__step,
+.buyer-shell.tn-buyer-theme .seller-guide-page__note,
+.buyer-shell.tn-buyer-theme .seller-guide-page__bottom-cta {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface) !important;
+  color: var(--tn-site-ink) !important;
+  box-shadow: var(--tn-site-shadow) !important;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__card--teal,
+.buyer-shell.tn-buyer-theme .seller-guide-page__card--gold,
+.buyer-shell.tn-buyer-theme .seller-guide-page__note {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface-muted) !important;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__card h3,
+.buyer-shell.tn-buyer-theme .seller-guide-page__step strong,
+.buyer-shell.tn-buyer-theme .seller-guide-page__bottom-cta p,
+.buyer-shell.tn-buyer-theme .seller-guide-page__note {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__step-number {
+  border: 1px solid var(--tn-site-line) !important;
+  background: color-mix(in srgb, var(--tn-site-accent) 16%, var(--tn-site-surface)) !important;
+  color: var(--tn-site-accent) !important;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__note i {
+  color: var(--tn-site-accent) !important;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__secondary-cta {
+  border-color: var(--tn-site-line) !important;
+  background: transparent !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__secondary-cta:hover,
+.buyer-shell.tn-buyer-theme .seller-guide-page__secondary-cta:focus-visible {
+  border-color: var(--tn-site-accent) !important;
+  background: color-mix(in srgb, var(--tn-site-accent) 12%, transparent) !important;
+}
+
+/* Shared buyer navigation contract. The homepage header is the reference
+   chrome for every public marketplace route, including Products, About,
+   Cart, and seller guidance. */
+.buyer-shell.tn-buyer-theme > header,
+.buyer-shell.tn-buyer-theme > header > nav,
+.buyer-shell.tn-buyer-theme > header > nav > .page-container {
+  border-bottom-color: var(--tn-site-line) !important;
+  background: var(--tn-site-bg) !important;
+  background-color: var(--tn-site-bg) !important;
+  background-image: none !important;
+  color: var(--tn-site-ink) !important;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--tn-site-line) 78%, transparent) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-brand-trust,
+.buyer-shell.tn-buyer-theme > header .gradient-green {
+  background: none !important;
+  background-image: none !important;
+  color: var(--tn-site-ink) !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+
+.buyer-shell.tn-buyer-theme > header .gradient-green {
+  color: var(--tn-site-accent) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-desktop-links a,
+.buyer-shell.tn-buyer-theme > header .tn-navbar-actions a,
+.buyer-shell.tn-buyer-theme > header .tn-navbar-mobile-search + * a,
+.buyer-shell.tn-buyer-theme > header .tn-navbar-mobile-search ~ div a,
+.buyer-shell.tn-buyer-theme > header button,
+.buyer-shell.tn-buyer-theme > header label {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-desktop-links a:hover,
+.buyer-shell.tn-buyer-theme > header .tn-navbar-actions > a[aria-label="Open cart"]:hover,
+.buyer-shell.tn-buyer-theme > header .tn-navbar-mobile-trigger:hover,
+.buyer-shell.tn-buyer-theme > header .tn-navbar-mobile-search ~ div a:hover {
+  background: var(--tn-site-surface-muted) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-desktop-links a.bg-gold-100,
+.buyer-shell.tn-buyer-theme > header .tn-navbar-desktop-links a[class*="bg-gold-100"] {
+  border-color: var(--tn-site-accent) !important;
+  background: var(--tn-site-accent) !important;
+  color: #2c2923 !important;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-business-link,
+.buyer-shell.tn-buyer-theme > header a[class*="border-gold"] {
+  border-color: var(--tn-site-accent) !important;
+  background: transparent !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-business-link:hover,
+.buyer-shell.tn-buyer-theme > header a[class*="border-gold"]:hover {
+  background: color-mix(in srgb, var(--tn-site-accent) 12%, transparent) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header a.bg-gold-400,
+.buyer-shell.tn-buyer-theme > header a.bg-gold-500 {
+  border-color: var(--tn-site-accent) !important;
+  background: var(--tn-site-accent) !important;
+  color: #2c2923 !important;
+}
+
+.buyer-shell.tn-buyer-theme > header input[type="search"] {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header input[type="search"]::placeholder {
+  color: var(--tn-site-muted) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-mobile-search ~ div,
+.buyer-shell.tn-buyer-theme > header .tn-navbar-mobile-search ~ div a,
+.buyer-shell.tn-buyer-theme > header .tn-navbar-mobile-search ~ div > div {
+  border-color: var(--tn-site-line) !important;
+}
+
+/* Warm trust tones preserve semantic differences without introducing a
+   separate green/blue visual system into the buyer marketplace. */
+.buyer-shell.tn-buyer-theme .tn-trust-badge,
+.buyer-shell.tn-buyer-theme .tn-badge {
+  border-color: var(--tn-site-line) !important;
+  box-shadow: none !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-trust-badge--verified,
+.buyer-shell.tn-buyer-theme .tn-trust-badge--excellent,
+.buyer-shell.tn-buyer-theme .tn-badge--green {
+  border-color: color-mix(in srgb, var(--tn-site-accent) 58%, var(--tn-site-line)) !important;
+  background: color-mix(in srgb, var(--tn-site-accent) 18%, var(--tn-site-surface)) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-trust-badge--good,
+.buyer-shell.tn-buyer-theme .tn-badge--blue {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface-muted) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-badge--orange,
+.buyer-shell.tn-buyer-theme .tn-badge--red,
+.buyer-shell.tn-buyer-theme .tn-badge--yellow,
+.buyer-shell.tn-buyer-theme .tn-badge--gray {
+  border-color: var(--tn-site-line) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-badge--orange,
+.buyer-shell.tn-buyer-theme .tn-badge--yellow {
+  background: color-mix(in srgb, var(--tn-site-accent) 12%, var(--tn-site-surface)) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-badge--red {
+  background: color-mix(in srgb, #c2413b 13%, var(--tn-site-surface)) !important;
+  color: #a93631 !important;
+}
+
+/* Product discovery guidance replaces the category-only feature rail. The
+   category taxonomy remains available in the filter rail and mobile sheet. */
+.buyer-shell.tn-buyer-theme .products-discovery-strip {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.72fr) minmax(0, 1.28fr);
+  gap: clamp(1rem, 3vw, 2.5rem);
+  align-items: stretch;
+  padding: clamp(1.15rem, 2.5vw, 1.7rem);
+  border: 1px solid var(--tn-site-line);
+  border-radius: 18px;
+  background: var(--tn-site-surface);
+  box-shadow: none;
+}
+
+.buyer-shell.tn-buyer-theme .products-discovery-strip__intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.buyer-shell.tn-buyer-theme .products-discovery-strip__intro h2 {
+  margin: 0;
+  color: var(--tn-site-ink) !important;
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 3vw, 2.15rem);
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+.buyer-shell.tn-buyer-theme .products-discovery-strip__intro > p:not(.tn-section-eyebrow) {
+  max-width: 37ch;
+  margin: 0.7rem 0 0;
+  color: var(--tn-site-muted);
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.buyer-shell.tn-buyer-theme .products-discovery-strip__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+  margin-top: 1rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--tn-site-line);
+  border-radius: 999px;
+  color: var(--tn-site-ink);
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.buyer-shell.tn-buyer-theme .products-discovery-strip__action:hover,
+.buyer-shell.tn-buyer-theme .products-discovery-strip__action:focus-visible {
+  border-color: var(--tn-site-accent);
+  background: color-mix(in srgb, var(--tn-site-accent) 13%, transparent);
+}
+
+.buyer-shell.tn-buyer-theme .products-discovery-strip__steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.buyer-shell.tn-buyer-theme .products-discovery-step {
+  min-width: 0;
+  padding: 0.85rem;
+  border-left: 1px solid var(--tn-site-line);
+}
+
+.buyer-shell.tn-buyer-theme .products-discovery-step__number {
+  color: var(--tn-site-accent);
+  font-size: 0.65rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.buyer-shell.tn-buyer-theme .products-discovery-step h3 {
+  margin: 0.45rem 0 0;
+  color: var(--tn-site-ink) !important;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.buyer-shell.tn-buyer-theme .products-discovery-step p {
+  margin: 0.4rem 0 0;
+  color: var(--tn-site-muted);
+  font-size: 0.68rem;
+  line-height: 1.55;
+}
+
+/* Pagination uses the same warm button treatment in light and dark modes. */
+.buyer-shell.tn-buyer-theme .products-pagination button {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface) !important;
+  color: var(--tn-site-ink) !important;
+  box-shadow: none !important;
+}
+
+.buyer-shell.tn-buyer-theme .products-pagination button:not(:disabled):hover,
+.buyer-shell.tn-buyer-theme .products-pagination button:not(:disabled):focus-visible {
+  border-color: var(--tn-site-accent) !important;
+  background: color-mix(in srgb, var(--tn-site-accent) 14%, var(--tn-site-surface)) !important;
+}
+
+.buyer-shell.tn-buyer-theme .products-pagination button:disabled {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface-muted) !important;
+  color: var(--tn-site-muted) !important;
+  opacity: 0.62;
+}
+
+/* About page: thinner warm borders and an editorial visual story. */
+.buyer-shell.tn-buyer-theme .about-page-surface,
+.buyer-shell.tn-buyer-theme .about-page-stat-card,
+.buyer-shell.tn-buyer-theme .about-page-value-card,
+.buyer-shell.tn-buyer-theme .about-page-soft-panel,
+.buyer-shell.tn-buyer-theme .about-page-protection-card,
+.buyer-shell.tn-buyer-theme .about-page-principle-item,
+.buyer-shell.tn-buyer-theme .about-page-footer-cta,
+.buyer-shell.tn-buyer-theme .about-page-dark-panel {
+  border-width: 1px !important;
+  border-color: var(--tn-site-line) !important;
+  background-image: none !important;
+  background-color: var(--tn-site-surface) !important;
+  box-shadow: none !important;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-dark-panel,
+.buyer-shell.tn-buyer-theme .about-page-dark-panel h3,
+.buyer-shell.tn-buyer-theme .about-page-dark-panel p,
+.buyer-shell.tn-buyer-theme .about-page-dark-panel .tn-section-eyebrow {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-dark-panel .tn-section-eyebrow,
+.buyer-shell.tn-buyer-theme .about-page-story .tn-section-eyebrow {
+  color: var(--tn-site-accent) !important;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-story {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.72fr) minmax(0, 1.28fr);
+  gap: clamp(1.25rem, 4vw, 3.5rem);
+  align-items: center;
+  margin-top: clamp(2rem, 5vw, 4rem);
+  padding: clamp(1rem, 2vw, 1.5rem) 0;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-story__intro h2 {
+  margin: 0;
+  color: var(--tn-site-ink) !important;
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 3vw, 2.7rem);
+  letter-spacing: -0.045em;
+  line-height: 1.03;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-story__intro > p:last-child {
+  max-width: 40ch;
+  margin: 0.9rem 0 0;
+  color: var(--tn-site-muted) !important;
+  line-height: 1.65;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-story__images {
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  min-height: 300px;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-story__image {
+  position: relative;
+  min-height: 140px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--tn-site-line);
+  border-radius: 16px;
+  background: var(--tn-site-surface-muted);
+}
+
+.buyer-shell.tn-buyer-theme .about-page-story__image--wide {
+  grid-row: 1 / -1;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-story__image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-story__image:hover img,
+.buyer-shell.tn-buyer-theme .about-page-story__image:focus-within img {
+  transform: scale(1.04);
+}
+
+.buyer-shell.tn-buyer-theme .about-page-story__image figcaption {
+  position: absolute;
+  right: 0.65rem;
+  bottom: 0.65rem;
+  left: 0.65rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--tn-site-line) 72%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tn-site-bg) 82%, transparent);
+  color: var(--tn-site-ink);
+  font-size: 0.64rem;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+}
+
+@media (min-width: 681px) and (max-width: 900px) {
+  .buyer-shell.tn-buyer-theme > header .tn-navbar-desktop-links,
+  .buyer-shell.tn-buyer-theme > header .tn-navbar-business-link,
+  .buyer-shell.tn-buyer-theme > header .tn-navbar-desktop-search {
+    display: none !important;
+  }
+
+  .buyer-shell.tn-buyer-theme > header .tn-navbar-mobile-trigger {
+    display: inline-flex !important;
+  }
+
+  .buyer-shell.tn-buyer-theme > header .tn-navbar-mobile-search {
+    display: block !important;
+  }
+}
+
+@media (max-width: 800px) {
+  .buyer-shell.tn-buyer-theme .products-discovery-strip,
+  .buyer-shell.tn-buyer-theme .about-page-story {
+    grid-template-columns: 1fr;
+  }
+
+  .buyer-shell.tn-buyer-theme .products-discovery-strip__steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .buyer-shell.tn-buyer-theme .products-discovery-strip__steps {
+    grid-template-columns: 1fr;
+  }
+
+  .buyer-shell.tn-buyer-theme .products-discovery-step {
+    border-top: 1px solid var(--tn-site-line);
+    border-left: 0;
+    padding: 0.75rem 0 0;
+  }
+
+  .buyer-shell.tn-buyer-theme .about-page-story__images {
+    min-height: 360px;
+  }
+}
+
+/* Registration steps use a semantic icon for each business action while the
+   number remains the primary sequence marker. */
+.buyer-shell.tn-buyer-theme .seller-guide-page__step-number {
+  display: flex;
+  width: 100%;
+  height: auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__step-number > span:first-child {
+  display: grid;
+  width: 1.8rem;
+  height: 1.8rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--tn-site-accent) 45%, var(--tn-site-line));
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--tn-site-accent) 16%, var(--tn-site-surface));
+  color: var(--tn-site-accent);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__step-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: 0 0 auto;
+  color: var(--tn-site-accent);
+}
+
+/* Product-detail trust signals use the same warm contract in light and dark
+   modes. The semantic classes keep these rules away from operational portals. */
+.buyer-shell.tn-buyer-theme .tn-order-trust-badge,
+.buyer-shell.tn-buyer-theme .tn-trust-badge {
+  border-color: color-mix(in srgb, var(--tn-site-accent) 48%, var(--tn-site-line)) !important;
+  background: color-mix(in srgb, var(--tn-site-accent) 13%, var(--tn-site-surface)) !important;
+  color: var(--tn-site-ink) !important;
+  box-shadow: none !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-order-trust-badge svg,
+.buyer-shell.tn-buyer-theme .tn-trust-badge svg {
+  color: var(--tn-site-accent) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-order-trust-badge--verified,
+.buyer-shell.tn-buyer-theme .tn-trust-badge--verified {
+  border-color: color-mix(in srgb, var(--tn-site-accent) 62%, var(--tn-site-line)) !important;
+  background: color-mix(in srgb, var(--tn-site-accent) 19%, var(--tn-site-surface)) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-order-trust-badge--evidence,
+.buyer-shell.tn-buyer-theme .tn-order-trust-badge--evidence {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface-muted) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-escrow-panel {
+  border-color: color-mix(in srgb, var(--tn-site-accent) 48%, var(--tn-site-line)) !important;
+  background: color-mix(in srgb, var(--tn-site-accent) 12%, var(--tn-site-surface)) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-escrow-icon {
+  background: color-mix(in srgb, var(--tn-site-accent) 23%, var(--tn-site-surface)) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-escrow-icon svg,
+.buyer-shell.tn-buyer-theme .tn-escrow-title {
+  color: var(--tn-site-accent) !important;
+}
+
+/* Keep the About hero content on the page canvas. The blue outline in browser
+   annotations is selection UI, not a product border. */
+.buyer-shell.tn-buyer-theme .about-page-hero {
+  border: 0 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Final buyer-shell alignment: keep the homepage header geometry identical on
+   every public route while leaving Store Hub and portal headers untouched. */
+.buyer-shell.tn-buyer-theme > header > nav.page-container {
+  width: 100% !important;
+  max-width: none !important;
+  margin-inline: auto !important;
+  padding-inline: clamp(1.5rem, 4vw, 4rem) !important;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-inner {
+  width: 100%;
+  min-height: 64px;
+  gap: 0.85rem;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-brand {
+  flex: 0 0 auto;
+  min-width: max-content;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-desktop-links {
+  flex: 0 0 auto;
+  margin-left: 0.35rem;
+  gap: 0.2rem;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-desktop-links a {
+  white-space: nowrap;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-business-link {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding-inline: 0.85rem;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-search-form {
+  flex: 1 1 24rem;
+  min-width: 12rem;
+  max-width: 28rem !important;
+  margin-left: auto;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-actions {
+  flex: 0 0 auto;
+  gap: 0.25rem;
+}
+
+.buyer-shell.tn-buyer-theme > header .tn-navbar-login {
+  display: inline-flex;
+  min-width: 70px;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.buyer-shell.tn-buyer-theme .gradient-green {
+  background: none !important;
+  background-image: none !important;
+  color: var(--tn-site-accent) !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+
+/* The About hero reads as editorial page content rather than a boxed card. */
+.buyer-shell.tn-buyer-theme .about-page-hero {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--tn-site-bg) !important;
+  background-color: var(--tn-site-bg) !important;
+  background-image: none !important;
+  padding: clamp(1.5rem, 4vw, 4rem) clamp(1rem, 4vw, 4rem) !important;
+  box-shadow: none !important;
+}
+
+/* The About page is intentionally full bleed. Its content keeps responsive
+   inner gutters, while the page component itself reaches the viewport edges. */
+.buyer-shell.tn-buyer-theme > main > .page-container:has(> .about-page) {
+  max-width: none !important;
+  padding-inline: 0 !important;
+}
+
+/* Only the hero is full bleed. Keep the remaining About sections at the
+   site's editorial reading width after the outer page wrapper is widened. */
+.buyer-shell.tn-buyer-theme .about-page > :not(.about-page-hero) {
+  width: min(100%, 1280px);
+  max-width: 1280px;
+  margin-inline: auto;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-image-panel {
+  position: relative;
+  min-height: 28rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 24px;
+  isolation: isolate;
+  background: var(--tn-site-surface-muted);
+}
+
+.buyer-shell.tn-buyer-theme .about-page-image-panel__image {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-image-panel__wash {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--tn-site-surface) 84%, transparent);
+}
+
+.buyer-shell.tn-buyer-theme .about-page-image-panel--mission .about-page-image-panel__image {
+  object-position: center;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-image-panel--mission .about-page-image-panel__wash {
+  background: linear-gradient(90deg, rgba(25, 23, 19, 0.88) 0%, rgba(25, 23, 19, 0.7) 52%, rgba(25, 23, 19, 0.32) 100%);
+}
+
+.buyer-shell.tn-buyer-theme .about-page-image-panel--why .about-page-image-panel__wash {
+  background: linear-gradient(90deg, rgba(25, 23, 19, 0.88) 0%, rgba(25, 23, 19, 0.7) 52%, rgba(25, 23, 19, 0.28) 100%);
+}
+
+.buyer-shell.tn-buyer-theme .about-page-image-panel--why .about-page-image-panel__content,
+.buyer-shell.tn-buyer-theme .about-page-image-panel--why .about-page-image-panel__content h3,
+.buyer-shell.tn-buyer-theme .about-page-image-panel--why .about-page-image-panel__content p:not(.tn-section-eyebrow) {
+  color: #fffaf1 !important;
+}
+
+/* Final About hero hierarchy: the copy sits on the buyer canvas, while only
+   the trust-stat cards use a raised surface. */
+.buyer-shell.tn-buyer-theme .about-page-hero {
+  padding: clamp(1.5rem, 4vw, 4rem) clamp(1rem, 4vw, 4rem) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--tn-site-bg) !important;
+  background-color: var(--tn-site-bg) !important;
+  box-shadow: none !important;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-hero .about-page-stat-card {
+  border: 1px solid var(--tn-site-line) !important;
+  border-radius: 1rem;
+  background: var(--tn-site-surface) !important;
+  box-shadow: none !important;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-image-panel__content {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  padding: clamp(1.4rem, 3vw, 2.2rem);
+  color: var(--tn-site-ink);
+}
+
+.buyer-shell.tn-buyer-theme .about-page-image-panel__content h2,
+.buyer-shell.tn-buyer-theme .about-page-image-panel__content h3,
+.buyer-shell.tn-buyer-theme .about-page-image-panel__content p:not(.tn-section-eyebrow) {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-image-panel--mission .about-page-image-panel__content,
+.buyer-shell.tn-buyer-theme .about-page-image-panel--mission .about-page-image-panel__content h2,
+.buyer-shell.tn-buyer-theme .about-page-image-panel--mission .about-page-image-panel__content p:not(.tn-section-eyebrow) {
+  color: #fffaf1 !important;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-principle-check {
+  border: 1px solid color-mix(in srgb, var(--tn-site-accent) 62%, var(--tn-site-line));
+  background: var(--tn-site-accent) !important;
+  color: #2c2923 !important;
+  text-shadow: none;
+}
+
+/* Seller guidance uses image-led proof points instead of a wall of bordered
+   panels. These selectors remain inside the public buyer shell. */
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-aside {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-visual,
+.buyer-shell.tn-buyer-theme .seller-guide-page__visual-card {
+  position: relative;
+  overflow: hidden;
+  margin: 0;
+  border: 0;
+  border-radius: 20px;
+  background: var(--tn-site-surface-muted);
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-visual {
+  min-height: 15rem;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-visual img,
+.buyer-shell.tn-buyer-theme .seller-guide-page__visual-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-visual figcaption,
+.buyer-shell.tn-buyer-theme .seller-guide-page__visual-card figcaption {
+  position: absolute;
+  right: 0.8rem;
+  bottom: 0.8rem;
+  left: 0.8rem;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tn-site-bg) 86%, transparent);
+  color: var(--tn-site-ink);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  backdrop-filter: blur(10px);
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-visual figcaption {
+  font-weight: 700;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__visual-story {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.72fr) minmax(0, 1.28fr);
+  gap: clamp(1.25rem, 4vw, 3.5rem);
+  align-items: center;
+  margin-top: clamp(2rem, 5vw, 4rem);
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__visual-story-intro h2 {
+  margin: 0;
+  color: var(--tn-site-ink) !important;
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 3vw, 2.7rem);
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__visual-story-intro > p:last-child {
+  max-width: 38ch;
+  margin-top: 0.8rem;
+  color: var(--tn-site-muted) !important;
+  line-height: 1.65;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__visual-grid {
+  display: grid;
+  grid-template-columns: 1.18fr 0.82fr;
+  gap: 0.75rem;
+  min-height: 300px;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__visual-card--large {
+  min-height: 320px;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__visual-card:not(.seller-guide-page__visual-card--large) {
+  min-height: 260px;
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__visual-card figcaption span {
+  color: var(--tn-site-muted);
+}
+
+.buyer-shell.tn-buyer-theme .seller-guide-page__hero-card,
+.buyer-shell.tn-buyer-theme .seller-guide-page__card,
+.buyer-shell.tn-buyer-theme .seller-guide-page__step,
+.buyer-shell.tn-buyer-theme .seller-guide-page__note,
+.buyer-shell.tn-buyer-theme .seller-guide-page__bottom-cta {
+  box-shadow: none !important;
+}
+
+@media (max-width: 800px) {
+  .buyer-shell.tn-buyer-theme .seller-guide-page__visual-story {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .buyer-shell.tn-buyer-theme > header > nav.page-container {
+    padding-inline: 1rem !important;
+  }
+
+  .buyer-shell.tn-buyer-theme .seller-guide-page__visual-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .buyer-shell.tn-buyer-theme .seller-guide-page__hero-visual,
+  .buyer-shell.tn-buyer-theme .seller-guide-page__visual-card--large,
+  .buyer-shell.tn-buyer-theme .seller-guide-page__visual-card:not(.seller-guide-page__visual-card--large) {
+    min-height: 230px;
+  }
+}
+
+/* Last-mile About overrides: these cards must stay on the shared warm surface
+   in light mode and the warm charcoal surface in dark mode. */
+.buyer-shell.tn-buyer-theme .about-page-value-card,
+.buyer-shell.tn-buyer-theme .about-page-protection-card,
+.buyer-shell.tn-buyer-theme .about-page-soft-panel,
+.buyer-shell.tn-buyer-theme .about-page-surface {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface) !important;
+  background-color: var(--tn-site-surface) !important;
+  color: var(--tn-site-ink) !important;
+  box-shadow: none !important;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-value-card h3,
+.buyer-shell.tn-buyer-theme .about-page-value-card p,
+.buyer-shell.tn-buyer-theme .about-page-protection-card h3,
+.buyer-shell.tn-buyer-theme .about-page-protection-card p,
+.buyer-shell.tn-buyer-theme .about-page-soft-panel h2,
+.buyer-shell.tn-buyer-theme .about-page-soft-panel h3,
+.buyer-shell.tn-buyer-theme .about-page-soft-panel p {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-soft-panel .tn-section-eyebrow {
+  color: var(--tn-site-accent) !important;
+}
+
+/* Explicit light-theme correction for legacy About selectors in index.css. */
+.buyer-shell.tn-buyer-theme[data-theme="light"] .about-page-value-card,
+.buyer-shell.tn-buyer-theme[data-theme="light"] .about-page-protection-card,
+.buyer-shell.tn-buyer-theme[data-theme="light"] .about-page-soft-panel,
+.buyer-shell.tn-buyer-theme[data-theme="light"] .about-page-surface {
+  border-color: var(--tn-site-line) !important;
+  background: var(--tn-site-surface) !important;
+  background-color: var(--tn-site-surface) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme[data-theme="light"] .about-page-value-card h3,
+.buyer-shell.tn-buyer-theme[data-theme="light"] .about-page-value-card p,
+.buyer-shell.tn-buyer-theme[data-theme="light"] .about-page-protection-card h3,
+.buyer-shell.tn-buyer-theme[data-theme="light"] .about-page-protection-card p,
+.buyer-shell.tn-buyer-theme[data-theme="light"] .about-page-surface h2,
+.buyer-shell.tn-buyer-theme[data-theme="light"] .about-page-surface h3,
+.buyer-shell.tn-buyer-theme[data-theme="light"] .about-page-surface p {
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .products-detail__badges {
+  min-height: 2rem;
+  align-items: center;
+  overflow: visible;
+}
+
+/* Buyer-theme tokens for shared notification, order, and profile controls. */
+.buyer-shell.tn-buyer-theme .tn-notification__panel {
+  border-color: var(--tn-site-line);
+  background: var(--tn-site-surface);
+  color: var(--tn-site-ink);
+  box-shadow: var(--tn-site-shadow);
+}
+
+.buyer-shell.tn-buyer-theme .tn-notification__header {
+  border-bottom-color: var(--tn-site-line);
+}
+
+.buyer-shell.tn-buyer-theme .tn-notification__header button {
+  color: var(--tn-site-accent);
+}
+
+.buyer-shell.tn-buyer-theme .tn-notification__status,
+.buyer-shell.tn-buyer-theme .tn-notification__item-message {
+  color: var(--tn-site-muted);
+}
+
+.buyer-shell.tn-buyer-theme .tn-notification__item {
+  border-bottom-color: var(--tn-site-line);
+  background: var(--tn-site-surface);
+  color: var(--tn-site-ink);
+}
+
+.buyer-shell.tn-buyer-theme .tn-notification__item:hover,
+.buyer-shell.tn-buyer-theme .tn-notification__item:focus-visible,
+.buyer-shell.tn-buyer-theme .tn-notification__item--unread {
+  background: color-mix(in srgb, var(--tn-site-accent) 12%, var(--tn-site-surface));
+}
+
+.buyer-shell.tn-buyer-theme .tn-notification__item--unread {
+  border-left-color: var(--tn-site-accent);
+}
+
+.buyer-shell.tn-buyer-theme .tn-location-button {
+  border-color: color-mix(in srgb, var(--tn-site-accent) 48%, var(--tn-site-line)) !important;
+  background: color-mix(in srgb, var(--tn-site-accent) 12%, var(--tn-site-surface)) !important;
+  color: var(--tn-site-accent) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-location-button:hover:not(:disabled),
+.buyer-shell.tn-buyer-theme .tn-location-button:focus-visible {
+  background: color-mix(in srgb, var(--tn-site-accent) 20%, var(--tn-site-surface)) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-order-item-image-fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  background: var(--tn-site-surface-muted);
+  color: var(--tn-site-muted);
+}
+
+.buyer-shell.tn-buyer-theme .tn-order-protected-status {
+  border-color: color-mix(in srgb, var(--tn-site-accent) 48%, var(--tn-site-line)) !important;
+  background: color-mix(in srgb, var(--tn-site-accent) 14%, var(--tn-site-surface)) !important;
+  color: var(--tn-site-accent) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-order-funds-secured {
+  border-color: color-mix(in srgb, var(--tn-site-accent) 48%, var(--tn-site-line)) !important;
+  background: color-mix(in srgb, var(--tn-site-accent) 12%, var(--tn-site-surface)) !important;
+  color: var(--tn-site-ink) !important;
+}
+
+.buyer-shell.tn-buyer-theme .tn-order-funds-secured p:last-child {
+  color: var(--tn-site-muted) !important;
+}
+
+.buyer-shell.tn-buyer-theme .about-page-stat-icon {
+  margin-bottom: 0.75rem;
+  color: var(--tn-site-accent) !important;
+}
+
+/* Product badges carry their own trust/category semantics. Keep the compact
+   badge row from the product-detail design while preserving readable contrast
+   inside the shared buyer shell in both color modes. */
+.buyer-shell.tn-buyer-theme .products-detail__badges .tn-badge {
+  min-height: 1.45rem;
+  padding-inline: 0.625rem;
+  border-width: 1px !important;
+  box-shadow: none !important;
+  font-size: 0.75rem;
+  line-height: 1.1;
+}
+
+.buyer-shell.tn-buyer-theme .products-detail__badges .tn-badge--green {
+  border-color: rgba(16, 145, 104, 0.58) !important;
+  background: rgba(16, 185, 129, 0.12) !important;
+  color: #087453 !important;
+}
+
+.buyer-shell.tn-buyer-theme .products-detail__badges .tn-badge--blue {
+  border-color: rgba(59, 130, 246, 0.58) !important;
+  background: rgba(59, 130, 246, 0.1) !important;
+  color: #2563b8 !important;
+}
+
+.buyer-shell.tn-buyer-theme .products-detail__badges .tn-badge--red {
+  border-color: rgba(190, 55, 72, 0.58) !important;
+  background: rgba(220, 38, 38, 0.1) !important;
+  color: #b4233a !important;
+}
+
+.buyer-shell.tn-buyer-theme .products-detail__badges .tn-badge--orange {
+  border-color: rgba(194, 111, 33, 0.58) !important;
+  background: rgba(245, 158, 11, 0.12) !important;
+  color: #a65a12 !important;
+}
+
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .products-detail__badges .tn-badge--green {
+  border-color: rgba(52, 211, 153, 0.58) !important;
+  background: rgba(16, 185, 129, 0.16) !important;
+  color: #6ee7b7 !important;
+}
+
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .products-detail__badges .tn-badge--blue {
+  border-color: rgba(96, 165, 250, 0.62) !important;
+  background: rgba(59, 130, 246, 0.17) !important;
+  color: #93c5fd !important;
+}
+
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .products-detail__badges .tn-badge--red {
+  border-color: rgba(248, 113, 113, 0.58) !important;
+  background: rgba(239, 68, 68, 0.16) !important;
+  color: #fca5a5 !important;
+}
+
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .products-detail__badges .tn-badge--orange {
+  border-color: rgba(251, 191, 36, 0.58) !important;
+  background: rgba(245, 158, 11, 0.17) !important;
+  color: #fcd34d !important;
 }

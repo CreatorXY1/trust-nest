@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authAPI } from '../../services/api';
+import { PRODUCT_CATEGORY_OPTIONS, normalizeProductCategory } from '../../constants/productCategories';
 
 const EMPTY = { sku: '', name: '', category: '', description: '', barcode: '', gtin: '', stockQuantity: 0, originalPrice: '', discountPercent: 0, finalPrice: '', specificationsText: '', variantsText: '' };
 
@@ -31,7 +32,7 @@ export default function ManagerProductCatalogPanel() {
 
   function edit(product) {
     setEditingId(product.id);
-    setForm({ ...EMPTY, sku: product.sku ?? '', name: product.name ?? '', category: product.category ?? '', description: product.description ?? '', barcode: product.barcode ?? '', gtin: product.gtin ?? '', stockQuantity: product.stock_quantity ?? 0, originalPrice: product.original_price ?? '', discountPercent: product.discount_percent ?? 0, finalPrice: product.final_price ?? '', specificationsText: (product.specifications ?? []).join('\n'), variantsText: (product.variants ?? []).join('\n') });
+    setForm({ ...EMPTY, sku: product.sku ?? '', name: product.name ?? '', category: normalizeProductCategory(product.category), description: product.description ?? '', barcode: product.barcode ?? '', gtin: product.gtin ?? '', stockQuantity: product.stock_quantity ?? 0, originalPrice: product.original_price ?? '', discountPercent: product.discount_percent ?? 0, finalPrice: product.final_price ?? '', specificationsText: (product.specifications ?? []).join('\n'), variantsText: (product.variants ?? []).join('\n') });
     setError(''); setMessage('');
   }
 
@@ -84,7 +85,7 @@ export default function ManagerProductCatalogPanel() {
     <form className="mt-5 grid gap-3 sm:grid-cols-2" onSubmit={submit}>
       <label className="grid gap-1 text-sm font-medium text-slate-700">Business SKU<input className={input} required maxLength={64} disabled={Boolean(editingId)} aria-describedby="catalog-sku-help" placeholder="e.g. FNB-JDI-COF250" value={form.sku} onChange={(event) => setForm((old) => ({ ...old, sku: event.target.value }))} /><span id="catalog-sku-help" className="text-xs text-slate-500">SKU identifies this catalog entry and cannot be changed after creation. Example: FNB-JDI-COF250.</span></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">Product name<input className={input} required maxLength={180} value={form.name} onChange={(event) => setForm((old) => ({ ...old, name: event.target.value }))} /></label>
-      <label className="grid gap-1 text-sm font-medium text-slate-700">Category<input className={input} required maxLength={80} value={form.category} onChange={(event) => setForm((old) => ({ ...old, category: event.target.value }))} /></label>
+      <label className="grid gap-1 text-sm font-medium text-slate-700">Category<select className={input} required value={form.category} onChange={(event) => setForm((old) => ({ ...old, category: event.target.value }))}><option value="">Select category</option>{PRODUCT_CATEGORY_OPTIONS.map((category) => <option key={category} value={category}>{category}</option>)}</select></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">Barcode (optional)<input className={input} maxLength={128} placeholder="e.g. 012345678901" value={form.barcode} onChange={(event) => setForm((old) => ({ ...old, barcode: event.target.value }))} /></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700">GTIN (optional)<input className={input} inputMode="numeric" maxLength={14} placeholder="e.g. 4801234567897" value={form.gtin} onChange={(event) => setForm((old) => ({ ...old, gtin: event.target.value }))} /><span className="text-xs text-slate-500">Enter a valid 8, 12, 13, or 14 digit GTIN. Example shown is a format sample.</span></label>
       <label className="grid gap-1 text-sm font-medium text-slate-700 sm:col-span-2">Product description<textarea className={input} rows={3} maxLength={2000} value={form.description} onChange={(event) => setForm((old) => ({ ...old, description: event.target.value }))} /></label>

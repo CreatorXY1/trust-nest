@@ -1,5 +1,7 @@
 'use strict';
 
+const { isCanonicalProductCategory, normalizeProductCategory } = require('../constants/productCategories.cjs');
+
 const {
     calculateDiscountedSellerPrice,
     getProductArchiveExpiryDate,
@@ -175,7 +177,7 @@ class SellerService {
             ? existing.description
             : (body?.description === undefined ? null : String(body.description).trim() || null);
         const category = existing && body?.category === undefined
-            ? existing.category
+            ? normalizeProductCategory(existing.category)
             : (String(body?.category ?? 'Furniture').trim() || 'Furniture');
         const sellerCurrency = 'PHP';
         const stock = existing && body?.stock === undefined ? this.toInteger(existing.stock, 0) : this.toInteger(body?.stock, Number.NaN);
@@ -228,6 +230,7 @@ class SellerService {
 
     validateProductInput(input) {
         if (!input.name) throw new SellerServiceError('Product name is required', 400);
+        if (!isCanonicalProductCategory(input.category)) throw new SellerServiceError('Choose one of the supported TrustNest product categories.', 400);
         if (!Number.isInteger(input.stock) || input.stock < 0) throw new SellerServiceError('Stock must be a non-negative integer', 400);
         if (!Number.isFinite(input.escrowFee) || input.escrowFee < 0) throw new SellerServiceError('Escrow fee must be a valid non-negative number', 400);
         if (input.images.length > this.maxProductImages) {
@@ -268,7 +271,7 @@ class SellerService {
             if(!catalog)throw new SellerServiceError('Choose an active catalog product authorized for this Business.',409);
             normalizedBody={
                 ...body,
-                name:catalog.name,description:catalog.description,category:catalog.category,
+                name:catalog.name,description:catalog.description,category:normalizeProductCategory(catalog.category),
                 stock:catalog.stock_quantity,images:catalog.images,specs:catalog.specifications,
                 variants:catalog.variants,escrowFee:catalog.escrow_fee_percent,
                 price:catalog.final_price,originalPrice:catalog.original_price,
@@ -297,7 +300,7 @@ class SellerService {
         if (!existing) throw new SellerServiceError('Product not found', 404);
         let normalizedBody=scope.businessId
             ? {...body,name:existing.catalog_name??existing.name,description:existing.catalog_description??existing.description,
-                category:existing.catalog_category??existing.category,isActive:body?.isActive}
+                category:normalizeProductCategory(existing.catalog_category??existing.category),isActive:body?.isActive}
             : body;
         if (scope.businessId) {
             const catalog=await this.sellerRepository.findAuthorizedCatalogProduct({

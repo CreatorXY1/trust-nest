@@ -73,12 +73,12 @@ export default function Navbar() {
       ${scrolled ? 'bg-white/95 backdrop-blur-xl shadow-[0_1px_0_rgba(0,0,0,0.08)]' : 'bg-white'}
     `}>
       <nav className="page-container">
-        <div className="flex items-center gap-4 h-16">
+        <div className="flex items-center gap-4 h-16 tn-navbar-inner">
 
           {/* ── Logo ──────────────────────────────────────── */}
           <BrandLogo
             to="/"
-            className="flex items-center gap-2.5 flex-shrink-0 group min-w-0"
+            className="flex items-center gap-2.5 flex-shrink-0 group min-w-0 tn-navbar-brand"
             imageClassName="w-8 h-8 rounded-lg pulse-gold"
             imageStyle={{
               border: '1px solid #e3e6e6',
@@ -104,7 +104,7 @@ export default function Navbar() {
           ) : null}
 
           {/* ── Search Bar ────────────────────────────────── */}
-          <form onSubmit={handleSearch} className="flex-1 max-w-sm hidden sm:flex tn-navbar-desktop-search">
+          <form onSubmit={handleSearch} className="flex-1 max-w-sm hidden sm:flex tn-navbar-desktop-search tn-navbar-search-form">
             <div className="relative w-full">
               <input
                 type="search"
@@ -232,7 +232,7 @@ export default function Navbar() {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <Link to="/login" className="px-4 py-1.5 bg-gold-400 text-white text-sm font-semibold rounded-lg hover:bg-gold-500 transition-all">
+                <Link to="/login" className="px-4 py-1.5 bg-gold-400 text-white text-sm font-semibold rounded-lg hover:bg-gold-500 transition-all tn-navbar-login">
                   Login
                 </Link>
               </div>

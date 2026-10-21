@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
-import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
@@ -35,7 +34,6 @@ export default function ProductDetailPage() {
   const navigate = useNavigate();
   const { addItem } = useCart();
   const { isAuthenticated, user, storeHubContext } = useAuth();
-  const { formatAmount } = useCurrency();
 
   const [product, setProduct] = useState(null);
   const [reviews, setReviews] = useState([]);
@@ -212,7 +210,7 @@ export default function ProductDetailPage() {
         </div>
 
         <article className="space-y-4">
-          <div className="flex items-center gap-2">
+          <div className="products-detail__badges flex flex-wrap items-center gap-2" aria-label="Product badges">
             <Badge color="green" dot={product.sellerVerified}>Verified Seller</Badge>
             <Badge color="blue">{product.category}</Badge>
             <Badge color={product.condition === 'USED' ? 'orange' : 'green'}>

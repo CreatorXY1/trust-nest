@@ -12,17 +12,24 @@ const STARTER_KIT_DEFINITIONS = [
     {
         slug: 'new-apartment-kit',
         title: 'New apartment kit',
-        categories: ['Bedding & Sleep', 'Large Appliances', 'Home Decor'],
+        description: 'Move-in basics for a comfortable first space.',
+        queries: ['sofa', 'mattress', 'dining table'],
     },
     {
         slug: 'kitchen-refresh-kit',
         title: 'Kitchen refresh kit',
-        categories: ['Kitchen & Dining', 'Home Decor', 'Large Appliances'],
+        description: 'Everyday tools for cooking, prep, and serving.',
+        image: '/images/home-kits/kitchen-refresh-kit.jpg',
+        imageAlt: 'Mint green kitchen tools arranged on a work surface',
+        queries: ['cast iron', 'air fryer', 'blender'],
     },
     {
         slug: 'basic-home-toolbox',
         title: 'Basic home toolbox',
-        categories: ['Electrical Tools'],
+        description: 'Practical tools for repairs and weekend projects.',
+        image: '/images/home-kits/basic-home-toolbox.jpg',
+        imageAlt: 'Hand tools arranged for a home workshop project',
+        queries: ['cordless drill', 'laser distance', 'tool backpack'],
     },
 ];
 
@@ -63,7 +70,10 @@ class HomepageService {
 
         return {
             budgetLinks: BUDGET_LINKS,
-            starterKits: starterKits.filter((kit) => kit.items.length > 0),
+            // Image-backed kits remain visible while their matching production
+            // listings are being prepared; unrelated products must not fill
+            // the card just to make the collection look complete.
+            starterKits: starterKits.filter((kit) => kit.items.length > 0 || kit.image),
             testimonials: testimonialRows.map((row) => ({
                 id: row.id,
                 rating: Number(row.rating),
@@ -78,8 +88,8 @@ class HomepageService {
     }
 
     async buildStarterKit(definition) {
-        const results = await Promise.all(definition.categories.map((category) => this.productService.listProducts({
-            category,
+        const results = await Promise.all(definition.queries.map((q) => this.productService.listProducts({
+            q,
             sort: 'popular',
             limit: 1,
         })));
@@ -88,7 +98,9 @@ class HomepageService {
         return {
             slug: definition.slug,
             title: definition.title,
-            description: items.map((product) => product.category).filter(Boolean).join(' · '),
+            description: definition.description,
+            image: definition.image ?? null,
+            imageAlt: definition.imageAlt ?? definition.title,
             items,
             total: items.length ? Number(total.toFixed(2)) : null,
         };

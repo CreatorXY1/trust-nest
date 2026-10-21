@@ -9,6 +9,7 @@ import Spinner from '../../components/ui/Spinner';
 import { disputesAPI, ordersAPI } from '../../services/api';
 import { socketEvents } from '../../services/socket';
 import { DISPUTE_CATEGORIES } from '../../constants/disputes';
+import { Package } from 'lucide-react';
 import {
   date,
   dateTime,
@@ -26,6 +27,17 @@ function StatusBadge({ status }) {
       {display.label}
     </span>
   );
+}
+
+function OrderItemImage({ item }) {
+  const [failed, setFailed] = useState(false);
+  const source = Array.isArray(item.images) ? item.images[0] : item.image;
+
+  if (!source || failed) {
+    return <div className="tn-order-item-image-fallback" aria-label="Product image unavailable"><Package size={22} aria-hidden="true" /></div>;
+  }
+
+  return <img src={source} alt={item.name} className="w-full h-full object-cover" onError={() => setFailed(true)} />;
 }
 
 function normalizeItemProductId(item) {
@@ -455,9 +467,7 @@ export function OrderDetailPage() {
               {(order.items ?? []).map((item) => (
                 <div key={item.id} className="rounded-xl border border-gray-200 bg-gray-50 p-4 flex gap-3">
                   <div className="w-16 h-16 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0">
-                    {item.images?.[0] ? (
-                      <img src={item.images[0]} alt={item.name} className="w-full h-full object-cover" />
-                    ) : null}
+                    <OrderItemImage item={item} />
                   </div>
                   <div className="flex-1">
                     <p className="font-medium">{item.name}</p>
@@ -614,7 +624,7 @@ export function OrderDetailPage() {
                   <h2 className="text-xl font-display font-semibold">Protected by TrustNest Escrow</h2>
                   <p className="text-sm text-slate-muted mt-1">Funds are secured until delivery is verified or the release window expires.</p>
                 </div>
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Protected</span>
+                <span className="tn-order-protected-status rounded-full border px-3 py-1 text-xs font-semibold">Protected</span>
               </div>
               <div className="space-y-3">
                 {(escrow.payments ?? []).map((payment) => (
@@ -634,9 +644,9 @@ export function OrderDetailPage() {
                     </div>
                   </div>
                 ))}
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-                  <p className="text-sm font-semibold text-emerald-800">Funds Secured</p>
-                  <p className="text-xs text-emerald-700">
+                <div className="tn-order-funds-secured rounded-xl border p-3">
+                  <p className="text-sm font-semibold">Funds Secured</p>
+                  <p className="text-xs">
                     {order.status === 'COMPLETED'
                       ? 'Finance & Escrow has released the funds to the seller.'
                       : order.status === 'HANDOVER_VERIFIED'

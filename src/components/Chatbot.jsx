@@ -549,7 +549,7 @@ function ChatFAB({ onClick, unread }) {
       <span className="tn-fab__ring" aria-hidden="true" />
       <KianaAvatar size={46} alt="Open Kiana customer assistant chat" />
       {unread > 0 && (
-        <span className="tn-badge" aria-label={`${unread} unread message`}>{unread}</span>
+        <span className="tn-chatbot-badge" aria-label={`${unread} unread message`}>{unread}</span>
       )}
     </button>
   );
@@ -669,7 +669,7 @@ const STYLES = /* css */ `
     display: none;
   }
 
-  .tn-badge {
+  .tn-chatbot-badge {
     position: absolute;
     top: -4px;
     right: -4px;
@@ -1073,5 +1073,5 @@ const STYLES = /* css */ `
     color: #7d8fa3;
   }
   [data-theme="dark"] .tn-footer strong { color: #ffad33; }
-  [data-theme="dark"] .tn-badge { border-color: #131921; }
+  [data-theme="dark"] .tn-chatbot-badge { border-color: #131921; }
 `;

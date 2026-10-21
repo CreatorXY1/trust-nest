@@ -52,10 +52,14 @@ function Shell({ children }) {
   const isStoreHubRoute = location.pathname.startsWith('/store-hub')
     || (location.pathname === '/login' && typeof window !== 'undefined'
       && ['delivery.trustnest.me', 'delivery.localhost'].includes(window.location.hostname.toLowerCase()));
+  // Keep one visual contract for every page rendered in the public buyer
+  // shell. Portal entry and Store Hub screens intentionally keep their own
+  // product-specific themes, while marketplace pages inherit the homepage
+  // palette through the shared `tn-buyer-theme` scope.
   const isBuyerThemeEnabled = !isAuthEntry && !isStoreHubRoute;
 
   return (
-    <div className={`buyer-shell min-h-screen flex flex-col bg-white${isAuthEntry ? ' tn-auth-route' : ''}${isBuyerRegistration ? ' buyer-registration-shell' : ''}${isHomePage ? ' tn-home-route' : ''}`} data-theme={isBuyerThemeEnabled ? theme : undefined}>
+    <div className={`buyer-shell min-h-screen flex flex-col${isAuthEntry ? ' tn-auth-route' : ''}${isBuyerRegistration ? ' buyer-registration-shell' : ''}${isHomePage ? ' tn-home-route' : ''}${isBuyerThemeEnabled ? ' tn-buyer-theme' : ''}`} data-theme={isBuyerThemeEnabled ? theme : undefined}>
       {!isAuthEntry && <Navbar />}
       <main className={`flex-1${isAuthEntry ? ' tn-auth-route__main' : ' pt-6 pb-16'}${isBuyerRegistration ? ' buyer-registration-shell__main' : ''}`}>
         {isSellerGuide || isAuthEntry ? children : <div className="page-container">{children}</div>}

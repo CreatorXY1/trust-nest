@@ -2,17 +2,33 @@ import { Link } from 'react-router-dom';
 import BuyerSellerTransitionGuard from '../../components/auth/BuyerSellerTransitionGuard';
 
 const REGISTRATION_STEPS = [
-  ['1', 'Account Setup'],
-  ['2', 'Business Identity'],
-  ['3', 'Ownership & Authorization'],
-  ['4', 'Verification & Compliance'],
-  ['5', 'Payout Setup'],
+  ['1', 'Account Setup', 'account'],
+  ['2', 'Business Identity', 'business'],
+  ['3', 'Ownership & Authorization', 'ownership'],
+  ['4', 'Verification & Compliance', 'verification'],
+  ['5', 'Payout Setup', 'payout'],
 ];
 
 function ArrowIcon() {
   return (
     <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function StepIcon({ type }) {
+  const paths = {
+    account: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /><path d="M19 5v5M16.5 7.5h5" /></>,
+    business: <><path d="M4 10h16v10H4z" /><path d="M3 10l2-5h14l2 5" /><path d="M8 14h8M8 18h8" /></>,
+    ownership: <><path d="M12 3l8 3v5c0 5-3.3 8.7-8 10-4.7-1.3-8-5-8-10V6l8-3z" /><path d="m8 12 2.5 2.5L16 9" /></>,
+    verification: <><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v5h5M9 14l2 2 4-4" /></>,
+    payout: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M7 15h4" /></>,
+  };
+
+  return (
+    <svg aria-hidden="true" className="seller-guide-page__step-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {paths[type]}
     </svg>
   );
 }
@@ -48,14 +64,41 @@ export default function SellerRegistrationGuidePage() {
           </div>
         </div>
 
-        <aside className="seller-guide-page__hero-card" aria-label="Seller approval reminder">
-          <span className="seller-guide-page__hero-card-label">Important distinction</span>
-          <strong>Creating an account is the beginning, not approval.</strong>
+        <div className="seller-guide-page__hero-aside">
+          <figure className="seller-guide-page__hero-visual">
+            <img src="/images/auth/seller-storefront-team.png" alt="Local business owners and service professionals standing in front of storefronts" />
+            <figcaption>One workspace for the details buyers rely on.</figcaption>
+          </figure>
+          <aside className="seller-guide-page__hero-card" aria-label="Seller approval reminder">
+            <span className="seller-guide-page__hero-card-label">Important distinction</span>
+            <strong>Creating an account is the beginning, not approval.</strong>
+            <p>
+              TrustNest reviews the business information and verification details before the business
+              becomes eligible to list and sell.
+            </p>
+          </aside>
+        </div>
+      </section>
+
+      <section className="seller-guide-page__visual-story" aria-labelledby="seller-guide-visual-title">
+        <div className="seller-guide-page__visual-story-intro">
+          <p className="seller-guide-page__eyebrow">A storefront buyers can trust</p>
+          <h2 id="seller-guide-visual-title">Make your business easy to understand before checkout.</h2>
           <p>
-            TrustNest reviews the business information and verification details before the business
-            becomes eligible to list and sell.
+            Clear product details, a recognizable storefront, and a careful handover help buyers feel
+            confident choosing a local business.
           </p>
-        </aside>
+        </div>
+        <div className="seller-guide-page__visual-grid">
+          <figure className="seller-guide-page__visual-card seller-guide-page__visual-card--large">
+            <img src="/images/auth/store-hub-business-interior.png" alt="A photographer documenting a bright business interior" loading="lazy" />
+            <figcaption><strong>Show the business behind every listing.</strong><span>Give buyers context they can recognize.</span></figcaption>
+          </figure>
+          <figure className="seller-guide-page__visual-card">
+            <img src="/images/auth/store-hub-handshake.png" alt="Business partners shaking hands over a documented agreement" loading="lazy" />
+            <figcaption><strong>Build confidence into the transaction.</strong><span>Verification and escrow-style protection stay visible.</span></figcaption>
+          </figure>
+        </div>
       </section>
 
       {/* ── What it means ───────────────────────────────── */}
@@ -104,9 +147,12 @@ export default function SellerRegistrationGuidePage() {
         </div>
 
         <ol className="seller-guide-page__steps">
-          {REGISTRATION_STEPS.map(([number, title]) => (
+          {REGISTRATION_STEPS.map(([number, title, icon]) => (
             <li key={number} className="seller-guide-page__step">
-              <span className="seller-guide-page__step-number" aria-hidden="true">{number}</span>
+              <span className="seller-guide-page__step-number" aria-hidden="true">
+                <span>{number}</span>
+                <StepIcon type={icon} />
+              </span>
               <strong>{title}</strong>
             </li>
           ))}

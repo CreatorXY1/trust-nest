@@ -1,5 +1,8 @@
 'use strict';
 
+const { normalizeImageUrls } = require('../utils/sellerHelpers.cjs');
+const { mapProductMediaUrls } = require('../utils/productMediaUrls.cjs');
+
 class BuyerRepository {
     constructor({ db }) {
         this.db = db;
@@ -55,7 +58,10 @@ class BuyerRepository {
 
         return {
             order: orderRes.rows[0] ?? null,
-            items: itemsRes.rows,
+            items: itemsRes.rows.map((item) => ({
+                ...item,
+                images: mapProductMediaUrls(normalizeImageUrls(item.images)),
+            })),
             tracking: trackingRes.rows,
         };
     }

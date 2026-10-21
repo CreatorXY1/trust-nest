@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { BadgeCheck, PackageCheck, ShoppingCart, Star, Store, Tag } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { getPortalHome, isBuyerUser } from '../../utils/authSession';
@@ -11,6 +12,7 @@ export default function ProductCard({ product }) {
   const navigate = useNavigate();
   const [added, setAdded] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [sellerImageError, setSellerImageError] = useState(false);
 
   const image = Array.isArray(product.images) ? product.images[0] : product.image;
   const discount = product.discount > 0 ? product.discount : null;
@@ -49,12 +51,17 @@ export default function ProductCard({ product }) {
           <PlaceholderImage name={product.name} />
         )}
 
-        {discount ? <span className="tn-product-card__discount">-{discount}%</span> : null}
+        {discount ? <span className="tn-product-card__discount"><Tag size={12} aria-hidden="true" />-{discount}%</span> : null}
       </Link>
 
       <div className="tn-product-card__body">
         <div className="tn-product-card__seller">
-          <p className="tn-product-card__seller-name">{product.businessName || 'Verified business'}</p>
+          <div className="tn-product-card__seller-identity">
+            {product.businessProfileImageUrl && !sellerImageError ? (
+              <img className="tn-product-card__seller-avatar" src={product.businessProfileImageUrl} alt="" onError={() => setSellerImageError(true)} />
+            ) : <span className="tn-product-card__seller-avatar tn-product-card__seller-avatar--fallback" aria-hidden="true"><Store size={13} /></span>}
+            <p className="tn-product-card__seller-name">{product.businessName || 'Verified business'}</p>
+          </div>
           <TrustBadge
             isVerified={product.sellerVerified}
             score={product.sellerTrustScore}
@@ -102,9 +109,9 @@ export default function ProductCard({ product }) {
         </div>
 
         {product.stock > 0 && product.stock <= 5 ? (
-          <p className="tn-product-card__stock">Only {product.stock} left</p>
+          <p className="tn-product-card__stock"><PackageCheck size={14} aria-hidden="true" />Only {product.stock} left</p>
         ) : null}
-        {isOutOfStock ? <p className="tn-product-card__stock tn-product-card__stock--empty">Out of stock</p> : null}
+        {isOutOfStock ? <p className="tn-product-card__stock tn-product-card__stock--empty"><PackageCheck size={14} aria-hidden="true" />Out of stock</p> : null}
 
         <button
           type="button"
@@ -113,7 +120,7 @@ export default function ProductCard({ product }) {
           className={`tn-product-card__add${added ? ' tn-product-card__add--added' : ''}`}
           aria-label={added ? `${product.name} added to cart` : `Add ${product.name} to cart`}
         >
-          {added ? 'Added to cart' : isOutOfStock ? 'Unavailable' : 'Add to cart'}
+          {added ? <><BadgeCheck size={15} aria-hidden="true" />Added to cart</> : isOutOfStock ? <><PackageCheck size={15} aria-hidden="true" />Unavailable</> : <><ShoppingCart size={15} aria-hidden="true" />Add to cart</>}
         </button>
       </div>
     </article>
@@ -124,9 +131,7 @@ function Stars({ rating }) {
   return (
     <span className="tn-product-card__rating-stars" aria-hidden="true">
       {[1, 2, 3, 4, 5].map((number) => (
-        <svg key={number} viewBox="0 0 20 20" fill="currentColor">
-          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.96a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.37 2.448a1 1 0 00-.364 1.118l1.287 3.96c.3.921-.755 1.688-1.54 1.118l-3.37-2.448a1 1 0 00-1.175 0l-3.37 2.448c-.784.57-1.838-.197-1.539-1.118l1.287-3.96a1 1 0 00-.364-1.118L2.05 9.387c-.783-.57-.38-1.81.588-1.81h4.162a1 1 0 00.95-.69l1.286-3.96z" opacity={number <= Math.round(rating) ? 1 : 0.18} />
-        </svg>
+        <Star key={number} size={14} fill="currentColor" opacity={number <= Math.round(rating) ? 1 : 0.18} />
       ))}
     </span>
   );

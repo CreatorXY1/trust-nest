@@ -51,6 +51,13 @@ function ProductMedia({ product, className = '', alt = '' }) {
     : <span className={`${className} tn-product-media-empty`} aria-hidden="true"><ShoppingBag /></span>;
 }
 
+function StarterKitMedia({ collection }) {
+  if (collection?.image) {
+    return <img className="tn-kit-card__image" src={collection.image} alt={collection.imageAlt || collection.title} loading="lazy" />;
+  }
+  return <ProductMedia product={collection?.items?.[0]} alt={collection?.title || 'Starter kit'} />;
+}
+
 function productPrice(product) {
   if (!product) return 'Price on listing';
   return new Intl.NumberFormat('en-PH', { style: 'currency', currency: product.sellerCurrency || 'PHP', maximumFractionDigits: 2 }).format(product.sellerPrice ?? product.price ?? 0);
@@ -146,7 +153,10 @@ export function StarterKitsSection({ collections = [], loading = false, error = 
       {loading ? <p className="tn-feed-message">Loading production starter collections…</p> : null}
       {!loading && error ? <p className="tn-feed-message tn-feed-message--error" role="alert">{error}</p> : null}
       {!loading && !error && collections.length ? <div className="tn-kit-grid">
-        {collections.map((collection) => <article key={collection.slug} className="tn-kit-card"><span className="tn-kit-card__media"><ProductMedia product={collection.items?.[0]} /></span><span className="tn-kit-card__body"><strong>{collection.title}</strong><small>{collection.description || 'Production catalog selections'}</small><b>{collection.total != null ? productPrice({ price: collection.total }) : 'View production prices'}</b><span className="tn-kit-card__items">{(collection.items || []).map((product) => <ProductLink key={product.id} product={product}>{product.name}</ProductLink>)}</span></span></article>)}
+        {collections.map((collection) => {
+          const items = collection.items || [];
+          return <article key={collection.slug} className="tn-kit-card"><span className="tn-kit-card__media"><StarterKitMedia collection={collection} /></span><span className="tn-kit-card__body"><strong>{collection.title}</strong><small>{collection.description || 'Production catalog selections'}</small><b>{collection.total != null ? productPrice({ price: collection.total }) : 'Listings coming soon'}</b><span className="tn-kit-card__items">{items.length ? items.map((product) => <ProductLink key={product.id} product={product}>{product.name}</ProductLink>) : <span className="tn-kit-card__empty">No matching live listings yet</span>}</span></span></article>;
+        })}
       </div> : null}
       {!loading && !error && !collections.length ? <p className="tn-feed-message">Starter collections will appear when production listings are available.</p> : null}
     </section>

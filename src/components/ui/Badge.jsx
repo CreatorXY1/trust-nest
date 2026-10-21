@@ -22,6 +22,7 @@ export default function Badge({ children, color = 'gray', className = '', dot = 
       px-2.5 py-0.5
       text-xs font-medium
       border rounded-full
+      tn-badge tn-badge--${color}
       ${colorMap[color] ?? colorMap.gray}
       ${className}
     `}>

@@ -1,27 +1,88 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  Archive,
+  ArrowRight,
+  BadgeCheck,
+  Check,
+  ChefHat,
+  ChevronDown,
+  ChevronUp,
+  CircleEllipsis,
+  ListFilter,
+  Mail,
+  Search,
+  Shapes,
+  Shirt,
+  ShieldCheck,
+  Sofa,
+  Smartphone,
+  Sparkles,
+  Store,
+  Tag,
+  X,
+} from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
 import ProductCard from '../../components/buyer/ProductCard';
 import Button from '../../components/ui/Button';
 import Input, { Select } from '../../components/ui/Input';
 import { CardLoader } from '../../components/ui/Spinner';
-import { PRODUCT_CATEGORY_GROUPS } from '../../constants/productCategories';
+import { PRODUCT_CATEGORY_GROUPS, normalizeProductCategory } from '../../constants/productCategories';
 import { productsAPI } from '../../services/api';
+import RailControls from '../../components/home/RailControls';
+import { useHorizontalRail } from '../../components/home/useHorizontalRail';
 
 const PAGE_SIZE = 12;
-
+const SHOWCASE_IMAGE = '/images/products/new-collection-melamine-tableware.png';
 const SORT_OPTIONS = [
-  { value: 'popular', label: 'Most Popular' },
-  { value: 'newest', label: 'Newest' },
-  { value: 'rating', label: 'Top Rated' },
-  { value: 'price_asc', label: 'Price: Low to High' },
-  { value: 'price_desc', label: 'Price: High to Low' },
+  { value: 'popular', label: 'Most popular' },
+  { value: 'newest', label: 'Newest arrivals' },
+  { value: 'rating', label: 'Top rated' },
+  { value: 'price_asc', label: 'Price: low to high' },
+  { value: 'price_desc', label: 'Price: high to low' },
 ];
 
+const SHOPPING_GUIDE = [
+  {
+    step: '01',
+    title: 'Start with a need',
+    text: 'Use the filters to narrow the catalog by category, search terms, or budget.',
+  },
+  {
+    step: '02',
+    title: 'Compare with context',
+    text: 'Check the seller identity, verification badge, rating, stock, and delivery details.',
+  },
+  {
+    step: '03',
+    title: 'Buy with protection',
+    text: 'TrustNest escrow keeps payment protected until your order arrives and is confirmed.',
+  },
+];
+
+const CATEGORY_ICONS = {
+  Furniture: Sofa,
+  'Kitchen & Dining': ChefHat,
+  'Shoe & Apparel': Shirt,
+  'Consumer Electronics': Smartphone,
+  'Home Storage': Archive,
+  Other: Shapes,
+};
+
+function getProductImage(product) {
+  return (Array.isArray(product?.images) ? product.images.find(Boolean) : null) || product?.image;
+}
+
+function CategoryIcon({ category, ...props }) {
+  const Icon = CATEGORY_ICONS[category] ?? CircleEllipsis;
+  return <Icon {...props} aria-hidden="true" />;
+}
+
 function readFilters(params) {
+  const rawCategory = params.get('category') ?? '';
   return {
     q: params.get('q') ?? '',
-    category: params.get('category') ?? '',
+    category: rawCategory ? normalizeProductCategory(rawCategory) : '',
     minPrice: params.get('minPrice') ?? '',
     maxPrice: params.get('maxPrice') ?? '',
     sort: params.get('sort') ?? 'popular',
@@ -29,16 +90,9 @@ function readFilters(params) {
   };
 }
 
-function findCategoryGroup(category) {
-  if (!category) return '';
-  const group = PRODUCT_CATEGORY_GROUPS.find((entry) => entry.options.includes(category));
-  return group?.label ?? '';
-}
-
 function toSubcategoryLabel(value) {
   const chunks = String(value).split('>');
-  if (chunks.length < 2) return value;
-  return chunks.slice(1).join('>').trim();
+  return chunks.length < 2 ? value : chunks.slice(1).join('>').trim();
 }
 
 export default function ProductListPage() {
@@ -48,328 +102,188 @@ export default function ProductListPage() {
   const apiFilters = useMemo(() => {
     const minPriceValue = Number(filters.minPrice);
     const maxPriceValue = Number(filters.maxPrice);
-
     return {
       ...filters,
-      minPrice:
-        filters.minPrice !== '' && Number.isFinite(minPriceValue) && minPriceValue >= 0
-          ? convertToUsd(minPriceValue)
-          : '',
-      maxPrice:
-        filters.maxPrice !== '' && Number.isFinite(maxPriceValue) && maxPriceValue >= 0
-          ? convertToUsd(maxPriceValue)
-          : '',
+      minPrice: filters.minPrice !== '' && Number.isFinite(minPriceValue) && minPriceValue >= 0 ? convertToUsd(minPriceValue) : '',
+      maxPrice: filters.maxPrice !== '' && Number.isFinite(maxPriceValue) && maxPriceValue >= 0 ? convertToUsd(maxPriceValue) : '',
     };
   }, [convertToUsd, filters]);
-
   const [searchDraft, setSearchDraft] = useState(filters.q);
   const [products, setProducts] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [recommendations, setRecommendations] = useState([]);
+  const [recommendationsLoading, setRecommendationsLoading] = useState(true);
+  const [recommendationsError, setRecommendationsError] = useState('');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState(() =>
-    Object.fromEntries(PRODUCT_CATEGORY_GROUPS.map((group) => [group.label, false]))
-  );
+  const [expandedGroups, setExpandedGroups] = useState(() => Object.fromEntries(PRODUCT_CATEGORY_GROUPS.map((group) => [group.label, false])));
+  const filterTriggerRef = useRef(null);
+  const filterDialogRef = useRef(null);
+  const wasMobileFiltersOpen = useRef(false);
 
   useEffect(() => setSearchDraft(filters.q), [filters.q]);
-
   useEffect(() => {
-    const groupLabel = findCategoryGroup(filters.category);
-    if (!groupLabel) return;
-    setExpandedGroups((prev) => ({ ...prev, [groupLabel]: true }));
+    if (!mobileFiltersOpen) {
+      if (wasMobileFiltersOpen.current) filterTriggerRef.current?.focus();
+      wasMobileFiltersOpen.current = false;
+      return undefined;
+    }
+    wasMobileFiltersOpen.current = true;
+    filterDialogRef.current?.focus();
+    function handleKeyDown(event) { if (event.key === 'Escape') setMobileFiltersOpen(false); }
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [mobileFiltersOpen]);
+  useEffect(() => {
+    const group = PRODUCT_CATEGORY_GROUPS.find((entry) => entry.options.includes(filters.category));
+    if (group) setExpandedGroups((prev) => ({ ...prev, [group.label]: true }));
   }, [filters.category]);
-
   useEffect(() => {
     let ignore = false;
-
     async function loadProducts() {
       try {
-        setLoading(true);
-        setError('');
-        const data = await productsAPI.list({
-          ...apiFilters,
-          limit: PAGE_SIZE,
-        });
+        setLoading(true); setError('');
+        const data = await productsAPI.list({ ...apiFilters, limit: PAGE_SIZE });
         if (ignore) return;
-        setProducts(data.products ?? []);
-        setTotal(data.total ?? 0);
+        setProducts(data.products ?? []); setTotal(data.total ?? 0);
       } catch (err) {
         if (!ignore) setError(err.message ?? 'Failed to load products.');
-      } finally {
-        if (!ignore) setLoading(false);
-      }
+      } finally { if (!ignore) setLoading(false); }
     }
-
     loadProducts();
     return () => { ignore = true; };
   }, [apiFilters]);
 
+  useEffect(() => {
+    let ignore = false;
+    async function loadRecommendations() {
+      try {
+        setRecommendationsLoading(true);
+        setRecommendationsError('');
+        const data = await productsAPI.list({ sort: 'popular', limit: 20 });
+        if (!ignore) setRecommendations(data.products ?? []);
+      } catch (err) {
+        if (!ignore) setRecommendationsError(err.message ?? 'Failed to load recommendations.');
+      } finally {
+        if (!ignore) setRecommendationsLoading(false);
+      }
+    }
+    loadRecommendations();
+    return () => { ignore = true; };
+  }, []);
+
   const totalPages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
-  const categoryKnown = PRODUCT_CATEGORY_GROUPS.some((group) => group.options.includes(filters.category));
-  const activeFilterCount = [
-    filters.q,
-    filters.category,
-    filters.minPrice,
-    filters.maxPrice,
-  ].filter(Boolean).length;
+  const activeFilterCount = [filters.q, filters.category, filters.minPrice, filters.maxPrice].filter(Boolean).length;
+  const visibleProductIds = useMemo(() => new Set(products.map((product) => product.id)), [products]);
+  const recommendedProducts = useMemo(
+    () => recommendations.filter((product) => !visibleProductIds.has(product.id)).slice(0, 8),
+    [recommendations, visibleProductIds],
+  );
+  const recommendationRail = useHorizontalRail(!recommendationsLoading && !recommendationsError && recommendedProducts.length > 0);
+  const showcaseProduct = products.find((product) => getProductImage(product)) ?? products[0];
+  const showcaseImage = SHOWCASE_IMAGE;
+  const showcaseSeller = showcaseProduct?.businessName || 'TrustNest marketplace';
+  const showcaseCategory = showcaseProduct?.category ? normalizeProductCategory(showcaseProduct.category) : 'Home essentials';
 
   function updateFilters(next) {
     const merged = { ...filters, ...next };
     const params = new URLSearchParams();
-
     if (merged.q) params.set('q', merged.q);
     if (merged.category) params.set('category', merged.category);
     if (merged.minPrice) params.set('minPrice', merged.minPrice);
     if (merged.maxPrice) params.set('maxPrice', merged.maxPrice);
     if (merged.sort && merged.sort !== 'popular') params.set('sort', merged.sort);
     if (merged.page > 1) params.set('page', String(merged.page));
-
     setSearchParams(params);
   }
+  function clearFilters() { setSearchDraft(''); setSearchParams(new URLSearchParams()); }
+  function selectCategory(category) { updateFilters({ category, page: 1 }); setMobileFiltersOpen(false); }
+  function toggleGroup(label) { setExpandedGroups((prev) => ({ ...prev, [label]: !prev[label] })); }
 
-  function handleSearchSubmit(event) {
-    event.preventDefault();
-    updateFilters({ q: searchDraft.trim(), page: 1 });
-  }
-
-  function clearFilters() {
-    setSearchDraft('');
-    setSearchParams(new URLSearchParams());
-  }
-
-  function toggleGroup(label) {
-    setExpandedGroups((prev) => ({ ...prev, [label]: !prev[label] }));
-  }
-
-  function selectCategory(category) {
-    updateFilters({ category, page: 1 });
-    setMobileFiltersOpen(false);
-  }
+  const filterPanel = (
+    <div className="products-filter-panel">
+      <div className="products-filter-panel__heading"><div><p className="tn-section-eyebrow">Refine your search</p><h2>Categories</h2></div><button type="button" onClick={clearFilters} disabled={!activeFilterCount} className="products-filter-panel__clear">Clear all</button></div>
+      <button type="button" onClick={() => selectCategory('')} className={`products-category-option${!filters.category ? ' is-selected' : ''}`}><span className="products-category-option__label"><ListFilter size={15} aria-hidden="true" />All products</span>{!filters.category ? <Check size={15} aria-hidden="true" /> : null}</button>
+      <div className="products-filter-panel__groups">
+        {PRODUCT_CATEGORY_GROUPS.map((group) => {
+          const open = expandedGroups[group.label];
+          const category = group.options[0];
+          return <div key={group.label} className="products-filter-group"><button type="button" onClick={() => toggleGroup(group.label)} aria-expanded={open} className="products-filter-group__toggle"><span className="products-filter-group__label"><CategoryIcon category={group.label} size={15} />{group.label}</span>{open ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}</button>{open && <div className="products-filter-group__options"><button type="button" onClick={() => selectCategory(category)} className={`products-category-option${filters.category === category ? ' is-selected' : ''}`}><span className="products-category-option__label"><CategoryIcon category={category} size={15} />{toSubcategoryLabel(category)}</span>{filters.category === category ? <Check size={15} aria-hidden="true" /> : null}</button></div>}</div>;
+        })}
+      </div>
+      <div className="products-filter-panel__price"><p className="products-filter-panel__label">Price range</p><Input type="number" min="0" label="Minimum" value={filters.minPrice} onChange={(event) => updateFilters({ minPrice: event.target.value, page: 1 })} prefix={currencySymbol} /><Input type="number" min="0" label="Maximum" value={filters.maxPrice} onChange={(event) => updateFilters({ maxPrice: event.target.value, page: 1 })} prefix={currencySymbol} /></div>
+    </div>
+  );
 
   return (
-    <div className="space-y-6 w-full min-w-0">
-      <div className="glass rounded-2xl p-4 md:p-5 flex flex-col gap-2 w-full min-w-0">
-        <h1 className="text-3xl font-display font-bold">Browse Products</h1>
-        <p className="text-slate-muted">
-          Compare verified listings and check out safely with escrow protection.
-        </p>
-      </div>
-
-      <div className="lg:hidden">
-        <Button
-          type="button"
-          variant="secondary"
-          fullWidth
-          onClick={() => setMobileFiltersOpen((prev) => !prev)}
-        >
-          {mobileFiltersOpen ? 'Hide Categories & Filters' : 'Show Categories & Filters'}
-        </Button>
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-[280px_1fr] w-full min-w-0">
-        <aside className={`${mobileFiltersOpen ? 'block' : 'hidden'} lg:block min-w-0`}>
-          <div className="glass rounded-2xl p-4 lg:sticky lg:top-20 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-navy-950">All Categories</h2>
-              <button
-                type="button"
-                onClick={() => selectCategory('')}
-                className={`text-xs transition-colors ${!filters.category ? 'text-gold-500' : 'text-gray-400 hover:text-navy-950'
-                  }`}
-              >
-                Clear
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => selectCategory('')}
-              className={`w-full text-left rounded-lg px-3 py-2 text-sm border transition-colors ${!filters.category
-                  ? 'bg-gold-100 border-gold-400/40 text-gold-600'
-                  : 'bg-gray-50 border-gray-200 text-gray-600 hover:text-navy-950'
-                }`}
-            >
-              All Categories
-            </button>
-
-            {filters.category && !categoryKnown && (
-              <button
-                type="button"
-                onClick={() => selectCategory(filters.category)}
-                className="w-full text-left rounded-lg px-3 py-2 text-sm border bg-gold-100 border-gold-400/40 text-gold-600"
-              >
-                {filters.category}
-              </button>
-            )}
-
-            <div className="space-y-2 max-h-[42vh] overflow-y-auto pr-1">
-              {PRODUCT_CATEGORY_GROUPS.map((group) => {
-                const open = expandedGroups[group.label];
-                return (
-                  <div key={group.label} className="rounded-lg border border-gray-200 overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => toggleGroup(group.label)}
-                      className="w-full px-3 py-2 flex items-center justify-between text-sm bg-gray-50 hover:bg-gray-100 transition-colors"
-                    >
-                      <span className="font-medium text-navy-950">{group.label}</span>
-                      <span className="text-slate-dim">{open ? '−' : '+'}</span>
-                    </button>
-                    {open && (
-                      <div className="px-2 py-2 space-y-1 bg-white">
-                        {group.options.map((category) => {
-                          const selected = filters.category === category;
-                          return (
-                            <button
-                              key={category}
-                              type="button"
-                              onClick={() => selectCategory(category)}
-                              className={`w-full text-left rounded-md px-2.5 py-1.5 text-xs transition-colors ${selected
-                                  ? 'bg-gold-100 text-gold-600'
-                                  : 'text-gray-600 hover:bg-gray-100 hover:text-navy-950'
-                                }`}
-                            >
-                              {toSubcategoryLabel(category)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="pt-1 border-t border-gray-200 space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-dim">Search Filter</p>
-              <Input
-                type="number"
-                min="0"
-                label="Min Price"
-                value={filters.minPrice}
-                onChange={(event) => updateFilters({ minPrice: event.target.value, page: 1 })}
-                prefix={currencySymbol}
-              />
-              <Input
-                type="number"
-                min="0"
-                label="Max Price"
-                value={filters.maxPrice}
-                onChange={(event) => updateFilters({ maxPrice: event.target.value, page: 1 })}
-                prefix={currencySymbol}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                fullWidth
-                disabled={activeFilterCount === 0}
-                onClick={clearFilters}
-              >
-                Reset All Filters
-              </Button>
-            </div>
+    <div className="products-page">
+      <header className="products-page__showcase">
+        <div className={`products-page__showcase-panel${showcaseImage ? '' : ' products-page__showcase--empty'}`}>
+          {showcaseImage ? <img className="products-page__showcase-media" src={showcaseImage} alt="" aria-hidden="true" /> : null}
+          <div className="products-page__showcase-scrim" aria-hidden="true" />
+          <div className="products-page__showcase-content">
+          <div className="products-page__hero-copy">
+            <p className="tn-section-eyebrow">Curated local essentials</p>
+            <h1>Find what fits your home.</h1>
+            <p>Browse products from verified local sellers, compare with confidence, and pay securely through TrustNest escrow.</p>
           </div>
-        </aside>
-
-        <main className="space-y-4 w-full min-w-0">
-          <section className="glass rounded-2xl p-4 md:p-5 space-y-3 w-full min-w-0">
-            <form onSubmit={handleSearchSubmit} className="grid gap-3 sm:grid-cols-[1fr_auto]">
-              <Input
-                value={searchDraft}
-                onChange={(event) => setSearchDraft(event.target.value)}
-                placeholder="Search by product name or description"
-                wrapClass="w-full"
-              />
-              <Button type="submit">Search</Button>
-            </form>
-
-            <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-              <Select
-                value={filters.sort}
-                onChange={(event) => updateFilters({ sort: event.target.value, page: 1 })}
-                label="Sort by"
-              >
-                {SORT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </Select>
-
-              {filters.category && (
-                <div className="flex items-end">
-                  <button
-                    type="button"
-                    onClick={() => selectCategory('')}
-                    className="text-xs text-orange-500 hover:text-orange-600 transition-colors">
-                    Category: {toSubcategoryLabel(filters.category)} (Clear)
-                  </button>
-                </div>
-              )}
-            </div>
-          </section>
-
-          <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 w-full min-w-0">
-            <p className="text-sm text-slate-muted">
-              {loading ? 'Loading products...' : `${total} result${total === 1 ? '' : 's'} found`}
-            </p>
-            <p className="text-xs text-slate-dim">Escrow protection applies to all listings.</p>
-          </section>
-
+          <div className="products-page__showcase-meta" aria-label="Featured listing details">
+            <span><Store size={15} aria-hidden="true" />{showcaseSeller}</span>
+            <span>{showcaseProduct?.sellerVerified ? <BadgeCheck size={15} aria-hidden="true" /> : <ShieldCheck size={15} aria-hidden="true" />}{showcaseProduct?.sellerVerified ? 'Verified seller' : 'Buyer protected'}</span>
+            <span><Tag size={15} aria-hidden="true" />{showcaseCategory}</span>
+          </div>
+          <form onSubmit={(event) => { event.preventDefault(); updateFilters({ q: searchDraft.trim(), page: 1 }); }} className="products-page__search">
+            <div className="products-page__search-input"><Search size={17} aria-hidden="true" /><Input value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} placeholder="Search products, categories, or sellers" aria-label="Search products" wrapClass="w-full" /></div>
+            <Button type="submit">Search <ArrowRight size={16} aria-hidden="true" /></Button>
+          </form>
+          <div className="products-page__hero-note"><ShieldCheck size={15} aria-hidden="true" /> Verified sellers · Escrow protection · Buyer support</div>
+          </div>
+        </div>
+      </header>
+      <section className="products-discovery-strip" aria-labelledby="product-discovery-title">
+        <div className="products-discovery-strip__intro">
+          <p className="tn-section-eyebrow">Shop with context</p>
+          <h2 id="product-discovery-title">A clearer way to find what fits.</h2>
+          <p>Every listing brings the seller, product, and protection details together so you can make a confident choice.</p>
+          <button type="button" className="products-discovery-strip__action" onClick={() => setMobileFiltersOpen(true)}>
+            Open filters <ArrowRight size={15} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="products-discovery-strip__steps">
+          {SHOPPING_GUIDE.map((item) => (
+            <article key={item.step} className="products-discovery-step">
+              <span className="products-discovery-step__number">{item.step}</span>
+              <h3>{item.title}</h3>
+              <p>{item.text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+      <div className="products-page__mobile-controls"><button ref={filterTriggerRef} type="button" onClick={() => setMobileFiltersOpen(true)} className="products-page__filter-trigger" aria-haspopup="dialog" aria-expanded={mobileFiltersOpen}><span><ListFilter size={16} aria-hidden="true" />Filters {activeFilterCount ? `(${activeFilterCount})` : ''}</span><ChevronDown size={16} aria-hidden="true" /></button><Select value={filters.sort} onChange={(event) => updateFilters({ sort: event.target.value, page: 1 })} label="Sort by">{SORT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}</Select></div>
+      {mobileFiltersOpen && <div className="products-filter-sheet" role="dialog" aria-modal="true" aria-labelledby="mobile-filter-title"><button type="button" className="products-filter-sheet__backdrop" aria-label="Close filters" onClick={() => setMobileFiltersOpen(false)} /><div ref={filterDialogRef} tabIndex="-1" className="products-filter-sheet__panel"><div className="products-filter-sheet__header"><div><p className="tn-section-eyebrow">Refine your search</p><h2 id="mobile-filter-title">Filters</h2></div><button type="button" onClick={() => setMobileFiltersOpen(false)} aria-label="Close filters"><X size={18} aria-hidden="true" /></button></div>{filterPanel}<Button type="button" fullWidth onClick={() => setMobileFiltersOpen(false)}>Show {total} results</Button></div></div>}
+      <div className="products-page__layout">
+        <aside className="products-page__desktop-filters" aria-label="Product filters">{filterPanel}</aside>
+        <main className="products-page__results">
+          <div className="products-results-toolbar"><div><p className="products-results-toolbar__count">{loading ? 'Loading products…' : `${total} result${total === 1 ? '' : 's'}`}</p><p className="products-results-toolbar__hint">Every listing includes TrustNest buyer protection.</p></div><div className="products-results-toolbar__sort"><Select value={filters.sort} onChange={(event) => updateFilters({ sort: event.target.value, page: 1 })} label="Sort by">{SORT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}</Select></div></div>
+          {activeFilterCount > 0 && <div className="products-active-filters" aria-label="Active filters"><span>Active filters</span>{filters.q && <button type="button" onClick={() => updateFilters({ q: '', page: 1 })}>Search: {filters.q} <X size={12} aria-hidden="true" /></button>}{filters.category && <button type="button" onClick={() => selectCategory('')}>Category: {filters.category} <X size={12} aria-hidden="true" /></button>}{(filters.minPrice || filters.maxPrice) && <button type="button" onClick={() => updateFilters({ minPrice: '', maxPrice: '', page: 1 })}>Price range <X size={12} aria-hidden="true" /></button>}</div>}
           {loading && <CardLoader count={8} />}
-
-          {!loading && error && (
-            <div className="glass rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
-              {error}
-            </div>
-          )}
-
-          {!loading && !error && products.length === 0 && (
-            <div className="glass rounded-xl p-10 text-center">
-              <h2 className="text-xl font-display font-semibold mb-2">No products match your filters</h2>
-              <p className="text-slate-muted mb-5">Try broadening your search or resetting filters.</p>
-              <Button onClick={clearFilters}>Show All Products</Button>
-            </div>
-          )}
-
-          {!loading && !error && products.length > 0 && (
-            <>
-              <div className="product-grid">
-                {products.map((product) => (
-                  <ProductCard key={product.id} product={product} />
-                ))}
-              </div>
-
-              {totalPages > 1 && (
-                <div className="flex items-center justify-center gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={filters.page <= 1}
-                    onClick={() => updateFilters({ page: filters.page - 1 })}
-                  >
-                    Previous
-                  </Button>
-
-                  <span className="text-sm text-gray-500 px-3 py-1.5 bg-gray-100 rounded-lg">
-                    Page {filters.page} of {totalPages}
-                  </span>
-
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={filters.page >= totalPages}
-                    onClick={() => updateFilters({ page: filters.page + 1 })}
-                  >
-                    Next
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
+          {!loading && error && <div className="tn-feed-message tn-feed-message--error" role="alert"><span>{error}</span><button type="button" onClick={() => window.location.reload()}>Try again</button></div>}
+          {!loading && !error && products.length === 0 && <div className="tn-feed-message tn-feed-message--empty"><strong>No products match these filters.</strong><span>Try a broader search or explore another category.</span><Button onClick={clearFilters}>Show all products</Button></div>}
+          {!loading && !error && products.length > 0 && <><div className="products-page__grid">{products.map((product) => <ProductCard key={product.id} product={product} />)}</div>{totalPages > 1 && <nav className="products-pagination" aria-label="Product pages"><Button type="button" variant="secondary" size="sm" disabled={filters.page <= 1} onClick={() => updateFilters({ page: filters.page - 1 })}>Previous</Button><span>Page {filters.page} of {totalPages}</span><Button type="button" variant="secondary" size="sm" disabled={filters.page >= totalPages} onClick={() => updateFilters({ page: filters.page + 1 })}>Next</Button></nav>}</>}
         </main>
       </div>
+      <section className="products-recommendations" aria-labelledby="recommendations-title">
+        <div className="products-recommendations__heading"><div><p className="tn-section-eyebrow">Picked for your next find</p><h2 id="recommendations-title">Explore our recommendations</h2></div><RailControls railId="product-recommendations-rail" label="recommendations" canScrollPrevious={recommendationRail.canScrollPrevious} canScrollNext={recommendationRail.canScrollNext} onPrevious={recommendationRail.scrollPrevious} onNext={recommendationRail.scrollNext} /></div>
+        {recommendationsLoading ? <CardLoader count={4} /> : null}
+        {!recommendationsLoading && recommendationsError ? <div className="tn-feed-message tn-feed-message--error" role="alert"><span>{recommendationsError}</span><Link to="/products">Browse the catalog</Link></div> : null}
+        {!recommendationsLoading && !recommendationsError && recommendedProducts.length === 0 ? <div className="tn-feed-message"><span>More recommendations will appear as the catalog grows.</span><Link to="/products?sort=newest">Explore new arrivals</Link></div> : null}
+        {!recommendationsLoading && !recommendationsError && recommendedProducts.length > 0 ? <div id="product-recommendations-rail" ref={recommendationRail.railRef} className="products-recommendations__rail" tabIndex="0" role="region" aria-label="Recommended products">{recommendedProducts.map((product) => <ProductCard key={product.id} product={product} />)}</div> : null}
+      </section>
+      <section className="products-page__cta" aria-labelledby="products-cta-title">
+        <div><p className="tn-section-eyebrow"><Sparkles size={15} aria-hidden="true" /> New finds, with context</p><h2 id="products-cta-title">Ready to get our new stuff?</h2><p>Explore fresh listings from accountable local sellers, with clear details and protected checkout at every step.</p></div>
+        <a className="products-page__cta-link" href="mailto:support@trustnest.com?subject=TrustNest%20new%20finds"><Mail size={17} aria-hidden="true" />Email TrustNest</a>
+      </section>
     </div>
   );
 }

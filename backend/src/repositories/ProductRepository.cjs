@@ -1,5 +1,17 @@
 'use strict';
 
+const { normalizeProductCategory } = require('../constants/productCategories.cjs');
+
+const CANONICAL_CATEGORY_SQL = `(CASE LOWER(BTRIM(COALESCE(cp.category,p.category)))
+    WHEN 'furniture' THEN 'Furniture'
+    WHEN 'kitchen & dining' THEN 'Kitchen & Dining'
+    WHEN 'shoe & apparel' THEN 'Shoe & Apparel'
+    WHEN 'consumer electronics' THEN 'Consumer Electronics'
+    WHEN 'home storage' THEN 'Home Storage'
+    WHEN 'other' THEN 'Other'
+    ELSE 'Other'
+END)`;
+
 class ProductRepository {
     constructor({ db }) {
         this.db = db;
@@ -23,7 +35,7 @@ class ProductRepository {
         let idx = 1;
 
         if (q) { where.push(`(COALESCE(cp.name,p.name) ILIKE $${idx} OR COALESCE(cp.description,p.description) ILIKE $${idx})`); params.push(`%${q}%`); idx++; }
-        if (category) { where.push(`COALESCE(cp.category,p.category) = $${idx}`); params.push(category); idx++; }
+        if (category) { where.push(`${CANONICAL_CATEGORY_SQL} = $${idx}`); params.push(normalizeProductCategory(category)); idx++; }
         if (minPrice) { where.push(`${effectivePrice} >= $${idx}`); params.push(parseFloat(minPrice)); idx++; }
         if (maxPrice) { where.push(`${effectivePrice} <= $${idx}`); params.push(parseFloat(maxPrice)); idx++; }
 
@@ -47,7 +59,7 @@ class ProductRepository {
              CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL
                   THEN cp.discount_percent ELSE p.discount END AS effective_discount,
              p.images, p.avg_rating, p.review_count,
-             p.stock, COALESCE(cp.category,p.category) AS category, p.condition, p.condition_note, p.seller_id, p.escrow_fee,
+             p.stock, ${CANONICAL_CATEGORY_SQL} AS category, p.condition, p.condition_note, p.seller_id, p.escrow_fee,
              COALESCE(NULLIF(BTRIM(b.display_name), ''), NULLIF(BTRIM(b.legal_name), ''),
                       NULLIF(BTRIM(u.store_name), ''), 'Verified business') AS business_name,
              COALESCE(NULLIF(BTRIM(b.business_city), ''), NULLIF(BTRIM(u.business_city), '')) AS business_city,
@@ -77,7 +89,7 @@ class ProductRepository {
     async findActiveProductById(productId) {
         const result = await this.db.query(
             `SELECT p.*,COALESCE(cp.name,p.name) AS catalog_name,COALESCE(cp.description,p.description) AS catalog_description,
-                         COALESCE(cp.category,p.category) AS catalog_category,cp.sku AS catalog_sku,
+                         ${CANONICAL_CATEGORY_SQL.replace(/cp\.category,p\.category/g, 'cp.category,p.category')} AS catalog_category,cp.sku AS catalog_sku,
                          CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL
                               THEN ROUND(cp.original_price * (100 - cp.discount_percent)::numeric / 100, 2) ELSE p.price END AS effective_price,
                          CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL

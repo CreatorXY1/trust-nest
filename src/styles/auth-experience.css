@@ -206,6 +206,301 @@
 .tn-auth-pathway > i:last-child { color: #b4bdca; }
 .tn-auth-pathway small { color: #bac3d0; }
 
+/* Buyer login uses the shared TrustNest dark palette rather than the legacy
+   blue auth palette. Store Hub keeps its own scoped authentication colors. */
+.buyer-shell.tn-auth-route {
+  background: #1e1d19 !important;
+  color: #f2ede2;
+}
+
+.tn-auth--buyer {
+  --auth-bg: #1e1d19;
+  --auth-surface: #282620;
+  --auth-input: #37332a;
+  --auth-border: #484238;
+  --auth-text: #f2ede2;
+  --auth-muted: #b6ad9f;
+  --auth-subtle: #988f82;
+  --auth-accent: #ed9861;
+  --auth-accent-soft: #3d3328;
+  --auth-on-accent: #292820;
+}
+
+.tn-auth--buyer .tn-auth__form-panel {
+  background: #1e1d19;
+}
+
+.tn-auth--buyer .tn-auth-switch {
+  border-color: #484238;
+  background: #282620;
+}
+
+.tn-auth--buyer .tn-auth-switch__option {
+  color: #b6ad9f;
+}
+
+.tn-auth--buyer .tn-auth-switch__option.is-active {
+  border-color: #ed9861;
+  background: #3d3328;
+  color: #f2ede2;
+}
+
+.tn-auth--buyer .tn-auth-field,
+.tn-auth--buyer .tn-auth-form label:not(.tn-auth-remember),
+.tn-auth--buyer .tn-auth-remember {
+  color: #f2ede2;
+}
+
+.tn-auth--buyer .tn-auth-input,
+.tn-auth--buyer .form-input {
+  border-color: #484238;
+  background: #37332a;
+  color: #f2ede2;
+}
+
+.tn-auth--buyer .tn-auth-input::placeholder,
+.tn-auth--buyer .form-input::placeholder,
+.tn-auth--buyer .tn-auth-form .password-toggle {
+  color: #988f82;
+}
+
+.tn-auth--buyer .tn-auth-google__button {
+  border: 1px solid #484238 !important;
+  background: #282620 !important;
+  color: #f2ede2 !important;
+}
+
+.tn-auth--buyer .tn-auth-google__button:hover:not(:disabled),
+.tn-auth--buyer .tn-auth-pathway:hover {
+  background: #37332a !important;
+}
+
+/* Buyer auth surface and contrast tokens. Keep the login panel on the main
+   surface while the route canvas uses the page background token. */
+.tn-auth--buyer .tn-auth__form-panel {
+  background: #282620 !important;
+  color: #f2ede2;
+}
+
+.tn-auth--buyer .tn-auth__form-topline > span,
+.tn-auth--buyer .tn-auth__form-topline a,
+.tn-auth--buyer .tn-auth-card__description,
+.tn-auth--buyer .tn-auth-signup,
+.tn-auth--buyer .tn-auth-pathways__heading {
+  color: #b6ad9f !important;
+}
+
+.tn-auth--buyer .tn-auth__form-topline a:hover,
+.tn-auth--buyer .tn-auth-signup .tn-auth-link:hover,
+.tn-auth--buyer .tn-auth-link:hover {
+  color: #f2ede2 !important;
+}
+
+.tn-auth--buyer .tn-auth-card__eyebrow {
+  color: #ed9861 !important;
+}
+
+.tn-auth--buyer .tn-auth-card h1,
+.tn-auth--buyer .tn-auth-field,
+.tn-auth--buyer .tn-auth-form label:not(.tn-auth-remember),
+.tn-auth--buyer .tn-auth-remember,
+.tn-auth--buyer .tn-auth-switch__option.is-active,
+.tn-auth--buyer .tn-auth-pathway {
+  color: #f2ede2 !important;
+}
+
+.tn-auth--buyer .tn-auth-switch,
+.tn-auth--buyer .tn-auth-google__button,
+.tn-auth--buyer .tn-auth-pathway {
+  border-color: #484238 !important;
+  background: #282620 !important;
+}
+
+.tn-auth--buyer .tn-auth-switch__option {
+  color: #b6ad9f !important;
+}
+
+.tn-auth--buyer .tn-auth-switch__option.is-active {
+  border-color: #ed9861 !important;
+  background: #3d3328 !important;
+}
+
+.tn-auth--buyer .tn-auth-form .tn-auth-input,
+.tn-auth--buyer .tn-auth-form .form-input {
+  border-color: #484238 !important;
+  background: #37332a !important;
+  background-color: #37332a !important;
+  color: #f2ede2 !important;
+  -webkit-text-fill-color: #f2ede2 !important;
+  box-shadow: none !important;
+}
+
+.tn-auth--buyer input.form-input {
+  background-color: #37332a !important;
+  color: #f2ede2 !important;
+  -webkit-text-fill-color: #f2ede2 !important;
+}
+
+.tn-auth--buyer input.form-input:-webkit-autofill,
+.tn-auth--buyer input.form-input:-webkit-autofill:hover,
+.tn-auth--buyer input.form-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #f2ede2 !important;
+  -webkit-box-shadow: 0 0 0 1000px #37332a inset !important;
+  box-shadow: 0 0 0 1000px #37332a inset !important;
+  caret-color: #f2ede2;
+}
+
+.tn-auth--buyer .tn-auth-form .tn-auth-input::placeholder,
+.tn-auth--buyer .tn-auth-form .form-input::placeholder {
+  color: #988f82 !important;
+}
+
+.tn-auth--buyer .tn-auth-form .password-toggle {
+  color: #988f82 !important;
+}
+
+.tn-auth--buyer .tn-auth-link {
+  color: #ed9861 !important;
+}
+
+.tn-auth--buyer .tn-auth-google__button:hover:not(:disabled),
+.tn-auth--buyer .tn-auth-pathway:hover {
+  border-color: #ed9861 !important;
+  background: #37332a !important;
+}
+
+.tn-auth--buyer .tn-auth__caption {
+  color: #f2ede2 !important;
+}
+
+.tn-auth--buyer .tn-auth__caption-mark {
+  border-color: #484238 !important;
+  color: #ed9861 !important;
+}
+
+/* Store Hub uses the same TrustNest surface hierarchy while retaining its
+   scoped portal accent and visual content. */
+.tn-auth--store-hub {
+  --auth-bg: #1e1d19;
+  --auth-surface: #282620;
+  --auth-input: #37332a;
+  --auth-border: #484238;
+  --auth-text: #f2ede2;
+  --auth-muted: #b6ad9f;
+  --auth-subtle: #988f82;
+  --auth-accent: #ed9861;
+  --auth-accent-soft: #3d3328;
+  --auth-on-accent: #292820;
+}
+
+.tn-auth--store-hub .tn-auth__form-panel {
+  background: #282620 !important;
+  color: #f2ede2;
+}
+
+.tn-auth--store-hub .tn-auth__form-topline > span,
+.tn-auth--store-hub .tn-auth__form-topline a,
+.tn-auth--store-hub .tn-auth-card__description,
+.tn-auth--store-hub .tn-auth-pathways__heading,
+.tn-auth--store-hub .tn-auth-signup {
+  color: #b6ad9f !important;
+}
+
+.tn-auth--store-hub .tn-auth__form-topline a:hover,
+.tn-auth--store-hub .tn-auth-link:hover {
+  color: #f2ede2 !important;
+}
+
+.tn-auth--store-hub .tn-auth-card__eyebrow {
+  color: #ed9861 !important;
+}
+
+.tn-auth--store-hub .tn-auth-card h1,
+.tn-auth--store-hub .tn-auth-field,
+.tn-auth--store-hub .tn-auth-form label:not(.tn-auth-remember),
+.tn-auth--store-hub .tn-auth-remember,
+.tn-auth--store-hub .tn-auth-switch__option.is-active,
+.tn-auth--store-hub .tn-auth-pathway {
+  color: #f2ede2 !important;
+}
+
+.tn-auth--store-hub .tn-auth-switch,
+.tn-auth--store-hub .tn-auth-google__button,
+.tn-auth--store-hub .tn-auth-pathway {
+  border-color: #484238 !important;
+  background: #282620 !important;
+}
+
+.tn-auth--store-hub .tn-auth-switch__option {
+  color: #b6ad9f !important;
+}
+
+.tn-auth--store-hub .tn-auth-switch__option.is-active {
+  border-color: #ed9861 !important;
+  background: #3d3328 !important;
+}
+
+.tn-auth--store-hub .tn-auth-form .tn-auth-input,
+.tn-auth--store-hub .tn-auth-form .form-input,
+.tn-auth--store-hub input.form-input {
+  border-color: #484238 !important;
+  background: #37332a !important;
+  background-color: #37332a !important;
+  color: #f2ede2 !important;
+  -webkit-text-fill-color: #f2ede2 !important;
+  box-shadow: none !important;
+}
+
+.tn-auth--store-hub input.form-input:-webkit-autofill,
+.tn-auth--store-hub input.form-input:-webkit-autofill:hover,
+.tn-auth--store-hub input.form-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #f2ede2 !important;
+  -webkit-box-shadow: 0 0 0 1000px #37332a inset !important;
+  box-shadow: 0 0 0 1000px #37332a inset !important;
+  caret-color: #f2ede2;
+}
+
+.tn-auth--store-hub .tn-auth-form .tn-auth-input::placeholder,
+.tn-auth--store-hub .tn-auth-form .form-input::placeholder,
+.tn-auth--store-hub .tn-auth-form .password-toggle {
+  color: #988f82 !important;
+}
+
+.tn-auth--store-hub .tn-auth-link {
+  color: #ed9861 !important;
+}
+
+.tn-auth--store-hub .tn-auth-google__button:hover:not(:disabled),
+.tn-auth--store-hub .tn-auth-pathway:hover {
+  border-color: #ed9861 !important;
+  background: #37332a !important;
+}
+
+/* Keep navigation and utility icons readable on the dark surfaces. */
+.tn-auth--buyer .tn-auth__form-topline a,
+.tn-auth--store-hub .tn-auth__form-topline a {
+  color: #b6ad9f !important;
+}
+
+.tn-auth--buyer .tn-auth__form-topline a span,
+.tn-auth--store-hub .tn-auth__form-topline a span {
+  color: #ed9861 !important;
+}
+
+.tn-auth--buyer .tn-auth__caption-mark,
+.tn-auth--store-hub .tn-auth__caption-mark {
+  border-color: #484238 !important;
+  color: #ed9861 !important;
+}
+
+.tn-auth--store-hub .tn-auth-pathway > i:first-child {
+  color: #ed9861 !important;
+}
+
+.tn-auth--store-hub .tn-auth-pathway > i:last-child {
+  color: #b6ad9f !important;
+}
+
 @media (max-width: 1000px) {
   .tn-auth { grid-template-columns: minmax(0, 0.88fr) minmax(390px, 1.12fr); }
   .tn-auth__visual,

@@ -16,8 +16,8 @@ const EXPERIENCE_CONTENT = {
     copy: 'One secure entry for the people invited to manage a business, serve customers, and fulfill deliveries.',
     marker: 'Grow your store. Reach more homes.',
     markerIcon: 'ti-building-store',
-    image: '/images/auth/trustnest-dining-room.webp',
-    detailImage: '/images/auth/trustnest-bedroom.webp',
+    image: '/images/auth/store-hub-handshake.png',
+    detailImage: '/images/auth/store-hub-business-interior.png',
   },
 };
 

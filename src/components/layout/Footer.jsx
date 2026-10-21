@@ -18,7 +18,7 @@ const FOOTER_GROUPS = [
       ['/seller/register-guide', 'Register my business shop'],
       ['/seller/register-guide#registration-process', 'Seller registration process'],
       ['/seller/onboarding', 'Seller onboarding'],
-      ['/seller/login', 'Seller sign in', 'seller-transition'],
+      ['/seller/login', 'Store Hub Sign in', 'seller-transition'],
     ],
   },
   {

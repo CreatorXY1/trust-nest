@@ -1,6 +1,7 @@
 'use strict';
 
 const { mapProductMediaUrls } = require('../utils/productMediaUrls.cjs');
+const { isCanonicalProductCategory, normalizeProductCategory } = require('../constants/productCategories.cjs');
 
 class StoreHubCatalogError extends Error {
     constructor(message,status=500,code=null) { super(message); this.status=status; this.code=code; }
@@ -56,6 +57,12 @@ class StoreHubCatalogService {
         if(creating&&(!product.sku||product.sku.length>64))throw new StoreHubCatalogError('A Business SKU of 1 to 64 characters is required.',400,'INVALID_SKU');
         if(!product.name||product.name.length>200)throw new StoreHubCatalogError('Catalog product name must be between 1 and 200 characters.',400,'INVALID_NAME');
         if(!product.category||product.category.length>100)throw new StoreHubCatalogError('Catalog category must be between 1 and 100 characters.',400,'INVALID_CATEGORY');
+        if(!isCanonicalProductCategory(product.category)) {
+            if (creating) throw new StoreHubCatalogError('Choose one of the supported TrustNest product categories.',400,'INVALID_CATEGORY');
+            product.category = normalizeProductCategory(product.category);
+        } else {
+            product.category = normalizeProductCategory(product.category);
+        }
         if(product.description&&product.description.length>4000)throw new StoreHubCatalogError('Catalog description cannot exceed 4,000 characters.',400,'INVALID_DESCRIPTION');
         if(product.barcode&&product.barcode.length>128)throw new StoreHubCatalogError('Barcode cannot exceed 128 characters.',400,'INVALID_BARCODE');
         if(product.gtin&&!validGtin(product.gtin))throw new StoreHubCatalogError('GTIN must be a valid 8, 12, 13, or 14 digit check-digit value.',400,'INVALID_GTIN');
@@ -73,6 +80,7 @@ class StoreHubCatalogService {
         if(!businessId)throw new StoreHubCatalogError('Business context is required.',403,'BUSINESS_REQUIRED');
         const products = await this.repository.list(businessId,{includeInactive});
         return {products:products.map((product)=>({...product,
+            category:normalizeProductCategory(product.category),
             final_price:product.original_price == null ? null : Math.round(Number(product.original_price) * (100 - Number(product.discount_percent))) / 100,
             images:mapProductMediaUrls(product.images),
         }))};
@@ -94,7 +102,7 @@ class StoreHubCatalogService {
         }
         try{
             const created = await this.repository.create({businessId,actorId,product});
-            return {product:{...created,images:mapProductMediaUrls(created.images)}};
+            return {product:{...created,category:normalizeProductCategory(created.category),images:mapProductMediaUrls(created.images)}};
         }
         catch(error){if(error?.code==='23505')throw new StoreHubCatalogError('This SKU, barcode, or GTIN is already used by a catalog product in this Business.',409,'CATALOG_IDENTIFIER_CONFLICT');throw error;}
     }
@@ -103,7 +111,7 @@ class StoreHubCatalogService {
         const product=this.validate(body);
         const updated=await this.repository.update({businessId,actorId,productId,product});
         if(!updated)throw new StoreHubCatalogError('Catalog product not found in this Business.',404,'CATALOG_PRODUCT_NOT_FOUND');
-        return {product:{...updated,images:mapProductMediaUrls(updated.images)}};
+        return {product:{...updated,category:normalizeProductCategory(updated.category),images:mapProductMediaUrls(updated.images)}};
     }
 
     async setStatus({businessId,actorId,productId,status}) {
@@ -111,7 +119,7 @@ class StoreHubCatalogService {
         if(!['ACTIVE','INACTIVE'].includes(normalized))throw new StoreHubCatalogError('Catalog status must be ACTIVE or INACTIVE.',400,'INVALID_STATUS');
         const product=await this.repository.setStatus({businessId,actorId,productId,status:normalized});
         if(!product)throw new StoreHubCatalogError('Catalog product not found in this Business.',404,'CATALOG_PRODUCT_NOT_FOUND');
-        return {product:{...product,images:mapProductMediaUrls(product.images)}};
+        return {product:{...product,category:normalizeProductCategory(product.category),images:mapProductMediaUrls(product.images)}};
     }
 
     async uploadImages({businessId,actorId,productId,files}) {
@@ -122,7 +130,7 @@ class StoreHubCatalogService {
         }
         const product=await this.repository.addImages({businessId,actorId,productId,images:urls});
         if(!product)throw new StoreHubCatalogError('Catalog product not found in this Business.',404,'CATALOG_PRODUCT_NOT_FOUND');
-        return {product:{...product,images:mapProductMediaUrls(product.images)}};
+        return {product:{...product,category:normalizeProductCategory(product.category),images:mapProductMediaUrls(product.images)}};
     }
 }
 
