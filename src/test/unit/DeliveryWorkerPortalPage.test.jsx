@@ -84,8 +84,7 @@ describe('DeliveryWorkerPortalPage', () => {
 
   it('keeps assignment actions on the existing API with version and idempotency fields', async () => {
     renderPortal('/delivery?view=tasks');
-    await screen.findByRole('heading', { name: 'My Tasks' });
-    fireEvent.click(screen.getByRole('button', { name: 'Accept assignment' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept assignment' }));
 
     await waitFor(() => expect(api.acceptAssignment).toHaveBeenCalledTimes(1));
     expect(api.acceptAssignment).toHaveBeenCalledWith('task-pending', expect.objectContaining({

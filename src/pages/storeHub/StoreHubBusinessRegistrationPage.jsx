@@ -2,7 +2,7 @@ import { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useTheme } from '../../context/ThemeContext';
+import { useStoreHubTheme } from '../../context/StoreHubThemeContext';
 import { authAPI } from '../../services/api';
 import BrandLogo from '../../components/layout/BrandLogo';
 import { ArrowRight, Check, Eye, EyeOff, Mail, Phone, ShieldCheck, Store, UserRound } from 'lucide-react';
@@ -1307,12 +1307,9 @@ function ExistingRelationshipNotice({ user, storeHubContext, isDark }) {
 
 function useSafeTheme() {
   try {
-    const ctx = useTheme();
+    const ctx = useStoreHubTheme();
     return ctx?.theme ?? 'light';
   } catch {
-    if (typeof document !== 'undefined') {
-      return document.documentElement.getAttribute('data-theme') || 'light';
-    }
     return 'light';
   }
 }

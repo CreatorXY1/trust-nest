@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { isBuyerUser } from '../../utils/authSession';
 import { PageLoader } from '../ui/Spinner';
 import StoreHubManagerPage from '../../pages/storeHub/StoreHubManagerPage';
+import { StoreHubThemeProvider } from '../../context/StoreHubThemeContext';
 
 const roleHomes = { manager: '/manager', seller: '/seller/dashboard', delivery: '/delivery' };
 
@@ -38,7 +39,7 @@ export function StoreHubGuestLayout({ allowBuyerRegistration = false }) {
   if (isAuthenticated && isBuyerUser(user, storeHubContext) && !allowBuyerRegistration) {
     return <Navigate to="/?portal_conflict=store_hub" replace />;
   }
-  return <Outlet />;
+  return <StoreHubThemeProvider><Outlet /></StoreHubThemeProvider>;
 }
 
 export function StoreHubAuthenticatedLayout() {
@@ -46,7 +47,7 @@ export function StoreHubAuthenticatedLayout() {
   if (loading) return <PageLoader />;
   if (!isAuthenticated) return <Navigate to="/store-hub/login" replace />;
   if (!storeHubContext) return <Navigate to="/store-hub/login" replace />;
-  return <Outlet />;
+  return <StoreHubThemeProvider><Outlet /></StoreHubThemeProvider>;
 }
 
 export function StoreHubRoleLayout({ role }) {
@@ -64,7 +65,7 @@ export function StoreHubRoleLayout({ role }) {
     || (role !== 'manager' && storeHubContext.accessMode !== 'OPERATIONAL')) {
     return <Navigate to="/store-hub/status" replace />;
   }
-  return <Outlet />;
+  return <StoreHubThemeProvider><Outlet /></StoreHubThemeProvider>;
 }
 
 export function StoreHubStatusPage() {

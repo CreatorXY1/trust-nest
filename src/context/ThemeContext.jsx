@@ -14,8 +14,6 @@ export function ThemeProvider({ children }) {
   });
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    document.documentElement.setAttribute('data-seller-theme', theme);
     try {
       localStorage.setItem(STORAGE_KEY, theme);
     } catch { /* localStorage may be unavailable in privacy mode */ }

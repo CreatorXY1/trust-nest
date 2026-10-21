@@ -3,6 +3,7 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import { PageLoader } from '../ui/Spinner';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { getPortalHome, isBuyerUser } from '../../utils/authSession';
 
 const STORE_HUB_PORTAL_HOME = {
@@ -43,12 +44,16 @@ function getAuthenticatedUserPortal(user, storeHubContext) {
 
 function Shell({ children }) {
   const location = useLocation();
+  const { theme } = useTheme();
   const isSellerGuide = location.pathname === '/seller/register-guide';
   const isBuyerRegistration = location.pathname === '/register';
   const isAuthEntry = ['/login', '/register', '/store-hub/login'].includes(location.pathname);
+  const isStoreHubRoute = location.pathname.startsWith('/store-hub')
+    || (location.pathname === '/login' && typeof window !== 'undefined'
+      && ['delivery.trustnest.me', 'delivery.localhost'].includes(window.location.hostname.toLowerCase()));
 
   return (
-    <div className={`buyer-shell min-h-screen flex flex-col bg-white${isAuthEntry ? ' tn-auth-route' : ''}${isBuyerRegistration ? ' buyer-registration-shell' : ''}`}>
+    <div className={`buyer-shell min-h-screen flex flex-col bg-white${isAuthEntry ? ' tn-auth-route' : ''}${isBuyerRegistration ? ' buyer-registration-shell' : ''}`} data-theme={isStoreHubRoute ? undefined : theme}>
       {!isAuthEntry && <Navbar />}
       <main className={`flex-1${isAuthEntry ? ' tn-auth-route__main' : ' pt-6 pb-16'}${isBuyerRegistration ? ' buyer-registration-shell__main' : ''}`}>
         {isSellerGuide || isAuthEntry ? children : <div className="page-container">{children}</div>}

@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useTheme } from '../../context/ThemeContext';
+import { useStoreHubTheme } from '../../context/StoreHubThemeContext';
 import { authAPI } from '../../services/api';
 
 // ── Icon helper (Material Symbols via Google Fonts CDN) ─────────────────────
@@ -1881,7 +1881,7 @@ function TopBar({ user, activeModule, theme, onToggleTheme, onMobileMenuOpen, on
 // ═══════════════════════════════════════════════════════════════════════════
 export default function StoreHubManagerPage() {
   const { storeHubContext, user, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme } = useStoreHubTheme();
   const navigate = useNavigate();
 
   const [activeModule, setActiveModule] = useState('overview');
