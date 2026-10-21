@@ -48,7 +48,7 @@ describe('Seller Portal buyer navigation', () => {
     expect(screen.getByRole('link', { name: 'Register my business shop' })).toHaveAttribute('href', '/seller/register-guide');
     expect(screen.getByRole('link', { name: 'Seller registration process' })).toHaveAttribute('href', '/seller/register-guide#registration-process');
     expect(screen.getByRole('link', { name: 'Seller onboarding' })).toHaveAttribute('href', '/seller/onboarding');
-    expect(screen.getByRole('link', { name: 'Seller sign in' })).toHaveAttribute('href', '/seller/login');
+    expect(screen.getByRole('link', { name: 'Store Hub Sign in' })).toHaveAttribute('href', '/seller/login');
 
     await user.click(screen.getByRole('link', { name: 'Register my business shop' }));
     expect(await screen.findByText('Seller Registration Guide')).toBeInTheDocument();
@@ -60,14 +60,14 @@ describe('Seller Portal buyer navigation', () => {
     authState.user = { role: 'buyer', name: 'Buyer User' };
     renderFooterWithTargets();
 
-    await user.click(screen.getByRole('link', { name: 'Seller sign in' }));
+    await user.click(screen.getByRole('link', { name: 'Store Hub Sign in' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getAllByText('Seller Portal Access Restricted').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/You must logout your account first before going to the seller login portal page/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Seller sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Store Hub Sign in' })).toBeInTheDocument();
     expect(authState.logout).not.toHaveBeenCalled();
   });
 
@@ -77,7 +77,7 @@ describe('Seller Portal buyer navigation', () => {
     authState.user = { role: 'buyer', name: 'Buyer User' };
     renderFooterWithTargets();
 
-    await user.click(screen.getByRole('link', { name: 'Seller sign in' }));
+    await user.click(screen.getByRole('link', { name: 'Store Hub Sign in' }));
     await user.click(screen.getByRole('button', { name: 'Logout' }));
 
     expect(authState.logout).toHaveBeenCalledTimes(1);
