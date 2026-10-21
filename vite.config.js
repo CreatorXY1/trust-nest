@@ -1,10 +1,12 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-const apiProxyTarget = process.env.VITE_API_PROXY_TARGET || 'http://localhost:4000'
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '')
+  const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:4010'
 
-export default defineConfig({
+  return {
   plugins: [react(), tailwindcss()],
   define: {
     // Use this ONLY if a dependency specifically requires process.env.NODE_ENV
@@ -24,4 +26,5 @@ export default defineConfig({
       },
     },
   },
+  }
 })
