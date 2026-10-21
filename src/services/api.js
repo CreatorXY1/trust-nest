@@ -144,6 +144,12 @@ export const authAPI = {
   storeHubManagerRegistration: (businessId) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration`, { auth: true }),
   storeHubSettings: () => request('/store-hub/settings', { auth: true }),
   updateStoreHubSettings: (data) => request('/store-hub/settings', { method: 'PUT', body: data, auth: true }),
+  uploadStoreHubBusinessProfileImage: (file) => {
+    const body = new FormData();
+    body.append('file', file);
+    return request('/store-hub/settings/profile-image', { method: 'POST', body, auth: true });
+  },
+  removeStoreHubBusinessProfileImage: () => request('/store-hub/settings/profile-image', { method: 'DELETE', auth: true }),
   saveStoreHubLegalDetails: (businessId, data) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration/legal-details`, { method: 'PUT', body: data, auth: true }),
   sendStoreHubOwnerVerification: (businessId) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration/owner-verification`, { method: 'POST', auth: true }),
   confirmStoreHubOwnerEmail: (token) => request('/store-hub/owner-email/confirm', { method: 'POST', body: { token } }),

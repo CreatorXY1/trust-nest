@@ -2206,7 +2206,6 @@
 .tn-home .tn-flow-grid,
 .tn-home .tn-local-shops__grid { max-width: 1360px; }
 
-.tn-home .tn-local-shops__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.85rem; }
 .tn-home .tn-local-shop__image { aspect-ratio: 1.45; }
 .tn-home .tn-seller-cta { width: min(100% - 3rem, 1360px); border-radius: 2px; }
 .tn-home .tn-feed-message { border-color: var(--tn-home-line); border-radius: 2px; background: var(--tn-home-surface); color: var(--tn-home-muted); }
@@ -2236,7 +2235,6 @@
   .tn-home__trust-strip { grid-template-columns: repeat(2, 1fr); }
   .tn-home__trust-strip span:nth-child(2) { border-right: 0; }
   .tn-home__trust-strip span:nth-child(-n+2) { border-bottom: 1px solid var(--tn-home-line); }
-  .tn-home .tn-local-shops__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 640px) {
@@ -2250,7 +2248,6 @@
   .tn-home-hero__visual > img, .tn-home-hero__fallback { min-height: 300px; }
   .tn-home__trust-strip { grid-template-columns: 1fr 1fr; }
   .tn-home__trust-strip span { min-height: 58px; padding: 0.4rem; text-align: center; }
-  .tn-home .tn-local-shops__grid { grid-template-columns: 1fr; }
   .tn-home .tn-product-rail { grid-auto-columns: minmax(230px, 78vw); }
 }
 
@@ -2346,20 +2343,37 @@
 .tn-kit-card__action svg { width: 12px; height: 12px; }
 
 .tn-home .tn-local-shops { padding-top: 3.2rem; padding-bottom: 3.2rem; }
-.tn-home .tn-local-shops__grid { gap: 0.7rem; }
-.tn-home .tn-local-shop { min-height: 145px; padding: 0.8rem; border-radius: 4px !important; }
-.tn-local-shop__media { display: block; aspect-ratio: 2.1; margin: -0.8rem -0.8rem 0.7rem; overflow: hidden; background: var(--tn-home-surface-muted); }
-.tn-local-shop__media img { width: 100%; height: 100%; object-fit: cover; }
-.tn-local-shop__media > svg { width: 2rem; height: 2rem; margin: 1.2rem; color: var(--tn-home-muted); }
-.tn-home .tn-local-shop__seller { align-items: flex-start; justify-content: flex-start; gap: 0.5rem; }
-.tn-local-shop__mark { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border: 1px solid var(--tn-home-line); border-radius: 50%; color: var(--tn-home-muted); }
-.tn-local-shop__mark svg { width: 14px; height: 14px; }
+.tn-home .tn-local-shops__grid {
+  display: flex;
+  gap: 0.85rem;
+  width: 100%;
+  padding: 0.2rem 0.1rem 0.75rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  scrollbar-color: var(--tn-home-line) transparent;
+}
+.tn-home .tn-local-shop {
+  display: flex;
+  flex: 0 0 clamp(260px, 24vw, 320px);
+  min-height: 174px;
+  flex-direction: column;
+  padding: 1rem;
+  border-radius: 0.75rem !important;
+  scroll-snap-align: start;
+}
+.tn-home .tn-local-shop__seller { align-items: center; justify-content: flex-start; gap: 0.65rem; }
+.tn-local-shop__avatar { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; overflow: hidden; border: 1px solid var(--tn-home-line); border-radius: 50%; background: var(--tn-home-surface-muted); color: var(--tn-home-muted); }
+.tn-local-shop__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.tn-local-shop__avatar > svg { width: 22px; height: 22px; }
 .tn-home .tn-local-shop h3 { font-size: 0.72rem; }
 .tn-local-shop__verified { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--tn-home-muted); font-size: 0.55rem; }
 .tn-local-shop__verified .trust-badge { padding: 0; border: 0; background: transparent; }
-.tn-local-shop__meta { display: flex; justify-content: space-between; gap: 0.4rem; margin-top: 1rem; color: var(--tn-home-muted); font-size: 0.58rem; }
+.tn-local-shop__meta { display: flex; justify-content: space-between; gap: 0.4rem; margin-top: 1.1rem; color: var(--tn-home-muted); font-size: 0.58rem; }
 .tn-local-shop__meta span { display: inline-flex; align-items: center; gap: 0.18rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tn-local-shop__meta svg { width: 11px; height: 11px; }
+.tn-local-shop__shipping { min-height: 2.6em; margin: 0.7rem 0 0; color: var(--tn-home-muted); font-size: 0.62rem; line-height: 1.45; }
 .tn-local-shop__link { display: inline-flex; align-items: center; gap: 0.3rem; margin-top: 0.65rem; color: var(--tn-home-ink); font-size: 0.6rem; font-weight: 650; }
 .tn-local-shop__link svg { width: 11px; height: 11px; }
 

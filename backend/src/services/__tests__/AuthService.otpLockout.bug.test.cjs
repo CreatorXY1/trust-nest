@@ -17,8 +17,8 @@
  *
  * Validates the required behaviour:
  *   - A correct OTP is always accepted (device-trust failure must not reject it).
- *   - An incorrect OTP prevents further entry for ~5 minutes and notifies the
- *     user; after the duration passes the SAME emailed code works again.
+ *   - Repeated incorrect OTP submissions prevent further entry for ~5 minutes
+ *     and notify the user; after the duration passes the SAME emailed code works again.
  */
 
 const { describe, it } = require('node:test');
@@ -124,14 +124,14 @@ function readSession(redisStore) {
 // session (the emailed code must remain valid for when the lock lapses)
 // ═══════════════════════════════════════════════════════════════════════════
 
-describe('Bug 1: an incorrect code locks OTP entry for ~5 minutes (session preserved)', () => {
-    it('stores a lockedUntil ~5 minutes ahead and KEEPS the session after an incorrect code — FAILS on unfixed code', async () => {
+describe('Bug 1: repeated incorrect codes lock OTP entry for ~5 minutes (session preserved)', () => {
+    it('stores a lockedUntil ~5 minutes ahead on the fifth failed code and KEEPS the session — FAILS on unfixed code', async () => {
         const buyer = { id: 'user-1', email: 'buyer@example.com', role: 'buyer', name: 'Buyer' };
         const { service, redisStore } = makeAuthService({
             userRepository: { findById: async () => buyer },
         });
         const correctCode = '123456';
-        seedLoginSession(redisStore, service, { code: correctCode });
+        seedLoginSession(redisStore, service, { code: correctCode, failedAttempts: 4 });
 
         const beforeLock = Date.now();
         try {

@@ -1242,6 +1242,7 @@ CREATE TABLE IF NOT EXISTS businesses (
   business_contact_number TEXT,
   business_email TEXT,
   website_social TEXT,
+  profile_image_url TEXT,
   verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED'
     CHECK (verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
   status TEXT NOT NULL DEFAULT 'ACTIVE'

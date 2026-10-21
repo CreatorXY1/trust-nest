@@ -50,6 +50,8 @@ class ProductRepository {
              p.stock, COALESCE(cp.category,p.category) AS category, p.condition, p.condition_note, p.seller_id, p.escrow_fee,
              COALESCE(NULLIF(BTRIM(b.display_name), ''), NULLIF(BTRIM(b.legal_name), ''),
                       NULLIF(BTRIM(u.store_name), ''), 'Verified business') AS business_name,
+             COALESCE(NULLIF(BTRIM(b.business_city), ''), NULLIF(BTRIM(u.business_city), '')) AS business_city,
+             (to_jsonb(b)->>'profile_image_url') AS business_profile_image_url,
              u.is_verified AS seller_verified
       FROM products p
       JOIN users u ON u.id = p.seller_id
@@ -86,6 +88,8 @@ class ProductRepository {
                               THEN cp.discount_percent ELSE p.discount END AS effective_discount,
                          COALESCE(NULLIF(BTRIM(b.display_name), ''), NULLIF(BTRIM(b.legal_name), ''),
                                   NULLIF(BTRIM(u.store_name), ''), 'Verified business') AS business_name,
+                         COALESCE(NULLIF(BTRIM(b.business_city), ''), NULLIF(BTRIM(u.business_city), '')) AS business_city,
+                         (to_jsonb(b)->>'profile_image_url') AS business_profile_image_url,
                          u.is_verified AS seller_verified,
                          u.trust_score AS seller_trust_score,
                          u.trust_category AS seller_trust_category,

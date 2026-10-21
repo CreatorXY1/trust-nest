@@ -38,7 +38,8 @@ class StoreHubSettingsRepository {
             const result = await client.query(
                 `SELECT id, display_name, legal_name, business_type, business_address, barangay,
                         business_city, business_region, postal_code, business_country,
-                        business_contact_number, business_email, website_social
+                        business_contact_number, business_email, website_social,
+                        (to_jsonb(businesses)->>'profile_image_url') AS profile_image_url
                    FROM businesses WHERE id=$1`,
                 [businessId]
             );
@@ -78,7 +79,8 @@ class StoreHubSettingsRepository {
                   WHERE id=$7 AND status='ACTIVE' AND verification_status='VERIFIED'
                   RETURNING id, display_name, legal_name, business_type, business_address, barangay,
                             business_city, business_region, postal_code, business_country,
-                            business_contact_number, business_email, website_social`,
+                            business_contact_number, business_email, website_social,
+                            profile_image_url`,
                 [settings.displayName, settings.address, settings.barangay, settings.contactNumber,
                     settings.email, settings.website, businessId]
             );
@@ -90,9 +92,36 @@ class StoreHubSettingsRepository {
             await client.query(
                 `INSERT INTO store_hub_audit_events
                     (business_id, actor_user_id, action, target_type, target_id, reason, request_id, metadata)
-                 VALUES ($1,$2,'STORE_HUB_BUSINESS_SETTINGS_UPDATED','BUSINESS',$1,
+                 VALUES ($1,$2,'STORE_HUB_BUSINESS_SETTINGS_UPDATED','BUSINESS',$5,
                          'Manager updated business profile settings',$3,$4::jsonb)`,
-                [businessId, actorId, requestId ?? null, JSON.stringify({ fields: changedFields })]
+                [businessId, actorId, requestId ?? null, JSON.stringify({ fields: changedFields }), businessId]
+            );
+            return result.rows[0];
+        });
+    }
+
+    async updateBusinessProfileImage({ businessId, actorId, profileImageUrl, requestId }) {
+        return this.withManagerBusiness({ businessId, actorId }, async (client) => {
+            const result = await client.query(
+                `UPDATE businesses
+                    SET profile_image_url=$1::text, updated_at=NOW()
+                  WHERE id=$2 AND status='ACTIVE' AND verification_status='VERIFIED'
+                  RETURNING id, display_name, legal_name, business_type, business_address, barangay,
+                            business_city, business_region, postal_code, business_country,
+                            business_contact_number, business_email, website_social, profile_image_url`,
+                [profileImageUrl ?? null, businessId]
+            );
+            if (!result.rowCount) {
+                const error = new Error('The verified business profile image could not be updated.');
+                error.status = 409;
+                throw error;
+            }
+            await client.query(
+                `INSERT INTO store_hub_audit_events
+                    (business_id, actor_user_id, action, target_type, target_id, reason, request_id, metadata)
+                 VALUES ($1,$2,'STORE_HUB_BUSINESS_PROFILE_IMAGE_UPDATED','BUSINESS',$5,
+                         'Manager updated the business profile image',$3,$4::jsonb)`,
+                [businessId, actorId, requestId ?? null, JSON.stringify({ hasProfileImage: Boolean(profileImageUrl) }), businessId]
             );
             return result.rows[0];
         });

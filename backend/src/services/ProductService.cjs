@@ -85,6 +85,8 @@ class ProductService {
             sellerId: row.seller_id,
             businessName: row.business_name,
             sellerName: row.business_name,
+            businessCity: row.business_city ?? null,
+            businessProfileImageUrl: row.business_profile_image_url ?? null,
             sellerVerified: row.seller_verified ?? false,
             escrowFee: parseFloat(row.escrow_fee ?? 2.50),
         };

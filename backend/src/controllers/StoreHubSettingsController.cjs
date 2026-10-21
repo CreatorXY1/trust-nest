@@ -20,6 +20,19 @@ class StoreHubSettingsController {
         requestId: req.id,
     }));
 
+    uploadProfileImage = async (req, res) => this.run(req, res, () => this.service.uploadProfileImage({
+        businessId: req.storeHubContext.businessId,
+        actorId: req.user.id,
+        file: req.file,
+        requestId: req.id,
+    }));
+
+    removeProfileImage = async (req, res) => this.run(req, res, () => this.service.removeProfileImage({
+        businessId: req.storeHubContext.businessId,
+        actorId: req.user.id,
+        requestId: req.id,
+    }));
+
     async run(req, res, operation) {
         try { return res.json(await operation()); }
         catch (error) {

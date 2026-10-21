@@ -31,7 +31,11 @@ function validateSettings(body = {}) {
 }
 
 class StoreHubSettingsService {
-    constructor({ repository }) { this.repository = repository; }
+    constructor({ repository, uploadFile, uuid }) {
+        this.repository = repository;
+        this.uploadFile = uploadFile;
+        this.uuid = uuid ?? (() => `${Date.now()}`);
+    }
 
     async get({ businessId, actorId }) {
         const business = await this.repository.getBusinessSettings({ businessId, actorId });
@@ -42,6 +46,35 @@ class StoreHubSettingsService {
     async update({ businessId, actorId, body, requestId }) {
         const settings = validateSettings(body);
         return this.repository.updateBusinessSettings({ businessId, actorId, settings, requestId });
+    }
+
+    async uploadProfileImage({ businessId, actorId, file, requestId }) {
+        if (!file?.buffer || !file.mimetype?.startsWith('image/')) {
+            throw new StoreHubSettingsError('Choose a JPEG, PNG, WebP, or GIF business profile image.', 400);
+        }
+        if (typeof this.uploadFile !== 'function') {
+            throw new StoreHubSettingsError('Business profile image storage is unavailable.', 503);
+        }
+        const key = `businesses/${businessId}/profile/${Date.now()}-${this.uuid()}`;
+        let profileImageUrl;
+        try {
+            profileImageUrl = await this.uploadFile(file.buffer, file.mimetype, key);
+        } catch (error) {
+            throw new StoreHubSettingsError('Business profile image could not be stored.', 503);
+        }
+        if (typeof profileImageUrl !== 'string' || !profileImageUrl.trim()
+            || (!profileImageUrl.startsWith('/public_uploads/') && !/^https?:\/\//i.test(profileImageUrl))) {
+            throw new StoreHubSettingsError('Business profile image storage returned an invalid URL.', 503);
+        }
+        return this.repository.updateBusinessProfileImage({
+            businessId, actorId, profileImageUrl: profileImageUrl.trim(), requestId,
+        });
+    }
+
+    async removeProfileImage({ businessId, actorId, requestId }) {
+        return this.repository.updateBusinessProfileImage({
+            businessId, actorId, profileImageUrl: null, requestId,
+        });
     }
 }
 

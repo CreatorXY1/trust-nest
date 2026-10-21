@@ -1010,6 +1010,7 @@ async function ensureSellerBusinessTables() {
             business_contact_number TEXT,
             business_email TEXT,
             website_social TEXT,
+            profile_image_url TEXT,
             verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED'
                 CHECK (verification_status IN ('UNVERIFIED','PENDING','VERIFIED','REJECTED','SUSPENDED')),
             status TEXT NOT NULL DEFAULT 'ACTIVE'
@@ -1038,6 +1039,7 @@ async function ensureSellerBusinessTables() {
             ADD COLUMN IF NOT EXISTS business_contact_number TEXT,
             ADD COLUMN IF NOT EXISTS business_email TEXT,
             ADD COLUMN IF NOT EXISTS website_social TEXT,
+            ADD COLUMN IF NOT EXISTS profile_image_url TEXT,
             ADD COLUMN IF NOT EXISTS verification_status TEXT DEFAULT 'UNVERIFIED',
             ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'ACTIVE',
             ADD COLUMN IF NOT EXISTS migration_status TEXT DEFAULT 'READY',

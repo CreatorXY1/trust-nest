@@ -6,6 +6,12 @@ function sellerName(product) {
   return typeof product?.businessName === 'string' ? product.businessName.trim() : '';
 }
 
+function sellerLocation(product) {
+  return typeof product?.businessCity === 'string' && product.businessCity.trim()
+    ? product.businessCity.trim()
+    : 'Local seller';
+}
+
 export default function LocalShopsSection({ products = [] }) {
   const shops = [];
   const seen = new Set();
@@ -31,16 +37,19 @@ export default function LocalShopsSection({ products = [] }) {
       <div className="tn-local-shops__grid">
         {shops.map(({ name, product }) => (
           <article className="tn-local-shop" key={name}>
-            <Link className="tn-local-shop__media" to={`/products/${product.id}`} aria-label={`View ${name} listing`}>
-              {product?.images?.[0] || product?.image
-                ? <img src={product.images?.[0] || product.image} alt={product.name || `${name} listing`} loading="lazy" />
-                : <Store aria-hidden="true" />}
-            </Link>
             <div className="tn-local-shop__seller">
-              <span className="tn-local-shop__mark" aria-hidden="true"><Store /></span>
+              <Link className="tn-local-shop__avatar" to={`/products/${product.id}`} aria-label={`View ${name} listings`}>
+                {product?.businessProfileImageUrl
+                  ? <img src={product.businessProfileImageUrl} alt={`${name} profile`} loading="lazy" />
+                  : <Store aria-hidden="true" />}
+              </Link>
               <div><h3>{name}</h3><span className="tn-local-shop__verified">{product.sellerVerified ? <><TrustBadge isVerified score={product.sellerTrustScore} category={product.sellerTrustCategory} size="sm" /> Verified seller</> : 'Local seller'}</span></div>
             </div>
-            <div className="tn-local-shop__meta"><span><MapPin aria-hidden="true" /> {product.category || 'Local shop'}</span>{product.name ? <span>{product.name}</span> : null}{product.rating ? <span><Star aria-hidden="true" /> {Number(product.rating).toFixed(1)} rating</span> : null}</div>
+            <div className="tn-local-shop__meta">
+              <span><MapPin aria-hidden="true" /> {sellerLocation(product)}</span>
+              {product.rating > 0 ? <span><Star aria-hidden="true" /> {Number(product.rating).toFixed(1)} rating</span> : null}
+            </div>
+            <p className="tn-local-shop__shipping">{product.category || 'Home essentials'} available from this local shop</p>
             <Link className="tn-local-shop__link" to={`/products/${product.id}`}>View listing <ArrowRight aria-hidden="true" /></Link>
           </article>
         ))}

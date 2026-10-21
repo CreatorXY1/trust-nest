@@ -25,11 +25,13 @@ const {
 const { getActiveAdminAssignment } = require('../../middleware/auth.cjs');
 
 const OTP_TTL_SECONDS = 5 * 60;
-// After an incorrect verification-code attempt the user is prevented from
-// submitting more codes for ~5 minutes (see verifyOtp). The OTP session is
-// preserved through the lock so the user can re-enter the SAME code they
+// After repeated incorrect verification-code attempts the user is prevented
+// from submitting more codes for ~5 minutes (see verifyOtp). The OTP session
+// is preserved through the lock so the user can re-enter the SAME code they
 // received by email as soon as the wait period lapses.
 const OTP_LOCKOUT_SECONDS = 5 * 60;
+// Allow normal retries before applying the temporary lockout.
+const OTP_MAX_FAILED_ATTEMPTS = 5;
 // Redis TTL for a locked session: the code must stay valid for another full
 // 5 minutes after the lock ends, so the session outlives the lock.
 const OTP_LOCKED_SESSION_TTL_SECONDS = OTP_LOCKOUT_SECONDS + OTP_TTL_SECONDS;
@@ -1070,6 +1072,18 @@ class AuthService {
         if (session.otpHash !== this._hashOtp(normalizedCode)) {
             const failedAttempts = (session.failedAttempts || 0) + 1;
             session.failedAttempts = failedAttempts;
+            if (failedAttempts < OTP_MAX_FAILED_ATTEMPTS) {
+                session.lockedUntil = null;
+                await this.redis.setex(sessionKey, OTP_TTL_SECONDS, JSON.stringify(session));
+                throw new AuthServiceError(
+                    'Invalid verification code. Please check the code sent to your email and try again.',
+                    400,
+                    {
+                        remainingAttempts: OTP_MAX_FAILED_ATTEMPTS - failedAttempts,
+                        locked: false,
+                    }
+                );
+            }
             // An incorrect code locks OTP entry for ~5 minutes and tells the user
             // to wait. Unlike the previous behaviour (which deleted the session
             // after five attempts), the session is preserved and its expiry is

@@ -63,7 +63,11 @@ function registerStoreHubRoutes(app, deps) {
     const feePolicyRepository = new PlatformEscrowFeePolicyRepository({db:deps.db});
     const feePolicyController = new PlatformEscrowFeePolicyController({repository:feePolicyRepository,formatError:deps.formatError});
     const settingsRepository = new StoreHubSettingsRepository({db:deps.db});
-    const settingsService = new StoreHubSettingsService({repository:settingsRepository});
+    const settingsService = new StoreHubSettingsService({
+        repository:settingsRepository,
+        uploadFile:deps.uploadFile,
+        uuid:deps.uuid,
+    });
     const settingsController = new StoreHubSettingsController({service:settingsService,formatError:deps.formatError});
     const limiter = deps.createRateLimiter
         ? deps.createRateLimiter({
@@ -108,6 +112,22 @@ function registerStoreHubRoutes(app, deps) {
     const requireStoreHubRole=deps.requireStoreHubRole??(()=>((_req,res)=>res.status(503).json({message:'Store Hub authorization is unavailable.'})));
     app.get('/api/store-hub/settings',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('REGISTRATION'),settingsController.get);
     app.put('/api/store-hub/settings',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,readinessGate('REGISTRATION'),settingsController.update);
+    const profileImageUpload = deps.profileAvatarUpload?.single?.('file')
+        ? (req, res, next) => deps.profileAvatarUpload.single('file')(req, res, (error) => {
+            if (!error) return next();
+            if (error.code === 'LIMIT_FILE_SIZE') {
+                return res.status(400).json({ message: 'Business profile image must be 6MB or smaller.' });
+            }
+            if (error.message?.toLowerCase().includes('file type')) {
+                return res.status(400).json({ message: 'Choose a JPEG, PNG, WebP, or GIF business profile image.' });
+            }
+            return next(error);
+        })
+        : (_req, res) => res.status(503).json({ message: 'Business profile image upload is unavailable.' });
+    app.post('/api/store-hub/settings/profile-image',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,
+        readinessGate('REGISTRATION'),profileImageUpload,settingsController.uploadProfileImage);
+    app.delete('/api/store-hub/settings/profile-image',requireAuth,requireStoreHubRole('MANAGER'),workforceManagerLimiter,
+        readinessGate('REGISTRATION'),settingsController.removeProfileImage);
     app.get('/api/store-hub/catalog/fee-policy',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('CATALOG'),feePolicyController.get);
     app.get('/api/store-hub/catalog',requireAuth,requireStoreHubRole('MANAGER','SELLER'),readinessGate('CATALOG'),catalogController.list);
     const catalogCreateUpload = deps.productImageUpload?.array?.('images', 15)

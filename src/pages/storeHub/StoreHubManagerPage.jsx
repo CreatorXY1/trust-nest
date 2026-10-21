@@ -1694,6 +1694,82 @@ function PayoutModule({ ctx }) {
 // ═══════════════════════════════════════════════════════════════════════════
 // MODULE: SETTINGS (minimal, links to existing UI)
 // ═══════════════════════════════════════════════════════════════════════════
+function BusinessProfileImageCard({ ctx }) {
+  const [profileImageUrl, setProfileImageUrl] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    setStatus(null);
+    if (!ctx?.businessId) return () => { active = false; };
+    authAPI.storeHubSettings()
+      .then((business) => {
+        if (active) setProfileImageUrl(business?.profile_image_url ?? null);
+      })
+      .catch((error) => {
+        if (active) setStatus({ type: 'error', message: error?.message ?? 'Business profile image settings could not be loaded.' });
+      });
+    return () => { active = false; };
+  }, [ctx?.businessId]);
+
+  const upload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      const business = await authAPI.uploadStoreHubBusinessProfileImage(file);
+      setProfileImageUrl(business?.profile_image_url ?? null);
+      setStatus({ type: 'success', message: 'Business profile image updated.' });
+    } catch (error) {
+      setStatus({ type: 'error', message: error?.message ?? 'Business profile image could not be uploaded.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      await authAPI.removeStoreHubBusinessProfileImage();
+      setProfileImageUrl(null);
+      setStatus({ type: 'success', message: 'Business profile image removed.' });
+    } catch (error) {
+      setStatus({ type: 'error', message: error?.message ?? 'Business profile image could not be removed.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="hub-card">
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
+        <div>
+          <h3 className="hub-section-title">Business profile image</h3>
+          <p className="hub-body" style={{ marginTop: 4, maxWidth: 620 }}>
+            This image appears as the circular avatar for your verified shop on the TrustNest homepage. If you do not add one, shoppers see the store icon instead.
+          </p>
+        </div>
+        <div aria-label={profileImageUrl ? 'Current business profile image' : 'Default store icon'} style={{ width: 84, height: 84, borderRadius: '50%', overflow: 'hidden', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'var(--hub-card-low)', border: '1px solid var(--hub-border)', color: 'var(--hub-text-muted)' }}>
+          {profileImageUrl ? <img src={profileImageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Icon name="storefront" size={34} />}
+        </div>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
+        <label className="hub-btn-primary" style={{ cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.65 : 1 }}>
+          <Icon name="upload" size={15} /> {busy ? 'Saving…' : 'Upload image'}
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={upload} disabled={busy} style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }} />
+        </label>
+        {profileImageUrl && <button type="button" className="hub-btn-ghost" onClick={remove} disabled={busy}><Icon name="delete" size={15} /> Remove</button>}
+      </div>
+      <p className="hub-body-sm" style={{ marginTop: 10 }}>JPEG, PNG, WebP, or GIF. Maximum file size: 6MB.</p>
+      {status && <div style={{ marginTop: 12 }}><Alert type={status.type}>{status.message}</Alert></div>}
+    </div>
+  );
+}
+
 function SettingsModule({ ctx, onLogout }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -1714,6 +1790,7 @@ function SettingsModule({ ctx, onLogout }) {
           ))}
         </div>
       </div>
+      <BusinessProfileImageCard ctx={ctx} />
       <div className="hub-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <h3 className="hub-section-title">Sign Out</h3>
