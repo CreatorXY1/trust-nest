@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { DeliveryThemeProvider } from '../../context/DeliveryThemeContext';
 
 const api = vi.hoisted(() => ({
   listActorTasks: vi.fn(),
@@ -39,9 +40,11 @@ const tasks = [
 ];
 
 function renderPortal(path = '/delivery') {
-  return render(<MemoryRouter initialEntries={[path]}>
-    <Routes><Route path="/delivery" element={<DeliveryWorkerPortalPage />} /></Routes>
-  </MemoryRouter>);
+  return render(<DeliveryThemeProvider>
+    <MemoryRouter initialEntries={[path]}>
+      <Routes><Route path="/delivery" element={<DeliveryWorkerPortalPage />} /></Routes>
+    </MemoryRouter>
+  </DeliveryThemeProvider>);
 }
 
 describe('DeliveryWorkerPortalPage', () => {
