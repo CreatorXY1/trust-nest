@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { authAPI } from '../../services/api';
 import BrandLogo from '../../components/layout/BrandLogo';
-import { ArrowRight, ChartNoAxesCombined, Check, Eye, EyeOff, Mail, Phone, ShieldCheck, Store, UserRound, UsersRound } from 'lucide-react';
+import { ArrowRight, Check, Eye, EyeOff, Mail, Phone, ShieldCheck, Store, UserRound } from 'lucide-react';
 import './store-hub-business-registration.css';
 
 // ── Stepper definition ───────────────────────────────────────────────────────
@@ -103,62 +104,62 @@ function roleLabel(ctx) {
 
 // ── Page Shell Component ────────────────────────────────────────────────────
 
+const StepperSlotContext = createContext(null);
+
 function PageShell({ children, isDark }) {
+  const [stepperSlot, setStepperSlot] = useState(null);
   return (
-    <div className={`sh-registration ${isDark ? 'sh-registration--dark' : ''}`}>
-      <header className="sh-public-header">
-        <div className="sh-public-header__inner">
-          <BrandLogo
-            to="/"
-            subtitle="Home Essentials · Tools · More"
-            imageClassName="h-9 w-9 rounded-xl"
-            nameClassName="font-display font-bold text-lg"
-            nameStyle={{ color: 'var(--sh-brand-name)' }}
-            subtitleClassName="text-xs font-semibold tracking-wider uppercase"
-            subtitleStyle={{ color: 'var(--sh-brand-subtitle)' }}
-            textWrapperClassName="leading-tight"
-          />
-          <nav aria-label="Public navigation" className="sh-public-nav">
-            <a href="#registration" aria-current="page">For Business Owners</a>
-            <Link className="sh-login-link" to="/store-hub/login">Already registered? <strong>Sign in →</strong></Link>
-            <a className="sh-contact-link" href="mailto:support@trustnest.com"><Mail size={16} /> Contact Us</a>
-          </nav>
-        </div>
-      </header>
-
-      <section className="sh-registration-hero" aria-labelledby="registration-title">
-        <div className="sh-registration-hero__inner">
-          <div className="sh-registration-hero__copy">
-            <span className="sh-eyebrow"><Store size={15} /> Business Registration</span>
-            <h1 id="registration-title">Register Your Business Shop with TrustNest</h1>
-            <p>Join our growing marketplace and get your business in front of more customers. It’s quick, easy, and free to get started.</p>
-            <ul className="sh-benefits" aria-label="Business benefits">
-              <li><UsersRound /><span>More<br />Customers</span></li>
-              <li><ShieldCheck /><span>Trusted<br />Platform</span></li>
-              <li><ChartNoAxesCombined /><span>Grow Your<br />Business</span></li>
-            </ul>
+    <StepperSlotContext.Provider value={stepperSlot}>
+      <div className={`sh-registration ${isDark ? 'sh-registration--dark' : ''}`}>
+        <aside className="sh-rail">
+          <img className="sh-rail__art" src="/images/store-hub/home-essentials-retail-store.jpg" alt="Interior of a home essentials retail store with shelves and product displays" />
+          <div className="sh-rail__body">
+            <BrandLogo
+              to="/"
+              subtitle="Home Essentials · Tools · More"
+              imageClassName="h-10 w-10 rounded-full object-cover"
+              nameClassName="font-display font-bold text-lg"
+              nameStyle={{ color: 'var(--sh-brand-name)' }}
+              subtitleClassName="text-xs font-semibold tracking-wider uppercase"
+              subtitleStyle={{ color: 'var(--sh-brand-subtitle)' }}
+              textWrapperClassName="leading-tight"
+            />
+            <div className="sh-rail__copy">
+              <h1 id="registration-title">Register Your Business Shop with TrustNest</h1>
+              <p>Join our growing marketplace and get your business in front of more customers. It’s quick, easy, and free to get started.</p>
+            </div>
+            <div className="sh-rail__steps" ref={setStepperSlot} />
+            <p className="sh-rail__trust"><span aria-hidden="true" /> Free to join · Verified sellers only</p>
           </div>
-          <img className="sh-registration-hero__art" src="/images/store-hub/home-essentials-retail-store.jpg" alt="Interior of a home essentials retail store with shelves and product displays" />
+        </aside>
+
+        <div className="sh-pane">
+          <header className="sh-public-header">
+            <nav aria-label="Public navigation" className="sh-public-nav">
+              <a href="#registration" aria-current="page">For Business Owners</a>
+              <Link className="sh-login-link" to="/store-hub/login">Already registered? <strong>Sign in →</strong></Link>
+              <a className="sh-contact-link" href="mailto:support@trustnest.com"><Mail size={16} /> Contact Us</a>
+            </nav>
+          </header>
+          <main className="sh-registration-main" id="registration">
+            {children}
+          </main>
+          <footer className="sh-registration-footer">
+            <ShieldCheck size={18} aria-hidden="true" />
+            <span>Trusted by Home Essentials &amp; Tool Businesses</span>
+            <small>Built for a stronger, safer, and more connected marketplace.</small>
+          </footer>
         </div>
-      </section>
-
-      <main className="sh-registration-main" id="registration">
-        {children}
-      </main>
-
-      <footer className="sh-registration-footer">
-        <ShieldCheck size={18} aria-hidden="true" />
-        <span>Trusted by Home Essentials &amp; Tool Businesses</span>
-        <small>Built for a stronger, safer, and more connected marketplace.</small>
-      </footer>
-    </div>
+      </div>
+    </StepperSlotContext.Provider>
   );
 }
 
 // ── Stepper Component ───────────────────────────────────────────────────────
 
 function Stepper({ activeStep, onStepClick, completedSteps, isDark }) {
-  return (
+  const slot = useContext(StepperSlotContext);
+  const nav = (
     <nav aria-label="Business registration steps" className="sh-stepper" style={{ marginBottom: 28 }}>
       <div
         style={{
@@ -264,6 +265,7 @@ function Stepper({ activeStep, onStepClick, completedSteps, isDark }) {
       </div>
     </nav>
   );
+  return slot ? createPortal(nav, slot) : nav;
 }
 
 // ── Shared UI Primitives ────────────────────────────────────────────────────
@@ -491,30 +493,30 @@ function SecondaryButton({ onClick, type = 'button', disabled, children, id, isD
 
 // ── STEP 1: Owner-designated Manager details ─────────────────────────────────
 function Step1AccountSetup({ accountForm, setAccountForm, onContinue, isDark }) {
-  const [error,setError]=useState('');
-  const update=(field,value)=>setAccountForm((current)=>({...current,[field]:value}));
+  const [error, setError] = useState('');
+  const update = (field, value) => setAccountForm((current) => ({ ...current, [field]: value }));
   function submit(event) {
     event.preventDefault();
-    const name=[accountForm.firstName,accountForm.middleName,accountForm.lastName].map((part)=>part.trim()).filter(Boolean).join(' ');
-    if(name.length<2) return setError('Enter the full name of the Manager designated by the business Owner.');
-    if(name.length>120) return setError('The Manager’s full name must be 120 characters or fewer.');
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountForm.email.trim())) return setError('Enter the designated Manager email address.');
-    if(accountForm.phone.trim().length<5) return setError('Enter the designated Manager contact phone.');
+    const name = [accountForm.firstName, accountForm.middleName, accountForm.lastName].map((part) => part.trim()).filter(Boolean).join(' ');
+    if (name.length < 2) return setError('Enter the full name of the Manager designated by the business Owner.');
+    if (name.length > 120) return setError('The Manager’s full name must be 120 characters or fewer.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountForm.email.trim())) return setError('Enter the designated Manager email address.');
+    if (accountForm.phone.trim().length < 5) return setError('Enter the designated Manager contact phone.');
     setError('');
     onContinue();
   }
   return <section className="rounded-2xl border border-slate-200 bg-white p-6">
     <h2 className="text-lg font-extrabold">Step 1: Owner-designated Manager</h2>
     <p className="mt-2 text-sm text-slate-600">The business Owner submits these employee details to TrustNest Admin. The Owner does not create a Store Hub account. Admin provisions the Manager account after the business is verified.</p>
-    <ErrorBanner message={error}/>
+    <ErrorBanner message={error} />
     <form className="mt-5 grid gap-4" onSubmit={submit} noValidate>
-      <div className="sh-grid-2" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14}}>
-      <FieldGroup label="Manager first name" required htmlFor="manager-first-name" isDark={isDark}><TextInput id="manager-first-name" placeholder="e.g. Maria" value={accountForm.firstName} onChange={(event)=>update('firstName',event.target.value)} maxLength={80} required isDark={isDark} icon={UserRound}/></FieldGroup>
-      <FieldGroup label="Middle name" hint="optional" htmlFor="manager-middle-name" isDark={isDark}><TextInput id="manager-middle-name" placeholder="optional" value={accountForm.middleName} onChange={(event)=>update('middleName',event.target.value)} maxLength={80} isDark={isDark} icon={UserRound}/></FieldGroup>
+      <div className="sh-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <FieldGroup label="Manager first name" required htmlFor="manager-first-name" isDark={isDark}><TextInput id="manager-first-name" placeholder="e.g. Maria" value={accountForm.firstName} onChange={(event) => update('firstName', event.target.value)} maxLength={80} required isDark={isDark} icon={UserRound} /></FieldGroup>
+        <FieldGroup label="Middle name" hint="optional" htmlFor="manager-middle-name" isDark={isDark}><TextInput id="manager-middle-name" placeholder="optional" value={accountForm.middleName} onChange={(event) => update('middleName', event.target.value)} maxLength={80} isDark={isDark} icon={UserRound} /></FieldGroup>
       </div>
-      <FieldGroup label="Manager last name" required htmlFor="manager-last-name" isDark={isDark}><TextInput id="manager-last-name" placeholder="e.g. Santos" value={accountForm.lastName} onChange={(event)=>update('lastName',event.target.value)} maxLength={80} required isDark={isDark} icon={UserRound}/></FieldGroup>
-      <FieldGroup label="Manager email" hint="Contact and setup delivery; not the Store Hub sign-in ID" required htmlFor="manager-email" isDark={isDark}><TextInput id="manager-email" type="email" placeholder="maria.santos@example.com" value={accountForm.email} onChange={(event)=>update('email',event.target.value)} maxLength={254} required isDark={isDark} icon={Mail}/></FieldGroup>
-      <FieldGroup label="Manager contact phone" required htmlFor="manager-phone" isDark={isDark}><TextInput id="manager-phone" type="tel" placeholder="+63 917 123 4567" value={accountForm.phone} onChange={(event)=>update('phone',event.target.value)} maxLength={40} required isDark={isDark} icon={Phone}/></FieldGroup>
+      <FieldGroup label="Manager last name" required htmlFor="manager-last-name" isDark={isDark}><TextInput id="manager-last-name" placeholder="e.g. Santos" value={accountForm.lastName} onChange={(event) => update('lastName', event.target.value)} maxLength={80} required isDark={isDark} icon={UserRound} /></FieldGroup>
+      <FieldGroup label="Manager email" hint="Contact and setup delivery; not the Store Hub sign-in ID" required htmlFor="manager-email" isDark={isDark}><TextInput id="manager-email" type="email" placeholder="maria.santos@example.com" value={accountForm.email} onChange={(event) => update('email', event.target.value)} maxLength={254} required isDark={isDark} icon={Mail} /></FieldGroup>
+      <FieldGroup label="Manager contact phone" required htmlFor="manager-phone" isDark={isDark}><TextInput id="manager-phone" type="tel" placeholder="+63 917 123 4567" value={accountForm.phone} onChange={(event) => update('phone', event.target.value)} maxLength={40} required isDark={isDark} icon={Phone} /></FieldGroup>
       <div className="flex justify-end"><PrimaryButton type="submit">Continue to Business Identity <ArrowRight size={16} aria-hidden="true" /></PrimaryButton></div>
     </form>
   </section>;
@@ -1167,12 +1169,12 @@ function Step4Compliance({
 }
 
 // ── STEP 5: Owner application review ────────────────────────────────────────
-function Step5Payout({ acknowledged,setAcknowledged,onBack,onSubmit,busy,isDark }) {
-  const [error,setError]=useState('');
+function Step5Payout({ acknowledged, setAcknowledged, onBack, onSubmit, busy, isDark }) {
+  const [error, setError] = useState('');
   function submit(event) {
     event.preventDefault();
-    if(!acknowledged) return setError('Confirm that you are the legal business Owner and that the Manager details are your designation.');
-    setError('');onSubmit();
+    if (!acknowledged) return setError('Confirm that you are the legal business Owner and that the Manager details are your designation.');
+    setError(''); onSubmit();
   }
   return <section
     style={{
@@ -1188,7 +1190,7 @@ function Step5Payout({ acknowledged,setAcknowledged,onBack,onSubmit,busy,isDark 
     <p style={{ margin: '8px 0 0', fontSize: 14, color: isDark ? '#cbd5e1' : '#475569', lineHeight: 1.5 }}>
       Payout details are set up later by the provisioned Manager. This application records the legal Owner and the Owner-designated Manager for Admin review.
     </p>
-    <ErrorBanner message={error}/>
+    <ErrorBanner message={error} />
     <form onSubmit={submit} style={{ display: 'grid', gap: 20, marginTop: 20 }}>
       <label
         style={{
@@ -1208,7 +1210,7 @@ function Step5Payout({ acknowledged,setAcknowledged,onBack,onSubmit,busy,isDark 
         <input
           type="checkbox"
           checked={acknowledged}
-          onChange={(event)=>setAcknowledged(event.target.checked)}
+          onChange={(event) => setAcknowledged(event.target.checked)}
           style={{ marginTop: 4, accentColor: '#1677ff', flex: '0 0 auto' }}
         />
         <span>
@@ -1217,7 +1219,7 @@ function Step5Payout({ acknowledged,setAcknowledged,onBack,onSubmit,busy,isDark 
       </label>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
         <SecondaryButton onClick={onBack} disabled={busy} isDark={isDark}>← Back to verification details</SecondaryButton>
-        <PrimaryButton type="submit" id="register-business-submit" busy={busy}>{busy?'Submitting Owner application…':'Submit Owner application'}</PrimaryButton>
+        <PrimaryButton type="submit" id="register-business-submit" busy={busy}>{busy ? 'Submitting Owner application…' : 'Submit Owner application'}</PrimaryButton>
       </div>
     </form>
   </section>;
@@ -1226,21 +1228,21 @@ function Step5Payout({ acknowledged,setAcknowledged,onBack,onSubmit,busy,isDark 
 // ── REGISTRATION SUCCESS / PENDING STATE VIEW ───────────────────────────────
 
 function RegistrationSuccess({ result }) {
-  const [resending,setResending]=useState(false);
-  const [resendMessage,setResendMessage]=useState('');
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
   async function resendVerification() {
-    setResending(true);setResendMessage('');
+    setResending(true); setResendMessage('');
     try {
-      await authAPI.resendStoreHubPublicOwnerVerification(result.businessId,result.legalOwnerEmail);
+      await authAPI.resendStoreHubPublicOwnerVerification(result.businessId, result.legalOwnerEmail);
       setResendMessage('If the application and email match, a fresh Owner verification link has been sent.');
     } catch { setResendMessage('A verification link could not be sent. Please retry later.'); }
-    finally {setResending(false);}
+    finally { setResending(false); }
   }
   return <section className="rounded-2xl border border-emerald-200 bg-white p-8 text-center">
     <div className="text-5xl">✅</div>
     <h2 className="mt-3 text-2xl font-extrabold">Owner application submitted</h2>
-    <p className="mt-3 text-sm text-slate-600"><strong>{result.businessName}</strong> is awaiting Admin review. Verify the legal Owner email before Admin can approve the business. {result.emailVerificationSent?'A verification link was sent.':'The verification email was not confirmed as delivered.'}</p>
-    {!result.ownerEmailVerified&&<div className="mt-4"><button type="button" onClick={resendVerification} disabled={resending} className="rounded-lg border border-emerald-800 px-4 py-2 text-sm font-semibold text-emerald-900 disabled:opacity-60">{resending?'Sending…':'Resend Owner verification link'}</button>{resendMessage&&<p role="status" className="mt-2 text-sm text-slate-600">{resendMessage}</p>}</div>}
+    <p className="mt-3 text-sm text-slate-600"><strong>{result.businessName}</strong> is awaiting Admin review. Verify the legal Owner email before Admin can approve the business. {result.emailVerificationSent ? 'A verification link was sent.' : 'The verification email was not confirmed as delivered.'}</p>
+    {!result.ownerEmailVerified && <div className="mt-4"><button type="button" onClick={resendVerification} disabled={resending} className="rounded-lg border border-emerald-800 px-4 py-2 text-sm font-semibold text-emerald-900 disabled:opacity-60">{resending ? 'Sending…' : 'Resend Owner verification link'}</button>{resendMessage && <p role="status" className="mt-2 text-sm text-slate-600">{resendMessage}</p>}</div>}
     <dl className="mx-auto mt-5 grid max-w-xl gap-2 text-left text-sm">
       <div><dt className="font-semibold">Owner-designated Manager</dt><dd>{result.designatedManagerName} · {result.designatedManagerEmail}</dd></div>
       <div><dt className="font-semibold">Application reference</dt><dd className="break-all font-mono">{result.registrationId}</dd></div>
@@ -1357,7 +1359,7 @@ export default function StoreHubBusinessRegistrationPage() {
         businessContactNumber: businessForm.businessContactNumber.trim(),
         businessEmail: businessForm.businessEmail.trim() || undefined,
         websiteSocial: businessForm.websiteSocial.trim() || undefined,
-        designatedManagerName: [accountForm.firstName,accountForm.middleName,accountForm.lastName].map((part)=>part.trim()).filter(Boolean).join(' '),
+        designatedManagerName: [accountForm.firstName, accountForm.middleName, accountForm.lastName].map((part) => part.trim()).filter(Boolean).join(' '),
         designatedManagerEmail: accountForm.email.trim().toLowerCase(),
         designatedManagerPhone: accountForm.phone.trim(),
         legalOwnerName: ownershipForm.ownerRepresentativeName.trim(),
@@ -1371,7 +1373,7 @@ export default function StoreHubBusinessRegistrationPage() {
         taxNotApplicable: complianceForm.taxNotApplicable,
         proofOfAddressType: complianceForm.proofOfAddressType,
       };
-      const result = await authAPI.registerBusiness(payload,files,idempotencyKey);
+      const result = await authAPI.registerBusiness(payload, files, idempotencyKey);
       setSuccessResult({
         ...result,
         designatedManagerName: payload.designatedManagerName,
@@ -1436,69 +1438,69 @@ export default function StoreHubBusinessRegistrationPage() {
           </aside>
           <div className="sh-registration-form">
             <ErrorBanner message={submitError} />
-        {activeStep === 1 && (
-          <Step1AccountSetup
-            accountForm={accountForm}
-            setAccountForm={setAccountForm}
-            onContinue={() => {
-              setCompletedSteps((prev) => new Set([...prev, 1]));
-              setActiveStep(2);
-            }}
-            isDark={isDark}
-          />
-        )}
+            {activeStep === 1 && (
+              <Step1AccountSetup
+                accountForm={accountForm}
+                setAccountForm={setAccountForm}
+                onContinue={() => {
+                  setCompletedSteps((prev) => new Set([...prev, 1]));
+                  setActiveStep(2);
+                }}
+                isDark={isDark}
+              />
+            )}
 
-        {activeStep === 2 && (
-          <Step2BusinessIdentity
-            businessForm={businessForm}
-            setBusinessForm={setBusinessForm}
-            onBack={() => setActiveStep(1)}
-            onNext={() => {
-              setCompletedSteps((prev) => new Set([...prev, 2]));
-              setActiveStep(3);
-            }}
-            isDark={isDark}
-          />
-        )}
+            {activeStep === 2 && (
+              <Step2BusinessIdentity
+                businessForm={businessForm}
+                setBusinessForm={setBusinessForm}
+                onBack={() => setActiveStep(1)}
+                onNext={() => {
+                  setCompletedSteps((prev) => new Set([...prev, 2]));
+                  setActiveStep(3);
+                }}
+                isDark={isDark}
+              />
+            )}
 
-        {activeStep === 3 && (
-          <Step3Ownership
-            ownershipForm={ownershipForm}
-            setOwnershipForm={setOwnershipForm}
-            onBack={() => setActiveStep(2)}
-            onNext={() => {
-              setCompletedSteps((prev) => new Set([...prev, 3]));
-              setActiveStep(4);
-            }}
-            isDark={isDark}
-          />
-        )}
+            {activeStep === 3 && (
+              <Step3Ownership
+                ownershipForm={ownershipForm}
+                setOwnershipForm={setOwnershipForm}
+                onBack={() => setActiveStep(2)}
+                onNext={() => {
+                  setCompletedSteps((prev) => new Set([...prev, 3]));
+                  setActiveStep(4);
+                }}
+                isDark={isDark}
+              />
+            )}
 
-        {activeStep === 4 && (
-          <Step4Compliance
-            complianceForm={complianceForm}
-            setComplianceForm={setComplianceForm}
-            files={files}
-            setFiles={setFiles}
-            onBack={() => setActiveStep(3)}
-            onNext={() => {
-              setCompletedSteps((prev) => new Set([...prev, 4]));
-              setActiveStep(5);
-            }}
-            isDark={isDark}
-          />
-        )}
+            {activeStep === 4 && (
+              <Step4Compliance
+                complianceForm={complianceForm}
+                setComplianceForm={setComplianceForm}
+                files={files}
+                setFiles={setFiles}
+                onBack={() => setActiveStep(3)}
+                onNext={() => {
+                  setCompletedSteps((prev) => new Set([...prev, 4]));
+                  setActiveStep(5);
+                }}
+                isDark={isDark}
+              />
+            )}
 
-        {activeStep === 5 && (
-          <Step5Payout
-            acknowledged={acknowledged}
-            setAcknowledged={setAcknowledged}
-            onBack={() => setActiveStep(4)}
-            onSubmit={handleFinalSubmit}
-            busy={busy}
-            isDark={isDark}
-          />
-        )}
+            {activeStep === 5 && (
+              <Step5Payout
+                acknowledged={acknowledged}
+                setAcknowledged={setAcknowledged}
+                onBack={() => setActiveStep(4)}
+                onSubmit={handleFinalSubmit}
+                busy={busy}
+                isDark={isDark}
+              />
+            )}
           </div>
         </div>
       </div>
