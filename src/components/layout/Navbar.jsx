@@ -88,7 +88,7 @@ export default function Navbar() {
           />
 
           {/* ── Desktop Nav Links ──────────────────────────── */}
-          <div className="hidden md:flex items-center gap-1 ml-2">
+          <div className="hidden md:flex items-center gap-1 ml-2 tn-navbar-desktop-links">
             {navLinks.map((link) => (
               <NavItem key={link.href ?? link.to} link={link} location={location} />
             ))}
@@ -97,14 +97,14 @@ export default function Navbar() {
           {!isAuthenticated ? (
             <Link
               to="/seller/register-guide"
-              className="hidden lg:inline-flex items-center rounded-full border border-gold-400/50 px-3 py-1.5 text-xs font-semibold text-gold-600 transition-colors hover:border-gold-500 hover:bg-gold-100"
+              className="hidden lg:inline-flex items-center rounded-full border border-gold-400/50 px-3 py-1.5 text-xs font-semibold text-gold-600 transition-colors hover:border-gold-500 hover:bg-gold-100 tn-navbar-business-link"
             >
               Register my business shop
             </Link>
           ) : null}
 
           {/* ── Search Bar ────────────────────────────────── */}
-          <form onSubmit={handleSearch} className="flex-1 max-w-sm hidden sm:flex">
+          <form onSubmit={handleSearch} className="flex-1 max-w-sm hidden sm:flex tn-navbar-desktop-search">
             <div className="relative w-full">
               <input
                 type="search"
@@ -123,7 +123,7 @@ export default function Navbar() {
           {/* flex-shrink-0: on narrow authenticated views (avatar + notification bell +
               cart badge all present), this group must reflow rather than compress —
               icons/buttons collapsing into each other was a reported visual bug. */}
-          <div className="flex items-center gap-1 ml-auto flex-shrink-0">
+          <div className="flex items-center gap-1 ml-auto flex-shrink-0 tn-navbar-actions">
 
             {/* Theme Toggle */}
             <ThemeToggle />
@@ -243,7 +243,7 @@ export default function Navbar() {
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={mobileMenuOpen}
-              className="md:hidden p-2 rounded-xl text-gray-500 hover:text-navy-950 hover:bg-gray-100 transition-colors flex-shrink-0">
+              className="md:hidden p-2 rounded-xl text-gray-500 hover:text-navy-950 hover:bg-gray-100 transition-colors flex-shrink-0 tn-navbar-mobile-trigger">
               <div className="w-5 h-4 flex flex-col justify-between">
                 <span className={`h-0.5 bg-current rounded transition-all ${mobileMenuOpen ? 'rotate-45 translate-y-[7px]' : ''}`} />
                 <span className={`h-0.5 bg-current rounded transition-all ${mobileMenuOpen ? 'opacity-0' : ''}`} />
@@ -254,7 +254,7 @@ export default function Navbar() {
         </div>
 
         {/* ── Mobile Search ─────────────────────────────────── */}
-        <div className="sm:hidden pb-3">
+        <div className="sm:hidden pb-3 tn-navbar-mobile-search">
           <form onSubmit={handleSearch}>
             <div className="relative">
               <input

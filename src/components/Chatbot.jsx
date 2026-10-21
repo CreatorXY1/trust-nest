@@ -919,11 +919,93 @@ const STYLES = /* css */ `
   }
   .tn-footer strong { color: #ff9900; font-weight: 600; }
 
-  /* Responsive: shrink on narrow screens */
-  @media (max-width: 400px) {
-    .tn-root { bottom: 16px; right: 16px; }
-    .tn-panel { width: calc(100vw - 32px); }
-    .tn-root--storehub { bottom: max(16px, env(safe-area-inset-bottom)); right: max(16px, env(safe-area-inset-right)); }
+  /* Constrained phone viewports. Use width and height rather than a device
+     list so the same rules work in portrait, landscape, split-screen, and
+     browser chrome with a reduced visual viewport. Large viewports keep the
+     desktop panel width and spacing. */
+  @media (max-width: 600px), (max-height: 600px) {
+    .tn-root,
+    .tn-root.tn-root--storehub {
+      --tn-edge: clamp(8px, 3vw, 24px);
+      right: max(var(--tn-edge), env(safe-area-inset-right));
+      bottom: max(var(--tn-edge), env(safe-area-inset-bottom));
+      gap: clamp(6px, 2vw, 10px);
+    }
+
+    .tn-panel {
+      width: min(360px, calc(100vw - var(--tn-edge) - var(--tn-edge)));
+      max-height: calc(100vh - var(--tn-edge) - var(--tn-edge));
+      max-height: calc(100dvh - var(--tn-edge) - var(--tn-edge));
+      border-radius: clamp(14px, 4vw, 18px);
+    }
+
+    .tn-root.tn-root--storehub .tn-panel {
+      max-height: calc(100vh - var(--tn-edge) - var(--tn-edge));
+      max-height: calc(100dvh - var(--tn-edge) - var(--tn-edge));
+    }
+
+    .tn-header {
+      padding: 9px 12px;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .tn-header__avatar {
+      width: 30px;
+      height: 30px;
+    }
+
+    .tn-header__avatar .tn-avatar {
+      width: 27px;
+      height: 27px;
+    }
+
+    .tn-messages {
+      min-height: 0;
+      max-height: none;
+      padding: 9px 11px;
+      gap: 6px;
+    }
+
+    .tn-bubble {
+      padding: 7px 10px;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .tn-chips {
+      padding: 6px 10px 4px;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .tn-chip {
+      padding: 4px 8px;
+      font-size: 11px;
+    }
+
+    .tn-inputbar {
+      padding: 7px 10px;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .tn-input {
+      padding: 7px 10px;
+      font-size: 12px;
+    }
+
+    .tn-send-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+    }
+
+    .tn-footer {
+      padding: 5px 10px;
+      font-size: 9px;
+      flex-shrink: 0;
+    }
   }
 
   /* Dark mode */

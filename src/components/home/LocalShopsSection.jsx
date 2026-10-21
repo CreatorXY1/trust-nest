@@ -1,66 +1,50 @@
+import { ArrowRight, MapPin, Star, Store } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import TrustBadge from '../ui/TrustBadge';
 
-function getSellerName(product) {
+function sellerName(product) {
   return typeof product?.businessName === 'string' ? product.businessName.trim() : '';
 }
 
 export default function LocalShopsSection({ products = [] }) {
   const shops = [];
   const seen = new Set();
-
   for (const product of products) {
-    const name = getSellerName(product);
+    const name = sellerName(product);
     const key = name.toLowerCase();
     if (!name || seen.has(key)) continue;
     seen.add(key);
-    shops.push({ name, product, image: product.image ?? product.images?.[0] });
+    shops.push({ name, product });
     if (shops.length === 4) break;
   }
-
-  if (shops.length === 0) return null;
+  if (!shops.length) return null;
 
   return (
     <section className="tn-home-section tn-local-shops" aria-labelledby="local-shops-title">
       <div className="tn-section-heading">
         <div>
-          <p className="tn-section-eyebrow">A trusted connection</p>
-          <h2 id="local-shops-title" className="tn-section-title">Local shops.</h2>
-          <p className="tn-section-description">Meet the businesses behind products in the TrustNest catalog.</p>
+          <p className="tn-section-eyebrow">Verified local sellers</p>
+          <h2 id="local-shops-title" className="tn-section-title">Local shops. A trusted connection.</h2>
         </div>
-        <Link className="tn-section-link" to="/products">Explore the catalog <ArrowIcon /></Link>
+        <Link className="tn-section-link" to="/products">Browse all shops <ArrowRight aria-hidden="true" /></Link>
       </div>
-
       <div className="tn-local-shops__grid">
-        {shops.map(({ name, product, image }) => (
+        {shops.map(({ name, product }) => (
           <article className="tn-local-shop" key={name}>
-            <Link className="tn-local-shop__image" to={`/products/${product.id}`} aria-label={`View a product from ${name}`}>
-              {image ? <img src={image} alt="" loading="lazy" /> : <span aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>}
+            <Link className="tn-local-shop__media" to={`/products/${product.id}`} aria-label={`View ${name} listing`}>
+              {product?.images?.[0] || product?.image
+                ? <img src={product.images?.[0] || product.image} alt={product.name || `${name} listing`} loading="lazy" />
+                : <Store aria-hidden="true" />}
             </Link>
-            <div className="tn-local-shop__body">
-              <div className="tn-local-shop__seller">
-                <h3>{name}</h3>
-                <TrustBadge
-                  isVerified={product.sellerVerified}
-                  score={product.sellerTrustScore}
-                  category={product.sellerTrustCategory}
-                  size="sm"
-                />
-              </div>
-              <p>{product.category || 'Home & living'}</p>
-              <Link to={`/products/${product.id}`}>View a listing <ArrowIcon /></Link>
+            <div className="tn-local-shop__seller">
+              <span className="tn-local-shop__mark" aria-hidden="true"><Store /></span>
+              <div><h3>{name}</h3><span className="tn-local-shop__verified">{product.sellerVerified ? <><TrustBadge isVerified score={product.sellerTrustScore} category={product.sellerTrustCategory} size="sm" /> Verified seller</> : 'Local seller'}</span></div>
             </div>
+            <div className="tn-local-shop__meta"><span><MapPin aria-hidden="true" /> {product.category || 'Local shop'}</span>{product.name ? <span>{product.name}</span> : null}{product.rating ? <span><Star aria-hidden="true" /> {Number(product.rating).toFixed(1)} rating</span> : null}</div>
+            <Link className="tn-local-shop__link" to={`/products/${product.id}`}>View listing <ArrowRight aria-hidden="true" /></Link>
           </article>
         ))}
       </div>
     </section>
-  );
-}
-
-function ArrowIcon() {
-  return (
-    <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }

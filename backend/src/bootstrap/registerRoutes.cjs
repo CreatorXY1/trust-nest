@@ -5,6 +5,7 @@ const { EscrowService } = require('../services/EscrowService.cjs');
 const { registerSystemRoutes } = require('../routes/system.routes.cjs');
 const { registerAuthRoutes } = require('../routes/auth.routes.cjs');
 const { registerProductRoutes } = require('../routes/product.routes.cjs');
+const { registerHomepageRoutes } = require('../routes/homepage.routes.cjs');
 const { registerBuyerRoutes } = require('../routes/buyer.routes.cjs');
 const { registerOrderRoutes } = require('../routes/order.routes.cjs');
 const { registerSellerRoutes } = require('../routes/seller.routes.cjs');
@@ -133,6 +134,7 @@ function registerModularRoutes(app, deps) {
     registerEnrollmentRoutes(app, routeDeps);
     registerAnalyticsAdminRoutes(app, routeDeps);
     registerProductRoutes(app, routeDeps);
+    registerHomepageRoutes(app, routeDeps);
     registerOrderRoutes(app, routeDeps);
     registerSellerRoutes(app, routeDeps);
     registerWalletRoutes(app, routeDeps);

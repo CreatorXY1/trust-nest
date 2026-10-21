@@ -1,3 +1,5 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+
 export default function RailControls({
   railId,
   label = 'products',
@@ -16,7 +18,7 @@ export default function RailControls({
         disabled={!canScrollPrevious}
         onClick={onPrevious}
       >
-        <ArrowIcon direction="previous" />
+        <ChevronLeft aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -26,21 +28,8 @@ export default function RailControls({
         disabled={!canScrollNext}
         onClick={onNext}
       >
-        <ArrowIcon direction="next" />
+        <ChevronRight aria-hidden="true" />
       </button>
     </div>
-  );
-}
-
-function ArrowIcon({ direction }) {
-  const isPrevious = direction === 'previous';
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path
-        d={isPrevious ? 'M19 12H5m6-6-6 6 6 6' : 'M5 12h14m-6-6 6 6-6 6'}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }

@@ -216,6 +216,10 @@ export const productsAPI = {
   reviews: (id) => request(`/products/${id}/reviews`),
 };
 
+export const homepageAPI = {
+  content: () => request('/homepage/content'),
+};
+
 export const ordersAPI = {
   list: () => request('/orders', { auth: true }),
   detail: (id) => request(`/orders/${id}`, { auth: true }),
