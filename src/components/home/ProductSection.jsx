@@ -5,7 +5,7 @@ import { useHorizontalRail } from './useHorizontalRail';
 function ProductSectionSkeleton({ carousel = false }) {
   return (
     <div className={carousel ? 'tn-horizontal-rail tn-product-rail' : 'grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4'} aria-label="Loading products">
-      {Array.from({ length: 4 }).map((_, index) => (
+      {Array.from({ length: carousel ? 4 : 3 }).map((_, index) => (
         <div key={index} className="tn-product-skeleton" aria-hidden="true">
           <div className="tn-product-skeleton__media" />
           <div className="space-y-2 p-4">
@@ -30,6 +30,7 @@ export default function ProductSection({
   href = '/products',
   tone = 'default',
   carousel = false,
+  maxProducts = 6,
 }) {
   const railId = `${id}-rail`;
   const {
@@ -90,7 +91,7 @@ export default function ProductSection({
           aria-label={carousel ? `${title} carousel` : undefined}
           tabIndex={carousel ? 0 : undefined}
         >
-          {products.slice(0, carousel ? 8 : 4).map((product) => (
+          {products.slice(0, carousel ? 8 : maxProducts).map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
         </div>

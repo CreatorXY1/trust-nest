@@ -19,8 +19,9 @@ const CATEGORY_ICONS = {
 
 export default function CategoryQuickLinks({ products = [] }) {
   const imageByCategory = products.reduce((result, product) => {
-    if (product?.category && product?.image && !result[product.category]) {
-      result[product.category] = product.image;
+    const image = product?.image ?? product?.images?.[0];
+    if (product?.category && image && !result[product.category]) {
+      result[product.category] = image;
     }
     return result;
   }, {});

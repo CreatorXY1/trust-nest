@@ -47,6 +47,7 @@ function Shell({ children }) {
   const { theme } = useTheme();
   const isSellerGuide = location.pathname === '/seller/register-guide';
   const isBuyerRegistration = location.pathname === '/register';
+  const isHomePage = location.pathname === '/';
   const isAuthEntry = ['/login', '/register', '/store-hub/login'].includes(location.pathname);
   const isStoreHubRoute = location.pathname.startsWith('/store-hub')
     || (location.pathname === '/login' && typeof window !== 'undefined'
@@ -54,7 +55,7 @@ function Shell({ children }) {
   const isBuyerThemeEnabled = !isAuthEntry && !isStoreHubRoute;
 
   return (
-    <div className={`buyer-shell min-h-screen flex flex-col bg-white${isAuthEntry ? ' tn-auth-route' : ''}${isBuyerRegistration ? ' buyer-registration-shell' : ''}`} data-theme={isBuyerThemeEnabled ? theme : undefined}>
+    <div className={`buyer-shell min-h-screen flex flex-col bg-white${isAuthEntry ? ' tn-auth-route' : ''}${isBuyerRegistration ? ' buyer-registration-shell' : ''}${isHomePage ? ' tn-home-route' : ''}`} data-theme={isBuyerThemeEnabled ? theme : undefined}>
       {!isAuthEntry && <Navbar />}
       <main className={`flex-1${isAuthEntry ? ' tn-auth-route__main' : ' pt-6 pb-16'}${isBuyerRegistration ? ' buyer-registration-shell__main' : ''}`}>
         {isSellerGuide || isAuthEntry ? children : <div className="page-container">{children}</div>}

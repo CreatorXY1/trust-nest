@@ -5,6 +5,7 @@ import HowItWorksSection from '../components/home/HowItWorksSection';
 import ProductSection from '../components/home/ProductSection';
 import SellerCTASection from '../components/home/SellerCTASection';
 import SupportSection from '../components/home/SupportSection';
+import LocalShopsSection from '../components/home/LocalShopsSection';
 import TrustSignalsSection from '../components/home/TrustSignalsSection';
 import WhyTrustNestSection from '../components/home/WhyTrustNestSection';
 import { useAuth } from '../context/AuthContext';
@@ -169,46 +170,36 @@ export default function HomePage() {
         <HeroShowcase heroImage={heroImage} fallbackImage={heroFallbackImage} />
       </section>
 
-      <CategoryQuickLinks products={featuredProducts} />
+      <CategoryQuickLinks products={[...featuredProducts, ...newArrivals]} />
+
+      <ProductSection
+        id="new-arrivals"
+        eyebrow="Fresh from local shops"
+        title="Good finds, just arrived."
+        description="New products for the spaces you use every day."
+        products={newArrivals}
+        loading={loading}
+        error={newArrivalsError}
+        tone="white"
+      />
 
       <ProductSection
         id="featured-products"
-        eyebrow="Curated for the everyday"
-        title="Featured products"
+        eyebrow="Picked by the community"
+        title="Popular picks."
         description="Popular finds from the catalog, selected by real buyer activity."
         products={featuredProducts}
         loading={loading}
         error={featuredError}
-        tone="white"
-        carousel
+        tone="soft"
+        maxProducts={3}
       />
+
+      <LocalShopsSection products={[...featuredProducts, ...newArrivals]} />
 
       <WhyTrustNestSection />
 
-      <ProductSection
-        id="new-arrivals"
-        eyebrow="Fresh to the marketplace"
-        title="New arrivals"
-        description="Recently listed products worth a closer look."
-        products={newArrivals}
-        loading={loading}
-        error={newArrivalsError}
-        tone="soft"
-        carousel
-      />
-
       <HowItWorksSection />
-
-      <ProductSection
-        id="trending-products"
-        eyebrow="What shoppers are exploring"
-        title="Trending now"
-        description="A quick pulse on products getting attention across the marketplace."
-        products={featuredProducts.slice(4, 8).length > 0 ? featuredProducts.slice(4, 8) : featuredProducts.slice(0, 4)}
-        loading={loading}
-        error={featuredError}
-        tone="white"
-      />
 
       <TrustSignalsSection />
       <SellerCTASection />
@@ -249,12 +240,14 @@ function HeroShowcase({ heroImage, fallbackImage }) {
       </div>
       <div className="tn-home-hero__scrim" aria-hidden="true" />
       <div className="tn-home-hero__copy">
-        <h1 id="home-hero-title">Find the pieces that make home feel like yours.</h1>
+        <p className="tn-home-hero__eyebrow">TRUSTNEST · HOME &amp; LIVING</p>
+        <h1 id="home-hero-title">Everything for home, in one place.</h1>
         <p className="tn-home-hero__lede">
-          Explore furniture, appliances, kitchen finds, and tools from approved local sellers — all in one considered marketplace.
+          Find thoughtful home essentials, useful tools, and trusted local shops in one place.
         </p>
         <div className="tn-home-hero__actions">
-          <Link to="/products" className="tn-cta tn-cta--gold">Shop Now <ArrowIcon /></Link>
+          <Link to="/products" className="tn-cta tn-cta--gold">Shop the collection <ArrowIcon /></Link>
+          <a href="#categories" className="tn-cta tn-cta--quiet">Explore categories</a>
         </div>
         <div className="tn-home-hero__trust" aria-label="Marketplace benefits">
           <span><VerifiedIcon /> Verified sellers</span>
