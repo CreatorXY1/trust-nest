@@ -1,7 +1,7 @@
 'use strict';
 
 const { normalizeImageUrls } = require('../utils/sellerHelpers.cjs');
-const { mapProductMediaUrls } = require('../utils/productMediaUrls.cjs');
+const { mapProductMediaUrls, toProductMediaUrl } = require('../utils/productMediaUrls.cjs');
 
 class ProductService {
     constructor({ productRepository, normalizeCurrencyCode, normalizeProductTextList }) {
@@ -86,7 +86,7 @@ class ProductService {
             businessName: row.business_name,
             sellerName: row.business_name,
             businessCity: row.business_city ?? null,
-            businessProfileImageUrl: row.business_profile_image_url ?? null,
+            businessProfileImageUrl: toProductMediaUrl(row.business_profile_image_url),
             sellerVerified: row.seller_verified ?? false,
             escrowFee: parseFloat(row.escrow_fee ?? 2.50),
         };
