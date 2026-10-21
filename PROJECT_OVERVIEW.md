@@ -173,14 +173,13 @@ In addition to the Electron desktop application, a web-based **Admin Escrow Cent
 
 ### 4.3 Escrow & Payments
 
-- **Stripe integration** for payment intent creation and confirmation
-- **Two-step buyer checkout:** order creation reserves inventory in `PENDING`; escrow is recorded only after a matching successful Stripe/mock payment is confirmed as `PAYMENT_HELD`.
-- **Checkout idempotency:** buyer-scoped `checkoutKey` values prevent repeated checkout submissions from creating duplicate orders; payment-intent retries validate order ownership, amount, currency, and metadata.
-- **Stripe Elements checkout:** the buyer checkout page mounts the Stripe Payment Element using the build-time `VITE_STRIPE_PUBLISHABLE_KEY`; mock mode remains available when the backend Stripe secret is absent.
-- **Payment cancellation:** buyers can cancel a pending payment session; reserved order-item stock is restored and the order becomes `CANCELLED`.
+- **Xendit card checkout:** card buyers are redirected to Xendit's hosted Payment Session restricted to the `CARDS` channel; raw card details stay with Xendit.
+- **Two-step buyer checkout:** order creation reserves inventory in `PENDING`; escrow is recorded only after a matching Xendit payment-session completion or supported GCash/Maya payment callback moves the order to `PAYMENT_HELD`.
+- **Checkout idempotency:** buyer-scoped `checkoutKey` values prevent repeated checkout submissions from creating duplicate orders; payment-session reuse validates its order, amount, currency, country, and allowed channel.
+- **Legacy Stripe reconciliation:** Stripe routes and credentials remain optional for previously created PaymentIntents and webhook events; new card orders use Xendit.
 - **Financial arithmetic integrity:** escrow wallet, release, refund, adjustment, and ledger balance mutations use exact cent-based decimal operations before PostgreSQL `NUMERIC(14,2)` persistence; PostgreSQL numeric values are never concatenated as JavaScript strings.
 - **PaymentIntent lifecycle reuse:** valid stored intents are reused through `requires_payment_method`, `requires_confirmation`, `requires_action`, `processing`, and `succeeded`; a new intent is created only when the stored intent is `canceled`, while ownership, amount, currency, and metadata checks remain enforced.
-- **Stripe webhook** handler (`/api/webhooks/stripe`) for async payment lifecycle events
+- **Xendit webhooks** (`/api/webhooks/xendit`) for completed card Payment Sessions and captured e-wallet payments; webhook callback token validation remains server-side.
 - Payment flow: `PENDING` → `PAYMENT_HELD` → order confirmed → `COMPLETED` after buyer confirmation or verified delivery
 - QR code generation for delivery handover verification (`/api/orders/:id/qr`)
 - Order receipts confirmation endpoint

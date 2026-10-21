@@ -2581,12 +2581,13 @@ Seller: PATCH /api/seller/orders/:id/status
 
 > **Update 86 note:** Order creation no longer records escrow. The shared `recordPaymentHeld()` financial operation runs only after payment confirmation or a validated successful Stripe webhook, preserving the distinction between inventory reservation (`PENDING`) and secured funds (`PAYMENT_HELD`).
 
-### 10.2 Stripe Integration Notes
+### 10.2 Card and Xendit Integration Notes
 
-- **Mock mode:** If `STRIPE_SECRET_KEY` not set, payment routes exist but Stripe calls are skipped.
-- **Webhook endpoint:** `POST /api/webhooks/stripe` — used to handle async Stripe status changes.
-- **PaymentIntent reuse:** `BuyerService.createPaymentIntent()` validates stored intent metadata, amount, and currency before reuse. `requires_payment_method`, `requires_confirmation`, `requires_action`, `processing`, and `succeeded` are reusable for the same pending order; `canceled` requires a new retry intent. Unknown states are rejected rather than blindly reused.
-- **Exact Stripe amount validation:** order totals are converted to integer minor units without binary floating-point arithmetic before Stripe create/retrieve/webhook comparisons.
+- **New card checkout:** `BuyerService.createXenditPayment()` creates a Xendit Payment Session in `PAYMENT_LINK` mode, restricts the hosted checkout to `CARDS`, and stores the session ID while payment is pending. TrustNest never receives raw card details.
+- **Session verification:** the `payment_session.completed` webhook must pass Xendit's callback token and match the stored session ID, order reference, amount, PHP currency, Philippines country, and `PAYMENT_HELD` transition before escrow is recorded.
+- **Xendit e-wallets:** GCash and Maya continue through the Xendit Payments API v3 channel-specific redirect requests and the `payment.capture` webhook.
+- **Legacy Stripe reconciliation:** `/api/payments/intent` and `/api/webhooks/stripe` remain available for previously created Stripe PaymentIntents; new checkout UI no longer creates Stripe card intents.
+- **Hosted checkout URL validation:** card session redirects are accepted only for Xendit's documented hosted checkout and short-link hosts.
 
 ---
 

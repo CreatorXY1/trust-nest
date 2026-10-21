@@ -45,7 +45,7 @@ function createXenditReturnUrl(envName, orderId, fallbackEnvName = null) {
 function getXenditErrorDetails(payload) {
     const rawMessage = typeof payload?.message === 'string' ? payload.message : '';
     const message = rawMessage
-        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/[\n\t]+/g, ' ')
         .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
         .replace(/\b(sk|rk)_[A-Za-z0-9_-]+\b/g, '[redacted]')
         .slice(0, 300);
@@ -55,6 +55,19 @@ function getXenditErrorDetails(payload) {
         errorCode: typeof rawCode === 'string' || typeof rawCode === 'number' ? String(rawCode).slice(0, 100) : null,
         message: message || null,
     };
+}
+
+function getXenditHostedCheckoutUrl(value) {
+    let url;
+    try { url = new URL(value); } catch { return null; }
+    const allowedHosts = new Set([
+        'checkout.xendit.co',
+        'checkout-staging.xendit.co',
+        'xen.to',
+        'dev.xen.to',
+    ]);
+    return url.protocol === 'https:' && allowedHosts.has(url.hostname.toLowerCase())
+        && !url.username && !url.password ? url : null;
 }
 
 class BuyerService {
@@ -559,6 +572,9 @@ class BuyerService {
     async createXenditPayment({ orderId, userId }) {
         const order = await this.buyerRepository.findBuyerOrder(orderId, userId);
         if (!order) throw new BuyerServiceError('Order not found', 404);
+        if (order.payment_method === 'CARD') {
+            return this.createXenditCardSession({ order, userId });
+        }
         const channelCode = order.payment_method === 'GCASH' ? 'GCASH'
             : order.payment_method === 'MAYA' ? 'PAYMAYA' : null;
         if (!channelCode) throw new BuyerServiceError('This order does not use GCash or Maya.', 400);
@@ -635,17 +651,143 @@ class BuyerService {
         return { paymentIntentId: paymentRequestId, redirectUrl: parsedRedirectUrl.toString(), provider: 'XENDIT', channelCode };
     }
 
+    async createXenditCardSession({ order, userId }) {
+        if (!this.xendit?.secretKey) throw new BuyerServiceError('Xendit payments are not configured.', 503);
+        if (order.status === 'PAYMENT_HELD') {
+            return { paymentIntentId: order.payment_intent_id, status: order.status, provider: 'XENDIT' };
+        }
+        if (order.status !== 'PENDING') throw new BuyerServiceError(`Cannot pay an order in status: ${order.status}`, 400);
+
+        const headers = {
+            Authorization: `Basic ${Buffer.from(`${this.xendit.secretKey}:`).toString('base64')}`,
+            'Content-Type': 'application/json',
+        };
+        const validateSession = (session) => (
+            session?.reference_id === order.id
+            && session?.session_type === 'PAY'
+            && session?.mode === 'PAYMENT_LINK'
+            && session?.country === 'PH'
+            && session?.currency === 'PHP'
+            && Number(session?.amount) === Number(order.total)
+            && Array.isArray(session?.allowed_payment_channels)
+            && session.allowed_payment_channels.length === 1
+            && session.allowed_payment_channels[0] === 'CARDS'
+        );
+
+        if (order.payment_intent_id?.startsWith('ps-')) {
+            const existingResponse = await fetch(`https://api.xendit.co/sessions/${encodeURIComponent(order.payment_intent_id)}`, { headers });
+            const existingSession = await existingResponse.json().catch(() => null);
+            if (!existingResponse.ok) {
+                const providerError = getXenditErrorDetails(existingSession);
+                console.warn(JSON.stringify({ event: 'xendit_card_session_lookup_failed', httpStatus: existingResponse.status, ...providerError }));
+                throw new BuyerServiceError(providerError.message ?? 'Xendit could not retrieve the existing card checkout.', 502);
+            }
+            if (!validateSession(existingSession)) throw new BuyerServiceError('Xendit card checkout does not match this order.', 409);
+            if (existingSession.status === 'COMPLETED') {
+                const result = await this.completeXenditCardSession(existingSession);
+                return { paymentIntentId: result.paymentIntentId, status: result.status, provider: 'XENDIT' };
+            }
+            if (existingSession.status === 'ACTIVE') {
+                const existingRedirectUrl = getXenditHostedCheckoutUrl(existingSession.payment_link_url);
+                if (!existingRedirectUrl) throw new BuyerServiceError('Xendit did not return a valid card checkout link.', 502);
+                return { paymentIntentId: existingSession.payment_session_id, redirectUrl: existingRedirectUrl.toString(), provider: 'XENDIT', channelCode: 'CARDS' };
+            }
+            if (!['EXPIRED', 'CANCELED'].includes(existingSession.status)) {
+                throw new BuyerServiceError(`Xendit card checkout cannot be reused in status: ${existingSession.status}`, 409);
+            }
+        } else if (order.payment_intent_id) {
+            throw new BuyerServiceError('This order has a previous payment attempt that needs reconciliation before another card payment can be started.', 409);
+        }
+
+        const successReturnUrl = createXenditReturnUrl('XENDIT_SUCCESS_RETURN_URL', order.id);
+        const cancelReturnUrl = createXenditReturnUrl('XENDIT_CANCEL_RETURN_URL', order.id, 'XENDIT_FAILURE_RETURN_URL');
+        const response = await fetch('https://api.xendit.co/sessions', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+                reference_id: order.id,
+                session_type: 'PAY',
+                mode: 'PAYMENT_LINK',
+                amount: Number(order.total),
+                currency: 'PHP',
+                country: 'PH',
+                capture_method: 'AUTOMATIC',
+                allow_save_payment_method: 'DISABLED',
+                allowed_payment_channels: ['CARDS'],
+                locale: 'en',
+                description: `TrustNest order ${order.id}`,
+                success_return_url: successReturnUrl,
+                cancel_return_url: cancelReturnUrl,
+            }),
+        });
+        const payload = await response.json().catch(() => null);
+        const sessionId = payload?.payment_session_id;
+        const redirectUrl = getXenditHostedCheckoutUrl(payload?.payment_link_url);
+        if (!response.ok || !sessionId || !redirectUrl || !validateSession(payload)) {
+            const providerError = getXenditErrorDetails(payload);
+            console.warn(JSON.stringify({ event: 'xendit_card_session_rejected', httpStatus: response.status, ...providerError }));
+            throw new BuyerServiceError(providerError.message ?? 'Xendit card checkout could not be started.', 502);
+        }
+
+        await this.buyerRepository.updateOrderPaymentIntent(order.id, sessionId);
+        return { paymentIntentId: sessionId, redirectUrl: redirectUrl.toString(), provider: 'XENDIT', channelCode: 'CARDS' };
+    }
+
+    async completeXenditCardSession(session) {
+        const orderId = session?.reference_id;
+        const sessionId = session?.payment_session_id;
+        const paymentIntentId = session?.payment_request_id ?? session?.latest_payment_request_id ?? session?.payment_id;
+        if (!orderId || !sessionId || !paymentIntentId) throw new BuyerServiceError('Invalid Xendit card-session completion payload', 400);
+        if (session.status !== 'COMPLETED' || session.session_type !== 'PAY' || session.mode !== 'PAYMENT_LINK'
+            || session.country !== 'PH' || session.currency !== 'PHP') {
+            throw new BuyerServiceError('Xendit card session is not a completed Philippines card payment.', 400);
+        }
+
+        return this.buyerRepository.withTransaction(async (client) => {
+            const order = await this.buyerRepository.findOrderByIdOnClient(client, orderId);
+            if (!order) throw new BuyerServiceError('Payment does not match an order', 400);
+            if (order.status === 'PAYMENT_HELD') {
+                if (order.payment_intent_id === paymentIntentId) return { received: true, status: 'PAYMENT_HELD', paymentIntentId, idempotent: true };
+                throw new BuyerServiceError('Completed payment does not match this order', 400);
+            }
+            if (order.status !== 'PENDING' || order.payment_method !== 'CARD'
+                || order.payment_intent_id !== sessionId
+                || Number(session.amount) !== Number(order.total)) {
+                throw new BuyerServiceError('Completed payment does not match this order', 400);
+            }
+            const markedOrder = await this.buyerRepository.markPaymentHeld(client, {
+                orderId,
+                buyerId: order.buyer_id,
+                paymentIntentId,
+            });
+            if (!markedOrder) return { received: true, status: 'PAYMENT_HELD', paymentIntentId, idempotent: true };
+            await this.recordPaymentHeld(client, order, { performedBy: order.buyer_id, ip: null, userAgent: 'xendit-session-webhook' });
+            await this.appendOrderTrackingEvent(client, { orderId, status: 'PAYMENT_HELD', note: 'Payment secured in escrow' });
+            return { received: true, status: 'PAYMENT_HELD', paymentIntentId };
+        });
+    }
+
     async handleXenditWebhook({ body, callbackToken }) {
-        if (!callbackToken || callbackToken !== process.env.XENDIT_CALLBACK_TOKEN) throw new BuyerServiceError('Invalid Xendit callback token', 401);
         const data = body?.data ?? body;
         const event = body?.event ?? body?.event_type;
+        const expectedCallbackToken = event?.startsWith('payment_session.')
+            ? process.env.XENDIT_SESSION_CALLBACK_TOKEN ?? process.env.XENDIT_CALLBACK_TOKEN
+            : process.env.XENDIT_CALLBACK_TOKEN;
+        if (!callbackToken || callbackToken !== expectedCallbackToken) throw new BuyerServiceError('Invalid Xendit callback token', 401);
+        if (event === 'payment_session.completed') return this.completeXenditCardSession(data);
+        if (event === 'payment_session.expired') return { received: true, ignored: true };
         if (!['payment.capture', 'payment_request.payment.capture'].includes(event)) return { received: true, ignored: true };
         const paymentId = data?.payment_request_id ?? data?.id;
         const orderId = data?.reference_id ?? data?.metadata?.orderId;
         if (!paymentId || !orderId) throw new BuyerServiceError('Invalid Xendit webhook payload', 400);
         return this.buyerRepository.withTransaction(async (client) => {
             const order = await this.buyerRepository.findOrderByIdOnClient(client, orderId);
-            if (!order || order.payment_intent_id !== paymentId) throw new BuyerServiceError('Payment does not match an order', 400);
+            if (!order) throw new BuyerServiceError('Payment does not match an order', 400);
+            if (order.payment_method === 'CARD' && order.payment_intent_id?.startsWith('ps-')
+                && order.payment_intent_id !== paymentId) {
+                return { received: true, ignored: true };
+            }
+            if (order.payment_intent_id !== paymentId) throw new BuyerServiceError('Payment does not match an order', 400);
             if (Number(data.amount ?? data.request_amount) !== Number(order.total)) throw new BuyerServiceError('Payment amount does not match order', 400);
             if (order.status === 'PAYMENT_HELD') return { received: true, idempotent: true };
             if (order.status !== 'PENDING') throw new BuyerServiceError('Order is not payable', 409);

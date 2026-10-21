@@ -48,7 +48,8 @@ function validateEmail(name, { required = false } = {}) {
 console.log(`TrustNest production configuration validation (context: ${context})`);
 
 const requireExternal = isProductionLike || isCi;
-const requireStripe = requireExternal && isTruthy(process.env.REQUIRE_STRIPE_IN_PRODUCTION === undefined ? 'true' : process.env.REQUIRE_STRIPE_IN_PRODUCTION);
+const requireStripe = requireExternal && isTruthy(process.env.REQUIRE_STRIPE_IN_PRODUCTION ?? 'false');
+const requireXendit = requireExternal && isTruthy(process.env.REQUIRE_XENDIT_IN_PRODUCTION === undefined ? 'true' : process.env.REQUIRE_XENDIT_IN_PRODUCTION);
 const requireS3 = requireExternal && isTruthy(process.env.REQUIRE_S3_IN_PRODUCTION ?? 'false');
 const requireRedis = requireExternal && isTruthy(process.env.REQUIRE_REDIS_IN_PRODUCTION ?? 'false');
 const sensitiveEvidenceMode = String(process.env.SENSITIVE_EVIDENCE_STORAGE_MODE ?? 'disabled').trim().toLowerCase();
@@ -101,6 +102,22 @@ if (requireStripe) {
 } else {
     mark('STRIPE_SECRET_KEY', hasValue('STRIPE_SECRET_KEY') ? 'CONFIGURED' : 'MISSING', 'optional in this context');
     mark('STRIPE_WEBHOOK_SECRET', hasValue('STRIPE_WEBHOOK_SECRET') ? 'CONFIGURED' : 'MISSING', 'optional in this context');
+}
+
+if (requireXendit) {
+    if (!hasValue('XENDIT_SECRET_KEY')) mark('XENDIT_SECRET_KEY', 'MISSING', 'required for card and e-wallet payments', true);
+    else if (!/^xnd_(development|production)_/i.test(process.env.XENDIT_SECRET_KEY)
+        || (isProductionLike && !isCi && !/^xnd_production_/i.test(process.env.XENDIT_SECRET_KEY))) {
+        mark('XENDIT_SECRET_KEY', 'INVALID', 'must be an Xendit production API key for production', true);
+    } else mark('XENDIT_SECRET_KEY', 'CONFIGURED');
+    validateSecret('XENDIT_CALLBACK_TOKEN', { required: true, minLength: 32 });
+    validateSecret('XENDIT_SESSION_CALLBACK_TOKEN', { minLength: 32 });
+    validateUrl('XENDIT_SUCCESS_RETURN_URL', { required: true, protocols: ['https:'] });
+    validateUrl('XENDIT_FAILURE_RETURN_URL', { required: true, protocols: ['https:'] });
+    validateUrl('XENDIT_CANCEL_RETURN_URL', { required: true, protocols: ['https:'] });
+} else {
+    mark('XENDIT_SECRET_KEY', hasValue('XENDIT_SECRET_KEY') ? 'CONFIGURED' : 'MISSING', 'optional in this context');
+    mark('XENDIT_CALLBACK_TOKEN', hasValue('XENDIT_CALLBACK_TOKEN') ? 'CONFIGURED' : 'MISSING', 'optional in this context');
 }
 
 const emailProvider = String(process.env.PASSWORD_RESET_EMAIL_PROVIDER ?? '').trim().toLowerCase();

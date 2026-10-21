@@ -33,7 +33,7 @@ function formatInCurrency(amount, currencyCode) {
 }
 
 const PAYMENT_METHODS = [
-  { value: 'CARD', title: 'Card Payment', note: 'Pay securely through Stripe.' },
+  { value: 'CARD', title: 'Card Payment', note: 'Pay securely through Xendit.' },
   { value: 'GCASH', title: 'GCash', note: 'Pay securely through Xendit.', logo: '/payment-methods/gcash.webp' },
   { value: 'MAYA', title: 'Maya', note: 'Pay securely through Xendit.', logo: '/payment-methods/maya.png' },
   { value: 'COD', title: 'Cash on Delivery', note: 'Pay in cash when your order arrives.' },
@@ -90,8 +90,6 @@ export default function CheckoutPage() {
   const [loadingAddresses, setLoadingAddresses] = useState(true);
   const [savingAddress, setSavingAddress] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
-  const [confirmingPayment, setConfirmingPayment] = useState(false);
-  const [paymentSession, setPaymentSession] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('CARD');
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
@@ -99,7 +97,6 @@ export default function CheckoutPage() {
   const [locationError, setLocationError] = useState('');
   const [detectedLocation, setDetectedLocation] = useState(null);
   const [error, setError] = useState('');
-  const stripeElementsRef = useRef(null);
   const checkoutKeyRef = useRef(null);
 
   const shipping = isEmpty ? 0 : SHIPPING_FEE;
@@ -131,34 +128,6 @@ export default function CheckoutPage() {
       checkoutKeyRef.current ??= newCheckoutKey();
     }
   }, [checkoutFingerprint]);
-
-  useEffect(() => {
-    if (!paymentSession || paymentSession.mock) return undefined;
-    if (!paymentSession.clientSecret) {
-      setError('Payment setup did not return a client secret.');
-      return undefined;
-    }
-    if (!window.Stripe) {
-      setError('Stripe checkout is unavailable. Configure the frontend Stripe publishable key.');
-      return undefined;
-    }
-    const publishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
-    if (!publishableKey) {
-      setError('Stripe checkout is unavailable. Configure the frontend Stripe publishable key.');
-      return undefined;
-    }
-
-    const stripe = window.Stripe(publishableKey);
-    const elements = stripe.elements({ clientSecret: paymentSession.clientSecret });
-    const paymentElement = elements.create('payment');
-    paymentElement.mount('#stripe-payment-element');
-    stripeElementsRef.current = { stripe, elements, paymentElement };
-
-    return () => {
-      paymentElement.destroy();
-      stripeElementsRef.current = null;
-    };
-  }, [paymentSession]);
 
   useEffect(() => {
     let ignore = false;
@@ -286,17 +255,7 @@ export default function CheckoutPage() {
     navigate(`/orders/${orderId}`, { replace: true });
   }
 
-  async function handleConfirmedPayment(orderId, paymentIntentId) {
-    const data = await paymentsAPI.confirm({ orderId, paymentIntentId });
-    if (data.status !== 'PAYMENT_HELD') throw new Error('Payment was not secured in escrow.');
-    finishCheckout(orderId);
-  }
-
   async function handlePlaceOrder() {
-    if (paymentSession) {
-      await handleConfirmPayment();
-      return;
-    }
     if (isEmpty) {
       setError('Your cart is empty.');
       return;
@@ -340,66 +299,19 @@ export default function CheckoutPage() {
         return;
       }
 
-      if (paymentMethod === 'GCASH' || paymentMethod === 'MAYA') {
+      if (paymentMethod === 'CARD' || paymentMethod === 'GCASH' || paymentMethod === 'MAYA') {
         const xendit = await paymentsAPI.createXendit(data.orderId);
+        if (xendit.status === 'PAYMENT_HELD') {
+          finishCheckout(data.orderId);
+          return;
+        }
         window.location.assign(xendit.redirectUrl);
         return;
       }
-      const intent = await paymentsAPI.createIntent(data.orderId);
-      if (intent.status === 'PAYMENT_HELD') {
-        finishCheckout(data.orderId);
-        return;
-      }
-      setPaymentSession({
-        orderId: data.orderId,
-        paymentIntentId: intent.paymentIntentId,
-        clientSecret: intent.clientSecret,
-        mock: Boolean(intent.mock),
-      });
-      if (intent.mock) await handleConfirmedPayment(data.orderId, intent.paymentIntentId);
     } catch (err) {
       setError(err.message ?? 'Failed to place order.');
     } finally {
       setPlacingOrder(false);
-    }
-  }
-
-  async function handleConfirmPayment() {
-    if (!paymentSession) return;
-    try {
-      setConfirmingPayment(true);
-      setError('');
-      if (paymentSession.mock) {
-        await handleConfirmedPayment(paymentSession.orderId, paymentSession.paymentIntentId);
-        return;
-      }
-      const current = stripeElementsRef.current;
-      if (!current) throw new Error('Payment form is not ready yet.');
-      const result = await current.stripe.confirmPayment({
-        elements: current.elements,
-        redirect: 'if_required',
-      });
-      if (result.error) throw new Error(result.error.message ?? 'Stripe payment confirmation failed.');
-      if (result.paymentIntent?.status !== 'succeeded') throw new Error('Stripe payment was not completed.');
-      await handleConfirmedPayment(paymentSession.orderId, result.paymentIntent.id);
-    } catch (err) {
-      setError(err.message ?? 'Payment confirmation failed.');
-    } finally {
-      setConfirmingPayment(false);
-    }
-  }
-
-  async function handleCancelPayment() {
-    if (!paymentSession) return;
-    try {
-      setConfirmingPayment(true);
-      await paymentsAPI.cancel(paymentSession.orderId);
-      setPaymentSession(null);
-      navigate('/cart', { replace: true });
-    } catch (err) {
-      setError(err.message ?? 'Failed to cancel payment.');
-    } finally {
-      setConfirmingPayment(false);
     }
   }
 
@@ -592,7 +504,6 @@ export default function CheckoutPage() {
                   name="paymentMethod"
                   checked={paymentMethod === option.value}
                   onChange={() => setPaymentMethod(option.value)}
-                  disabled={Boolean(paymentSession)}
                   className="mt-1"
                 />
                 <span className="flex min-w-0 flex-1 items-center gap-3">
@@ -612,15 +523,14 @@ export default function CheckoutPage() {
               </label>
             ))}
           </div>
-          {paymentMethod === 'COD' && !paymentSession ? (
+          {paymentMethod === 'COD' ? (
             <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
               Pay the full order total in cash to the delivery partner when your order arrives. Please keep the exact amount ready when possible.
             </div>
           ) : null}
-          {paymentSession && !paymentSession.mock ? (
+          {paymentMethod !== 'COD' ? (
             <div className="mt-5 space-y-3 border-t border-gray-200 pt-4">
-              <p className="text-sm text-slate-muted">Complete the payment before the order is secured in escrow.</p>
-              <div id="stripe-payment-element" className="rounded-xl border border-gray-200 bg-white p-4" />
+              <p className="text-sm text-slate-muted">You’ll continue to Xendit’s secure checkout to complete payment. The order is secured in escrow after Xendit confirms payment.</p>
             </div>
           ) : null}
         </article>
@@ -689,19 +599,13 @@ export default function CheckoutPage() {
           </div>
         ) : <EscrowBadge size="lg" />}
 
-        <Button fullWidth size="lg" loading={placingOrder || confirmingPayment} onClick={handlePlaceOrder}>
-          {paymentSession ? 'Pay securely' : paymentMethod === 'COD' ? 'Place order' : 'Continue to payment'}
+        <Button fullWidth size="lg" loading={placingOrder} onClick={handlePlaceOrder}>
+          {paymentMethod === 'COD' ? 'Place order' : 'Continue to payment'}
         </Button>
 
-        {paymentSession ? (
-          <button type="button" onClick={handleCancelPayment} className="block w-full text-center text-sm text-slate-muted hover:text-slate-text">
-            Cancel payment
-          </button>
-        ) : (
-          <Link to="/cart" className="block text-center text-sm text-slate-muted hover:text-slate-text">
-            Back to cart
-          </Link>
-        )}
+        <Link to="/cart" className="block text-center text-sm text-slate-muted hover:text-slate-text">
+          Back to cart
+        </Link>
       </aside>
 
       <Modal

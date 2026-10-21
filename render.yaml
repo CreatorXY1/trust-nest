@@ -52,11 +52,25 @@ services:
       - key: PASSWORD_RESET_EMAIL_FROM_NAME
         sync: false
       - key: REQUIRE_STRIPE_IN_PRODUCTION
-        value: "true"
+        value: "false"
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
+      - key: REQUIRE_XENDIT_IN_PRODUCTION
+        value: "true"
+      - key: XENDIT_SECRET_KEY
+        sync: false
+      - key: XENDIT_CALLBACK_TOKEN
+        sync: false
+      - key: XENDIT_SESSION_CALLBACK_TOKEN
+        sync: false
+      - key: XENDIT_SUCCESS_RETURN_URL
+        value: https://trustnest.me/orders
+      - key: XENDIT_FAILURE_RETURN_URL
+        value: https://trustnest.me/orders
+      - key: XENDIT_CANCEL_RETURN_URL
+        value: https://trustnest.me/orders
       - key: REQUIRE_S3_IN_PRODUCTION
         value: "true"
       - key: AWS_ACCESS_KEY_ID
@@ -83,8 +97,6 @@ services:
         sync: false
       - key: VITE_API_BASE
         value: /api
-      - key: VITE_STRIPE_PUBLISHABLE_KEY
-        sync: false
       - key: VITE_CHATBOT_API_URL
         value: /api/chatbot
       # Google OAuth — set these in the Render dashboard

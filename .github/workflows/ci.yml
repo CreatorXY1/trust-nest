@@ -76,6 +76,11 @@ jobs:
           VITE_API_BASE: /api
           STRIPE_SECRET_KEY: ${{ secrets.CI_STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.CI_STRIPE_WEBHOOK_SECRET }}
+          XENDIT_SECRET_KEY: xnd_development_ci_placeholder
+          XENDIT_CALLBACK_TOKEN: ci-only-not-a-real-xendit-token-000000
+          XENDIT_SUCCESS_RETURN_URL: https://trustnest.invalid/orders?payment=success
+          XENDIT_FAILURE_RETURN_URL: https://trustnest.invalid/orders?payment=failed
+          XENDIT_CANCEL_RETURN_URL: https://trustnest.invalid/orders?payment=cancelled
           PASSWORD_RESET_EMAIL_PROVIDER: sendgrid
           SENDGRID_API_KEY: ${{ secrets.CI_SENDGRID_API_KEY }}
           PASSWORD_RESET_EMAIL_FROM: ci@trustnest.invalid

@@ -9,6 +9,7 @@ const createAddressMock = vi.fn();
 const setDefaultAddressMock = vi.fn();
 const createOrderMock = vi.fn();
 const createIntentMock = vi.fn();
+const createXenditMock = vi.fn();
 const confirmPaymentMock = vi.fn();
 const cancelPaymentMock = vi.fn();
 const clearCartMock = vi.fn();
@@ -61,6 +62,7 @@ vi.mock('../../services/api', () => ({
   },
   paymentsAPI: {
     createIntent: (...args) => createIntentMock(...args),
+    createXendit: (...args) => createXenditMock(...args),
     confirm: (...args) => confirmPaymentMock(...args),
     cancel: (...args) => cancelPaymentMock(...args),
   },
@@ -157,7 +159,7 @@ describe('CheckoutPage location autofill', () => {
     expect(getField(/^Country$/)).toHaveValue('Philippines');
   });
 
-  it('creates a pending order, confirms its payment, and clears the cart only after escrow confirmation', async () => {
+  it('creates a pending card order and starts its Xendit checkout', async () => {
     const user = userEvent.setup();
     listAddressesMock.mockResolvedValue({
       addresses: [{
@@ -173,13 +175,7 @@ describe('CheckoutPage location autofill', () => {
       }],
     });
     createOrderMock.mockResolvedValue({ orderId: 'ORD-1', status: 'PENDING' });
-    createIntentMock.mockResolvedValue({
-      paymentIntentId: 'pi_mock_1',
-      clientSecret: 'pi_mock_1_secret_test',
-      mock: true,
-      status: 'succeeded',
-    });
-    confirmPaymentMock.mockResolvedValue({ success: true, status: 'PAYMENT_HELD' });
+    createXenditMock.mockResolvedValue({ status: 'PAYMENT_HELD' });
 
     render(
       <MemoryRouter>
@@ -195,16 +191,12 @@ describe('CheckoutPage location autofill', () => {
         checkoutKey: expect.any(String),
         paymentMethod: 'CARD',
       }));
-      expect(createIntentMock).toHaveBeenCalledWith('ORD-1');
-      expect(confirmPaymentMock).toHaveBeenCalledWith({
-        orderId: 'ORD-1',
-        paymentIntentId: 'pi_mock_1',
-      });
+      expect(createXenditMock).toHaveBeenCalledWith('ORD-1');
       expect(clearCartMock).toHaveBeenCalledTimes(1);
     });
   });
 
-  it('places a cash-on-delivery order without creating a Stripe payment intent', async () => {
+  it('places a cash-on-delivery order without starting an online payment', async () => {
     const user = userEvent.setup();
     listAddressesMock.mockResolvedValue({
       addresses: [{
