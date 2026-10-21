@@ -341,7 +341,7 @@ class BuyerService {
                 const p = productsMap[item.productId];
                 if (!p) throw new BuyerServiceError(`Product ${item.productId} not found`, 400);
                 if (p.stock < item.quantity) throw new BuyerServiceError(`Insufficient stock for ${p.name}`, 400);
-                const itemUnitPrice = parseFloat(p.seller_price ?? p.price);
+                const itemUnitPrice = parseFloat(p.effective_seller_price ?? p.seller_price ?? p.price);
                 subtotal += itemUnitPrice * item.quantity;
                 const itemPrice = itemUnitPrice * item.quantity;
                 if (normalizedPaymentMethod === 'CARD') {
@@ -377,7 +377,7 @@ class BuyerService {
                     sellerId: p.seller_id,
                     businessId: productBusinessIds.get(p.id),
                     quantity: item.quantity,
-                    price: p.seller_price ?? p.price,
+                    price: p.effective_seller_price ?? p.seller_price ?? p.price,
                 });
                 await this.buyerRepository.decrementProductStock(client, item.productId, item.quantity);
             }

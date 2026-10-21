@@ -1,6 +1,6 @@
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useTheme } from '../../context/ThemeContext';
+import { DeliveryThemeProvider, useDeliveryTheme } from '../../context/DeliveryThemeContext';
 import { PageLoader } from '../ui/Spinner';
 import BrandLogo from './BrandLogo';
 import { LayoutDashboard, ListTodo, LogOut, Moon, Settings, Sun } from 'lucide-react';
@@ -17,7 +17,7 @@ export function getDeliveryPortalPaths() {
 
 export function DeliveryPortalShell({ children }) {
   const { user, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme } = useDeliveryTheme();
   const navigate = useNavigate();
   const paths = getDeliveryPortalPaths();
 
@@ -120,12 +120,12 @@ export function DeliveryPortalAuthLayout() {
   if (loading) return <PageLoader />;
   if (isAuthenticated) {
     if (!storeHubContext || storeHubContext.interface !== 'delivery') {
-      return <DeliveryPortalShell><DeliveryAccessUnavailable /></DeliveryPortalShell>;
+      return <DeliveryThemeProvider><DeliveryPortalShell><DeliveryAccessUnavailable /></DeliveryPortalShell></DeliveryThemeProvider>;
     }
     return <Navigate to={paths.home} replace />;
   }
 
-  return <DeliveryPortalShell><Outlet /></DeliveryPortalShell>;
+  return <DeliveryThemeProvider><DeliveryPortalShell><Outlet /></DeliveryPortalShell></DeliveryThemeProvider>;
 }
 
 export function DeliveryPortalProtectedLayout() {
@@ -138,8 +138,8 @@ export function DeliveryPortalProtectedLayout() {
     return <Navigate to={paths.login} replace state={{ from: `${location.pathname}${location.search}` }} />;
   }
   if (storeHubContext?.interface !== 'delivery' || storeHubContext?.accessMode !== 'OPERATIONAL') {
-    return <DeliveryPortalShell><DeliveryAccessUnavailable /></DeliveryPortalShell>;
+    return <DeliveryThemeProvider><DeliveryPortalShell><DeliveryAccessUnavailable /></DeliveryPortalShell></DeliveryThemeProvider>;
   }
 
-  return <DeliveryPortalShell><Outlet /></DeliveryPortalShell>;
+  return <DeliveryThemeProvider><DeliveryPortalShell><Outlet /></DeliveryPortalShell></DeliveryThemeProvider>;
 }

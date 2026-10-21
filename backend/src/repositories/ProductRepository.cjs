@@ -6,6 +6,8 @@ class ProductRepository {
     }
 
     async listProducts({ q, category, sort, minPrice, maxPrice, limit, offset }) {
+        const effectivePrice = `(CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL
+            THEN ROUND(cp.original_price * (100 - cp.discount_percent)::numeric / 100, 2) ELSE p.price END)`;
         const where = [
             'p.is_active = true','p.archived_at IS NULL','p.purged_at IS NULL',
             `(p.product_origin <> 'STORE_HUB_BUSINESS' OR (
@@ -22,19 +24,28 @@ class ProductRepository {
 
         if (q) { where.push(`(COALESCE(cp.name,p.name) ILIKE $${idx} OR COALESCE(cp.description,p.description) ILIKE $${idx})`); params.push(`%${q}%`); idx++; }
         if (category) { where.push(`COALESCE(cp.category,p.category) = $${idx}`); params.push(category); idx++; }
-        if (minPrice) { where.push(`p.price >= $${idx}`); params.push(parseFloat(minPrice)); idx++; }
-        if (maxPrice) { where.push(`p.price <= $${idx}`); params.push(parseFloat(maxPrice)); idx++; }
+        if (minPrice) { where.push(`${effectivePrice} >= $${idx}`); params.push(parseFloat(minPrice)); idx++; }
+        if (maxPrice) { where.push(`${effectivePrice} <= $${idx}`); params.push(parseFloat(maxPrice)); idx++; }
 
         const orderClause = {
             popular: 'p.sales_count DESC',
             newest: 'p.created_at DESC',
-            price_asc: 'p.price ASC',
-            price_desc: 'p.price DESC',
+            price_asc: `${effectivePrice} ASC`,
+            price_desc: `${effectivePrice} DESC`,
             rating: 'p.avg_rating DESC',
         }[sort] ?? 'p.sales_count DESC';
 
         const sql = `
-      SELECT p.id, COALESCE(cp.name,p.name) AS name, p.price, p.original_price, p.seller_currency, p.seller_price, p.seller_original_price, p.discount,
+      SELECT p.id, COALESCE(cp.name,p.name) AS name,
+             CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL
+                  THEN ROUND(cp.original_price * (100 - cp.discount_percent)::numeric / 100, 2) ELSE p.price END AS price,
+             p.original_price, p.seller_currency,
+             CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL
+                  THEN ROUND(cp.original_price * (100 - cp.discount_percent)::numeric / 100, 2) ELSE p.seller_price END AS effective_seller_price,
+             CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL
+                  THEN cp.original_price ELSE p.seller_original_price END AS effective_seller_original_price,
+             CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL
+                  THEN cp.discount_percent ELSE p.discount END AS effective_discount,
              p.images, p.avg_rating, p.review_count,
              p.stock, COALESCE(cp.category,p.category) AS category, p.condition, p.condition_note, p.seller_id, p.escrow_fee,
              COALESCE(NULLIF(BTRIM(b.display_name), ''), NULLIF(BTRIM(b.legal_name), ''),
@@ -65,6 +76,14 @@ class ProductRepository {
         const result = await this.db.query(
             `SELECT p.*,COALESCE(cp.name,p.name) AS catalog_name,COALESCE(cp.description,p.description) AS catalog_description,
                          COALESCE(cp.category,p.category) AS catalog_category,cp.sku AS catalog_sku,
+                         CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL
+                              THEN ROUND(cp.original_price * (100 - cp.discount_percent)::numeric / 100, 2) ELSE p.price END AS effective_price,
+                         CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL
+                              THEN ROUND(cp.original_price * (100 - cp.discount_percent)::numeric / 100, 2) ELSE p.seller_price END AS effective_seller_price,
+                         CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL
+                              THEN cp.original_price ELSE p.seller_original_price END AS effective_seller_original_price,
+                         CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL
+                              THEN cp.discount_percent ELSE p.discount END AS effective_discount,
                          COALESCE(NULLIF(BTRIM(b.display_name), ''), NULLIF(BTRIM(b.legal_name), ''),
                                   NULLIF(BTRIM(u.store_name), ''), 'Verified business') AS business_name,
                          u.is_verified AS seller_verified,

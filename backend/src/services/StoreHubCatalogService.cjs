@@ -27,9 +27,11 @@ class StoreHubCatalogService {
             ? null : Number(input.originalPrice);
         const discountPercent = input?.discountPercent === '' || input?.discountPercent == null
             ? 0 : Number(input.discountPercent);
-        const finalPrice = input?.finalPrice === '' || input?.finalPrice == null
-            ? (originalPrice == null ? null : Math.round(originalPrice * (100 - discountPercent)) / 100)
-            : Number(input.finalPrice);
+        // Discount % is authoritative. Never persist an independently supplied
+        // final price that contradicts the advertised percentage.
+        const finalPrice = originalPrice == null
+            ? null
+            : Math.round(originalPrice * (100 - discountPercent)) / 100;
         const stockQuantity = Number(input?.stockQuantity ?? 0);
         const escrowFeePercent = Number(input?.escrowFeePercent ?? 2.5);
         const specifications = Array.isArray(input?.specifications) ? input.specifications : [];
@@ -60,6 +62,7 @@ class StoreHubCatalogService {
         if(!Number.isInteger(stockQuantity)||stockQuantity<0)throw new StoreHubCatalogError('Stock quantity must be a non-negative integer.',400,'INVALID_STOCK');
         if(originalPrice!==null&&(!Number.isFinite(originalPrice)||originalPrice<0))throw new StoreHubCatalogError('Original price must be a non-negative number.',400,'INVALID_ORIGINAL_PRICE');
         if(!Number.isInteger(discountPercent)||discountPercent<0||discountPercent>100)throw new StoreHubCatalogError('Discount must be between 0 and 100.',400,'INVALID_DISCOUNT');
+        if(originalPrice===null&&discountPercent>0)throw new StoreHubCatalogError('An original price is required when a discount is set.',400,'INVALID_DISCOUNT_PRICE');
         if(finalPrice!==null&&(!Number.isFinite(finalPrice)||finalPrice<0||originalPrice===null||finalPrice>originalPrice))throw new StoreHubCatalogError('Final price must be valid and cannot exceed the original price.',400,'INVALID_FINAL_PRICE');
         if(!Number.isFinite(escrowFeePercent)||escrowFeePercent<0)throw new StoreHubCatalogError('Escrow fee must be a non-negative number.',400,'INVALID_ESCROW_FEE');
         if(specifications.length>60||variants.length>60)throw new StoreHubCatalogError('Specifications and variants cannot exceed 60 entries each.',400,'INVALID_PRODUCT_DETAILS');
@@ -69,7 +72,10 @@ class StoreHubCatalogService {
     async list({businessId,includeInactive=false}) {
         if(!businessId)throw new StoreHubCatalogError('Business context is required.',403,'BUSINESS_REQUIRED');
         const products = await this.repository.list(businessId,{includeInactive});
-        return {products:products.map((product)=>({...product,images:mapProductMediaUrls(product.images)}))};
+        return {products:products.map((product)=>({...product,
+            final_price:product.original_price == null ? null : Math.round(Number(product.original_price) * (100 - Number(product.discount_percent))) / 100,
+            images:mapProductMediaUrls(product.images),
+        }))};
     }
 
     async create({businessId,actorId,body,files=[]}) {

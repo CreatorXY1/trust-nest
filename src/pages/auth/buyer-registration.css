@@ -461,18 +461,29 @@
   overflow-x: clip;
   overflow-y: auto;
   background-color: #2c1d16;
-  background-image: url('/images/auth/kitchen-tools-background.jpg');
-  background-size: 100% 100%;
-  background-position: center;
+  background-image: url('/images/auth/buyer-register-cozy-living-room.jpg');
+  background-size: cover;
+  background-position: center 54%;
   background-repeat: no-repeat;
 }
 .buyer-signup::before {
   display: none;
 }
-.buyer-signup__brand-name { color:#382619; text-shadow:0 1px 4px rgba(255,250,242,.72); }
-.buyer-signup__brand-name span { color:#a94e18; -webkit-text-fill-color:#a94e18; }
-.buyer-signup__brand-caption { color:#503a2b; text-shadow:0 1px 4px rgba(255,250,242,.8); }
-.buyer-signup__intro { text-shadow:0 1px 10px rgba(255,250,242,.72); }
+.buyer-signup__brand {
+  position: absolute;
+  z-index: 3;
+  top: max(1rem, env(safe-area-inset-top));
+  left: max(1rem, env(safe-area-inset-left));
+  padding: .45rem .8rem .45rem .5rem;
+  border: 1px solid rgba(255, 238, 218, .72);
+  border-radius: 999px;
+  background: rgba(47, 31, 23, .92);
+  box-shadow: 0 5px 18px rgba(26, 16, 10, .28);
+}
+.buyer-signup__brand-name { color:#fffaf2; text-shadow:none; }
+.buyer-signup__brand-name span { color:#f4bb79; -webkit-text-fill-color:#f4bb79; }
+.buyer-signup__brand-caption { color:#f0dfcb; text-shadow:none; }
+.buyer-signup__intro { text-shadow:0 1px 6px rgba(255,248,239,.94),0 2px 18px rgba(255,248,239,.8); }
 .buyer-signup__intro h2,.buyer-signup__intro p { color:#2d2119; }
 .buyer-signup__brand-icon {
   display:block;
@@ -481,8 +492,8 @@
   padding:.28rem;
   border-radius:50%;
   object-fit:contain;
-  background:rgba(255,248,239,.12) !important;
-  border:1px solid rgba(255,239,218,.3) !important;
+  background:#fff8ee !important;
+  border:1px solid #fff0db !important;
   box-shadow:0 3px 16px rgba(23,14,9,.22) !important;
 }
 .buyer-signup__brand { gap:.75rem; }
@@ -496,6 +507,24 @@
   -webkit-backdrop-filter:blur(9px) saturate(112%);
   backdrop-filter:blur(9px) saturate(112%);
 }
+.buyer-signup__form label:not(.buyer-signup__terms) { color:#fff5e9 !important; }
+.buyer-signup__form .form-input { border-color:rgba(205,164,128,.72); background:rgba(35,25,20,.68); color:#fff8ef; }
+.buyer-signup__form .form-input::placeholder { color:#e0c8b1; }
+.buyer-signup__form .form-input:focus { border-color:#e8ad72; box-shadow:0 0 0 3px rgba(232,173,114,.24); }
+.buyer-signup__form .relative > span:first-child,.buyer-signup__form .password-toggle { color:#f1d8c0; }
+.buyer-signup__requirements { border-color:rgba(221,184,151,.42); background:rgba(37,27,21,.62); }
+.buyer-signup__requirements p,.buyer-signup__requirements li { color:#e7cfb8; }
+.buyer-signup__terms { color:#fff4e8; }
+.buyer-signup__terms a,.buyer-signup__login-link { color:#ffc07b; }
+.buyer-signup__terms a:hover,.buyer-signup__login-link:hover { color:#ffdaa8; }
+.buyer-signup__submit { background:#a85e37 !important; box-shadow:0 7px 24px rgba(68,37,21,.3); }
+.buyer-signup__submit:hover:not(:disabled) { background:#bc7046 !important; }
+.buyer-signup__submit:focus-visible,.buyer-signup__login-link:focus-visible { outline-color:#ffd08f; }
+.buyer-signup__divider { color:#f4e5d5; }
+.buyer-signup__divider::before,.buyer-signup__divider::after { background:rgba(226,192,161,.6); }
+.buyer-signup .buyer-signup__google-button { border-color:rgba(222,185,153,.72) !important; background:rgba(35,25,20,.68) !important; color:#fff8ef !important; }
+.buyer-signup .buyer-signup__google-button:hover:not(:disabled) { border-color:#f0c79f !important; background:rgba(55,37,27,.86) !important; }
+.buyer-signup .buyer-signup__google-button:focus-visible { outline-color:#ffd08f; }
 .buyer-signup__layout { width:min(100%,1480px); grid-template-columns:minmax(0,.9fr) minmax(36rem,1.05fr); gap:clamp(2rem,4vw,4.5rem); padding-top:1rem; }
 .buyer-signup__intro { transform:none; }
 .buyer-signup__intro h2 { margin-bottom:1rem; }
@@ -546,7 +575,7 @@
   .buyer-signup .buyer-signup__google-button { min-height:2.8rem; }
 }
 @media (max-width: 699px) {
-  .buyer-signup { padding-inline:max(.85rem,env(safe-area-inset-left)) max(.85rem,env(safe-area-inset-right)); }
+  .buyer-signup { padding-inline:max(.85rem,env(safe-area-inset-left)) max(.85rem,env(safe-area-inset-right)); background-position:center 50%; }
   .buyer-signup__brand-icon { width:2.6rem; height:2.6rem; }
   .buyer-signup__layout { width:min(100%,560px); margin-top:.75rem; gap:.7rem; }
   .buyer-signup__intro h2 { margin-bottom:.45rem; font-size:clamp(1.45rem,6vw,2rem); }
@@ -585,4 +614,21 @@
   .buyer-signup__requirements li { font-size:.59rem; }
   .buyer-signup__terms { gap:.5rem; font-size:.74rem; }
   .buyer-signup__submit { min-width:8rem; }
+}
+
+/* Keep the complete sign-up actions in view on standard-height phones. */
+@media (max-width: 520px) and (min-height: 740px) {
+  .buyer-signup__layout { margin-top: .4rem; gap: .4rem; }
+  .buyer-signup__intro p { display: none; }
+  .buyer-signup__intro h2 { margin-bottom: .15rem; font-size: clamp(1.35rem, 5.5vw, 1.7rem); }
+  .buyer-signup__card { padding: .7rem; }
+  .buyer-signup__card h1 { margin-bottom: .5rem; font-size: 1.55rem; }
+  .buyer-signup__form { gap: .35rem .45rem; }
+  .buyer-signup__form .form-input { min-height: 2.3rem; }
+  .buyer-signup__requirements { padding: .4rem .5rem; }
+  .buyer-signup__requirements li { font-size: .56rem; }
+  .buyer-signup__terms { font-size: .7rem; }
+  .buyer-signup__submit { min-height: 2.45rem; }
+  .buyer-signup__divider { margin: .25rem 0 .2rem; }
+  .buyer-signup .buyer-signup__google-button { min-height: 2.45rem; }
 }

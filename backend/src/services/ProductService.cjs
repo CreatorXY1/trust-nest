@@ -55,17 +55,25 @@ class ProductService {
         const sellerCurrency = 'PHP';
         const images = mapProductMediaUrls(normalizeImageUrls(row.images));
         return {
-            id: row.id, name: row.name, price: parseFloat(row.price),
-            originalPrice: row.original_price ? parseFloat(row.original_price) : null,
+            id: row.id, name: row.name, price: parseFloat(row.effective_price ?? row.price),
+            originalPrice: row.effective_seller_original_price != null
+                ? parseFloat(row.effective_seller_original_price)
+                : (row.original_price == null ? null : parseFloat(row.original_price)),
             sellerCurrency,
-            sellerPrice: row.seller_price === null || row.seller_price === undefined
-                ? parseFloat(row.price ?? 0)
-                : parseFloat(row.seller_price),
+            sellerPrice: row.effective_seller_price !== null && row.effective_seller_price !== undefined
+                ? parseFloat(row.effective_seller_price)
+                : (row.seller_price === null || row.seller_price === undefined
+                    ? parseFloat(row.price ?? 0)
+                    : parseFloat(row.seller_price)),
             sellerOriginalPrice:
-                row.seller_original_price === null || row.seller_original_price === undefined
-                    ? (row.original_price ? parseFloat(row.original_price) : null)
-                    : parseFloat(row.seller_original_price),
-            discount: row.discount == null ? null : parseInt(row.discount, 10),
+                row.effective_seller_original_price !== null && row.effective_seller_original_price !== undefined
+                    ? parseFloat(row.effective_seller_original_price)
+                    : (row.seller_original_price === null || row.seller_original_price === undefined
+                        ? (row.original_price == null ? null : parseFloat(row.original_price))
+                        : parseFloat(row.seller_original_price)),
+            discount: row.effective_discount !== null && row.effective_discount !== undefined
+                ? parseInt(row.effective_discount, 10)
+                : (row.discount == null ? null : parseInt(row.discount, 10)),
             image: images[0] ?? null,
             images,
             rating: parseFloat(row.avg_rating ?? 0),

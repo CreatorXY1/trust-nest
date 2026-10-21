@@ -1091,6 +1091,14 @@ const EMPTY_PRODUCT = {
   stockQuantity: 0, originalPrice: '', discountPercent: 0, specificationsText: '', variantsText: '',
 };
 
+function calculateCatalogFinalPrice(originalPrice, discountPercent) {
+  if (originalPrice === '' || originalPrice == null) return '';
+  const original = Number(originalPrice);
+  const discount = discountPercent === '' || discountPercent == null ? 0 : Number(discountPercent);
+  if (!Number.isFinite(original) || original < 0 || !Number.isInteger(discount) || discount < 0 || discount > 100) return '';
+  return String(Math.round(original * (100 - discount)) / 100);
+}
+
 function CatalogModule({ ctx }) {
   const [products, setProducts] = useState([]);
   const [escrowFeePercent, setEscrowFeePercent] = useState(null);
@@ -1267,6 +1275,9 @@ function CatalogModule({ ctx }) {
           <Field label="Discount %" hint="Leave 0 for no discount">
             <input className="hub-input" type="number" min={0} max={100} step={1} value={form.discountPercent} onChange={e => setForm(f => ({ ...f, discountPercent: e.target.value }))} />
           </Field>
+          <Field label="Final Selling Price (Calculated)" hint="Automatically calculated from original price and discount.">
+            <input className="hub-input" type="number" min={0} step={0.01} value={calculateCatalogFinalPrice(form.originalPrice, form.discountPercent)} readOnly aria-readonly="true" />
+          </Field>
           <Field className="hub-catalog-description" label="Product Description" hint="Maximum 2000 characters">
             <textarea className="hub-textarea" rows={4} maxLength={2000} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
           </Field>
@@ -1395,7 +1406,16 @@ function CatalogModule({ ctx }) {
                     <td><span className="hub-body">{p.category}</span></td>
                     <td className="hub-label">{p.stock_quantity ?? 0}</td>
                     <td className="hub-label">
-                      {p.original_price != null ? `₱${Number(p.original_price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}` : '—'}
+                      {p.final_price != null ? (
+                        <>
+                          <span>₱{Number(p.final_price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</span>
+                          {p.original_price != null && Number(p.original_price) > Number(p.final_price) && (
+                            <span className="hub-body-sm" style={{ display: 'block' }}>
+                              <del>₱{Number(p.original_price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</del> · {p.discount_percent}% off
+                            </span>
+                          )}
+                        </>
+                      ) : '—'}
                     </td>
                     <td><StatusBadge status={p.status}>{p.status}</StatusBadge></td>
                     <td style={{ textAlign: 'right' }}>

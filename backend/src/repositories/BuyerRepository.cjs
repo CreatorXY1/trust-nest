@@ -184,7 +184,12 @@ class BuyerRepository {
 
     async findActiveProductsForOrder(client, productIds) {
         const result = await client.query(
-            `SELECT p.* FROM products p
+            `SELECT p.*,
+                    CASE WHEN p.product_origin='STORE_HUB_BUSINESS' AND cp.original_price IS NOT NULL
+                         THEN ROUND(cp.original_price * (100 - cp.discount_percent)::numeric / 100, 2)
+                         ELSE p.seller_price END AS effective_seller_price
+               FROM products p
+              LEFT JOIN store_hub_product_catalog cp ON cp.id=p.catalog_product_id AND cp.business_id=p.business_id
               LEFT JOIN businesses b ON b.id=p.business_id
               WHERE p.id = ANY($1) AND p.is_active = true AND p.archived_at IS NULL AND p.purged_at IS NULL
                 AND (p.product_origin <> 'STORE_HUB_BUSINESS' OR (

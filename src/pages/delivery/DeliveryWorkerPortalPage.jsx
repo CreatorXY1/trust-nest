@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowRight, Check, Clock3, PackageCheck, RefreshCw, Search, Sun, Moon, Truck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useTheme } from '../../context/ThemeContext';
+import { useDeliveryTheme } from '../../context/DeliveryThemeContext';
 import { deliveryAPI } from '../../services/api';
 import { AssignmentCard, ActorTaskDetail } from '../../components/delivery/DeliveryTaskViews';
 import './delivery-portal.css';
@@ -48,7 +48,7 @@ export default function DeliveryWorkerPortalPage() {
   const view = ['dashboard', 'tasks', 'settings'].includes(searchParams.get('view'))
     ? searchParams.get('view') : 'dashboard';
   const { user } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme } = useDeliveryTheme();
   const [tasks, setTasks] = useState([]);
   const [selectedTaskId, setSelectedTaskId] = useState(null);
   const [filter, setFilter] = useState('ALL');

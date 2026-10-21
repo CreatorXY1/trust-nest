@@ -51,9 +51,10 @@ function Shell({ children }) {
   const isStoreHubRoute = location.pathname.startsWith('/store-hub')
     || (location.pathname === '/login' && typeof window !== 'undefined'
       && ['delivery.trustnest.me', 'delivery.localhost'].includes(window.location.hostname.toLowerCase()));
+  const isBuyerThemeEnabled = !isAuthEntry && !isStoreHubRoute;
 
   return (
-    <div className={`buyer-shell min-h-screen flex flex-col bg-white${isAuthEntry ? ' tn-auth-route' : ''}${isBuyerRegistration ? ' buyer-registration-shell' : ''}`} data-theme={isStoreHubRoute ? undefined : theme}>
+    <div className={`buyer-shell min-h-screen flex flex-col bg-white${isAuthEntry ? ' tn-auth-route' : ''}${isBuyerRegistration ? ' buyer-registration-shell' : ''}`} data-theme={isBuyerThemeEnabled ? theme : undefined}>
       {!isAuthEntry && <Navbar />}
       <main className={`flex-1${isAuthEntry ? ' tn-auth-route__main' : ' pt-6 pb-16'}${isBuyerRegistration ? ' buyer-registration-shell__main' : ''}`}>
         {isSellerGuide || isAuthEntry ? children : <div className="page-container">{children}</div>}

@@ -7,13 +7,15 @@ const EXPERIENCE_CONTENT = {
     copy: 'Discover Davao businesses and shop with the confidence of a marketplace built around trust.',
     image: '/images/auth/trustnest-living-room.webp',
     detailImage: '/images/auth/trustnest-dining-room.webp',
-    marker: 'Made for the moments that matter',
+    marker: 'Find the things you love for the place you call home.',
+    markerIcon: 'ti-heart',
   },
   storeHub: {
     eyebrow: 'TrustNest Store Hub',
     title: 'Your business workspace starts here.',
     copy: 'One secure entry for the people invited to manage a business, serve customers, and fulfill deliveries.',
-    marker: 'Business access · TrustNest',
+    marker: 'Grow your store. Reach more homes.',
+    markerIcon: 'ti-building-store',
     image: '/images/auth/trustnest-dining-room.webp',
     detailImage: '/images/auth/trustnest-bedroom.webp',
   },
@@ -39,7 +41,7 @@ export default function AuthExperienceShell({ children, experience = 'buyer' }) 
             <p className="tn-auth__copy">{content.copy}</p>
           </div>
           <div className="tn-auth__caption">
-            <span className="tn-auth__caption-mark" aria-hidden="true"><i className="ti ti-shield-check" /></span>
+            <span className="tn-auth__caption-mark" aria-hidden="true"><i className={`ti ${content.markerIcon}`} /></span>
             <span>{content.marker}</span>
           </div>
         </div>
