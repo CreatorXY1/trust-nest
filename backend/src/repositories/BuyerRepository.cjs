@@ -252,15 +252,14 @@ class BuyerRepository {
 
     async lockStoreHubOrderAuthorities(client, identities) {
         const businessIds=[...new Set(identities.map((row)=>row.businessId))].sort();
-        const sellerIds=[...new Set(identities.map((row)=>row.sellerId))].sort();
         const catalogIds=[...new Set(identities.map((row)=>row.catalogProductId).filter(Boolean))].sort();
         const memberships=await client.query(
             `SELECT business_id,user_id
                FROM business_memberships
               WHERE authority_model='STORE_HUB' AND business_role='SELLER' AND status='ACTIVE'
-                AND business_id=ANY($1::uuid[]) AND user_id=ANY($2::uuid[])
+                AND business_id=ANY($1::uuid[])
               ORDER BY business_id,user_id
-              FOR SHARE`,[businessIds,sellerIds]);
+              FOR SHARE`,[businessIds]);
         const catalog=await client.query(
             `SELECT id,business_id,status FROM store_hub_product_catalog
               WHERE id=ANY($1::uuid[]) AND business_id=ANY($2::uuid[])

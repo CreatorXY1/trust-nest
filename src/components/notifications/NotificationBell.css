@@ -129,6 +129,13 @@
   line-height: 1.35;
 }
 
+.tn-notification__item-details {
+  color: var(--sv-text, #172033);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .tn-notification__item-date {
   color: var(--sv-dim, #9ca3af);
   font-size: 0.7rem;

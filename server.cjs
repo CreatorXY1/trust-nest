@@ -1606,7 +1606,9 @@ async function ensureTrustSystemTables() {
             type TEXT NOT NULL
                 CHECK (type IN ('VERIFICATION_SUBMITTED','VERIFICATION_APPROVED','VERIFICATION_REJECTED',
                                  'TRUST_SCORE_CHANGED','BADGE_EARNED','BADGE_LOST','RISK_WARNING',
-                                 'VERIFICATION_EXPIRING','INFO_REQUESTED','MESSAGE','GENERAL')),
+                                 'VERIFICATION_EXPIRING','INFO_REQUESTED','MESSAGE','GENERAL','ORDER_CREATED',
+                                 'STORE_HUB_VERIFICATION_UPDATED','STORE_HUB_WORKFORCE_INVITATION_ACCEPTED',
+                                 'STORE_HUB_PAYOUT_CHANGE_REQUESTED')),
             title TEXT NOT NULL,
             message TEXT NOT NULL,
             data JSONB,
@@ -1620,7 +1622,9 @@ async function ensureTrustSystemTables() {
         ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
         CHECK (type IN ('VERIFICATION_SUBMITTED','VERIFICATION_APPROVED','VERIFICATION_REJECTED',
                         'TRUST_SCORE_CHANGED','BADGE_EARNED','BADGE_LOST','RISK_WARNING',
-                        'VERIFICATION_EXPIRING','INFO_REQUESTED','MESSAGE','GENERAL'))
+                        'VERIFICATION_EXPIRING','INFO_REQUESTED','MESSAGE','GENERAL','ORDER_CREATED',
+                        'STORE_HUB_VERIFICATION_UPDATED','STORE_HUB_WORKFORCE_INVITATION_ACCEPTED',
+                        'STORE_HUB_PAYOUT_CHANGE_REQUESTED'))
     `);
 
     // Indices

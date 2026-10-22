@@ -3865,6 +3865,251 @@ input[type="password"]::-ms-clear {
   }
 }
 
+/* ===========================================================================
+   Buyer website responsive foundation
+   The buyer shell is used by public marketplace pages and authenticated buyer
+   pages. Keep this layer scoped so seller, Store Hub, and registration flows
+   retain their own layout contracts. Values are fluid between content-driven
+   breakpoints rather than tied to individual device models.
+=========================================================================== */
+.buyer-shell {
+  --buyer-page-gutter: clamp(0.75rem, 3vw, 3rem);
+  --buyer-section-gap: clamp(1.25rem, 3vw, 3rem);
+  width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.buyer-shell,
+.buyer-shell * {
+  box-sizing: border-box;
+}
+
+.buyer-shell .page-container {
+  width: 100%;
+  max-width: 1440px;
+  min-width: 0;
+  padding-inline: var(--buyer-page-gutter);
+}
+
+.buyer-shell main,
+.buyer-shell main > *,
+.buyer-shell main .page-container,
+.buyer-shell section,
+.buyer-shell article,
+.buyer-shell form,
+.buyer-shell .grid,
+.buyer-shell .flex {
+  min-width: 0;
+}
+
+.buyer-shell img,
+.buyer-shell video,
+.buyer-shell canvas,
+.buyer-shell svg {
+  max-width: 100%;
+}
+
+.buyer-shell h1,
+.buyer-shell h2,
+.buyer-shell h3,
+.buyer-shell h4,
+.buyer-shell p,
+.buyer-shell label,
+.buyer-shell a,
+.buyer-shell button,
+.buyer-shell th,
+.buyer-shell td {
+  overflow-wrap: anywhere;
+}
+
+.buyer-shell input,
+.buyer-shell select,
+.buyer-shell textarea,
+.buyer-shell button {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.buyer-shell input,
+.buyer-shell select,
+.buyer-shell textarea {
+  font-size: max(0.9375rem, 16px);
+}
+
+.buyer-shell button,
+.buyer-shell [role="button"] {
+  min-height: 2.75rem;
+}
+
+.buyer-shell .overflow-x-auto,
+.buyer-shell [class*="overflow-x-auto"] {
+  max-width: 100%;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.buyer-shell table {
+  max-width: 100%;
+}
+
+/* Header controls are allowed to wrap as a unit instead of forcing a page
+   wider than the viewport. The mobile search remains a full-width second row. */
+.buyer-shell .tn-navbar-inner {
+  min-width: 0;
+}
+
+.buyer-shell .tn-navbar-brand,
+.buyer-shell .tn-navbar-actions,
+.buyer-shell .tn-navbar-desktop-links,
+.buyer-shell .tn-navbar-search-form {
+  min-width: 0;
+}
+
+.buyer-shell .tn-navbar-brand {
+  flex: 0 1 auto;
+}
+
+.buyer-shell .tn-navbar-actions {
+  max-width: 100%;
+}
+
+.buyer-shell .tn-navbar-actions > * {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 767px) {
+  .buyer-shell {
+    --buyer-page-gutter: max(0.75rem, env(safe-area-inset-left));
+  }
+
+  .buyer-shell .page-container {
+    padding-right: max(0.75rem, env(safe-area-inset-right));
+  }
+
+  .buyer-shell .tn-navbar-inner {
+    min-height: 3.75rem;
+    height: auto;
+    gap: 0.35rem;
+    padding-block: 0.45rem;
+  }
+
+  .buyer-shell .tn-navbar-brand {
+    flex: 1 1 auto;
+    width: 0;
+    gap: 0.45rem;
+    max-width: none;
+  }
+
+  .buyer-shell .tn-navbar-brand > div,
+  .buyer-shell .tn-navbar-brand > span,
+  .buyer-shell .tn-navbar-brand .font-display {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .buyer-shell .tn-navbar-actions {
+    gap: 0.15rem;
+    margin-left: auto;
+  }
+
+  .buyer-shell .tn-navbar-actions a,
+  .buyer-shell .tn-navbar-actions button {
+    min-height: 2.5rem;
+  }
+
+  .buyer-shell .tn-navbar-login {
+    padding-inline: 0.7rem;
+    font-size: 0.8125rem;
+  }
+
+  .buyer-shell .tn-navbar-mobile-search {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .buyer-shell .tn-navbar-mobile-search input {
+    min-height: 2.75rem;
+  }
+
+  .buyer-shell main:not(.tn-auth-route__main) {
+    padding-top: clamp(1rem, 4vw, 1.5rem);
+    padding-bottom: max(3rem, env(safe-area-inset-bottom));
+  }
+
+  /* Utility grids with a desktop-first fixed column count become one readable
+     column on phones; explicit md/lg layouts remain untouched above this range. */
+  .buyer-shell .grid.grid-cols-2:not([class*="sm:grid-cols"]),
+  .buyer-shell .grid.grid-cols-3:not([class*="sm:grid-cols"]),
+  .buyer-shell .grid.grid-cols-4:not([class*="sm:grid-cols"]),
+  .buyer-shell .grid.grid-cols-5 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .buyer-shell .grid > *,
+  .buyer-shell .flex > * {
+    min-width: 0;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .buyer-shell {
+    --buyer-page-gutter: clamp(1rem, 3vw, 2rem);
+  }
+
+  .buyer-shell .page-container {
+    padding-inline: var(--buyer-page-gutter);
+  }
+
+  .buyer-shell .tn-navbar-inner {
+    gap: clamp(0.5rem, 1.5vw, 1rem);
+  }
+
+  .buyer-shell .tn-navbar-desktop-search {
+    max-width: min(30vw, 20rem);
+  }
+}
+
+/* Short landscape viewports need compact vertical rhythm while preserving
+   normal document scrolling for forms and long product pages. */
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 520px) {
+  .buyer-shell .tn-navbar-inner {
+    min-height: 3.25rem;
+    padding-block: 0.25rem;
+  }
+
+  .buyer-shell .tn-navbar-mobile-search {
+    padding-bottom: 0.45rem;
+  }
+
+  .buyer-shell main:not(.tn-auth-route__main) {
+    padding-top: 0.75rem;
+    padding-bottom: 2rem;
+  }
+
+  .buyer-shell .page-container {
+    padding-inline: clamp(0.75rem, 3vw, 1.5rem);
+  }
+}
+
+@media (min-width: 1280px) {
+  .buyer-shell {
+    --buyer-page-gutter: clamp(1.5rem, 3vw, 3rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .buyer-shell *,
+  .buyer-shell *::before,
+  .buyer-shell *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 /* Keep tablet navigation controls on the same stable header row. The former
    wrapping rule moved the theme, notification, profile, and sign-out controls
    to a second row between 768px and 1100px, which made the header jump as the

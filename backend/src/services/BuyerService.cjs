@@ -405,19 +405,52 @@ class BuyerService {
                     : 'Order created; awaiting payment confirmation',
             });
 
+            const storeHubSellerUserIds = storeHubAuthority.memberships.map((membership) => membership.user_id);
+            const sellerUserIds = [...new Set([
+                ...legacySellerIds,
+                ...storeHubSellerUserIds,
+            ].filter(Boolean))];
+            const notificationItems = items.map((item) => {
+                const product = productsMap[item.productId];
+                return {
+                    name: String(product.name ?? 'Product').replace(/\s+/g, ' ').trim().slice(0, 100),
+                    quantity: item.quantity,
+                };
+            });
+
             return {
                 order: { orderId, total, status: initialStatus },
-                sellerUserIds: [...new Set(products.map((product) => product.seller_id).filter(Boolean))],
+                sellerUserIds,
+                notificationDetails: {
+                    items: notificationItems,
+                    subtotal: Number(subtotal).toFixed(2),
+                    paymentMethod: normalizedPaymentMethod,
+                    status: initialStatus,
+                },
             };
         });
 
         if (orderResult.sellerUserIds?.length && this.createNotification) {
+            const details = orderResult.notificationDetails;
+            const visibleItems = details.items.slice(0, 4).map(({ name, quantity }) => `${quantity} × ${name}`);
+            const remainingCount = details.items.length - visibleItems.length;
+            const itemSummary = `${visibleItems.join(', ')}${remainingCount > 0 ? `, and ${remainingCount} more` : ''}`;
+            const message = `Order ${orderResult.order.orderId}: ${itemSummary}. Items subtotal PHP ${details.subtotal}. Payment: ${details.paymentMethod}; status: ${details.status}.`;
             await Promise.all(orderResult.sellerUserIds.map((sellerUserId) => this.createNotification(
                 sellerUserId,
                 'ORDER_CREATED',
                 'New order received',
-                `A buyer submitted order ${orderResult.order.orderId}. Review it in your Orders page.`,
-                { orderId: orderResult.order.orderId }
+                message,
+                {
+                    orderId: orderResult.order.orderId,
+                    items: details.items.slice(0, 20),
+                    itemCount: details.items.length,
+                    subtotal: details.subtotal,
+                    currency: 'PHP',
+                    paymentMethod: details.paymentMethod,
+                    orderStatus: details.status,
+                    path: '/seller/orders',
+                }
             )));
         }
 

@@ -676,7 +676,7 @@ function createStoreHubReadinessContracts() {
             ['seller_risk_flags','seller_risk_flags_severity_check','c',['low','medium','high','critical']],
             ['seller_risk_flags','seller_risk_flags_status_check','c',['open','investigating','resolved','dismissed']],
             ['notifications','notifications_user_id_fkey','f',['user_id','references users(id)','on delete cascade']],
-            ['notifications','notifications_type_check','c',['verification_submitted','verification_approved','verification_rejected','trust_score_changed','badge_earned','badge_lost','risk_warning','verification_expiring','info_requested','message','general','store_hub_verification_updated','store_hub_workforce_invitation_accepted','store_hub_payout_change_requested']],
+            ['notifications','notifications_type_check','c',['verification_submitted','verification_approved','verification_rejected','trust_score_changed','badge_earned','badge_lost','risk_warning','verification_expiring','info_requested','message','general','order_created','store_hub_verification_updated','store_hub_workforce_invitation_accepted','store_hub_payout_change_requested']],
             ['businesses','businesses_seller_account_id_fkey','f',['seller_account_id','references users(id)','on delete set null']],
             ['orders','orders_status_check','c',['pending','payment_held','confirmed','processing','shipped','out_for_delivery','delivered','handover_verified','completed','disputed','cancelled','refunded']],
             ['order_items','order_items_order_id_fkey','f',['order_id','references orders(id)','on delete cascade']],

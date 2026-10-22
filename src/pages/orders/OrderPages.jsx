@@ -335,6 +335,25 @@ export function OrderDetailPage() {
     }
   }
 
+  async function handleCancelOrder() {
+    const shouldCancel = window.confirm(
+      'Cancel this order? This is only available before the seller confirms it.'
+    );
+    if (!shouldCancel) return;
+
+    try {
+      setActionLoading(true);
+      setError('');
+      await ordersAPI.cancel(id);
+      await loadOrder();
+      setFeedback('Order cancelled successfully.');
+    } catch (err) {
+      setError(err.message ?? 'Failed to cancel the order.');
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
   async function handleCreateDispute(event) {
     event.preventDefault();
     if (!disputeCategory || !disputeDescription.trim() || !disputeRequestedResolution.trim()) {
@@ -407,6 +426,7 @@ export function OrderDetailPage() {
   const isCodOrder = order?.payment_method === 'COD';
   const canConfirmReceipt = order?.status === 'DELIVERED'
     || (isCodOrder && order?.status === 'HANDOVER_VERIFIED');
+  const canCancelOrder = order?.status === 'PENDING';
   const canOpenDispute = !['DISPUTED', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(order?.status);
   const latestTrackingPoint = trackingMap?.latestPoint ?? trackingMap?.points?.[trackingMap?.points?.length - 1] ?? null;
   const trackingMapEmbedUrl = useMemo(
@@ -682,6 +702,22 @@ export function OrderDetailPage() {
                   {isCodOrder
                     ? 'Your confirmation verifies delivery and completes this cash-on-delivery order.'
                     : 'Your confirmation verifies delivery. Finance & Escrow will review the order before releasing the held funds.'}
+                </p>
+              </div>
+            )}
+            {canCancelOrder && (
+              <div className="space-y-2">
+                <Button
+                  type="button"
+                  variant="danger"
+                  fullWidth
+                  loading={actionLoading}
+                  onClick={handleCancelOrder}
+                >
+                  Cancel order
+                </Button>
+                <p className="text-xs text-slate-dim">
+                  You can cancel while the order is awaiting seller confirmation.
                 </p>
               </div>
             )}

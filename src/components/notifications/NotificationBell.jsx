@@ -85,6 +85,14 @@ export default function NotificationBell({ buttonClassName = '', iconClassName =
                   >
                     <span className="tn-notification__item-title">{notification.title}</span>
                     <span className="tn-notification__item-message">{notification.message}</span>
+                    {notification.type === 'ORDER_CREATED' && Array.isArray(notification.data?.items) && (
+                      <span className="tn-notification__item-details">
+                        {notification.data.items.map((item) => `${item.quantity} × ${item.name}`).join(' · ')}
+                        {Number(notification.data.itemCount) > notification.data.items.length
+                          ? ` · +${Number(notification.data.itemCount) - notification.data.items.length} more`
+                          : ''}
+                      </span>
+                    )}
                     <span className="tn-notification__item-date">{formatNotificationDate(notification.createdAt)}</span>
                   </button>
                 </li>

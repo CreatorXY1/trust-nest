@@ -576,6 +576,47 @@
   .tn-auth-link { font-size: 0.7rem; }
 }
 
+/* Short mobile and tablet landscape viewports have very little vertical
+   space. Keep the form as the primary task and remove the decorative visual
+   panel that would otherwise push the first field below the fold. */
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 620px) {
+  .tn-auth-route__main {
+    align-items: flex-start;
+    min-height: 100svh;
+    padding: 0.25rem max(0.6rem, env(safe-area-inset-right)) 0.75rem max(0.6rem, env(safe-area-inset-left));
+  }
+
+  .tn-auth {
+    display: block;
+    width: min(100%, 900px);
+    min-height: 0;
+    margin: 0.25rem auto 1rem;
+    border-radius: 0.85rem;
+  }
+
+  .tn-auth__visual,
+  .tn-auth__visual-content {
+    display: none;
+  }
+
+  .tn-auth__form-panel {
+    min-height: 0;
+    padding: 0.65rem clamp(0.8rem, 3vw, 1.6rem) 1rem;
+  }
+
+  .tn-auth__form-topline { min-height: 1.5rem; }
+  .tn-auth__form-content { padding: 0.25rem 0 0; }
+  .tn-auth-card h1 { font-size: clamp(1.35rem, 4vw, 1.8rem); }
+  .tn-auth-card__description { margin: 0.25rem 0 0.65rem; font-size: 0.78rem; line-height: 1.35; }
+  .tn-auth-switch { margin-bottom: 0.65rem; }
+  .tn-auth .tn-auth-form { gap: 0.45rem; }
+  .tn-auth .tn-auth-input,
+  .tn-auth .form-input { min-height: 2.45rem; padding-block: 0.45rem; }
+  .tn-auth-primary { min-height: 2.55rem; }
+  .tn-auth-divider { margin-block: 0.5rem; }
+  .tn-auth-signup { margin-top: 0.55rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tn-auth *,
   .tn-auth *::before,

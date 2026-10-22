@@ -237,6 +237,7 @@ export const ordersAPI = {
   getEscrow: (id) => request(`/orders/${id}/escrow`, { auth: true }),
   getTrackingMap: (id) => request(`/orders/${id}/tracking-map`, { auth: true }),
   create: (data) => request('/orders', { method: 'POST', body: data, auth: true }),
+  cancel: (id) => request('/payments/cancel', { method: 'POST', body: { orderId: id }, auth: true }),
   confirmReceipt: (id) => request(`/orders/${id}/confirm-receipt`, { method: 'POST', auth: true }),
   uploadEvidence: (id, file) => {
     const form = new FormData();

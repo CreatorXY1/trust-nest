@@ -824,3 +824,58 @@
   }
   .buyer-signup__card { max-width: none; }
 }
+
+/* Final short-landscape override: keep the form immediately below the logo
+   and use a compact three-column field rhythm at 568–1024px widths. */
+@media (max-width: 1100px) and (orientation: landscape) and (max-height: 620px) {
+  .buyer-signup {
+    padding-block: max(0.4rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-bottom));
+  }
+
+  .buyer-signup__layout {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100%, 960px);
+    margin: 0.35rem auto 0;
+    gap: 0.35rem;
+  }
+
+  .buyer-signup__intro { display: none; }
+
+  .buyer-signup__card {
+    width: 100%;
+    max-width: none;
+    padding: clamp(0.5rem, 1.4vw, 0.85rem) clamp(0.65rem, 2vw, 1.2rem);
+    border-radius: 0.8rem;
+  }
+
+  .buyer-signup__card h1 {
+    margin-bottom: 0.3rem;
+    font-size: clamp(1.25rem, 3.4vw, 1.7rem);
+  }
+
+  .buyer-signup__form {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas: 'name email phone' 'password confirm confirm' 'requirements requirements requirements' 'terms terms terms' 'actions actions actions';
+    gap: 0.25rem clamp(0.4rem, 1.2vw, 0.75rem);
+  }
+
+  .buyer-signup__form > div:nth-child(1) { grid-area: name; }
+  .buyer-signup__form > div:nth-child(2) { grid-area: email; }
+  .buyer-signup__form > div:nth-child(3) { grid-area: phone; }
+  .buyer-signup__passwords { display: contents; }
+  .buyer-signup__passwords > div:first-child { grid-area: password; }
+  .buyer-signup__passwords > div:last-child { grid-area: confirm; }
+  .buyer-signup__form > div:nth-child(5) { grid-area: requirements; }
+  .buyer-signup__form > .buyer-signup__terms { grid-area: terms; }
+  .buyer-signup__form > .buyer-signup__actions { grid-area: actions; }
+
+  .buyer-signup__form label:not(.buyer-signup__terms) { font-size: 0.68rem; line-height: 1.1; }
+  .buyer-signup__form .form-input { min-height: 2.05rem; padding-block: 0.3rem; font-size: 0.72rem; }
+  .buyer-signup__requirements { padding: 0.3rem 0.5rem; }
+  .buyer-signup__requirements p { margin-bottom: 0.12rem; font-size: 0.5rem; }
+  .buyer-signup__requirements li { font-size: 0.54rem; line-height: 1.08; }
+  .buyer-signup__terms { font-size: 0.66rem; line-height: 1.15; }
+  .buyer-signup__submit,
+  .buyer-signup .buyer-signup__google-button { min-height: 2.05rem; }
+  .buyer-signup__divider { margin-block: 0.2rem; }
+}

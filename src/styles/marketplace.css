@@ -4417,3 +4417,75 @@ html body .buyer-shell.tn-buyer-theme.bg-white {
   background: rgba(245, 158, 11, 0.17) !important;
   color: #fcd34d !important;
 }
+
+/* The shared buyer theme keeps the brand at max-content by default. On small
+   viewports that would push the action group beyond the right edge, so let the
+   lockup shrink and ellipsize while keeping the controls reachable. */
+@media (max-width: 767px) {
+  .buyer-shell.tn-buyer-theme > header .tn-navbar-brand {
+    flex: 1 1 auto;
+    width: 0;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .buyer-shell.tn-buyer-theme > header .tn-navbar-brand > div {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .buyer-shell.tn-buyer-theme > header .tn-navbar-brand .font-display {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 360px) {
+  /* Preserve the login, cart, and menu actions while giving the brand enough
+     room to remain identifiable on 320px and 360px screens. Theme switching
+     remains available from the page settings/menu on these compact widths. */
+  .buyer-shell.tn-buyer-theme > header .tn-navbar-actions > button:first-child:not(.tn-navbar-mobile-trigger) {
+    display: none !important;
+  }
+}
+
+/* Homepage landscape refinement for short phones and tablets. The hero stays
+   readable without reserving a desktop-height visual block above the fold. */
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 520px) {
+  .buyer-shell.tn-home-route .tn-home-hero {
+    height: auto;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .buyer-shell.tn-home-route .tn-home-hero__copy {
+    min-height: 0;
+    padding: clamp(1.25rem, 5vw, 2.25rem) clamp(1rem, 4vw, 2.5rem);
+  }
+
+  .buyer-shell.tn-home-route .tn-home-hero h1 {
+    max-width: 18ch;
+    font-size: clamp(2rem, 7vw, 3.5rem) !important;
+  }
+
+  .buyer-shell.tn-home-route .tn-home-hero__lede {
+    max-width: 58ch;
+    margin-top: 0.7rem;
+  }
+
+  .buyer-shell.tn-home-route .tn-home-hero__actions {
+    margin-top: 0.85rem;
+  }
+
+  .buyer-shell.tn-home-route .tn-home-hero__visual {
+    min-height: clamp(180px, 42vw, 280px);
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .buyer-shell.tn-home-route .tn-home-hero__visual > img,
+  .buyer-shell.tn-home-route .tn-home-hero__fallback {
+    min-height: inherit;
+  }
+}

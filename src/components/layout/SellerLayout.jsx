@@ -669,7 +669,13 @@ function SellerShell({ children }) {
 
         <div className="md-header__actions">
           <div className="md-header__icons">
-            <NotificationBell buttonClassName="md-header__icon-btn" iconClassName="ti ti-bell" />
+            <NotificationBell
+              buttonClassName="md-header__icon-btn"
+              iconClassName="ti ti-bell"
+              onItemClick={(notification) => {
+                if (notification.type === 'ORDER_CREATED') navigate('/seller/orders');
+              }}
+            />
             <button
               type="button"
               className="md-header__icon-btn"
