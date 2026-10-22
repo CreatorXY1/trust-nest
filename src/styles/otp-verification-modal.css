@@ -1,0 +1,153 @@
+/* Store Hub sign-in verification uses a light dialog surface, even when the
+   operating system prefers dark colors. Keep its text and controls readable
+   against that surface without changing buyer or seller OTP dialogs. */
+.store-hub-otp-modal {
+  color: #162a44;
+  background: #ffffff;
+  border: 1px solid #dbe5f0;
+  box-shadow: 0 18px 48px rgba(15, 35, 62, 0.2);
+}
+
+.store-hub-otp-modal > .flex.items-center {
+  border-color: #dbe5f0;
+}
+
+.store-hub-otp-modal h3 {
+  color: #162a44;
+}
+
+.store-hub-otp-modal > .flex.items-center button[aria-label="Close dialog"] {
+  color: #6a7d94;
+}
+
+.store-hub-otp-modal > .flex.items-center button[aria-label="Close dialog"]:hover,
+.store-hub-otp-modal > .flex.items-center button[aria-label="Close dialog"]:focus-visible {
+  color: #162a44;
+  background: #edf4fb;
+}
+
+.store-hub-otp-modal .text-slate-600 {
+  color: #4d6179 !important;
+}
+
+.store-hub-otp-modal .text-slate-900,
+.store-hub-otp-modal .text-slate-700 {
+  color: #162a44 !important;
+}
+
+.store-hub-otp-modal .text-slate-500 {
+  color: #58708d !important;
+}
+
+.store-hub-otp-modal .text-slate-400 {
+  color: #7087a2 !important;
+}
+
+.store-hub-otp-modal input[type="text"] {
+  border-color: #c7d5e4 !important;
+  background: #f8fbff !important;
+  color: #162a44 !important;
+  caret-color: #2563eb;
+}
+
+/* Store Hub keeps the shared dark theme mounted for authentication flows.
+   Its global `.bg-white` dark-mode adaptation has higher specificity than a
+   component-local input rule, so explicitly scope the light field surface to
+   this dialog. */
+.store-hub-theme-root[data-theme="dark"] .store-hub-otp-modal input[type="text"].bg-white,
+.store-hub-theme-root[data-theme="light"] .store-hub-otp-modal input[type="text"].bg-white,
+html[data-theme="dark"] .store-hub-theme-root .store-hub-otp-modal input[type="text"].bg-white,
+.store-hub-otp-modal input[type="text"].bg-white {
+  background: #f8fbff !important;
+}
+
+.store-hub-otp-modal input[type="text"]::placeholder {
+  color: #7a90aa !important;
+}
+
+.store-hub-otp-modal input[type="text"]:focus {
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
+}
+
+.store-hub-otp-modal input[type="text"]:disabled {
+  color: #526b88 !important;
+  background: #eef4fa !important;
+}
+
+.store-hub-theme-root[data-theme="dark"] .store-hub-otp-modal input[type="text"].bg-white:disabled,
+.store-hub-theme-root[data-theme="light"] .store-hub-otp-modal input[type="text"].bg-white:disabled,
+html[data-theme="dark"] .store-hub-theme-root .store-hub-otp-modal input[type="text"].bg-white:disabled,
+.store-hub-otp-modal input[type="text"].bg-white:disabled {
+  background: #eef4fa !important;
+}
+
+.store-hub-otp-modal input[type="text"][class*="border-red-300"] {
+  border-color: #fda4af !important;
+  background: #fff1f2 !important;
+  color: #991b1b !important;
+}
+
+.store-hub-otp-modal .store-hub-otp-resend {
+  color: #1d4ed8 !important;
+}
+
+.store-hub-otp-modal .store-hub-otp-resend:hover:not(:disabled),
+.store-hub-otp-modal .store-hub-otp-resend:focus-visible {
+  color: #1e3a8a !important;
+}
+
+.store-hub-otp-modal .text-red-600,
+.store-hub-otp-modal .text-red-700 {
+  color: #b91c1c !important;
+}
+
+.store-hub-otp-modal .text-emerald-700 {
+  color: #047857 !important;
+}
+
+.store-hub-otp-modal .bg-red-50 {
+  background: #fff1f2 !important;
+  border-color: #fecdd3 !important;
+}
+
+.store-hub-otp-modal .bg-emerald-50 {
+  background: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+}
+
+.store-hub-otp-modal button.border-gold-400 {
+  border-color: #f59e0b !important;
+  color: #b45309 !important;
+  background: #ffffff !important;
+}
+
+.store-hub-otp-modal button.border-gold-400:hover:not(:disabled),
+.store-hub-otp-modal button.border-gold-400:focus-visible {
+  background: #fff7ed !important;
+}
+
+.store-hub-otp-modal button.bg-gold-400 {
+  background: #f59e0b !important;
+  color: #ffffff !important;
+}
+
+.store-hub-otp-modal button.bg-gold-400:hover:not(:disabled) {
+  background: #d97706 !important;
+}
+
+.store-hub-otp-modal button:focus-visible,
+.store-hub-otp-modal input:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, 0.28);
+  outline-offset: 2px;
+}
+
+@media (max-width: 420px) {
+  .store-hub-otp-modal > .p-6 {
+    padding: 1.15rem;
+  }
+
+  .store-hub-otp-modal .space-y-6 {
+    row-gap: 1.15rem;
+  }
+}

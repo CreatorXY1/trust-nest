@@ -1,39 +1,86 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { authAPI } from '../../services/api';
+import BrandLogo from '../../components/layout/BrandLogo';
+import './store-hub-setup-account.css';
 
 export default function StoreHubManagerRecoveryPage() {
-  const [form,setForm]=useState({businessId:'',requestedManagerEmail:'',code:''});
-  const [result,setResult]=useState(null);
-  const [error,setError]=useState('');
-  const [busy,setBusy]=useState(false);
+  const [form, setForm] = useState({ businessId: '', requestedManagerEmail: '', code: '' });
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [showCode, setShowCode] = useState(false);
+
   async function submit(event) {
-    event.preventDefault();setBusy(true);setError('');setResult(null);
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setResult(null);
     try {
-      const response=await authAPI.requestStoreHubManagerRecovery(form.businessId.trim(),form.requestedManagerEmail.trim(),form.code.trim());
+      const response = await authAPI.requestStoreHubManagerRecovery(
+        form.businessId.trim(),
+        form.requestedManagerEmail.trim(),
+        form.code.trim(),
+      );
       setResult(response);
-      setForm((current)=>({...current,code:''}));
-    } catch (requestError) { setError(requestError.message??'The recovery request could not be accepted.'); }
-    finally { setBusy(false); }
+      setForm((current) => ({ ...current, code: '' }));
+    } catch (requestError) {
+      setError(requestError.message ?? 'The recovery request could not be accepted.');
+    } finally {
+      setBusy(false);
+    }
   }
-  return <main className="mx-auto my-10 w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-9">
-    <Link to="/store-hub/login" className="text-sm font-medium text-emerald-800 hover:underline">← Store Hub sign in</Link>
-    <p className="mt-6 text-sm font-semibold uppercase tracking-wide text-emerald-700">Manager account recovery</p>
-    <h1 className="mt-2 text-2xl font-bold text-slate-950">Request an Admin-reviewed Manager transfer</h1>
-    <p className="mt-3 text-sm text-slate-600">Use the one-time recovery code delivered to the verified legal Owner. It only opens a TrustNest Admin review case. It cannot sign in or transfer Manager access by itself. The replacement must have a verified TrustNest account and no active Store Hub relationship.</p>
-    {error&&<p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-    {result&&<p role="status" className="mt-4 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-900">The request was accepted for Admin review. Case ID: <strong>{result.caseId}</strong>. Manager access changes only after Admin approval.</p>}
-    <form className="mt-6 grid gap-4" onSubmit={submit}>
-      <label className="grid gap-1.5 text-sm font-medium text-slate-700">Business ID
-        <input required value={form.businessId} onChange={(e)=>setForm((value)=>({...value,businessId:e.target.value}))} autoComplete="off" className="rounded-lg border border-slate-300 px-3 py-2.5" />
-      </label>
-      <label className="grid gap-1.5 text-sm font-medium text-slate-700">Replacement Manager TrustNest email
-        <input required type="email" value={form.requestedManagerEmail} onChange={(e)=>setForm((value)=>({...value,requestedManagerEmail:e.target.value}))} autoComplete="email" className="rounded-lg border border-slate-300 px-3 py-2.5" />
-      </label>
-      <label className="grid gap-1.5 text-sm font-medium text-slate-700">One-time Owner recovery code
-        <input required type="password" autoComplete="off" value={form.code} onChange={(e)=>setForm((value)=>({...value,code:e.target.value}))} maxLength={128} className="rounded-lg border border-slate-300 px-3 py-2.5" />
-      </label>
-      <button disabled={busy} className="rounded-xl bg-emerald-700 px-5 py-3 font-semibold text-white disabled:opacity-60">{busy?'Submitting…':'Submit for Admin review'}</button>
-    </form>
-  </main>;
+
+  return <div className="store-hub-setup store-hub-recovery">
+    <header className="store-hub-setup__header">
+      <BrandLogo
+        to="/store-hub/login"
+        aria-label="TrustNest Store Hub"
+        className="store-hub-setup__brand inline-flex items-center gap-3"
+        imageClassName="store-hub-setup__brand-mark"
+        nameClassName="store-hub-setup__brand-name"
+      />
+      <Link className="store-hub-setup__back" to="/store-hub/login">
+        <i className="ti ti-arrow-left" aria-hidden="true" />
+        <span>Back to Store Hub</span>
+      </Link>
+    </header>
+    <main className="store-hub-setup__main">
+      <div className="store-hub-setup__grid">
+        <section className="store-hub-setup__intro" aria-labelledby="store-hub-recovery-title">
+          <p className="store-hub-setup__eyebrow">Manager account recovery</p>
+          <h1 id="store-hub-recovery-title">Request a Manager transfer</h1>
+          <p className="store-hub-setup__lede">Use the one-time recovery code delivered to the verified legal Owner. It opens a TrustNest Admin review case; it cannot sign in or transfer Manager access by itself.</p>
+          <div className="store-hub-setup__guide" aria-label="Manager recovery steps">
+            <div className="store-hub-setup__guide-item"><span className="store-hub-setup__guide-mark">1</span><span><strong>Verify the Owner code</strong>Enter the recovery code delivered to the verified legal Owner.</span></div>
+            <div className="store-hub-setup__guide-item"><span className="store-hub-setup__guide-mark">2</span><span><strong>Name the replacement Manager</strong>Use the TrustNest email for the eligible replacement account.</span></div>
+            <div className="store-hub-setup__guide-item"><span className="store-hub-setup__guide-mark">3</span><span><strong>Wait for Admin review</strong>Manager access changes only after the TrustNest Admin decision.</span></div>
+          </div>
+        </section>
+        <section className="store-hub-setup__card" aria-labelledby="store-hub-recovery-form-title">
+          <h2 id="store-hub-recovery-form-title" className="store-hub-setup__card-heading"><i className="ti ti-shield-check" aria-hidden="true" /> Open recovery request</h2>
+          {error && <p className="store-hub-setup__alert" role="alert">{error}</p>}
+          {result && <p className="store-hub-setup__success store-hub-setup__success--blue" role="status">The request was accepted for Admin review. Case ID: <strong>{result.caseId}</strong>. Manager access changes only after Admin approval.</p>}
+          <form className="store-hub-setup__form" onSubmit={submit}>
+            <label className="store-hub-setup__field" htmlFor="store-hub-recovery-business-id"><span className="store-hub-setup__label"><i className="ti ti-building-store" aria-hidden="true" />Business ID</span>
+              <input id="store-hub-recovery-business-id" required value={form.businessId} onChange={(event) => setForm((value) => ({ ...value, businessId: event.target.value }))} autoComplete="off" />
+            </label>
+            <label className="store-hub-setup__field" htmlFor="store-hub-recovery-email"><span className="store-hub-setup__label"><i className="ti ti-mail" aria-hidden="true" />Replacement Manager TrustNest email</span>
+              <input id="store-hub-recovery-email" required type="email" value={form.requestedManagerEmail} onChange={(event) => setForm((value) => ({ ...value, requestedManagerEmail: event.target.value }))} autoComplete="email" />
+            </label>
+            <label className="store-hub-setup__field" htmlFor="store-hub-recovery-code"><span className="store-hub-setup__label"><i className="ti ti-key" aria-hidden="true" />One-time Owner recovery code</span>
+              <span className="store-hub-setup__password">
+                <input id="store-hub-recovery-code" required type={showCode ? 'text' : 'password'} autoComplete="off" value={form.code} onChange={(event) => setForm((value) => ({ ...value, code: event.target.value }))} maxLength={128} />
+                <button type="button" onClick={() => setShowCode((current) => !current)} aria-label={showCode ? 'Hide recovery code' : 'Show recovery code'} aria-pressed={showCode} className="store-hub-setup__password-toggle">
+                  <i className={`ti ${showCode ? 'ti-eye-off' : 'ti-eye'}`} aria-hidden="true" />
+                </button>
+              </span>
+              <span className="store-hub-setup__helper">Keep this code private. It can only open an Admin review case.</span>
+            </label>
+            <button type="submit" disabled={busy} className="store-hub-setup__submit">{busy ? 'Submitting…' : 'Submit for Admin review'} <i className="ti ti-arrow-up-right" aria-hidden="true" /></button>
+          </form>
+        </section>
+      </div>
+    </main>
+  </div>;
 }

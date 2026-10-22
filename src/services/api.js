@@ -141,7 +141,7 @@ export const authAPI = {
   });
   },
   resendStoreHubPublicOwnerVerification: (businessId,email) => request(`/store-hub/business-registration/${encodeURIComponent(businessId)}/owner-verification`, { method:'POST', body:{email} }),
-  storeHubManagerRegistration: (businessId) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration`, { auth: true }),
+  storeHubManagerRegistration: (businessId) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration`, { auth: true, timeoutMs: 9_000 }),
   storeHubSettings: () => request('/store-hub/settings', { auth: true }),
   updateStoreHubSettings: (data) => request('/store-hub/settings', { method: 'PUT', body: data, auth: true }),
   uploadStoreHubBusinessProfileImage: (file) => {
@@ -163,12 +163,12 @@ export const authAPI = {
     return request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration/documents`, { method: 'POST', body, auth: true });
   },
   submitStoreHubRegistration: (businessId) => request(`/store-hub/businesses/${encodeURIComponent(businessId)}/registration/submit`, { method: 'POST', auth: true }),
-  storeHubWorkforce: () => request('/store-hub/workforce', { auth: true }),
-  storeHubCatalog: (includeInactive = false) => request(`/store-hub/catalog${includeInactive ? '?includeInactive=true' : ''}`, { auth: true }),
-  storeHubCatalogFeePolicy: () => request('/store-hub/catalog/fee-policy', { auth: true }),
-  storeHubPayoutOverview: () => request('/store-hub/payout', { auth: true }),
+  storeHubWorkforce: () => request('/store-hub/workforce', { auth: true, timeoutMs: 9_000 }),
+  storeHubCatalog: (includeInactive = false) => request(`/store-hub/catalog${includeInactive ? '?includeInactive=true' : ''}`, { auth: true, timeoutMs: 9_000 }),
+  storeHubCatalogFeePolicy: () => request('/store-hub/catalog/fee-policy', { auth: true, timeoutMs: 9_000 }),
+  storeHubPayoutOverview: () => request('/store-hub/payout', { auth: true, timeoutMs: 9_000 }),
   requestStoreHubPayoutChange: (reason) => request('/store-hub/payout-change-requests', { method: 'POST', body: { reason }, auth: true }),
-  storeHubPayoutChangeRequests: () => request('/store-hub/payout-change-requests', { auth: true }),
+  storeHubPayoutChangeRequests: () => request('/store-hub/payout-change-requests', { auth: true, timeoutMs: 9_000 }),
   reviewStoreHubPayoutChange: (requestId, decision, reason) => request(`/store-hub/payout-change-requests/${encodeURIComponent(requestId)}`, { method: 'PATCH', body: { decision, reason }, auth: true }),
   submitStoreHubPayoutDestination: (data) => request('/store-hub/payout-destinations', { method: 'POST', body: data, auth: true }),
   createStoreHubCatalogProduct: (data) => request('/store-hub/catalog', { method: 'POST', body: data, auth: true }),

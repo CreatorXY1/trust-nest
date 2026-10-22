@@ -73,8 +73,14 @@
   --hub-card: #FFFFFF;
   --hub-card-low: #EFF4FF;
   --hub-card-high: #DCE9FF;
-  --hub-sidebar: #0F172A;
-  --hub-sidebar-border: rgba(255, 255, 255, 0.08);
+  --hub-sidebar: #FFFFFF;
+  --hub-sidebar-border: #E2E8F0;
+  --hub-sidebar-text: #1E293B;
+  --hub-sidebar-muted: #64748B;
+  --hub-sidebar-surface: #F1F5F9;
+  --hub-sidebar-surface-border: #E2E8F0;
+  --hub-sidebar-hover: #F1F5F9;
+  --hub-sidebar-active-text: #1D4ED8;
 
   /* Text */
   --hub-text-primary: #0B1C30;
@@ -2300,7 +2306,7 @@ input[type="password"]::-ms-clear {
   gap: 0.75rem;
   padding: 0.625rem 1rem;
   border-radius: 0.5rem;
-  color: #94A3B8;
+  color: var(--hub-sidebar-muted);
   font-family: var(--font-hub-body);
   font-size: 14px;
   font-weight: 400;
@@ -2310,17 +2316,38 @@ input[type="password"]::-ms-clear {
 }
 
 .hub-nav-link:hover {
-  color: #F8FAFC;
-  background-color: rgba(255, 255, 255, 0.05);
+  color: var(--hub-sidebar-text);
+  background-color: var(--hub-sidebar-hover);
 }
 
 .hub-nav-link.active {
-  color: #F8FAFC;
-  background-color: rgba(37, 99, 235, 0.2);
-  border-left: 3px solid #3B82F6;
+  color: var(--hub-sidebar-active-text);
+  background-color: var(--hub-card-low);
+  border-left: 3px solid var(--hub-primary);
   border-radius: 0 0.5rem 0.5rem 0;
   font-weight: 600;
   padding-left: calc(1rem - 3px);
+}
+
+.hub-sidebar-brand-name,
+.hub-sidebar-business-name {
+  color: var(--hub-sidebar-text);
+}
+
+.hub-sidebar-brand-subtitle,
+.hub-sidebar-business-label,
+.hub-sidebar-system-label {
+  color: var(--hub-sidebar-muted);
+}
+
+.hub-sidebar-context,
+.hub-sidebar-system-status {
+  background-color: var(--hub-sidebar-surface);
+  border: 1px solid var(--hub-sidebar-surface-border);
+}
+
+.hub-sidebar-footer {
+  border-color: var(--hub-sidebar-border);
 }
 
 /* ---- Main canvas ---- */
@@ -2386,11 +2413,29 @@ input[type="password"]::-ms-clear {
   font-size: 13px;
 }
 
-.hub-topbar-search-icon {
+.hub-topbar-search-toggle {
   position: absolute;
-  left: 11px;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--hub-text-muted);
+  cursor: default;
   pointer-events: none;
+}
+
+.hub-topbar-search-toggle:hover,
+.hub-topbar-search-toggle:focus-visible {
+  color: var(--hub-text-primary);
+  background: var(--hub-card-low);
 }
 
 .hub-topbar-search .hub-input:focus-visible {
@@ -2759,6 +2804,33 @@ input[type="password"]::-ms-clear {
   box-sizing: border-box;
 }
 
+.hub-inline-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+}
+
+.hub-inline-search:focus-within {
+  border-color: var(--hub-primary);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.hub-inline-search-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.625rem 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--hub-text-primary);
+  font: inherit;
+}
+
+.hub-inline-search-input::placeholder {
+  color: #94A3B8;
+}
+
 .hub-input:focus {
   outline: none;
   border-color: var(--hub-primary);
@@ -2960,8 +3032,27 @@ input[type="password"]::-ms-clear {
   --hub-summary-surface: #F8F9FF;
 }
 
+/* Keep Store Hub theme tokens independent from the document-wide Buyer theme. */
+.store-hub-theme-root {
+  --hub-canvas: #F8F9FF;
+  --hub-card: #FFFFFF;
+  --hub-card-low: #EFF4FF;
+  --hub-card-high: #DCE9FF;
+  --hub-sidebar: #FFFFFF;
+  --hub-sidebar-border: #E2E8F0;
+  --hub-text-primary: #0B1C30;
+  --hub-text-secondary: #434655;
+  --hub-text-muted: #64748B;
+  --hub-primary: #2563EB;
+  --hub-primary-hover: #1D4ED8;
+  --hub-primary-container: #2563EB;
+  --hub-border: #E2E8F0;
+  --hub-border-muted: rgba(226, 232, 240, 0.4);
+  --hub-summary-surface: #FFFFFF;
+}
+
 /* ---- Dark theme semantic aliases for shared hub components ---- */
-[data-theme="dark"] {
+.store-hub-theme-root[data-theme="dark"] {
   --hub-canvas: var(--hub-dark-canvas);
   --hub-card: var(--hub-dark-card);
   --hub-card-low: var(--hub-dark-card-alt);
@@ -2977,193 +3068,389 @@ input[type="password"]::-ms-clear {
   --hub-border: var(--hub-dark-border);
   --hub-border-muted: var(--hub-dark-border-subtle);
   --hub-summary-surface: #1E293B;
+  --hub-sidebar-text: #F8FAFC;
+  --hub-sidebar-muted: #94A3B8;
+  --hub-sidebar-surface: rgba(255, 255, 255, 0.05);
+  --hub-sidebar-surface-border: rgba(255, 255, 255, 0.08);
+  --hub-sidebar-hover: rgba(255, 255, 255, 0.05);
+  --hub-sidebar-active-text: #F8FAFC;
 }
 
 /* ---- Dark theme overrides for hub ---- */
-[data-theme="dark"] .hub-shell {
+.store-hub-theme-root[data-theme="dark"] .hub-shell {
   background-color: var(--hub-dark-canvas);
   color: var(--hub-dark-text-primary);
 }
 
-[data-theme="dark"] .hub-sidebar {
+.store-hub-theme-root[data-theme="dark"] .hub-sidebar {
   background-color: var(--hub-dark-sidebar);
 }
 
-[data-theme="dark"] .hub-topbar {
+.store-hub-theme-root[data-theme="dark"] .hub-topbar {
   background-color: var(--hub-dark-card);
   border-color: var(--hub-dark-border);
 }
 
-[data-theme="dark"] .hub-card {
+.store-hub-theme-root[data-theme="dark"] .hub-card {
   background-color: var(--hub-dark-card);
   border-color: var(--hub-dark-border);
 }
 
-[data-theme="dark"] .hub-card:hover {
+.store-hub-theme-root[data-theme="dark"] .hub-card:hover {
   background-color: var(--hub-dark-card-alt);
   border-color: #475569;
 }
 
-[data-theme="dark"] .hub-page-content {
+.store-hub-theme-root[data-theme="dark"] .hub-page-content {
   background-color: var(--hub-dark-canvas);
 }
 
-[data-theme="dark"] .hub-eyebrow {
+.store-hub-theme-root[data-theme="dark"] .hub-eyebrow {
   color: var(--hub-dark-text-secondary);
 }
 
-[data-theme="dark"] .hub-metric {
+.store-hub-theme-root[data-theme="dark"] .hub-metric {
   color: var(--hub-dark-text-primary);
 }
 
-[data-theme="dark"] .hub-page-title,
-[data-theme="dark"] .hub-section-title {
+.store-hub-theme-root[data-theme="dark"] .hub-page-title,
+.store-hub-theme-root[data-theme="dark"] .hub-section-title {
   color: var(--hub-dark-text-primary);
 }
 
-[data-theme="dark"] .hub-body {
+.store-hub-theme-root[data-theme="dark"] .hub-body {
   color: var(--hub-dark-text-secondary);
 }
 
-[data-theme="dark"] .hub-body-sm {
+.store-hub-theme-root[data-theme="dark"] .hub-body-sm {
   color: var(--hub-dark-text-muted);
 }
 
-[data-theme="dark"] .hub-label {
+.store-hub-theme-root[data-theme="dark"] .hub-label {
   color: var(--hub-dark-text-primary);
 }
 
-[data-theme="dark"] .hub-label-sm {
+.store-hub-theme-root[data-theme="dark"] .hub-label-sm {
   color: var(--hub-dark-text-muted);
 }
 
-[data-theme="dark"] .hub-input,
-[data-theme="dark"] .hub-select,
-[data-theme="dark"] .hub-textarea {
+.store-hub-theme-root[data-theme="dark"] .hub-input,
+.store-hub-theme-root[data-theme="dark"] .hub-select,
+.store-hub-theme-root[data-theme="dark"] .hub-textarea {
   background-color: var(--hub-dark-card-alt);
   color: var(--hub-dark-text-primary);
   border-color: var(--hub-dark-border);
 }
 
-[data-theme="dark"] .hub-input:focus,
-[data-theme="dark"] .hub-textarea:focus {
+.store-hub-theme-root[data-theme="dark"] .hub-input:focus,
+.store-hub-theme-root[data-theme="dark"] .hub-textarea:focus {
   border-color: var(--hub-dark-primary);
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
 }
 
-[data-theme="dark"] .hub-input::placeholder,
-[data-theme="dark"] .hub-textarea::placeholder {
+.store-hub-theme-root[data-theme="dark"] .hub-input::placeholder,
+.store-hub-theme-root[data-theme="dark"] .hub-textarea::placeholder {
   color: var(--hub-dark-text-muted);
 }
 
-[data-theme="dark"] .hub-btn-ghost {
+.store-hub-theme-root[data-theme="dark"] .hub-btn-ghost {
   color: var(--hub-dark-text-primary);
   border-color: var(--hub-dark-border);
 }
 
-[data-theme="dark"] .hub-btn-ghost:hover {
+.store-hub-theme-root[data-theme="dark"] .hub-btn-ghost:hover {
   background-color: var(--hub-dark-elevated);
   border-color: #475569;
 }
 
-[data-theme="dark"] .hub-btn-primary {
+.store-hub-theme-root[data-theme="dark"] .hub-btn-primary {
   background-color: var(--hub-dark-primary);
 }
 
-[data-theme="dark"] .hub-btn-primary:hover {
+.store-hub-theme-root[data-theme="dark"] .hub-btn-primary:hover {
   background-color: var(--hub-dark-primary-hover);
 }
 
-[data-theme="dark"] .hub-table thead th {
+.store-hub-theme-root[data-theme="dark"] .hub-table thead th {
   color: var(--hub-dark-text-secondary);
 }
 
-[data-theme="dark"] .hub-table tbody tr {
+.store-hub-theme-root[data-theme="dark"] .hub-table tbody tr {
   border-color: rgba(51, 65, 85, 0.5);
 }
 
-[data-theme="dark"] .hub-table tbody tr:hover {
+.store-hub-theme-root[data-theme="dark"] .hub-table tbody tr:hover {
   background-color: var(--hub-dark-card-alt);
 }
 
-[data-theme="dark"] .hub-table td {
+.store-hub-theme-root[data-theme="dark"] .hub-table td {
   color: var(--hub-dark-text-primary);
 }
 
-[data-theme="dark"] .hub-feed-item:hover {
+.store-hub-theme-root[data-theme="dark"] .hub-feed-item:hover {
   background-color: var(--hub-dark-card-alt);
   border-color: var(--hub-dark-border);
 }
 
-[data-theme="dark"] .hub-launch-card {
+.store-hub-theme-root[data-theme="dark"] .hub-launch-card {
   background-color: var(--hub-dark-card-alt);
   border-color: var(--hub-dark-border);
 }
 
-[data-theme="dark"] .hub-launch-card:hover {
+.store-hub-theme-root[data-theme="dark"] .hub-launch-card:hover {
   background-color: var(--hub-dark-elevated);
   border-color: rgba(59, 130, 246, 0.4);
 }
 
-[data-theme="dark"] .hub-badge-success {
+.store-hub-theme-root[data-theme="dark"] .hub-badge-success {
   background-color: rgba(16, 185, 129, 0.15);
   color: #10B981;
   border-color: rgba(16, 185, 129, 0.3);
 }
 
-[data-theme="dark"] .hub-badge-warning {
+.store-hub-theme-root[data-theme="dark"] .hub-badge-warning {
   background-color: rgba(245, 158, 11, 0.15);
   color: #F59E0B;
   border-color: rgba(245, 158, 11, 0.3);
 }
 
-[data-theme="dark"] .hub-badge-danger {
+.store-hub-theme-root[data-theme="dark"] .hub-badge-danger {
   background-color: rgba(239, 68, 68, 0.15);
   color: #EF4444;
   border-color: rgba(239, 68, 68, 0.3);
 }
 
-[data-theme="dark"] .hub-badge-neutral {
+.store-hub-theme-root[data-theme="dark"] .hub-badge-neutral {
   background-color: var(--hub-dark-elevated);
   color: var(--hub-dark-text-secondary);
   border-color: var(--hub-dark-border);
 }
 
-[data-theme="dark"] .hub-badge-info {
+.store-hub-theme-root[data-theme="dark"] .hub-badge-info {
   background-color: rgba(59, 130, 246, 0.15);
   color: #60A5FA;
   border-color: rgba(59, 130, 246, 0.3);
 }
 
-[data-theme="dark"] .hub-dropzone {
+/* Manager exports and notification panel */
+.hub-export-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(15 23 42 / 48%);
+}
+
+.hub-export-dialog {
+  width: min(100%, 32rem);
+  max-height: min(90dvh, 42rem);
+  overflow: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--hub-border);
+  border-radius: 1rem;
+  background: var(--hub-card);
+  color: var(--hub-text-primary);
+  box-shadow: 0 24px 70px rgb(15 23 42 / 24%);
+}
+
+.hub-export-dialog-header,
+.hub-export-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.hub-export-close {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: 0 0 auto;
+  border: 1px solid var(--hub-border);
+  border-radius: 0.6rem;
+  background: transparent;
+  color: inherit;
+  font-size: 1.35rem;
+  cursor: pointer;
+}
+
+.hub-export-options {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 1.25rem;
+}
+
+.hub-export-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border: 1px solid var(--hub-border);
+  border-radius: 0.75rem;
+  background: var(--hub-card-low);
+  cursor: pointer;
+}
+
+.hub-export-option.is-selected {
+  border-color: var(--hub-primary);
+  box-shadow: 0 0 0 2px rgb(37 99 235 / 14%);
+}
+
+.hub-export-option.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.hub-export-option input {
+  margin-top: 0.2rem;
+  accent-color: var(--hub-primary);
+}
+
+.hub-export-option span {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.hub-export-option small,
+.hub-export-privacy {
+  color: var(--hub-text-muted);
+  line-height: 1.45;
+}
+
+.hub-export-privacy {
+  margin: 1rem 0;
+  font-size: 0.8rem;
+}
+
+.hub-export-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.hub-topbar .tn-notification {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.hub-topbar .hub-notification-trigger {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--hub-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hub-text-muted);
+}
+
+.hub-topbar .hub-notification-trigger:hover,
+.hub-topbar .hub-notification-trigger:focus-visible {
+  border-color: var(--hub-primary);
+  color: var(--hub-primary);
+  outline: none;
+}
+
+.hub-topbar .tn-notification__badge {
+  top: -0.25rem;
+  right: -0.25rem;
+  border-color: var(--hub-card);
+}
+
+.hub-topbar .tn-notification__panel {
+  z-index: 1300;
+  width: min(23rem, calc(100vw - 1.5rem));
+  max-height: min(70dvh, 32rem);
+  border-color: var(--hub-border);
+  background: var(--hub-card);
+  color: var(--hub-text-primary);
+  box-shadow: 0 18px 45px rgb(15 23 42 / 18%);
+}
+
+.hub-topbar .tn-notification__header {
+  border-color: var(--hub-border);
+}
+
+.hub-topbar .tn-notification__header h2 {
+  color: var(--hub-text-primary);
+}
+
+.hub-topbar .tn-notification__header button {
+  color: var(--hub-primary);
+  opacity: 1;
+}
+
+.hub-topbar .tn-notification__header button:disabled {
+  color: var(--hub-text-muted);
+  opacity: 1;
+}
+
+.hub-topbar .tn-notification__item {
+  border-color: var(--hub-border);
+  background: var(--hub-card);
+  color: var(--hub-text-primary);
+}
+
+.hub-topbar .tn-notification__item:hover,
+.hub-topbar .tn-notification__item:focus-visible,
+.hub-topbar .tn-notification__item--unread {
+  background: var(--hub-card-low);
+}
+
+.hub-topbar .tn-notification__item--unread {
+  border-left-color: var(--hub-primary);
+}
+
+.hub-topbar .tn-notification__item-message,
+.hub-topbar .tn-notification__item-date,
+.hub-topbar .tn-notification__status {
+  color: var(--hub-text-muted);
+}
+
+.hub-topbar .tn-notification__item-title {
+  color: var(--hub-text-primary);
+}
+
+@media (max-width: 560px) {
+  .hub-export-dialog { padding: 1rem; }
+  .hub-export-actions > button { flex: 1 1 auto; }
+  .hub-topbar .tn-notification__panel {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 4.25rem);
+    right: 0.75rem;
+    width: min(23rem, calc(100vw - 1.5rem));
+    max-height: min(70dvh, 28rem);
+  }
+}
+
+.store-hub-theme-root[data-theme="dark"] .hub-dropzone {
   border-color: var(--hub-dark-border);
 }
 
-[data-theme="dark"] .hub-dropzone:hover,
-[data-theme="dark"] .hub-dropzone.drag-over {
+.store-hub-theme-root[data-theme="dark"] .hub-dropzone:hover,
+.store-hub-theme-root[data-theme="dark"] .hub-dropzone.drag-over {
   border-color: var(--hub-dark-primary);
   background-color: rgba(59, 130, 246, 0.05);
 }
 
-[data-theme="dark"] .hub-alert-error {
+.store-hub-theme-root[data-theme="dark"] .hub-alert-error {
   background-color: rgba(239, 68, 68, 0.12);
   color: #FCA5A5;
   border-color: rgba(239, 68, 68, 0.3);
 }
 
-[data-theme="dark"] .hub-alert-success {
+.store-hub-theme-root[data-theme="dark"] .hub-alert-success {
   background-color: rgba(16, 185, 129, 0.12);
   color: #6EE7B7;
   border-color: rgba(16, 185, 129, 0.3);
 }
 
-[data-theme="dark"] .hub-alert-warning {
+.store-hub-theme-root[data-theme="dark"] .hub-alert-warning {
   background-color: rgba(245, 158, 11, 0.12);
   color: #FCD34D;
   border-color: rgba(245, 158, 11, 0.3);
 }
 
-[data-theme="dark"] .hub-alert-info {
+.store-hub-theme-root[data-theme="dark"] .hub-alert-info {
   background-color: rgba(59, 130, 246, 0.12);
   color: #93C5FD;
   border-color: rgba(59, 130, 246, 0.3);
@@ -3311,5 +3598,735 @@ input[type="password"]::-ms-clear {
 
   .hub-topbar-profile-copy {
     max-width: 104px;
+  }
+}
+
+/* Manager Portal responsive layout refinements. Keep mobile scrolling within
+   dense tables and reserve support-launcher space vertically, not horizontally. */
+.hub-shell,
+.hub-shell * {
+  box-sizing: border-box;
+}
+
+.hub-shell {
+  width: 100%;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.hub-canvas,
+.hub-page-content,
+.hub-page-content > *,
+.hub-card {
+  min-width: 0;
+}
+
+.hub-page-content {
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.hub-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hub-table-scroll .hub-table {
+  min-width: 680px;
+}
+
+.hub-table th,
+.hub-table td {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.hub-table .hub-mono {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1023px) {
+  .hub-sidebar {
+    width: min(300px, calc(100vw - 56px)) !important;
+    transform: translateX(-100%);
+    transition: transform 200ms ease-in-out;
+    padding-top: max(1rem, env(safe-area-inset-top));
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .hub-sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .hub-sidebar-label {
+    display: inline !important;
+  }
+
+  .hub-sidebar-resizer {
+    display: none;
+  }
+
+  #hub-main-canvas {
+    margin-left: 0 !important;
+    width: 100%;
+  }
+
+  .hub-topbar {
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+  }
+
+  .hub-mobile-menu-btn {
+    display: inline-flex !important;
+    flex: 0 0 40px;
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  .hub-topbar-actions {
+    gap: clamp(0.4rem, 1.5vw, 1rem);
+  }
+
+  .hub-page-content {
+    padding-inline: clamp(1rem, 3vw, 1.5rem);
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  }
+
+  .storehub-manager-active .hub-page-content {
+    padding-right: clamp(1rem, 3vw, 1.5rem);
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 767px) {
+  .hub-topbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding-inline: max(0.75rem, env(safe-area-inset-left));
+  }
+
+  .hub-topbar-start {
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .hub-topbar-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hub-topbar-search {
+    flex: 1 0 100%;
+    min-width: 0;
+    order: 2;
+  }
+
+  .hub-topbar-search .hub-input {
+    width: 100%;
+    min-width: 0;
+    height: 42px;
+  }
+
+  .hub-topbar-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    margin: 0;
+  }
+
+  .hub-topbar-profile {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding-left: 0.55rem;
+    gap: 0.45rem;
+  }
+
+  .hub-topbar-profile-copy {
+    max-width: min(34vw, 180px);
+  }
+
+  .hub-page-content,
+  .storehub-manager-active .hub-page-content {
+    padding: 1rem 0.875rem calc(6rem + env(safe-area-inset-bottom));
+  }
+
+  .hub-page-title {
+    font-size: clamp(1.25rem, 5vw, 1.65rem);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .hub-section-title,
+  .hub-body,
+  .hub-body-sm,
+  .hub-label {
+    overflow-wrap: anywhere;
+  }
+
+  .hub-card {
+    padding: clamp(0.9rem, 4vw, 1.25rem);
+  }
+
+  .hub-btn-primary,
+  .hub-btn-ghost,
+  .hub-btn-danger {
+    min-height: 40px;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .hub-form-grid,
+  .hub-workforce-invite-grid,
+  .hub-catalog-grid,
+  .hub-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hub-document-row {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .hub-document-row > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .hub-sidebar {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: 1rem;
+  }
+
+  .hub-topbar-profile-copy {
+    max-width: min(28vw, 130px);
+  }
+}
+
+@media (max-width: 380px) {
+  .hub-topbar-actions {
+    gap: 0.35rem;
+  }
+
+  .hub-topbar-profile-copy {
+    max-width: 24vw;
+  }
+
+  .hub-page-content,
+  .storehub-manager-active .hub-page-content {
+    padding-inline: 0.7rem;
+  }
+}
+
+@media (max-height: 500px) and (max-width: 1023px) {
+  .hub-sidebar {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    justify-content: flex-start;
+    gap: 0.65rem;
+    padding-top: max(0.7rem, env(safe-area-inset-top));
+    padding-bottom: max(0.7rem, env(safe-area-inset-bottom));
+    scrollbar-gutter: stable;
+  }
+
+  .hub-sidebar > div:first-child {
+    gap: 0.65rem !important;
+    min-height: 0;
+  }
+
+  .hub-sidebar .hub-nav-link {
+    min-height: 36px;
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
+  }
+
+  .hub-sidebar-footer {
+    padding-top: 0.65rem !important;
+  }
+
+  .hub-sidebar-system-status {
+    margin-top: 0.35rem !important;
+    padding-top: 0.5rem !important;
+    padding-bottom: 0.5rem !important;
+  }
+
+  .hub-topbar {
+    position: relative;
+  }
+}
+
+/* Keep tablet navigation controls on the same stable header row. The former
+   wrapping rule moved the theme, notification, profile, and sign-out controls
+   to a second row between 768px and 1100px, which made the header jump as the
+   viewport changed by only a few pixels. */
+@media (min-width: 768px) and (max-width: 1100px) {
+  .hub-topbar {
+    flex-wrap: nowrap;
+    align-items: center;
+    padding: 0.65rem clamp(0.75rem, 2vw, 1.25rem);
+    gap: clamp(0.5rem, 1.5vw, 1rem);
+  }
+
+  .hub-topbar-start {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: clamp(0.5rem, 1.5vw, 0.85rem);
+  }
+
+  .hub-topbar-title {
+    font-size: 15px;
+  }
+
+  .hub-topbar-search {
+    flex: 1 1 clamp(150px, 30vw, 320px);
+    min-width: 120px;
+  }
+
+  .hub-topbar-actions {
+    flex: 0 1 auto;
+    align-self: center;
+    margin-left: auto;
+    gap: clamp(0.3rem, 1vw, 0.65rem);
+  }
+
+  .hub-topbar-profile {
+    gap: 6px;
+    padding-left: 8px;
+  }
+
+  .hub-topbar-profile-copy {
+    max-width: clamp(88px, 16vw, 150px);
+  }
+}
+
+/* Phones use a predictable three-part stack: title/menu, full-width search,
+   then actions. This prevents the profile cluster from wrapping one control
+   at a time on narrow devices. */
+@media (max-width: 767px) {
+  .hub-topbar {
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0.45rem;
+    padding-top: max(0.55rem, env(safe-area-inset-top));
+    padding-bottom: 0.6rem;
+  }
+
+  .hub-topbar-start {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.45rem;
+  }
+
+  .hub-topbar-title {
+    align-self: center;
+    font-size: 15px;
+  }
+
+  .hub-topbar-search {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+    order: initial;
+  }
+
+  .hub-topbar-actions {
+    flex: 0 0 auto;
+    width: 100%;
+    justify-content: flex-end;
+    gap: clamp(0.25rem, 1.5vw, 0.5rem);
+  }
+
+  .hub-topbar-profile-copy {
+    max-width: min(32vw, 132px);
+  }
+}
+
+/* Very small phones need a smaller action cluster so the sign-out control
+   stays visible and the page content begins below a complete header. */
+@media (max-width: 380px) {
+  .hub-topbar {
+    padding-inline: max(0.6rem, env(safe-area-inset-left));
+    gap: 0.35rem;
+  }
+
+  .hub-topbar-start {
+    gap: 0.35rem;
+  }
+
+  .hub-topbar-actions {
+    gap: 0.2rem;
+  }
+
+  .hub-topbar-profile {
+    gap: 0.3rem;
+    padding-left: 0.35rem;
+  }
+
+  .hub-topbar-profile-copy {
+    max-width: 26vw;
+  }
+
+  .hub-topbar-actions .hub-notification-trigger,
+  .hub-topbar-actions > button {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* Landscape phones have enough width for a compact single header row but
+   very little height. Keep the search and action cluster beside the title so
+   the first page section remains reachable without a large vertical jump. */
+@media (max-width: 767px) and (max-height: 500px) {
+  .hub-topbar {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.4rem;
+    padding-block: max(0.4rem, env(safe-area-inset-top)) 0.45rem;
+  }
+
+  .hub-topbar-start {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+  }
+
+  .hub-topbar-search {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 100px;
+  }
+
+  .hub-topbar-search .hub-input {
+    height: 38px;
+  }
+
+  .hub-topbar-actions {
+    width: auto;
+    flex: 0 1 auto;
+    gap: 0.25rem;
+  }
+
+  .hub-topbar-profile-copy {
+    max-width: clamp(70px, 18vw, 112px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-sidebar {
+    transition: none;
+  }
+}
+
+/* Constrained navigation keeps search as a compact icon. The input remains
+   available as an anchored popover when the icon is activated. */
+@media (max-width: 1100px) {
+  .hub-topbar-search {
+    flex: 0 0 38px;
+    width: 38px;
+    min-width: 38px;
+  }
+
+  .hub-topbar-search .hub-input {
+    display: none;
+  }
+
+  .hub-topbar-search-toggle {
+    position: static;
+    transform: none;
+    display: inline-flex;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--hub-border);
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .hub-topbar-search.is-open {
+    position: relative;
+    z-index: 70;
+  }
+
+  .hub-topbar-search.is-open .hub-input {
+    display: block;
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    width: min(280px, calc(100vw - 1.5rem));
+    min-width: 0;
+    height: 40px;
+    padding-left: 0.875rem;
+    background: var(--hub-card);
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.2);
+  }
+}
+
+/* Keep the complete mobile header on one row now that search is icon-only. */
+@media (max-width: 767px) {
+  .hub-topbar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.3rem;
+    padding: max(0.45rem, env(safe-area-inset-top)) max(0.6rem, env(safe-area-inset-left)) 0.5rem;
+  }
+
+  .hub-topbar-start {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    gap: 0.3rem;
+  }
+
+  .hub-mobile-menu-btn {
+    flex: 0 0 34px;
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  .hub-topbar-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 14px;
+  }
+
+  .hub-topbar-search {
+    flex: 0 0 36px;
+    width: 36px;
+    min-width: 36px;
+  }
+
+  .hub-topbar-search-toggle {
+    width: 34px;
+    height: 34px;
+  }
+
+  .hub-topbar-actions {
+    width: auto;
+    flex: 0 1 auto;
+    margin: 0;
+    gap: 0.2rem;
+  }
+
+  .hub-topbar-profile {
+    gap: 0.3rem;
+    padding-left: 0.35rem;
+  }
+
+  .hub-topbar-profile-copy {
+    max-width: clamp(42px, 15vw, 110px);
+  }
+
+  .hub-topbar-actions > button,
+  .hub-topbar-actions .hub-notification-trigger {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* In short phone/tablet viewports the sidebar owns the scrollable nav area;
+   the business context and footer stay anchored and readable. */
+@media (max-width: 1023px) {
+  .hub-sidebar {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-content: start;
+    top: 0;
+    bottom: 0;
+    height: 100dvh;
+    max-height: none;
+    min-height: 0;
+    overflow: hidden;
+    gap: 0.55rem;
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .hub-sidebar > div:first-child {
+    min-height: 0;
+    height: 100%;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    gap: 0.55rem !important;
+    padding-bottom: 112px;
+  }
+
+  .hub-sidebar > div:first-child > div:first-child,
+  .hub-sidebar-context {
+    flex: 0 0 auto;
+  }
+
+  .hub-sidebar-context {
+    min-height: 42px;
+  }
+
+  .hub-sidebar > div:first-child > nav {
+    min-height: 0;
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .hub-sidebar-context {
+    margin-inline: 0 !important;
+    padding: 8px 10px !important;
+  }
+
+  .hub-sidebar .hub-nav-link {
+    min-height: 34px;
+    padding: 0.4rem 0.65rem;
+  }
+
+  .hub-sidebar-footer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    min-height: 0;
+    padding: 0.55rem 0.75rem max(0.55rem, env(safe-area-inset-bottom)) !important;
+    background: var(--hub-sidebar);
+    z-index: 1;
+  }
+
+  .hub-sidebar-system-status {
+    margin-top: 0.3rem !important;
+    padding: 0.45rem 0.65rem !important;
+  }
+}
+
+/* Landscape browser chrome can make the layout viewport taller than the
+   visible screen. Use the small viewport unit and tighter spacing so the
+   sidebar footer remains above that chrome on phones and small tablets. */
+@media (max-width: 1023px) and (orientation: landscape) {
+  .hub-sidebar {
+    top: 0;
+    bottom: 0;
+    height: 100svh;
+    max-height: none;
+    min-height: 0;
+    padding-top: max(0.45rem, env(safe-area-inset-top));
+    padding-bottom: max(0.45rem, env(safe-area-inset-bottom));
+  }
+
+  .hub-sidebar > div:first-child {
+    gap: 0.4rem !important;
+    padding-bottom: 96px;
+  }
+
+  .hub-sidebar-context {
+    padding: 6px 8px !important;
+    min-height: 38px;
+  }
+
+  .hub-sidebar .hub-nav-link {
+    min-height: 30px;
+    padding-top: 0.3rem;
+    padding-bottom: 0.3rem;
+  }
+
+  .hub-sidebar-footer {
+    bottom: max(0.5rem, env(safe-area-inset-bottom));
+    padding: 0.4rem 0.6rem max(0.4rem, env(safe-area-inset-bottom)) !important;
+  }
+
+  .hub-sidebar-system-status {
+    margin-top: 0.2rem !important;
+    padding-top: 0.35rem !important;
+    padding-bottom: 0.35rem !important;
+  }
+}
+
+/* The constrained drawer is one scroll surface. This keeps the brand,
+   business context, every menu item, Settings, and System Online in the same
+   scroll flow instead of splitting the footer into a separate overlay. */
+@media (max-width: 1023px) {
+  .hub-sidebar {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    height: 100dvh;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .hub-sidebar > div:first-child {
+    height: auto;
+    flex: 0 0 auto;
+    overflow: visible !important;
+    padding-bottom: 0;
+  }
+
+  .hub-sidebar > div:first-child > nav {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .hub-sidebar-footer {
+    position: static;
+    flex: 0 0 auto;
+    margin-top: auto;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom)) !important;
+  }
+}
+
+@media (max-width: 1023px) and (orientation: landscape) {
+  .hub-sidebar {
+    height: 100svh;
+  }
+}
+
+/* Include the full requested tablet boundary. A 1024px viewport must use
+   the same scrollable drawer behavior as smaller phones and tablets. */
+@media (max-width: 1024px) {
+  .hub-sidebar {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    height: 100dvh;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .hub-sidebar > div:first-child {
+    height: auto;
+    flex: 0 0 auto;
+    overflow: visible !important;
+    padding-bottom: 0;
+  }
+
+  .hub-sidebar > div:first-child > nav {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .hub-sidebar-footer {
+    position: static;
+    flex: 0 0 auto;
+    margin-top: auto;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom)) !important;
+  }
+}
+
+@media (max-width: 1024px) and (orientation: landscape) {
+  .hub-sidebar {
+    height: 100svh;
   }
 }

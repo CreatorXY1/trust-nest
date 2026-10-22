@@ -156,9 +156,9 @@ describe('App.jsx route wiring — every Store Hub route is behind the guard', (
       .join('\n');
   }
 
-  it('declares four Store Hub guest-guard groups (entry, lifecycle, registration, delivery login)', () => {
+  it('declares five Store Hub guest-guard groups (entry, lifecycle, registration, invitation setup, delivery login)', () => {
     const groupCount = [...normalizedAppSource.matchAll(/<Route element=\{<StoreHubGuestLayout \/>\}/g)].length;
-    expect(groupCount).toBe(4);
+    expect(groupCount).toBe(5);
   });
 
   it.each(ENTRY_PATHS)('%s renders inside a StoreHubGuestLayout group', (path) => {
@@ -170,6 +170,14 @@ describe('App.jsx route wiring — every Store Hub route is behind the guard', (
     const routeGuardStart = appSource.lastIndexOf('<Route element=', registrationIndex);
     expect(appSource.slice(routeGuardStart, registrationIndex))
       .toContain('<StoreHubGuestLayout allowBuyerRegistration />');
+  });
+
+  it('keeps business registration on its dedicated shell and stylesheet', () => {
+    const registrationSource = readFileSync('src/pages/storeHub/StoreHubBusinessRegistrationPage.jsx', 'utf8');
+    expect(registrationSource).toContain("./store-hub-business-registration.css");
+    expect(registrationSource).not.toContain('store-hub-setup-account.css');
+    expect(registrationSource).toContain('sh-rail');
+    expect(registrationSource).toContain('sh-pane');
   });
 
   it('guards the Store Hub login exposed at /login on the delivery host', () => {
@@ -185,6 +193,22 @@ describe('App.jsx route wiring — every Store Hub route is behind the guard', (
   it('keeps the authenticated Store Hub layouts for /store-hub/status and /manager', () => {
     expect(appSource).toContain('<Route path="/store-hub/status" element={<StoreHubStatusPage />} />');
     expect(appSource).toContain('<Route path="/manager" element={<ManagerPortalPage />} />');
+  });
+
+  it('keeps invitation setup outside the buyer Layout shell', () => {
+    const setupIndex = appSource.indexOf('path="/store-hub/setup-account"');
+    const buyerLayoutEnd = appSource.indexOf('{/* ── Buyer-only routes ── */}');
+    expect(setupIndex).toBeGreaterThan(-1);
+    expect(setupIndex).toBeLessThan(buyerLayoutEnd);
+    expect(appSource.slice(setupIndex - 300, setupIndex)).not.toContain('<Route element={<Layout />}>' );
+  });
+
+  it('keeps Manager recovery outside the buyer Layout shell', () => {
+    const recoveryIndex = appSource.indexOf('path="/store-hub/manager-recovery"');
+    const buyerLayoutEnd = appSource.indexOf('{/* ── Buyer-only routes ── */}');
+    expect(recoveryIndex).toBeGreaterThan(-1);
+    expect(recoveryIndex).toBeLessThan(buyerLayoutEnd);
+    expect(appSource.slice(recoveryIndex - 300, recoveryIndex)).not.toContain('<Route element={<Layout />}>' );
   });
 });
 

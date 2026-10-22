@@ -10,6 +10,14 @@ class StoreHubPayoutRepository {
         finally { client.release(); }
     }
 
+    async findActiveManagerUserId(businessId, client = this.db) {
+        const result = await client.query(`SELECT user_id FROM business_memberships
+            WHERE business_id=$1 AND authority_model='STORE_HUB'
+              AND business_role='MANAGER' AND status='ACTIVE'
+            ORDER BY created_at ASC LIMIT 1`, [businessId]);
+        return result.rows[0]?.user_id ?? null;
+    }
+
     async getOverview(businessId) {
         const [currentDestination, latestDestination, events] = await Promise.all([
             this.db.query(`SELECT id,version,method,account_holder_name,provider,account_identifier_last4,currency,status,verification_reason,verified_at,created_at

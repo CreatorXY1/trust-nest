@@ -109,6 +109,7 @@ export default function StoreHubLoginPage() {
         onResend={resendOtp}
         title="Store Hub sign-in verification"
         subtitle="Enter the verification code sent to your account email."
+        className="store-hub-otp-modal"
       />
       <AuthExperienceShell experience="storeHub">
         <section className="tn-auth-card tn-auth-card--store-hub" aria-labelledby="store-hub-login-title">

@@ -15,6 +15,33 @@ import { useAuth } from '../../context/AuthContext';
 import { useStoreHubTheme } from '../../context/StoreHubThemeContext';
 import { authAPI } from '../../services/api';
 import { PRODUCT_CATEGORY_OPTIONS, normalizeProductCategory } from '../../constants/productCategories';
+import NotificationBell from '../../components/notifications/NotificationBell';
+import { downloadCatalogCsv, downloadOverviewPdf } from './managerExports';
+
+const managerReadCache = new Map();
+const MANAGER_READ_CACHE_TTL_MS = 8_000;
+
+function readManagerData(businessId, resource, load, forceRefresh = false) {
+  const key = `${businessId ?? 'unknown'}:${resource}`;
+  const cached = managerReadCache.get(key);
+  if (!forceRefresh && cached && (!cached.settled || cached.expiresAt > Date.now())) return cached.promise;
+
+  const entry = { promise: null, settled: false, expiresAt: 0 };
+  entry.promise = Promise.resolve().then(load).then((value) => {
+    entry.settled = true;
+    entry.expiresAt = Date.now() + MANAGER_READ_CACHE_TTL_MS;
+    return value;
+  }).catch((error) => {
+    if (managerReadCache.get(key) === entry) managerReadCache.delete(key);
+    throw error;
+  });
+  managerReadCache.set(key, entry);
+  return entry.promise;
+}
+
+function clearManagerReadCache() {
+  managerReadCache.clear();
+}
 
 // ── Icon helper (Material Symbols via Google Fonts CDN) ─────────────────────
 function Icon({ name, size = 20, filled = false, className = '' }) {
@@ -149,32 +176,64 @@ function KpiCard({ eyebrow, metric, metricSuffix, badge, subgrid, footerLeft, fo
 // MODULE A — EXECUTIVE OVERVIEW
 // ═══════════════════════════════════════════════════════════════════════════
 function OverviewModule({ ctx, onNavigate }) {
+  const exportTriggerRef = useRef(null);
+  const exportCloseRef = useRef(null);
   const [workforce, setWorkforce] = useState([]);
   const [products, setProducts] = useState([]);
   const [payoutOverview, setPayoutOverview] = useState(null);
   const [verificationStatus, setVerificationStatus] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportType, setExportType] = useState('overview');
+  const [exportError, setExportError] = useState('');
+  const [exportAvailability, setExportAvailability] = useState({ overview: false, catalog: false });
+
+  useEffect(() => {
+    if (!exportOpen) return undefined;
+    const previousFocus = document.activeElement;
+    exportCloseRef.current?.focus();
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setExportOpen(false);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('keydown', closeOnEscape);
+      if (previousFocus instanceof HTMLElement) previousFocus.focus();
+    };
+  }, [exportOpen]);
 
   useEffect(() => {
     let mounted = true;
     async function load() {
       try {
         const [wf, prod, payout, reg] = await Promise.allSettled([
-          authAPI.storeHubWorkforce(),
-          authAPI.storeHubCatalog(true),
-          authAPI.storeHubPayoutOverview(),
-          authAPI.storeHubManagerRegistration(ctx?.businessId),
+          readManagerData(ctx?.businessId, 'workforce', () => authAPI.storeHubWorkforce()),
+          readManagerData(ctx?.businessId, 'catalog', () => authAPI.storeHubCatalog(true)),
+          readManagerData(ctx?.businessId, 'payout-overview', () => authAPI.storeHubPayoutOverview()),
+          readManagerData(ctx?.businessId, 'registration', () => authAPI.storeHubManagerRegistration(ctx?.businessId)),
         ]);
         if (!mounted) return;
+        setExportAvailability({
+          overview: [wf, prod, payout, reg].every((result) => result.status === 'fulfilled'),
+          catalog: prod.status === 'fulfilled',
+        });
         if (wf.status === 'fulfilled') setWorkforce(wf.value?.workforce ?? []);
         if (prod.status === 'fulfilled') setProducts((prod.value?.products ?? prod.value) ?? []);
         if (payout.status === 'fulfilled') setPayoutOverview(payout.value);
         if (reg.status === 'fulfilled') setVerificationStatus(reg.value?.registration?.status ?? '');
       } catch (e) {
-        if (mounted) setError(e.message);
+        if (mounted) {
+          setError(e.message);
+          setExportAvailability({ overview: false, catalog: false });
+        }
       } finally {
-        if (mounted) setLoading(false);
+        if (mounted) {
+          setLoading(false);
+          // Warm remaining read-only module data after the dashboard requests finish.
+          readManagerData(ctx?.businessId, 'catalog-fee-policy', () => authAPI.storeHubCatalogFeePolicy()).catch(() => {});
+          readManagerData(ctx?.businessId, 'payout-requests', () => authAPI.storeHubPayoutChangeRequests()).catch(() => {});
+        }
       }
     }
     load();
@@ -209,9 +268,9 @@ function OverviewModule({ ctx, onNavigate }) {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
-          <button className="hub-btn-ghost">
+          <button ref={exportTriggerRef} className="hub-btn-ghost" type="button" onClick={() => { setExportError(''); setExportOpen(true); }}>
             <Icon name="download" size={16} />
-            Export Report
+            Export data
           </button>
           <button className="hub-btn-primary" onClick={() => onNavigate('settings')}>
             <Icon name="tune" size={16} />
@@ -222,6 +281,47 @@ function OverviewModule({ ctx, onNavigate }) {
 
       {error && <Alert type="error">{error}</Alert>}
 
+      {exportOpen && (
+        <div className="hub-export-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setExportOpen(false); }}>
+          <section className="hub-export-dialog" role="dialog" aria-modal="true" aria-labelledby="hub-export-title">
+            <div className="hub-export-dialog-header">
+              <div>
+                <h3 id="hub-export-title" className="hub-section-title">Export data</h3>
+                <p className="hub-body-sm">Choose a report to download for {ctx?.businessName ?? 'your business'}.</p>
+              </div>
+              <button ref={exportCloseRef} type="button" className="hub-export-close" aria-label="Close export dialog" onClick={() => setExportOpen(false)}>×</button>
+            </div>
+            <div className="hub-export-options">
+              <label className={`hub-export-option${exportType === 'overview' ? ' is-selected' : ''}${!exportAvailability.overview ? ' is-disabled' : ''}`}>
+                <input type="radio" name="hub-export-type" value="overview" checked={exportType === 'overview'} disabled={!exportAvailability.overview} onChange={() => setExportType('overview')} />
+                <span><strong>Overview summary</strong><small>{exportAvailability.overview ? 'PDF · Verification, workforce, catalog, and payout status' : 'Unavailable because some summary data could not be loaded.'}</small></span>
+              </label>
+              <label className={`hub-export-option${exportType === 'catalog' ? ' is-selected' : ''}${!exportAvailability.catalog ? ' is-disabled' : ''}`}>
+                <input type="radio" name="hub-export-type" value="catalog" checked={exportType === 'catalog'} disabled={!exportAvailability.catalog} onChange={() => setExportType('catalog')} />
+                <span><strong>Product catalog</strong><small>{exportAvailability.catalog ? 'CSV · SKU, name, category, stock, price, and status' : 'Unavailable because catalog data could not be loaded.'}</small></span>
+              </label>
+            </div>
+            {exportError && <Alert type="error">{exportError}</Alert>}
+            <p className="hub-export-privacy">Payout account identifiers and uploaded identity documents are never included.</p>
+            <div className="hub-export-actions">
+              <button type="button" className="hub-btn-ghost" onClick={() => setExportOpen(false)}>Cancel</button>
+              <button type="button" className="hub-btn-primary" disabled={!exportAvailability[exportType]} onClick={() => {
+                try {
+                  const details = { businessName: ctx?.businessName, products, workforce, verificationStatus, payoutOverview };
+                  if (exportType === 'catalog') downloadCatalogCsv(details);
+                  else downloadOverviewPdf(details);
+                  setExportOpen(false);
+                } catch {
+                  setExportError('The file could not be generated. Please try again.');
+                }
+              }}>
+                <Icon name="download" size={16} /> Download {exportType === 'catalog' ? 'CSV' : 'PDF'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
       {/* ── 4 KPI Cards ── */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20 }}>
         {/* Card 1 */}
@@ -231,7 +331,7 @@ function OverviewModule({ ctx, onNavigate }) {
           metricSuffix={isVerified ? 'Verified' : verificationStatus || 'Unknown'}
           badge={<StatusBadge status={isVerified ? 'VERIFIED' : 'PENDING'}>{isVerified ? 'Accredited' : 'Pending'}</StatusBadge>}
           subgrid={
-            <div style={{ background: '#F8F9FF', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--hub-border)' }}>
+            <div style={{ background: 'var(--hub-card-low)', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--hub-border)' }}>
               <p className="hub-body-sm">
                 {isVerified
                   ? 'Business accreditation is active. Documents on file with TrustNest.'
@@ -253,7 +353,7 @@ function OverviewModule({ ctx, onNavigate }) {
           metricSuffix="Active staff"
           badge={<StatusBadge status="ACTIVE">Live Shift</StatusBadge>}
           subgrid={
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, background: '#F8F9FF', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--hub-border)', textAlign: 'center' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, background: 'var(--hub-card-low)', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--hub-border)', textAlign: 'center' }}>
               <div>
                 <p className="hub-label">{workforce.filter(w => w.account_type === 'SELLER' && w.status === 'ACTIVE').length}</p>
                 <p className="hub-body-sm">Sellers</p>
@@ -279,7 +379,7 @@ function OverviewModule({ ctx, onNavigate }) {
           metricSuffix={`Active SKUs (${totalStock} units)`}
           badge={<span className="hub-badge hub-badge-info">{activeProducts > 0 ? 'Synced' : 'Empty'}</span>}
           subgrid={
-            <div style={{ background: '#F8F9FF', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--hub-border)' }}>
+            <div style={{ background: 'var(--hub-card-low)', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--hub-border)' }}>
               <p className="hub-body-sm">
                 {activeProducts > 0
                   ? `${products.length} total catalog items, ${activeProducts} active.`
@@ -298,7 +398,7 @@ function OverviewModule({ ctx, onNavigate }) {
           metricSuffix={dest ? dest.provider ?? '' : 'No destination set'}
           badge={<StatusBadge status={dest?.status ?? 'INACTIVE'}>{dest?.status?.replace(/_/g, ' ') ?? 'Not Set'}</StatusBadge>}
           subgrid={
-            <div style={{ background: '#F8F9FF', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--hub-border)' }}>
+            <div style={{ background: 'var(--hub-card-low)', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--hub-border)' }}>
               <p className="hub-body-sm">
                 {dest
                   ? `${dest.method?.replace(/_/g, ' ')} · Holder: ${dest.account_holder_name ?? '—'}`
@@ -391,7 +491,7 @@ function OverviewModule({ ctx, onNavigate }) {
                   <p className="hub-body-sm">TrustNest secure escrow protection</p>
                 </div>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, background: '#F8F9FF', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--hub-border)', marginBottom: 16 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--hub-card-low)', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--hub-border)', marginBottom: 16 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span className="hub-body-sm" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10B981' }} />
@@ -436,7 +536,7 @@ function OverviewModule({ ctx, onNavigate }) {
                 { icon: 'add_box', label: 'Add Product', desc: 'Catalog SKU creation', module: 'catalog', color: '#EFF4FF', iconColor: '#2563EB' },
                 { icon: 'person_add', label: 'Invite Worker', desc: 'Create workforce member', module: 'workforce', color: '#F0FDF4', iconColor: '#16A34A' },
                 { icon: 'account_balance', label: 'Payout Account', desc: 'Review bank destination', module: 'payouts', color: '#ECFDF5', iconColor: '#059669' },
-                { icon: 'policy', label: 'View Verification', desc: 'Documents & compliance', module: 'verification', color: '#F8F9FF', iconColor: '#64748B' },
+                { icon: 'policy', label: 'View Verification', desc: 'Documents & compliance', module: 'verification', color: 'var(--hub-card-low)', iconColor: '#64748B' },
               ].map(item => (
                 <button
                   key={item.label}
@@ -471,7 +571,7 @@ function OverviewModule({ ctx, onNavigate }) {
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981' }} />
           </div>
         </div>
-        <div style={{ overflowX: 'auto' }}>
+        <div className="hub-table-scroll" style={{ overflowX: 'auto' }}>
           <table className="hub-table">
             <thead>
               <tr>
@@ -544,7 +644,7 @@ const documentTypes = [
   ['ADDITIONAL_COMPLIANCE', 'Additional Compliance Evidence'],
 ];
 
-function VerificationModule({ ctx }) {
+function VerificationModule({ ctx, active }) {
   const businessId = ctx?.businessId;
   const [form, setForm] = useState({
     legalOwnerName: '', legalOwnerEmail: '', legalOwnerPhone: '',
@@ -559,10 +659,12 @@ function VerificationModule({ ctx }) {
   const [loading, setLoading] = useState(true);
   const [uploadType, setUploadType] = useState(documentTypes[0][0]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (forceRefresh = false) => {
+    setError('');
+    setLoading(true);
     if (!businessId) { setStatus('Business context unavailable.'); setLoading(false); return; }
     try {
-      const data = await authAPI.storeHubManagerRegistration(businessId);
+      const data = await readManagerData(businessId, 'registration', () => authAPI.storeHubManagerRegistration(businessId), forceRefresh);
       const row = data.registration ?? {};
       setForm(f => ({
         ...f,
@@ -587,14 +689,14 @@ function VerificationModule({ ctx }) {
     }
   }, [businessId]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { if (active) refresh(); }, [active, refresh]);
 
   async function save(event) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
     try {
       await authAPI.saveStoreHubLegalDetails(businessId, form);
       setMessage('Legal details saved successfully.');
-      await refresh();
+      await refresh(true);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -605,7 +707,7 @@ function VerificationModule({ ctx }) {
     try {
       await authAPI.uploadStoreHubVerificationDocument(businessId, file, uploadType);
       setMessage(`Document uploaded: ${documentTypes.find(([t]) => t === uploadType)?.[1] ?? uploadType}`);
-      await refresh();
+      await refresh(true);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -626,7 +728,7 @@ function VerificationModule({ ctx }) {
       const result = await authAPI.submitStoreHubRegistration(businessId);
       setStatus(result.status);
       setMessage('Registration submitted for Admin review.');
-      await refresh();
+      await refresh(true);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -643,8 +745,8 @@ function VerificationModule({ ctx }) {
           <p className="hub-body" style={{ marginTop: 4 }}>Manage compliance documents, legal identity, and verification evidence</p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
-          <button className="hub-btn-ghost" onClick={refresh} disabled={busy}>
-            <Icon name="refresh" size={15} /> Refresh Status
+          <button className="hub-btn-ghost" onClick={() => refresh(true)} disabled={busy || loading}>
+            <Icon name="refresh" size={15} /> {loading ? 'Refreshing…' : 'Refresh Status'}
           </button>
           {editable && (
             <button className="hub-btn-primary" onClick={submitReview} disabled={busy}>
@@ -809,7 +911,7 @@ function VerificationModule({ ctx }) {
             { label: 'Owner Verified', done: status === 'APPROVED' || status === 'VERIFIED' },
             { label: 'Admin Approved', done: status === 'APPROVED' || status === 'VERIFIED' },
           ].map(item => (
-            <div key={item.label} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 8, border: `1px solid ${item.done ? 'rgba(16,185,129,0.3)' : 'var(--hub-border)'}`, background: item.done ? 'rgba(16,185,129,0.05)' : '#F8F9FF' }}>
+            <div key={item.label} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 8, border: `1px solid ${item.done ? 'rgba(16,185,129,0.3)' : 'var(--hub-border)'}`, background: item.done ? 'rgba(16,185,129,0.05)' : 'var(--hub-card-low)' }}>
               <Icon name={item.done ? 'check_circle' : 'radio_button_unchecked'} size={18} filled={item.done} style={{ color: item.done ? '#10B981' : 'var(--hub-text-muted)', flexShrink: 0 }} />
               <span className="hub-label" style={{ fontWeight: item.done ? 600 : 400 }}>{item.label}</span>
             </div>
@@ -825,7 +927,7 @@ function VerificationModule({ ctx }) {
 // ═══════════════════════════════════════════════════════════════════════════
 const initialInviteForm = { accountType: 'SELLER', employeeName: '', email: '', contactPhone: '' };
 
-function WorkforceModule({ ctx }) {
+function WorkforceModule({ ctx, active }) {
   const [form, setForm] = useState(initialInviteForm);
   const [workforce, setWorkforce] = useState([]);
   const [setupCode, setSetupCode] = useState('');
@@ -836,16 +938,16 @@ function WorkforceModule({ ctx }) {
   const [message, setMessage] = useState('');
   const [search, setSearch] = useState('');
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (forceRefresh = false) => {
     if (!ctx?.businessId) return;
     try {
-      const result = await authAPI.storeHubWorkforce();
+      const result = await readManagerData(ctx.businessId, 'workforce', () => authAPI.storeHubWorkforce(), forceRefresh);
       setWorkforce(result.workforce ?? []);
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
   }, [ctx?.businessId]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { if (active) refresh(); }, [active, refresh]);
 
   async function invite(event) {
     event.preventDefault(); setBusy(true); setError(''); setMessage(''); setSetupCode('');
@@ -855,7 +957,7 @@ function WorkforceModule({ ctx }) {
       setLastEmployeeId(result.employeeId);
       setMessage(`${form.employeeName} (${form.email}) — Employee ID: ${result.employeeId}. One-time setup code displayed below. Expires: ${new Date(result.invitation.expires_at).toLocaleString()}.`);
       setForm(initialInviteForm);
-      await refresh();
+      await refresh(true);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -867,7 +969,7 @@ function WorkforceModule({ ctx }) {
     try {
       await authAPI.revokeStoreHubWorkforce(row.relationship_id);
       setMessage('Access revoked.');
-      await refresh();
+      await refresh(true);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -879,7 +981,7 @@ function WorkforceModule({ ctx }) {
     try {
       await authAPI.setStoreHubWorkforceStatus(row.relationship_id, next);
       setMessage(`Employee ${row.employee_id} is now ${next.toLowerCase()}.`);
-      await refresh();
+      await refresh(true);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -1002,15 +1104,14 @@ function WorkforceModule({ ctx }) {
             <p className="hub-body-sm">{workforce.length} total record{workforce.length !== 1 ? 's' : ''}</p>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <div style={{ position: 'relative' }}>
-              <Icon name="search" size={16} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--hub-text-muted)' }} />
+            <div className="hub-input hub-inline-search" style={{ width: 240, maxWidth: '100%' }}>
+              <Icon name="search" size={16} style={{ color: 'var(--hub-text-muted)', flexShrink: 0 }} />
               <input
-                className="hub-input"
+                className="hub-inline-search-input"
                 type="search"
                 placeholder="Search name, email, ID…"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                style={{ paddingLeft: 34, maxWidth: 240 }}
               />
             </div>
           </div>
@@ -1023,7 +1124,7 @@ function WorkforceModule({ ctx }) {
             <p className="hub-body-sm">{search ? 'No results match your search.' : 'No Sellers, Delivery Workers, or pending invitations yet.'}</p>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="hub-table-scroll" style={{ overflowX: 'auto' }}>
             <table className="hub-table">
               <thead>
                 <tr>
@@ -1100,7 +1201,7 @@ function calculateCatalogFinalPrice(originalPrice, discountPercent) {
   return String(Math.round(original * (100 - discount)) / 100);
 }
 
-function CatalogModule({ ctx }) {
+function CatalogModule({ ctx, active }) {
   const [products, setProducts] = useState([]);
   const [escrowFeePercent, setEscrowFeePercent] = useState(null);
   const [form, setForm] = useState(EMPTY_PRODUCT);
@@ -1114,16 +1215,19 @@ function CatalogModule({ ctx }) {
   const [page, setPage] = useState(1);
   const PER_PAGE = 10;
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (forceRefresh = false) => {
     try {
-      const [result, feePolicy] = await Promise.all([authAPI.storeHubCatalog(true), authAPI.storeHubCatalogFeePolicy()]);
+      const [result, feePolicy] = await Promise.all([
+        readManagerData(ctx?.businessId, 'catalog', () => authAPI.storeHubCatalog(true), forceRefresh),
+        readManagerData(ctx?.businessId, 'catalog-fee-policy', () => authAPI.storeHubCatalogFeePolicy(), forceRefresh),
+      ]);
       setProducts(result.products ?? []);
       setEscrowFeePercent(Number(feePolicy.policy.fee_percent));
     } catch (e) { setError(e.message || 'Catalog could not be loaded.'); }
     finally { setLoading(false); }
-  }, []);
+  }, [ctx?.businessId]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { if (active) refresh(); }, [active, refresh]);
 
   function beginEdit(product) {
     setEditingId(product.id);
@@ -1175,7 +1279,7 @@ function CatalogModule({ ctx }) {
         setMessage('Catalog product created.');
       }
       resetForm();
-      await refresh();
+      await refresh(true);
     } catch (e) { setError(e.message || 'Catalog product could not be saved.'); }
     finally { setBusy(false); }
   }
@@ -1184,7 +1288,7 @@ function CatalogModule({ ctx }) {
     setError(''); setMessage('');
     try {
       await authAPI.setStoreHubCatalogProductStatus(product.id, product.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE');
-      await refresh();
+      await refresh(true);
     } catch (e) { setError(e.message || 'Status could not be changed.'); }
   }
 
@@ -1196,7 +1300,7 @@ function CatalogModule({ ctx }) {
       [...files].slice(0, 15).forEach(f => body.append('images', f));
       await authAPI.uploadStoreHubCatalogImages(productId, body);
       setMessage('Images uploaded.');
-      await refresh();
+      await refresh(true);
     } catch (e) { setError(e.message || 'Images could not be uploaded.'); }
     finally { setBusy(false); }
   }
@@ -1218,7 +1322,7 @@ function CatalogModule({ ctx }) {
           <p className="hub-body" style={{ marginTop: 4 }}>Manage products recognized by {ctx?.businessName ?? 'your business'}. Sellers can only create listings from active catalog items.</p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
-          <button className="hub-btn-ghost" onClick={refresh} disabled={busy}>
+          <button className="hub-btn-ghost" onClick={() => refresh(true)} disabled={busy}>
             <Icon name="refresh" size={15} /> Refresh
           </button>
           <button className="hub-btn-ghost" disabled>
@@ -1366,7 +1470,7 @@ function CatalogModule({ ctx }) {
                 style={{ paddingLeft: 34, maxWidth: 260 }}
               />
             </div>
-            <button className="hub-btn-ghost" style={{ padding: '6px 12px' }}>
+            <button className="hub-btn-ghost" type="button" style={{ padding: '6px 12px' }} onClick={() => downloadCatalogCsv({ businessName: ctx?.businessName, products })}>
               <Icon name="download" size={14} /> Export CSV
             </button>
           </div>
@@ -1380,7 +1484,7 @@ function CatalogModule({ ctx }) {
             <p className="hub-body-sm">{search ? 'No products match your search.' : 'No catalog products yet. Use the form above to add your first item.'}</p>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="hub-table-scroll" style={{ overflowX: 'auto' }}>
             <table className="hub-table">
               <thead>
                 <tr>
@@ -1465,43 +1569,42 @@ function CatalogModule({ ctx }) {
 // ═══════════════════════════════════════════════════════════════════════════
 // MODULE E — BUSINESS PAYOUT MANAGEMENT
 // ═══════════════════════════════════════════════════════════════════════════
-function PayoutModule({ ctx }) {
+function PayoutModule({ ctx, active }) {
   const [overview, setOverview] = useState(null);
-  const [requests, setRequests] = useState([]);
+  const [requests, setRequests] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [reviewReasons, setReviewReasons] = useState({});
 
-  const refresh = useCallback(async () => {
-    try {
-      const [nextOverview, nextRequests] = await Promise.all([
-        authAPI.storeHubPayoutOverview(),
-        authAPI.storeHubPayoutChangeRequests(),
-      ]);
-      setOverview(nextOverview);
-      setRequests(Array.isArray(nextRequests) ? nextRequests : []);
-    } catch (e) { setError(e.message || 'Payout information could not be loaded.'); }
-    finally { setLoading(false); }
-  }, []);
+  const refresh = useCallback(async (forceRefresh = false) => {
+    setError('');
+    const [overviewResult, requestsResult] = await Promise.allSettled([
+        readManagerData(ctx?.businessId, 'payout-overview', () => authAPI.storeHubPayoutOverview(), forceRefresh),
+        readManagerData(ctx?.businessId, 'payout-requests', () => authAPI.storeHubPayoutChangeRequests(), forceRefresh),
+    ]);
+    if (overviewResult.status === 'fulfilled') setOverview(overviewResult.value);
+    if (requestsResult.status === 'fulfilled') setRequests(Array.isArray(requestsResult.value) ? requestsResult.value : []);
+    const failures = [overviewResult, requestsResult].filter(result => result.status === 'rejected');
+    if (failures.length) setError(failures.map(result => result.reason?.message || 'Payout information could not be loaded.').join(' '));
+    setLoading(false);
+  }, [ctx?.businessId]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { if (active) refresh(); }, [active, refresh]);
 
   function reviewRequest(req, decision) {
     const reason = String(reviewReasons[req.id] ?? '').trim();
     if (decision === 'DECLINED' && reason.length < 10) { setError('Provide a reason (at least 10 characters) when declining.'); return; }
     setBusy(true); setError(''); setMessage('');
     authAPI.reviewStoreHubPayoutChange(req.id, decision, reason)
-      .then(() => { setMessage(`Request ${decision.toLowerCase()}.`); return refresh(); })
+      .then(() => { setMessage(`Request ${decision.toLowerCase()}.`); return refresh(true); })
       .catch(e => setError(e.message))
       .finally(() => setBusy(false));
   }
 
   const dest = overview?.activeDestination;
   const settled = overview?.settledPayouts ?? [];
-
-  if (loading) return <div className="hub-body" style={{ padding: 24 }}>Loading payout information…</div>;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -1512,7 +1615,7 @@ function PayoutModule({ ctx }) {
           <p className="hub-body" style={{ marginTop: 4 }}>Manage payout destinations, settlement history, and change requests for {ctx?.businessName ?? 'your business'}</p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
-          <button className="hub-btn-ghost" onClick={refresh} disabled={busy}>
+          <button className="hub-btn-ghost" onClick={() => refresh(true)} disabled={busy}>
             <Icon name="refresh" size={15} /> Refresh
           </button>
           <button className="hub-btn-ghost" disabled>
@@ -1523,6 +1626,7 @@ function PayoutModule({ ctx }) {
 
       <Alert type="error">{error}</Alert>
       <Alert type="success">{message}</Alert>
+      {loading && <p className="hub-body-sm" role="status">Loading payout information…</p>}
 
       {/* Active Destination Card */}
       <div className="hub-card">
@@ -1530,7 +1634,9 @@ function PayoutModule({ ctx }) {
           <span className="hub-eyebrow">Active Payout Destination</span>
           {dest && <StatusBadge status={dest.status}>{dest.status?.replace(/_/g, ' ')}</StatusBadge>}
         </div>
-        {dest ? (
+        {loading && !overview ? (
+          <p className="hub-body-sm" role="status">Loading payout destination…</p>
+        ) : dest ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
             {[
               { label: 'Financial Institution', value: dest.provider || '—' },
@@ -1540,7 +1646,7 @@ function PayoutModule({ ctx }) {
               { label: 'Currency', value: dest.currency || 'PHP' },
               { label: 'Verification Status', value: dest.status?.replace(/_/g, ' ') || '—' },
             ].map(f => (
-              <div key={f.label} style={{ padding: '10px 14px', background: '#F8F9FF', borderRadius: 8, border: '1px solid var(--hub-border)' }}>
+              <div key={f.label} style={{ padding: '10px 14px', background: 'var(--hub-card-low)', borderRadius: 8, border: '1px solid var(--hub-border)' }}>
                 <p className="hub-label-sm">{f.label}</p>
                 <p className={f.mono ? 'hub-mono' : 'hub-label'} style={{ marginTop: 4 }}>{f.value}</p>
               </div>
@@ -1566,13 +1672,15 @@ function PayoutModule({ ctx }) {
           <h3 className="hub-section-title">Settlement Summary</h3>
           <span className="hub-badge hub-badge-info">Current Period</span>
         </div>
-        {settled.length === 0 ? (
+        {loading && !overview ? (
+          <p className="hub-body-sm" role="status">Loading settlement history…</p>
+        ) : settled.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '24px 0' }}>
             <Icon name="receipt" size={32} style={{ color: 'var(--hub-text-muted)', marginBottom: 8 }} />
             <p className="hub-body-sm">No completed disbursements yet.</p>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="hub-table-scroll" style={{ overflowX: 'auto' }}>
             <table className="hub-table">
               <thead>
                 <tr>
@@ -1608,9 +1716,11 @@ function PayoutModule({ ctx }) {
             <h3 className="hub-section-title">Seller Change Requests</h3>
             <p className="hub-body-sm" style={{ marginTop: 4 }}>Review seller-submitted payout destination change requests</p>
           </div>
-          <span className="hub-badge hub-badge-neutral">{requests.filter(r => r.status === 'OPEN').length} pending</span>
+          <span className="hub-badge hub-badge-neutral">{requests === null ? 'Loading…' : `${requests.filter(r => r.status === 'OPEN').length} pending`}</span>
         </div>
-        {requests.length === 0 ? (
+        {requests === null ? (
+          <p className="hub-body-sm" role="status">Loading seller change requests…</p>
+        ) : requests.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '24px 0' }}>
             <Icon name="inbox" size={32} style={{ color: 'var(--hub-text-muted)', marginBottom: 8 }} />
             <p className="hub-body-sm">No change requests submitted yet.</p>
@@ -1618,7 +1728,7 @@ function PayoutModule({ ctx }) {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {requests.map(req => (
-              <div key={req.id} style={{ padding: '14px 16px', borderRadius: 10, border: '1px solid var(--hub-border)', background: '#F8F9FF' }}>
+              <div key={req.id} style={{ padding: '14px 16px', borderRadius: 10, border: '1px solid var(--hub-border)', background: 'var(--hub-card-low)' }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
@@ -1676,7 +1786,7 @@ function PayoutModule({ ctx }) {
             'Escrow reserves are maintained per the TrustNest Hub Guarantee Protocol.',
             'Contact TrustNest support for questions about holding periods, release conditions, or compliance requirements.',
           ].map((text, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 14px', borderRadius: 8, background: '#F8F9FF', border: '1px solid var(--hub-border)' }}>
+            <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 14px', borderRadius: 8, background: 'var(--hub-card-low)', border: '1px solid var(--hub-border)' }}>
               <Icon name="info" size={15} style={{ color: '#2563EB', flexShrink: 0, marginTop: 1 }} />
               <p className="hub-body">{text}</p>
             </div>
@@ -1812,11 +1922,20 @@ const NAV_ITEMS = [
 ];
 
 function Sidebar({ ctx, activeModule, onNavigate, sidebarWidth, onResizerMouseDown, mobileOpen, onMobileClose }) {
+  const sidebarScrollRef = useRef(null);
+
+  useEffect(() => {
+    if (mobileOpen) {
+      sidebarScrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [mobileOpen]);
+
   return (
     <>
       {mobileOpen && <div className="hub-mobile-menu-overlay" onClick={onMobileClose} style={{ zIndex: 39 }} />}
       <aside
         id="hub-sidebar"
+        ref={sidebarScrollRef}
         className={`hub-sidebar${mobileOpen ? ' is-open' : ''}`}
         style={{ width: `${sidebarWidth}px` }}
         aria-label="Store Hub Manager Navigation"
@@ -1824,21 +1943,19 @@ function Sidebar({ ctx, activeModule, onNavigate, sidebarWidth, onResizerMouseDo
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20, overflow: 'hidden' }}>
           {/* Brand */}
           <div style={{ padding: '0 8px', display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 12, background: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', flexShrink: 0, boxShadow: '0 4px 12px rgba(37,99,235,0.4)' }}>
-              <Icon name="shield_with_heart" size={22} filled />
-            </div>
+            <img src="/trustnest-logo-icon.png" alt="TrustNest logo" style={{ width: 40, height: 40, borderRadius: 10, objectFit: 'contain', flexShrink: 0, background: '#fff', padding: 3 }} />
             <div style={{ overflow: 'hidden' }}>
-              <p style={{ fontFamily: 'var(--font-hub-heading)', fontSize: 18, fontWeight: 700, color: '#F8FAFC', lineHeight: 1.2, letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>TrustNest</p>
-              <p style={{ fontSize: 11, fontWeight: 500, color: '#94A3B8', marginTop: 1, whiteSpace: 'nowrap' }}>Hub Manager Portal</p>
+              <p className="hub-sidebar-brand-name" style={{ fontFamily: 'var(--font-hub-heading)', fontSize: 18, fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>TrustNest</p>
+              <p className="hub-sidebar-brand-subtitle" style={{ fontSize: 11, fontWeight: 500, marginTop: 1, whiteSpace: 'nowrap' }}>Hub Manager Portal</p>
             </div>
           </div>
 
           {/* Business Context */}
-          <div style={{ margin: '0 4px', padding: '10px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', gap: 10, overflow: 'hidden' }}>
+          <div className="hub-sidebar-context" style={{ margin: '0 4px', padding: '10px 12px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 10, overflow: 'hidden' }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981', flexShrink: 0 }} />
             <div style={{ minWidth: 0 }}>
-              <p style={{ fontSize: 12, color: '#94A3B8', marginBottom: 2, whiteSpace: 'nowrap' }}>Active Business</p>
-              <p style={{ fontFamily: 'var(--font-hub-heading)', fontSize: 13, fontWeight: 600, color: '#F8FAFC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ctx?.businessName ?? 'Loading…'}</p>
+              <p className="hub-sidebar-business-label" style={{ fontSize: 12, marginBottom: 2, whiteSpace: 'nowrap' }}>Active Business</p>
+              <p className="hub-sidebar-business-name" style={{ fontFamily: 'var(--font-hub-heading)', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ctx?.businessName ?? 'Loading…'}</p>
             </div>
           </div>
 
@@ -1861,7 +1978,7 @@ function Sidebar({ ctx, activeModule, onNavigate, sidebarWidth, onResizerMouseDo
         </div>
 
         {/* Footer */}
-        <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <div className="hub-sidebar-footer" style={{ borderTop: '1px solid', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
           <button
             type="button"
             className={`hub-nav-link${activeModule === 'settings' ? ' active' : ''}`}
@@ -1871,10 +1988,10 @@ function Sidebar({ ctx, activeModule, onNavigate, sidebarWidth, onResizerMouseDo
             <Icon name="settings" size={20} style={{ flexShrink: 0 }} />
             <span className="hub-sidebar-label">Settings</span>
           </button>
-          <div style={{ margin: '8px 0 0', padding: '8px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div className="hub-sidebar-system-status" style={{ margin: '8px 0 0', padding: '8px 12px', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#10B981', animation: 'pulse 2s infinite' }} />
-              <span style={{ fontSize: 11, color: '#94A3B8' }}>System Online</span>
+              <span className="hub-sidebar-system-label" style={{ fontSize: 11 }}>System Online</span>
             </div>
             <span style={{ fontSize: 10, color: '#64748B' }}>v4.x-prod</span>
           </div>
@@ -1895,7 +2012,8 @@ function Sidebar({ ctx, activeModule, onNavigate, sidebarWidth, onResizerMouseDo
 // ═══════════════════════════════════════════════════════════════════════════
 // TOP BAR
 // ═══════════════════════════════════════════════════════════════════════════
-function TopBar({ user, activeModule, theme, onToggleTheme, onMobileMenuOpen, onLogout }) {
+function TopBar({ user, activeModule, theme, onToggleTheme, onMobileMenuOpen, onLogout, onNavigate }) {
+  const [searchOpen, setSearchOpen] = useState(false);
   const moduleTitle = NAV_ITEMS.find(n => n.id === activeModule)?.label ?? 'Settings';
   const initials = user?.firstName
     ? `${user.firstName[0]}${user.lastName?.[0] ?? ''}`.toUpperCase()
@@ -1918,13 +2036,23 @@ function TopBar({ user, activeModule, theme, onToggleTheme, onMobileMenuOpen, on
         <p className="hub-topbar-title">
           {moduleTitle}
         </p>
-        <div className="hub-topbar-search">
-          <Icon name="search" size={16} className="hub-topbar-search-icon" />
+        <div className={`hub-topbar-search${searchOpen ? ' is-open' : ''}`}>
+          <button
+            type="button"
+            className="hub-topbar-search-toggle"
+            onClick={() => setSearchOpen((open) => !open)}
+            aria-label={searchOpen ? 'Close search' : 'Open search'}
+            aria-expanded={searchOpen}
+            title={searchOpen ? 'Close search' : 'Open search'}
+          >
+            <Icon name="search" size={17} />
+          </button>
           <input
             type="search"
             aria-label="Search orders, staff, and SKUs"
             placeholder="Search orders, staff, SKUs…"
             className="hub-input"
+            autoFocus={searchOpen}
           />
         </div>
       </div>
@@ -1933,19 +2061,25 @@ function TopBar({ user, activeModule, theme, onToggleTheme, onMobileMenuOpen, on
         <button
           type="button"
           onClick={onToggleTheme}
+          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+          aria-pressed={theme === 'dark'}
           style={{ width: 36, height: 36, borderRadius: 8, border: '1px solid var(--hub-border)', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--hub-text-muted)', transition: 'background 150ms' }}
           title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
         >
           <Icon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} size={18} />
         </button>
-        {/* Notifications */}
-        <button
-          type="button"
-          style={{ width: 36, height: 36, borderRadius: 8, border: '1px solid var(--hub-border)', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--hub-text-muted)', position: 'relative' }}
-          title="Notifications"
-        >
-          <Icon name="notifications" size={18} />
-        </button>
+        <NotificationBell
+          buttonClassName="hub-notification-trigger"
+          onItemClick={(notification) => {
+            const moduleByEvent = {
+              STORE_HUB_VERIFICATION_UPDATED: 'verification',
+              STORE_HUB_WORKFORCE_INVITATION_ACCEPTED: 'workforce',
+              STORE_HUB_PAYOUT_CHANGE_REQUESTED: 'payouts',
+            };
+            const module = moduleByEvent[notification.type];
+            if (module) onNavigate(module);
+          }}
+        />
         {/* User avatar */}
         <div className="hub-topbar-profile">
           <div style={{ width: 34, height: 34, borderRadius: '50%', background: '#DBE1FF', color: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-hub-heading)', fontWeight: 700, fontSize: 13, border: '1px solid rgba(37,99,235,0.2)' }}>
@@ -1978,6 +2112,7 @@ export default function StoreHubManagerPage() {
   const navigate = useNavigate();
 
   const [activeModule, setActiveModule] = useState('overview');
+  const [visitedModules, setVisitedModules] = useState(() => new Set(['overview']));
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     try { const w = parseInt(localStorage.getItem('hub_sidebar_width'), 10); return !isNaN(w) ? w : 260; } catch { return 260; }
   });
@@ -2016,8 +2151,16 @@ export default function StoreHubManagerPage() {
     return () => { window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('mouseup', onMouseUp); };
   }, []);
 
-  function handleLogout() { logout(); navigate('/store-hub/login'); }
-  function handleNavigate(module) { setActiveModule(module); }
+  function handleLogout() { clearManagerReadCache(); logout(); navigate('/store-hub/login'); }
+  function handleNavigate(module) {
+    setActiveModule(module);
+    setVisitedModules((current) => {
+      if (current.has(module)) return current;
+      const next = new Set(current);
+      next.add(module);
+      return next;
+    });
+  }
 
   // Load Material Symbols font
   useEffect(() => {
@@ -2038,9 +2181,6 @@ export default function StoreHubManagerPage() {
         @media (max-width: 767px) {
           .hub-mobile-menu-btn { display: flex !important; }
           #hub-main-canvas { margin-left: 0 !important; }
-        }
-        @media (min-width: 768px) {
-          #hub-sidebar { transform: translateX(0) !important; }
         }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
@@ -2069,42 +2209,53 @@ export default function StoreHubManagerPage() {
           onToggleTheme={toggleTheme}
           onMobileMenuOpen={() => setMobileMenuOpen(true)}
           onLogout={handleLogout}
+          onNavigate={handleNavigate}
         />
 
         <main className="hub-page-content">
           {activeModule === 'overview' && (
             <OverviewModule ctx={ctx} onNavigate={handleNavigate} />
           )}
-          {activeModule === 'verification' && (
-            <VerificationModule ctx={ctx} />
+          {visitedModules.has('verification') && (
+            <div hidden={activeModule !== 'verification'}>
+              <VerificationModule ctx={ctx} active={activeModule === 'verification'} />
+            </div>
           )}
-          {activeModule === 'workforce' && (
-            <WorkforceModule ctx={ctx} />
+          {visitedModules.has('workforce') && (
+            <div hidden={activeModule !== 'workforce'}>
+              <WorkforceModule ctx={ctx} active={activeModule === 'workforce'} />
+            </div>
           )}
-          {activeModule === 'catalog' && (
-            ctx?.accessMode === 'OPERATIONAL'
-              ? <CatalogModule ctx={ctx} />
-              : (
+          {visitedModules.has('catalog') && (
+            <div hidden={activeModule !== 'catalog'}>
+              {ctx?.accessMode === 'OPERATIONAL'
+                ? <CatalogModule ctx={ctx} active={activeModule === 'catalog'} />
+                : (
                 <div className="hub-card" style={{ textAlign: 'center', padding: 40 }}>
                   <Icon name="lock" size={36} style={{ color: 'var(--hub-text-muted)', marginBottom: 12 }} />
                   <h3 className="hub-section-title">Catalog Unavailable</h3>
                   <p className="hub-body" style={{ marginTop: 8 }}>Product Catalog requires OPERATIONAL access mode. Current mode: {ctx?.accessMode ?? 'unknown'}.</p>
                 </div>
-              )
+                )}
+            </div>
           )}
-          {activeModule === 'payouts' && (
-            ctx?.accessMode === 'OPERATIONAL'
-              ? <PayoutModule ctx={ctx} />
-              : (
+          {visitedModules.has('payouts') && (
+            <div hidden={activeModule !== 'payouts'}>
+              {ctx?.accessMode === 'OPERATIONAL'
+                ? <PayoutModule ctx={ctx} active={activeModule === 'payouts'} />
+                : (
                 <div className="hub-card" style={{ textAlign: 'center', padding: 40 }}>
                   <Icon name="lock" size={36} style={{ color: 'var(--hub-text-muted)', marginBottom: 12 }} />
                   <h3 className="hub-section-title">Payout Management Unavailable</h3>
                   <p className="hub-body" style={{ marginTop: 8 }}>Payout management requires OPERATIONAL access mode. Current mode: {ctx?.accessMode ?? 'unknown'}.</p>
                 </div>
-              )
+                )}
+            </div>
           )}
-          {activeModule === 'settings' && (
-            <SettingsModule ctx={ctx} onLogout={handleLogout} />
+          {visitedModules.has('settings') && (
+            <div hidden={activeModule !== 'settings'}>
+              <SettingsModule ctx={ctx} onLogout={handleLogout} />
+            </div>
           )}
 
           {/* Footer */}

@@ -35,6 +35,7 @@ function registerStoreHubRoutes(app, deps) {
         sensitiveDataKey: deps.sensitiveDataKey,
         authService: deps.authService,
         securityLogger: deps.securityLogger,
+        createNotification: deps.createNotification,
     });
     const controller = new StoreHubRegistrationController({
         service,
@@ -48,10 +49,11 @@ function registerStoreHubRoutes(app, deps) {
         crypto:deps.crypto,
         uuid:deps.uuid,
         saltRounds:deps.SALT_ROUNDS,
+        createNotification:deps.createNotification,
     });
     const workforceController = new StoreHubWorkforceController({service:workforceService,formatError:deps.formatError});
     const payoutRepository = new StoreHubPayoutRepository({db:deps.db});
-    const payoutService = new StoreHubPayoutService({repository:payoutRepository,uuid:deps.uuid,sensitiveDataKey:deps.sensitiveDataKey});
+    const payoutService = new StoreHubPayoutService({repository:payoutRepository,uuid:deps.uuid,sensitiveDataKey:deps.sensitiveDataKey,createNotification:deps.createNotification});
     const payoutController = new StoreHubPayoutController({service:payoutService,formatError:deps.formatError});
     const catalogRepository = new StoreHubCatalogRepository({db:deps.db});
     const catalogService = new StoreHubCatalogService({

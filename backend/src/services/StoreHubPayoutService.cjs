@@ -8,9 +8,10 @@ class StoreHubPayoutError extends Error {
 }
 
 class StoreHubPayoutService {
-    constructor({ repository, uuid, sensitiveDataKey }) {
+    constructor({ repository, uuid, sensitiveDataKey, createNotification }) {
         this.repository = repository;
         this.uuid = uuid;
+        this.createNotification = createNotification;
         const encryptionKey = sensitiveDataKey || process.env.SENSITIVE_DATA_ENCRYPTION_KEY || process.env.JWT_SECRET;
         if (!encryptionKey) throw new Error('Payout destination encryption key is required.');
         this.cipher = createSensitiveDataCipher(encryptionKey);
@@ -38,9 +39,23 @@ class StoreHubPayoutService {
         this.requireBusiness(businessId);
         const normalizedReason = this.validateReason(reason);
         try {
-            return await this.repository.withTransaction((client) => this.repository.createChangeRequest({
-                id: this.uuid(), businessId, actorId, reason: normalizedReason, requestId,
-            }, client));
+            const result = await this.repository.withTransaction(async (client) => {
+                const changeRequest = await this.repository.createChangeRequest({
+                    id: this.uuid(), businessId, actorId, reason: normalizedReason, requestId,
+                }, client);
+                const managerUserId = await this.repository.findActiveManagerUserId?.(businessId, client) ?? null;
+                return { changeRequest, managerUserId };
+            });
+            if (result.managerUserId && this.createNotification) {
+                await this.createNotification(
+                    result.managerUserId,
+                    'STORE_HUB_PAYOUT_CHANGE_REQUESTED',
+                    'Payout change request needs review',
+                    'A Seller submitted a payout change request for this business.',
+                    { eventType: 'STORE_HUB_PAYOUT_CHANGE_REQUESTED', businessId }
+                );
+            }
+            return result.changeRequest;
         } catch (error) {
             if (error.code === '23505') throw new StoreHubPayoutError('A payout change request is already open for this business.', 409);
             throw error;

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
 import Spinner from '../ui/Spinner';
+import '../../styles/otp-verification-modal.css';
 
 const OTP_EXPIRES_IN_SECONDS = 5 * 60;
 
@@ -15,6 +16,7 @@ export default function OtpVerificationModal({
   onResend,
   title = 'Verify Your Email',
   subtitle,
+  className = '',
 }) {
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [timeLeft, setTimeLeft] = useState(expiresIn);
@@ -220,6 +222,7 @@ export default function OtpVerificationModal({
       onClose={isVerifying ? undefined : onClose}
       title={title}
       size="sm"
+      className={className}
     >
       <div className="space-y-6 pt-2">
         <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -287,7 +290,7 @@ export default function OtpVerificationModal({
             type="button"
             onClick={handleResend}
             disabled={isResending || cooldown || (timeLeft > 0 && timeLeft < 55) || lockSecondsLeft > 0}
-            className="text-brand-600 dark:text-brand-400 hover:underline font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+            className="store-hub-otp-resend hover:underline font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isResending ? 'Resending...' : 'Resend Code'}
           </button>

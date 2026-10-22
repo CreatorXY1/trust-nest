@@ -932,6 +932,18 @@ const STYLES = /* css */ `
       gap: clamp(6px, 2vw, 10px);
     }
 
+    .tn-root.tn-root--storehub .tn-fab {
+      width: clamp(48px, 13vw, 56px);
+      height: clamp(48px, 13vw, 56px);
+    }
+
+    .tn-root.tn-root--storehub {
+      --tn-edge: clamp(10px, 2vw, 18px);
+      right: max(var(--tn-edge), env(safe-area-inset-right));
+      bottom: max(var(--tn-edge), env(safe-area-inset-bottom));
+      z-index: 10050;
+    }
+
     .tn-panel {
       width: min(360px, calc(100vw - var(--tn-edge) - var(--tn-edge)));
       max-height: calc(100vh - var(--tn-edge) - var(--tn-edge));
@@ -1005,6 +1017,24 @@ const STYLES = /* css */ `
       padding: 5px 10px;
       font-size: 9px;
       flex-shrink: 0;
+    }
+  }
+
+  /* Keep the launcher above mobile browser controls on all constrained
+     Manager Portal viewports, including portrait screens taller than 600px. */
+  @media (max-width: 1024px) {
+    .tn-root.tn-root--storehub {
+      --tn-edge: clamp(28px, 5vh, 42px);
+      right: max(14px, env(safe-area-inset-right));
+      bottom: max(var(--tn-edge), env(safe-area-inset-bottom));
+    }
+  }
+
+  @media (max-width: 1024px) and (orientation: landscape) {
+    .tn-root.tn-root--storehub {
+      --tn-edge: clamp(56px, 14vh, 72px);
+      right: max(12px, env(safe-area-inset-right));
+      bottom: max(var(--tn-edge), env(safe-area-inset-bottom));
     }
   }
 

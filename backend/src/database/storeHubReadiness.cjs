@@ -94,15 +94,40 @@ class StoreHubReadiness {
             client = await this.db.connect();
             await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
             await client.query(`SET LOCAL statement_timeout = ${this.statementTimeoutMs}`);
-            for (const check of contract.checks) {
-                try {
-                    const result = await check.run(client);
-                    const passed = result === true || result?.ok === true;
+            const canBatchChecks = contract.checks.every((check) =>
+                typeof check.sql === 'string' && Array.isArray(check.values) && typeof check.accepts === 'function');
+            if (canBatchChecks) {
+                const values = [];
+                const statements = contract.checks.map((check) => {
+                    const checkIdParameter = values.length + 1;
+                    values.push(check.id, ...check.values);
+                    const sql = check.sql.replace(/\$(\d+)/g, (_match, index) => `$${checkIdParameter + Number(index)}`);
+                    return `SELECT $${checkIdParameter}::text AS check_id, row_to_json(check_result) AS check_row FROM (${sql}) AS check_result`;
+                });
+                const result = await client.query(statements.join(' UNION ALL '), values);
+                const rowsById = new Map(result.rows.map((row) => [row.check_id, row.check_row]));
+                for (const check of contract.checks) {
+                    const row = rowsById.get(check.id);
+                    if (!row) {
+                        checks.push({ id: check.id, status: STATUS.UNKNOWN, category: 'INSPECTION_ERROR' });
+                        continue;
+                    }
+                    const outcome = check.accepts(row);
+                    const passed = outcome === true || outcome?.ok === true;
                     checks.push({ id: check.id, status: passed ? STATUS.PASS : STATUS.FAIL,
-                        category: passed ? null : (FAILURE_CATEGORIES.has(result?.category) ? result.category : 'OBJECT_INCOMPATIBLE') });
-                } catch (error) {
-                    checks.push({ id: check.id, status: STATUS.UNKNOWN, category: classifyReadinessError(error) });
-                    break;
+                        category: passed ? null : (FAILURE_CATEGORIES.has(outcome?.category) ? outcome.category : 'OBJECT_INCOMPATIBLE') });
+                }
+            } else {
+                for (const check of contract.checks) {
+                    try {
+                        const outcome = await check.run(client);
+                        const passed = outcome === true || outcome?.ok === true;
+                        checks.push({ id: check.id, status: passed ? STATUS.PASS : STATUS.FAIL,
+                            category: passed ? null : (FAILURE_CATEGORIES.has(outcome?.category) ? outcome.category : 'OBJECT_INCOMPATIBLE') });
+                    } catch (error) {
+                        checks.push({ id: check.id, status: STATUS.UNKNOWN, category: classifyReadinessError(error) });
+                        break;
+                    }
                 }
             }
             await client.query('ROLLBACK');

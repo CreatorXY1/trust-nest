@@ -16,13 +16,14 @@ function cleanText(value, max) {
 }
 
 class StoreHubWorkforceService {
-    constructor({ repository, userRepository, bcrypt, crypto, uuid, saltRounds }) {
+    constructor({ repository, userRepository, bcrypt, crypto, uuid, saltRounds, createNotification }) {
         this.repository = repository;
         this.userRepository = userRepository;
         this.bcrypt = bcrypt;
         this.crypto = crypto;
         this.uuid = uuid;
         this.saltRounds = saltRounds;
+        this.createNotification = createNotification;
     }
 
     normalizeEmail(value) { return String(value ?? '').trim().toLowerCase(); }
@@ -127,9 +128,31 @@ class StoreHubWorkforceService {
             const redeemed=await this.repository.redeemInvitation(invitation.id,user.id,client);
             if(!redeemed) throw new StoreHubWorkforceError('This invitation is no longer available.',409);
             await this.repository.writeAudit({businessId:invitation.business_id,actorId:user.id,action:'WORKFORCE_INVITATION_REDEEMED',targetType:'INVITATION',targetId:invitation.id,requestId,metadata:{accountType:invitation.account_type,invitedBy:invitation.invited_by}},client);
-            return {accountType:invitation.account_type,businessName:invitation.display_name,employeeId:user.store_hub_employee_id};
+            const managerUserId = await this.repository.findActiveManagerUserId?.(invitation.business_id, client) ?? null;
+            return {
+                accountType:invitation.account_type,
+                businessName:invitation.display_name,
+                employeeId:user.store_hub_employee_id,
+                managerUserId,
+                businessId: invitation.business_id,
+            };
         });
-        return {success:true,...result,message:'Account setup is complete. Sign in through Store Hub to continue.'};
+        if (result.managerUserId && this.createNotification) {
+            await this.createNotification(
+                result.managerUserId,
+                'STORE_HUB_WORKFORCE_INVITATION_ACCEPTED',
+                'Workforce invitation accepted',
+                `A ${result.accountType === 'SELLER' ? 'Seller' : 'Delivery Worker'} completed Store Hub account setup.`,
+                { eventType: 'STORE_HUB_WORKFORCE_INVITATION_ACCEPTED', businessId: result.businessId }
+            );
+        }
+        return {
+            success:true,
+            accountType:result.accountType,
+            businessName:result.businessName,
+            employeeId:result.employeeId,
+            message:'Account setup is complete. Sign in through Store Hub to continue.',
+        };
     }
 
     async redeemExistingAccount() {

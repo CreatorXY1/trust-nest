@@ -74,6 +74,7 @@ function PortalAwareChrome({ isDeliveryHost }) {
   const location = useLocation();
   const isDeliveryPortal = isDeliveryHost || location.pathname.startsWith('/delivery');
   const isLoginPage = ['/login', '/register', '/store-hub/login'].includes(location.pathname);
+  const isStoreHubStandalone = ['/store-hub/setup-account', '/store-hub/manager-recovery'].includes(location.pathname);
   const isStoreHubManager = location.pathname === '/manager';
 
   useEffect(() => {
@@ -82,7 +83,7 @@ function PortalAwareChrome({ isDeliveryHost }) {
     return () => document.body.classList.remove('storehub-manager-active');
   }, [isDeliveryPortal, isStoreHubManager]);
 
-  return isDeliveryPortal || isLoginPage ? null : <Chatbot storeHubManager={isStoreHubManager} />;
+  return isDeliveryPortal || isLoginPage || isStoreHubStandalone ? null : <Chatbot storeHubManager={isStoreHubManager} />;
 }
 
 export default function App() {
@@ -168,9 +169,14 @@ export default function App() {
                           boundary as the Store Hub auth entry points. */}
                       <Route element={<StoreHubGuestLayout />}>
                         <Route path="/store-hub/verify-owner" element={<StoreHubOwnerEmailConfirmationPage />} />
-                        <Route path="/store-hub/manager-recovery" element={<StoreHubManagerRecoveryPage />} />
-                        <Route path="/store-hub/setup-account" element={<StoreHubSetupAccountPage />} />
                       </Route>
+                    </Route>
+
+                    {/* Invitation redemption owns its own shell so the buyer
+                        marketplace navigation cannot appear during account setup. */}
+                    <Route element={<StoreHubGuestLayout />}>
+                      <Route path="/store-hub/setup-account" element={<StoreHubSetupAccountPage />} />
+                      <Route path="/store-hub/manager-recovery" element={<StoreHubManagerRecoveryPage />} />
                     </Route>
 
                     {/* ── Buyer-only routes ── */}

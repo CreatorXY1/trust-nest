@@ -697,3 +697,348 @@
   .md-shell .md-revenue-chart__main-value { font-size: clamp(1.5rem, 8vw, 2rem); overflow-wrap: anywhere; }
   .md-shell .md-footer__left { justify-content: center; gap: 12px; flex-wrap: wrap; }
 }
+
+/* -------------------------------------------------------------------------
+   Final Seller Portal surface and responsive pass
+   Keep these tokens at the end of the Seller stylesheet so page-level legacy
+   utilities resolve to one palette after the shared application stylesheet.
+--------------------------------------------------------------------------- */
+.md-shell[data-theme='light'] {
+  --background: #f4f7fb;
+  --foreground: #132238;
+  --sidebar: #ffffff;
+  --card: #ffffff;
+  --surface-secondary: #edf2f7;
+  --border: #dbe4ee;
+  --muted-foreground: #53677f;
+  --primary: #6d45e8;
+  --focus-ring: #6d45e8;
+  --chart-teal: #0f8f78;
+  --success: #0f8f78;
+  --warning: #b56a08;
+  --danger: #c83b4b;
+  --status-success: #0f8f78;
+  --status-warning: #b56a08;
+  --status-danger: #c83b4b;
+  --status-info: #1674b8;
+  --input-background: #ffffff;
+  --input-border: #c8d5e3;
+}
+
+.md-shell[data-theme='dark'] {
+  --background: #0d0f15;
+  --foreground: #f4f6fb;
+  --sidebar: #24262d;
+  --card: #25272f;
+  --surface-secondary: #1d2028;
+  --border: #393c47;
+  --muted-foreground: #a7afbf;
+  --primary: #8b5cf6;
+  --focus-ring: #a78bfa;
+  --chart-teal: #2ac8a6;
+  --success: #2ac8a6;
+  --warning: #f2b84b;
+  --danger: #f07a86;
+  --status-success: #2ac8a6;
+  --status-warning: #f2b84b;
+  --status-danger: #f07a86;
+  --status-info: #62b5f0;
+  --input-background: #191c24;
+  --input-border: #414552;
+}
+
+.md-shell {
+  background: var(--background);
+  color: var(--foreground);
+  overflow-x: clip;
+  --payout-panel-bg: var(--card);
+  --payout-form-bg: var(--surface-secondary);
+  --payout-border: var(--border);
+  --payout-heading: var(--foreground);
+  --payout-text: var(--foreground);
+  --payout-muted: var(--muted-foreground);
+  --payout-label: var(--muted-foreground);
+  --payout-input-bg: var(--input-background);
+  --payout-input-text: var(--foreground);
+  --payout-input-border: var(--input-border);
+  --payout-primary: var(--primary);
+  --payout-disabled-bg: var(--surface-secondary);
+  --payout-disabled-text: var(--muted-foreground);
+}
+
+.md-shell .md-header {
+  min-height: 64px;
+  height: auto;
+  padding-inline: clamp(0.75rem, 2.2vw, 2.25rem);
+  gap: clamp(0.5rem, 1.25vw, 1rem);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  border-bottom-color: var(--border);
+}
+
+/* Keep the desktop navigation rail continuous between the header and footer.
+   The body is a flex row, so an explicit stretch/min-height prevents the
+   collapsed rail from ending at the navigation items when a route has less
+   content than the viewport. */
+.md-shell .md-body {
+  align-items: stretch;
+}
+
+.md-shell > .md-body > .md-sidebar {
+  align-self: stretch;
+  min-height: calc(100vh - var(--header-h));
+  height: auto;
+}
+
+.md-shell .md-header__search-input,
+.md-shell .md-profile-dropdown,
+.md-shell .md-sidebar,
+.md-shell .md-mobile-nav .md-sidebar {
+  background: var(--card);
+  border-color: var(--border);
+}
+
+.md-shell .md-header__search-input {
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.md-shell .md-header__search-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+.md-shell .md-content {
+  width: min(100%, 1560px);
+  padding: clamp(1rem, 2.5vw, 2.5rem);
+}
+
+.md-shell .md-sidebar__link {
+  color: var(--foreground);
+}
+
+.md-shell .md-sidebar__link--active {
+  background: color-mix(in srgb, var(--primary) 11%, var(--sidebar));
+  color: var(--foreground);
+}
+
+.md-shell .md-sidebar__link--active i,
+.md-shell .md-sidebar__link:hover i {
+  color: var(--primary);
+}
+
+.md-shell :is(.md-section-card, .sv-panel, .sv-stat-card, .tn-card, .tn-settings-nav) {
+  background: var(--card);
+  border-color: var(--border);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 5%, transparent),
+    0 14px 32px color-mix(in srgb, var(--background) 16%, transparent);
+}
+
+.md-shell :is(input, select, textarea, [role='combobox']) {
+  background-color: var(--input-background);
+  border-color: var(--input-border);
+  color: var(--foreground);
+}
+
+.md-shell :is(input, select, textarea, [role='combobox']):focus-visible {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+.md-shell .tn-dashboard__metrics > .tn-hero,
+.md-shell .tn-dashboard__metrics > .tn-kpi-grid > .tn-kpi {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--card) 82%, var(--surface-secondary)), var(--card) 74%);
+  border-color: var(--border);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+
+.md-shell .tn-dashboard .tn-kpi__icon {
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  color: var(--primary);
+}
+
+.md-shell .tn-dashboard .tn-kpi--danger .tn-kpi__icon {
+  background: color-mix(in srgb, var(--danger) 12%, var(--card));
+  color: var(--danger);
+}
+
+.md-shell .tn-dashboard .tn-hero__trend.is-up,
+.md-shell .tn-dashboard .tn-value-cell {
+  color: var(--success);
+}
+
+.md-shell .tn-dashboard .tn-chart__line,
+.md-shell .tn-dashboard .tn-chart__dot {
+  stroke: var(--primary);
+}
+
+.md-shell .tn-dashboard .tn-chart__grid {
+  stroke: var(--border);
+}
+
+.md-shell .tn-dashboard .tn-tabs {
+  background: var(--surface-secondary);
+  border-color: var(--border);
+}
+
+@media (max-width: 1120px) {
+  .md-shell .md-header__search {
+    flex: 1 1 220px;
+    min-width: 0;
+    max-width: 360px;
+  }
+
+  .md-shell .md-content {
+    padding-inline: clamp(1rem, 2.5vw, 1.5rem);
+  }
+
+  .md-shell > .md-body > .md-sidebar {
+    min-height: 0;
+  }
+
+  .md-shell .tn-dashboard__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .md-shell .md-header {
+    padding-block: 0.5rem;
+  }
+
+  .md-shell .md-header__brand-text {
+    display: flex;
+  }
+
+  .md-shell .md-header__brand-name {
+    font-size: clamp(0.875rem, 2.5vw, 1rem);
+  }
+
+  .md-shell .md-header__brand-subtitle {
+    font-size: 0.56rem;
+  }
+
+  .md-shell .md-header__search,
+  .md-shell .md-header__icons,
+  .md-shell .md-header__divider {
+    display: none;
+  }
+
+  .md-shell .md-header__actions,
+  .md-shell .md-header__user {
+    gap: 0.5rem;
+  }
+
+  .md-shell .md-content {
+    padding: 1rem;
+  }
+
+  .md-shell .tn-dashboard__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .md-shell .tn-dashboard .tn-hero__spark {
+    width: 30%;
+  }
+
+  .md-shell .md-footer {
+    padding-inline: 1rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .md-shell .md-header__brand-text {
+    display: none;
+  }
+
+  .md-shell .md-content {
+    padding: 0.75rem;
+  }
+
+  .md-shell .tn-dashboard__metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .md-shell .tn-dashboard__metrics > .tn-hero,
+  .md-shell .tn-dashboard__metrics > .tn-kpi-grid > .tn-kpi {
+    min-height: 7.2rem !important;
+  }
+
+  .md-shell .tn-dashboard .tn-hero {
+    align-items: flex-start;
+  }
+
+  .md-shell .tn-dashboard .tn-hero__spark {
+    width: 34%;
+  }
+
+  .md-shell .tn-dashboard .tn-sales__header {
+    align-items: flex-start;
+  }
+
+  .md-shell .tn-dashboard .tn-tabs {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .md-shell .tn-dashboard .tn-tabs__btn {
+    flex: 1 1 0;
+    padding-inline: 0.5rem;
+  }
+
+  .md-shell :is(.md-table-wrap, .md-table-container, .table-responsive, .overflow-x-auto, .tn-activity__body) {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .md-shell .tn-table {
+    min-width: 36rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .md-shell .md-header {
+    padding-inline: 0.5rem;
+  }
+
+  .md-shell .md-header__menu {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .md-shell .md-header__cta {
+    width: 2.25rem;
+    min-width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .md-shell .md-content {
+    padding: 0.625rem;
+  }
+
+  .md-shell .tn-dashboard {
+    gap: 1rem !important;
+  }
+
+  .md-shell .tn-dashboard .tn-header__title {
+    font-size: clamp(1.55rem, 8vw, 2rem);
+  }
+
+  .md-shell .tn-dashboard .tn-chart {
+    height: 11rem;
+  }
+}
+
+@media (max-width: 1024px) and (max-height: 520px) {
+  .md-shell .md-header {
+    min-height: 3.5rem;
+    padding-block: 0.25rem;
+  }
+
+  .md-shell .md-content {
+    padding-block: 0.75rem;
+  }
+
+  .md-shell .tn-dashboard {
+    gap: 1rem !important;
+  }
+}

@@ -127,6 +127,17 @@ class StoreHubWorkforceRepository {
         return result.rows[0] ?? null;
     }
 
+    async findActiveManagerUserId(businessId, client) {
+        const result = await client.query(
+            `SELECT user_id FROM business_memberships
+              WHERE business_id=$1 AND authority_model='STORE_HUB'
+                AND business_role='MANAGER' AND status='ACTIVE'
+              ORDER BY created_at ASC LIMIT 1`,
+            [businessId]
+        );
+        return result.rows[0]?.user_id ?? null;
+    }
+
     async createUser({ id, email, name, phone, passwordHash, employeeId }, client) {
         const result = await client.query(
             `INSERT INTO users (id,name,email,password_hash,phone,role,store_hub_employee_id,seller_type,

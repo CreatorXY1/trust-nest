@@ -193,6 +193,17 @@ class StoreHubRegistrationRepository {
         return result.rows[0] ?? null;
     }
 
+    async findActiveManagerUserId(businessId, client = this.db) {
+        const result = await client.query(
+            `SELECT user_id FROM business_memberships
+              WHERE business_id=$1 AND authority_model='STORE_HUB'
+                AND business_role='MANAGER' AND status='ACTIVE'
+              ORDER BY created_at ASC LIMIT 1`,
+            [businessId]
+        );
+        return result.rows[0]?.user_id ?? null;
+    }
+
     async updateLegalDetails(businessId, fields, client) {
         const result = await client.query(
             `UPDATE store_hub_business_registrations

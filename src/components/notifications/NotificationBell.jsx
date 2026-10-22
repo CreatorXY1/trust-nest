@@ -17,7 +17,7 @@ function formatNotificationDate(value) {
   return date.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
 }
 
-export default function NotificationBell({ buttonClassName = '', iconClassName = '' }) {
+export default function NotificationBell({ buttonClassName = '', iconClassName = '', onItemClick }) {
   const { notifications, unreadCount, loading, error, markRead, markAllRead } = useNotifications();
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
@@ -27,8 +27,15 @@ export default function NotificationBell({ buttonClassName = '', iconClassName =
     const handleOutsideClick = (event) => {
       if (!containerRef.current?.contains(event.target)) setOpen(false);
     };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [open]);
 
   return (
@@ -70,7 +77,11 @@ export default function NotificationBell({ buttonClassName = '', iconClassName =
                   <button
                     type="button"
                     className={`tn-notification__item${notification.isRead ? '' : ' tn-notification__item--unread'}`}
-                    onClick={() => void markRead(notification.id)}
+                    onClick={() => {
+                      void markRead(notification.id);
+                      onItemClick?.(notification);
+                      setOpen(false);
+                    }}
                   >
                     <span className="tn-notification__item-title">{notification.title}</span>
                     <span className="tn-notification__item-message">{notification.message}</span>

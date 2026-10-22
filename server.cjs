@@ -2961,6 +2961,7 @@ const modularRuntime = registerModularRoutes(app, {
     db,
     businessRepository,
     io,
+    createNotification,
     redis,
     revokeToken,
     qrSigningSecret: QR_SIGNING_SECRET,

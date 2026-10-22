@@ -310,11 +310,12 @@
 .sh-registration--dark .sh-pane .sh-registration-form h2 { color:#eaf2ff !important; }
 .sh-registration--dark .sh-pane .sh-registration-form section > h2 + p { background:#122442; border-color:#263b5d; color:#b7c8e0; }
 .sh-registration--dark .sh-pane .sh-public-nav a,.sh-registration--dark .sh-pane .sh-login-link strong { color:#eaf2ff; }
-@media (max-width:900px) {
+/* Stack before the right pane becomes too narrow for two-column form fields. */
+@media (max-width:1100px) {
   .sh-registration { grid-template-columns:1fr; }
   .sh-rail { position:relative; height:auto; border-right:0; }
-  .sh-rail__body { height:auto; min-height:0; padding:92px 20px 22px; gap:18px; }
-  .sh-rail__body > a { left:20px; top:18px; }
+  .sh-rail__body { height:auto; min-height:0; padding:clamp(76px, 10vw, 92px) clamp(20px, 5vw, 56px) 22px; gap:18px; }
+  .sh-rail__body > a { left:clamp(20px, 5vw, 56px); top:18px; }
   .sh-rail__copy { margin-top:0; padding:16px; }
   .sh-rail__copy p { display:block; margin-top:10px; font-size:14px; }
   .sh-rail__trust { display:none; }
@@ -325,4 +326,19 @@
   .sh-rail .sh-step-title { font-size:10px !important; text-align:center; }
   .sh-pane { padding:0 20px; }
   .sh-pane .sh-public-nav { padding-top:18px; }
+}
+
+@media (max-width:680px) and (orientation:landscape) {
+  .sh-rail__body { padding-top:64px; padding-bottom:16px; gap:12px; }
+  .sh-rail__body > a { top:12px; }
+  .sh-rail__copy { padding:12px 14px; }
+  .sh-rail__copy p { margin-top:8px; font-size:13px; line-height:1.4; }
+  .sh-rail .sh-step-title { font-size:9px !important; }
+}
+
+@media (min-width:681px) and (max-width:1100px) and (orientation:landscape) {
+  .sh-rail__body { padding-top:54px; padding-bottom:16px; gap:14px; }
+  .sh-rail__body > a { top:12px; }
+  .sh-rail__copy { padding:13px 16px; }
+  .sh-rail__copy p { margin-top:8px; font-size:14px; }
 }

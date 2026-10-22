@@ -135,7 +135,7 @@ function safeRegistration(row) {
 
 class StoreHubRegistrationService {
     constructor({ repository, uuid, uploadSensitiveFile, downloadSensitiveFile, deleteSensitiveFile,
-        sensitiveDataKey, authService, securityLogger, allowTestDocumentPurge = false }) {
+        sensitiveDataKey, authService, securityLogger, createNotification, allowTestDocumentPurge = false }) {
         this.repository = repository;
         this.uuid = uuid;
         this.uploadSensitiveFile = uploadSensitiveFile;
@@ -145,6 +145,7 @@ class StoreHubRegistrationService {
         this.cipher = createSensitiveDataCipher(sensitiveDataKey || process.env.SENSITIVE_DATA_ENCRYPTION_KEY || process.env.JWT_SECRET || 'trustnest-store-hub-development-key');
         this.authService = authService;
         this.securityLogger = securityLogger;
+        this.createNotification = createNotification;
     }
 
     async register({ body, files = [], idempotencyKey, requestId = null }) {
@@ -729,7 +730,7 @@ class StoreHubRegistrationService {
         const normalized=String(status??'').toUpperCase();
         if (!['UNDER_REVIEW','VERIFIED','REJECTED','NEEDS_RESUBMISSION','SUSPENDED'].includes(normalized)) throw new StoreHubRegistrationError('Invalid verification decision.',400);
         if (['REJECTED','NEEDS_RESUBMISSION','SUSPENDED'].includes(normalized) && !String(reason??'').trim()) throw new StoreHubRegistrationError('A reason is required for this decision.',400);
-        return this.repository.withTransaction(async(client)=>{
+        const result = await this.repository.withTransaction(async(client)=>{
             const registration=await this.repository.getRegistrationForAdmin(businessId,client,true);
             if (!registration) throw new StoreHubRegistrationError('Business registration not found.',404);
             if (!['SUBMITTED','UNDER_REVIEW'].includes(registration.status)) throw new StoreHubRegistrationError('Only submitted registrations may be reviewed.',409);
@@ -746,6 +747,7 @@ class StoreHubRegistrationService {
                 }
             }
             const reviewed=await this.repository.reviewRegistration({businessId,status:normalized,adminId,reason:String(reason??'').trim()||null},client);
+            const managerUserId = await this.repository.findActiveManagerUserId?.(businessId, client) ?? null;
             if (normalized==='UNDER_REVIEW') await this.repository.markDocumentsForReview(businessId,client);
             if (['REJECTED','SUSPENDED'].includes(normalized)) {
                 const invalidated=await client.query(
@@ -758,8 +760,25 @@ class StoreHubRegistrationService {
                 }
             }
             await this.repository.writeAudit({businessId,actorId:adminId,action:`BUSINESS_VERIFICATION_${normalized}`,targetType:'BUSINESS_REGISTRATION',targetId:reviewed.id,reason:String(reason??'').trim()||`Admin set status to ${normalized}`,requestId,metadata:{}},client);
-            return safeRegistration(reviewed);
+            return {
+                registration: safeRegistration(reviewed),
+                managerUserId,
+                statusChanged: registration.status !== normalized,
+            };
         });
+        if (result.statusChanged && result.managerUserId && this.createNotification) {
+            const actionNeeded = ['REJECTED', 'NEEDS_RESUBMISSION', 'SUSPENDED'].includes(normalized);
+            await this.createNotification(
+                result.managerUserId,
+                'STORE_HUB_VERIFICATION_UPDATED',
+                actionNeeded ? 'Business verification needs attention' : 'Business verification updated',
+                actionNeeded
+                    ? `Admin updated the business verification to ${normalized.replace(/_/g, ' ')}. Review the Verification page for next steps.`
+                    : `Business verification status changed to ${normalized.replace(/_/g, ' ')}.`,
+                { eventType: 'STORE_HUB_VERIFICATION_UPDATED', businessId }
+            );
+        }
+        return result.registration;
     }
 
     async provisionDesignatedManager({businessId,adminId,requestId}) {
