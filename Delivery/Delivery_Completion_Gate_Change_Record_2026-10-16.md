@@ -530,3 +530,11 @@ The earlier `DELIVERY_EVIDENCE` timeout was caused by sending 253 catalog inspec
 | `git diff --check` | `PASS` | No whitespace errors in the modified readiness implementation. |
 
 **Disposition:** The readiness inspection timeout is resolved for the exercised fresh local schema and the seller-to-worker API flow. This is an uncommitted working-tree change; the passing GitHub run in §28 is for the prior committed SHA and does not validate this change. No CI rerun or deployment is claimed. The current production gate remains `CLOSED`, version `3`; no fresh gate attestation, operator approval, risk acceptance, or change window is created by this local fix. Before any hosted release or gate reconsideration, review the worktree change and obtain candidate-bound CI, deployed-storage identity/configuration evidence, and the required new governed review route.
+
+## 30. Candidate branch CI result
+
+**Candidate commit:** `d6caf0ec1eaa37d9dcd44edb6e9cd1fe50c0f1fa` on `codex/delivery-readiness-batching-20261022`. **Run:** [GitHub Actions 39734221513](https://github.com/CreatorXY1/trust-nest/actions/runs/39734221513), completed 2026-10-22 06:33:56 UTC.
+
+The full **Build, test, security, and smoke gates** job succeeded, including lint, unit/property tests, frontend tests, financial/PostgreSQL integration tests, production build and syntax verification, Docker build and runtime health, smoke tests, secret scan, and dependency audit. The separate deployment-gate job was skipped for this branch push. CI therefore validated the candidate commit but did not deploy it.
+
+This supersedes §29's at-the-time note that no CI rerun was claimed. Production storage identity/configuration evidence and a new governed review/risk-acceptance route remain outstanding. Production `DELIVERY_COMPLETION` remains `CLOSED`, version `3`; this CI result neither changes nor authorizes a gate transition.
