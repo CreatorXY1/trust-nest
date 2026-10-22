@@ -566,3 +566,28 @@ A read-only Neon `SELECT` on the production primary returned `DELIVERY_COMPLETIO
 | Governed gate review | `OUTSTANDING` | A fresh candidate-bound review packet, exact change window, residual-risk acceptance, and pre-write T0 must precede any governed change request. |
 
 **Disposition:** Do not submit a production gate-opening attestation or invoke the governed gate endpoint. Keep production `DELIVERY_COMPLETION` `CLOSED`, version `3`, until the candidate is released and verified, storage evidence is complete, and the new candidate-bound governance route is recorded. The prior solo-review waiver and risk window do not transfer to a new candidate.
+
+## 32. Authenticated AWS storage inspection
+
+**Observed:** 2026-10-22. **Scope:** read-only Render and AWS console inspection plus source permission mapping. No IAM policy, bucket setting, object, Render environment, production deployment, or gate row was changed.
+
+### Identity and authorization
+
+The active Render `AWS_ACCESS_KEY_ID` matches Access Key 1 on IAM user `TrustNestIAM` in AWS account `124840368275`; AWS reports that key active and used today. The associated inline policy `TrustNestPrivateEvidenceAccess` grants `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` over `arn:aws:s3:::trust-nest-storage-jeffrey-124840368275-ap-southeast-2-an/*`, and grants `s3:PutObjectTagging` plus `s3:GetObjectTagging` only under `delivery-evidence/*`. The delivery storage adapter uses put/head/copy/delete and object tagging within that prefix, so the policy includes the actions needed by its stage/finalize/reference/download/cleanup flow. The bucket policy itself grants only CloudFront `GetObject` for `products/catalog/*`; application access relies on the IAM user's identity policy. No key values are recorded here.
+
+### Bucket controls and limitations
+
+The current bucket is in `ap-southeast-2`; Render's general and sensitive-evidence bucket variables both name it. AWS shows Block all public access **On**, bucket-owner-enforced object ownership, and default SSE-S3 encryption. Bucket versioning is **Disabled**. No lifecycle rules or replication rules are configured. The bucket policy has no delivery-evidence statement; this is consistent with access being granted by the IAM identity policy, but it means a restrictive bucket policy does not independently constrain that user's broad object-level resource scope.
+
+The identity policy grants put/get/delete for every object key in the bucket, while only tagging is limited to `delivery-evidence/*`. This is broader than the delivery evidence prefix and should be treated as a least-privilege exposure. Versioning and replication are absent, so S3 does not provide prior-version recovery or a secondary copy. No temporary live S3 object operation was performed; runtime put/head/copy/tag/read/delete behavior remains unverified.
+
+### Updated prerequisite disposition
+
+| Prerequisite area | Result | Remaining evidence |
+|---|---|---|
+| Production storage identity/configuration | `PARTIAL` | Render credential is matched to the active IAM user; configured region, bucket, private mode, public-access block, and default encryption verified. No live object operation. |
+| Storage least privilege and recovery | `GAP` | Object put/get/delete apply to the whole bucket; bucket versioning and replication are disabled. Record a reviewed remediation or explicit candidate-bound acceptance before relying on this storage foundation. |
+| Candidate deployment | `NOT DEPLOYED` | Render continues to serve `55d8f04c…`; the batching candidate is not live. |
+| Production gate | `CLOSED`, version `3` | No gate transition was requested or performed during this inspection. |
+
+**Disposition:** AWS identity/configuration visibility is no longer unknown, but the storage foundation is not fully cleared: broad IAM object scope, no S3 versioning/replication, and no live object-operation rehearsal remain. Keep the gate closed until these are resolved or explicitly accepted for the exact candidate and window, the candidate is deployed and verified, and a fresh governed review route is complete.
