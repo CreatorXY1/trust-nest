@@ -129,7 +129,7 @@ function createStoreHubReadinessContracts() {
         'delivery_worker_memberships', 'business_manager_recovery_credentials', 'store_hub_manager_recovery_cases',
         'store_hub_audit_events', 'users'];
     const catalogRelations = ['products', 'store_hub_product_catalog', 'businesses', 'users'];
-    const payoutRelations = ['store_hub_payout_destinations', 'store_hub_payout_change_requests', 'store_hub_payout_events', 'businesses', 'users'];
+    const payoutRelations = ['store_hub_payout_destinations', 'store_hub_payout_change_requests', 'store_hub_payout_requests', 'store_hub_payout_events', 'settlement_releases', 'order_items', 'businesses', 'users'];
 
     const registrationColumns = [
         ...cols('businesses', [['id','uuid',false],['display_name','text',false],['seller_account_id','uuid',true],['status','text',false],['verification_status','text',false]]),
@@ -505,7 +505,10 @@ function createStoreHubReadinessContracts() {
     const payoutColumns = [
         ...cols('store_hub_payout_destinations', [['id','uuid',false],['business_id','uuid',false],['version','int4',false],['method','text',false],['account_holder_name','text',false],['provider','text',false],['account_identifier_encrypted','text',false],['account_identifier_last4','text',false],['currency','text',false],['status','text',false],['verification_reason','text',true],['verified_by','uuid',true],['verified_at','timestamptz',true],['is_current','bool',false],['submitted_by','uuid',false],['request_id','uuid',false],['created_at','timestamptz',false],['updated_at','timestamptz',false]]),
         ...cols('store_hub_payout_change_requests', [['id','uuid',false],['business_id','uuid',false],['requested_by','uuid',false],['reason','text',false],['status','text',false],['reviewed_by','uuid',true],['review_reason','text',true],['reviewed_at','timestamptz',true],['completed_destination_id','uuid',true],['created_at','timestamptz',false],['updated_at','timestamptz',false]]),
+        ...cols('store_hub_payout_requests', [['id','uuid',false],['business_id','uuid',false],['requested_by','uuid',false],['destination_id','uuid',false],['amount','numeric',false],['eligible_balance_snapshot','numeric',false],['reserved_amount','numeric',false],['status','text',false],['manager_note','text',true],['review_reason','text',true],['reviewed_by','uuid',true],['reviewed_at','timestamptz',true],['executed_by','uuid',true],['executed_at','timestamptz',true],['execution_note','text',true],['external_reference','text',true],['idempotency_key','text',false],['created_at','timestamptz',false],['updated_at','timestamptz',false]]),
         ...cols('store_hub_payout_events', [['id','uuid',false],['business_id','uuid',false],['actor_id','uuid',true],['event_type','text',false],['target_id','uuid',false],['reason','text',true],['request_id','text',true],['created_at','timestamptz',false]]),
+        ...cols('settlement_releases', [['id','uuid',false],['order_id','text',false],['seller_id','uuid',false],['amount','numeric',false],['status','text',false]]),
+        ...cols('order_items', [['order_id','text',false],['seller_id','uuid',false],['business_id','uuid',true]]),
         ...cols('businesses', [['id','uuid',false]]), ...cols('users', [['id','uuid',false]]),
     ];
     const payoutObjects = objectChecks({
@@ -531,9 +534,17 @@ function createStoreHubReadinessContracts() {
             ['store_hub_payout_change_requests','store_hub_payout_change_requests_status_check','c',['open','approved','declined','completed']],
             ['store_hub_payout_change_requests','store_hub_payout_change_request_review_fields_check','c',["status = 'open'",'reviewed_by is null','reviewed_at is null','approved','declined','completed','reviewed_by is not null','reviewed_at is not null']],
             ['store_hub_payout_change_requests','store_hub_payout_change_request_completion_check','c',["status = 'completed'",'completed_destination_id is not null']],
+            ['store_hub_payout_requests','store_hub_payout_requests_business_id_fkey','f',['business_id','references businesses(id)','on delete restrict']],
+            ['store_hub_payout_requests','store_hub_payout_requests_requested_by_fkey','f',['requested_by','references users(id)','on delete restrict']],
+            ['store_hub_payout_requests','store_hub_payout_requests_destination_id_fkey','f',['destination_id','references store_hub_payout_destinations(id)','on delete restrict']],
+            ['store_hub_payout_requests','store_hub_payout_requests_amount_check','c',['amount > 0::numeric']],
+            ['store_hub_payout_requests','store_hub_payout_requests_eligible_balance_snapshot_check','c',['eligible_balance_snapshot >= 0::numeric']],
+            ['store_hub_payout_requests','store_hub_payout_requests_reserved_amount_check','c',['reserved_amount > 0::numeric']],
+            ['store_hub_payout_requests','store_hub_payout_requests_status_check','c',['submitted','under_review','approved','rejected','processing','paid','failed','cancelled']],
+            ['store_hub_payout_requests','store_hub_payout_requests_business_id_idempotency_key_key','u',['business_id','idempotency_key']],
             ['store_hub_payout_events','store_hub_payout_events_business_id_fkey','f',['business_id','references businesses(id)','on delete restrict']],
             ['store_hub_payout_events','store_hub_payout_events_actor_id_fkey','f',['actor_id','references users(id)','on delete set null']],
-            ['store_hub_payout_events','store_hub_payout_events_event_type_check','c',['change_requested','change_request_reviewed','destination_submitted','destination_verified','destination_rejected','destination_superseded']],
+            ['store_hub_payout_events','store_hub_payout_events_event_type_check','c',['change_requested','change_request_reviewed','destination_submitted','destination_verified','destination_rejected','destination_superseded','payout_request_submitted','payout_request_reviewed','payout_request_processing','payout_request_paid','payout_request_failed','payout_request_cancelled']],
         ],
         indexes: [
             ['store_hub_payout_destinations','store_hub_payout_destinations_business_id_version_key',true,['business_id','version']],
@@ -542,11 +553,15 @@ function createStoreHubReadinessContracts() {
             ['store_hub_payout_destinations','idx_store_hub_payout_history',false,['business_id','version desc']],
             ['store_hub_payout_change_requests','idx_store_hub_one_open_payout_change_request',true,['business_id','status = any']],
             ['store_hub_payout_change_requests','idx_store_hub_payout_requests_business',false,['business_id','status','created_at']],
+            ['store_hub_payout_requests','idx_store_hub_payout_requests_business_status',false,['business_id','status','created_at']],
+            ['store_hub_payout_requests','idx_store_hub_payout_requests_destination',false,['destination_id','status']],
+            ['store_hub_payout_requests','idx_store_hub_one_active_business_payout_request',true,['business_id','status = any']],
             ['store_hub_payout_events','idx_store_hub_payout_events_business',false,['business_id','created_at']],
         ],
         triggers: [
             ['store_hub_payout_destinations','trg_store_hub_payout_destinations_updated_at','set_updated_at',['before update']],
             ['store_hub_payout_change_requests','trg_store_hub_payout_requests_updated_at','set_updated_at',['before update']],
+            ['store_hub_payout_requests','trg_store_hub_payout_requests_updated_at','set_updated_at',['before update']],
             ['store_hub_payout_events','trg_store_hub_payout_events_immutable','prevent_store_hub_payout_event_mutation',['before','delete','update']],
         ],
         functions: [['prevent_store_hub_payout_event_mutation',['store hub payout events are append-only','raise exception']],['set_updated_at',['new.updated_at = now()']]],

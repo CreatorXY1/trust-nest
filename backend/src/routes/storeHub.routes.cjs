@@ -20,7 +20,7 @@ const { StoreHubSettingsController } = require('../controllers/StoreHubSettingsC
 
 function registerStoreHubRoutes(app, deps) {
     const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    for (const param of ['businessId','documentId','storeHubRecoveryCaseId','relationshipId','requestId','destinationId','catalogProductId']) {
+    for (const param of ['businessId','documentId','storeHubRecoveryCaseId','relationshipId','requestId','payoutRequestId','destinationId','catalogProductId']) {
         app.param(param,(req,res,next,value)=>uuidPattern.test(String(value))
             ? next() : res.status(400).json({message:`Invalid ${param}.`}));
     }
@@ -143,10 +143,12 @@ function registerStoreHubRoutes(app, deps) {
     app.post('/api/store-hub/catalog/:catalogProductId/images',requireAuth,requireStoreHubRole('MANAGER'),
         workforceManagerLimiter,readinessGate('CATALOG'),catalogImageUpload,catalogController.uploadImages);
     app.get('/api/store-hub/payout',requireAuth,requireStoreHubRole('MANAGER','SELLER'),readinessGate('PAYOUT'),payoutController.getOverview);
-    app.post('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('SELLER'),readinessGate('PAYOUT'),payoutController.requestChange);
-    app.get('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('MANAGER','SELLER'),readinessGate('PAYOUT'),payoutController.listRequests);
+    app.post('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('PAYOUT'),payoutController.requestChange);
+    app.get('/api/store-hub/payout-change-requests',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('PAYOUT'),payoutController.listRequests);
     app.patch('/api/store-hub/payout-change-requests/:requestId',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('PAYOUT'),payoutController.reviewRequest);
-    app.post('/api/store-hub/payout-destinations',requireAuth,requireStoreHubRole('SELLER'),readinessGate('PAYOUT'),payoutController.submitDestination);
+    app.post('/api/store-hub/payout-destinations',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('PAYOUT'),payoutController.submitDestination);
+    app.post('/api/store-hub/payout-requests',requireAuth,requireStoreHubRole('MANAGER'),readinessGate('PAYOUT'),payoutController.requestPayout);
+    app.get('/api/store-hub/payout-requests',requireAuth,requireStoreHubRole('MANAGER','SELLER'),readinessGate('PAYOUT'),payoutController.listPayoutRequests);
     const documentUpload = deps.sellerOnboardingDocumentUpload
         ? deps.sellerOnboardingDocumentUpload.single('file')
         : (_req,_res,next)=>next();
@@ -187,7 +189,10 @@ function registerStoreHubRoutes(app, deps) {
     const recoveryDecision=[deps.auth,requireModuleAccess('store_hub_recovery'),requirePermissionCheck('storehub.manager_recovery.decide','TRUST_SAFETY_AND_RESOLUTION')];
     const payoutAdminReview=[deps.auth,requireModuleAccess('payments'),requirePermissionCheck('store_hub.payout_destinations.review','FINANCE_AND_ESCROW')];
     const payoutAdminView=[deps.auth,requireModuleAccess('payments'),requirePermissionCheck('store_hub.payout_destinations.view','FINANCE_AND_ESCROW')];
+    const payoutRequestAdminReview=[deps.auth,requireModuleAccess('payments'),requirePermissionCheck('store_hub.payout_requests.review','FINANCE_AND_ESCROW')];
+    const payoutRequestAdminExecute=[deps.auth,requireModuleAccess('payments'),requirePermissionCheck('store_hub.payout_requests.execute','FINANCE_AND_ESCROW')];
     app.get('/api/admin/store-hub/payout-destinations',...payoutAdminView,readinessGate('PAYOUT'),payoutController.listAdminSubmittedDestinations);
+    app.get('/api/admin/store-hub/payout-requests',...payoutRequestAdminReview,readinessGate('PAYOUT'),payoutController.listAdminPayoutRequests);
     app.get('/api/admin/store-hub/business-registrations',...adminView,readinessGate('REGISTRATION'),controller.listAdminRegistrations);
     app.get('/api/admin/store-hub/business-registrations/:businessId',...adminView,readinessGate('REGISTRATION'),controller.getAdminRegistration);
     app.get('/api/admin/store-hub/business-registrations/:businessId/documents/:documentId',...adminView,readinessGate('REGISTRATION'),controller.getAdminDocument);
@@ -197,6 +202,8 @@ function registerStoreHubRoutes(app, deps) {
     app.patch('/api/admin/store-hub/business-registrations/:businessId/review',...adminReview,readinessGate('REGISTRATION'),controller.reviewRegistration);
     app.post('/api/admin/store-hub/business-registrations/:businessId/provision-manager',...adminReview,readinessGate('WORKFORCE'),controller.provisionDesignatedManager);
     app.patch('/api/admin/store-hub/payout-destinations/:destinationId/review',...payoutAdminReview,readinessGate('PAYOUT'),payoutController.reviewDestination);
+    app.patch('/api/admin/store-hub/payout-requests/:payoutRequestId/review',...payoutRequestAdminReview,readinessGate('PAYOUT'),payoutController.reviewPayoutRequest);
+    app.patch('/api/admin/store-hub/payout-requests/:payoutRequestId/execute',...payoutRequestAdminExecute,readinessGate('PAYOUT'),payoutController.executePayoutRequest);
     app.post('/api/admin/store-hub/business-registrations/:businessId/recovery-code',...adminReview,adminRecoveryLimiter,readinessGate('WORKFORCE'),controller.issueRecoveryCode);
     app.get('/api/admin/store-hub/manager-recovery',...recoveryView,readinessGate('WORKFORCE'),controller.listRecoveryCases);
     app.get('/api/admin/store-hub/manager-recovery/:storeHubRecoveryCaseId',...recoveryView,readinessGate('WORKFORCE'),controller.getRecoveryCase);

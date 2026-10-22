@@ -69,6 +69,11 @@ import {
   StoreHubPayoutReviewRequest,
   StoreHubPayoutDestinationRecord,
   AdminStoreHubPayoutDestinationsData,
+  StoreHubPayoutRequestListRequest,
+  StoreHubPayoutRequestReviewRequest,
+  StoreHubPayoutRequestExecuteRequest,
+  AdminStoreHubPayoutRequestsData,
+  StoreHubPayoutRequestRecord,
   ProductsListRequest,
   ProductsDetailRequest,
   ProductsReviewRequest,
@@ -1219,6 +1224,37 @@ export class AdminApiClient {
     let body: any;
     try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
     if (!response.ok) throw backendError(body, 'Failed to review Store Hub payout destination', response.status);
+    return body as Record<string, unknown>;
+  }
+
+  public async listStoreHubPayoutRequests(token: string, query?: StoreHubPayoutRequestListRequest): Promise<AdminStoreHubPayoutRequestsData> {
+    const qs = query?.status ? `?status=${encodeURIComponent(query.status)}` : '';
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/payout-requests${qs}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+    });
+    let body: any;
+    try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to fetch Store Hub payout requests', response.status);
+    return { requests: Array.isArray(body) ? body as StoreHubPayoutRequestRecord[] : Array.isArray(body.requests) ? body.requests as StoreHubPayoutRequestRecord[] : [] };
+  }
+
+  public async reviewStoreHubPayoutRequest(token: string, req: StoreHubPayoutRequestReviewRequest): Promise<Record<string, unknown>> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/payout-requests/${encodeURIComponent(req.payoutRequestId)}/review`, {
+      method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify({ decision: req.decision, reason: req.reason }),
+    });
+    let body: any; try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to review Store Hub payout request', response.status);
+    return body as Record<string, unknown>;
+  }
+
+  public async executeStoreHubPayoutRequest(token: string, req: StoreHubPayoutRequestExecuteRequest): Promise<Record<string, unknown>> {
+    const response = await this.fetchWithTimeout(`${this.baseUrl}/admin/store-hub/payout-requests/${encodeURIComponent(req.payoutRequestId)}/execute`, {
+      method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'TrustNest-AdminElectron/1.0.0' },
+      body: JSON.stringify({ status: req.status, externalReference: req.externalReference, reason: req.reason }),
+    });
+    let body: any; try { body = await response.json(); } catch { throw new ApiError('Server returned an invalid response', response.status); }
+    if (!response.ok) throw backendError(body, 'Failed to execute Store Hub payout request', response.status);
     return body as Record<string, unknown>;
   }
 

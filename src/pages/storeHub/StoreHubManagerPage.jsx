@@ -232,7 +232,7 @@ function OverviewModule({ ctx, onNavigate }) {
           setLoading(false);
           // Warm remaining read-only module data after the dashboard requests finish.
           readManagerData(ctx?.businessId, 'catalog-fee-policy', () => authAPI.storeHubCatalogFeePolicy()).catch(() => {});
-          readManagerData(ctx?.businessId, 'payout-requests', () => authAPI.storeHubPayoutChangeRequests()).catch(() => {});
+          readManagerData(ctx?.businessId, 'business-payout-requests', () => authAPI.storeHubPayoutRequests()).catch(() => {});
         }
       }
     }
@@ -244,7 +244,7 @@ function OverviewModule({ ctx, onNavigate }) {
   const activeProducts = products.filter(p => p.status === 'ACTIVE').length;
   const totalStock = products.reduce((s, p) => s + (p.stock_quantity ?? 0), 0);
 
-  const dest = payoutOverview?.activeDestination;
+  const dest = payoutOverview?.currentDestination;
   const isVerified = verificationStatus === 'APPROVED' || verificationStatus === 'VERIFIED';
 
   if (loading) return (
@@ -1567,237 +1567,97 @@ function CatalogModule({ ctx, active }) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// MODULE E — BUSINESS PAYOUT MANAGEMENT
+// MODULE E — MANAGER-CONTROLLED BUSINESS PAYOUT MANAGEMENT
 // ═══════════════════════════════════════════════════════════════════════════
-function PayoutModule({ ctx, active }) {
+function ManagerPayoutModule({ ctx, active }) {
   const [overview, setOverview] = useState(null);
-  const [requests, setRequests] = useState(null);
+  const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [reviewReasons, setReviewReasons] = useState({});
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [destination, setDestination] = useState({ method: 'BANK_ACCOUNT', accountHolderName: '', provider: '', accountIdentifier: '', reason: '' });
 
   const refresh = useCallback(async (forceRefresh = false) => {
     setError('');
-    const [overviewResult, requestsResult] = await Promise.allSettled([
-        readManagerData(ctx?.businessId, 'payout-overview', () => authAPI.storeHubPayoutOverview(), forceRefresh),
-        readManagerData(ctx?.businessId, 'payout-requests', () => authAPI.storeHubPayoutChangeRequests(), forceRefresh),
+    const [overviewResult, requestResult] = await Promise.allSettled([
+      readManagerData(ctx?.businessId, 'payout-overview', () => authAPI.storeHubPayoutOverview(), forceRefresh),
+      readManagerData(ctx?.businessId, 'business-payout-requests', () => authAPI.storeHubPayoutRequests(), forceRefresh),
     ]);
     if (overviewResult.status === 'fulfilled') setOverview(overviewResult.value);
-    if (requestsResult.status === 'fulfilled') setRequests(Array.isArray(requestsResult.value) ? requestsResult.value : []);
-    const failures = [overviewResult, requestsResult].filter(result => result.status === 'rejected');
+    if (requestResult.status === 'fulfilled') setRequests(Array.isArray(requestResult.value) ? requestResult.value : []);
+    const failures = [overviewResult, requestResult].filter(result => result.status === 'rejected');
     if (failures.length) setError(failures.map(result => result.reason?.message || 'Payout information could not be loaded.').join(' '));
     setLoading(false);
   }, [ctx?.businessId]);
 
   useEffect(() => { if (active) refresh(); }, [active, refresh]);
 
-  function reviewRequest(req, decision) {
-    const reason = String(reviewReasons[req.id] ?? '').trim();
-    if (decision === 'DECLINED' && reason.length < 10) { setError('Provide a reason (at least 10 characters) when declining.'); return; }
+  async function runAction(action, success) {
     setBusy(true); setError(''); setMessage('');
-    authAPI.reviewStoreHubPayoutChange(req.id, decision, reason)
-      .then(() => { setMessage(`Request ${decision.toLowerCase()}.`); return refresh(true); })
-      .catch(e => setError(e.message))
-      .finally(() => setBusy(false));
+    try { await action(); setMessage(success); await refresh(true); }
+    catch (failure) { setError(failure.message || 'The payout action could not be completed.'); }
+    finally { setBusy(false); }
   }
 
-  const dest = overview?.activeDestination;
-  const settled = overview?.settledPayouts ?? [];
+  function submitDestination(event) {
+    event.preventDefault();
+    if (String(destination.reason).trim().length < 10) { setError('Explain why the business needs this payout destination (at least 10 characters).'); return; }
+    runAction(async () => {
+      const change = await authAPI.requestStoreHubPayoutChange(destination.reason.trim());
+      await authAPI.submitStoreHubPayoutDestination({ ...destination, requestId: change.id });
+      setDestination({ method: 'BANK_ACCOUNT', accountHolderName: '', provider: '', accountIdentifier: '', reason: '' });
+    }, 'Business payout destination submitted. Finance/Admin must verify it before activation.');
+  }
+
+  function submitPayout(event) {
+    event.preventDefault();
+    if (!overview?.currentDestination?.id) { setError('A verified current payout destination is required.'); return; }
+    runAction(async () => {
+      await authAPI.requestStoreHubPayout({ destinationId: overview.currentDestination.id, amount, note: note.trim(), idempotencyKey: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}` });
+      setAmount(''); setNote('');
+    }, 'Payout request submitted to Finance/Admin for review.');
+  }
+
+  const current = overview?.currentDestination;
+  const isWallet = destination.method === 'GCASH' || destination.method === 'MAYA';
+  const money = (value) => `₱${Number(value ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const statusLabel = (value) => String(value ?? 'UNKNOWN').replaceAll('_', ' ');
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      {/* Header */}
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-        <div>
-          <h2 className="hub-page-title">Business Payout Management</h2>
-          <p className="hub-body" style={{ marginTop: 4 }}>Manage payout destinations, settlement history, and change requests for {ctx?.businessName ?? 'your business'}</p>
-        </div>
-        <div style={{ display: 'flex', gap: 10, flexShrink: 0 }}>
-          <button className="hub-btn-ghost" onClick={() => refresh(true)} disabled={busy}>
-            <Icon name="refresh" size={15} /> Refresh
-          </button>
-          <button className="hub-btn-ghost" disabled>
-            <Icon name="receipt_long" size={15} /> Payout History Statement
-          </button>
-        </div>
+        <div><h2 className="hub-page-title">Business Payout Management</h2><p className="hub-body" style={{ marginTop: 4 }}>Prepare business payout requests and manage the verified destination for {ctx?.businessName ?? 'your business'}.</p></div>
+        <button className="hub-btn-ghost" onClick={() => refresh(true)} disabled={busy}><Icon name="refresh" size={15} /> Refresh</button>
       </div>
-
-      <Alert type="error">{error}</Alert>
-      <Alert type="success">{message}</Alert>
-      {loading && <p className="hub-body-sm" role="status">Loading payout information…</p>}
-
-      {/* Active Destination Card */}
+      <Alert type="error">{error}</Alert><Alert type="success">{message}</Alert>
       <div className="hub-card">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-          <span className="hub-eyebrow">Active Payout Destination</span>
-          {dest && <StatusBadge status={dest.status}>{dest.status?.replace(/_/g, ' ')}</StatusBadge>}
-        </div>
-        {loading && !overview ? (
-          <p className="hub-body-sm" role="status">Loading payout destination…</p>
-        ) : dest ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
-            {[
-              { label: 'Financial Institution', value: dest.provider || '—' },
-              { label: 'Account Identifier', value: dest.account_identifier_last4 ? `•••• ${dest.account_identifier_last4}` : 'Masked', mono: true },
-              { label: 'Account Holder', value: dest.account_holder_name || '—' },
-              { label: 'Settlement Method', value: dest.method?.replace(/_/g, ' ') || '—' },
-              { label: 'Currency', value: dest.currency || 'PHP' },
-              { label: 'Verification Status', value: dest.status?.replace(/_/g, ' ') || '—' },
-            ].map(f => (
-              <div key={f.label} style={{ padding: '10px 14px', background: 'var(--hub-card-low)', borderRadius: 8, border: '1px solid var(--hub-border)' }}>
-                <p className="hub-label-sm">{f.label}</p>
-                <p className={f.mono ? 'hub-mono' : 'hub-label'} style={{ marginTop: 4 }}>{f.value}</p>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div style={{ textAlign: 'center', padding: '32px 16px' }}>
-            <Icon name="account_balance" size={36} style={{ color: 'var(--hub-text-muted)', marginBottom: 8 }} />
-            <p className="hub-body-sm">No active payout destination configured.</p>
-            <p className="hub-body-sm" style={{ marginTop: 4 }}>Approve a Seller request so the Seller can submit a bank or e-wallet destination for Finance review.</p>
-          </div>
-        )}
-        {dest?.verification_reason && (
-          <div className="hub-alert hub-alert-info" style={{ marginTop: 12 }}>
-            Review note: {dest.verification_reason}
-          </div>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}><span className="hub-eyebrow">Eligible business revenue</span><StatusBadge status={current ? 'VERIFIED' : 'PENDING'}>{current ? 'Destination verified' : 'Destination required'}</StatusBadge></div>
+        {loading ? <p className="hub-body-sm" role="status">Loading payout information…</p> : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
+          {[['Released revenue', overview?.releasedBalance], ['Reserved', overview?.reservedBalance], ['Available to request', overview?.availableBalance]].map(([label, value]) => <div key={label} style={{ padding: '14px 16px', background: 'var(--hub-card-low)', borderRadius: 8, border: '1px solid var(--hub-border)' }}><p className="hub-label-sm">{label}</p><p className="hub-metric" style={{ marginTop: 5 }}>{money(value)}</p></div>)}
+        </div>}
       </div>
-
-      {/* Settlement Summary */}
-      <div className="hub-card">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-          <h3 className="hub-section-title">Settlement Summary</h3>
-          <span className="hub-badge hub-badge-info">Current Period</span>
-        </div>
-        {loading && !overview ? (
-          <p className="hub-body-sm" role="status">Loading settlement history…</p>
-        ) : settled.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '24px 0' }}>
-            <Icon name="receipt" size={32} style={{ color: 'var(--hub-text-muted)', marginBottom: 8 }} />
-            <p className="hub-body-sm">No completed disbursements yet.</p>
-          </div>
-        ) : (
-          <div className="hub-table-scroll" style={{ overflowX: 'auto' }}>
-            <table className="hub-table">
-              <thead>
-                <tr>
-                  <th>Reference</th>
-                  <th>Date</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th>Provider</th>
-                </tr>
-              </thead>
-              <tbody>
-                {settled.slice(0, 10).map(s => (
-                  <tr key={s.id}>
-                    <td><span className="hub-mono">{s.reference_id || s.id?.slice(0, 10) + '…'}</span></td>
-                    <td className="hub-body">{s.created_at ? new Date(s.created_at).toLocaleDateString('en-PH') : '—'}</td>
-                    <td className="hub-label">
-                      {s.amount != null ? `₱${Number(s.amount).toLocaleString('en-PH', { minimumFractionDigits: 2 })}` : '—'}
-                    </td>
-                    <td><StatusBadge status={s.status}>{s.status?.replace(/_/g, ' ')}</StatusBadge></td>
-                    <td className="hub-body">{s.provider || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Seller Change Requests */}
-      <div className="hub-card">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-          <div>
-            <h3 className="hub-section-title">Seller Change Requests</h3>
-            <p className="hub-body-sm" style={{ marginTop: 4 }}>Review seller-submitted payout destination change requests</p>
-          </div>
-          <span className="hub-badge hub-badge-neutral">{requests === null ? 'Loading…' : `${requests.filter(r => r.status === 'OPEN').length} pending`}</span>
-        </div>
-        {requests === null ? (
-          <p className="hub-body-sm" role="status">Loading seller change requests…</p>
-        ) : requests.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '24px 0' }}>
-            <Icon name="inbox" size={32} style={{ color: 'var(--hub-text-muted)', marginBottom: 8 }} />
-            <p className="hub-body-sm">No change requests submitted yet.</p>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {requests.map(req => (
-              <div key={req.id} style={{ padding: '14px 16px', borderRadius: 10, border: '1px solid var(--hub-border)', background: 'var(--hub-card-low)' }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                      <StatusBadge status={req.status}>{req.status?.replace(/_/g, ' ')}</StatusBadge>
-                      <span className="hub-mono" style={{ fontSize: 11 }}>{req.id?.slice(0, 14)}…</span>
-                    </div>
-                    <p className="hub-body">{req.reason || 'No reason provided.'}</p>
-                    <p className="hub-body-sm" style={{ marginTop: 4 }}>
-                      Submitted: {req.created_at ? new Date(req.created_at).toLocaleString('en-PH') : '—'}
-                    </p>
-                  </div>
-                  {req.status === 'OPEN' && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 200 }}>
-                      <textarea
-                        className="hub-textarea"
-                        placeholder="Review reason (required if declining)"
-                        rows={2}
-                        value={reviewReasons[req.id] ?? ''}
-                        onChange={e => setReviewReasons(r => ({ ...r, [req.id]: e.target.value }))}
-                      />
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <button type="button" className="hub-btn-primary" style={{ flex: 1, justifyContent: 'center' }} disabled={busy} onClick={() => reviewRequest(req, 'APPROVED')}>
-                          Approve
-                        </button>
-                        <button type="button" className="hub-btn-danger" style={{ flex: 1, justifyContent: 'center' }} disabled={busy || String(reviewReasons[req.id] ?? '').trim().length < 10} onClick={() => reviewRequest(req, 'DECLINED')}>
-                          Decline
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                {req.status === 'APPROVED' && <p className="hub-body-sm" style={{ marginTop: 10 }}>Approved. The Seller can now submit the bank or e-wallet details for Finance verification.</p>}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="hub-card">
-        <div style={{ marginBottom: 16 }}>
-          <h3 className="hub-section-title">Destination change controls</h3>
-          <p className="hub-body" style={{ marginTop: 4 }}>
-            Approve a Seller request to let that Seller submit the replacement bank or e-wallet details. Finance verifies the submitted destination before it becomes active; Managers do not enter or see full account identifiers.
-          </p>
-        </div>
-      </div>
-
-      {/* Escrow & Release Policy */}
-      <div className="hub-card">
-        <h3 className="hub-section-title" style={{ marginBottom: 12 }}>Escrow & Release Policy</h3>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {[
-            'Payouts are released according to the TrustNest settlement schedule agreed upon during business registration.',
-            'All destination changes require dual-authorization: a seller-initiated request reviewed and approved by the Manager, then verified by the Admin/Finance team.',
-            'Escrow reserves are maintained per the TrustNest Hub Guarantee Protocol.',
-            'Contact TrustNest support for questions about holding periods, release conditions, or compliance requirements.',
-          ].map((text, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 14px', borderRadius: 8, background: 'var(--hub-card-low)', border: '1px solid var(--hub-border)' }}>
-              <Icon name="info" size={15} style={{ color: '#2563EB', flexShrink: 0, marginTop: 1 }} />
-              <p className="hub-body">{text}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+      <div className="hub-card"><h3 className="hub-section-title">Verified business payout destination</h3>{current ? <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>{[['Provider', current.provider], ['Method', statusLabel(current.method)], ['Account holder', current.account_holder_name], ['Account', current.account_identifier_last4 ? `•••• ${current.account_identifier_last4}` : 'Masked']].map(([label, value]) => <SummaryField key={label} label={label} value={value} mono={label === 'Account'} />)}</div> : <p className="hub-body" style={{ marginTop: 8 }}>No verified destination is active. Submit the business bank or e-wallet details below for Finance/Admin verification.</p>}</div>
+      <form className="hub-card" onSubmit={submitDestination}><h3 className="hub-section-title">{current ? 'Change business payout destination' : 'Set up business payout destination'}</h3><p className="hub-body" style={{ marginTop: 4 }}>Managers enter business details. Finance/Admin verifies ownership before the destination can receive a payout.</p><div style={{ display: 'grid', gap: 14, marginTop: 16 }}>
+        <Field label="Reason" required hint="10–500 characters"><textarea className="hub-textarea" required minLength={10} maxLength={500} rows={2} value={destination.reason} onChange={e => setDestination(value => ({ ...value, reason: e.target.value }))} /></Field>
+        <Field label="Destination type" required><select className="hub-input" value={destination.method} onChange={e => setDestination(value => ({ ...value, method: e.target.value, provider: '' }))}><option value="BANK_ACCOUNT">Bank account</option><option value="GCASH">GCash</option><option value="MAYA">Maya</option></select></Field>
+        <Field label="Account holder name" required><input className="hub-input" required minLength={2} maxLength={120} value={destination.accountHolderName} onChange={e => setDestination(value => ({ ...value, accountHolderName: e.target.value }))} /></Field>
+        {!isWallet && <Field label="Bank name" required><input className="hub-input" required minLength={2} maxLength={100} value={destination.provider} onChange={e => setDestination(value => ({ ...value, provider: e.target.value }))} /></Field>}
+        <Field label={isWallet ? 'Wallet mobile number' : 'Bank account number'} required hint="Never enter a PIN, password, or OTP."><input className="hub-input" required minLength={isWallet ? 10 : 6} maxLength={isWallet ? 16 : 34} inputMode={isWallet ? 'tel' : 'text'} value={destination.accountIdentifier} onChange={e => setDestination(value => ({ ...value, accountIdentifier: e.target.value }))} /></Field>
+        <button className="hub-btn-primary" type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit destination for verification'}</button>
+      </div></form>
+      <form className="hub-card" onSubmit={submitPayout}><h3 className="hub-section-title">Submit a payout request</h3><p className="hub-body" style={{ marginTop: 4 }}>Enter an amount up to the available business balance. Finance/Admin reviews and executes the payout.</p><div style={{ display: 'grid', gap: 14, marginTop: 16 }}><Field label="Amount (PHP)" required hint={`Available: ${money(overview?.availableBalance)}`}><input className="hub-input" required type="number" min="0.01" max={overview?.availableBalance ?? undefined} step="0.01" value={amount} onChange={e => setAmount(e.target.value)} disabled={!current || busy} /></Field><Field label="Manager note"><textarea className="hub-textarea" rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} disabled={!current || busy} /></Field><button className="hub-btn-primary" type="submit" disabled={busy || !current || Number(overview?.availableBalance ?? 0) <= 0}>{busy ? 'Submitting…' : 'Submit payout request'}</button></div></form>
+      <div className="hub-card"><h3 className="hub-section-title">Payout request history</h3><div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>{requests.length ? requests.map(request => <div key={request.id} style={{ padding: '12px 14px', borderRadius: 8, border: '1px solid var(--hub-border)', background: 'var(--hub-card-low)', display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}><div><p className="hub-label">{money(request.amount)} · {statusLabel(request.status)}</p><p className="hub-body-sm" style={{ marginTop: 3 }}>{request.created_at ? new Date(request.created_at).toLocaleString('en-PH') : '—'}{request.review_reason ? ` · Review: ${request.review_reason}` : ''}{request.execution_note ? ` · Execution: ${request.execution_note}` : ''}</p></div><StatusBadge status={request.status}>{statusLabel(request.status)}</StatusBadge></div>) : <p className="hub-body-sm">No payout requests submitted yet.</p>}</div></div>
+      <div className="hub-card"><h3 className="hub-section-title" style={{ marginBottom: 12 }}>Control boundary</h3><p className="hub-body">Managers prepare and submit business payout requests. Finance/Admin verifies the destination, approves or rejects the request, and records the external payout reference. Managers and Sellers cannot release escrow or transfer money directly.</p></div>
     </div>
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
+// Legacy module retained below for historical compatibility; the active route uses ManagerPayoutModule.
+// Legacy payout module removed: ManagerPayoutModule is the active implementation.
+
 // MODULE: SETTINGS (minimal, links to existing UI)
 // ═══════════════════════════════════════════════════════════════════════════
 function BusinessProfileImageCard({ ctx }) {
@@ -2242,7 +2102,7 @@ export default function StoreHubManagerPage() {
           {visitedModules.has('payouts') && (
             <div hidden={activeModule !== 'payouts'}>
               {ctx?.accessMode === 'OPERATIONAL'
-                ? <PayoutModule ctx={ctx} active={activeModule === 'payouts'} />
+                ? <ManagerPayoutModule ctx={ctx} active={activeModule === 'payouts'} />
                 : (
                 <div className="hub-card" style={{ textAlign: 'center', padding: 40 }}>
                   <Icon name="lock" size={36} style={{ color: 'var(--hub-text-muted)', marginBottom: 12 }} />

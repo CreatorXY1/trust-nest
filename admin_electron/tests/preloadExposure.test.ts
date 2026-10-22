@@ -91,6 +91,10 @@ describe('Preload API Surface & Renderer Isolation', () => {
       'purgeStoreHubDocument',
       'listStoreHubPayoutDestinations',
       'reviewStoreHubPayoutDestination',
+      'listStoreHubPayoutRequests',
+      'reviewStoreHubPayoutRequest',
+      'executeStoreHubPayoutRequest',
+      'searchMerchantBusinesses',
     ].sort();
 
     expect(exposedKeys).toEqual(expectedKeys);

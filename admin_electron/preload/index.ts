@@ -85,6 +85,10 @@ import {
   AdminStoreHubRecoveryCaseRecord,
   StoreHubPayoutReviewRequest,
   AdminStoreHubPayoutDestinationsData,
+  StoreHubPayoutRequestListRequest,
+  StoreHubPayoutRequestReviewRequest,
+  StoreHubPayoutRequestExecuteRequest,
+  AdminStoreHubPayoutRequestsData,
   ProductsListRequest,
   ProductsDetailRequest,
   ProductsReviewRequest,
@@ -191,6 +195,9 @@ export interface AdminApi {
   openAdminStoreHubRecoveryCase?(request: StoreHubRecoveryCaseOpenAdminRequest): Promise<AdminStoreHubRecoveryCaseRecord>;
   listStoreHubPayoutDestinations?(): Promise<AdminStoreHubPayoutDestinationsData>;
   reviewStoreHubPayoutDestination?(request: StoreHubPayoutReviewRequest): Promise<Record<string, unknown>>;
+  listStoreHubPayoutRequests?(query?: StoreHubPayoutRequestListRequest): Promise<AdminStoreHubPayoutRequestsData>;
+  reviewStoreHubPayoutRequest?(request: StoreHubPayoutRequestReviewRequest): Promise<Record<string, unknown>>;
+  executeStoreHubPayoutRequest?(request: StoreHubPayoutRequestExecuteRequest): Promise<Record<string, unknown>>;
   // Wave-2 — Products
   getProductsSummary(): Promise<AdminProductsSummary>;
   listProducts(query?: ProductsListRequest): Promise<AdminProductsData>;
@@ -319,6 +326,9 @@ const adminApi: AdminApi = {
   openAdminStoreHubRecoveryCase: (request) => invokeChannel<AdminStoreHubRecoveryCaseRecord>(ADMIN_CHANNELS.STORE_HUB_RECOVERY_CASE_OPEN_ADMIN, request),
   listStoreHubPayoutDestinations: () => invokeChannel<AdminStoreHubPayoutDestinationsData>(ADMIN_CHANNELS.STORE_HUB_PAYOUTS_LIST),
   reviewStoreHubPayoutDestination: (request) => invokeChannel<Record<string, unknown>>(ADMIN_CHANNELS.STORE_HUB_PAYOUT_REVIEW, request),
+  listStoreHubPayoutRequests: (query) => invokeChannel<AdminStoreHubPayoutRequestsData>(ADMIN_CHANNELS.STORE_HUB_PAYOUT_REQUESTS_LIST, query),
+  reviewStoreHubPayoutRequest: (request) => invokeChannel<Record<string, unknown>>(ADMIN_CHANNELS.STORE_HUB_PAYOUT_REQUEST_REVIEW, request),
+  executeStoreHubPayoutRequest: (request) => invokeChannel<Record<string, unknown>>(ADMIN_CHANNELS.STORE_HUB_PAYOUT_REQUEST_EXECUTE, request),
   // Wave-2 — Products
   getProductsSummary: () => invokeChannel<AdminProductsSummary>(ADMIN_CHANNELS.PRODUCTS_SUMMARY),
   listProducts: (query?) => invokeChannel<AdminProductsData>(ADMIN_CHANNELS.PRODUCTS_LIST, query),

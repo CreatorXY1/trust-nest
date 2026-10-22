@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { cleanup, render, screen } from '@testing-library/react';
 import StoreHubPayoutPanel from '../../pages/storeHub/StoreHubPayoutPanel';
 import { authAPI } from '../../services/api';
 
 vi.mock('../../services/api', () => ({
   authAPI: {
     storeHubPayoutOverview: vi.fn(),
-    requestStoreHubPayoutChange: vi.fn(),
-    storeHubPayoutChangeRequests: vi.fn(),
-    reviewStoreHubPayoutChange: vi.fn(),
-    submitStoreHubPayoutDestination: vi.fn(),
+    storeHubPayoutRequests: vi.fn(),
   },
 }));
 
@@ -23,29 +19,20 @@ describe('StoreHubPayoutPanel', () => {
       latestDestination: null,
       events: [],
     });
-    authAPI.storeHubPayoutChangeRequests.mockResolvedValue([]);
-    authAPI.requestStoreHubPayoutChange.mockResolvedValue({ id: 'new-request' });
-    authAPI.reviewStoreHubPayoutChange.mockResolvedValue({ status: 'APPROVED' });
-    authAPI.submitStoreHubPayoutDestination.mockResolvedValue({ id: 'new-destination', status: 'SUBMITTED' });
+    authAPI.storeHubPayoutRequests.mockResolvedValue([]);
   });
 
   afterEach(() => cleanup());
 
-  it('lets a Seller request a change without exposing Manager controls', async () => {
-    const user = userEvent.setup();
+  it('keeps Seller payout controls read-only', async () => {
     render(<StoreHubPayoutPanel role="SELLER" />);
     expect(await screen.findByText('•••• 6789')).toBeTruthy();
-    const sellerPanel = screen.getByRole('region', { name: 'Business payout' });
+    const sellerPanel = screen.getByRole('region', { name: 'Business revenue & payout status' });
     expect(sellerPanel).toHaveClass('store-hub-payout-panel--seller');
     expect(sellerPanel).not.toHaveClass('bg-white');
-    expect(screen.getByRole('button', { name: 'Send request to Manager' })).toBeDisabled();
-    expect(authAPI.storeHubPayoutChangeRequests).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('heading', { name: 'Seller change requests' })).toBeNull();
-
-    await user.type(screen.getByLabelText('Reason'), 'Please update our business payout bank account.');
-    await user.click(screen.getByRole('button', { name: 'Send request to Manager' }));
-    await waitFor(() => expect(authAPI.requestStoreHubPayoutChange).toHaveBeenCalledWith('Please update our business payout bank account.'));
-    expect(await screen.findByRole('status')).toHaveTextContent('Payout change request sent to the business Manager.');
+    expect(authAPI.storeHubPayoutRequests).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/read-only/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /submit payout request/i })).toBeNull();
   });
 
 });

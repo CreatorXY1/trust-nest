@@ -75,6 +75,9 @@ export const ADMIN_CHANNELS = {
   STORE_HUB_RECOVERY_CASE_OPEN_ADMIN: 'admin:storeHub:recoveryCase:openAdmin',
   STORE_HUB_PAYOUTS_LIST: 'admin:storeHub:payouts:list',
   STORE_HUB_PAYOUT_REVIEW: 'admin:storeHub:payout:review',
+  STORE_HUB_PAYOUT_REQUESTS_LIST: 'admin:storeHub:payoutRequests:list',
+  STORE_HUB_PAYOUT_REQUEST_REVIEW: 'admin:storeHub:payoutRequest:review',
+  STORE_HUB_PAYOUT_REQUEST_EXECUTE: 'admin:storeHub:payoutRequest:execute',
 
   // Wave-2 — Products (Merchant & Catalog Team)
   PRODUCTS_SUMMARY: 'admin:products:summary',
@@ -1225,6 +1228,14 @@ export const StoreHubPayoutReviewRequestSchema = z.object({
 export type StoreHubPayoutReviewRequest = z.infer<typeof StoreHubPayoutReviewRequestSchema>;
 export interface StoreHubPayoutDestinationRecord { [key: string]: unknown }
 export interface AdminStoreHubPayoutDestinationsData { destinations: StoreHubPayoutDestinationRecord[] }
+export const StoreHubPayoutRequestListRequestSchema = z.object({ status: z.string().max(32).optional() }).optional();
+export type StoreHubPayoutRequestListRequest = z.infer<typeof StoreHubPayoutRequestListRequestSchema>;
+export const StoreHubPayoutRequestReviewRequestSchema = z.object({ payoutRequestId: z.string().uuid(), decision: z.enum(['APPROVED', 'REJECTED']), reason: z.string().max(500).optional() });
+export type StoreHubPayoutRequestReviewRequest = z.infer<typeof StoreHubPayoutRequestReviewRequestSchema>;
+export const StoreHubPayoutRequestExecuteRequestSchema = z.object({ payoutRequestId: z.string().uuid(), status: z.enum(['PROCESSING', 'PAID', 'FAILED']), externalReference: z.string().max(160).optional(), reason: z.string().max(500).optional() });
+export type StoreHubPayoutRequestExecuteRequest = z.infer<typeof StoreHubPayoutRequestExecuteRequestSchema>;
+export interface StoreHubPayoutRequestRecord { [key: string]: unknown }
+export interface AdminStoreHubPayoutRequestsData { requests: StoreHubPayoutRequestRecord[] }
 
 // ── Wave-2 — Products IPC Schemas & Types ────────────────────────────────────
 

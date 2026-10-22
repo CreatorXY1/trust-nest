@@ -32,6 +32,9 @@ import {
   StoreHubRecoveryCaseOpenAdminRequestSchema,
   StoreHubPayoutListRequestSchema,
   StoreHubPayoutReviewRequestSchema,
+  StoreHubPayoutRequestListRequestSchema,
+  StoreHubPayoutRequestReviewRequestSchema,
+  StoreHubPayoutRequestExecuteRequestSchema,
   ProductsListRequestSchema,
   ProductsDetailRequestSchema,
   ProductsReviewRequestSchema,
@@ -86,6 +89,7 @@ import {
   AdminStoreHubRecoveryDecisionResult,
   AdminStoreHubRecoveryCaseRecord,
   AdminStoreHubPayoutDestinationsData,
+  AdminStoreHubPayoutRequestsData,
   AdminProductsSummary,
   AdminProductsData,
   AdminProductReviewDetail,
@@ -771,6 +775,12 @@ export function registerIpcHandlers({
     handleAuthenticated(rawPayload, StoreHubPayoutListRequestSchema, (token) => apiClient.listStoreHubPayoutDestinations(token)));
   ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_PAYOUT_REVIEW, (_, rawPayload: unknown): Promise<IpcResult<Record<string, unknown>>> =>
     handleAuthenticated(rawPayload, StoreHubPayoutReviewRequestSchema, (token, req) => apiClient.reviewStoreHubPayoutDestination(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_PAYOUT_REQUESTS_LIST, (_, rawPayload: unknown): Promise<IpcResult<AdminStoreHubPayoutRequestsData>> =>
+    handleAuthenticated(rawPayload, StoreHubPayoutRequestListRequestSchema, (token, query) => apiClient.listStoreHubPayoutRequests(token, query ?? undefined)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_PAYOUT_REQUEST_REVIEW, (_, rawPayload: unknown): Promise<IpcResult<Record<string, unknown>>> =>
+    handleAuthenticated(rawPayload, StoreHubPayoutRequestReviewRequestSchema, (token, req) => apiClient.reviewStoreHubPayoutRequest(token, req)));
+  ipcMain.handle(ADMIN_CHANNELS.STORE_HUB_PAYOUT_REQUEST_EXECUTE, (_, rawPayload: unknown): Promise<IpcResult<Record<string, unknown>>> =>
+    handleAuthenticated(rawPayload, StoreHubPayoutRequestExecuteRequestSchema, (token, req) => apiClient.executeStoreHubPayoutRequest(token, req)));
   // ── Wave-2 Products Handlers ────────────────────────────────────────────────
   ipcMain.handle(ADMIN_CHANNELS.PRODUCTS_SUMMARY, (_, rawPayload: unknown): Promise<IpcResult<AdminProductsSummary>> =>
     handleAuthenticated(rawPayload, null, (token) => apiClient.getProductsSummary(token)));

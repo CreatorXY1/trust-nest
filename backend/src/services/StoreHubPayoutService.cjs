@@ -30,6 +30,20 @@ class StoreHubPayoutService {
         return reason || null;
     }
 
+    validateAmount(value) {
+        const amount = Number(value);
+        if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100) {
+            throw new StoreHubPayoutError('Payout amount must be greater than zero with at most two decimal places.', 400);
+        }
+        return amount.toFixed(2);
+    }
+
+    validateIdempotencyKey(value) {
+        const key = String(value ?? '').trim();
+        if (key.length < 8 || key.length > 160) throw new StoreHubPayoutError('A valid payout idempotency key is required.', 400);
+        return key;
+    }
+
     async getOverview(businessId) {
         this.requireBusiness(businessId);
         return this.repository.getOverview(businessId);
@@ -51,7 +65,7 @@ class StoreHubPayoutService {
                     result.managerUserId,
                     'STORE_HUB_PAYOUT_CHANGE_REQUESTED',
                     'Payout change request needs review',
-                    'A Seller submitted a payout change request for this business.',
+                    'A Manager submitted a payout destination change request for this business.',
                     { eventType: 'STORE_HUB_PAYOUT_CHANGE_REQUESTED', businessId }
                 );
             }
@@ -107,6 +121,60 @@ class StoreHubPayoutService {
             encrypted: this.cipher.encrypt(identifier), last4: identifier.slice(-4), traceId,
         }, client));
         if (!result) throw new StoreHubPayoutError('Approved payout change request not found.', 404);
+        return result;
+    }
+
+    async requestPayout({ businessId, actorId, destinationId, amount, note, idempotencyKey, traceId }) {
+        this.requireBusiness(businessId);
+        if (!UUID_PATTERN.test(String(destinationId ?? ''))) throw new StoreHubPayoutError('A verified payout destination is required.', 400);
+        const normalizedAmount = this.validateAmount(amount);
+        const normalizedNote = this.validateReason(note, false);
+        const key = this.validateIdempotencyKey(idempotencyKey);
+        const result = await this.repository.withTransaction((client) => this.repository.createPayoutRequest({
+            id: this.uuid(), businessId, actorId, destinationId, amount: normalizedAmount,
+            note: normalizedNote, idempotencyKey: key, traceId,
+        }, client));
+        if (result?.idempotencyConflict) throw new StoreHubPayoutError('This idempotency key was already used for a different payout request.', 409);
+        if (result?.insufficient) throw new StoreHubPayoutError(`Requested amount exceeds the eligible business balance of PHP ${result.eligibleBalance}.`, 409);
+        if (!result) throw new StoreHubPayoutError('The payout destination is not verified and current.', 409);
+        return result;
+    }
+
+    async listPayoutRequests(businessId) {
+        this.requireBusiness(businessId);
+        return this.repository.listPayoutRequests(businessId);
+    }
+
+    async listAdminPayoutRequests(status) {
+        return this.repository.listAdminPayoutRequests(status ? String(status).toUpperCase() : null);
+    }
+
+    async reviewPayoutRequest({ payoutRequestId, actorId, decision, reason, traceId }) {
+        if (!UUID_PATTERN.test(String(payoutRequestId ?? ''))) throw new StoreHubPayoutError('A valid payout request is required.', 400);
+        const normalizedDecision = String(decision ?? '').toUpperCase();
+        if (!['APPROVED','REJECTED'].includes(normalizedDecision)) throw new StoreHubPayoutError('Choose APPROVED or REJECTED.', 400);
+        const normalizedReason = this.validateReason(reason, normalizedDecision === 'REJECTED');
+        const result = await this.repository.withTransaction((client) => this.repository.reviewPayoutRequest({
+            payoutRequestId, actorId, decision: normalizedDecision, reason: normalizedReason, traceId,
+        }, client));
+        if (result?.staleDestination) throw new StoreHubPayoutError('The payout destination is no longer verified and current.', 409);
+        if (!result) throw new StoreHubPayoutError('Payout request is not awaiting Finance review.', 404);
+        return result;
+    }
+
+    async executePayoutRequest({ payoutRequestId, actorId, status, reason, externalReference, traceId }) {
+        if (!UUID_PATTERN.test(String(payoutRequestId ?? ''))) throw new StoreHubPayoutError('A valid payout request is required.', 400);
+        const normalizedStatus = String(status ?? '').toUpperCase();
+        if (!['PROCESSING','PAID','FAILED'].includes(normalizedStatus)) throw new StoreHubPayoutError('Choose PROCESSING, PAID, or FAILED.', 400);
+        const normalizedReason = this.validateReason(reason, normalizedStatus === 'FAILED');
+        const reference = externalReference == null ? null : String(externalReference).trim();
+        if (normalizedStatus === 'PAID' && (!reference || reference.length > 160)) throw new StoreHubPayoutError('An external payout reference is required when marking a request paid.', 400);
+        const result = await this.repository.withTransaction((client) => this.repository.executePayoutRequest({
+            payoutRequestId, actorId, status: normalizedStatus, reason: normalizedReason,
+            externalReference: reference, traceId,
+        }, client));
+        if (result?.missingReference) throw new StoreHubPayoutError('An external payout reference is required when marking a request paid.', 400);
+        if (!result) throw new StoreHubPayoutError('Payout request is not approved for execution.', 404);
         return result;
     }
 

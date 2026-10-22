@@ -29,10 +29,12 @@ test('Store Hub payout routes keep Seller, Manager, and Admin/Finance authoritie
     });
     const route = (method, path) => routes.find((entry) => entry.method === method && entry.path === path);
     assert.deepEqual(route('GET','/api/store-hub/payout').handlers[1].roles, ['MANAGER','SELLER']);
-    assert.deepEqual(route('POST','/api/store-hub/payout-change-requests').handlers[1].roles, ['SELLER']);
-    assert.deepEqual(route('GET','/api/store-hub/payout-change-requests').handlers[1].roles, ['MANAGER','SELLER']);
+    assert.deepEqual(route('POST','/api/store-hub/payout-change-requests').handlers[1].roles, ['MANAGER']);
+    assert.deepEqual(route('GET','/api/store-hub/payout-change-requests').handlers[1].roles, ['MANAGER']);
     assert.deepEqual(route('PATCH','/api/store-hub/payout-change-requests/:requestId').handlers[1].roles, ['MANAGER']);
-    assert.deepEqual(route('POST','/api/store-hub/payout-destinations').handlers[1].roles, ['SELLER']);
+    assert.deepEqual(route('POST','/api/store-hub/payout-destinations').handlers[1].roles, ['MANAGER']);
+    assert.deepEqual(route('POST','/api/store-hub/payout-requests').handlers[1].roles, ['MANAGER']);
+    assert.deepEqual(route('GET','/api/store-hub/payout-requests').handlers[1].roles, ['MANAGER','SELLER']);
     assert.equal(route('GET','/api/store-hub/payout').handlers[2].label, 'readiness:PAYOUT');
     assert.equal(route('GET','/api/store-hub/catalog').handlers[2].label, 'readiness:CATALOG');
     const documentUpload = route('POST','/api/store-hub/businesses/:businessId/registration/documents');
@@ -40,5 +42,9 @@ test('Store Hub payout routes keep Seller, Manager, and Admin/Finance authoritie
     assert.equal(documentUpload.handlers[3].label, 'document-upload', 'readiness must gate before upload side effects');
     const adminReview = route('PATCH','/api/admin/store-hub/payout-destinations/:destinationId/review');
     assert.equal(adminReview.handlers[1].label, 'module:payments');
-    assert.equal(adminReview.handlers[2].label, 'permission:payments.view');
+    assert.equal(adminReview.handlers[2].label, 'permission:store_hub.payout_destinations.review');
+    const payoutRequestReview = route('PATCH','/api/admin/store-hub/payout-requests/:payoutRequestId/review');
+    assert.equal(payoutRequestReview.handlers[2].label, 'permission:store_hub.payout_requests.review');
+    const payoutRequestExecute = route('PATCH','/api/admin/store-hub/payout-requests/:payoutRequestId/execute');
+    assert.equal(payoutRequestExecute.handlers[2].label, 'permission:store_hub.payout_requests.execute');
 });

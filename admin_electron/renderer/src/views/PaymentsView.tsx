@@ -11,6 +11,7 @@ import type {
 } from '../../../shared/ipc-contracts';
 import { AppError } from '../../../shared/ipc-contracts';
 import { StoreHubPayoutsView } from './StoreHubPayoutsView';
+import { StoreHubPayoutRequestsView } from './StoreHubPayoutRequestsView';
 
 interface PaymentsViewProps {
   api: AdminApi;
@@ -172,7 +173,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ api, onAuthError, on
       {successMsg && <div className="alert alert-success">{successMsg}</div>}
       {error && <div className="alert alert-danger">{error}</div>}
 
-      {activeTab === 'store-hub-payouts' && <StoreHubPayoutsView api={api} onAuthError={onAuthError} onForbidden={onForbidden} />}
+      {activeTab === 'store-hub-payouts' && <><StoreHubPayoutsView api={api} onAuthError={onAuthError} onForbidden={onForbidden} /><StoreHubPayoutRequestsView api={api} onAuthError={onAuthError} onForbidden={onForbidden} /></>}
 
       {activeTab !== 'store-hub-payouts' && loading ? (
         <div className="view-loading"><div className="spinner" /><span>Loading…</span></div>
