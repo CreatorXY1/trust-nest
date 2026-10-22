@@ -19,7 +19,7 @@ export function createAdminWindow(options: WindowOptions): BrowserWindow {
     minWidth: 1100,
     minHeight: 680,
     backgroundColor: '#0d1117',
-    title: 'TrustNest Admin System — Model A Unified Admin',
+    title: 'Home Essential & Tools Admin Portal',
     show: false,
     autoHideMenuBar: true,
     webPreferences: getSecureWebPreferences(preloadPath),

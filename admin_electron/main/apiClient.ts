@@ -1524,7 +1524,7 @@ export function extractAdminUser(
 ): AdminUser {
   const role = String(rawUser.role ?? '').toLowerCase();
   if (role !== 'admin') {
-    throw new ApiError('Account is not authorized as a TrustNest Admin.', 403);
+    throw new ApiError('Account is not authorized for the Home Essential & Tools Admin Portal.', 403);
   }
 
   const ac = (rawAdminContext || rawUser.adminContext) as Record<string, unknown> | undefined;

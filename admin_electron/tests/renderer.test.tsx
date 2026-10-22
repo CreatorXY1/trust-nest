@@ -107,7 +107,7 @@ describe('React Admin Shell Component (Renderer Process)', () => {
 
     // After getSession resolves, LoginView should appear
     await waitFor(() => {
-      expect(screen.getByText('TrustNest')).toBeDefined();
+      expect(screen.getByText('Home Essential & Tools')).toBeDefined();
       expect(screen.getByLabelText(/employee id/i)).toBeDefined();
     });
 
@@ -126,7 +126,7 @@ describe('React Admin Shell Component (Renderer Process)', () => {
 
     await waitFor(() => {
       // AdminShell renders the wordmark and user name
-      expect(screen.getByText('TrustNest')).toBeDefined();
+      expect(screen.getByText('Home Essential & Tools Admin Portal')).toBeDefined();
       expect(screen.getByText('Test Admin')).toBeDefined();
     });
   });

@@ -216,7 +216,7 @@ export const AdminTeamView: React.FC<AdminTeamViewProps> = ({ api, user, onAuthE
             <i className="ti ti-shield-lock" />
           </span>
           <div className="bento-topbar-breadcrumb">
-            <span className="bento-topbar-breadcrumb-system">TrustNest Admin System</span>
+            <span className="bento-topbar-breadcrumb-system">Home Essential &amp; Tools Admin Portal</span>
             <span className="bento-topbar-breadcrumb-sep">/</span>
             <span className="bento-topbar-breadcrumb-page">Admin Team</span>
           </div>

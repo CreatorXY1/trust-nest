@@ -52,7 +52,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated, onOtpRequ
     } catch (error) {
       const appError = error instanceof AppError ? error : null;
       if (appError?.code === 'RATE_LIMITED') setServerError('Too many attempts. Please wait a few minutes before trying again.');
-      else if (appError?.code === 'BACKEND_UNAVAILABLE') setServerError('Cannot reach the TrustNest server. Check your connection and try again.');
+      else if (appError?.code === 'BACKEND_UNAVAILABLE') setServerError('Cannot reach the Home Essential & Tools Admin Portal server. Check your connection and try again.');
       else if (appError?.code === 'INVALID_CREDENTIALS') setServerError('Employee ID or password is incorrect.');
       else setServerError(appError?.message || 'Sign-in failed. Check your credentials and try again.');
     } finally {

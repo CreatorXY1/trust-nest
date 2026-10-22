@@ -723,7 +723,7 @@ export const StoreHubManagerRecoveryView: React.FC<Props> = ({
                   id="intake-manager-id"
                   className="form-input"
                   type="text"
-                  placeholder="Active TrustNest user ID to become Manager"
+                  placeholder="Active Home Essential & Tools Admin Portal user ID to become Manager"
                   value={openManagerUserId}
                   onChange={(e) => setOpenManagerUserId(e.target.value)}
                   required

@@ -1,10 +1,10 @@
 {
   "name": "trustnest-admin",
   "version": "1.0.0",
-  "description": "TrustNest Governed Admin Desktop Client",
+  "description": "Home Essential & Tools Admin Portal Desktop Client",
   "main": "dist/main/index.cjs",
   "author": {
-    "name": "TrustNest",
+    "name": "Home Essential & Tools",
     "email": "admin@trustnest.com"
   },
   "private": true,

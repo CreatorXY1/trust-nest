@@ -20,11 +20,11 @@ export function AdminAuthShell({ mode, onSwitch, children }: AdminAuthShellProps
   return (
     <div className="admin-auth-page">
       <header className="admin-auth-header">
-        <div className="admin-auth-brand" aria-label="TrustNest Admin Control Center">
+        <div className="admin-auth-brand" aria-label="Home Essential & Tools Admin Portal">
           <span className="admin-auth-brand__mark"><ShieldMark /></span>
-          <span className="admin-auth-brand__name">TrustNest</span>
+          <span className="admin-auth-brand__name">Home Essential &amp; Tools</span>
           <span className="admin-auth-brand__divider" aria-hidden="true" />
-          <span className="admin-auth-brand__product">Admin Control Center</span>
+          <span className="admin-auth-brand__product">Admin Portal</span>
         </div>
         <div className="admin-auth-header__action">
           <span>{isLogin ? 'Have an enrollment credential?' : 'Already have an account?'}</span>
@@ -39,7 +39,7 @@ export function AdminAuthShell({ mode, onSwitch, children }: AdminAuthShellProps
           {children}
         </section>
         <aside className="admin-auth-aside" aria-label="Admin access information">
-          <div className="admin-auth-aside__eyebrow">TRUSTNEST ADMIN</div>
+          <div className="admin-auth-aside__eyebrow">HOME ESSENTIAL &amp; TOOLS ADMIN</div>
           <h2>{isLogin ? 'Access for provisioned administrators.' : 'Enrollment begins with an invitation.'}</h2>
           <p>
             {isLogin
@@ -57,7 +57,7 @@ export function AdminAuthShell({ mode, onSwitch, children }: AdminAuthShellProps
             <div className="admin-auth-aside__item">
               <span className="admin-auth-aside__icon" aria-hidden="true">02</span>
               <div>
-                <strong>{isLogin ? 'Complete email verification if prompted' : 'Credentials are verified by TrustNest'}</strong>
+                <strong>{isLogin ? 'Complete email verification if prompted' : 'Credentials are verified by Home Essential & Tools Admin Portal'}</strong>
                 <span>{isLogin ? 'A one-time code may be required to finish signing in.' : 'The enrollment credential is checked when you submit the form.'}</span>
               </div>
             </div>
@@ -70,7 +70,7 @@ export function AdminAuthShell({ mode, onSwitch, children }: AdminAuthShellProps
         </aside>
       </main>
       <footer className="admin-auth-footer">
-        <span>TrustNest Admin</span>
+        <span>Home Essential &amp; Tools Admin Portal</span>
         <span>Authorized access only</span>
       </footer>
     </div>

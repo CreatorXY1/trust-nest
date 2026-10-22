@@ -41,8 +41,8 @@ async function runPackaging() {
     targets,
     config: {
       appId: 'com.trustnest.admin',
-      productName: 'TrustNest Admin',
-      copyright: 'Copyright © 2026 TrustNest',
+      productName: 'Home Essential & Tools Admin Portal',
+      copyright: 'Copyright © 2026 Home Essential & Tools',
       asar: true,
       electronVersion: '44.2.0',
       directories: {
@@ -70,7 +70,7 @@ async function runPackaging() {
         installerHeaderIcon: icoPath,
         createDesktopShortcut: true,
         createStartMenuShortcut: true,
-        shortcutName: 'TrustNest Admin',
+        shortcutName: 'Home Essential & Tools Admin Portal',
       },
       publish: null,
     },

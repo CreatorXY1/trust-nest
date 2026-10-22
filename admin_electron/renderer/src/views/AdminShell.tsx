@@ -262,7 +262,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         <div className="sidebar-brand">
           <div className="sidebar-brand-lockup">
             <img className="sidebar-brand-mark" src={adminLogoMark} alt="" aria-hidden="true" />
-            <div className="sidebar-wordmark">TrustNest</div>
+            <div className="sidebar-wordmark">Home Essential &amp; Tools Admin Portal</div>
           </div>
           <div className="sidebar-admin-badge">
             {user.assignmentContext?.team
