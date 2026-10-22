@@ -12,6 +12,7 @@ const {
     READINESS_SOURCE_COMMIT_SHA,
     SELLER_CATALOG_FORWARD_RELEASE_ID,
     PAYOUT_METHOD_RELEASE_ID,
+    MANAGER_PAYOUT_RELEASE_ID,
     TIMER_RELEASE_ID,
     assertCandidateSourceIncluded,
     assertMutationCandidateCountsUnchanged,
@@ -31,6 +32,8 @@ const sellerCatalogForwardCandidatePath = path.resolve(__dirname, '../release-ma
 const sellerCatalogForwardManifest = loadManifest(sellerCatalogForwardCandidatePath);
 const payoutMethodCandidatePath = path.resolve(__dirname, '../release-manifest-v14-store-hub-payout-method-repair-candidate.cjs');
 const payoutMethodManifest = loadManifest(payoutMethodCandidatePath);
+const managerPayoutCandidatePath = path.resolve(__dirname, '../release-manifest-v15-store-hub-manager-payout-candidate.cjs');
+const managerPayoutManifest = loadManifest(managerPayoutCandidatePath);
 const now = Date.parse('2026-10-13T10:10:00.000Z');
 const manifestHash = 'b'.repeat(64);
 const dumpHash = 'c'.repeat(64);
@@ -323,6 +326,17 @@ test('payout method repair is an exact solo-maintainer candidate with one additi
     assert.equal(repair.file, '20261020_store_hub_payout_method_contract_repair.sql');
     assert.equal(repair.order, 20);
     assert.equal(repair.allowReconcile, false);
+});
+
+test('manager payout schema candidate is an exact solo-maintainer candidate with one additive migration', () => {
+    const eligibility = assertSoloEligibleManifest(managerPayoutManifest);
+    assert.equal(managerPayoutManifest.RELEASE_ID, MANAGER_PAYOUT_RELEASE_ID);
+    assert.equal(eligibility.baseArtifactCount, 13);
+    assert.equal(eligibility.soloArtifactCount, 1);
+    const migration = managerPayoutManifest.ARTIFACTS.find((artifact) => artifact.version === 2026102201);
+    assert.equal(migration.file, '20261022_store_hub_manager_payout_requests.sql');
+    assert.equal(migration.order, 14);
+    assert.equal(migration.allowReconcile, false);
 });
 
 test('refuses solo evidence without the dedicated CLI opt-in', () => {

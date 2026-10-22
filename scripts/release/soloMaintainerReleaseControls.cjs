@@ -47,6 +47,10 @@ const PAYOUT_METHOD_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v1
 const PAYOUT_METHOD_MANIFEST_SHA256 = '56115720e44de839d488a777e2ffe50bb815b4b26950a641ac564bbc6589ff9b';
 const PAYOUT_METHOD_SOURCE_COMMIT_SHA = 'fcec28b5d2385b96a5da421e5239edd8f2e0530e';
 const PAYOUT_METHOD_TARGET = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
+const MANAGER_PAYOUT_RELEASE_ID = 'trustnest-store-hub-manager-payout-candidate-20261022';
+const MANAGER_PAYOUT_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v15-store-hub-manager-payout-candidate.cjs');
+const MANAGER_PAYOUT_MANIFEST_SHA256 = 'd00fcfa3206f3b82f0688879b16ec5a63cd05700bf89a7d9c2c01d66a59f71ea';
+const MANAGER_PAYOUT_TARGET = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
 const TIMER_RELEASE_ID = 'trustnest-escrow-review-timer-candidate-20261018';
 const TIMER_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs');
 const TIMER_MANIFEST_SHA256 = '73ee6af11ca2dfdafbb5a7578d8a37979c6508b218a16f09fdc705f97b558976';
@@ -149,6 +153,17 @@ const PAYOUT_METHOD_SOLO_ARTIFACTS = [
         version: 2026102003,
         file: '20261020_store_hub_payout_method_contract_repair.sql',
         checksum: '3d7f6b5b0fe07fbc38cc72eaf7fee040585691d40b190435244ee094a293943c',
+        ledger: 'release',
+        handledBy: 'runner',
+        allowReconcile: false,
+    },
+];
+const MANAGER_PAYOUT_SOLO_ARTIFACTS = [
+    {
+        order: 14,
+        version: 2026102201,
+        file: '20261022_store_hub_manager_payout_requests.sql',
+        checksum: '01c39b23557b3c02cad5f1be7d62b299836cb9861f9d4471f055030f8cc3e26d',
         ledger: 'release',
         handledBy: 'runner',
         allowReconcile: false,
@@ -304,6 +319,15 @@ const SOLO_PROFILES = [
             'scripts/migrations/20261020_store_hub_payout_method_contract_repair.sql': '3d7f6b5b0fe07fbc38cc72eaf7fee040585691d40b190435244ee094a293943c',
             'scripts/release/release-manifest-v14-store-hub-payout-method-repair-candidate.cjs': PAYOUT_METHOD_MANIFEST_SHA256,
         },
+    },
+    {
+        releaseId: MANAGER_PAYOUT_RELEASE_ID,
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_MANAGER_PAYOUT_SCHEMA',
+        manifestPath: MANAGER_PAYOUT_MANIFEST_PATH,
+        manifestSha256: MANAGER_PAYOUT_MANIFEST_SHA256,
+        target: MANAGER_PAYOUT_TARGET,
+        artifacts: MANAGER_PAYOUT_SOLO_ARTIFACTS,
+        sourcePaths: [MANAGER_PAYOUT_MANIFEST_PATH, BASE_MANIFEST_PATH],
     },
     {
         releaseId: TIMER_RELEASE_ID,
@@ -584,6 +608,7 @@ module.exports = {
     SELLER_CATALOG_FORWARD_RELEASE_ID,
     INVITATION_REDEEMER_RELEASE_ID,
     PAYOUT_METHOD_RELEASE_ID,
+    MANAGER_PAYOUT_RELEASE_ID,
     TIMER_RELEASE_ID,
     getSoloSourcePaths,
     getSoloReleaseProfile,

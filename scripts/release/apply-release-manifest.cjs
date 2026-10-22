@@ -81,6 +81,7 @@ function parseArgs(argv) {
             path.resolve(__dirname, 'release-manifest-v12-seller-catalog-forward-repair-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v13-store-hub-invitation-redeemer-repair-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v14-store-hub-payout-method-repair-candidate.cjs'),
+            path.resolve(__dirname, 'release-manifest-v15-store-hub-manager-payout-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs'),
         ];
         if (!options.manifest) {
