@@ -369,3 +369,164 @@ The target gate `changed_at` and the single latest matching `RUNTIME_GATE_CHANGE
 | `MULTI_SELLER_DELIVERY` | `CLOSED` | 1 |
 
 The same query found one eligible active `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` assignment, but did not expose or bind its user to the browser's authenticated session. The browser remained at `https://trustnest.me/delivery` in the Delivery Portal. No gate request or write was submitted. A fresh T0 must be repeated immediately before a later governed request.
+
+## 25. Current production gate re-closure and review for a future opening
+
+**Reviewed:** 2026-10-22 14:11 Asia/Manila. **Scope:** read-only production Neon gate/audit/release-ledger queries, supplied Render readiness log, and local source/history comparison. No production write, deployment, delivery command, storage operation, or gate change was performed.
+
+### Current production state
+
+The production Neon target was identified as TrustNest project `ancient-butterfly-78046931`, primary `production` branch `br-crimson-math-ani0tv6z`, database `neondb`. A fresh read-only query returned all five canonical runtime gates. `DELIVERY_COMPLETION` is `CLOSED`, version `3`, changed at `2026-10-20T04:50:18.799Z`; the other four gates remain `CLOSED`, version `1`.
+
+The latest matching append-only audit row confirms why the gate closed:
+
+| Prior state | Resulting state | Reason | Version | Audit time |
+|---|---|---|---:|---|
+| `OPEN` | `CLOSED` | `Seller Product & Inventory migration.` | 2 → 3 | `2026-10-20T04:50:18.799Z` |
+
+This records a governed fail-closed transition during the Seller Product & Inventory migration. It is not evidence of a failed delivery-button handler. The earlier governed opening is recorded in §23; its subsequent closure supersedes §23's old statement that the gate remains open.
+
+### Migration and candidate evidence
+
+The production release ledger shows the Seller Hub repair migration `2026102001` (`20261020_store_hub_audit_actor_fk_repair.sql`) applied at `2026-10-20T05:56:19.215Z` under release ID `trustnest-store-hub-seller-catalog-forward-repair-candidate-20261020`. Later recorded releases include the invitation-redeemer and payout-method repairs on October 20 and the manager payout-requests migration on October 22. The migration ledger establishes these migrations were recorded as applied; it does not by itself authorize reopening the gate.
+
+The supplied Render readiness log identifies release ID `55d8f04cbe311ef26d9936ce34c7eb4c86f106f6`, matching the local `main` HEAD inspected on October 22. The log has 200 `DELIVERY_EXECUTION` check records with `status: PASS`. Every record also has `category: INSPECTION_ERROR`, an inconsistent combination whose meaning is not established by this log. These are readiness-object checks, not a runtime-gate opening attestation or delivery-completion execution result. The delivery service, order-state service, private-evidence adapter, and delivery gate service show no changes between previously reviewed candidate `26553e996d8360715fdb35ab3fd14d6599edd51c` and `55d8f04cbe311ef26d9936ce34c7eb4c86f106f6`; this narrows source drift but does not rebind the earlier CI/security/deployment/storage evidence to the current production candidate or establish effective Render storage credentials.
+
+### Governed-change readiness
+
+The nine prerequisite references and residual-risk acceptance prepared in §§19–22 were for the one-time October 17 opening. That opening executed once, and the audit proves the gate was later closed for the Seller Product & Inventory migration. The recorded one-time solo-review exception is therefore consumed; it cannot be reused to authorize another opening. No current candidate-bound change window, fresh risk acceptance, or approval for a second solo exception is recorded. The new expected gate version is `3`, superseding the former version `1` in §§20–22.
+
+| Control | Current disposition |
+|---|---|
+| Gate transition reason understood | `PASS` — governed close explicitly cites the Seller Product & Inventory migration. |
+| Cited production migration applied | `PASS` — release ledger records version `2026102001` after the close. |
+| Current gate baseline | `PASS` — all five gates are closed; target version is `3`. |
+| Supplied readiness log | `PARTIAL` — checks report PASS, but the `INSPECTION_ERROR` category is unexplained and does not establish runtime-gate authorization. |
+| Nine prerequisite evidence | Prior one-time packet exists; applicability must be rebound/reviewed against current deployed candidate and current infrastructure before another attestation. |
+| Solo-review authorization | `NOT AVAILABLE` — prior one-time waiver has already been used. |
+| Active change window and residual-risk acceptance | `NOT RECORDED` for a second opening. |
+| Authenticated governed operator | `NOT VERIFIED` in this review. |
+| Fresh pre-write T0 | Not taken; it must be captured within the approved active window immediately before any governed request. |
+
+**Disposition:** `DELIVERY_COMPLETION` remains `CLOSED`, version `3`. Do not issue another opening request from this review. Reopening requires a new, explicitly authorized candidate-bound change route, renewed review of all nine evidence references, a valid review/solo-waiver basis, explicit residual-risk acceptance and active window, an authenticated authorized governance operator, and a fresh T0. If authorization is established, use only the existing governed compare-and-set endpoint; never update the production row directly. Verify the resulting state, version, single matching audit event, and unchanged closed state for the other four gates immediately afterward.
+
+## 26. Candidate `55d8f04c` prerequisite evidence refresh
+
+**Reviewed:** 2026-10-22. **Candidate:** `55d8f04cbe311ef26d9936ce34c7eb4c86f106f6`, matching local `main` HEAD and the release ID in the maintainer-supplied Render log. **Scope:** source/history comparison, existing gate evidence, current production read-only gate/audit/ledger results, readiness log inspection, and focused local verification. No production write or gate transition occurred.
+
+### Readiness-log category interpretation
+
+The `INSPECTION_ERROR` category on passing readiness records is explained by current source behavior in `backend/src/database/storeHubReadiness.cjs`: successful checks set `category` to `null`, then the event serializer defaults a missing/falsy category to `INSPECTION_ERROR`. Therefore the supplied records' `status: PASS` is the check result and the category is a logging fallback defect; it is not evidence that the checks themselves raised inspection errors. This review does not change the logging code. The records still prove only the enumerated schema/readiness checks, not delivery completion, storage behavior, or runtime-gate authorization.
+
+### Candidate-bound review matrix
+
+| Job 2.11 §32 prerequisite | Current candidate evidence reviewed | Result for a new gate attestation |
+|---|---|---|
+| `stable_business_identity` | Relevant delivery service, order-state, and delivery repository source files have no diff from the previously reviewed candidate `26553e99…`; §§16/21 contain earlier local identity-isolation evidence. The current disposable PostgreSQL verifier could not start (local test DB authentication failure). | `PARTIAL` — code lineage is unchanged, but current-candidate database regression could not be rerun. |
+| `approved_evidence_foundation` | Private evidence adapter has no diff from `26553e99…`; §18 records the maintainer-supplied production bucket adapter rehearsal and cleanup. Current Render effective credential identity and current bucket policy were not independently re-observed. | `PARTIAL` — prior production object-path rehearsal is supporting evidence; live service identity/configuration remains unverified. |
+| `database_verification` | Relevant delivery schema/migration files have no diff from `26553e99…`; §§16/21 record earlier disposable PostgreSQL evidence. Current Job 2.15/2.16 verifier failed before setup due to local `trustnest_test` password authentication. | `PARTIAL` — historical disposable DB result exists, but no fresh run against current candidate. Production schema was not used as a substitute. |
+| `transaction_ownership` | Application transition boundary and order-state/delivery service sources are unchanged from the prior candidate; §§16/21 record prior local transaction/completion verification. Current DB verifier did not run. | `PARTIAL` — code review lineage and prior local evidence apply; no fresh candidate execution evidence. |
+| `task_assignment_attempt_state` | Delivery task/assignment source is unchanged from the prior candidate; §§16/21 contain prior state/retry evidence. Current Job 2.15/2.16 and seller handoff verifiers both failed before database creation. | `PARTIAL` — historical assertions remain supporting evidence; current candidate execution is unverified. |
+| `idempotency_and_fencing` | Delivery idempotency implementation is unchanged from the prior candidate; §§16/21 contain prior replay/recovery/fencing evidence. The current focused PostgreSQL verifier could not start. | `PARTIAL` — historical focused evidence applies to unchanged code, but current candidate replay/recovery was not rerun. |
+| `isolation_and_concurrency` | Relevant delivery code/schema is unchanged; §§16/21 contain prior lock, uniqueness, and concurrency evidence. No current concurrency verifier could start due to local PostgreSQL authentication. | `PARTIAL` — prior disposable evidence only; current candidate-specific rerun is blocked. |
+| `security_review` | Delivery authorization and storage code are unchanged from the prior candidate; the governed gate service unit suite passes 6/6 on this source. Historical CI/security results are in §§16/19, but no current GitHub CI/security run result was accessible during this review. No independent reviewer is available in this record. | `PARTIAL` — focused local gate tests pass; current candidate security evidence and a valid review/waiver route are not established. |
+| `regression_verification` | The supplied Render log identifies current release SHA and reports 200 `DELIVERY_EXECUTION` readiness checks as PASS; those checks inspect readiness objects, not completion regressions. `npm run verify:job216:postgres` and `npm run verify:seller-delivery-handoff:postgres` both failed before setup because local `trustnest_test` password authentication failed. `node --test backend/src/services/__tests__/DeliveryRuntimeGateService.test.cjs` passed 6/6. | `PARTIAL` — gate service unit coverage passes; delivery completion/handoff regressions were not freshly executed for this candidate. |
+
+### Verification execution details
+
+| Command or evidence | Result | Boundary |
+|---|---|---|
+| `node --test backend/src/services/__tests__/DeliveryRuntimeGateService.test.cjs` | `PASS` — 6 passed, 0 failed | Current local source only; does not test production authorization or execute a gate change. |
+| `npm run verify:job216:postgres` | `BLOCKED` — password authentication failed for local `trustnest_test` | Failed before isolated database creation; no production connection was attempted. |
+| `npm run verify:seller-delivery-handoff:postgres` | `BLOCKED` — password authentication failed for local `trustnest_test` | Failed before isolated database creation; no production connection was attempted. |
+| GitHub check-runs lookup for candidate `55d8f04c…` | `UNAVAILABLE` — unauthenticated public API returned 404 | No current CI conclusion is claimed from this lookup. |
+| Supplied Render log for candidate `55d8f04c…` | `PARTIAL` — 200 readiness check records with `status: PASS` | Supports schema/readiness object status only; not CI, deployment dashboard verification, private-storage operation, or completion path evidence. |
+
+**Current candidate disposition:** The nine prerequisites are not all freshly verified for `55d8f04c…`; each is `PARTIAL` pending source-bound current execution or current infrastructure/review evidence. Existing §§16–23 remain historical supporting evidence, not a new authorization. The prior one-time solo-review waiver was consumed by the October 17 opening. The local PostgreSQL service was stopped and both disposable verification attempts were blocked by authentication before setup; no credentials were changed and no alternate/hosted database was used.
+
+**Decision:** Do not mark the nine prerequisites `VERIFIED` or submit them as a new gate-opening attestation on the evidence collected here. Resolve local test-database access and rerun the existing isolated PostgreSQL verifiers; obtain current candidate CI/security and approved production storage/configuration evidence; then establish a new valid gate-review and risk-acceptance route before any fresh T0 or production mutation. Production remains `DELIVERY_COMPLETION=CLOSED`, version `3`.
+
+## 27. Local PostgreSQL verification continuation
+
+**Executed:** 2026-10-22. **Source:** local `main` HEAD `55d8f04cbe311ef26d9936ce34c7eb4c86f106f6`, matching the release ID in the supplied Render log. **Scope:** local disposable PostgreSQL and in-process tests only; no hosted database, production service, or customer delivery was used.
+
+### Local test database recovery and cleanup
+
+The Docker container `trust-nest-postgres-1` backing the configured local `trustnest_test` database was exited. Starting that container restored a healthy local PostgreSQL endpoint; a read-only connection verified `current_database()=trustnest_test` and `current_user=trustnest_test`. The disposable verifier scripts enforce a loopback `TEST_DATABASE_URL`, distinct from `DATABASE_URL`, and create uniquely named child databases. No credentials were changed.
+
+| Verification | Result | Candidate-local coverage and limits |
+|---|---|---|
+| `npm run verify:job216:postgres` | `PASS` | Created a unique local database from `schema.sql`; passed Job 2.15/2.16 and Job 2.19 delivery outcome, recovery/retry, completion, idempotency/replay, authorization, evidence/rollback/retention, order state/tracking, and task/order business-identity assertions. It temporarily opened `DELIVERY_COMPLETION` only in that disposable database for success-path checks, closed it before teardown, verified all five gates closed, and dropped the database. This is local PostgreSQL/HTTP evidence, not a production delivery or storage operation. |
+| `node --test backend/src/services/__tests__/DeliveryRuntimeGateService.test.cjs` | `PASS` — 6 passed, 0 failed | Current source unit coverage for governed assignment/version/audit and prerequisite validation. It does not execute a production gate change or independently review evidence truth. |
+| `npm run verify:seller-delivery-handoff:postgres` | `BLOCKED` before seller/order flow | With its default concurrent readiness refresh on a fresh schema, `DELIVERY_MANAGEMENT` returned `UNKNOWN`; the script exited before starting the API flow. A separate sequential diagnostic on another disposable schema passed `DELIVERY_MANAGEMENT` 189/189 and `DELIVERY_EXECUTION` 189/189 but `DELIVERY_EVIDENCE` timed out as `UNKNOWN` after 2,089 ms. The readiness evaluator caps each inspection statement at 2,000 ms. This is a local readiness-inspection timeout, not an assertion failure in seller handoff behavior. No source change was made to bypass the readiness gate. |
+
+After these runs, a read-only query of the base local `trustnest_test` database found zero leftover verifier databases, five gate rows, and zero open gates. The test container was restored to its original stopped state after verification. The separate direct `StoreHubReadiness` diagnostic databases were also dropped by their cleanup handlers.
+
+### Updated Job 2.11 prerequisite status
+
+| Prerequisite | Candidate `55d8f04c` review status | Basis / remaining limitation |
+|---|---|---|
+| `stable_business_identity` | `PASS — local focused verification` | Current Job 2.15/2.16/2.19 run verified task/order business identity consistency through recovered completion. Separate seller handoff verifier remains blocked before its flow; production orders were not inspected or mutated. |
+| `approved_evidence_foundation` | `PARTIAL` | Current private-evidence adapter source unchanged and verifier's storage behavior uses a deterministic S3 double. §18 records the earlier maintainer-supplied production bucket rehearsal; current Render effective identity/configuration and bucket policy were not independently reverified. |
+| `database_verification` | `PASS — local disposable PostgreSQL` | Current source completed the isolated completion/recovery verifier and cleanup. No production data verification is claimed. |
+| `transaction_ownership` | `PASS — local focused verification` | Current completion success and simulated evidence-persistence failure exercised transactional order/task/attempt/evidence/tracking behavior. |
+| `task_assignment_attempt_state` | `PASS — local focused verification` | Current verifier covered task assignment and successful completion after two failed attempts, with one task and three attempts; seller handoff-specific readiness-flow verification remains blocked. |
+| `idempotency_and_fencing` | `PARTIAL — local idempotency/recovery passed` | Current verifier exercised concurrent retry/outcome, duplicate completion replay, and reservation/recovery behavior in disposable PostgreSQL. It did not independently rerun stale-owner fencing/finalization rejection scenarios for this candidate. |
+| `isolation_and_concurrency` | `PARTIAL — local focused coverage` | Current verifier passed concurrent outcome/retry and uniqueness/recovery assertions. The fresh seller-flow verifier did not reach its API flow; independent production concurrency is not claimed. |
+| `security_review` | `PARTIAL` | Current local delivery authorization regressions and gate-service unit tests pass; the current GitHub CI/security result is unavailable from this review and no independent candidate-specific review exists. |
+| `regression_verification` | `PARTIAL — local focused tests pass` | Current Job 2.15/2.16/2.19 verifier and gate-service unit suite pass. Seller handoff verifier is blocked at readiness; current GitHub Actions conclusion is not verified. |
+
+**Governance disposition unchanged:** These results materially refresh the local completion and database evidence for the exact source SHA, but do not supply current production storage verification, current CI/security evidence, the seller handoff flow result, or a new review/solo-waiver basis. The prior waiver was single-use and consumed. Do not submit all nine prerequisites as `VERIFIED`, capture an execution T0, or write to production from this evidence review. The production gate remains `CLOSED`, version `3`.
+
+## 28. Current candidate CI, health, and readiness timeout assessment
+
+**Reviewed:** 2026-10-22 14:23 Asia/Manila. **Candidate:** `55d8f04cbe311ef26d9936ce34c7eb4c86f106f6`. **Scope:** authenticated GitHub Actions metadata, public health endpoint, and read-only local source inspection. No hosted write, deployment, gate transition, or delivery action was performed.
+
+### Candidate CI and live health
+
+The authenticated GitHub Actions run [39724643236](https://github.com/CreatorXY1/trust-nest/actions/runs/39724643236) completed successfully for the exact candidate SHA at 2026-10-22 04:54:29 UTC. Both jobs succeeded: **Build, test, security, and smoke gates** and **Deployment gate (no automatic production deployment)**. The first job passed lint, unit/property tests, frontend tests, financial/PostgreSQL integration tests, build and backend syntax checks, Docker runtime/health, production smoke, secret scan, and dependency audit. This updates §26's earlier `UNAVAILABLE` CI lookup and §27's “current CI/security result unavailable” statement.
+
+The CI workflow does not run `verify:job216:postgres`, `verify:seller-delivery-handoff:postgres`, or the DeliveryRuntimeGateService focused test as dedicated steps. Those remain the separate local evidence recorded in §27. The deployment-gate job confirms CI status only; by design it did not deploy to production.
+
+A read-only request to `https://trustnest.me/api/health` returned `status=ok`, `db=true`, and `googleOAuth.status=ready` at `2026-10-22T06:23:39.758Z`. This confirms the public health route and database check responded at that time. The endpoint does not return the running release SHA, so candidate identity comes from the supplied Render readiness log, not the health response.
+
+### Readiness timeout diagnosis
+
+Source inspection of `backend/src/database/storeHubReadiness.cjs` confirms that SQL-backed checks for a readiness group are combined into one `UNION ALL` statement, inside a read-only repeatable-read transaction, with a hard-capped 2,000 ms PostgreSQL statement timeout. `DELIVERY_EVIDENCE` reuses the complete management checks and adds evidence relations, columns, constraints, indexes, triggers, and functions; its contract contains 253 unique checks. Thus, the observed `CHECK_TIMEOUT` on a fresh local schema is consistent with the aggregate catalog-inspection statement exceeding the hard timeout. Sequentially passing the 189-check management/execution groups while the larger evidence group timed out supports that explanation.
+
+This identifies a local verifier/readiness-inspection performance limit, not a failed completion assertion or proof of a production schema defect. It also means the evidence readiness group remains `UNKNOWN` on that local diagnostic. No timeout was raised and no readiness check was bypassed; changing the evaluator budget or query strategy would require a separate code change and verification.
+
+### Refreshed evidence disposition
+
+| Item | Updated status | Boundary |
+|---|---|---|
+| Current candidate GitHub CI | `PASS` | Exact SHA; general CI/security/smoke workflow passed. Dedicated Job 2.16 and seller-handoff verifiers are not CI steps. |
+| Public production health | `PASS` at observation time | Health and DB checks returned healthy; the response does not identify the deployed SHA or prove delivery completion. |
+| Delivery evidence readiness diagnostic | `UNKNOWN` locally | 253-check aggregate catalog query exceeded the 2,000 ms limit in the sequential run; no bypass or production inference. |
+| Candidate security evidence | `PARTIAL` | CI secret scan and dependency audit passed, but there is no independent candidate-specific security review or live storage identity/configuration verification. |
+| Regression evidence | `PARTIAL` | Candidate CI passed and §27's local Job 2.16 verifier/gate unit suite passed; seller-handoff verifier did not reach its flow, and no production delivery completion was executed. |
+
+**Disposition:** This materially improves CI and service-health evidence but does not resolve the current evidence-readiness timeout or production storage identity gap, and does not establish a new approval, risk acceptance, or change window. §27 remains the record of focused local outcomes; this section supersedes only its stale statements that current CI was unavailable. `DELIVERY_COMPLETION` remains production `CLOSED`, version `3`. Do not submit a new gate-opening attestation or issue a production gate request on this evidence alone.
+
+## 29. Bounded readiness query batches and seller-handoff verification
+
+**Implemented and verified:** 2026-10-22. **Scope:** local source working tree and disposable local PostgreSQL only. No production or hosted database access, deployment, runtime-gate transition, evidence upload, or delivery completion was performed.
+
+### Change
+
+`backend/src/database/storeHubReadiness.cjs` now divides SQL-backed readiness inspections into batches of at most 64 declared checks. It executes those batches sequentially inside the existing `REPEATABLE READ READ ONLY` transaction, preserving one consistent schema snapshot. Each query remains under the existing hard-capped 2,000 ms `statement_timeout`. The contract, check evaluators, fail-closed `UNKNOWN` behavior, caching, logs, and runtime-gate authorization are unchanged. A failed query still prevents the entire readiness group from passing.
+
+The earlier `DELIVERY_EVIDENCE` timeout was caused by sending 253 catalog inspections in one large `UNION ALL` statement. Batching reduced statement complexity without increasing the allowed per-query timeout or bypassing any prerequisite.
+
+### Local verification
+
+| Verification | Result | Boundary |
+|---|---|---|
+| `node --check backend/src/database/storeHubReadiness.cjs` | `PASS` | Syntax only. |
+| `node --test backend/src/database/__tests__/storeHubReadiness.test.cjs` | `PASS` — 19 passed, 0 failed | Focused readiness unit and contract suite. |
+| `npm run verify:seller-delivery-handoff:postgres` | `PASS` — fresh-schema readiness passed `DELIVERY_MANAGEMENT` 189/189, `DELIVERY_EXECUTION` 189/189, and `DELIVERY_EVIDENCE` 253/253; seller confirmed and handed off the order, assigned the worker, and the worker accepted and started. | Disposable loopback PostgreSQL and in-process API. Verifier reported five gates remained `CLOSED`; completion was not attempted. |
+| `npm run verify:production-build` | `PASS` — production artifact present and 274 CommonJS files passed syntax checks. | Repository build/syntax verifier; no deployment performed. |
+| Cleanup | `PASS` | Verifier's `finally` cleanup drops its uniquely named disposable database. Local PostgreSQL container was stopped afterward, restoring its original stopped state. |
+| `git diff --check` | `PASS` | No whitespace errors in the modified readiness implementation. |
+
+**Disposition:** The readiness inspection timeout is resolved for the exercised fresh local schema and the seller-to-worker API flow. This is an uncommitted working-tree change; the passing GitHub run in §28 is for the prior committed SHA and does not validate this change. No CI rerun or deployment is claimed. The current production gate remains `CLOSED`, version `3`; no fresh gate attestation, operator approval, risk acceptance, or change window is created by this local fix. Before any hosted release or gate reconsideration, review the worktree change and obtain candidate-bound CI, deployed-storage identity/configuration evidence, and the required new governed review route.

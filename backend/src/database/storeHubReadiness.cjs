@@ -11,6 +11,7 @@ const FAILURE_CATEGORIES = new Set([
 ]);
 
 const STATUS = Object.freeze({ PASS: 'PASS', FAIL: 'FAIL', UNKNOWN: 'UNKNOWN', BLOCKED: 'BLOCKED' });
+const SQL_READINESS_BATCH_SIZE = 64;
 
 function classifyReadinessError(error) {
     const code = String(error?.code ?? '');
@@ -97,15 +98,19 @@ class StoreHubReadiness {
             const canBatchChecks = contract.checks.every((check) =>
                 typeof check.sql === 'string' && Array.isArray(check.values) && typeof check.accepts === 'function');
             if (canBatchChecks) {
-                const values = [];
-                const statements = contract.checks.map((check) => {
-                    const checkIdParameter = values.length + 1;
-                    values.push(check.id, ...check.values);
-                    const sql = check.sql.replace(/\$(\d+)/g, (_match, index) => `$${checkIdParameter + Number(index)}`);
-                    return `SELECT $${checkIdParameter}::text AS check_id, row_to_json(check_result) AS check_row FROM (${sql}) AS check_result`;
-                });
-                const result = await client.query(statements.join(' UNION ALL '), values);
-                const rowsById = new Map(result.rows.map((row) => [row.check_id, row.check_row]));
+                const rowsById = new Map();
+                for (let offset = 0; offset < contract.checks.length; offset += SQL_READINESS_BATCH_SIZE) {
+                    const batch = contract.checks.slice(offset, offset + SQL_READINESS_BATCH_SIZE);
+                    const values = [];
+                    const statements = batch.map((check) => {
+                        const checkIdParameter = values.length + 1;
+                        values.push(check.id, ...check.values);
+                        const sql = check.sql.replace(/\$(\d+)/g, (_match, index) => `$${checkIdParameter + Number(index)}`);
+                        return `SELECT $${checkIdParameter}::text AS check_id, row_to_json(check_result) AS check_row FROM (${sql}) AS check_result`;
+                    });
+                    const result = await client.query(statements.join(' UNION ALL '), values);
+                    for (const row of result.rows) rowsById.set(row.check_id, row.check_row);
+                }
                 for (const check of contract.checks) {
                     const row = rowsById.get(check.id);
                     if (!row) {
