@@ -538,3 +538,31 @@ The earlier `DELIVERY_EVIDENCE` timeout was caused by sending 253 catalog inspec
 The full **Build, test, security, and smoke gates** job succeeded, including lint, unit/property tests, frontend tests, financial/PostgreSQL integration tests, production build and syntax verification, Docker build and runtime health, smoke tests, secret scan, and dependency audit. The separate deployment-gate job was skipped for this branch push. CI therefore validated the candidate commit but did not deploy it.
 
 This supersedes §29's at-the-time note that no CI rerun was claimed. Production storage identity/configuration evidence and a new governed review/risk-acceptance route remain outstanding. Production `DELIVERY_COMPLETION` remains `CLOSED`, version `3`; this CI result neither changes nor authorizes a gate transition.
+
+## 31. Current candidate completion verifier and production configuration check
+
+**Observed:** 2026-10-22. **Scope:** candidate-local isolated PostgreSQL verification plus read-only Render, AWS sign-in state, supplied Render logs, and Neon gate-row inspection. No production database write, object operation, deployment, gate request, or delivery completion was performed.
+
+### Candidate verification
+
+`npm run verify:job216:postgres` passed on the candidate source tree. It created a uniquely named local PostgreSQL database from `schema.sql`, passed the Jobs 2.15/2.16 regressions and Job 2.19 recovered-delivery flow, and verified outcomes, retries, evidence controls, idempotency, authorization, rollback/retention, order state/tracking, and all five runtime gates closed. The verifier opened `DELIVERY_COMPLETION` only in that disposable database for the success-path check, closed it, and dropped the database. The existing local PostgreSQL container was restored to its prior stopped state afterward.
+
+### Supplied Render log and live service configuration
+
+The supplied log contains 200 `store_hub_readiness_check` entries, all `DELIVERY_EXECUTION` with `status=PASS`, across observations at 05:54 and 05:56 UTC on 2026-10-22. Every entry identifies release `55d8f04cbe311ef26d9936ce34c7eb4c86f106f6`. These records support readiness-object inspection for that older release; they do not validate the batching candidate, completion behavior, CI, or private object access.
+
+Read-only inspection of the current Render service environment found `AWS_REGION=ap-southeast-2`, `REQUIRE_S3_IN_PRODUCTION=true`, `SENSITIVE_EVIDENCE_STORAGE_MODE=s3-private`, and matching `AWS_S3_BUCKET` / `SENSITIVE_EVIDENCE_S3_BUCKET` values. The service's last successfully deployed SHA remains `55d8f04cbe311ef26d9936ce34c7eb4c86f106f6`, so the candidate readiness fix is not live. The AWS console session had expired to its sign-in page; current IAM principal/key association, effective permissions, bucket policy, public-access block, encryption, versioning, and candidate-bound object put/read/delete behavior therefore remain **UNKNOWN**. No secret access key was revealed or used.
+
+### Fresh production gate T0
+
+A read-only Neon `SELECT` on the production primary returned `DELIVERY_COMPLETION=CLOSED`, version `3`, changed at `2026-10-20T04:50:18.799Z`, with `DELIVERY_COMPLETION_GATE_REQUEST_REQUIRED` as its evidence reference. No other gate row was changed.
+
+| Prerequisite area | Result | Remaining evidence |
+|---|---|---|
+| Local completion regression | `PASS` | Candidate-local disposable PostgreSQL/HTTP run; not production execution. |
+| Candidate CI | `PASS` for commit `0961793a1402a0608a1f1a5437a82f6e16add374` | Any later documentation-only commit requires its own CI result before that commit is treated as the final candidate. |
+| Live release identity | `NOT DEPLOYED` | Render still serves `55d8f04c…`; candidate CI does not deploy. |
+| S3 configuration | `PARTIAL` | Names and mode align; live AWS identity, controls, and object-path exercise are unavailable until an authorized AWS console session is restored. |
+| Governed gate review | `OUTSTANDING` | A fresh candidate-bound review packet, exact change window, residual-risk acceptance, and pre-write T0 must precede any governed change request. |
+
+**Disposition:** Do not submit a production gate-opening attestation or invoke the governed gate endpoint. Keep production `DELIVERY_COMPLETION` `CLOSED`, version `3`, until the candidate is released and verified, storage evidence is complete, and the new candidate-bound governance route is recorded. The prior solo-review waiver and risk window do not transfer to a new candidate.
