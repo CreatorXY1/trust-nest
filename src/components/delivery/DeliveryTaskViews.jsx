@@ -39,7 +39,7 @@ export function AssignmentCard({ task, selected, onSelect }) {
 
 export function ActorTaskDetail({ task, onAction, busy }) {
   const [declineReason, setDeclineReason] = useState('');
-  const [outcome, setOutcome] = useState('FAILED');
+  const [outcome, setOutcome] = useState('SUCCEEDED');
   const [outcomeReason, setOutcomeReason] = useState('');
   const [evidenceNote, setEvidenceNote] = useState('');
   const [evidenceKind, setEvidenceKind] = useState('PHOTO');
@@ -137,7 +137,7 @@ export function ActorTaskDetail({ task, onAction, busy }) {
 
       {task.assignmentState === 'ACCEPTED' && task.taskState === 'IN_PROGRESS' && (
         <div className="delivery-actions">
-          <h3>Record an outcome</h3>
+          <h3>{outcome === 'SUCCEEDED' ? 'Confirm delivery' : 'Record an outcome'}</h3>
           <form className="delivery-inline-form" onSubmit={(event) => {
             event.preventDefault();
             const evidenceCount = evidenceFiles.length + (evidenceNote.trim() ? 1 : 0);
@@ -145,22 +145,40 @@ export function ActorTaskDetail({ task, onAction, busy }) {
               setEvidenceError('Add no more than 10 evidence items, including the note.');
               return;
             }
+            if (outcome === 'SUCCEEDED') {
+              if (!evidenceCount) {
+                setEvidenceError('Add a delivery note or photo/signature evidence before confirming delivery.');
+                return;
+              }
+              onAction(task, 'complete', { evidenceNote: evidenceNote.trim(), evidenceKind, evidenceFiles });
+              return;
+            }
             onAction(task, 'outcome', { outcome, reason: outcomeReason.trim(),
               evidenceNote: evidenceNote.trim(), evidenceKind, evidenceFiles });
           }}>
             <label htmlFor={`outcome-${task.taskId}`}>Outcome</label>
-            <select id={`outcome-${task.taskId}`} value={outcome} onChange={(event) => setOutcome(event.target.value)}>
+            <select id={`outcome-${task.taskId}`} value={outcome} onChange={(event) => {
+              setOutcome(event.target.value);
+              setEvidenceError('');
+            }}>
+              <option value="SUCCEEDED">Delivery successful</option>
               <option value="FAILED">Delivery failed</option>
               <option value="RETURNED">Return to seller</option>
               <option value="CANCELLED">Cancel task</option>
             </select>
-            <label htmlFor={`outcome-reason-${task.taskId}`}>Reason</label>
-            <textarea id={`outcome-reason-${task.taskId}`} value={outcomeReason}
-              onChange={(event) => setOutcomeReason(event.target.value)} maxLength={1024} required />
-            <label htmlFor={`outcome-evidence-note-${task.taskId}`}>Evidence note (optional)</label>
+            {outcome !== 'SUCCEEDED' && <>
+              <label htmlFor={`outcome-reason-${task.taskId}`}>Reason</label>
+              <textarea id={`outcome-reason-${task.taskId}`} value={outcomeReason}
+                onChange={(event) => setOutcomeReason(event.target.value)} maxLength={1024} required />
+            </>}
+            <label htmlFor={`outcome-evidence-note-${task.taskId}`}>
+              {outcome === 'SUCCEEDED' ? 'Delivery confirmation note (optional)' : 'Evidence note (optional)'}
+            </label>
             <textarea id={`outcome-evidence-note-${task.taskId}`} value={evidenceNote}
               onChange={(event) => { setEvidenceNote(event.target.value); setEvidenceError(''); }}
-              maxLength={1024} placeholder="Add a brief delivery note" />
+              maxLength={1024} placeholder={outcome === 'SUCCEEDED'
+                ? 'For example: handed to the recipient at the delivery address'
+                : 'Add a brief delivery note'} />
             <label htmlFor={`outcome-evidence-kind-${task.taskId}`}>File evidence type</label>
             <select id={`outcome-evidence-kind-${task.taskId}`} value={evidenceKind}
               onChange={(event) => setEvidenceKind(event.target.value)}>
@@ -187,22 +205,20 @@ export function ActorTaskDetail({ task, onAction, busy }) {
               }} />
             {evidenceFiles.length > 0 && <span className="delivery-muted">{evidenceFiles.length} file{evidenceFiles.length === 1 ? '' : 's'} selected</span>}
             {evidenceError && <span className="delivery-form-error" role="alert">{evidenceError}</span>}
-            <button className="seller-btn-secondary" type="submit" disabled={busy || !outcomeReason.trim()}>
-              {busy ? 'Saving outcome…' : 'Save outcome'}
+            {outcome === 'SUCCEEDED' && !task.deliveryCompletionEnabled && <p className="delivery-callout" role="status">
+              Successful delivery confirmation is unavailable while the Delivery Completion gate is closed.
+            </p>}
+            {outcome === 'SUCCEEDED' && task.deliveryCompletionEnabled && !evidenceNote.trim() && evidenceFiles.length === 0 && (
+              <p className="delivery-callout" role="status">Add a delivery note or photo/signature evidence before confirming delivery.</p>
+            )}
+            <button className={outcome === 'SUCCEEDED' ? 'seller-btn-primary' : 'seller-btn-secondary'} type="submit"
+              disabled={busy || (outcome === 'SUCCEEDED'
+                ? !task.canExecute || !task.deliveryCompletionEnabled || (!evidenceNote.trim() && evidenceFiles.length === 0)
+                : !outcomeReason.trim())}>
+              {busy ? (outcome === 'SUCCEEDED' ? 'Confirming delivery…' : 'Saving outcome…')
+                : outcome === 'SUCCEEDED' ? 'Confirm delivered' : 'Save outcome'}
             </button>
           </form>
-          <p className="delivery-callout" role="status">
-            {task.deliveryCompletionEnabled
-              ? 'Add a delivery note or photo/signature evidence before confirming delivery.'
-              : 'Successful delivery confirmation is unavailable while the Delivery Completion gate is closed.'}
-          </p>
-          <button className="seller-btn-primary" type="button"
-            disabled={busy || !task.canExecute || !task.deliveryCompletionEnabled
-              || (!evidenceNote.trim() && evidenceFiles.length === 0)}
-            onClick={() => onAction(task, 'complete', { evidenceNote: evidenceNote.trim(),
-              evidenceKind, evidenceFiles })}>
-            Confirm delivered
-          </button>
         </div>
       )}
 
