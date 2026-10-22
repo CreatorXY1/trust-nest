@@ -70,7 +70,7 @@ export function ActorTaskDetail({ task, onAction, busy }) {
         </div>
         <div className="delivery-fact">
           <span className="delivery-fact__label">Business</span>
-          <strong>{task.canExecute ? (task.businessName || 'TrustNest seller') : 'Business details hidden'}</strong>
+          <strong>{task.canExecute ? (task.businessName || 'Home Essential & Tools Portal seller') : 'Business details hidden'}</strong>
           <span className="delivery-muted">Assigned {dateTime(task.assignedAt)}</span>
         </div>
         {task.maskedContact?.display && <div className="delivery-fact">

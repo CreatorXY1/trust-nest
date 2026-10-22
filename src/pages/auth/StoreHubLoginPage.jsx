@@ -164,7 +164,7 @@ export default function StoreHubLoginPage() {
           </form>
           <nav className="tn-auth-pathways" aria-label="Other Store Hub access options">
             <p className="tn-auth-pathways__heading">Need a different kind of access?</p>
-            <Link to="/store-hub/register-business" className="tn-auth-pathway"><i className="ti ti-building-store" aria-hidden="true" /><span><strong>Start Business Shop Registration</strong><small>Register a business for TrustNest.</small></span><i className="ti ti-arrow-up-right" aria-hidden="true" /></Link>
+            <Link to="/store-hub/register-business" className="tn-auth-pathway"><i className="ti ti-building-store" aria-hidden="true" /><span><strong>Start Business Shop Registration</strong><small>Register a business for Home Essential & Tools Portal.</small></span><i className="ti ti-arrow-up-right" aria-hidden="true" /></Link>
             <Link to="/store-hub/setup-account" className="tn-auth-pathway"><i className="ti ti-mail-check" aria-hidden="true" /><span><strong>Set up an invited account</strong><small>For Seller or Delivery team invitations.</small></span><i className="ti ti-arrow-up-right" aria-hidden="true" /></Link>
             <Link to="/store-hub/manager-recovery" className="tn-auth-pathway"><i className="ti ti-key" aria-hidden="true" /><span><strong>Recover Manager access</strong><small>Request owner-authorized Admin review.</small></span><i className="ti ti-arrow-up-right" aria-hidden="true" /></Link>
           </nav>

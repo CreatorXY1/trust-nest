@@ -39,10 +39,10 @@ export default function SellerRegistrationGuidePage() {
       {/* ── Hero ─────────────────────────────────────────── */}
       <section className="seller-guide-page__hero" aria-labelledby="seller-guide-title">
         <div>
-          <p className="seller-guide-page__eyebrow">TrustNest for business sellers</p>
+          <p className="seller-guide-page__eyebrow">Home Essential & Tools Portal for business sellers</p>
           <h1 id="seller-guide-title">Register your business shop with context.</h1>
           <p className="seller-guide-page__hero-copy">
-            A business shop is the verified storefront buyers see on TrustNest. This guide explains
+            A business shop is the verified storefront buyers see on Home Essential & Tools Portal. This guide explains
             what to prepare, how registration works, and what must happen before your shop can sell.
           </p>
           <div className="seller-guide-page__hero-actions">
@@ -73,7 +73,7 @@ export default function SellerRegistrationGuidePage() {
             <span className="seller-guide-page__hero-card-label">Important distinction</span>
             <strong>Creating an account is the beginning, not approval.</strong>
             <p>
-              TrustNest reviews the business information and verification details before the business
+              Home Essential & Tools Portal reviews the business information and verification details before the business
               becomes eligible to list and sell.
             </p>
           </aside>
@@ -129,7 +129,7 @@ export default function SellerRegistrationGuidePage() {
               <li>Accurate legal and business contact information.</li>
               <li>Separate legal business and public store identities for a Davao City address.</li>
               <li>Government ID, registration, tax, and proof-of-address evidence as applicable.</li>
-              <li>A bank payout account for review; TrustNest seller payouts are fixed to PHP.</li>
+              <li>A bank payout account for review; Home Essential & Tools Portal seller payouts are fixed to PHP.</li>
             </ul>
           </article>
         </div>
@@ -178,7 +178,7 @@ export default function SellerRegistrationGuidePage() {
         <div className="seller-guide-page__note">
           <i className="ti ti-info-circle" aria-hidden="true" />
           <span>
-            <strong>Verification comes after submission.</strong> TrustNest checks the submitted
+            <strong>Verification comes after submission.</strong> Home Essential & Tools Portal checks the submitted
             business and identity information. A registered account can continue onboarding, but the
             business becomes eligible to sell only when the required onboarding and verification
             conditions are satisfied.
@@ -203,7 +203,7 @@ export default function SellerRegistrationGuidePage() {
           <article className="seller-guide-page__card">
             <h3>Wait for the right status</h3>
             <p>
-              TrustNest may keep the business in a pending or incomplete state while information is
+              Home Essential & Tools Portal may keep the business in a pending or incomplete state while information is
               missing or under review. Selling and listing eligibility is not implied by account
               creation alone.
             </p>

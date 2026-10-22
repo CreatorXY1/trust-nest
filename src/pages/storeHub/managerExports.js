@@ -1,12 +1,12 @@
 const encoder = new TextEncoder();
 
 function safeFilePart(value) {
-  return String(value ?? 'trustnest')
+  return String(value ?? 'home-essential-tools-portal')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-zA-Z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 48) || 'trustnest';
+    .slice(0, 48) || 'home-essential-tools-portal';
 }
 
 function downloadBlob(blob, filename) {
@@ -83,7 +83,7 @@ export function downloadOverviewPdf({ businessName, verificationStatus, workforc
   const destination = payoutOverview?.activeDestination;
   const generatedAt = new Date().toLocaleString();
   const lines = [
-    'TrustNest Hub Manager - Overview Summary',
+    'Home Essential & Tools Portal Hub Manager - Overview Summary',
     `Business: ${businessName || 'Store Hub business'}`,
     `Generated: ${generatedAt}`,
     '',

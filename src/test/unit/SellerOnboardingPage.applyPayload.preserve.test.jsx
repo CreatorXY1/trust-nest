@@ -527,6 +527,6 @@ describe('Property 2 — Preservation: Editable Field Restoration and Boolean Co
     });
 
     // Confirm the location error is NOT shown (locked fields are correct in this payload)
-    expect(screen.queryByText(/TrustNest seller businesses must operate in Davao City/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Home Essential & Tools Portal seller businesses must operate in Davao City/i)).not.toBeInTheDocument();
   });
 });

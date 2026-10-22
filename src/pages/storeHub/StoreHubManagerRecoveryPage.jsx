@@ -35,7 +35,7 @@ export default function StoreHubManagerRecoveryPage() {
     <header className="store-hub-setup__header">
       <BrandLogo
         to="/store-hub/login"
-        aria-label="TrustNest Store Hub"
+        aria-label="Home Essential & Tools Portal Store Hub"
         className="store-hub-setup__brand inline-flex items-center gap-3"
         imageClassName="store-hub-setup__brand-mark"
         nameClassName="store-hub-setup__brand-name"
@@ -50,11 +50,11 @@ export default function StoreHubManagerRecoveryPage() {
         <section className="store-hub-setup__intro" aria-labelledby="store-hub-recovery-title">
           <p className="store-hub-setup__eyebrow">Manager account recovery</p>
           <h1 id="store-hub-recovery-title">Request a Manager transfer</h1>
-          <p className="store-hub-setup__lede">Use the one-time recovery code delivered to the verified legal Owner. It opens a TrustNest Admin review case; it cannot sign in or transfer Manager access by itself.</p>
+          <p className="store-hub-setup__lede">Use the one-time recovery code delivered to the verified legal Owner. It opens a Home Essential & Tools Portal Admin review case; it cannot sign in or transfer Manager access by itself.</p>
           <div className="store-hub-setup__guide" aria-label="Manager recovery steps">
             <div className="store-hub-setup__guide-item"><span className="store-hub-setup__guide-mark">1</span><span><strong>Verify the Owner code</strong>Enter the recovery code delivered to the verified legal Owner.</span></div>
-            <div className="store-hub-setup__guide-item"><span className="store-hub-setup__guide-mark">2</span><span><strong>Name the replacement Manager</strong>Use the TrustNest email for the eligible replacement account.</span></div>
-            <div className="store-hub-setup__guide-item"><span className="store-hub-setup__guide-mark">3</span><span><strong>Wait for Admin review</strong>Manager access changes only after the TrustNest Admin decision.</span></div>
+            <div className="store-hub-setup__guide-item"><span className="store-hub-setup__guide-mark">2</span><span><strong>Name the replacement Manager</strong>Use the Home Essential & Tools Portal email for the eligible replacement account.</span></div>
+            <div className="store-hub-setup__guide-item"><span className="store-hub-setup__guide-mark">3</span><span><strong>Wait for Admin review</strong>Manager access changes only after the Home Essential & Tools Portal Admin decision.</span></div>
           </div>
         </section>
         <section className="store-hub-setup__card" aria-labelledby="store-hub-recovery-form-title">
@@ -65,7 +65,7 @@ export default function StoreHubManagerRecoveryPage() {
             <label className="store-hub-setup__field" htmlFor="store-hub-recovery-business-id"><span className="store-hub-setup__label"><i className="ti ti-building-store" aria-hidden="true" />Business ID</span>
               <input id="store-hub-recovery-business-id" required value={form.businessId} onChange={(event) => setForm((value) => ({ ...value, businessId: event.target.value }))} autoComplete="off" />
             </label>
-            <label className="store-hub-setup__field" htmlFor="store-hub-recovery-email"><span className="store-hub-setup__label"><i className="ti ti-mail" aria-hidden="true" />Replacement Manager TrustNest email</span>
+            <label className="store-hub-setup__field" htmlFor="store-hub-recovery-email"><span className="store-hub-setup__label"><i className="ti ti-mail" aria-hidden="true" />Replacement Manager Home Essential & Tools Portal email</span>
               <input id="store-hub-recovery-email" required type="email" value={form.requestedManagerEmail} onChange={(event) => setForm((value) => ({ ...value, requestedManagerEmail: event.target.value }))} autoComplete="email" />
             </label>
             <label className="store-hub-setup__field" htmlFor="store-hub-recovery-code"><span className="store-hub-setup__label"><i className="ti ti-key" aria-hidden="true" />One-time Owner recovery code</span>

@@ -10,7 +10,7 @@ const trustStats = [
 const missionPillars = [
     {
         title: 'Built for trust',
-        text: 'We designed TrustNest to give buyers and sellers a safer way to transact online, with clarity at every step.',
+        text: 'We designed Home Essential & Tools Portal to give buyers and sellers a safer way to transact online, with clarity at every step.',
     },
     {
         title: 'Made for everyday commerce',
@@ -54,14 +54,14 @@ export default function AboutPage() {
     return (
         <main className="about-page w-full max-w-none mx-0 px-0 py-8 md:py-12">
             <section className="about-page-hero">
-                <p className="tn-section-eyebrow">About TrustNest</p>
+                <p className="tn-section-eyebrow">About Home Essential & Tools Portal</p>
                 <div className="grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
                     <div>
                         <h1 className="max-w-3xl text-4xl font-semibold tracking-[-0.05em] text-slate-900 md:text-5xl">
                             A marketplace built around trust, transparency, and safer transactions.
                         </h1>
                         <p className="mt-5 max-w-2xl text-base leading-7 text-slate-600 md:text-lg">
-                            TrustNest helps buyers and sellers connect with confidence in a digital marketplace where security,
+                            Home Essential & Tools Portal helps buyers and sellers connect with confidence in a digital marketplace where security,
                             accountability, and clear communication matter as much as the products themselves.
                         </p>
 
@@ -88,7 +88,7 @@ export default function AboutPage() {
                     <p className="tn-section-eyebrow">Trust in practice</p>
                     <h2 id="about-story-title">A marketplace made for real homes and real decisions.</h2>
                     <p>
-                        From the first product search to the final handover, TrustNest keeps the useful context close:
+                        From the first product search to the final handover, Home Essential & Tools Portal keeps the useful context close:
                         who is selling, what you are buying, and how your payment is protected.
                     </p>
                 </div>
@@ -116,11 +116,11 @@ export default function AboutPage() {
                         <p className="tn-section-eyebrow">Our mission</p>
                         <h2 className="text-3xl font-semibold tracking-[-0.04em]">We make online commerce feel safer and easier to trust.</h2>
                         <p className="mt-4 text-base leading-7">
-                            We founded TrustNest to solve a problem many online shoppers and sellers face: uncertainty. Buyers worry about
+                            We founded Home Essential & Tools Portal to solve a problem many online shoppers and sellers face: uncertainty. Buyers worry about
                             scams, unclear processes, and unreliable sellers. Sellers worry about trust, credibility, and transaction risk.
                         </p>
                         <p className="mt-4 text-base leading-7">
-                            TrustNest was built to bridge that gap by creating a marketplace where secure transactions, transparent order flow,
+                            Home Essential & Tools Portal was built to bridge that gap by creating a marketplace where secure transactions, transparent order flow,
                             and verified commerce are part of the experience rather than an afterthought.
                         </p>
                     </div>
@@ -133,7 +133,7 @@ export default function AboutPage() {
                         <p className="text-xs font-bold uppercase tracking-[0.18em]">Why it exists</p>
                         <h3 className="mt-4 text-2xl font-semibold tracking-[-0.04em]">Trust should be part of the product.</h3>
                         <p className="mt-4 text-base leading-7">
-                            In local and digital commerce, confidence is what turns interest into action. TrustNest is designed to help people
+                            In local and digital commerce, confidence is what turns interest into action. Home Essential & Tools Portal is designed to help people
                             make better decisions, feel informed, and complete transactions with less risk.
                         </p>
                     </div>
@@ -192,7 +192,7 @@ export default function AboutPage() {
                 <p className="tn-section-eyebrow">Join the platform</p>
                 <h2 className="text-3xl font-semibold tracking-[-0.04em] text-slate-900">Ready to explore a marketplace built on trust?</h2>
                 <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-slate-600">
-                    Whether you are shopping for essentials or growing your business, TrustNest is designed to make every step feel clearer,
+                    Whether you are shopping for essentials or growing your business, Home Essential & Tools Portal is designed to make every step feel clearer,
                     safer, and more reliable.
                 </p>
 

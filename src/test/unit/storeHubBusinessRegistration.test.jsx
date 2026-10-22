@@ -91,7 +91,7 @@ describe('StoreHubBusinessRegistrationPage', () => {
 
   it('renders 5-step registration stepper and starts on Step 1 Account Setup when unauthenticated', async () => {
     renderPage();
-    expect(screen.getByText(/Register Your Business Shop with TrustNest/i)).toBeInTheDocument();
+    expect(screen.getByText(/Register Your Business Shop with Home Essential & Tools Portal/i)).toBeInTheDocument();
     expect(screen.getByTestId('brand-logo')).toBeInTheDocument();
 
     // Verify 5-step progression is visible in stepper

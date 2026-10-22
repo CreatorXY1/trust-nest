@@ -115,7 +115,7 @@ export default function SellerOnboardingPage() {
         business: {
           ...previous.business,
           ...nextPayload.business,
-          // Locked TrustNest deployment values — always override API response
+          // Locked Home Essential & Tools Portal deployment values — always override API response
           city: 'Davao City',
           region: 'Davao del Sur',
           country: 'Philippines',
@@ -232,7 +232,7 @@ export default function SellerOnboardingPage() {
       if (verifiedBusiness) return '';
       const required = ['businessType', 'legalBusinessName', 'storeBrandName', 'businessAddress', 'barangay', 'postalCode', 'businessContactNumber'];
       if (required.some((field) => !String(form.business[field] ?? '').trim())) return 'Complete all required Business Identity fields.';
-      if (form.business.city !== 'Davao City' || form.business.country !== 'Philippines' || form.business.region !== 'Davao del Sur') return 'TrustNest seller businesses must operate in Davao City, Davao del Sur, Philippines.';
+      if (form.business.city !== 'Davao City' || form.business.country !== 'Philippines' || form.business.region !== 'Davao del Sur') return 'Home Essential & Tools Portal seller businesses must operate in Davao City, Davao del Sur, Philippines.';
     }
     if (step === 3) {
       const ownership = form.ownership;
@@ -361,13 +361,13 @@ export default function SellerOnboardingPage() {
             <div>
               <h2 className="text-2xl font-display font-bold">Application submitted</h2>
               <p className="mt-2 text-slate-muted max-w-md">
-                Your seller registration has been submitted for compliance review. TrustNest will verify your business identity, ownership details, and supporting evidence.
+                Your seller registration has been submitted for compliance review. Home Essential & Tools Portal will verify your business identity, ownership details, and supporting evidence.
               </p>
             </div>
             <div className="rounded-xl border border-blue-200 bg-blue-50 px-5 py-4 text-sm text-blue-800 text-left max-w-md w-full">
               <strong>What happens next?</strong>
               <ul className="mt-2 space-y-1 list-disc list-inside">
-                <li>TrustNest reviews your submitted documents and information.</li>
+                <li>Home Essential & Tools Portal reviews your submitted documents and information.</li>
                 <li>You will be notified if any step needs resubmission.</li>
                 <li>Selling and product listing is enabled only after all verification is complete.</li>
               </ul>
@@ -411,7 +411,7 @@ export default function SellerOnboardingPage() {
     <div className="seller-page-shell max-w-5xl mx-auto">
       <article className="seller-card p-5 md:p-7">
         <div className="mb-6">
-          <p className="seller-auth-card__eyebrow">TrustNest Seller Portal</p>
+          <p className="seller-auth-card__eyebrow">Home Essential & Tools Portal Seller Portal</p>
           <h1 className="text-3xl font-display font-bold">Seller registration &amp; verification</h1>
           <p className="mt-2 text-slate-muted">Create your account, identify your business, prove your authority, verify your business, configure a verified PHP payout method, and become eligible to sell after approval.</p>
         </div>
@@ -460,7 +460,7 @@ export default function SellerOnboardingPage() {
 
         {activeStep === 2 && (
           <section className="space-y-4">
-            <p className="text-sm text-slate-muted">{verifiedBusiness ? 'Your verified business identity and approval are managed by Store Hub.' : 'Tell buyers and TrustNest which legal business operates the store. Provide its business address and barangay.'}</p>
+            <p className="text-sm text-slate-muted">{verifiedBusiness ? 'Your verified business identity and approval are managed by Store Hub.' : 'Tell buyers and Home Essential & Tools Portal which legal business operates the store. Provide its business address and barangay.'}</p>
             {verifiedBusiness && <div className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600">This business is already verified. Contact your Store Hub Manager to update its business profile.</div>}
             {verifiedBusiness ? null : <>
             <div className="grid gap-3 md:grid-cols-2">
@@ -471,10 +471,10 @@ export default function SellerOnboardingPage() {
             </div>
             <Textarea label="Business Address" required value={form.business.businessAddress} onChange={(event) => update('business', 'businessAddress', event.target.value)} />
             <div className="grid gap-3 md:grid-cols-4">
-              <Input label="City / Municipality" required value={form.business.city} readOnly helper="🔒 Enforced by TrustNest — sellers must operate in Davao City." />
-              <Input label="Province / Region" required value={form.business.region} readOnly helper="🔒 Enforced by TrustNest." />
+              <Input label="City / Municipality" required value={form.business.city} readOnly helper="🔒 Enforced by Home Essential & Tools Portal — sellers must operate in Davao City." />
+              <Input label="Province / Region" required value={form.business.region} readOnly helper="🔒 Enforced by Home Essential & Tools Portal." />
               <Input label="Postal / ZIP Code" required value={form.business.postalCode} onChange={(event) => update('business', 'postalCode', event.target.value)} />
-              <Input label="Country" required value={form.business.country} readOnly helper="🔒 Enforced by TrustNest." />
+              <Input label="Country" required value={form.business.country} readOnly helper="🔒 Enforced by Home Essential & Tools Portal." />
             </div>
             <div className="grid gap-3 md:grid-cols-3"><Input label="Business Contact Number" required value={form.business.businessContactNumber} onChange={(event) => update('business', 'businessContactNumber', event.target.value)} /><Input label="Business Email" helper="Optional" value={form.business.businessEmail} onChange={(event) => update('business', 'businessEmail', event.target.value)} /><Input label="Website / Social Media" helper="Optional" value={form.business.websiteSocial} onChange={(event) => update('business', 'websiteSocial', event.target.value)} /></div>
             </>}
@@ -505,8 +505,8 @@ export default function SellerOnboardingPage() {
 
         {activeStep === 5 && (
           <section className="space-y-4">
-            <p className="text-sm text-slate-muted">Choose a structured payout method. TrustNest stores only what is needed to identify and verify the account; never enter a banking password, PIN, OTP, or authentication secret.</p>
-            <div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-800"><strong>Marketplace currency: PHP.</strong> Currency is fixed by TrustNest for this Davao City deployment. There is no currency selection.</div>
+            <p className="text-sm text-slate-muted">Choose a structured payout method. Home Essential & Tools Portal stores only what is needed to identify and verify the account; never enter a banking password, PIN, OTP, or authentication secret.</p>
+            <div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-800"><strong>Marketplace currency: PHP.</strong> Currency is fixed by Home Essential & Tools Portal for this Davao City deployment. There is no currency selection.</div>
             <Select label="Payout Method" required value={form.payout.method} onChange={(event) => update('payout', 'method', event.target.value)}><option value="">Select payout method</option><option value="BANK_ACCOUNT">Bank Account</option></Select>
             <div className="grid gap-3 md:grid-cols-2"><Input label="Account Holder Name" required value={form.payout.accountHolderName} onChange={(event) => update('payout', 'accountHolderName', event.target.value)} /><Input label="Bank Name" required value={form.payout.provider} onChange={(event) => update('payout', 'provider', event.target.value)} /></div>
             <Input label="Bank Account Number" required value={form.payout.accountIdentifier} onChange={(event) => update('payout', 'accountIdentifier', event.target.value)} helper={form.payout.accountIdentifierMasked ? `Saved securely as ${form.payout.accountIdentifierMasked}; leave blank to keep it.` : 'Stored encrypted and masked after saving. Verification is separate from business verification.'} />

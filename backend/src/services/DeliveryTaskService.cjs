@@ -714,8 +714,9 @@ class DeliveryTaskService {
                     business_id: row.business_id, status: row.assignment_status,
                     version: row.assignment_version, actor_subject_type: 'INTERNAL_USER',
                     actor_user_id: actorUserId };
-                let canExecute = true;
-                if (row.assignment_status === 'ASSIGNED') {
+                const isCompletedHistory = row.assignment_status === 'CLOSED' && row.task_status === 'COMPLETED';
+                let canExecute = !isCompletedHistory;
+                if (!isCompletedHistory && row.assignment_status === 'ASSIGNED') {
                     try {
                         await this.authorizationService.assignmentOfferResponse(tx, {
                             task, assignment, actorUserId, action: 'ACCEPT',
@@ -727,7 +728,7 @@ class DeliveryTaskService {
                         });
                         canExecute = false;
                     }
-                } else {
+                } else if (!isCompletedHistory) {
                     await this.authorizationService.assignedActorTaskExecution(tx, {
                         task, assignment, actor: { type: 'INTERNAL_USER', userId: actorUserId },
                         allowFailedTask: true,
@@ -761,18 +762,20 @@ class DeliveryTaskService {
                     workerContactPhone: row.worker_contact_phone,
                     canExecute,
                     businessName: row.business_name,
-                    ...(canExecute ? {
+                    ...(canExecute || isCompletedHistory ? {
                         orderId: row.order_id,
-                        orderVersion: Number(row.order_version),
-                        orderState: row.order_status,
-                        recipientName: row.recipient_name ?? null,
-                        maskedContact: row.recipient_phone_last_four ? {
-                            kind: 'MASKED_PHONE',
-                            display: `•••• ${row.recipient_phone_last_four}`,
-                            relayAvailable: false,
-                        } : null,
-                        address: Object.fromEntries(Object.entries(address).filter(([, value]) => value != null && value !== '')),
-                        items: Array.isArray(row.items) ? row.items : [],
+                        ...(canExecute ? {
+                            orderVersion: Number(row.order_version),
+                            orderState: row.order_status,
+                            recipientName: row.recipient_name ?? null,
+                            maskedContact: row.recipient_phone_last_four ? {
+                                kind: 'MASKED_PHONE',
+                                display: `•••• ${row.recipient_phone_last_four}`,
+                                relayAvailable: false,
+                            } : null,
+                            address: Object.fromEntries(Object.entries(address).filter(([, value]) => value != null && value !== '')),
+                            items: Array.isArray(row.items) ? row.items : [],
+                        } : {}),
                     } : {}),
                     assignedAt: row.assigned_at,
                     acceptedAt: row.accepted_at,

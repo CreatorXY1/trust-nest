@@ -1,6 +1,6 @@
 export default function AnnouncementBar() {
   return (
-    <div className="tn-announcement" role="region" aria-label="TrustNest marketplace benefits">
+    <div className="tn-announcement" role="region" aria-label="Home Essential & Tools Portal marketplace benefits">
       <div className="page-container tn-announcement__inner">
         <p className="tn-announcement__message">
           <span className="tn-announcement__dot" aria-hidden="true" />

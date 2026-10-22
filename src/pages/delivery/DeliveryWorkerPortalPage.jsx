@@ -177,7 +177,7 @@ export default function DeliveryWorkerPortalPage() {
         <p>Choose the display that feels comfortable for your route.</p></div></div>
       <button type="button" className="delivery-settings-row" onClick={toggleTheme} aria-pressed={theme === 'dark'}>
         <span className="delivery-settings-row__icon">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</span>
-        <span><strong>Dark mode</strong><small>Applies your saved TrustNest theme preference.</small></span>
+        <span><strong>Dark mode</strong><small>Applies your saved Home Essential & Tools Portal theme preference.</small></span>
         <span className={`delivery-switch${theme === 'dark' ? ' is-on' : ''}`} aria-label={`Dark mode ${theme === 'dark' ? 'on' : 'off'}`}><span /></span>
       </button>
       <div className="delivery-settings-row delivery-settings-row--static">
@@ -200,7 +200,7 @@ export default function DeliveryWorkerPortalPage() {
     </header>
 
     {view === 'dashboard' && <section className="delivery-hero" aria-label="Delivery summary">
-      <div><span className="delivery-hero__eyebrow">TRUSTNEST DELIVERY</span>
+      <div><span className="delivery-hero__eyebrow">HOME ESSENTIAL &amp; TOOLS PORTAL DELIVERY</span>
         <h2>{counts.pending ? 'You have deliveries waiting for a response.' : 'Ready for your next delivery?'}</h2>
         <p>{counts.total} assigned {counts.total === 1 ? 'delivery' : 'deliveries'} · {counts.active} in progress · {counts.pending} need your response</p>
         <button className="delivery-hero__action" type="button" onClick={() => openTasks()}>

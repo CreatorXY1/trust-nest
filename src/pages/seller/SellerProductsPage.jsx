@@ -675,7 +675,7 @@ export default function SellerProductsPage() {
               {!isStoreHubSeller && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
                 <Field label="Marketplace currency">
                   <input id="seller-marketplace-currency" style={{ ...T.input, opacity: .7, cursor: 'not-allowed' }} value="PHP" readOnly aria-describedby="seller-marketplace-currency-help" />
-                  <span id="seller-marketplace-currency-help" style={{ display: 'block', marginTop: 4, fontSize: 11, color: 'var(--sv-dim)' }}>TrustNest uses PHP for this Davao City marketplace.</span>
+                  <span id="seller-marketplace-currency-help" style={{ display: 'block', marginTop: 4, fontSize: 11, color: 'var(--sv-dim)' }}>Home Essential & Tools Portal uses PHP for this Davao City marketplace.</span>
                 </Field>
                 <Field label={`Original price (${sym})`}>
                   <input type="number" min="0" step="0.01" style={T.input} value={form.originalPrice} onChange={(e) => setF({ originalPrice: e.target.value })} />

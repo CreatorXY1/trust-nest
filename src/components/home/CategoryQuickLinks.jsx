@@ -47,7 +47,7 @@ export default function CategoryQuickLinks({ products = [] }) {
         <div>
           <p className="tn-section-eyebrow">What buyers are exploring</p>
           <h2 id="categories-title" className="tn-section-title">Most popular categories</h2>
-          <p className="tn-section-description">Browse the categories represented in TrustNest&apos;s most popular listings.</p>
+          <p className="tn-section-description">Browse the categories represented in Home Essential & Tools Portal&apos;s most popular listings.</p>
         </div>
         <RailControls
           railId={railId}

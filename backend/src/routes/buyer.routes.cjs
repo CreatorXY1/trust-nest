@@ -26,6 +26,7 @@ function createBuyerController(deps) {
         sanitizeText: deps.sanitizeText,
         resolveSenderRole: deps.resolveSenderRole,
         updateTrustScoreOnEvent: deps.updateTrustScoreOnEvent,
+        createNotification: deps.createNotification,
     });
     return new BuyerController({
         buyerService,

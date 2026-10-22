@@ -118,7 +118,7 @@ export function DealOfTheDaySection({ products = [], loading = false, error = ''
       <div className="tn-deal-intro">
         <p className="tn-section-eyebrow">Deal of the day</p>
         <h2 id="deal-title" className="tn-section-title">{maxDiscount ? `Up to ${maxDiscount}% off` : 'Current local shop offers'}<br />home essentials</h2>
-        <p className="tn-deal-status">Live pricing from the TrustNest production catalog.</p>
+        <p className="tn-deal-status">Live pricing from the Home Essential & Tools Portal production catalog.</p>
         <Link className="tn-cta tn-cta--gold" to="/products">Browse current listings <ArrowRight aria-hidden="true" /></Link>
       </div>
       <div className="tn-deal-products">

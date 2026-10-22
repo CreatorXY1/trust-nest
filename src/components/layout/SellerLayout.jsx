@@ -6,6 +6,7 @@ import { PageLoader } from '../ui/Spinner';
 import { initials } from '../../utils/formatters';
 import BrandLogo from './BrandLogo';
 import NotificationBell from '../notifications/NotificationBell';
+import { useNotifications } from '../../context/NotificationContext';
 import '../../pages/seller/styles/material-dark.css';
 import '../../pages/seller/styles/seller-portal-redesign.css';
 
@@ -259,6 +260,12 @@ const SELLER_SHELL_STYLES = `
   content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
   width: 3px; height: 56%; background: var(--accent); border-radius: 0 3px 3px 0;
 }
+.md-sidebar__badge {
+  margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; background: var(--danger, #EF4444); color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 1; flex-shrink: 0;
+}
 .md-shell.is-collapsed .md-sidebar__link span { display: none; }
 .md-shell.is-collapsed .md-sidebar__link { justify-content: center; padding: 12px 0; margin-right: 14px; border-radius: var(--radius-md); }
 .md-shell.is-collapsed .md-sidebar__link--active::before { display: none; }
@@ -426,6 +433,10 @@ const sellerNav = [
 function SellerNav({ onNavigate, collapsed }) {
   const navigate = useNavigate();
   const { storeHubContext } = useAuth();
+  const { notifications, markRead } = useNotifications();
+  const unreadOrderNotifications = notifications.filter((notification) =>
+    notification.type === 'ORDER_CREATED' && !notification.isRead
+  );
   const [resumeStep, setResumeStep] = useState(null); // null = fully approved / unknown
   const visibleSections = storeHubContext
     ? sellerNav.map((section) => ({ ...section, links: section.links.filter((link) => link.to !== '/seller/escrow') }))
@@ -489,7 +500,12 @@ function SellerNav({ onNavigate, collapsed }) {
             <NavLink
               key={link.to}
               to={link.to}
-              onClick={onNavigate}
+              onClick={() => {
+                if (link.to === '/seller/orders') {
+                  unreadOrderNotifications.forEach((notification) => { void markRead(notification.id); });
+                }
+                onNavigate?.();
+              }}
               title={collapsed ? link.label : undefined}
               className={({ isActive }) =>
                 `md-sidebar__link${isActive ? ' md-sidebar__link--active' : ''}`
@@ -497,6 +513,11 @@ function SellerNav({ onNavigate, collapsed }) {
             >
               <i className={`ti ${link.icon}`} />
               <span>{link.label}</span>
+              {link.to === '/seller/orders' && unreadOrderNotifications.length > 0 && (
+                <span className="md-sidebar__badge" aria-label={`${unreadOrderNotifications.length} new orders`}>
+                  {unreadOrderNotifications.length > 99 ? '99+' : unreadOrderNotifications.length}
+                </span>
+              )}
             </NavLink>
           ))}
         </div>
@@ -581,7 +602,7 @@ function SellerShell({ children }) {
     ?? user?.store_name
     ?? user?.business_name
     ?? user?.company_name
-    ?? 'TrustNest Seller';
+    ?? 'Home Essential & Tools Portal Seller';
   const roleLabel = storeHubContext?.relationshipType === 'SELLER'
     ? 'Seller'
     : user?.seller_type === 'business' ? 'Business Seller' : 'Seller';
@@ -769,7 +790,7 @@ function SellerShell({ children }) {
           <div className="md-content">{children}</div>
           <footer className="md-footer">
             <div className="md-footer__left">
-              <span>TrustNest Seller Portal</span>
+              <span>Home Essential & Tools Portal Seller Portal</span>
               <NavLink to="/seller/feedback">Feedback</NavLink>
               <NavLink to="/seller/settings?tab=appearance">Appearance</NavLink>
             </div>

@@ -251,7 +251,7 @@ describe('Property 1 — Bug Condition: Locked Fields Overwritten by Null API Re
     // EXPECTED BEHAVIOR after fix: NO location error is shown
     // ACTUAL (unfixed): the location error IS shown, blocking progression
     const errorBanner = screen.queryByText(
-      /TrustNest seller businesses must operate in Davao City, Davao del Sur, Philippines/i,
+      /Home Essential & Tools Portal seller businesses must operate in Davao City, Davao del Sur, Philippines/i,
     );
     // This expect will FAIL on unfixed code because the error WILL be present
     expect(errorBanner).not.toBeInTheDocument();

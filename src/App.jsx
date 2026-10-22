@@ -78,7 +78,7 @@ function PortalAwareChrome({ isDeliveryHost }) {
   const isStoreHubManager = location.pathname === '/manager';
 
   useEffect(() => {
-    document.title = isDeliveryPortal ? 'TrustNest Delivery Portal' : 'TrustNest — Shop with Confidence';
+    document.title = isDeliveryPortal ? 'Home Essential & Tools Portal Delivery Portal' : 'Home Essential & Tools Portal — Shop with Confidence';
     document.body.classList.toggle('storehub-manager-active', isStoreHubManager);
     return () => document.body.classList.remove('storehub-manager-active');
   }, [isDeliveryPortal, isStoreHubManager]);

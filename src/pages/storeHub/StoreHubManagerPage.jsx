@@ -334,7 +334,7 @@ function OverviewModule({ ctx, onNavigate }) {
             <div style={{ background: 'var(--hub-card-low)', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--hub-border)' }}>
               <p className="hub-body-sm">
                 {isVerified
-                  ? 'Business accreditation is active. Documents on file with TrustNest.'
+                  ? 'Business accreditation is active. Documents on file with Home Essential & Tools Portal.'
                   : 'Verification is pending Admin review. Upload required documents.'}
               </p>
             </div>
@@ -488,7 +488,7 @@ function OverviewModule({ ctx, onNavigate }) {
                 </div>
                 <div>
                   <h4 className="hub-section-title" style={{ fontSize: 16 }}>Escrow & Vault State</h4>
-                  <p className="hub-body-sm">TrustNest secure escrow protection</p>
+                  <p className="hub-body-sm">Home Essential & Tools Portal secure escrow protection</p>
                 </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--hub-card-low)', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--hub-border)', marginBottom: 16 }}>
@@ -516,7 +516,7 @@ function OverviewModule({ ctx, onNavigate }) {
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <p className="hub-body-sm" style={{ flex: 1, marginRight: 12, lineHeight: 1.5 }}>
-                  Protected under TrustNest Hub Guarantee Protocol.
+                  Protected under Home Essential & Tools Portal Hub Guarantee Protocol.
                 </p>
                 <button type="button" className="hub-btn-ghost" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => onNavigate('verification')}>
                   Verify
@@ -1047,7 +1047,7 @@ function WorkforceModule({ ctx, active }) {
         <div style={{ padding: 16, border: '1px solid rgba(245,158,11,0.4)', borderRadius: 12, background: 'rgba(245,158,11,0.06)' }}>
           <p className="hub-label">One-Time Account Setup Code</p>
           <p className="hub-body-sm" style={{ marginTop: 4, marginBottom: 12 }}>
-            Employee ID: <span className="hub-mono">{lastEmployeeId}</span> — Share this code directly with the employee. TrustNest will not show it again after you leave this page.
+            Employee ID: <span className="hub-mono">{lastEmployeeId}</span> — Share this code directly with the employee. Home Essential & Tools Portal will not show it again after you leave this page.
           </p>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <code className="hub-mono" style={{ flex: 1, minWidth: 200, padding: '10px 14px', background: 'var(--hub-card)', border: '1px solid var(--hub-border)', borderRadius: 8, wordBreak: 'break-all', fontSize: 13 }}>
@@ -1344,7 +1344,7 @@ function CatalogModule({ ctx, active }) {
         </p>
         {escrowFeePercent !== null && (
           <div className="hub-alert hub-alert-info" style={{ marginBottom: 16 }}>
-            <Icon name="info" size={14} /> Escrow fee rate: <strong>{escrowFeePercent}%</strong> — set by the TrustNest Admin Finance team. This rate cannot be modified by managers.
+            <Icon name="info" size={14} /> Escrow fee rate: <strong>{escrowFeePercent}%</strong> — set by the Home Essential & Tools Portal Admin Finance team. This rate cannot be modified by managers.
           </div>
         )}
         <form onSubmit={submit} className="hub-form-grid hub-catalog-grid">
@@ -1716,7 +1716,7 @@ function BusinessProfileImageCard({ ctx }) {
         <div>
           <h3 className="hub-section-title">Business profile image</h3>
           <p className="hub-body" style={{ marginTop: 4, maxWidth: 620 }}>
-            This image appears as the circular avatar for your verified shop on the TrustNest homepage. If you do not add one, shoppers see the store icon instead.
+            This image appears as the circular avatar for your verified shop on the Home Essential & Tools Portal homepage. If you do not add one, shoppers see the store icon instead.
           </p>
         </div>
         <div aria-label={profileImageUrl ? 'Current business profile image' : 'Default store icon'} style={{ width: 84, height: 84, borderRadius: '50%', overflow: 'hidden', display: 'grid', placeItems: 'center', flexShrink: 0, background: 'var(--hub-card-low)', border: '1px solid var(--hub-border)', color: 'var(--hub-text-muted)' }}>
@@ -1803,9 +1803,9 @@ function Sidebar({ ctx, activeModule, onNavigate, sidebarWidth, onResizerMouseDo
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20, overflow: 'hidden' }}>
           {/* Brand */}
           <div style={{ padding: '0 8px', display: 'flex', alignItems: 'center', gap: 12 }}>
-            <img src="/trustnest-logo-icon.png" alt="TrustNest logo" style={{ width: 40, height: 40, borderRadius: 10, objectFit: 'contain', flexShrink: 0, background: '#fff', padding: 3 }} />
+            <img src="/trustnest-logo-icon.png" alt="Home Essential & Tools Portal logo" style={{ width: 40, height: 40, borderRadius: 10, objectFit: 'contain', flexShrink: 0, background: '#fff', padding: 3 }} />
             <div style={{ overflow: 'hidden' }}>
-              <p className="hub-sidebar-brand-name" style={{ fontFamily: 'var(--font-hub-heading)', fontSize: 18, fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>TrustNest</p>
+              <p className="hub-sidebar-brand-name" style={{ fontFamily: 'var(--font-hub-heading)', fontSize: 18, fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Home Essential & Tools Portal</p>
               <p className="hub-sidebar-brand-subtitle" style={{ fontSize: 11, fontWeight: 500, marginTop: 1, whiteSpace: 'nowrap' }}>Hub Manager Portal</p>
             </div>
           </div>
@@ -2121,7 +2121,7 @@ export default function StoreHubManagerPage() {
           {/* Footer */}
           <footer style={{ marginTop: 40, paddingTop: 20, borderTop: '1px solid var(--hub-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <p className="hub-body-sm">
-              © {new Date().getFullYear()} TrustNest · Store Hub Manager Portal
+              © {new Date().getFullYear()} Home Essential & Tools Portal · Store Hub Manager Portal
             </p>
             <div style={{ display: 'flex', gap: 16 }}>
               <button type="button" className="hub-body-sm" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--hub-text-muted)', padding: 0 }}>

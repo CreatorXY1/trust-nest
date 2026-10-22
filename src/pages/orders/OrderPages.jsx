@@ -621,7 +621,7 @@ export function OrderDetailPage() {
             <article className="glass rounded-2xl p-5">
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-display font-semibold">Protected by TrustNest Escrow</h2>
+                  <h2 className="text-xl font-display font-semibold">Protected by Home Essential & Tools Portal Escrow</h2>
                   <p className="text-sm text-slate-muted mt-1">Funds are secured until delivery is verified or the release window expires.</p>
                 </div>
                 <span className="tn-order-protected-status rounded-full border px-3 py-1 text-xs font-semibold">Protected</span>

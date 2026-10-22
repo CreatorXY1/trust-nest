@@ -22,7 +22,7 @@ export function PageLoader() {
             <ShieldIcon className="w-5 h-5 text-gold-400" />
           </div>
         </div>
-        <p className="text-slate-muted text-sm animate-pulse">Loading TrustNest…</p>
+        <p className="text-slate-muted text-sm animate-pulse">Loading Home Essential & Tools Portal…</p>
       </div>
     </div>
   );

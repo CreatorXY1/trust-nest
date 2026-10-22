@@ -26,10 +26,10 @@ export default function WhyTrustNestSection() {
   return (
     <section id="why-trustnest" className="tn-home-section tn-value-section" aria-labelledby="why-trustnest-title">
       <div className="tn-value-section__intro">
-        <p className="tn-section-eyebrow">Why TrustNest</p>
+        <p className="tn-section-eyebrow">Why Home Essential & Tools Portal</p>
         <h2 id="why-trustnest-title" className="tn-section-title">A better way to shop local.</h2>
         <p className="tn-section-description">
-          TrustNest gives product discovery the context it deserves, so you can shop useful things with a clearer sense of who you are buying from and what happens next.
+          Home Essential & Tools Portal gives product discovery the context it deserves, so you can shop useful things with a clearer sense of who you are buying from and what happens next.
         </p>
       </div>
 

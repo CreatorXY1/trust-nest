@@ -79,7 +79,7 @@ export function StoreHubStatusPage() {
       <p className="mt-4 text-slate-600">
         {managerSetup
           ? 'Your shop is awaiting verification. The Manager account can continue with permitted setup tasks; selling and delivery operations remain unavailable.'
-          : `This shop is not available for work activity while its verification status is ${status.toLowerCase()}. Contact your business Manager or TrustNest support for help.`}
+          : `This shop is not available for work activity while its verification status is ${status.toLowerCase()}. Contact your business Manager or Home Essential & Tools Portal support for help.`}
       </p>
       <button type="button" className="mt-8 rounded-xl border border-slate-300 px-4 py-2 font-semibold text-slate-700" onClick={logout}>Sign out</button>
     </main>

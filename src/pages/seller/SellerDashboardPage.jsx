@@ -88,7 +88,7 @@ function OnboardingStatusBanner({ onboarding }) {
         )}
         {['SUBMITTED', 'UNDER_REVIEW'].includes(normalizedStatus) && (
           <p className="tn-onboarding__sub">
-            TrustNest is reviewing your application. Selling will be enabled once all requirements are verified.
+            Home Essential & Tools Portal is reviewing your application. Selling will be enabled once all requirements are verified.
           </p>
         )}
         {normalizedStatus === 'NEEDS_RESUBMISSION' && (
@@ -209,7 +209,7 @@ function HeroRevenueCard({ amount, sparkline, changePct }) {
       <div className="tn-hero__info">
         <div className="tn-hero__eyebrow">
           <i className="ti ti-wallet" />
-          Revenue, this period
+          Released revenue
         </div>
         <p className="tn-hero__value">{amount}</p>
         {trendUp !== null && (
@@ -262,7 +262,7 @@ function SalesOverview({ chartData, activeFilter, onFilterChange, loading }) {
       <div className="tn-sales__header">
         <div>
           <h3 id="tn-sales-heading" className="tn-card__title">Sales overview</h3>
-          <p className="tn-card__subtitle">Completed revenue across the selected period</p>
+          <p className="tn-card__subtitle">Revenue released to the seller across the selected period</p>
         </div>
         <div className="tn-tabs" role="tablist" aria-label="Date range">
           {DASHBOARD_RANGE_OPTIONS.map(({ label, value }) => (
@@ -483,7 +483,7 @@ export default function SellerDashboardPage() {
 
   const chartData = dashboard?.charts?.revenueByDay ?? [];
   const recentOrders = dashboard?.recentOrders ?? [];
-  const grossRevenue = formatAmount(dashboard?.metrics?.grossRevenue ?? 0);
+  const releasedRevenue = formatAmount(dashboard?.metrics?.releasedRevenue ?? 0);
   const revenueChangePct = dashboard?.metrics?.revenueChangePct;
 
   return (
@@ -616,7 +616,7 @@ export default function SellerDashboardPage() {
       {error && <div className="tn-error">{error}</div>}
 
       <div className="tn-dashboard__metrics">
-        <HeroRevenueCard amount={grossRevenue} sparkline={chartData} changePct={revenueChangePct} />
+        <HeroRevenueCard amount={releasedRevenue} sparkline={chartData} changePct={revenueChangePct} />
         <div className="tn-kpi-grid">
           {loading && !dashboard
             ? Array.from({ length: 3 }).map((_, index) => (

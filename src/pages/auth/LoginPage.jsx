@@ -418,7 +418,7 @@ export default function LoginPage() {
             />
           </div>
 
-          <p className="tn-auth-signup">New to TrustNest? <Link to="/register?type=buyer" className="tn-auth-link">Create an account</Link></p>
+          <p className="tn-auth-signup">New to Home Essential & Tools Portal? <Link to="/register?type=buyer" className="tn-auth-link">Create an account</Link></p>
         </article>
       </AuthExperienceShell>
     </>

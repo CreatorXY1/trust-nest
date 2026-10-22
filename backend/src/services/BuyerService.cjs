@@ -94,6 +94,7 @@ class BuyerService {
         sanitizeText,
         resolveSenderRole,
         updateTrustScoreOnEvent,
+        createNotification,
     }) {
         this.buyerRepository = buyerRepository;
         this.uuid = uuid;
@@ -112,6 +113,7 @@ class BuyerService {
         this.sanitizeText = sanitizeText;
         this.resolveSenderRole = resolveSenderRole;
         this.updateTrustScoreOnEvent = updateTrustScoreOnEvent;
+        this.createNotification = createNotification;
     }
 
     listCart() {
@@ -240,7 +242,7 @@ class BuyerService {
             seenProductIds.add(item.productId);
         }
 
-        return this.buyerRepository.withTransaction(async (client) => {
+        const orderResult = await this.buyerRepository.withTransaction(async (client) => {
             const existingOrder = await this.buyerRepository.findOrderByCheckoutKey(client, userId, checkoutKey);
             if (existingOrder) {
                 return {
@@ -403,8 +405,23 @@ class BuyerService {
                     : 'Order created; awaiting payment confirmation',
             });
 
-            return { orderId, total, status: initialStatus };
+            return {
+                order: { orderId, total, status: initialStatus },
+                sellerUserIds: [...new Set(products.map((product) => product.seller_id).filter(Boolean))],
+            };
         });
+
+        if (orderResult.sellerUserIds?.length && this.createNotification) {
+            await Promise.all(orderResult.sellerUserIds.map((sellerUserId) => this.createNotification(
+                sellerUserId,
+                'ORDER_CREATED',
+                'New order received',
+                `A buyer submitted order ${orderResult.order.orderId}. Review it in your Orders page.`,
+                { orderId: orderResult.order.orderId }
+            )));
+        }
+
+        return orderResult.order ?? orderResult;
     }
 
     async confirmReceipt({ orderId, userId, ip, userAgent }) {

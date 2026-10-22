@@ -219,7 +219,7 @@ export default function SellerSettingsPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 22, minWidth: 0 }}>
           {activeTab === 'business' && (
             isStoreHubSeller ? (
-              <SectionCard icon="ti-briefcase" title="Business information" note="Business identity, legal records, and verification are managed through the Store Hub Manager and TrustNest review process.">
+              <SectionCard icon="ti-briefcase" title="Business information" note="Business identity, legal records, and verification are managed through the Store Hub Manager and Home Essential & Tools Portal review process.">
                 <div style={T.cardBody}>
                   <p style={{ margin: 0, color: 'var(--sv-text)', fontWeight: 700 }}>{storeHubContext.businessName ?? 'Your business'}</p>
                   <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13.5, lineHeight: 1.6 }}>Your Seller account is linked to this business. Only the Manager can manage business administration and payout destination submission.</p>
@@ -313,7 +313,7 @@ export default function SellerSettingsPage() {
             isStoreHubSeller ? <StoreHubPayoutPanel role="SELLER" /> : <SectionCard icon="ti-wallet" title="Payout method" note="Payout details are encrypted, masked after saving, and verified separately from business compliance.">
               <div style={T.cardBody}>
                 <div style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--sv-border-dim)', background: 'var(--sv-surface-soft)', color: 'var(--sv-muted)', fontSize: 12.5 }}>
-                  Marketplace currency is fixed to <strong style={{ color: 'var(--sv-text)' }}>PHP</strong> for TrustNest&apos;s Davao City deployment. Currency selection is not available.
+                  Marketplace currency is fixed to <strong style={{ color: 'var(--sv-text)' }}>PHP</strong> for Home Essential & Tools Portal&apos;s Davao City deployment. Currency selection is not available.
                 </div>
                 {onboardingLoading ? (
                   <p style={{ margin: 0, color: 'var(--sv-muted)', fontSize: 13 }}>Loading payout status…</p>

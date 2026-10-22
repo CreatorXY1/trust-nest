@@ -125,7 +125,7 @@ function PageShell({ children, isDark }) {
               textWrapperClassName="leading-tight"
             />
             <div className="sh-rail__copy">
-              <h1 id="registration-title">Register Your Business Shop with TrustNest</h1>
+              <h1 id="registration-title">Register Your Business Shop with Home Essential & Tools Portal</h1>
               <p>Join our growing marketplace and get your business in front of more customers. It’s quick, easy, and free to get started.</p>
             </div>
             <div className="sh-rail__steps" ref={setStepperSlot} />
@@ -507,7 +507,7 @@ function Step1AccountSetup({ accountForm, setAccountForm, onContinue, isDark }) 
   }
   return <section className="rounded-2xl border border-slate-200 bg-white p-6">
     <h2 className="text-lg font-extrabold">Step 1: Owner-designated Manager</h2>
-    <p className="mt-2 text-sm text-slate-600">The business Owner submits these employee details to TrustNest Admin. The Owner does not create a Store Hub account. Admin provisions the Manager account after the business is verified.</p>
+    <p className="mt-2 text-sm text-slate-600">The business Owner submits these employee details to Home Essential & Tools Portal Admin. The Owner does not create a Store Hub account. Admin provisions the Manager account after the business is verified.</p>
     <ErrorBanner message={error} />
     <form className="mt-5 grid gap-4" onSubmit={submit} noValidate>
       <div className="sh-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
@@ -573,7 +573,7 @@ function Step2BusinessIdentity({
       <ErrorBanner message={error} />
 
       <form onSubmit={handleContinue} noValidate>
-        <SectionHead title="Public Brand Identity" subtitle="Customer-facing store name displayed on TrustNest Marketplace" isDark={isDark} />
+        <SectionHead title="Public Brand Identity" subtitle="Customer-facing store name displayed on Home Essential & Tools Portal Marketplace" isDark={isDark} />
         <FieldGroup label="Store / Brand Name" hint="required · max 180" required isDark={isDark}>
           <TextInput
             value={businessForm.storeBrandName}
@@ -619,7 +619,7 @@ function Step2BusinessIdentity({
           </FieldGroup>
         </div>
 
-        <SectionHead title="Davao City Location" subtitle="TrustNest Store Hub is currently localized to Davao City, Philippines" isDark={isDark} />
+        <SectionHead title="Davao City Location" subtitle="Home Essential & Tools Portal Store Hub is currently localized to Davao City, Philippines" isDark={isDark} />
         <FieldGroup label="Street Address" hint="required · max 240" required isDark={isDark}>
           <TextInput
             value={businessForm.businessAddress}
@@ -1275,12 +1275,12 @@ function ExistingRelationshipNotice({ user, storeHubContext, isDark }) {
         Active Store Hub Account Detected
       </h2>
       <p style={{ fontSize: 14, color: isDark ? '#94a3b8' : '#475569', lineHeight: 1.7, marginBottom: 8 }}>
-        The TrustNest account <strong style={{ color: '#a5b4fc' }}>{user?.email}</strong> is already registered as a{' '}
+        The Home Essential & Tools Portal account <strong style={{ color: '#a5b4fc' }}>{user?.email}</strong> is already registered as a{' '}
         <strong style={{ color: isDark ? '#f8fafc' : '#0f172a' }}>{role}</strong> for{' '}
         <strong style={{ color: isDark ? '#f8fafc' : '#0f172a' }}>{businessName}</strong>.
       </p>
       <p style={{ fontSize: 14, color: isDark ? '#94a3b8' : '#475569', lineHeight: 1.7, marginBottom: 24 }}>
-        Each TrustNest account is bound to a single Store Hub business. To register a different business, please use a separate TrustNest account.
+        Each Home Essential & Tools Portal account is bound to a single Store Hub business. To register a different business, please use a separate Home Essential & Tools Portal account.
       </p>
       <button
         type="button"

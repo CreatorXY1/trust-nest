@@ -31,7 +31,7 @@ export default function VerifyEmailPage() {
   return (
     <div className="mx-auto max-w-xl">
       <article className="glass rounded-2xl p-6 md:p-8 text-center">
-        <p className="seller-auth-card__eyebrow">TrustNest Account Security</p>
+        <p className="seller-auth-card__eyebrow">Home Essential & Tools Portal Account Security</p>
         <h1 className="text-3xl font-display font-bold">Email verification</h1>
         <p className={`mt-4 rounded-xl border px-4 py-3 text-sm ${state.loading ? 'border-blue-200 bg-blue-50 text-blue-700' : state.success ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-700'}`}>
           {state.loading ? 'Verifying your email address…' : state.message}

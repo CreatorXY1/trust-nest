@@ -104,11 +104,15 @@ class SellerRepository {
              JOIN order_items oi ON oi.order_id = o.id
             WHERE ${itemScope}
               AND o.status='COMPLETED') AS completed_orders,
-          (SELECT COALESCE(SUM(oi.quantity * oi.price), 0)::numeric(14,2)
-             FROM orders o
-             JOIN order_items oi ON oi.order_id = o.id
-            WHERE ${itemScope}
-              AND o.status='COMPLETED') AS gross_revenue`,
+          (SELECT COALESCE(SUM(sr.amount), 0)::numeric(14,2)
+             FROM settlement_releases sr
+            WHERE sr.status = 'COMPLETED'
+              AND EXISTS (
+                SELECT 1 FROM order_items oi
+                 WHERE oi.order_id = sr.order_id
+                   AND oi.seller_id = sr.seller_id
+                   AND ${itemScope}
+              )) AS released_revenue`,
                 [ownerId]
             ),
             this.db.query(
@@ -178,10 +182,16 @@ class SellerRepository {
             this.db.query(
                 `SELECT
                   TO_CHAR(day::date, 'Mon DD') AS label,
-                  COALESCE(SUM(CASE WHEN oi.id IS NOT NULL AND o.status = 'COMPLETED' THEN oi.quantity * oi.price ELSE 0 END), 0)::numeric(14,2) AS value
+                  COALESCE(SUM(sr.amount), 0)::numeric(14,2) AS value
              FROM generate_series(CURRENT_DATE - ($2::int - 1) * INTERVAL '1 day', CURRENT_DATE, INTERVAL '1 day') AS day
-             LEFT JOIN orders o ON o.created_at >= day AND o.created_at < day + INTERVAL '1 day'
-             LEFT JOIN order_items oi ON oi.order_id = o.id AND ${itemScope}
+             LEFT JOIN settlement_releases sr ON sr.released_at >= day AND sr.released_at < day + INTERVAL '1 day'
+              AND sr.status = 'COMPLETED'
+              AND EXISTS (
+                SELECT 1 FROM order_items oi
+                 WHERE oi.order_id = sr.order_id
+                   AND oi.seller_id = sr.seller_id
+                   AND ${itemScope}
+              )
             GROUP BY day
             ORDER BY day`,
                 [ownerId, rangeDays]

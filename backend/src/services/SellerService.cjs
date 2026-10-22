@@ -127,7 +127,7 @@ class SellerService {
                 lowStockProducts: parseInt(metrics.low_stock_products ?? 0, 10),
                 activeOrders: parseInt(metrics.active_orders ?? 0, 10),
                 completedOrders: parseInt(metrics.completed_orders ?? 0, 10),
-                grossRevenue: parseFloat(metrics.gross_revenue ?? 0),
+                releasedRevenue: parseFloat(metrics.released_revenue ?? 0),
             },
             recentOrders: data.orders.map((row) => ({
                 id: row.id,

@@ -63,7 +63,7 @@ export default function ResetPasswordPage({ portal = 'buyer' }) {
       <article className="glass rounded-2xl p-6 md:p-7">
         <h1 className="text-3xl font-display font-bold mb-2">{isSellerPortal ? 'Reset Seller Portal password' : 'Reset Password'}</h1>
         <p className="text-slate-muted mb-6">
-          Set a new password for your {isSellerPortal ? 'Seller Portal ' : 'TrustNest '}account.
+          Set a new password for your {isSellerPortal ? 'Seller Portal ' : 'Home Essential & Tools Portal '}account.
         </p>
 
         <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700 mb-4">

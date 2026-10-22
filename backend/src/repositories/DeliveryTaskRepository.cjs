@@ -383,6 +383,7 @@ class DeliveryTaskRepository {
                 AND (
                     (a.status = 'ASSIGNED' AND d.status IN ('NOT_STARTED', 'IN_PROGRESS'))
                     OR (a.status = 'ACCEPTED' AND d.status IN ('NOT_STARTED', 'IN_PROGRESS', 'FAILED'))
+                    OR (a.status = 'CLOSED' AND d.status = 'COMPLETED')
                 )
               GROUP BY d.id, a.id, o.id, b.id, dwm.contact_phone
               ORDER BY a.assigned_at NULLS LAST, d.created_at DESC, d.id
