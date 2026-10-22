@@ -632,3 +632,30 @@ The browser session could not upload a file because the browser extension lacks 
 | Production gate | `CLOSED`, version `3` | No governed write or completion confirmation performed. |
 
 **Disposition:** The rehearsal provides live prefix-write and cleanup evidence but does not clear the full application storage prerequisite. Obtain a controlled execution path using the Render IAM identity before treating S3 object operations as verified.
+
+## 35. Candidate-bound governance packet draft
+
+**Prepared:** 2026-10-22. **Target:** `DELIVERY_COMPLETION` only. **Proposed transition:** `CLOSED` → `OPEN`. **Candidate:** `79bd50a7a72d5e4c70ecc763f2f72485cc8bcc63`. **Render deployment:** `dep-dbcrajuq1p3s73d2am10` on `srv-d7962qp5pdvs73bfoc50`.
+
+### Evidence bound to this candidate
+
+| Evidence area | Current result | Reference |
+|---|---|---|
+| Candidate source and deployment | `PASS` — exact candidate is live and healthy | §33; Render deployment `dep-dbcrajuq1p3s73d2am10` |
+| Readiness implementation | `PASS` — bounded readiness batching is in the deployed candidate | §29–§31 |
+| IAM scope | `IMPROVED` — explicit `delivery-evidence/*`, `products/*`, `seller-onboarding/*`, and `store-hub-verification/*` prefixes | §33 |
+| Live S3 prefix write/cleanup | `PARTIAL` — temporary delivery-evidence prefix created and removed | §34 |
+| Application-key object rehearsal | `UNVERIFIED` — Render shell unavailable and browser file upload blocked | §34 |
+| Production gate baseline | `CLOSED`, version `3` in the last recorded read-only T0 | §31–§32 |
+
+### Required governance fields before any write
+
+| Field | Status |
+|---|---|
+| Exact bounded change window | `NOT RECORDED` |
+| Explicit residual-risk acceptance for the application-key rehearsal gap | `NOT RECORDED` |
+| Authenticated `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` operator bound to the session | `NOT VERIFIED` |
+| Fresh pre-write T0 immediately before request | `NOT TAKEN` |
+| Nine prerequisite references all truthfully `VERIFIED` for this candidate | `NOT CLEARED` — application-key S3 operations remain unverified |
+
+**Disposition:** This is a prepared evidence packet, not authorization to open the gate. Do not invoke `PUT /api/admin/delivery/runtime-gates/DELIVERY_COMPLETION`, update Neon directly, or mark the nine prerequisites `VERIFIED` until the remaining application-identity evidence is resolved or explicitly accepted through a new candidate-bound governance decision with a bounded window and fresh T0.
