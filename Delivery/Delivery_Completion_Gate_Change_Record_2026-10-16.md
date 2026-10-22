@@ -591,3 +591,27 @@ The identity policy grants put/get/delete for every object key in the bucket, wh
 | Production gate | `CLOSED`, version `3` | No gate transition was requested or performed during this inspection. |
 
 **Disposition:** AWS identity/configuration visibility is no longer unknown, but the storage foundation is not fully cleared: broad IAM object scope, no S3 versioning/replication, and no live object-operation rehearsal remain. Keep the gate closed until these are resolved or explicitly accepted for the exact candidate and window, the candidate is deployed and verified, and a fresh governed review route is complete.
+
+## 33. Authorized candidate deployment and IAM scope reduction
+
+**Observed:** 2026-10-22. **Candidate:** `79bd50a7a72d5e4c70ecc763f2f72485cc8bcc63` (`Record authenticated S3 storage review`). **Scope:** user-authorized Render deployment and AWS IAM policy update. No production database or delivery gate row was changed.
+
+### Render deployment
+
+Render manually deployed the exact candidate commit to service `srv-d7962qp5pdvs73bfoc50`. The deployment completed with status **Deploy succeeded | Live**. Render logs show the candidate checkout, successful build, release-control verification (`13 artifacts, 288 checks`), startup requirements passed, database connected, declared schema checks passed, and the public health check passed. A direct `GET https://trustnest.me/api/health` returned HTTP `200` with `{"status":"ok","db":true}` at `2026-10-22T07:07:49.200Z`.
+
+### IAM policy update
+
+The inline policy `TrustNestPrivateEvidenceAccess` was updated successfully in account `124840368275`. The former bucket-wide object resource was replaced with explicit application prefixes: `delivery-evidence/*`, `products/*`, `seller-onboarding/*`, and `store-hub-verification/*`. Delivery evidence tagging remains restricted to `delivery-evidence/*`. This is the narrowest safe scope supported by the current shared runtime identity because the same key is still used by catalog, seller, onboarding, and Store Hub verification uploads. AWS confirmed **Policy TrustNestPrivateEvidenceAccess updated**.
+
+### Updated disposition
+
+| Prerequisite area | Result | Remaining evidence |
+|---|---|---|
+| Candidate deployment | `PASS` | Render live deployment and public health response verified for exact SHA `79bd50a…`. |
+| IAM least privilege | `IMPROVED` | Shared identity still spans four known application prefixes; a dedicated delivery-only identity would be a future hardening step. |
+| Live S3 object rehearsal | `NOT RUN` | No production object was written, copied, tagged, downloaded, or deleted in this step. |
+| Storage recovery controls | `GAP` | Bucket versioning and replication remain disabled. |
+| Production gate | `CLOSED`, version `3` | No governed gate request or production completion was performed. |
+
+**Disposition:** The authorized deployment and IAM scope reduction are complete. Keep `DELIVERY_COMPLETION` closed until the remaining storage rehearsal/recovery evidence and fresh candidate-bound governance packet, risk acceptance, change window, and pre-write T0 are complete.
