@@ -165,11 +165,12 @@ export default function App() {
                       available to buyers without changing account context. */}
                     <Route element={<Layout />}>
                       <Route path="/seller/register-guide" element={<SellerRegistrationGuidePage />} />
-                      {/* Store Hub account lifecycle pages: same buyer-session
-                          boundary as the Store Hub auth entry points. */}
-                      <Route element={<StoreHubGuestLayout />}>
-                        <Route path="/store-hub/verify-owner" element={<StoreHubOwnerEmailConfirmationPage />} />
-                      </Route>
+                    </Route>
+
+                    {/* Owner verification owns the same standalone Store Hub shell as
+                        invitation setup and Manager recovery. */}
+                    <Route element={<StoreHubGuestLayout />}>
+                      <Route path="/store-hub/verify-owner" element={<StoreHubOwnerEmailConfirmationPage />} />
                     </Route>
 
                     {/* Invitation redemption owns its own shell so the buyer

@@ -184,9 +184,16 @@ jobs:
       - name: Dependency audit (high and critical findings block)
         run: |
           set +e
-          npm audit --json > "$CI_ARTIFACT_DIR/npm-audit.json" 2>&1
+          # npm writes warnings and registry diagnostics to stderr even when
+          # --json is enabled. Keep that stream out of the machine-readable
+          # report so the parser receives valid JSON.
+          npm audit --json > "$CI_ARTIFACT_DIR/npm-audit.json" 2> "$CI_ARTIFACT_DIR/npm-audit.log"
           AUDIT_EXIT_CODE=$?
           set -e
+
+          if [ -s "$CI_ARTIFACT_DIR/npm-audit.log" ]; then
+            cat "$CI_ARTIFACT_DIR/npm-audit.log" >&2
+          fi
 
           node - "$CI_ARTIFACT_DIR/npm-audit.json" "$AUDIT_EXIT_CODE" <<'NODE'
           const fs = require('node:fs');

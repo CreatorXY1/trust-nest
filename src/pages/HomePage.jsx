@@ -44,6 +44,7 @@ export default function HomePage() {
   const [searchParams] = useSearchParams();
   const [featuredProducts, setFeaturedProducts] = useState([]);
   const [newArrivals, setNewArrivals] = useState([]);
+  const [localShopProducts, setLocalShopProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [featuredError, setFeaturedError] = useState('');
   const [newArrivalsError, setNewArrivalsError] = useState('');
@@ -72,7 +73,10 @@ export default function HomePage() {
       setLoading(true);
       const results = await Promise.allSettled([
         productsAPI.list({ limit: 8, sort: 'popular' }),
-        productsAPI.list({ limit: 8, sort: 'newest' }),
+        // The product rails stay intentionally small, but the seller directory
+        // needs the complete active catalog so every business with a listing
+        // can appear in the Verified local sellers section.
+        productsAPI.list({ limit: 1000, sort: 'newest' }),
         homepageAPI.content(),
       ]);
       if (ignore) return;
@@ -84,9 +88,12 @@ export default function HomePage() {
         setFeaturedError(featuredResult.reason?.message ?? 'Featured products could not be loaded.');
       }
       if (arrivalsResult.status === 'fulfilled') {
-        setNewArrivals(normalizeProducts(arrivalsResult.value).slice(0, 8));
+        const newestProducts = normalizeProducts(arrivalsResult.value);
+        setNewArrivals(newestProducts.slice(0, 8));
+        setLocalShopProducts(newestProducts);
         setNewArrivalsError('');
       } else {
+        setLocalShopProducts([]);
         setNewArrivalsError(arrivalsResult.reason?.message ?? 'New arrivals could not be loaded.');
       }
       if (contentResult.status === 'fulfilled') {
@@ -157,7 +164,7 @@ export default function HomePage() {
         compact
       />
 
-      <LocalShopsSection products={newArrivals.length > 0 ? newArrivals : featuredProducts} />
+      <LocalShopsSection products={localShopProducts.length > 0 ? localShopProducts : featuredProducts} />
 
       <ProtectionFlowSection />
       <BuyerHelpSection mode="panels" />

@@ -6,6 +6,10 @@ function sellerName(product) {
   return typeof product?.businessName === 'string' ? product.businessName.trim() : '';
 }
 
+function sellerKey(name) {
+  return name.replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+
 function sellerLocation(product) {
   return typeof product?.businessCity === 'string' && product.businessCity.trim()
     ? product.businessCity.trim()
@@ -17,11 +21,10 @@ export default function LocalShopsSection({ products = [] }) {
   const seen = new Set();
   for (const product of products) {
     const name = sellerName(product);
-    const key = name.toLowerCase();
+    const key = sellerKey(name);
     if (!name || seen.has(key)) continue;
     seen.add(key);
     shops.push({ name, product });
-    if (shops.length === 4) break;
   }
   if (!shops.length) return null;
 

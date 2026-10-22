@@ -2346,24 +2346,19 @@
 
 .tn-home .tn-local-shops { padding-top: 3.2rem; padding-bottom: 3.2rem; }
 .tn-home .tn-local-shops__grid {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 0.85rem;
   width: 100%;
   padding: 0.2rem 0.1rem 0.75rem;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: thin;
-  scrollbar-color: var(--tn-home-line) transparent;
 }
 .tn-home .tn-local-shop {
   display: flex;
-  flex: 0 0 clamp(260px, 24vw, 320px);
+  min-width: 0;
   min-height: 174px;
   flex-direction: column;
   padding: 1rem;
   border-radius: 0.75rem !important;
-  scroll-snap-align: start;
 }
 .tn-home .tn-local-shop__seller { align-items: center; justify-content: flex-start; gap: 0.65rem; }
 .tn-local-shop__avatar { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; overflow: hidden; border: 1px solid var(--tn-home-line); border-radius: 50%; background: var(--tn-home-surface-muted); color: var(--tn-home-muted); }
