@@ -615,3 +615,20 @@ The inline policy `TrustNestPrivateEvidenceAccess` was updated successfully in a
 | Production gate | `CLOSED`, version `3` | No governed gate request or production completion was performed. |
 
 **Disposition:** The authorized deployment and IAM scope reduction are complete. Keep `DELIVERY_COMPLETION` closed until the remaining storage rehearsal/recovery evidence and fresh candidate-bound governance packet, risk acceptance, change window, and pre-write T0 are complete.
+
+## 34. Controlled live S3 rehearsal result
+
+**Observed:** 2026-10-22. **Candidate:** `79bd50a7a72d5e4c70ecc763f2f72485cc8bcc63`. **Temporary prefix:** `delivery-evidence/rehearsal-20261022-0709/`.
+
+The authenticated AWS console successfully created the temporary delivery-evidence staging prefix, confirming a live S3 write under the narrowed delivery-evidence resource scope. The temporary prefix was then submitted for deletion and the AWS deletion result reported zero failed objects; a refreshed parent listing no longer showed the rehearsal prefix. The existing `delivery-evidence/objects/` prefix was left untouched.
+
+The browser session could not upload a file because the browser extension lacks permission to access local file URLs. Render's free plan also does not provide a production shell. Consequently, file-level read/head, copy/finalize, object-tagging, and application-IAM-specific delete behavior remain **UNVERIFIED**; the console action used the authenticated AWS console session rather than the Render service key. No delivery evidence or production order data was modified.
+
+| Rehearsal operation | Result | Boundary |
+|---|---|---|
+| Create temporary prefix under `delivery-evidence/` | `PASS` | Live S3 console write; identity is the authenticated AWS console session. |
+| File upload/read/head/copy/tag | `UNVERIFIED` | Blocked by browser file-URL permission and unavailable Render production shell. |
+| Cleanup of temporary prefix | `PASS` | AWS reported no failed deletions; refreshed listing confirmed the rehearsal prefix absent. |
+| Production gate | `CLOSED`, version `3` | No governed write or completion confirmation performed. |
+
+**Disposition:** The rehearsal provides live prefix-write and cleanup evidence but does not clear the full application storage prerequisite. Obtain a controlled execution path using the Render IAM identity before treating S3 object operations as verified.
