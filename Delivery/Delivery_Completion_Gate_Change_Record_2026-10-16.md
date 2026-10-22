@@ -659,3 +659,21 @@ The browser session could not upload a file because the browser extension lacks 
 | Nine prerequisite references all truthfully `VERIFIED` for this candidate | `NOT CLEARED` — application-key S3 operations remain unverified |
 
 **Disposition:** This is a prepared evidence packet, not authorization to open the gate. Do not invoke `PUT /api/admin/delivery/runtime-gates/DELIVERY_COMPLETION`, update Neon directly, or mark the nine prerequisites `VERIFIED` until the remaining application-identity evidence is resolved or explicitly accepted through a new candidate-bound governance decision with a bounded window and fresh T0.
+
+## 36. Fresh read-only T0 and operator binding check
+
+**Observed:** 2026-10-22 15:15:45 Asia/Manila. A fresh read-only query against Neon production project `ancient-butterfly-78046931`, branch `br-crimson-math-ani0tv6z`, database `neondb` returned all five runtime gates. The current state is:
+
+| Gate | State | Version |
+|---|---|---:|
+| `CAPABILITY_MANAGEMENT` | `CLOSED` | 1 |
+| `DELIVERY_COMPLETION` | `CLOSED` | 3 |
+| `EVIDENCE_RETENTION` | `CLOSED` | 1 |
+| `EXTERNAL_PROVIDER_AUTHENTICATION` | `CLOSED` | 1 |
+| `MULTI_SELLER_DELIVERY` | `CLOSED` | 1 |
+
+`DELIVERY_COMPLETION` still carries evidence reference `DELIVERY_COMPLETION_GATE_REQUEST_REQUIRED`. The query was read-only and made no database change.
+
+The available browser sessions do not include an authenticated TrustNest governance/admin session bound to an active `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` assignment. The Neon console identity is a database-console account, not proof of application governance authorization. No operator binding is claimed.
+
+**Disposition:** The fresh T0 is complete and confirms the expected closed baseline. The change window, residual-risk acceptance, and eligible application governance session remain unresolved. The packet is not executable and no gate request was submitted.
