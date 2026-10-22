@@ -357,7 +357,7 @@ class BuyerService {
                 const itemUnitPrice = parseFloat(p.effective_seller_price ?? p.seller_price ?? p.price);
                 subtotal += itemUnitPrice * item.quantity;
                 const itemPrice = itemUnitPrice * item.quantity;
-                if (normalizedPaymentMethod === 'CARD') {
+                if (normalizedPaymentMethod !== 'COD') {
                     const feePercent = parseFloat(p.escrow_fee ?? 2.5);
                     escrowFee += itemPrice * (feePercent / 100);
                 }
