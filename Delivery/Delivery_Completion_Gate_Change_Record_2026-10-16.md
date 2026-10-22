@@ -677,3 +677,11 @@ The browser session could not upload a file because the browser extension lacks 
 The available browser sessions do not include an authenticated TrustNest governance/admin session bound to an active `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` assignment. The Neon console identity is a database-console account, not proof of application governance authorization. No operator binding is claimed.
 
 **Disposition:** The fresh T0 is complete and confirms the expected closed baseline. The change window, residual-risk acceptance, and eligible application governance session remain unresolved. The packet is not executable and no gate request was submitted.
+
+## 37. Governance-session binding attempt
+
+**Observed:** 2026-10-22 after the §36 T0. The available TrustNest browser session is a public Store Hub business-registration flow and is not authenticated as a governance administrator. The available Neon session is a database-console session and is not an application authorization context. Source inspection confirms the gate route requires `platform_governance` module access, `delivery.runtime_gate.change`, and an active `PLATFORM_GOVERNANCE` / `PLATFORM_ADMINISTRATOR` assignment.
+
+No login, credential entry, assignment creation, permission change, or gate request was attempted. The current sessions cannot truthfully bind an eligible application governance operator, so the packet remains non-executable.
+
+**Required external action:** open an already-authorized TrustNest governance/admin session for the exact candidate and bounded window. Once that session is available, repeat the T0 immediately before the governed request and re-evaluate the nine prerequisite references. Do not use the Neon console identity as a substitute for the application governance operator.
