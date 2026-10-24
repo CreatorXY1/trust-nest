@@ -673,7 +673,17 @@ function SellerShell({ children }) {
               buttonClassName="md-header__icon-btn"
               iconClassName="ti ti-bell"
               onItemClick={(notification) => {
-                if (notification.type === 'ORDER_CREATED') navigate('/seller/orders');
+                if (notification.data?.path) {
+                  navigate(notification.data.path);
+                } else if (['ORDER_CREATED', 'DELIVERY_ACCEPTED', 'DELIVERY_DECLINED', 'DELIVERY_IN_PROGRESS', 'DELIVERY_COMPLETED', 'DELIVERY_FAILED'].includes(notification.type)) {
+                  navigate('/seller/orders');
+                } else if (notification.type === 'MESSAGE') {
+                  navigate('/seller/messages');
+                } else if (notification.type?.startsWith('DISPUTE')) {
+                  navigate('/seller/disputes');
+                } else if (['TRUST_SCORE_CHANGED', 'BADGE_EARNED', 'BADGE_LOST', 'RISK_WARNING'].includes(notification.type)) {
+                  navigate('/seller/analytics');
+                }
               }}
             />
             <button

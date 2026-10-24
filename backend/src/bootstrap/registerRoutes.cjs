@@ -123,6 +123,7 @@ function registerModularRoutes(app, deps) {
         auditRepository: deliveryAuditRepository,
         evidenceService: deliveryEvidenceService,
         orderStateService,
+        createNotification: deps.createNotification,
     });
     routeDeps.deliveryTaskService = deliveryTaskService;
 

@@ -454,6 +454,20 @@ class BuyerService {
             )));
         }
 
+        if (userId && this.createNotification && orderResult?.order?.orderId) {
+            void this.createNotification(
+                userId,
+                'ORDER_PLACED',
+                'Order Placed Successfully',
+                `Your order ${orderResult.order.orderId} has been placed.`,
+                {
+                    orderId: orderResult.order.orderId,
+                    total: orderResult.order.total,
+                    path: `/orders/${orderResult.order.orderId}`,
+                }
+            );
+        }
+
         return orderResult.order ?? orderResult;
     }
 

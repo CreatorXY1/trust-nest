@@ -50,7 +50,11 @@ export default function NotificationBell({ buttonClassName = '', iconClassName =
       >
         {iconClassName ? <i aria-hidden="true" className={iconClassName} /> : <BellIcon />}
         {unreadCount > 0 && (
-          <span className="tn-notification__badge" aria-label={`${unreadCount} unread notifications`}>
+          <span
+            key={unreadCount}
+            className="tn-notification__badge tn-notification__badge--pop"
+            aria-label={`${unreadCount} unread notifications`}
+          >
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}

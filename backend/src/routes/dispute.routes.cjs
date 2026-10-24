@@ -25,7 +25,8 @@ function createDisputeController(deps) {
         io: deps.io,
         orderStateService: new OrderStateService({ repository: new OrderStateRepository() }),
         deliveryTaskRepository: new DeliveryTaskRepository(),
-        deliveryCorrectionAuditRepository: new DeliveryCorrectionAuditRepository()
+        deliveryCorrectionAuditRepository: new DeliveryCorrectionAuditRepository(),
+        createNotification: deps.createNotification,
     });
     return new DisputeController({
         disputeService,

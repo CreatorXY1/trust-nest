@@ -1935,6 +1935,12 @@ function TopBar({ user, activeModule, theme, onToggleTheme, onMobileMenuOpen, on
               STORE_HUB_VERIFICATION_UPDATED: 'verification',
               STORE_HUB_WORKFORCE_INVITATION_ACCEPTED: 'workforce',
               STORE_HUB_PAYOUT_CHANGE_REQUESTED: 'payouts',
+              DELIVERY_ACCEPTED: 'workforce',
+              DELIVERY_DECLINED: 'workforce',
+              DELIVERY_FAILED: 'workforce',
+              DELIVERY_COMPLETED: 'workforce',
+              INVENTORY_LOW: 'catalog',
+              OUT_OF_STOCK: 'catalog',
             };
             const module = moduleByEvent[notification.type];
             if (module) onNavigate(module);

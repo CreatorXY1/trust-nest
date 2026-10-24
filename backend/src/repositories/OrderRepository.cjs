@@ -65,7 +65,8 @@ class OrderRepository {
     }
 
     async findOrderStatus(client, orderId) {
-        const result = await client.query('SELECT id, status FROM orders WHERE id=$1', [orderId]);
+        const executor = client || this.db;
+        const result = await executor.query('SELECT id, buyer_id, status FROM orders WHERE id=$1', [orderId]);
         return result.rows[0] ?? null;
     }
 }

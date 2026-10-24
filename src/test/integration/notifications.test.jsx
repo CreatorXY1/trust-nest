@@ -193,4 +193,38 @@ describe('frontend notifications', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Notifications' }));
     expect(screen.getByText('No notifications yet.')).toBeInTheDocument();
   });
+
+  it('renders pop-number badge with proper count and calls onItemClick callback', async () => {
+    const onItemClick = vi.fn();
+    const mockTask = notification({
+      id: 'task-notif-1',
+      type: 'DELIVERY_ASSIGNED',
+      title: 'New Delivery Assignment',
+      message: 'You have been assigned Order 12345.',
+      data: { orderId: '12345', path: '/delivery?view=tasks' },
+    });
+    mocks.notificationsAPI.list.mockResolvedValue({ notifications: [mockTask] });
+    mocks.notificationsAPI.unreadCount.mockResolvedValue({ count: 2 });
+
+    render(
+      <NotificationProvider>
+        <NotificationBell onItemClick={onItemClick} />
+      </NotificationProvider>
+    );
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /Notifications, 2 unread/i })).toBeInTheDocument());
+    const badge = screen.getByLabelText('2 unread notifications');
+    expect(badge).toHaveClass('tn-notification__badge');
+    expect(badge).toHaveClass('tn-notification__badge--pop');
+    expect(badge).toHaveTextContent('2');
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /Notifications, 2 unread/i }));
+    expect(screen.getByText('New Delivery Assignment')).toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByText('New Delivery Assignment'));
+    expect(onItemClick).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'task-notif-1',
+      type: 'DELIVERY_ASSIGNED',
+    }));
+  });
 });

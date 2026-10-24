@@ -14,7 +14,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 
 class DeliveryTaskService {
     constructor({ db, boundary, repository, authorizationService, idempotencyService, auditRepository,
-        evidenceService, orderStateService }) {
+        evidenceService, orderStateService, createNotification }) {
         this.db = db;
         this.boundary = boundary;
         this.repository = repository;
@@ -23,6 +23,7 @@ class DeliveryTaskService {
         this.auditRepository = auditRepository;
         this.evidenceService = evidenceService;
         this.orderStateService = orderStateService;
+        this.createNotification = createNotification;
     }
 
     // Internal application-boundary operation. It is called only after
@@ -120,6 +121,15 @@ class DeliveryTaskService {
                     governanceContext: { targetUserId: normalizedTargetUserId, predecessorAssignmentId: predecessor?.id ?? null,
                         authorityClass: 'SELLER_MANAGEMENT_GOVERNED_INTERVENTION' },
                 });
+                if (this.createNotification) {
+                    void this.createNotification(
+                        normalizedTargetUserId,
+                        'DELIVERY_ASSIGNED',
+                        'New Delivery Assignment',
+                        `You have been assigned a delivery for Order ${task.order_id}.`,
+                        { taskId, orderId: task.order_id, assignmentId: created.id, path: '/delivery?view=tasks' }
+                    );
+                }
                 return this.assignmentResult(task, created, false);
             },
         });
@@ -220,6 +230,20 @@ class DeliveryTaskService {
                     orderId: task.order_id, commandType, priorState: 'ASSIGNED', resultingState: next,
                     reason, correlationId,
                 });
+                if (this.createNotification && task.created_by) {
+                    const notifType = action === 'ACCEPT' ? 'DELIVERY_ACCEPTED' : 'DELIVERY_DECLINED';
+                    const notifTitle = action === 'ACCEPT' ? 'Delivery Accepted' : 'Delivery Declined';
+                    const notifMsg = action === 'ACCEPT'
+                        ? `Delivery partner accepted assignment for Order ${task.order_id}.`
+                        : `Delivery partner declined assignment for Order ${task.order_id}.${reason ? ` Reason: ${reason}` : ''}`;
+                    void this.createNotification(
+                        task.created_by,
+                        notifType,
+                        notifTitle,
+                        notifMsg,
+                        { taskId, orderId: task.order_id, assignmentId: assignment.id, path: '/seller/orders' }
+                    );
+                }
                 return this.assignmentResult(task, changed, false);
             },
         });
@@ -257,6 +281,15 @@ class DeliveryTaskService {
                     reason: normalizedReason, correlationId,
                     governanceContext: { authorityClass: 'SELLER_MANAGEMENT_GOVERNED_INTERVENTION' },
                 });
+                if (this.createNotification && assignment.actor_user_id) {
+                    void this.createNotification(
+                        assignment.actor_user_id,
+                        'DELIVERY_CANCELLED',
+                        'Assignment Revoked',
+                        `Delivery assignment for Order ${task.order_id} was revoked.${normalizedReason ? ` Reason: ${normalizedReason}` : ''}`,
+                        { taskId: task.id, orderId: task.order_id, path: '/delivery?view=tasks' }
+                    );
+                }
                 return this.assignmentResult(task, changed, false);
             },
         });
@@ -294,6 +327,15 @@ class DeliveryTaskService {
                     reason: normalizedReason, correlationId,
                     governanceContext: { authorityClass: 'SELLER_MANAGEMENT_GOVERNED_INTERVENTION' },
                 });
+                if (this.createNotification && assignment.actor_user_id) {
+                    void this.createNotification(
+                        assignment.actor_user_id,
+                        'DELIVERY_CANCELLED',
+                        'Assignment Cancelled',
+                        `Delivery assignment for Order ${task.order_id} was cancelled.${normalizedReason ? ` Reason: ${normalizedReason}` : ''}`,
+                        { taskId: task.id, orderId: task.order_id, path: '/delivery?view=tasks' }
+                    );
+                }
                 return this.assignmentResult(task, changed, false);
             },
         });
@@ -405,6 +447,26 @@ class DeliveryTaskService {
                 } else {
                     throw taskError('ORDER_DELIVERY_SOURCE_INVALID');
                 }
+                if (this.createNotification) {
+                    if (order.buyer_id) {
+                        void this.createNotification(
+                            order.buyer_id,
+                            'ORDER_OUT_FOR_DELIVERY',
+                            'Order Out for Delivery',
+                            `Your order ${task.order_id} is now out for delivery!`,
+                            { taskId, orderId: task.order_id, path: `/orders/${task.order_id}` }
+                        );
+                    }
+                    if (task.created_by) {
+                        void this.createNotification(
+                            task.created_by,
+                            'DELIVERY_IN_PROGRESS',
+                            'Order In Transit',
+                            `Order ${task.order_id} is out for delivery with the delivery partner.`,
+                            { taskId, orderId: task.order_id, path: '/seller/orders' }
+                        );
+                    }
+                }
                 return {
                     taskId, assignmentId: assignment.id, orderId: task.order_id,
                     taskState: changed.status, orderState: orderTransition.status,
@@ -478,6 +540,15 @@ class DeliveryTaskService {
                     reason: normalizedReason, correlationId,
                     governanceContext: { attemptNumber: Number(finalized.attempt.attempt_number) },
                 });
+                if (this.createNotification && task.created_by) {
+                    void this.createNotification(
+                        task.created_by,
+                        'DELIVERY_FAILED',
+                        'Delivery Issue Reported',
+                        `Delivery partner recorded an issue for Order ${task.order_id}: ${normalizedReason}.`,
+                        { taskId, orderId: task.order_id, outcome, path: '/seller/orders' }
+                    );
+                }
                 return {
                     taskId, assignmentId: assignment.id, taskState: outcome,
                     assignmentState: finalized.assignment.status,
@@ -552,6 +623,26 @@ class DeliveryTaskService {
                     governanceContext: { attemptNumber: Number(finalized.attempt.attempt_number),
                         orderTransition: orderTransition.status },
                 });
+                if (this.createNotification) {
+                    if (order.buyer_id) {
+                        void this.createNotification(
+                            order.buyer_id,
+                            'ORDER_DELIVERED',
+                            'Order Delivered',
+                            `Your order ${task.order_id} has been delivered. Please inspect and confirm receipt.`,
+                            { taskId, orderId: task.order_id, path: `/orders/${task.order_id}` }
+                        );
+                    }
+                    if (task.created_by) {
+                        void this.createNotification(
+                            task.created_by,
+                            'DELIVERY_COMPLETED',
+                            'Delivery Completed',
+                            `Order ${task.order_id} was marked delivered by the delivery partner.`,
+                            { taskId, orderId: task.order_id, path: '/seller/orders' }
+                        );
+                    }
+                }
                 return { taskId, assignmentId: assignment.id, orderId: task.order_id,
                     taskState: 'COMPLETED', assignmentState: finalized.assignment.status,
                     orderState: orderTransition.status, taskVersion: Number(finalized.task.version),

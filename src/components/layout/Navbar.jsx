@@ -128,7 +128,21 @@ export default function Navbar() {
             {/* Theme Toggle */}
             <ThemeToggle />
 
-            {isAuthenticated && <NotificationBell />}
+            {isAuthenticated && (
+              <NotificationBell
+                onItemClick={(notification) => {
+                  if (notification.data?.path) {
+                    navigate(notification.data.path);
+                  } else if (['ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_SHIPPED', 'ORDER_OUT_FOR_DELIVERY', 'ORDER_DELIVERED'].includes(notification.type)) {
+                    navigate(notification.data?.orderId ? `/orders/${notification.data.orderId}` : '/orders');
+                  } else if (notification.type === 'MESSAGE') {
+                    navigate('/messages');
+                  } else if (notification.type?.startsWith('DISPUTE')) {
+                    navigate('/disputes');
+                  }
+                }}
+              />
+            )}
 
             <Link
               to="/cart"

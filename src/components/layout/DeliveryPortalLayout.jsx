@@ -4,6 +4,7 @@ import { DeliveryThemeProvider, useDeliveryTheme } from '../../context/DeliveryT
 import { PageLoader } from '../ui/Spinner';
 import BrandLogo from './BrandLogo';
 import { LayoutDashboard, ListTodo, LogOut, Moon, Settings, Sun } from 'lucide-react';
+import NotificationBell from '../notifications/NotificationBell';
 import '../../pages/delivery/delivery-portal.css';
 
 export function getDeliveryPortalPaths() {
@@ -67,6 +68,15 @@ export function DeliveryPortalShell({ children }) {
               title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
               {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
             </button>
+            <NotificationBell
+              buttonClassName="delivery-icon-button delivery-portal-notification"
+              onItemClick={(notification) => {
+                if (['DELIVERY_ASSIGNED', 'DELIVERY_CANCELLED', 'DELIVERY_UPDATE'].includes(notification.type)
+                  || notification.data?.path?.includes('/delivery')) {
+                  navigate(`${paths.home}?view=tasks`);
+                }
+              }}
+            />
             {user && <span className="delivery-portal-header__user" title={user.name || user.email}>
               <span className="delivery-avatar" aria-hidden="true">{String(user.name || 'D').trim().charAt(0).toUpperCase()}</span>
               <span className="delivery-user-copy"><strong>{user.name || 'Delivery worker'}</strong><small>Delivery Partner</small></span>

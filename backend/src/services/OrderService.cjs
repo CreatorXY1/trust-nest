@@ -15,12 +15,14 @@ class OrderService {
         orderStateService,
         applicationTransitionBoundary,
         deliveryTaskService,
+        createNotification,
     }) {
         this.orderRepository = orderRepository;
         this.appendOrderTrackingEvent = appendOrderTrackingEvent;
         this.orderStateService = orderStateService;
         this.applicationTransitionBoundary = applicationTransitionBoundary;
         this.deliveryTaskService = deliveryTaskService;
+        this.createNotification = createNotification;
     }
 
     async listSellerOrders({ sellerId, businessId, status }) {
@@ -82,6 +84,18 @@ class OrderService {
                 note: normalizedNote || `Seller updated order status to ${normalizedStatus.replaceAll('_', ' ')}`,
             });
 
+            if (this.createNotification) {
+                const orderRow = await this.orderRepository.findOrderStatus(client, orderId);
+                if (orderRow?.buyer_id) {
+                    void this.createNotification(
+                        orderRow.buyer_id,
+                        'ORDER_CONFIRMED',
+                        'Order Confirmed',
+                        `Your order ${orderId} has been confirmed by the seller.`,
+                        { orderId, status: normalizedStatus, path: `/orders/${orderId}` }
+                    );
+                }
+            }
             return { success: true, status: normalizedStatus, broadcast: true };
         });
     }
@@ -107,6 +121,18 @@ class OrderService {
                 }
             },
         });
+        if (this.createNotification && result.transition?.orderId) {
+            const orderRow = await this.orderRepository.findOrderStatus(null, orderId);
+            if (orderRow?.buyer_id) {
+                void this.createNotification(
+                    orderRow.buyer_id,
+                    'ORDER_SHIPPED',
+                    'Order Dispatched',
+                    `Your order ${orderId} has been dispatched for delivery.`,
+                    { orderId, status: 'SHIPPED', path: `/orders/${orderId}` }
+                );
+            }
+        }
         return { success: true, status: result.transition.status, deliveryTask: result.task,
             replayed: result.replayed };
     }

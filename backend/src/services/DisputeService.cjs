@@ -48,6 +48,7 @@ class DisputeService {
         orderStateService,
         deliveryTaskRepository,
         deliveryCorrectionAuditRepository,
+        createNotification,
     }) {
         this.disputeRepository = disputeRepository;
         this.escrowService = escrowService;
@@ -59,6 +60,7 @@ class DisputeService {
         this.orderStateService = orderStateService;
         this.deliveryTaskRepository = deliveryTaskRepository;
         this.deliveryCorrectionAuditRepository = deliveryCorrectionAuditRepository;
+        this.createNotification = createNotification;
     }
 
     async getDisputeAnalytics() {
@@ -168,6 +170,16 @@ class DisputeService {
                 status: 'DISPUTED',
                 note: 'Buyer opened a dispute. Funds frozen.'
             });
+
+            if (this.createNotification && sellerId) {
+                void this.createNotification(
+                    sellerId,
+                    'DISPUTE_OPENED',
+                    'Dispute Opened',
+                    `A dispute was opened for Order ${orderId}. Category: ${category}.`,
+                    { disputeId, orderId, category, path: '/seller/disputes' }
+                );
+            }
 
             return { disputeId, status: 'OPEN' };
         });
@@ -409,6 +421,27 @@ class DisputeService {
                 });
 
                 await this.disputeRepository.adjustSellerTrustScore(client, dispute.seller_id, 5, 100);
+            }
+
+            if (this.createNotification) {
+                if (dispute.buyer_id) {
+                    void this.createNotification(
+                        dispute.buyer_id,
+                        'DISPUTE_RESOLVED',
+                        'Dispute Resolved',
+                        `Dispute for Order ${dispute.order_id} has been resolved: ${resolutionType.replaceAll('_', ' ')}.`,
+                        { disputeId, orderId: dispute.order_id, resolutionType, path: '/disputes' }
+                    );
+                }
+                if (dispute.seller_id) {
+                    void this.createNotification(
+                        dispute.seller_id,
+                        'DISPUTE_RESOLVED',
+                        'Dispute Resolved',
+                        `Dispute for Order ${dispute.order_id} has been resolved: ${resolutionType.replaceAll('_', ' ')}.`,
+                        { disputeId, orderId: dispute.order_id, resolutionType, path: '/seller/disputes' }
+                    );
+                }
             }
 
             return { success: true };

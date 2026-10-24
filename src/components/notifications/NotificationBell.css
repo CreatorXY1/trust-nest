@@ -21,21 +21,56 @@
   height: 1.25rem;
 }
 
+@keyframes tn-badge-pop {
+  0% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+  80% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 .tn-notification__badge {
   position: absolute;
-  top: -0.35rem;
-  right: -0.45rem;
-  min-width: 1.05rem;
-  height: 1.05rem;
-  padding: 0 0.2rem;
-  border: 2px solid currentColor;
+  top: -4px;
+  right: -5px;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 4px;
   border-radius: 999px;
-  background: #d97706;
-  color: #fff;
-  font: 700 0.625rem/0.7rem system-ui, sans-serif;
+  background: #ff4747;
+  color: #ffffff;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  border: 2px solid var(--sv-bg-card, #ffffff);
+  box-shadow: 0 2px 6px rgba(255, 71, 71, 0.45);
+  pointer-events: none;
+  animation: tn-badge-pop 0.32s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+  letter-spacing: -0.02em;
+  z-index: 2;
+}
+
+:root[data-theme="dark"] .tn-notification__badge,
+.dark .tn-notification__badge,
+[data-theme="dark"] .tn-notification__badge {
+  border-color: #1e293b;
+}
+
+.delivery-portal-shell .tn-notification__badge {
+  border-color: var(--dp-surface, #ffffff);
 }
 
 .tn-notification__panel {
@@ -114,8 +149,8 @@
 }
 
 .tn-notification__item--unread {
-  border-left: 3px solid #d97706;
-  background: var(--sv-warn-bg, #fffbeb);
+  border-left: 3px solid #ff4747;
+  background: rgba(255, 71, 71, 0.04);
 }
 
 .tn-notification__item-title {

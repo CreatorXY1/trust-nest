@@ -76,6 +76,8 @@
 .delivery-icon-button { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; color: var(--dp-muted-strong); background: var(--dp-surface); border: 1px solid var(--dp-border); border-radius: 11px; cursor: pointer; }
 .delivery-icon-button:hover { color: var(--dp-blue); border-color: var(--dp-blue); }
 .delivery-icon-button:focus-visible, .delivery-settings-row:focus-visible, .delivery-stat-card:focus-visible, .delivery-button:focus-visible { outline: 2px solid var(--dp-blue); outline-offset: 2px; }
+.delivery-portal-header .tn-notification { display: flex; align-items: center; }
+.delivery-portal-notification svg { width: 18px; height: 18px; }
 .delivery-portal-content { width: min(100%, 1640px); flex: 1; margin: 0 auto; padding: clamp(20px, 3vw, 40px); }
 .delivery-portal-footer { display: flex; justify-content: space-between; gap: 14px; padding: 14px clamp(20px, 3vw, 40px); color: var(--dp-muted); border-top: 1px solid var(--dp-border); font-size: 10px; }
 .delivery-portal-footer a { color: var(--dp-blue); text-decoration: none; }

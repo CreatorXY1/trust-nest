@@ -15,6 +15,7 @@ function createOrderController(deps) {
         orderStateService: deps.orderStateService || new OrderStateService({ repository: new OrderStateRepository() }),
         applicationTransitionBoundary: deps.applicationTransitionBoundary,
         deliveryTaskService: deps.deliveryTaskService,
+        createNotification: deps.createNotification,
     });
     return new OrderController({
         orderService,
