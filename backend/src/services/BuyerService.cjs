@@ -405,8 +405,10 @@ class BuyerService {
                     : 'Order created; awaiting payment confirmation',
             });
 
-            const storeHubSellerUserIds = storeHubAuthority.memberships.map((membership) => membership.user_id);
+            const productSellerIds = items.map((item) => productsMap[item.productId]?.seller_id).filter(Boolean);
+            const storeHubSellerUserIds = (storeHubAuthority?.memberships ?? []).map((membership) => membership.user_id);
             const sellerUserIds = [...new Set([
+                ...productSellerIds,
                 ...legacySellerIds,
                 ...storeHubSellerUserIds,
             ].filter(Boolean))];

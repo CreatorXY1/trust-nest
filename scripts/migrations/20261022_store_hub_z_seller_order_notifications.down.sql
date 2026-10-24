@@ -2,8 +2,13 @@ BEGIN;
 
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.notifications WHERE type = 'ORDER_CREATED') THEN
-    RAISE EXCEPTION 'Cannot remove ORDER_CREATED while matching notifications exist.';
+  IF EXISTS (SELECT 1 FROM public.notifications WHERE type IN (
+    'ORDER_CREATED', 'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_SHIPPED',
+    'DELIVERY_ASSIGNED', 'DELIVERY_ACCEPTED', 'DELIVERY_DECLINED', 'DELIVERY_CANCELLED',
+    'ORDER_OUT_FOR_DELIVERY', 'DELIVERY_IN_PROGRESS', 'ORDER_DELIVERED', 'DELIVERY_COMPLETED', 'DELIVERY_FAILED',
+    'DISPUTE_OPENED', 'DISPUTE_RESOLVED'
+  )) THEN
+    RAISE EXCEPTION 'Cannot remove order/delivery/dispute notification types while matching notifications exist.';
   END IF;
 END $$;
 
