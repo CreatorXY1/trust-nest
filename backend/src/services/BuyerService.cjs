@@ -331,7 +331,7 @@ class BuyerService {
             }
 
             const storeHubAuthority=await this.buyerRepository.lockStoreHubOrderAuthorities(client,storeHubSaleIdentities);
-            const activeSellerKeys=new Set(storeHubAuthority.memberships.map((row)=>`${row.business_id}:${row.user_id}`));
+            const activeSellerKeys=new Set(storeHubAuthority.memberships.filter((row)=>row.business_role==='SELLER').map((row)=>`${row.business_id}:${row.user_id}`));
             const activeCatalog=new Map(storeHubAuthority.catalog.filter((row)=>row.status==='ACTIVE').map((row)=>[`${row.business_id}:${row.id}`,row]));
             for(const product of products.filter((row)=>row.product_origin==='STORE_HUB_BUSINESS')){
                 if(!activeSellerKeys.has(`${product.business_id}:${product.seller_id}`)){
@@ -383,6 +383,7 @@ class BuyerService {
                 status: initialStatus,
             });
 
+            const stockAlerts = [];
             for (const item of items) {
                 const p = productsMap[item.productId];
                 await this.buyerRepository.createOrderItem(client, {
@@ -394,7 +395,15 @@ class BuyerService {
                     quantity: item.quantity,
                     price: p.effective_seller_price ?? p.seller_price ?? p.price,
                 });
-                await this.buyerRepository.decrementProductStock(client, item.productId, item.quantity);
+                const updated = await this.buyerRepository.decrementProductStock(client, item.productId, item.quantity);
+                if (updated && Number(updated.stock) <= 5) {
+                    stockAlerts.push({
+                        productId: item.productId,
+                        productName: updated.name ?? p.name,
+                        remainingStock: Number(updated.stock),
+                        sellerId: p.seller_id,
+                    });
+                }
             }
 
             await this.appendOrderTrackingEvent(client, {
@@ -406,12 +415,18 @@ class BuyerService {
             });
 
             const productSellerIds = items.map((item) => productsMap[item.productId]?.seller_id).filter(Boolean);
-            const storeHubSellerUserIds = (storeHubAuthority?.memberships ?? []).map((membership) => membership.user_id);
+            const storeHubSellerUserIds = (storeHubAuthority?.memberships ?? [])
+                .filter((membership) => membership.business_role === 'SELLER')
+                .map((membership) => membership.user_id);
+            const storeHubManagerUserIds = (storeHubAuthority?.memberships ?? [])
+                .filter((membership) => membership.business_role === 'MANAGER')
+                .map((membership) => membership.user_id);
             const sellerUserIds = [...new Set([
                 ...productSellerIds,
                 ...legacySellerIds,
                 ...storeHubSellerUserIds,
             ].filter(Boolean))];
+            const managerUserIds = [...new Set(storeHubManagerUserIds.filter(Boolean))];
             const notificationItems = items.map((item) => {
                 const product = productsMap[item.productId];
                 return {
@@ -423,6 +438,8 @@ class BuyerService {
             return {
                 order: { orderId, total, status: initialStatus },
                 sellerUserIds,
+                managerUserIds,
+                stockAlerts,
                 notificationDetails: {
                     items: notificationItems,
                     subtotal: Number(subtotal).toFixed(2),
@@ -432,42 +449,90 @@ class BuyerService {
             };
         });
 
-        if (orderResult.sellerUserIds?.length && this.createNotification) {
+        if (this.createNotification) {
             const details = orderResult.notificationDetails;
-            const visibleItems = details.items.slice(0, 4).map(({ name, quantity }) => `${quantity} × ${name}`);
-            const remainingCount = details.items.length - visibleItems.length;
+            const visibleItems = details?.items?.slice(0, 4).map(({ name, quantity }) => `${quantity} × ${name}`) ?? [];
+            const remainingCount = (details?.items?.length ?? 0) - visibleItems.length;
             const itemSummary = `${visibleItems.join(', ')}${remainingCount > 0 ? `, and ${remainingCount} more` : ''}`;
-            const message = `Order ${orderResult.order.orderId}: ${itemSummary}. Items subtotal PHP ${details.subtotal}. Payment: ${details.paymentMethod}; status: ${details.status}.`;
-            await Promise.all(orderResult.sellerUserIds.map((sellerUserId) => this.createNotification(
-                sellerUserId,
-                'ORDER_CREATED',
-                'New order received',
-                message,
-                {
-                    orderId: orderResult.order.orderId,
-                    items: details.items.slice(0, 20),
-                    itemCount: details.items.length,
-                    subtotal: details.subtotal,
-                    currency: 'PHP',
-                    paymentMethod: details.paymentMethod,
-                    orderStatus: details.status,
-                    path: '/seller/orders',
-                }
-            )));
-        }
+            const message = `Order ${orderResult.order.orderId}: ${itemSummary}. Items subtotal PHP ${details?.subtotal}. Payment: ${details?.paymentMethod}; status: ${details?.status}.`;
 
-        if (userId && this.createNotification && orderResult?.order?.orderId) {
-            void this.createNotification(
-                userId,
-                'ORDER_PLACED',
-                'Order Placed Successfully',
-                `Your order ${orderResult.order.orderId} has been placed.`,
-                {
-                    orderId: orderResult.order.orderId,
-                    total: orderResult.order.total,
-                    path: `/orders/${orderResult.order.orderId}`,
+            if (orderResult.sellerUserIds?.length) {
+                await Promise.all(orderResult.sellerUserIds.map((sellerUserId) => this.createNotification(
+                    sellerUserId,
+                    'ORDER_CREATED',
+                    'New order received',
+                    message,
+                    {
+                        orderId: orderResult.order.orderId,
+                        items: details?.items?.slice(0, 20),
+                        itemCount: details?.items?.length,
+                        subtotal: details?.subtotal,
+                        currency: 'PHP',
+                        paymentMethod: details?.paymentMethod,
+                        orderStatus: details?.status,
+                        path: '/seller/orders',
+                    }
+                )));
+            }
+
+            if (orderResult.managerUserIds?.length) {
+                await Promise.all(orderResult.managerUserIds.map((managerUserId) => this.createNotification(
+                    managerUserId,
+                    'ORDER_CREATED',
+                    'New order received',
+                    `New order received for your Store Hub: ${message}`,
+                    {
+                        orderId: orderResult.order.orderId,
+                        items: details?.items?.slice(0, 20),
+                        itemCount: details?.items?.length,
+                        subtotal: details?.subtotal,
+                        currency: 'PHP',
+                        paymentMethod: details?.paymentMethod,
+                        orderStatus: details?.status,
+                        path: '/manager',
+                    }
+                )));
+            }
+
+            if (userId && orderResult?.order?.orderId) {
+                void this.createNotification(
+                    userId,
+                    'ORDER_PLACED',
+                    'Order Placed Successfully',
+                    `Your order ${orderResult.order.orderId} has been placed.`,
+                    {
+                        orderId: orderResult.order.orderId,
+                        total: orderResult.order.total,
+                        path: `/orders/${orderResult.order.orderId}`,
+                    }
+                );
+            }
+
+            if (orderResult.stockAlerts?.length) {
+                for (const alert of orderResult.stockAlerts) {
+                    const isOutOfStock = alert.remainingStock <= 0;
+                    const notifType = isOutOfStock ? 'OUT_OF_STOCK' : 'INVENTORY_LOW';
+                    const notifTitle = isOutOfStock ? 'Product Out of Stock' : 'Low Inventory Alert';
+                    const notifMsg = isOutOfStock
+                        ? `${alert.productName} is now out of stock.`
+                        : `${alert.productName} has only ${alert.remainingStock} units left in stock.`;
+
+                    const recipients = [...new Set([
+                        alert.sellerId,
+                        ...(orderResult.managerUserIds ?? []),
+                    ].filter(Boolean))];
+
+                    for (const recipientId of recipients) {
+                        void this.createNotification(
+                            recipientId,
+                            notifType,
+                            notifTitle,
+                            notifMsg,
+                            { productId: alert.productId, remainingStock: alert.remainingStock, path: '/manager' }
+                        );
+                    }
                 }
-            );
+            }
         }
 
         return orderResult.order ?? orderResult;

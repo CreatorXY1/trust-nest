@@ -254,9 +254,9 @@ class BuyerRepository {
         const businessIds=[...new Set(identities.map((row)=>row.businessId))].sort();
         const catalogIds=[...new Set(identities.map((row)=>row.catalogProductId).filter(Boolean))].sort();
         const memberships=await client.query(
-            `SELECT business_id,user_id
+            `SELECT business_id,user_id,business_role
                FROM business_memberships
-              WHERE authority_model='STORE_HUB' AND business_role='SELLER' AND status='ACTIVE'
+              WHERE authority_model='STORE_HUB' AND business_role IN ('SELLER', 'MANAGER') AND status='ACTIVE'
                 AND business_id=ANY($1::uuid[])
               ORDER BY business_id,user_id
               FOR SHARE`,[businessIds]);
@@ -283,7 +283,8 @@ class BuyerRepository {
     }
 
     async decrementProductStock(client, productId, quantity) {
-        await client.query('UPDATE products SET stock = stock - $1 WHERE id = $2', [quantity, productId]);
+        const result = await client.query('UPDATE products SET stock = stock - $1 WHERE id = $2 RETURNING stock, name', [quantity, productId]);
+        return result.rows[0] ?? null;
     }
 
     async incrementProductStock(client, productId, quantity) {

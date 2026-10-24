@@ -6,9 +6,10 @@ BEGIN
     'ORDER_CREATED', 'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_SHIPPED',
     'DELIVERY_ASSIGNED', 'DELIVERY_ACCEPTED', 'DELIVERY_DECLINED', 'DELIVERY_CANCELLED',
     'ORDER_OUT_FOR_DELIVERY', 'DELIVERY_IN_PROGRESS', 'ORDER_DELIVERED', 'DELIVERY_COMPLETED', 'DELIVERY_FAILED',
-    'DISPUTE_OPENED', 'DISPUTE_RESOLVED'
+    'DISPUTE_OPENED', 'DISPUTE_RESOLVED',
+    'INVENTORY_LOW', 'OUT_OF_STOCK'
   )) THEN
-    RAISE EXCEPTION 'Cannot remove order/delivery/dispute notification types while matching notifications exist.';
+    RAISE EXCEPTION 'Cannot remove order/delivery/dispute/inventory notification types while matching notifications exist.';
   END IF;
 END $$;
 

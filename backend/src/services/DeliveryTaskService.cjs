@@ -26,6 +26,23 @@ class DeliveryTaskService {
         this.createNotification = createNotification;
     }
 
+    async resolveStakeholderUserIds(tx, task) {
+        const ids = new Set();
+        if (task?.created_by) ids.add(task.created_by);
+        if (task?.business_id) {
+            try {
+                const managers = await tx.query(
+                    `SELECT user_id FROM business_memberships WHERE business_id = $1 AND authority_model = 'STORE_HUB' AND business_role = 'MANAGER' AND status = 'ACTIVE'`,
+                    [task.business_id]
+                );
+                for (const row of managers.rows) {
+                    if (row.user_id) ids.add(row.user_id);
+                }
+            } catch (_) {}
+        }
+        return [...ids];
+    }
+
     // Internal application-boundary operation. It is called only after
     // OrderStateService has approved the seller delivery transition within the
     // caller-owned transaction; no route exposes this command directly.
@@ -230,19 +247,22 @@ class DeliveryTaskService {
                     orderId: task.order_id, commandType, priorState: 'ASSIGNED', resultingState: next,
                     reason, correlationId,
                 });
-                if (this.createNotification && task.created_by) {
+                if (this.createNotification) {
                     const notifType = action === 'ACCEPT' ? 'DELIVERY_ACCEPTED' : 'DELIVERY_DECLINED';
                     const notifTitle = action === 'ACCEPT' ? 'Delivery Accepted' : 'Delivery Declined';
                     const notifMsg = action === 'ACCEPT'
                         ? `Delivery partner accepted assignment for Order ${task.order_id}.`
                         : `Delivery partner declined assignment for Order ${task.order_id}.${reason ? ` Reason: ${reason}` : ''}`;
-                    void this.createNotification(
-                        task.created_by,
-                        notifType,
-                        notifTitle,
-                        notifMsg,
-                        { taskId, orderId: task.order_id, assignmentId: assignment.id, path: '/seller/orders' }
-                    );
+                    const stakeholders = await this.resolveStakeholderUserIds(tx, task);
+                    for (const recipientId of stakeholders) {
+                        void this.createNotification(
+                            recipientId,
+                            notifType,
+                            notifTitle,
+                            notifMsg,
+                            { taskId, orderId: task.order_id, assignmentId: assignment.id, path: '/manager' }
+                        );
+                    }
                 }
                 return this.assignmentResult(task, changed, false);
             },
@@ -457,13 +477,14 @@ class DeliveryTaskService {
                             { taskId, orderId: task.order_id, path: `/orders/${task.order_id}` }
                         );
                     }
-                    if (task.created_by) {
+                    const stakeholders = await this.resolveStakeholderUserIds(tx, task);
+                    for (const recipientId of stakeholders) {
                         void this.createNotification(
-                            task.created_by,
+                            recipientId,
                             'DELIVERY_IN_PROGRESS',
                             'Order In Transit',
                             `Order ${task.order_id} is out for delivery with the delivery partner.`,
-                            { taskId, orderId: task.order_id, path: '/seller/orders' }
+                            { taskId, orderId: task.order_id, path: '/manager' }
                         );
                     }
                 }
@@ -540,14 +561,17 @@ class DeliveryTaskService {
                     reason: normalizedReason, correlationId,
                     governanceContext: { attemptNumber: Number(finalized.attempt.attempt_number) },
                 });
-                if (this.createNotification && task.created_by) {
-                    void this.createNotification(
-                        task.created_by,
-                        'DELIVERY_FAILED',
-                        'Delivery Issue Reported',
-                        `Delivery partner recorded an issue for Order ${task.order_id}: ${normalizedReason}.`,
-                        { taskId, orderId: task.order_id, outcome, path: '/seller/orders' }
-                    );
+                if (this.createNotification) {
+                    const stakeholders = await this.resolveStakeholderUserIds(tx, task);
+                    for (const recipientId of stakeholders) {
+                        void this.createNotification(
+                            recipientId,
+                            'DELIVERY_FAILED',
+                            'Delivery Issue Reported',
+                            `Delivery partner recorded an issue for Order ${task.order_id}: ${normalizedReason}.`,
+                            { taskId, orderId: task.order_id, outcome, path: '/manager' }
+                        );
+                    }
                 }
                 return {
                     taskId, assignmentId: assignment.id, taskState: outcome,
@@ -633,13 +657,14 @@ class DeliveryTaskService {
                             { taskId, orderId: task.order_id, path: `/orders/${task.order_id}` }
                         );
                     }
-                    if (task.created_by) {
+                    const stakeholders = await this.resolveStakeholderUserIds(tx, task);
+                    for (const recipientId of stakeholders) {
                         void this.createNotification(
-                            task.created_by,
+                            recipientId,
                             'DELIVERY_COMPLETED',
                             'Delivery Completed',
                             `Order ${task.order_id} was marked delivered by the delivery partner.`,
-                            { taskId, orderId: task.order_id, path: '/seller/orders' }
+                            { taskId, orderId: task.order_id, path: '/manager' }
                         );
                     }
                 }

@@ -1941,6 +1941,7 @@ function TopBar({ user, activeModule, theme, onToggleTheme, onMobileMenuOpen, on
               DELIVERY_COMPLETED: 'workforce',
               INVENTORY_LOW: 'catalog',
               OUT_OF_STOCK: 'catalog',
+              ORDER_CREATED: 'overview',
             };
             const module = moduleByEvent[notification.type];
             if (module) onNavigate(module);
