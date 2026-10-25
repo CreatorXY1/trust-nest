@@ -7,6 +7,11 @@ const test = require('node:test');
 const { loadManifest, sha256File } = require('../../../backend/src/database/releaseControls.cjs');
 const { isTimerCandidateGateStateSafe, TIMER_CANONICAL_GATE_IDS } = require('../escrowTimerCandidatePolicy.cjs');
 const {
+    isNotificationTypeCandidateGateStateSafe,
+    NOTIFICATION_TYPE_CANDIDATE_EXTRA_CHECKS,
+    NOTIFICATION_TYPE_CANDIDATE_GATE_STATES,
+} = require('../notificationTypeCandidatePolicy.cjs');
+const {
     SOLO_RELEASE_ID,
     READINESS_RELEASE_ID,
     READINESS_SOURCE_COMMIT_SHA,
@@ -352,10 +357,26 @@ test('notification type constraint candidate registers only the rehearsed migrat
     assert.equal(migration.order, 14);
     assert.equal(migration.allowReconcile, false);
     assert.ok(migration.checks.some((check) => check.id === '14:notifications-type-check-values'));
+    assert.deepEqual(notificationTypeManifest.EXTRA_CHECKS, NOTIFICATION_TYPE_CANDIDATE_EXTRA_CHECKS);
 
     const changed = structuredClone(notificationTypeManifest);
     changed.ARTIFACTS[13].version = 2026102502;
     assert.throws(() => assertSoloEligibleManifest(changed), /outside its approved bounded scope/);
+});
+
+test('notification type candidate preserves only the observed DELIVERY_COMPLETION OPEN v4 gate state', () => {
+    const [gateCheck] = NOTIFICATION_TYPE_CANDIDATE_EXTRA_CHECKS;
+    assert.equal(gateCheck.id, 'notification-type-release-runtime-gates-preserved');
+    assert.match(gateCheck.sql, /state <> 'OPEN' OR version <> 4/);
+    assert.match(gateCheck.sql, /state <> 'CLOSED' OR version <> 1/);
+
+    const gates = NOTIFICATION_TYPE_CANDIDATE_GATE_STATES.map((gate) => ({ ...gate }));
+    assert.equal(isNotificationTypeCandidateGateStateSafe(gates), true);
+    gates.find((gate) => gate.gate_id === 'DELIVERY_COMPLETION').version = 5;
+    assert.equal(isNotificationTypeCandidateGateStateSafe(gates), false);
+    gates.find((gate) => gate.gate_id === 'DELIVERY_COMPLETION').version = 4;
+    gates.find((gate) => gate.gate_id === 'EVIDENCE_RETENTION').state = 'OPEN';
+    assert.equal(isNotificationTypeCandidateGateStateSafe(gates), false);
 });
 
 test('refuses solo evidence without the dedicated CLI opt-in', () => {

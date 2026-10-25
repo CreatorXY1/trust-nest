@@ -115,12 +115,13 @@ function getCurrentCommitSha() {
 function assertSoloSourceTreeClean(manifest) {
     const readinessMode = manifest.RELEASE_ID === READINESS_RELEASE_ID;
     const timerMode = manifest.RELEASE_ID === TIMER_RELEASE_ID;
+    const notificationTypeMode = manifest.RELEASE_ID === 'trustnest-notifications-type-check-candidate-20261025';
     const sellerCatalogRepairMode = manifest.RELEASE_ID === 'trustnest-store-hub-seller-catalog-repair-candidate-20261020'
         || manifest.RELEASE_ID === 'trustnest-store-hub-seller-catalog-forward-repair-candidate-20261020'
         || manifest.RELEASE_ID === 'trustnest-store-hub-invitation-redeemer-forward-repair-candidate-20261020'
         || manifest.RELEASE_ID === 'trustnest-store-hub-payout-method-contract-repair-candidate-20261020';
     const trackedPaths = [
-        ...(readinessMode || timerMode || sellerCatalogRepairMode ? getSoloSourcePaths(manifest) : []),
+        ...(readinessMode || timerMode || sellerCatalogRepairMode || notificationTypeMode ? getSoloSourcePaths(manifest) : []),
         manifest.manifestPath,
         path.resolve(__dirname, 'release-manifest.cjs'),
         ...(readinessMode ? [] : [path.resolve(__dirname, 'release-manifest-v3-candidate.cjs')]),

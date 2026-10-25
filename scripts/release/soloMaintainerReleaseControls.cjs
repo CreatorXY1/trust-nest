@@ -53,7 +53,7 @@ const MANAGER_PAYOUT_MANIFEST_SHA256 = 'd00fcfa3206f3b82f0688879b16ec5a63cd05700
 const MANAGER_PAYOUT_TARGET = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
 const NOTIFICATION_TYPE_RELEASE_ID = 'trustnest-notifications-type-check-candidate-20261025';
 const NOTIFICATION_TYPE_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v16-notifications-type-check-candidate.cjs');
-const NOTIFICATION_TYPE_MANIFEST_SHA256 = '14ebfbed8a5c3616208f21e23fc8e55e47b500b4f41c82f9c39c4ed2817cde34';
+const NOTIFICATION_TYPE_MANIFEST_SHA256 = '039b84f81b5e07d8ac2367c572db301e2d5bfadaf0a39cde5b70bdf524a040a5';
 const NOTIFICATION_TYPE_TARGET = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
 const TIMER_RELEASE_ID = 'trustnest-escrow-review-timer-candidate-20261018';
 const TIMER_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs');
@@ -62,6 +62,8 @@ const TIMER_CANDIDATE_POLICY_PATH = path.resolve(__dirname, 'escrowTimerCandidat
 const TIMER_SOLO_RELEASE_CONTROLS_PATH = path.resolve(__filename);
 const TIMER_TARGET = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
 const { TIMER_CANDIDATE_EXTRA_CHECKS } = require(TIMER_CANDIDATE_POLICY_PATH);
+const NOTIFICATION_TYPE_CANDIDATE_POLICY_PATH = path.resolve(__dirname, 'notificationTypeCandidatePolicy.cjs');
+const { NOTIFICATION_TYPE_CANDIDATE_EXTRA_CHECKS } = require(NOTIFICATION_TYPE_CANDIDATE_POLICY_PATH);
 const SOLO_ARTIFACTS = [
     ...v3.ARTIFACTS.slice(13).map(({ order, version, file, checksum, ledger, handledBy, allowReconcile }) => ({ order, version, file, checksum, ledger, handledBy, allowReconcile })),
     { order: 17, version: 2026101401, file: '20261011_admin_team_structure.sql', checksum: '1823bfecda08b0eb7075f377289cc29af40c293434ebda68119e746899411f23' },
@@ -351,7 +353,8 @@ const SOLO_PROFILES = [
         manifestSha256: NOTIFICATION_TYPE_MANIFEST_SHA256,
         target: NOTIFICATION_TYPE_TARGET,
         artifacts: NOTIFICATION_TYPE_SOLO_ARTIFACTS,
-        sourcePaths: [NOTIFICATION_TYPE_MANIFEST_PATH, BASE_MANIFEST_PATH],
+        extraChecks: NOTIFICATION_TYPE_CANDIDATE_EXTRA_CHECKS,
+        sourcePaths: [NOTIFICATION_TYPE_MANIFEST_PATH, BASE_MANIFEST_PATH, NOTIFICATION_TYPE_CANDIDATE_POLICY_PATH],
     },
     {
         releaseId: TIMER_RELEASE_ID,

@@ -5,6 +5,7 @@
  * The hosted write remains gated by release evidence and the release runner.
  */
 const base = require('./release-manifest.cjs');
+const { NOTIFICATION_TYPE_CANDIDATE_EXTRA_CHECKS } = require('./notificationTypeCandidatePolicy.cjs');
 const constraintExists = (table, name) => `SELECT EXISTS (SELECT 1 FROM pg_constraint con JOIN pg_class rel ON rel.oid = con.conrelid JOIN pg_namespace ns ON ns.oid = rel.relnamespace WHERE ns.nspname = 'public' AND rel.relname = '${table}' AND con.conname = '${name}') AS ok`;
 const constraintContains = (table, name, snippets) => `SELECT EXISTS (SELECT 1 FROM pg_constraint con JOIN pg_class rel ON rel.oid = con.conrelid JOIN pg_namespace ns ON ns.oid = rel.relnamespace WHERE ns.nspname = 'public' AND rel.relname = '${table}' AND con.conname = '${name}' AND lower(pg_get_constraintdef(con.oid, true)) LIKE ALL(ARRAY[${snippets.map((item) => `'%${item.toLowerCase()}%'`).join(', ')}]::text[])) AS ok`;
 
@@ -49,6 +50,6 @@ const notificationTypeArtifact = {
 module.exports = {
   RELEASE_ID: 'trustnest-notifications-type-check-candidate-20261025',
   ARTIFACTS: [...base.ARTIFACTS, notificationTypeArtifact],
-  EXTRA_CHECKS: base.EXTRA_CHECKS,
+  EXTRA_CHECKS: NOTIFICATION_TYPE_CANDIDATE_EXTRA_CHECKS,
   MUTATIONS: base.MUTATIONS,
 };
