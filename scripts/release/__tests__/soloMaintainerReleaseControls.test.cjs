@@ -13,6 +13,7 @@ const {
     SELLER_CATALOG_FORWARD_RELEASE_ID,
     PAYOUT_METHOD_RELEASE_ID,
     MANAGER_PAYOUT_RELEASE_ID,
+    NOTIFICATION_TYPE_RELEASE_ID,
     TIMER_RELEASE_ID,
     assertCandidateSourceIncluded,
     assertMutationCandidateCountsUnchanged,
@@ -34,6 +35,8 @@ const payoutMethodCandidatePath = path.resolve(__dirname, '../release-manifest-v
 const payoutMethodManifest = loadManifest(payoutMethodCandidatePath);
 const managerPayoutCandidatePath = path.resolve(__dirname, '../release-manifest-v15-store-hub-manager-payout-candidate.cjs');
 const managerPayoutManifest = loadManifest(managerPayoutCandidatePath);
+const notificationTypeCandidatePath = path.resolve(__dirname, '../release-manifest-v16-notifications-type-check-candidate.cjs');
+const notificationTypeManifest = loadManifest(notificationTypeCandidatePath);
 const now = Date.parse('2026-10-13T10:10:00.000Z');
 const manifestHash = 'b'.repeat(64);
 const dumpHash = 'c'.repeat(64);
@@ -337,6 +340,22 @@ test('manager payout schema candidate is an exact solo-maintainer candidate with
     assert.equal(migration.file, '20261022_store_hub_manager_payout_requests.sql');
     assert.equal(migration.order, 14);
     assert.equal(migration.allowReconcile, false);
+});
+
+test('notification type constraint candidate registers only the rehearsed migration', () => {
+    const eligibility = assertSoloEligibleManifest(notificationTypeManifest);
+    assert.equal(notificationTypeManifest.RELEASE_ID, NOTIFICATION_TYPE_RELEASE_ID);
+    assert.equal(eligibility.baseArtifactCount, 13);
+    assert.equal(eligibility.soloArtifactCount, 1);
+    const migration = notificationTypeManifest.ARTIFACTS.find((artifact) => artifact.version === 2026102501);
+    assert.equal(migration.file, '20261022_store_hub_z_seller_order_notifications.sql');
+    assert.equal(migration.order, 14);
+    assert.equal(migration.allowReconcile, false);
+    assert.ok(migration.checks.some((check) => check.id === '14:notifications-type-check-values'));
+
+    const changed = structuredClone(notificationTypeManifest);
+    changed.ARTIFACTS[13].version = 2026102502;
+    assert.throws(() => assertSoloEligibleManifest(changed), /outside its approved bounded scope/);
 });
 
 test('refuses solo evidence without the dedicated CLI opt-in', () => {

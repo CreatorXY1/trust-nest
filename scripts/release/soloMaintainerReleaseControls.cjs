@@ -51,6 +51,10 @@ const MANAGER_PAYOUT_RELEASE_ID = 'trustnest-store-hub-manager-payout-candidate-
 const MANAGER_PAYOUT_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v15-store-hub-manager-payout-candidate.cjs');
 const MANAGER_PAYOUT_MANIFEST_SHA256 = 'd00fcfa3206f3b82f0688879b16ec5a63cd05700bf89a7d9c2c01d66a59f71ea';
 const MANAGER_PAYOUT_TARGET = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
+const NOTIFICATION_TYPE_RELEASE_ID = 'trustnest-notifications-type-check-candidate-20261025';
+const NOTIFICATION_TYPE_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v16-notifications-type-check-candidate.cjs');
+const NOTIFICATION_TYPE_MANIFEST_SHA256 = '14ebfbed8a5c3616208f21e23fc8e55e47b500b4f41c82f9c39c4ed2817cde34';
+const NOTIFICATION_TYPE_TARGET = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
 const TIMER_RELEASE_ID = 'trustnest-escrow-review-timer-candidate-20261018';
 const TIMER_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs');
 const TIMER_MANIFEST_SHA256 = '73ee6af11ca2dfdafbb5a7578d8a37979c6508b218a16f09fdc705f97b558976';
@@ -164,6 +168,17 @@ const MANAGER_PAYOUT_SOLO_ARTIFACTS = [
         version: 2026102201,
         file: '20261022_store_hub_manager_payout_requests.sql',
         checksum: '01c39b23557b3c02cad5f1be7d62b299836cb9861f9d4471f055030f8cc3e26d',
+        ledger: 'release',
+        handledBy: 'runner',
+        allowReconcile: false,
+    },
+];
+const NOTIFICATION_TYPE_SOLO_ARTIFACTS = [
+    {
+        order: 14,
+        version: 2026102501,
+        file: '20261022_store_hub_z_seller_order_notifications.sql',
+        checksum: 'a50f7c3b25b4008094bd85e3510d9f009769c0c3155d41363819cb4e208b2498',
         ledger: 'release',
         handledBy: 'runner',
         allowReconcile: false,
@@ -328,6 +343,15 @@ const SOLO_PROFILES = [
         target: MANAGER_PAYOUT_TARGET,
         artifacts: MANAGER_PAYOUT_SOLO_ARTIFACTS,
         sourcePaths: [MANAGER_PAYOUT_MANIFEST_PATH, BASE_MANIFEST_PATH],
+    },
+    {
+        releaseId: NOTIFICATION_TYPE_RELEASE_ID,
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_NOTIFICATION_TYPE_CHECK',
+        manifestPath: NOTIFICATION_TYPE_MANIFEST_PATH,
+        manifestSha256: NOTIFICATION_TYPE_MANIFEST_SHA256,
+        target: NOTIFICATION_TYPE_TARGET,
+        artifacts: NOTIFICATION_TYPE_SOLO_ARTIFACTS,
+        sourcePaths: [NOTIFICATION_TYPE_MANIFEST_PATH, BASE_MANIFEST_PATH],
     },
     {
         releaseId: TIMER_RELEASE_ID,
@@ -609,6 +633,7 @@ module.exports = {
     INVITATION_REDEEMER_RELEASE_ID,
     PAYOUT_METHOD_RELEASE_ID,
     MANAGER_PAYOUT_RELEASE_ID,
+    NOTIFICATION_TYPE_RELEASE_ID,
     TIMER_RELEASE_ID,
     getSoloSourcePaths,
     getSoloReleaseProfile,
