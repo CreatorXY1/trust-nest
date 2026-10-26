@@ -55,6 +55,11 @@ const NOTIFICATION_TYPE_RELEASE_ID = 'trustnest-notifications-type-check-candida
 const NOTIFICATION_TYPE_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v16-notifications-type-check-candidate.cjs');
 const NOTIFICATION_TYPE_MANIFEST_SHA256 = '039b84f81b5e07d8ac2367c572db301e2d5bfadaf0a39cde5b70bdf524a040a5';
 const NOTIFICATION_TYPE_TARGET = { host: 'ep-cold-mud-ani215qb.c-6.us-east-1.aws.neon.tech', database: 'neondb' };
+const NOTIFICATION_TYPE_REPAIR_RELEASE_ID = 'trustnest-notifications-type-check-repair-candidate-20261026';
+const NOTIFICATION_TYPE_REPAIR_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v17-notifications-type-check-repair-candidate.cjs');
+const NOTIFICATION_TYPE_REPAIR_MANIFEST_SHA256 = '56f262029c2b990a8287169994d858d2ab3533c31885e86bed4928d50f28a183';
+const NOTIFICATION_TYPE_REPAIR_TARGET = NOTIFICATION_TYPE_TARGET;
+const NOTIFICATION_TYPE_REPAIR_MIGRATION_PATH = path.resolve(__dirname, '../migrations/20261026_repair_notifications_type_check.sql');
 const TIMER_RELEASE_ID = 'trustnest-escrow-review-timer-candidate-20261018';
 const TIMER_MANIFEST_PATH = path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs');
 const TIMER_MANIFEST_SHA256 = '73ee6af11ca2dfdafbb5a7578d8a37979c6508b218a16f09fdc705f97b558976';
@@ -180,6 +185,17 @@ const NOTIFICATION_TYPE_SOLO_ARTIFACTS = [
         order: 14,
         version: 2026102501,
         file: '20261022_store_hub_z_seller_order_notifications.sql',
+        checksum: 'a50f7c3b25b4008094bd85e3510d9f009769c0c3155d41363819cb4e208b2498',
+        ledger: 'release',
+        handledBy: 'runner',
+        allowReconcile: false,
+    },
+];
+const NOTIFICATION_TYPE_REPAIR_SOLO_ARTIFACTS = [
+    {
+        order: 14,
+        version: 2026102601,
+        file: '20261026_repair_notifications_type_check.sql',
         checksum: 'a50f7c3b25b4008094bd85e3510d9f009769c0c3155d41363819cb4e208b2498',
         ledger: 'release',
         handledBy: 'runner',
@@ -355,6 +371,16 @@ const SOLO_PROFILES = [
         artifacts: NOTIFICATION_TYPE_SOLO_ARTIFACTS,
         extraChecks: NOTIFICATION_TYPE_CANDIDATE_EXTRA_CHECKS,
         sourcePaths: [NOTIFICATION_TYPE_MANIFEST_PATH, BASE_MANIFEST_PATH, NOTIFICATION_TYPE_CANDIDATE_POLICY_PATH],
+    },
+    {
+        releaseId: NOTIFICATION_TYPE_REPAIR_RELEASE_ID,
+        approvalMode: 'SOLO_MAINTAINER_BOUNDED_NOTIFICATION_TYPE_CHECK_REPAIR',
+        manifestPath: NOTIFICATION_TYPE_REPAIR_MANIFEST_PATH,
+        manifestSha256: NOTIFICATION_TYPE_REPAIR_MANIFEST_SHA256,
+        target: NOTIFICATION_TYPE_REPAIR_TARGET,
+        artifacts: NOTIFICATION_TYPE_REPAIR_SOLO_ARTIFACTS,
+        extraChecks: NOTIFICATION_TYPE_CANDIDATE_EXTRA_CHECKS,
+        sourcePaths: [NOTIFICATION_TYPE_REPAIR_MANIFEST_PATH, BASE_MANIFEST_PATH, NOTIFICATION_TYPE_CANDIDATE_POLICY_PATH, NOTIFICATION_TYPE_REPAIR_MIGRATION_PATH, path.resolve(__dirname, '../../server.cjs'), path.resolve(__dirname, '../../backend/src/database/schemaCoverage.cjs')],
     },
     {
         releaseId: TIMER_RELEASE_ID,
@@ -637,6 +663,7 @@ module.exports = {
     PAYOUT_METHOD_RELEASE_ID,
     MANAGER_PAYOUT_RELEASE_ID,
     NOTIFICATION_TYPE_RELEASE_ID,
+    NOTIFICATION_TYPE_REPAIR_RELEASE_ID,
     TIMER_RELEASE_ID,
     getSoloSourcePaths,
     getSoloReleaseProfile,

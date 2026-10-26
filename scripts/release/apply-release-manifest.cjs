@@ -83,6 +83,7 @@ function parseArgs(argv) {
             path.resolve(__dirname, 'release-manifest-v14-store-hub-payout-method-repair-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v15-store-hub-manager-payout-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v16-notifications-type-check-candidate.cjs'),
+            path.resolve(__dirname, 'release-manifest-v17-notifications-type-check-repair-candidate.cjs'),
             path.resolve(__dirname, 'release-manifest-v10-escrow-review-timer-candidate.cjs'),
         ];
         if (!options.manifest) {
@@ -115,7 +116,8 @@ function getCurrentCommitSha() {
 function assertSoloSourceTreeClean(manifest) {
     const readinessMode = manifest.RELEASE_ID === READINESS_RELEASE_ID;
     const timerMode = manifest.RELEASE_ID === TIMER_RELEASE_ID;
-    const notificationTypeMode = manifest.RELEASE_ID === 'trustnest-notifications-type-check-candidate-20261025';
+    const notificationTypeMode = manifest.RELEASE_ID === 'trustnest-notifications-type-check-candidate-20261025'
+        || manifest.RELEASE_ID === 'trustnest-notifications-type-check-repair-candidate-20261026';
     const sellerCatalogRepairMode = manifest.RELEASE_ID === 'trustnest-store-hub-seller-catalog-repair-candidate-20261020'
         || manifest.RELEASE_ID === 'trustnest-store-hub-seller-catalog-forward-repair-candidate-20261020'
         || manifest.RELEASE_ID === 'trustnest-store-hub-invitation-redeemer-forward-repair-candidate-20261020'

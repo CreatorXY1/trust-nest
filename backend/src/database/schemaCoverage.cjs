@@ -57,6 +57,26 @@ const constraintExists = (table, name) => `SELECT EXISTS (
   WHERE ns.nspname = 'public' AND rel.relname = '${table}' AND con.conname = '${name}'
 ) AS ok`;
 
+const NOTIFICATION_TYPES = [
+  'VERIFICATION_SUBMITTED', 'VERIFICATION_APPROVED', 'VERIFICATION_REJECTED',
+  'TRUST_SCORE_CHANGED', 'BADGE_EARNED', 'BADGE_LOST', 'RISK_WARNING',
+  'VERIFICATION_EXPIRING', 'INFO_REQUESTED', 'MESSAGE', 'GENERAL',
+  'ORDER_CREATED', 'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_SHIPPED',
+  'DELIVERY_ASSIGNED', 'DELIVERY_ACCEPTED', 'DELIVERY_DECLINED', 'DELIVERY_CANCELLED',
+  'ORDER_OUT_FOR_DELIVERY', 'DELIVERY_IN_PROGRESS', 'ORDER_DELIVERED', 'DELIVERY_COMPLETED', 'DELIVERY_FAILED',
+  'DISPUTE_OPENED', 'DISPUTE_RESOLVED',
+  'STORE_HUB_VERIFICATION_UPDATED', 'STORE_HUB_WORKFORCE_INVITATION_ACCEPTED',
+  'STORE_HUB_PAYOUT_CHANGE_REQUESTED', 'INVENTORY_LOW', 'OUT_OF_STOCK',
+];
+const notificationTypeCheckIsComplete = () => `SELECT EXISTS (
+  SELECT 1 FROM pg_constraint con
+  JOIN pg_class rel ON rel.oid = con.conrelid
+  JOIN pg_namespace ns ON ns.oid = rel.relnamespace
+  WHERE ns.nspname = 'public' AND rel.relname = 'notifications'
+    AND con.conname = 'notifications_type_check'
+    AND lower(pg_get_constraintdef(con.oid, true)) LIKE ALL(ARRAY[${NOTIFICATION_TYPES.map((type) => `'%${type.toLowerCase()}%'`).join(', ')}]::text[])
+) AS ok`;
+
 const indexExists = (table, name) => `SELECT EXISTS (
   SELECT 1 FROM pg_index idx
   JOIN pg_class rel ON rel.oid = idx.indrelid
@@ -277,8 +297,8 @@ function buildCoverageChecks() {
     sql: constraintExists('verification_logs', 'verification_logs_action_check'),
   });
   checks.push({
-    id: 'trust.notifications-type-check', description: 'notifications_type_check exists',
-    sql: constraintExists('notifications', 'notifications_type_check'),
+    id: 'trust.notifications-type-check', description: 'notifications_type_check exists and includes every supported notification type',
+    sql: notificationTypeCheckIsComplete(),
   });
   // SH-RDY-06: seller_verifications.suspension_reason / reinstatement_reason
   // are aligned by the apply chain best-effort and intentionally stay

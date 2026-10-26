@@ -1404,6 +1404,18 @@ async function ensureFeedbackTable() {
   `);
 }
 
+const TRUST_NOTIFICATION_TYPES = Object.freeze([
+    'VERIFICATION_SUBMITTED', 'VERIFICATION_APPROVED', 'VERIFICATION_REJECTED',
+    'TRUST_SCORE_CHANGED', 'BADGE_EARNED', 'BADGE_LOST', 'RISK_WARNING',
+    'VERIFICATION_EXPIRING', 'INFO_REQUESTED', 'MESSAGE', 'GENERAL',
+    'ORDER_CREATED', 'ORDER_PLACED', 'ORDER_CONFIRMED', 'ORDER_SHIPPED',
+    'DELIVERY_ASSIGNED', 'DELIVERY_ACCEPTED', 'DELIVERY_DECLINED', 'DELIVERY_CANCELLED',
+    'ORDER_OUT_FOR_DELIVERY', 'DELIVERY_IN_PROGRESS', 'ORDER_DELIVERED', 'DELIVERY_COMPLETED', 'DELIVERY_FAILED',
+    'DISPUTE_OPENED', 'DISPUTE_RESOLVED',
+    'STORE_HUB_VERIFICATION_UPDATED', 'STORE_HUB_WORKFORCE_INVITATION_ACCEPTED',
+    'STORE_HUB_PAYOUT_CHANGE_REQUESTED', 'INVENTORY_LOW', 'OUT_OF_STOCK',
+]);
+
 async function ensureTrustSystemTables() {
     // 1. Alter Users Table
     await db.query(`
@@ -1603,12 +1615,7 @@ async function ensureTrustSystemTables() {
         CREATE TABLE IF NOT EXISTS notifications (
             id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
             user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            type TEXT NOT NULL
-                CHECK (type IN ('VERIFICATION_SUBMITTED','VERIFICATION_APPROVED','VERIFICATION_REJECTED',
-                                 'TRUST_SCORE_CHANGED','BADGE_EARNED','BADGE_LOST','RISK_WARNING',
-                                 'VERIFICATION_EXPIRING','INFO_REQUESTED','MESSAGE','GENERAL','ORDER_CREATED',
-                                 'STORE_HUB_VERIFICATION_UPDATED','STORE_HUB_WORKFORCE_INVITATION_ACCEPTED',
-                                 'STORE_HUB_PAYOUT_CHANGE_REQUESTED')),
+            type TEXT NOT NULL,
             title TEXT NOT NULL,
             message TEXT NOT NULL,
             data JSONB,
@@ -1617,15 +1624,20 @@ async function ensureTrustSystemTables() {
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
     `);
-    await db.query(`ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check`);
-    await db.query(`
-        ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
-        CHECK (type IN ('VERIFICATION_SUBMITTED','VERIFICATION_APPROVED','VERIFICATION_REJECTED',
-                        'TRUST_SCORE_CHANGED','BADGE_EARNED','BADGE_LOST','RISK_WARNING',
-                        'VERIFICATION_EXPIRING','INFO_REQUESTED','MESSAGE','GENERAL','ORDER_CREATED',
-                        'STORE_HUB_VERIFICATION_UPDATED','STORE_HUB_WORKFORCE_INVITATION_ACCEPTED',
-                        'STORE_HUB_PAYOUT_CHANGE_REQUESTED'))
-    `);
+    const notificationClient = await db.connect();
+    try {
+        await notificationClient.query('BEGIN');
+        await notificationClient.query('ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check');
+        await notificationClient.query(
+            `ALTER TABLE notifications ADD CONSTRAINT notifications_type_check CHECK (type IN (${TRUST_NOTIFICATION_TYPES.map((type) => `'${type}'`).join(',')}))`
+        );
+        await notificationClient.query('COMMIT');
+    } catch (error) {
+        await notificationClient.query('ROLLBACK');
+        throw error;
+    } finally {
+        notificationClient.release();
+    }
 
     // Indices
     await db.query(`CREATE INDEX IF NOT EXISTS idx_seller_verifications_seller_id ON seller_verifications (seller_id)`);
