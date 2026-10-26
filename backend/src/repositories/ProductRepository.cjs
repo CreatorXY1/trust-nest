@@ -126,18 +126,70 @@ class ProductRepository {
         return result.rows[0] ?? null;
     }
 
-    async listProductReviews(productId) {
+    /**
+     * Returns a page of reviews for a product with optional sorting.
+     * @param {string} productId
+     * @param {{ sort?: 'newest'|'highest'|'lowest'|'most_helpful', limit?: number, offset?: number }} options
+     */
+    async listProductReviews(productId, { sort = 'newest', limit = 20, offset = 0 } = {}) {
+        const ORDER_CLAUSES = {
+            newest:      'r.created_at DESC',
+            highest:     'r.rating DESC, r.created_at DESC',
+            lowest:      'r.rating ASC,  r.created_at DESC',
+        };
+        const orderBy = ORDER_CLAUSES[sort] ?? ORDER_CLAUSES.newest;
+        const safeLimit  = Math.min(Math.max(parseInt(limit,  10) || 20, 1), 50);
+        const safeOffset = Math.max(parseInt(offset, 10) || 0, 0);
+
         const result = await this.db.query(
             `SELECT r.id, r.rating, r.body, r.created_at,
-              u.name AS user_name,
-              u.avatar_url AS avatar_url
-       FROM reviews r JOIN users u ON u.id = r.buyer_id
-       WHERE r.product_id = $1
-       ORDER BY r.created_at DESC LIMIT 20`,
-            [productId]
+                    u.name       AS user_name,
+                    u.avatar_url AS avatar_url
+               FROM reviews r
+               JOIN users u ON u.id = r.buyer_id
+              WHERE r.product_id = $1
+              ORDER BY ${orderBy}
+              LIMIT  $2
+              OFFSET $3`,
+            [productId, safeLimit, safeOffset]
         );
 
         return result.rows;
+    }
+
+    /**
+     * Returns rating distribution stats for a product.
+     * Returns: { average, totalCount, distribution: { 1..5: count } }
+     */
+    async getReviewStats(productId) {
+        const result = await this.db.query(
+            `SELECT
+               ROUND(AVG(rating)::numeric, 1)  AS average,
+               COUNT(*)::int                   AS total_count,
+               COUNT(*) FILTER (WHERE rating = 5)::int AS count_5,
+               COUNT(*) FILTER (WHERE rating = 4)::int AS count_4,
+               COUNT(*) FILTER (WHERE rating = 3)::int AS count_3,
+               COUNT(*) FILTER (WHERE rating = 2)::int AS count_2,
+               COUNT(*) FILTER (WHERE rating = 1)::int AS count_1
+             FROM reviews
+            WHERE product_id = $1`,
+            [productId]
+        );
+
+        const row = result.rows[0];
+        const total = row.total_count || 0;
+
+        return {
+            average:    total > 0 ? parseFloat(row.average) : 0,
+            totalCount: total,
+            distribution: {
+                5: row.count_5,
+                4: row.count_4,
+                3: row.count_3,
+                2: row.count_2,
+                1: row.count_1,
+            },
+        };
     }
 }
 

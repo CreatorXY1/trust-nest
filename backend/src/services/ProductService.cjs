@@ -40,16 +40,20 @@ class ProductService {
         return this.normalizeDetail(row);
     }
 
-    async listProductReviews(productId) {
-        const rows = await this.productRepository.listProductReviews(productId);
+    async listProductReviews(productId, { sort = 'newest', limit = 20, offset = 0 } = {}) {
+        const rows = await this.productRepository.listProductReviews(productId, { sort, limit, offset });
         return rows.map((r) => ({
             id: r.id,
             rating: r.rating,
             body: r.body,
             date: r.created_at,
             userName: r.user_name,
-            avatar_url: r.avatar_url,
+            avatarUrl: r.avatar_url,
         }));
+    }
+
+    async getReviewStats(productId) {
+        return this.productRepository.getReviewStats(productId);
     }
 
     normalize(row) {

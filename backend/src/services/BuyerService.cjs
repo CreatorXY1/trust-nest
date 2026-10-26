@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 const { toMoneyMinorUnits } = require('../utils/escrowHelpers.cjs');
 const { createQrToken, verifyQrToken, hashQrToken } = require('../utils/qrToken.cjs');
@@ -1217,7 +1217,21 @@ class BuyerService {
     }
 
     async createReview({ orderId, userId, rating, body, productId }) {
-        if (!rating || rating < 1 || rating > 5) throw new BuyerServiceError('Rating must be 1â€“5', 400);
+        if (!rating || rating < 1 || rating > 5) throw new BuyerServiceError('Rating must be 1-5', 400);
+
+        const sanitizedBody = (body ?? '').trim();
+        if (sanitizedBody.length > 2000) throw new BuyerServiceError('Review body must not exceed 2000 characters.', 400);
+
+        // Security: verify order ownership, completion, product membership, and duplicate guard
+        const eligibility = await this.buyerRepository.verifyReviewEligibility(orderId, productId, userId);
+        if (!eligibility.eligible) {
+            const messages = {
+                ORDER_NOT_FOUND:     'Order not found or does not belong to you.',
+                ORDER_NOT_COMPLETED: 'You may only review products from completed orders.',
+                ALREADY_REVIEWED:    'You have already submitted a review for this product on this order.',
+            };
+            throw new BuyerServiceError(messages[eligibility.reason] ?? 'Review not allowed.', 403);
+        }
 
         await this.buyerRepository.createReview({
             id: this.uuid(),
@@ -1225,7 +1239,7 @@ class BuyerService {
             orderId,
             buyerId: userId,
             rating,
-            body,
+            body: sanitizedBody || null,
         });
         await this.buyerRepository.refreshProductRating(productId);
 

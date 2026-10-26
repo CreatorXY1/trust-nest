@@ -423,6 +423,50 @@ class BuyerRepository {
         );
     }
 
+    /**
+     * Verifies that a buyer is eligible to review a specific product on a specific order.
+     * Returns { eligible: true } when all conditions pass, or throws otherwise.
+     * Checks performed:
+     *   1. The order exists and belongs to the buyer.
+     *   2. The order status is 'COMPLETED'.
+     *   3. The product is part of the order (order_items).
+     *   4. No duplicate review exists for (order_id, product_id, buyer_id).
+     */
+    async verifyReviewEligibility(orderId, productId, buyerId) {
+        const result = await this.db.query(
+            `SELECT
+               o.id                    AS order_id,
+               o.buyer_id,
+               o.order_status,
+               oi.product_id,
+               r.id                    AS existing_review_id
+             FROM orders o
+             JOIN order_items oi
+               ON oi.order_id = o.id AND oi.product_id = $2
+             LEFT JOIN reviews r
+               ON r.order_id = o.id AND r.product_id = $2 AND r.buyer_id = $3
+             WHERE o.id = $1
+               AND o.buyer_id = $3`,
+            [orderId, productId, buyerId]
+        );
+
+        if (result.rows.length === 0) {
+            return { eligible: false, reason: 'ORDER_NOT_FOUND' };
+        }
+
+        const row = result.rows[0];
+
+        if (row.order_status !== 'COMPLETED') {
+            return { eligible: false, reason: 'ORDER_NOT_COMPLETED' };
+        }
+
+        if (row.existing_review_id) {
+            return { eligible: false, reason: 'ALREADY_REVIEWED' };
+        }
+
+        return { eligible: true };
+    }
+
     async refreshProductRating(productId) {
         await this.db.query(
             `UPDATE products SET avg_rating = (SELECT AVG(rating) FROM reviews WHERE product_id=$1),

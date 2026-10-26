@@ -1977,7 +1977,7 @@
   width: 36px !important;
   height: 36px !important;
   border-color: var(--tn-home-line) !important;
-  border-radius: 50% !important;
+  border-radius: 10px !important;
   background: var(--tn-home-surface) !important;
   color: var(--tn-home-ink) !important;
 }

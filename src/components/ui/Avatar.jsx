@@ -38,14 +38,15 @@ function Avatar({ src, alt = '', size = 'md', className = '' }) {
     return (
         <div
             className={`
-        relative inline-flex items-center justify-center 
-        rounded-full overflow-hidden 
-        border-2 border-gray-200 
-        bg-gradient-to-br from-gray-100 to-gray-200
-        flex-shrink-0
-        ${sizeClasses[size] ?? sizeClasses.md}
-        ${className}
-      `}
+            avatar-fallback
+            relative inline-flex items-center justify-center 
+            rounded-full overflow-hidden 
+            border-2 border-gray-200 
+            bg-gradient-to-br from-gray-100 to-gray-200
+            flex-shrink-0
+            ${sizeClasses[size] ?? sizeClasses.md}
+            ${className}
+          `}
             title={alt}
             role="img"
             aria-label={alt || 'User avatar'}

@@ -2228,6 +2228,57 @@ input[type="password"]::-ms-clear {
   border-color: rgba(55, 71, 90, 0.8) !important;
 }
 
+/* Product reviews and discussion use the buyer portal's warm theme tokens. */
+.buyer-shell.tn-buyer-theme .review-stats-card {
+  border: 1px solid var(--tn-site-line);
+  background: var(--tn-site-surface-muted);
+  color: var(--tn-site-ink);
+  box-shadow: none;
+}
+
+.buyer-shell.tn-buyer-theme .review-bar-track {
+  background-color: var(--tn-site-line);
+}
+
+.buyer-shell.tn-buyer-theme .rating-star-empty {
+  color: var(--tn-site-dim);
+}
+
+.buyer-shell.tn-buyer-theme .review-article-card,
+.buyer-shell.tn-buyer-theme .comment-article-card {
+  border: 1px solid var(--tn-site-line);
+  background: var(--tn-site-surface-muted);
+  color: var(--tn-site-ink);
+}
+
+.buyer-shell.tn-buyer-theme .avatar-fallback {
+  border-color: var(--tn-site-line);
+  background: var(--tn-site-surface);
+  color: var(--tn-site-ink);
+}
+
+.buyer-shell.tn-buyer-theme .discussion-count-badge {
+  border-color: var(--tn-site-line);
+  background: var(--tn-site-surface-muted);
+  color: var(--tn-site-ink);
+}
+
+.buyer-shell.tn-buyer-theme .comment-delete-btn {
+  border-color: var(--tn-site-line);
+  background: transparent;
+  color: var(--tn-site-muted);
+}
+
+.buyer-shell.tn-buyer-theme .comment-delete-btn:hover {
+  border-color: rgba(194, 65, 59, 0.65);
+  background: rgba(194, 65, 59, 0.1);
+  color: #c2413b;
+}
+
+.buyer-shell.tn-buyer-theme[data-theme="dark"] .comment-delete-btn:hover {
+  color: #fca5a5;
+}
+
 /* ============================================================
    STORE HUB MANAGER — BENTO UI SYSTEM
    Scoped to .hub-shell so it never bleeds into buyer/seller UI

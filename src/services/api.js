@@ -224,7 +224,14 @@ export const authAPI = {
 export const productsAPI = {
   list: (filters = {}) => request(`/products${toQuery(filters)}`),
   detail: (id) => request(`/products/${id}`),
-  reviews: (id) => request(`/products/${id}/reviews`),
+  reviews: (id, params = {}) => request(`/products/${id}/reviews${toQuery(params)}`),
+  reviewStats: (id) => request(`/products/${id}/reviews/stats`),
+};
+
+export const commentsAPI = {
+  list: (productId, params = {}) => request(`/products/${productId}/comments${toQuery(params)}`),
+  create: (productId, content) => request(`/products/${productId}/comments`, { method: 'POST', body: { content }, auth: true }),
+  delete: (commentId) => request(`/comments/${commentId}`, { method: 'DELETE', auth: true }),
 };
 
 export const homepageAPI = {

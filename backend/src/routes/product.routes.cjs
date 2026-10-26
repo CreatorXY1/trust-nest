@@ -17,9 +17,10 @@ function createProductController(deps) {
 function registerProductRoutes(app, deps) {
     const controller = createProductController(deps);
 
-    app.get('/api/products', controller.listProducts);
-    app.get('/api/products/:id', controller.getProduct);
-    app.get('/api/products/:id/reviews', controller.listReviews);
+    app.get('/api/products',                         controller.listProducts);
+    app.get('/api/products/:id',                     controller.getProduct);
+    app.get('/api/products/:id/reviews',             controller.listReviews);
+    app.get('/api/products/:id/reviews/stats',       controller.getReviewStats);
 }
 
 module.exports = { createProductController, registerProductRoutes };

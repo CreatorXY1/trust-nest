@@ -266,6 +266,22 @@ TrustNest's competitive advantage is **transaction safety**, not lowest price:
 | Department-scoped UI | Least-privilege operational access |
 | Immutable financial ledger | Regulatory and audit readiness |
 
+
+## 12. Store Hub business payout authority
+
+Released escrow revenue is aggregated by business_id from completed settlement
+releases. The Store Hub Manager may configure the verified business bank account
+or supported e-wallet and submit a payout request for an amount no greater than
+the currently eligible balance. Each request reserves its amount transactionally
+and records an idempotency key so retries cannot create a second reservation.
+
+Store Hub Sellers can view revenue and payout request status only. They cannot
+enter payout credentials, request a payout, release escrow, or transfer funds.
+Finance & Escrow verifies the destination, approves or rejects the request, and
+records the external payout reference when it is executed. Manager and Seller
+interfaces show only masked destination identifiers; the Manager never releases
+escrow directly.
+
 ---
 
 *Update this document when revenue model, stakeholder flows, market focus, or operational policies change.*

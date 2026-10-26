@@ -2,7 +2,6 @@ import { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useStoreHubTheme } from '../../context/StoreHubThemeContext';
 import { authAPI } from '../../services/api';
 import BrandLogo from '../../components/layout/BrandLogo';
 import { ArrowRight, Check, Eye, EyeOff, Mail, Phone, ShieldCheck, Store, UserRound } from 'lucide-react';
@@ -1305,19 +1304,11 @@ function ExistingRelationshipNotice({ user, storeHubContext, isDark }) {
 
 // ── MAIN COMPONENT ──────────────────────────────────────────────────────────
 
-function useSafeTheme() {
-  try {
-    const ctx = useStoreHubTheme();
-    return ctx?.theme ?? 'light';
-  } catch {
-    return 'light';
-  }
-}
-
 export default function StoreHubBusinessRegistrationPage() {
   const { user, storeHubContext, loading } = useAuth();
-  const theme = useSafeTheme();
-  const isDark = theme === 'dark';
+  // Public business registration follows the light onboarding design even
+  // when a Store Hub portal theme preference is persisted in the browser.
+  const isDark = false;
 
   const [activeStep, setActiveStep] = useState(1);
   const [completedSteps, setCompletedSteps] = useState(new Set());
