@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { CheckCircle2, Truck } from 'lucide-react';
+import ConfirmationDialog from '../ui/ConfirmationDialog';
 
 function dateTime(value) {
   if (!value) return '—';
@@ -45,6 +47,8 @@ export function ActorTaskDetail({ task, onAction, busy }) {
   const [evidenceKind, setEvidenceKind] = useState('PHOTO');
   const [evidenceFiles, setEvidenceFiles] = useState([]);
   const [evidenceError, setEvidenceError] = useState('');
+  const [showStartDeliveryModal, setShowStartDeliveryModal] = useState(false);
+  const [showConfirmDeliveredModal, setShowConfirmDeliveredModal] = useState(false);
   const address = task.canExecute ? addressLines(task.address) : [];
 
   return (
@@ -122,7 +126,7 @@ export function ActorTaskDetail({ task, onAction, busy }) {
         <div className="delivery-actions">
           <p className="delivery-callout">Starting records this delivery attempt. Confirm the task details before continuing.</p>
           <button className="seller-btn-primary" type="button" disabled={busy || !task.canExecute || !address.length}
-            onClick={() => onAction(task, 'start')}>Start delivery</button>
+            onClick={() => setShowStartDeliveryModal(true)}>Start delivery</button>
         </div>
       )}
 
@@ -150,7 +154,8 @@ export function ActorTaskDetail({ task, onAction, busy }) {
                 setEvidenceError('Add a delivery note or photo/signature evidence before confirming delivery.');
                 return;
               }
-              onAction(task, 'complete', { evidenceNote: evidenceNote.trim(), evidenceKind, evidenceFiles });
+              setEvidenceError('');
+              setShowConfirmDeliveredModal(true);
               return;
             }
             onAction(task, 'outcome', { outcome, reason: outcomeReason.trim(),
@@ -213,7 +218,7 @@ export function ActorTaskDetail({ task, onAction, busy }) {
             )}
             <button className={outcome === 'SUCCEEDED' ? 'seller-btn-primary' : 'seller-btn-secondary'} type="submit"
               disabled={busy || (outcome === 'SUCCEEDED'
-                ? !task.canExecute || !task.deliveryCompletionEnabled || (!evidenceNote.trim() && evidenceFiles.length === 0)
+                ? !task.canExecute || !task.deliveryCompletionEnabled
                 : !outcomeReason.trim())}>
               {busy ? (outcome === 'SUCCEEDED' ? 'Confirming delivery…' : 'Saving outcome…')
                 : outcome === 'SUCCEEDED' ? 'Confirm delivered' : 'Save outcome'}
@@ -225,6 +230,63 @@ export function ActorTaskDetail({ task, onAction, busy }) {
       {task.taskState === 'FAILED' && (
         <p className="delivery-callout">This task has failed. A retry route is not currently available in the portal; keep this task identity for any governed retry.</p>
       )}
+
+      {/* Action 5: Delivery Portal — Start Delivery Confirmation Modal */}
+      <ConfirmationDialog
+        isOpen={showStartDeliveryModal}
+        onClose={() => setShowStartDeliveryModal(false)}
+        onConfirm={async () => {
+          const res = await onAction(task, 'start');
+          if (res?.ok !== false) setShowStartDeliveryModal(false);
+          return res;
+        }}
+        title="Ready to Start Delivery?"
+        description="Please confirm that you are ready to begin this delivery attempt."
+        variant="primary"
+        icon={<Truck size={20} />}
+        details={[
+          { label: 'Order ID', value: task.orderId || '—' },
+          { label: 'Customer name', value: task.recipientName || 'Recipient details hidden' },
+          { label: 'Delivery address', value: address.length ? address.join(', ') : 'Address unavailable' },
+          { label: 'Business name', value: task.businessName || 'Home Essential & Tools Portal seller' },
+          { label: 'Product name', value: task.items?.map((item) => item.name).join(', ') || '—' },
+          { label: 'Quantity', value: task.items?.reduce((acc, item) => acc + (Number(item.quantity) || 0), 0) || (task.items?.length ?? 1) },
+        ]}
+        explanation="Starting delivery will record your delivery attempt. Please ensure that you have reviewed the delivery details before continuing."
+        cancelLabel="Not Yet"
+        confirmLabel="Start Delivery"
+        loading={busy}
+      />
+
+      {/* Action 6: Delivery Portal — Confirm Delivered Confirmation Modal */}
+      <ConfirmationDialog
+        isOpen={showConfirmDeliveredModal}
+        onClose={() => setShowConfirmDeliveredModal(false)}
+        onConfirm={async () => {
+          const res = await onAction(task, 'complete', { evidenceNote: evidenceNote.trim(), evidenceKind, evidenceFiles });
+          if (res?.ok !== false) setShowConfirmDeliveredModal(false);
+          return res;
+        }}
+        title="Confirm Successful Delivery?"
+        description="Please verify that the order has been successfully delivered to the buyer before submitting your confirmation."
+        variant="success"
+        icon={<CheckCircle2 size={20} />}
+        details={[
+          { label: 'Order ID', value: task.orderId || '—' },
+          { label: 'Customer name', value: task.recipientName || 'Recipient details hidden' },
+          { label: 'Business name', value: task.businessName || 'Home Essential & Tools Portal seller' },
+          { label: 'Product name', value: task.items?.map((item) => item.name).join(', ') || '—' },
+          { label: 'Delivery status', value: task.taskState || '—' },
+        ]}
+        checklist={[
+          'Verify that the order was handed over successfully.',
+          'Review the delivery confirmation note.',
+          'Ensure the required supporting evidence is attached.',
+        ]}
+        cancelLabel="Review Again"
+        confirmLabel="Confirm Delivered"
+        loading={busy}
+      />
     </section>
   );
 }

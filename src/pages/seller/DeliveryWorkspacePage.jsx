@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AlertOctagon, AlertTriangle, UserCheck } from 'lucide-react';
+import ConfirmationDialog from '../../components/ui/ConfirmationDialog';
 import { useAuth } from '../../context/AuthContext';
 import { deliveryAPI } from '../../services/api';
 import './delivery-workspace.css';
@@ -21,6 +23,20 @@ function AssignmentManagementActions({ task, assignment, eligibleWorkers, actorU
   const [action, setAction] = useState('');
   const [reason, setReason] = useState('');
   const [targetUserId, setTargetUserId] = useState('');
+
+  // Modals for Actions 2, 3, 4
+  const [showActivateModal, setShowActivateModal] = useState(false);
+  const [showRevokeModal, setShowRevokeModal] = useState(false);
+  const [revokeReason, setRevokeReason] = useState('');
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+
+  const assignedWorker = eligibleWorkers.find((item) =>
+    String(item.userId).toLowerCase() === String(assignment.actorUserId).toLowerCase());
+  const workerName = assignedWorker?.displayName || (assignment.actorSubjectType === 'INTERNAL_USER'
+    ? `Actor …${String(assignment.actorUserId || '').slice(-6)}`
+    : 'External provider');
+
   const reassignTargets = eligibleWorkers.filter((item) =>
     String(item.userId).toLowerCase() !== String(assignment.actorUserId).toLowerCase()
     && String(item.userId).toLowerCase() !== String(actorUserId).toLowerCase());
@@ -28,13 +44,11 @@ function AssignmentManagementActions({ task, assignment, eligibleWorkers, actorU
   const canReassign = canMutateAssignment && reassignTargets.length > 0
     && ['NOT_STARTED', 'IN_PROGRESS'].includes(task.taskState);
 
-  const submit = (event) => {
+  const submitReassign = (event) => {
     event.preventDefault();
     const normalizedReason = reason.trim();
-    if (!normalizedReason) return;
-    if (action === 'REVOKE') onRevoke(task, assignment, normalizedReason);
-    if (action === 'CANCEL') onCancel(task, assignment, normalizedReason);
-    if (action === 'REASSIGN' && targetUserId) onReassign(task, assignment, targetUserId, normalizedReason);
+    if (!normalizedReason || !targetUserId) return;
+    onReassign(task, assignment, targetUserId, normalizedReason);
     setAction('');
     setReason('');
     setTargetUserId('');
@@ -42,43 +56,169 @@ function AssignmentManagementActions({ task, assignment, eligibleWorkers, actorU
 
   return (
     <div className="delivery-assignment-controls">
-      {assignment.status === 'PROPOSED' && <button className="seller-btn-primary seller-btn-primary--small"
-        type="button" disabled={busy} onClick={() => onActivate(task, assignment)}>Activate assignment</button>}
-      {canMutateAssignment && <>
-        <button className="seller-btn-secondary seller-btn-primary--small" type="button" disabled={busy}
-          onClick={() => { setAction(action === 'REVOKE' ? '' : 'REVOKE'); setReason(''); }}>
-          Revoke assignment
+      {assignment.status === 'PROPOSED' && (
+        <button
+          className="seller-btn-primary seller-btn-primary--small"
+          type="button"
+          disabled={busy}
+          onClick={() => setShowActivateModal(true)}
+        >
+          Activate assignment
         </button>
-        <button className="seller-btn-secondary seller-btn-primary--small" type="button" disabled={busy}
-          onClick={() => { setAction(action === 'CANCEL' ? '' : 'CANCEL'); setReason(''); }}>
-          Cancel assignment
+      )}
+      {canMutateAssignment && (
+        <>
+          <button
+            className="seller-btn-secondary seller-btn-primary--small"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setRevokeReason('');
+              setShowRevokeModal(true);
+            }}
+          >
+            Revoke assignment
+          </button>
+          <button
+            className="seller-btn-secondary seller-btn-primary--small"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setCancelReason('');
+              setShowCancelModal(true);
+            }}
+          >
+            Cancel assignment
+          </button>
+        </>
+      )}
+      {canReassign && (
+        <button
+          className="seller-btn-secondary seller-btn-primary--small"
+          type="button"
+          disabled={busy}
+          onClick={() => { setAction(action === 'REASSIGN' ? '' : 'REASSIGN'); setReason(''); }}
+        >
+          Reassign
         </button>
-      </>}
-      {canReassign && <button className="seller-btn-secondary seller-btn-primary--small" type="button" disabled={busy}
-        onClick={() => { setAction(action === 'REASSIGN' ? '' : 'REASSIGN'); setReason(''); }}>
-        Reassign
-      </button>}
-      {action && <form className="delivery-assignment-action-form" onSubmit={submit}>
-        {action === 'REASSIGN' && <label>
-          New Delivery Actor
-          <select value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)} required>
-            <option value="">Choose an active Delivery Actor</option>
-            {reassignTargets.map((item) => (
-              <option key={item.userId} value={item.userId}>{item.displayName || `Delivery Worker …${String(item.userId).slice(-6)}`}</option>
-            ))}
-          </select>
-        </label>}
-        <label>
-          Reason
-          <textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1024} required />
-        </label>
-        <button className="seller-btn-primary seller-btn-primary--small" type="submit"
-          disabled={busy || !reason.trim() || (action === 'REASSIGN' && !targetUserId)}>
-          Confirm {action === 'REVOKE' ? 'revocation' : action === 'CANCEL' ? 'cancellation' : 'reassignment'}
-        </button>
-        <button className="seller-btn-secondary seller-btn-primary--small" type="button"
-          onClick={() => setAction('')}>Keep assignment</button>
-      </form>}
+      )}
+
+      {action === 'REASSIGN' && (
+        <form className="delivery-assignment-action-form" onSubmit={submitReassign}>
+          <label>
+            New Delivery Actor
+            <select value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)} required>
+              <option value="">Choose an active Delivery Actor</option>
+              {reassignTargets.map((item) => (
+                <option key={item.userId} value={item.userId}>{item.displayName || `Delivery Worker …${String(item.userId).slice(-6)}`}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Reason
+            <textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1024} required />
+          </label>
+          <button
+            className="seller-btn-primary seller-btn-primary--small"
+            type="submit"
+            disabled={busy || !reason.trim() || !targetUserId}
+          >
+            Confirm reassignment
+          </button>
+          <button
+            className="seller-btn-secondary seller-btn-primary--small"
+            type="button"
+            onClick={() => setAction('')}
+          >
+            Keep assignment
+          </button>
+        </form>
+      )}
+
+      {/* Action 2: Seller Portal — Activate Assignment Confirmation Modal */}
+      <ConfirmationDialog
+        isOpen={showActivateModal}
+        onClose={() => setShowActivateModal(false)}
+        onConfirm={async () => {
+          const res = await onActivate(task, assignment);
+          if (res?.ok !== false) setShowActivateModal(false);
+          return res;
+        }}
+        title="Activate Delivery Assignment?"
+        description="You are about to activate the proposed delivery worker assignment."
+        variant="primary"
+        icon={<UserCheck size={20} />}
+        details={[
+          { label: 'Order ID', value: task.orderId },
+          { label: 'Delivery task ID', value: task.taskId },
+          { label: 'Delivery worker name', value: workerName },
+          { label: 'Current assignment status', value: assignment.status },
+        ]}
+        explanation="Activating this assignment will confirm the selected worker's assignment to the delivery task. The worker will be able to access the assigned task through the Delivery Portal."
+        cancelLabel="Go Back"
+        confirmLabel="Activate Assignment"
+        loading={busy}
+      />
+
+      {/* Action 3: Seller Portal — Revoke Assignment Confirmation Modal */}
+      <ConfirmationDialog
+        isOpen={showRevokeModal}
+        onClose={() => setShowRevokeModal(false)}
+        onConfirm={async () => {
+          const res = await onRevoke(task, assignment, revokeReason.trim());
+          if (res?.ok !== false) setShowRevokeModal(false);
+          return res;
+        }}
+        title="Revoke Delivery Assignment?"
+        description="Are you sure you want to revoke this delivery worker's assignment?"
+        variant="warning"
+        icon={<AlertTriangle size={20} />}
+        details={[
+          { label: 'Order ID', value: task.orderId },
+          { label: 'Delivery task ID', value: task.taskId },
+          { label: 'Delivery worker name', value: workerName },
+          { label: 'Current assignment status', value: assignment.status },
+        ]}
+        explanation="The delivery worker will lose access to this assignment if the revocation succeeds. You may need to assign another eligible worker."
+        reason={revokeReason}
+        onReasonChange={setRevokeReason}
+        reasonLabel="Reason for revocation"
+        reasonPlaceholder="Provide a reason for revoking this assignment (required)"
+        reasonRequired={true}
+        cancelLabel="Keep Assignment"
+        confirmLabel="Revoke Assignment"
+        loading={busy}
+      />
+
+      {/* Action 4: Seller Portal — Cancel Assignment Confirmation Modal */}
+      <ConfirmationDialog
+        isOpen={showCancelModal}
+        onClose={() => setShowCancelModal(false)}
+        onConfirm={async () => {
+          const res = await onCancel(task, assignment, cancelReason.trim());
+          if (res?.ok !== false) setShowCancelModal(false);
+          return res;
+        }}
+        title="Cancel Delivery Assignment?"
+        description="Are you sure you want to cancel this delivery assignment?"
+        variant="destructive"
+        icon={<AlertOctagon size={20} />}
+        details={[
+          { label: 'Order ID', value: task.orderId },
+          { label: 'Delivery task ID', value: task.taskId },
+          { label: 'Delivery worker name', value: workerName },
+          { label: 'Current assignment status', value: assignment.status },
+        ]}
+        explanation="Cancelling this assignment will terminate the current assignment according to the delivery workflow rules. This may require a new assignment before delivery can continue."
+        reason={cancelReason}
+        onReasonChange={setCancelReason}
+        reasonLabel="Reason for cancellation"
+        reasonPlaceholder="Provide a reason for cancelling this assignment (required)"
+        reasonRequired={true}
+        cancelLabel="Keep Assignment"
+        confirmLabel="Cancel Assignment"
+        loading={busy}
+      />
     </div>
   );
 }
@@ -220,7 +360,12 @@ function SellerDeliveryAssignmentPanel() {
       });
       setNotice({ kind: 'success', text: 'Assignment activated.' });
       await refreshManagement();
-    } catch (error) { setNotice({ kind: 'error', text: messageFor(error) }); }
+      return { ok: true };
+    } catch (error) {
+      const text = messageFor(error);
+      setNotice({ kind: 'error', text });
+      return { ok: false, error: text };
+    }
     finally { setBusy(false); }
   };
 
@@ -242,7 +387,12 @@ function SellerDeliveryAssignmentPanel() {
         ? 'The prior assignment was closed and a successor was created for the same task.'
         : operation === 'revoke' ? 'Assignment authority was revoked.' : 'Assignment was cancelled.' });
       await refreshManagement();
-    } catch (error) { setNotice({ kind: 'error', text: messageFor(error) }); }
+      return { ok: true };
+    } catch (error) {
+      const text = messageFor(error);
+      setNotice({ kind: 'error', text });
+      return { ok: false, error: text };
+    }
     finally { setBusy(false); }
   };
 

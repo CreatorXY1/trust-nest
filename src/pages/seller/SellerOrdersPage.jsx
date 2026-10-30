@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Truck } from 'lucide-react';
 import { sellerAPI } from '../../services/api';
 import { currency, dateTime, getOrderStatus } from '../../utils/formatters';
+import ConfirmationDialog from '../../components/ui/ConfirmationDialog';
 import SellerDeliveryAssignmentPanel from './DeliveryWorkspacePage';
 
 const NEXT_STATUS = 'CONFIRMED';
@@ -62,6 +64,7 @@ export default function SellerOrdersPage() {
   const [filter, setFilter] = useState('ALL');
   const [drafts, setDrafts] = useState({});
   const [savingId, setSavingId] = useState('');
+  const [startDeliveryModalOrder, setStartDeliveryModalOrder] = useState(null);
 
   useEffect(() => {
     let ignore = false;
@@ -100,7 +103,12 @@ export default function SellerOrdersPage() {
       const d = await sellerAPI.startOrderDelivery(orderId);
       setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: d.status } : o));
       setSuccess(`Delivery started for order ${orderId}. Assign a delivery worker below.`);
-    } catch (e) { setError(e.message ?? 'Failed to start delivery.'); }
+      return { ok: true };
+    } catch (e) {
+      const msg = e.message ?? 'Failed to start delivery.';
+      setError(msg);
+      return { ok: false, error: msg };
+    }
     finally { setSavingId(''); }
   }
 
@@ -188,14 +196,14 @@ export default function SellerOrdersPage() {
                     <Btn onClick={() => handleConfirm(order.id)} loading={savingId === order.id} variant="primary" fullWidth>
                       Confirm Order
                     </Btn>
-                    {deliveryStartable && <Btn onClick={() => handleStartDelivery(order.id)} loading={savingId === order.id} variant="secondary" fullWidth>
+                    {deliveryStartable && <Btn onClick={() => setStartDeliveryModalOrder(order)} loading={savingId === order.id} variant="secondary" fullWidth>
                       Start Delivery
                     </Btn>}
                   </div>
                 ) : deliveryStartable ? (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'end', paddingTop: 16, borderTop: '1px solid var(--sv-row-divider)' }}>
                     <span style={{ flex: '1 1 240px', fontSize: 12.5, color: 'var(--sv-muted)' }}>When the order is ready, start its delivery task. You can assign a delivery worker in this Orders page.</span>
-                    <Btn onClick={() => handleStartDelivery(order.id)} loading={savingId === order.id} variant="primary">
+                    <Btn onClick={() => setStartDeliveryModalOrder(order)} loading={savingId === order.id} variant="primary">
                       Start Delivery
                     </Btn>
                   </div>
@@ -219,6 +227,35 @@ export default function SellerOrdersPage() {
       </section>
 
       <SellerDeliveryAssignmentPanel />
+
+      {/* Action 1: Seller Portal — Start Delivery Confirmation Modal */}
+      <ConfirmationDialog
+        isOpen={Boolean(startDeliveryModalOrder)}
+        onClose={() => setStartDeliveryModalOrder(null)}
+        onConfirm={async () => {
+          if (!startDeliveryModalOrder) return;
+          const res = await handleStartDelivery(startDeliveryModalOrder.id);
+          if (res?.ok) {
+            setStartDeliveryModalOrder(null);
+          }
+          return res;
+        }}
+        title="Start Delivery Task?"
+        description="Are you ready to initiate delivery for this buyer's order?"
+        variant="primary"
+        icon={<Truck size={20} />}
+        details={startDeliveryModalOrder ? [
+          { label: 'Order ID', value: startDeliveryModalOrder.id },
+          { label: 'Customer name', value: startDeliveryModalOrder.buyer_name || '—' },
+          { label: 'Product name', value: startDeliveryModalOrder.items?.map((item) => item.name).join(', ') || '—' },
+          { label: 'Quantity', value: startDeliveryModalOrder.items?.reduce((acc, item) => acc + (Number(item.quantity) || 0), 0) || (startDeliveryModalOrder.items?.length ?? 1) },
+          { label: 'Order total', value: currency(startDeliveryModalOrder.seller_subtotal ?? 0) },
+        ] : []}
+        explanation="A delivery task will be created for this order. You can proceed to review and assign an available delivery worker."
+        cancelLabel="Cancel"
+        confirmLabel="Start Delivery"
+        loading={savingId === startDeliveryModalOrder?.id}
+      />
 
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>

@@ -153,9 +153,12 @@ export default function DeliveryWorkerPortalPage() {
       setNotice({ kind: 'success', text: action === 'outcome' ? 'Outcome and evidence saved.'
         : action === 'complete' ? 'Delivery completed and the buyer order was updated.' : 'Delivery updated.' });
       await refreshTasks();
+      return { ok: true };
     } catch (error) {
-      setNotice({ kind: 'error', text: errorText(error) });
+      const text = errorText(error);
+      setNotice({ kind: 'error', text });
       if (error?.payload?.code === 'VERSION_CONFLICT') await refreshTasks();
+      return { ok: false, error: text };
     } finally {
       setBusy(false);
     }

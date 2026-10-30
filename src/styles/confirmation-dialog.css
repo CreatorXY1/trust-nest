@@ -1,0 +1,493 @@
+/* ============================================================
+   TrustNest Action-Specific Confirmation Dialogs
+   Light & Dark Mode Theme Support across Seller & Delivery Portals
+   ============================================================ */
+
+.tn-confirm-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: tnFadeIn .15s ease-out;
+}
+
+.tn-confirm-dialog-panel {
+  --cd-surface: var(--sv-bg-card, var(--dp-surface, #ffffff));
+  --cd-surface-soft: var(--sv-surface-soft, var(--dp-surface-soft, #f8fafc));
+  --cd-border: var(--sv-border, var(--dp-border, #e2e8f0));
+  --cd-border-dim: var(--sv-border-dim, rgba(0, 0, 0, 0.07));
+  --cd-text: var(--sv-text, var(--dp-ink, #0f172a));
+  --cd-muted: var(--sv-muted, var(--dp-muted, #64748b));
+  --cd-input-bg: var(--sv-input-bg, var(--dp-surface-soft, #ffffff));
+  --cd-input-border: var(--sv-input-border, var(--dp-border, #cbd5e1));
+  --cd-input-text: var(--sv-input-text, var(--dp-ink, #0f172a));
+  --cd-font-display: var(--md-font-display, 'Inter', sans-serif);
+  --cd-font-body: var(--md-font-body, 'Inter', sans-serif);
+
+  position: relative;
+  width: 100%;
+  max-width: 530px;
+  background: var(--cd-surface);
+  border: 1px solid var(--cd-border);
+  border-radius: 14px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.32);
+  padding: 22px;
+  max-height: 90vh;
+  overflow-y: auto;
+  outline: none;
+  animation: tnScaleUp .18s cubic-bezier(0.16, 1, 0.3, 1);
+  color: var(--cd-text);
+  font-family: var(--cd-font-body);
+  box-sizing: border-box;
+}
+
+/* ── Dark Mode Contexts ── */
+.md-shell .tn-confirm-dialog-panel,
+.md-shell[data-theme="dark"] .tn-confirm-dialog-panel,
+.delivery-portal-shell[data-theme="dark"] .tn-confirm-dialog-panel,
+[data-theme="dark"] .tn-confirm-dialog-panel {
+  --cd-surface: var(--sv-bg-card, var(--dp-surface, #1a1d27));
+  --cd-surface-soft: var(--sv-surface-soft, var(--dp-surface-soft, #222634));
+  --cd-border: var(--sv-border, var(--dp-border, rgba(255, 255, 255, 0.1)));
+  --cd-border-dim: var(--sv-border-dim, rgba(255, 255, 255, 0.05));
+  --cd-text: var(--sv-text, var(--dp-ink, #f1f5f9));
+  --cd-muted: var(--sv-muted, var(--dp-muted, #94a3b8));
+  --cd-input-bg: var(--sv-input-bg, var(--dp-surface, #13161e));
+  --cd-input-border: var(--sv-input-border, var(--dp-border, rgba(255, 255, 255, 0.12)));
+  --cd-input-text: var(--sv-input-text, var(--dp-ink, #f1f5f9));
+}
+
+/* ── Visual Treatments ── */
+
+/* 1. Primary / Blue */
+.tn-confirm-dialog-panel--primary {
+  --cd-accent: #2563eb;
+  --cd-accent-hover: #1d4ed8;
+  --cd-badge-bg: rgba(37, 99, 235, 0.1);
+  --cd-badge-text: #2563eb;
+  --cd-badge-border: rgba(37, 99, 235, 0.25);
+  --cd-btn-primary-bg: #2563eb;
+  --cd-btn-primary-hover: #1d4ed8;
+  --cd-btn-primary-text: #ffffff;
+}
+
+.md-shell .tn-confirm-dialog-panel--primary,
+.delivery-portal-shell[data-theme="dark"] .tn-confirm-dialog-panel--primary,
+[data-theme="dark"] .tn-confirm-dialog-panel--primary {
+  --cd-accent: #60a5fa;
+  --cd-badge-bg: rgba(96, 165, 250, 0.15);
+  --cd-badge-text: #60a5fa;
+  --cd-badge-border: rgba(96, 165, 250, 0.3);
+  --cd-btn-primary-bg: #2563eb;
+  --cd-btn-primary-hover: #3b82f6;
+  --cd-btn-primary-text: #ffffff;
+}
+
+/* 2. Warning / Amber */
+.tn-confirm-dialog-panel--warning {
+  --cd-accent: #d97706;
+  --cd-accent-hover: #b45309;
+  --cd-badge-bg: rgba(217, 119, 6, 0.1);
+  --cd-badge-text: #d97706;
+  --cd-badge-border: rgba(217, 119, 6, 0.25);
+  --cd-btn-primary-bg: #d97706;
+  --cd-btn-primary-hover: #b45309;
+  --cd-btn-primary-text: #ffffff;
+}
+
+.md-shell .tn-confirm-dialog-panel--warning,
+.delivery-portal-shell[data-theme="dark"] .tn-confirm-dialog-panel--warning,
+[data-theme="dark"] .tn-confirm-dialog-panel--warning {
+  --cd-accent: #fbbf24;
+  --cd-badge-bg: rgba(251, 191, 36, 0.16);
+  --cd-badge-text: #fbbf24;
+  --cd-badge-border: rgba(251, 191, 36, 0.32);
+  --cd-btn-primary-bg: #d97706;
+  --cd-btn-primary-hover: #f59e0b;
+  --cd-btn-primary-text: #ffffff;
+}
+
+/* 3. Destructive / Red */
+.tn-confirm-dialog-panel--destructive {
+  --cd-accent: #dc2626;
+  --cd-accent-hover: #b91c1c;
+  --cd-badge-bg: rgba(220, 38, 38, 0.1);
+  --cd-badge-text: #dc2626;
+  --cd-badge-border: rgba(220, 38, 38, 0.25);
+  --cd-btn-primary-bg: #dc2626;
+  --cd-btn-primary-hover: #b91c1c;
+  --cd-btn-primary-text: #ffffff;
+}
+
+.md-shell .tn-confirm-dialog-panel--destructive,
+.delivery-portal-shell[data-theme="dark"] .tn-confirm-dialog-panel--destructive,
+[data-theme="dark"] .tn-confirm-dialog-panel--destructive {
+  --cd-accent: #f87171;
+  --cd-badge-bg: rgba(248, 113, 113, 0.16);
+  --cd-badge-text: #f87171;
+  --cd-badge-border: rgba(248, 113, 113, 0.32);
+  --cd-btn-primary-bg: #dc2626;
+  --cd-btn-primary-hover: #ef4444;
+  --cd-btn-primary-text: #ffffff;
+}
+
+/* 4. Success / Green */
+.tn-confirm-dialog-panel--success {
+  --cd-accent: #059669;
+  --cd-accent-hover: #047857;
+  --cd-badge-bg: rgba(5, 150, 105, 0.1);
+  --cd-badge-text: #059669;
+  --cd-badge-border: rgba(5, 150, 105, 0.25);
+  --cd-btn-primary-bg: #059669;
+  --cd-btn-primary-hover: #047857;
+  --cd-btn-primary-text: #ffffff;
+}
+
+.md-shell .tn-confirm-dialog-panel--success,
+.delivery-portal-shell[data-theme="dark"] .tn-confirm-dialog-panel--success,
+[data-theme="dark"] .tn-confirm-dialog-panel--success {
+  --cd-accent: #34d399;
+  --cd-badge-bg: rgba(52, 211, 153, 0.16);
+  --cd-badge-text: #34d399;
+  --cd-badge-border: rgba(52, 211, 153, 0.32);
+  --cd-btn-primary-bg: #059669;
+  --cd-btn-primary-hover: #10b981;
+  --cd-btn-primary-text: #ffffff;
+}
+
+/* ── Header ── */
+.tn-confirm-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  position: relative;
+  padding-right: 32px;
+  margin-bottom: 14px;
+}
+
+.tn-confirm-dialog-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--cd-badge-bg);
+  color: var(--cd-badge-text);
+  border: 1px solid var(--cd-badge-border);
+}
+
+.tn-confirm-dialog-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tn-confirm-dialog-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--cd-text);
+  font-family: var(--cd-font-display);
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.tn-confirm-dialog-description {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--cd-muted);
+}
+
+.tn-confirm-dialog-close-btn {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--cd-muted);
+  cursor: pointer;
+  transition: all .15s ease;
+}
+
+.tn-confirm-dialog-close-btn:hover:not(:disabled) {
+  background: var(--cd-surface-soft);
+  color: var(--cd-text);
+}
+
+.tn-confirm-dialog-close-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ── Details Card ── */
+.tn-confirm-dialog-details {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px 15px;
+  background: var(--cd-surface-soft);
+  border: 1px solid var(--cd-border);
+  border-radius: 10px;
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+
+.tn-confirm-dialog-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  line-height: 1.45;
+}
+
+.tn-confirm-dialog-detail-label {
+  color: var(--cd-muted);
+  font-weight: 500;
+  flex-shrink: 0;
+  font-size: 12.5px;
+}
+
+.tn-confirm-dialog-detail-value {
+  color: var(--cd-text);
+  font-weight: 600;
+  text-align: right;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+/* ── Additional Explanation ── */
+.tn-confirm-dialog-explanation {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--cd-muted);
+  margin-top: 12px;
+  margin-bottom: 0;
+}
+
+/* ── Pre-submission Checklist ── */
+.tn-confirm-dialog-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--cd-surface-soft);
+  border: 1px solid var(--cd-border);
+  border-radius: 10px;
+  margin: 14px 0 0;
+}
+
+.tn-confirm-dialog-checklist-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cd-muted);
+  margin-bottom: 2px;
+}
+
+.tn-confirm-dialog-checklist-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 12.5px;
+  color: var(--cd-text);
+  line-height: 1.4;
+}
+
+.tn-confirm-dialog-checklist-bullet {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--cd-badge-bg);
+  color: var(--cd-badge-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ── Reason Field ── */
+.tn-confirm-dialog-reason-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.tn-confirm-dialog-reason-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--cd-text);
+}
+
+.tn-confirm-dialog-reason-textarea {
+  width: 100%;
+  min-height: 72px;
+  max-height: 180px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  background: var(--cd-input-bg);
+  border: 1px solid var(--cd-input-border);
+  color: var(--cd-input-text);
+  resize: vertical;
+  outline: none;
+  font-family: inherit;
+  transition: border-color .15s ease, box-shadow .15s ease;
+  box-sizing: border-box;
+}
+
+.tn-confirm-dialog-reason-textarea:focus {
+  border-color: var(--cd-accent);
+  box-shadow: 0 0 0 2px var(--cd-badge-bg);
+}
+
+.tn-confirm-dialog-reason-error {
+  font-size: 12px;
+  color: #ef4444;
+  margin: 0;
+}
+
+/* ── Inline Error Alert ── */
+.tn-confirm-dialog-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 13px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  color: #ef4444;
+  margin-top: 14px;
+  line-height: 1.45;
+}
+
+/* ── Actions ── */
+.tn-confirm-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cd-border-dim);
+}
+
+.tn-confirm-dialog-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid var(--cd-border);
+  color: var(--cd-muted);
+  cursor: pointer;
+  transition: all .15s ease;
+}
+
+.tn-confirm-dialog-btn-secondary:hover:not(:disabled) {
+  background: var(--cd-surface-soft);
+  color: var(--cd-text);
+  border-color: var(--cd-border);
+}
+
+.tn-confirm-dialog-btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tn-confirm-dialog-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 18px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--cd-btn-primary-bg);
+  border: 1px solid transparent;
+  color: var(--cd-btn-primary-text);
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  transition: all .15s ease;
+}
+
+.tn-confirm-dialog-btn-primary:hover:not(:disabled) {
+  background: var(--cd-btn-primary-hover);
+  transform: translateY(-1px);
+}
+
+.tn-confirm-dialog-btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.tn-confirm-dialog-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.tn-confirm-dialog-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: tnSpin 0.8s linear infinite;
+}
+
+@keyframes tnFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tnScaleUp {
+  from { opacity: 0; transform: scale(0.96) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes tnSpin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 640px) {
+  .tn-confirm-dialog-panel {
+    padding: 18px 16px;
+    border-radius: 12px;
+  }
+  .tn-confirm-dialog-actions {
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
+  .tn-confirm-dialog-btn-secondary,
+  .tn-confirm-dialog-btn-primary {
+    width: 100%;
+  }
+}
+
