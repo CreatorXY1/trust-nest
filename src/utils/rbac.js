@@ -1,5 +1,5 @@
 /**
- * Centralized Role-Based Access Control (RBAC) for TrustNest frontend.
+ * Centralized Role-Based Access Control (RBAC) for HET Portal frontend.
  *
  * Roles:  BUYER | SELLER | ADMIN
  *

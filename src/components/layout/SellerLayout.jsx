@@ -602,7 +602,7 @@ function SellerShell({ children }) {
     ?? user?.store_name
     ?? user?.business_name
     ?? user?.company_name
-    ?? 'Home Essential & Tools Portal Seller';
+    ?? 'HET Portal Seller';
   const roleLabel = storeHubContext?.relationshipType === 'SELLER'
     ? 'Seller'
     : user?.seller_type === 'business' ? 'Business Seller' : 'Seller';
@@ -806,7 +806,7 @@ function SellerShell({ children }) {
           <div className="md-content">{children}</div>
           <footer className="md-footer">
             <div className="md-footer__left">
-              <span>Home Essential & Tools Portal Seller Portal</span>
+              <span>HET Portal Seller Portal</span>
               <NavLink to="/seller/feedback">Feedback</NavLink>
               <NavLink to="/seller/settings?tab=appearance">Appearance</NavLink>
             </div>

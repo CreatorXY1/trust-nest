@@ -3,8 +3,8 @@ directories:
   buildResources: build
   app: D:\TrustNest Project\trust-nest\admin_electron
 appId: com.trustnest.admin
-productName: TrustNest Admin
-copyright: Copyright © 2026 TrustNest
+productName: Home Essential & Tools Admin Portal
+copyright: Copyright © 2026 Home Essential & Tools
 asar: true
 electronVersion: 44.2.0
 files:
@@ -30,5 +30,5 @@ nsis:
   installerHeaderIcon: D:\TrustNest Project\trust-nest\admin_electron\assets\icon.ico
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: TrustNest Admin
+  shortcutName: Home Essential & Tools Admin Portal
 publish: null

@@ -215,7 +215,7 @@ export default function RegisterPage({ sellerPortal = false }) {
     ? isInvitationRegistration
       ? 'Join your invited business team after your account is verified.'
       : 'Create your account first. Business identity, authority, compliance, and payout setup follow in four more steps.'
-    : 'Minimal details required to start shopping on Home Essential & Tools Portal.';
+    : 'Minimal details required to start shopping on HET Portal.';
 
   if (!isSeller) {
     return (
@@ -242,7 +242,7 @@ export default function RegisterPage({ sellerPortal = false }) {
             nameStyle={{}}
             subtitle="BUYER PORTAL"
             subtitleClassName="buyer-signup__brand-caption"
-            logoAlt="Home Essential & Tools Portal"
+            logoAlt="HET Portal"
           />
 
           <div className="buyer-signup__layout">
@@ -405,7 +405,7 @@ export default function RegisterPage({ sellerPortal = false }) {
             {isSeller && (
               <>
                 <div className="rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
-                  <strong className="font-semibold text-inherit">Step 1 of 5 — Account Setup.</strong> Home Essential & Tools Portal currently supports verified businesses operating in Davao City, Philippines. Completion does not immediately approve selling.
+                  <strong className="font-semibold text-inherit">Step 1 of 5 — Account Setup.</strong> HET Portal currently supports verified businesses operating in Davao City, Philippines. Completion does not immediately approve selling.
                 </div>
                 <div className="grid grid-cols-5 gap-1" aria-label="Seller registration progress">
                   {[

@@ -25,7 +25,7 @@ const FAQ_QUESTIONS = [
 const INITIAL_QUICK_CHIPS = FAQ_QUESTIONS.slice(0, 4);
 
 const INITIAL_MESSAGE = {
-  text: "Hi, I'm Kiana, your Home Essential & Tools Portal Customer Assistant. I can help with products, login, sign-up, orders, escrow, payments, refunds, disputes, and seller onboarding.",
+  text: "Hi, I'm Kiana, your HET Portal Customer Assistant. I can help with products, login, sign-up, orders, escrow, payments, refunds, disputes, and seller onboarding.",
   sender: 'bot',
   time: new Date(),
 };
@@ -36,7 +36,7 @@ function formatTime(date) {
 }
 
 // ─── Icons ─────────────────────────────────────────────────────────────────
-function KianaAvatar({ size = 30, className = '', alt = 'Kiana, Home Essential & Tools Portal Customer Assistant' }) {
+function KianaAvatar({ size = 30, className = '', alt = 'Kiana, HET Portal Customer Assistant' }) {
   return (
     <img
       src={kianaAvatarUrl}
@@ -119,7 +119,7 @@ function getRoleAwareLink(part, { isAuthenticated = false, user = null } = {}) {
   if (path === '/login' || path === '/register') {
     return {
       href: getPortalHome(user),
-      label: 'your Home Essential & Tools Portal account',
+      label: 'your HET Portal account',
     };
   }
 
@@ -166,26 +166,26 @@ function getFaqLocalReply(message, { isAuthenticated = false, user = null } = {}
   switch (question) {
     case 'where to login':
       return isAuthenticated
-        ? `You are already signed in. You can continue from your Home Essential & Tools Portal account here: ${getPortalHome(user)}.`
+        ? `You are already signed in. You can continue from your HET Portal account here: ${getPortalHome(user)}.`
         : 'Customer sign in: /login. Business seller sign in: /seller/login.';
     case 'where to sign up':
       return isAuthenticated
-        ? `You are already signed in. You can continue from your Home Essential & Tools Portal account here: ${getPortalHome(user)}.`
+        ? `You are already signed in. You can continue from your HET Portal account here: ${getPortalHome(user)}.`
         : 'Customer sign up: /register?type=buyer. Business seller sign up: /seller/register-guide.';
     case 'where to buy products':
       return 'You can browse and buy home essentials and tools here: /products. Open a product, review the seller details, then add it to your cart.';
     case 'track my order':
-      if (!isAuthenticated) return 'Order tracking needs a signed-in Home Essential & Tools Portal account first. Please log in here: /login.';
+      if (!isAuthenticated) return 'Order tracking needs a signed-in HET Portal account first. Please log in here: /login.';
       return isSellerUser(user)
         ? 'You can track buyer orders from your seller portal here: /seller/orders.'
         : 'You can track your purchases here: /orders. Open the order details and choose Track Order beside your recent purchase.';
     case 'how does escrow work':
-      return "Home Essential & Tools Portal Escrow holds the buyer's payment securely until delivery is confirmed. Once the buyer confirms the order was received, funds are released to the seller.";
+      return "HET Portal Escrow holds the buyer's payment securely until delivery is confirmed. Once the buyer confirms the order was received, funds are released to the seller.";
     case 'file a dispute':
-      if (!isAuthenticated) return 'Disputes need a signed-in Home Essential & Tools Portal account first. Please log in here: /login.';
+      if (!isAuthenticated) return 'Disputes need a signed-in HET Portal account first. Please log in here: /login.';
       return isSellerUser(user)
         ? 'Seller support issues can be sent from your seller feedback page here: /seller/feedback.'
-        : 'You can file or review order disputes here: /disputes. Home Essential & Tools Portal escrow helps protect your payment while our team reviews the evidence fairly.';
+        : 'You can file or review order disputes here: /disputes. HET Portal escrow helps protect your payment while our team reviews the evidence fairly.';
     case 'seller onboarding':
       if (!isAuthenticated) return 'Seller onboarding requires a seller account. Create one here: /seller/register-guide, or log in to your seller account here: /seller/login.';
       return isSellerUser(user)
@@ -194,19 +194,19 @@ function getFaqLocalReply(message, { isAuthenticated = false, user = null } = {}
     case 'where is my cart':
       return 'You can review your selected items here: /cart. From there, you can update quantities or continue to secure checkout.';
     case 'how to checkout':
-      if (!isAuthenticated) return 'Checkout needs a signed-in Home Essential & Tools Portal buyer account first. Please log in here: /login.';
+      if (!isAuthenticated) return 'Checkout needs a signed-in HET Portal buyer account first. Please log in here: /login.';
       return isSellerUser(user)
         ? 'Seller accounts use the seller portal for store operations. You can browse products here: /products.'
-        : 'You can complete your order here: /checkout. Home Essential & Tools Portal escrow keeps your payment protected until delivery is confirmed.';
+        : 'You can complete your order here: /checkout. HET Portal escrow keeps your payment protected until delivery is confirmed.';
     case 'how do refunds work':
       return "Refunds are processed if a dispute is resolved in the buyer's favor or if a seller cancels an order before shipping. You can review related disputes here: /disputes.";
     case 'how to message a seller':
-      if (!isAuthenticated) return 'Messaging needs a signed-in Home Essential & Tools Portal account first. Please log in here: /login.';
+      if (!isAuthenticated) return 'Messaging needs a signed-in HET Portal account first. Please log in here: /login.';
       return isSellerUser(user)
         ? 'You can open seller messages here: /seller/messages.'
-        : 'You can open your Home Essential & Tools Portal messages here: /messages. Use it to ask sellers about delivery, product details, or order updates.';
+        : 'You can open your HET Portal messages here: /messages. Use it to ask sellers about delivery, product details, or order updates.';
     case 'how to update my profile':
-      if (!isAuthenticated) return 'Profile updates need a signed-in Home Essential & Tools Portal account first. Please log in here: /login.';
+      if (!isAuthenticated) return 'Profile updates need a signed-in HET Portal account first. Please log in here: /login.';
       return isSellerUser(user)
         ? 'You can update your seller profile here: /seller/profile.'
         : 'You can update your account and profile details here: /profile.';
@@ -263,11 +263,11 @@ function getRoleAwareLocalReply(message, { isAuthenticated = false, user = null 
   }
 
   if (signupIntent && isAuthenticated) {
-    return `You are already signed in. You can continue from your Home Essential & Tools Portal account here: ${getPortalHome(user)}.`;
+    return `You are already signed in. You can continue from your HET Portal account here: ${getPortalHome(user)}.`;
   }
 
   if (restrictedBuyerIntent && !isAuthenticated) {
-    return 'That page needs a signed-in Home Essential & Tools Portal account first. Please log in here: /login, then Kiana can point you to the right account page.';
+    return 'That page needs a signed-in HET Portal account first. Please log in here: /login, then Kiana can point you to the right account page.';
   }
 
   return null;
@@ -431,11 +431,11 @@ function ChatPanel({ onClose }) {
       const data = await res.json();
       setMessages(prev => [...prev, { text: data.reply, sender: 'bot', time: new Date() }]);
     } catch (err) {
-      console.error('[TrustNest Chatbot]', err);
+      console.error('[HET Portal Chatbot]', err);
       setMessages(prev => [
         ...prev,
         {
-          text: "I'm having trouble reaching Home Essential & Tools Portal right now. Please try again shortly, or email support@trustnest.com.",
+          text: "I'm having trouble reaching HET Portal right now. Please try again shortly, or email support@trustnest.com.",
           sender: 'bot',
           time: new Date(),
         },
@@ -537,7 +537,7 @@ function ChatPanel({ onClose }) {
       </div>
 
       {/* Footer */}
-      <p className="tn-footer">Secured by <strong>Home Essential & Tools Portal</strong> escrow technology</p>
+      <p className="tn-footer">Secured by <strong>HET Portal</strong> escrow technology</p>
     </div>
   );
 }

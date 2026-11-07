@@ -28,7 +28,7 @@ export default function StoreHubOwnerEmailConfirmationPage() {
     <header className="store-hub-setup__header">
       <BrandLogo
         to="/store-hub/login"
-        aria-label="Home Essential & Tools Portal Store Hub"
+        aria-label="HET Portal Store Hub"
         className="store-hub-setup__brand inline-flex items-center gap-3"
         imageClassName="store-hub-setup__brand-mark"
         nameClassName="store-hub-setup__brand-name"
@@ -46,7 +46,7 @@ export default function StoreHubOwnerEmailConfirmationPage() {
           <p className="store-hub-setup__lede">This secure link confirms the legal Owner email recorded for your business registration. Once verified, you can return to Store Hub or close this page.</p>
           <div className="store-hub-setup__guide" aria-label="Owner verification steps">
             <div className="store-hub-setup__guide-item"><span className="store-hub-setup__guide-mark">1</span><span><strong>Open the Owner link</strong>Use the one-time verification link sent to the legal Owner email.</span></div>
-            <div className="store-hub-setup__guide-item"><span className="store-hub-setup__guide-mark">2</span><span><strong>Confirm the business email</strong>Home Essential & Tools Portal records the verification before registration continues.</span></div>
+            <div className="store-hub-setup__guide-item"><span className="store-hub-setup__guide-mark">2</span><span><strong>Confirm the business email</strong>HET Portal records the verification before registration continues.</span></div>
             <div className="store-hub-setup__guide-item"><span className="store-hub-setup__guide-mark">3</span><span><strong>Continue in Store Hub</strong>Return to Store Hub after the confirmation is complete.</span></div>
           </div>
         </section>

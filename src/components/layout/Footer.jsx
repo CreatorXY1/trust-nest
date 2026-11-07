@@ -86,7 +86,7 @@ export default function Footer() {
         <div className="section-divider mt-8 mb-6 md:mt-10 md:mb-8" />
 
         <div className="flex flex-col items-center justify-between gap-3 text-center text-xs leading-relaxed text-gray-400 sm:flex-row sm:text-left">
-          <p>&copy; {new Date().getFullYear()} Home Essential & Tools Portal. All rights reserved.</p>
+          <p>&copy; {new Date().getFullYear()} HET Portal. All rights reserved.</p>
           <div className="flex items-center gap-1.5">
             <svg className="h-3.5 w-3.5 shrink-0 text-emerald-400" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 1L3 5v6c0 5.25 3.75 10.15 9 11.25C17.25 21.15 21 16.25 21 11V5L12 1zm-1 13l-3-3 1.41-1.41L11 11.17l4.59-4.58L17 8l-6 6z" />

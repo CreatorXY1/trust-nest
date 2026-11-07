@@ -16,7 +16,7 @@ export default function BrandLogo({
   subtitle = '',
   subtitleClassName = '',
   subtitleStyle,
-  logoAlt = 'Home Essential & Tools Portal logo',
+  logoAlt = 'HET Portal logo',
 }) {
   const content = (
     <>
@@ -35,7 +35,7 @@ export default function BrandLogo({
       />
       <div className={textWrapperClassName} style={textWrapperStyle}>
         <div className={nameClassName} style={nameStyle}>
-          <span className="tn-brand-trust">Home Essential &amp; Tools</span><span className="gradient-green">Portal</span>
+          <span className="tn-brand-trust">HET </span><span className="gradient-green">Portal</span>
         </div>
         {subtitle ? (
           <div className={subtitleClassName} style={subtitleStyle}>

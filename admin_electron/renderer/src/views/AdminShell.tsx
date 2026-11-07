@@ -262,7 +262,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         <div className="sidebar-brand">
           <div className="sidebar-brand-lockup">
             <img className="sidebar-brand-mark" src={adminLogoMark} alt="" aria-hidden="true" />
-            <div className="sidebar-wordmark">Home Essential &amp; Tools Admin Portal</div>
+            <div className="sidebar-wordmark">HET Portal Admin</div>
           </div>
           <div className="sidebar-admin-badge">
             {user.assignmentContext?.team

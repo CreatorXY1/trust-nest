@@ -1,5 +1,5 @@
 // ============================================================
-//  Formatters & Helpers — TrustNest
+//  Formatters & Helpers — HET Portal
 // ============================================================
 
 export const currency = (amount, code = 'PHP') =>

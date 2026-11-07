@@ -206,7 +206,7 @@
 .tn-auth-pathway > i:last-child { color: #b4bdca; }
 .tn-auth-pathway small { color: #bac3d0; }
 
-/* Buyer login uses the shared TrustNest dark palette rather than the legacy
+/* Buyer login uses the shared HET Portal dark palette rather than the legacy
    blue auth palette. Store Hub keeps its own scoped authentication colors. */
 .buyer-shell.tn-auth-route {
   background: #1e1d19 !important;
@@ -378,7 +378,7 @@
   color: #ed9861 !important;
 }
 
-/* Store Hub uses the same TrustNest surface hierarchy while retaining its
+/* Store Hub uses the same HET Portal surface hierarchy while retaining its
    scoped portal accent and visual content. */
 .tn-auth--store-hub {
   --auth-bg: #1e1d19;

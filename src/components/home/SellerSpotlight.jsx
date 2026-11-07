@@ -51,7 +51,7 @@ export default function SellerSpotlight({ product }) {
           </div>
 
           <p className="mt-1 text-sm text-slate-muted">
-            One of the local stores behind Home Essential & Tools Portal&apos;s escrow-protected marketplace.
+            One of the local stores behind HET Portal&apos;s escrow-protected marketplace.
           </p>
 
           {product.rating ? (

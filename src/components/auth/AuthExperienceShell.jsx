@@ -11,7 +11,7 @@ const EXPERIENCE_CONTENT = {
     markerIcon: 'ti-heart',
   },
   storeHub: {
-    eyebrow: 'Home Essential & Tools Portal Store Hub',
+    eyebrow: 'HET Portal Store Hub',
     title: 'Your business workspace starts here.',
     copy: 'One secure entry for the people invited to manage a business, serve customers, and fulfill deliveries.',
     marker: 'Grow your store. Reach more homes.',
@@ -26,7 +26,7 @@ export default function AuthExperienceShell({ children, experience = 'buyer' }) 
 
   return (
     <div className={`tn-auth ${experience === 'storeHub' ? 'tn-auth--store-hub' : 'tn-auth--buyer'}`}>
-      <aside className="tn-auth__visual" aria-label={`${experience === 'storeHub' ? 'Store Hub' : 'Home Essential & Tools Portal'} introduction`}>
+      <aside className="tn-auth__visual" aria-label={`${experience === 'storeHub' ? 'Store Hub' : 'HET Portal'} introduction`}>
         {content.image && <img className="tn-auth__image" src={content.image} alt="" />}
         <div className="tn-auth__shade" />
         {content.detailImage && (

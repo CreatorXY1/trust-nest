@@ -38,9 +38,9 @@ export function DeliveryPortalShell({ children }) {
   return (
     <div className="delivery-portal-shell" data-theme={theme}>
       <aside className="delivery-sidebar" aria-label="Delivery portal navigation">
-        <Link to={paths.home} className="delivery-brand" aria-label="Home Essential & Tools Portal Delivery Portal home">
+        <Link to={paths.home} className="delivery-brand" aria-label="HET Portal Delivery Portal home">
           <span className="delivery-brand__mark">T</span>
-          <span><strong>Home Essential & Tools Portal</strong><small>DELIVERY PORTAL</small></span>
+          <span><strong>HET Portal</strong><small>DELIVERY PORTAL</small></span>
         </Link>
         <nav className="delivery-sidebar__nav" aria-label="Main navigation">
           {navigation.map((item) => (
@@ -87,7 +87,7 @@ export function DeliveryPortalShell({ children }) {
         </header>
         <div className="delivery-portal-content">{children}</div>
         <footer className="delivery-portal-footer">
-          <span>Home Essential & Tools Portal Delivery</span>
+          <span>HET Portal Delivery</span>
           <span>Only tasks assigned to your account appear here.</span>
           <a href="https://storyset.com/illustration/delivery/amico" target="_blank" rel="noreferrer">Illustration by Storyset</a>
         </footer>
@@ -118,7 +118,7 @@ function DeliveryAccessUnavailable() {
         await logout();
         navigate(paths.login, { replace: true });
       }}>Switch account</button>
-      <a href={paths.marketplace} className="delivery-access-unavailable__link">Return to Home Essential & Tools Portal</a>
+      <a href={paths.marketplace} className="delivery-access-unavailable__link">Return to HET Portal</a>
     </section>
   );
 }

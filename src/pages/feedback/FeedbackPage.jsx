@@ -95,7 +95,7 @@ export default function FeedbackPage() {
         setFeedbackItems((prev) => [entry, ...prev]);
       }
       setForm({ title: '', category: FEEDBACK_CATEGORIES[0], message: '' });
-      setSuccess('Feedback submitted. Thank you for helping improve Home Essential & Tools Portal.');
+      setSuccess('Feedback submitted. Thank you for helping improve HET Portal.');
     } catch (err) {
       setError(err.message ?? 'Failed to submit feedback.');
     } finally {
@@ -109,7 +109,7 @@ export default function FeedbackPage() {
         <div>
           <h1 className={titleClassName}>Feedback</h1>
           <p className="text-slate-muted">
-            Share ideas and suggestions to improve Home Essential & Tools Portal for buyers and sellers.
+            Share ideas and suggestions to improve HET Portal for buyers and sellers.
           </p>
         </div>
         {showBackToPortalButton ? (

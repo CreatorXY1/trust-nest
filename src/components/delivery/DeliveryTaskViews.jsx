@@ -74,7 +74,7 @@ export function ActorTaskDetail({ task, onAction, busy }) {
         </div>
         <div className="delivery-fact">
           <span className="delivery-fact__label">Business</span>
-          <strong>{task.canExecute ? (task.businessName || 'Home Essential & Tools Portal seller') : 'Business details hidden'}</strong>
+          <strong>{task.canExecute ? (task.businessName || 'HET Portal seller') : 'Business details hidden'}</strong>
           <span className="delivery-muted">Assigned {dateTime(task.assignedAt)}</span>
         </div>
         {task.maskedContact?.display && <div className="delivery-fact">
@@ -248,7 +248,7 @@ export function ActorTaskDetail({ task, onAction, busy }) {
           { label: 'Order ID', value: task.orderId || '—' },
           { label: 'Customer name', value: task.recipientName || 'Recipient details hidden' },
           { label: 'Delivery address', value: address.length ? address.join(', ') : 'Address unavailable' },
-          { label: 'Business name', value: task.businessName || 'Home Essential & Tools Portal seller' },
+          { label: 'Business name', value: task.businessName || 'HET Portal seller' },
           { label: 'Product name', value: task.items?.map((item) => item.name).join(', ') || '—' },
           { label: 'Quantity', value: task.items?.reduce((acc, item) => acc + (Number(item.quantity) || 0), 0) || (task.items?.length ?? 1) },
         ]}
@@ -274,7 +274,7 @@ export function ActorTaskDetail({ task, onAction, busy }) {
         details={[
           { label: 'Order ID', value: task.orderId || '—' },
           { label: 'Customer name', value: task.recipientName || 'Recipient details hidden' },
-          { label: 'Business name', value: task.businessName || 'Home Essential & Tools Portal seller' },
+          { label: 'Business name', value: task.businessName || 'HET Portal seller' },
           { label: 'Product name', value: task.items?.map((item) => item.name).join(', ') || '—' },
           { label: 'Delivery status', value: task.taskState || '—' },
         ]}

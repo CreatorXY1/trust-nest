@@ -140,7 +140,7 @@ describe('StoreHubGuestLayout — legitimate visitors still reach the entry page
     useAuthMock.mockReturnValue({ ...BUYER_SESSION, loading: true });
     renderGuestRoutes('/store-hub/login');
 
-    expect(screen.getByText(/Loading Home Essential & Tools Portal/i)).toBeInTheDocument();
+    expect(screen.getByText(/Loading HET Portal/i)).toBeInTheDocument();
     expect(screen.queryByText('store-hub-page /store-hub/login')).not.toBeInTheDocument();
     expect(screen.queryByText('buyer-home-page')).not.toBeInTheDocument();
   });

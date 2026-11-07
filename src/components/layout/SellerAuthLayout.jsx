@@ -60,14 +60,14 @@ export default function SellerAuthLayout() {
             subtitleClassName="seller-auth-shell__brand-subtitle"
           />
           <Link to="/" className="seller-auth-shell__marketplace-link">
-            <span>Return to Home Essential & Tools Portal Marketplace</span>
+            <span>Return to HET Portal Marketplace</span>
             <span aria-hidden="true">→</span>
           </Link>
         </header>
 
         <div className="seller-auth-shell__content">
           <aside className="seller-auth-shell__intro" aria-label="Seller Portal overview">
-            <p className="seller-auth-shell__eyebrow">Home Essential & Tools Portal for business sellers</p>
+            <p className="seller-auth-shell__eyebrow">HET Portal for business sellers</p>
             <h1>A clearer workspace for your local shop.</h1>
             <p className="seller-auth-shell__intro-copy">
               Manage your business presence, products, orders, and customer relationships from one dedicated Seller Portal.
@@ -84,7 +84,7 @@ export default function SellerAuthLayout() {
         </div>
 
         <footer className="seller-auth-shell__footer">
-          <span>Seller workspace · Home Essential & Tools Portal marketplace</span>
+          <span>Seller workspace · HET Portal marketplace</span>
           <span>Company accounts only</span>
         </footer>
       </div>

@@ -56,7 +56,7 @@ const SHOPPING_GUIDE = [
   {
     step: '03',
     title: 'Buy with protection',
-    text: 'Home Essential & Tools Portal escrow keeps payment protected until your order arrives and is confirmed.',
+    text: 'HET Portal escrow keeps payment protected until your order arrives and is confirmed.',
   },
 ];
 
@@ -183,7 +183,7 @@ export default function ProductListPage() {
   const recommendationRail = useHorizontalRail(!recommendationsLoading && !recommendationsError && recommendedProducts.length > 0);
   const showcaseProduct = products.find((product) => getProductImage(product)) ?? products[0];
   const showcaseImage = SHOWCASE_IMAGE;
-  const showcaseSeller = showcaseProduct?.businessName || 'Home Essential & Tools Portal marketplace';
+  const showcaseSeller = showcaseProduct?.businessName || 'HET Portal marketplace';
   const showcaseCategory = showcaseProduct?.category ? normalizeProductCategory(showcaseProduct.category) : 'Home essentials';
 
   function updateFilters(next) {
@@ -226,7 +226,7 @@ export default function ProductListPage() {
           <div className="products-page__hero-copy">
             <p className="tn-section-eyebrow">Curated local essentials</p>
             <h1>Find what fits your home.</h1>
-            <p>Browse products from verified local sellers, compare with confidence, and pay securely through Home Essential & Tools Portal escrow.</p>
+            <p>Browse products from verified local sellers, compare with confidence, and pay securely through HET Portal escrow.</p>
           </div>
           <div className="products-page__showcase-meta" aria-label="Featured listing details">
             <span><Store size={15} aria-hidden="true" />{showcaseSeller}</span>
@@ -265,7 +265,7 @@ export default function ProductListPage() {
       <div className="products-page__layout">
         <aside className="products-page__desktop-filters" aria-label="Product filters">{filterPanel}</aside>
         <main className="products-page__results">
-          <div className="products-results-toolbar"><div><p className="products-results-toolbar__count">{loading ? 'Loading products…' : `${total} result${total === 1 ? '' : 's'}`}</p><p className="products-results-toolbar__hint">Every listing includes Home Essential & Tools Portal buyer protection.</p></div><div className="products-results-toolbar__sort"><Select value={filters.sort} onChange={(event) => updateFilters({ sort: event.target.value, page: 1 })} label="Sort by">{SORT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}</Select></div></div>
+          <div className="products-results-toolbar"><div><p className="products-results-toolbar__count">{loading ? 'Loading products…' : `${total} result${total === 1 ? '' : 's'}`}</p><p className="products-results-toolbar__hint">Every listing includes HET Portal buyer protection.</p></div><div className="products-results-toolbar__sort"><Select value={filters.sort} onChange={(event) => updateFilters({ sort: event.target.value, page: 1 })} label="Sort by">{SORT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}</Select></div></div>
           {activeFilterCount > 0 && <div className="products-active-filters" aria-label="Active filters"><span>Active filters</span>{filters.q && <button type="button" onClick={() => updateFilters({ q: '', page: 1 })}>Search: {filters.q} <X size={12} aria-hidden="true" /></button>}{filters.category && <button type="button" onClick={() => selectCategory('')}>Category: {filters.category} <X size={12} aria-hidden="true" /></button>}{(filters.minPrice || filters.maxPrice) && <button type="button" onClick={() => updateFilters({ minPrice: '', maxPrice: '', page: 1 })}>Price range <X size={12} aria-hidden="true" /></button>}</div>}
           {loading && <CardLoader count={8} />}
           {!loading && error && <div className="tn-feed-message tn-feed-message--error" role="alert"><span>{error}</span><button type="button" onClick={() => window.location.reload()}>Try again</button></div>}
@@ -282,7 +282,7 @@ export default function ProductListPage() {
       </section>
       <section className="products-page__cta" aria-labelledby="products-cta-title">
         <div><p className="tn-section-eyebrow"><Sparkles size={15} aria-hidden="true" /> New finds, with context</p><h2 id="products-cta-title">Ready to get our new stuff?</h2><p>Explore fresh listings from accountable local sellers, with clear details and protected checkout at every step.</p></div>
-        <a className="products-page__cta-link" href="mailto:support@trustnest.com?subject=Home%20Essential%20%26%20Tools%20Portal%20new%20finds"><Mail size={17} aria-hidden="true" />Email Home Essential & Tools Portal</a>
+        <a className="products-page__cta-link" href="mailto:support@trustnest.com?subject=HET%20Portal%20new%20finds"><Mail size={17} aria-hidden="true" />Email HET Portal</a>
       </section>
     </div>
   );

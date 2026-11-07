@@ -30,7 +30,7 @@ export default function StoreHubSetupAccountPage() {
     <header className="store-hub-setup__header">
       <BrandLogo
         to="/store-hub/login"
-        aria-label="Home Essential & Tools Portal Store Hub"
+        aria-label="HET Portal Store Hub"
         className="store-hub-setup__brand inline-flex items-center gap-3"
         imageClassName="store-hub-setup__brand-mark"
         nameClassName="store-hub-setup__brand-name"
@@ -60,7 +60,7 @@ export default function StoreHubSetupAccountPage() {
             <label className="store-hub-setup__field" htmlFor="store-hub-setup-code"><span className="store-hub-setup__label"><i className="ti ti-key" aria-hidden="true" />One-time setup code</span>
               <input id="store-hub-setup-code" required autoComplete="one-time-code" value={form.setupCode} onChange={(event)=>setForm((old)=>({...old,setupCode:event.target.value}))} />
             </label>
-            {isAuthenticated?<p className="store-hub-setup__notice">This setup process creates a new Store Hub employee account. Existing Home Essential & Tools Portal accounts cannot be attached to a Manager, Seller, or Delivery role through a setup code. Contact the person who issued your code to confirm the account details.</p>:<>
+            {isAuthenticated?<p className="store-hub-setup__notice">This setup process creates a new Store Hub employee account. Existing HET Portal accounts cannot be attached to a Manager, Seller, or Delivery role through a setup code. Contact the person who issued your code to confirm the account details.</p>:<>
               <label className="store-hub-setup__field" htmlFor="store-hub-invited-email"><span className="store-hub-setup__label"><i className="ti ti-mail" aria-hidden="true" />Invited email</span>
                 <input id="store-hub-invited-email" required type="email" autoComplete="email" maxLength={254} value={form.email} onChange={(event)=>setForm((old)=>({...old,email:event.target.value}))} />
               </label>

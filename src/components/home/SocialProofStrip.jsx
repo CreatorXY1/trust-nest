@@ -1,6 +1,6 @@
 const PROMISES = [
   { title: 'Real product context', body: 'Compare listings with seller, rating, and category details.' },
-  { title: 'Protected checkout', body: 'Payment follows the existing Home Essential & Tools Portal transaction process.' },
+  { title: 'Protected checkout', body: 'Payment follows the existing HET Portal transaction process.' },
   { title: 'Open communication', body: 'Message sellers before and after you place an order.' },
   { title: 'Structured support', body: 'Confirmation and evidence tools are available when needed.' },
 ];

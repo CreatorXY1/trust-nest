@@ -149,7 +149,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <i className="ti ti-layout-dashboard" />
           </span>
           <div className="bento-topbar-breadcrumb">
-            <span className="bento-topbar-breadcrumb-system">Home Essential &amp; Tools Admin Portal</span>
+            <span className="bento-topbar-breadcrumb-system">HET Portal Admin</span>
             <span className="bento-topbar-breadcrumb-sep">/</span>
             <span className="bento-topbar-breadcrumb-page">Dashboard</span>
           </div>

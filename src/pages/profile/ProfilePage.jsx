@@ -839,7 +839,7 @@ export default function ProfilePage() {
                   helper="Choose from 195 supported countries or detect automatically."
                 />
                 {isBusinessSeller ? (
-                  <Input label="Marketplace Currency" value="PHP" readOnly helper="Home Essential & Tools Portal uses PHP for this Davao City marketplace." />
+                  <Input label="Marketplace Currency" value="PHP" readOnly helper="HET Portal uses PHP for this Davao City marketplace." />
                 ) : (
                   <Select
                     label="Preferred Currency"

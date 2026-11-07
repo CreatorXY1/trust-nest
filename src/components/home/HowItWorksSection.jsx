@@ -25,7 +25,7 @@ export default function HowItWorksSection() {
   return (
     <section id="how-it-works" className="tn-home-section tn-flow-section" aria-labelledby="how-it-works-title">
       <div className="tn-flow-section__heading">
-        <p className="tn-section-eyebrow">How Home Essential & Tools Portal works</p>
+        <p className="tn-section-eyebrow">How HET Portal works</p>
         <h2 id="how-it-works-title" className="tn-section-title">Shop with a little more context.</h2>
         <p className="tn-section-description">The flow stays simple: find something useful, understand the listing, then complete the transaction with confidence.</p>
       </div>

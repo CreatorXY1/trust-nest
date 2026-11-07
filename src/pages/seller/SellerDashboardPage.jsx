@@ -88,7 +88,7 @@ function OnboardingStatusBanner({ onboarding }) {
         )}
         {['SUBMITTED', 'UNDER_REVIEW'].includes(normalizedStatus) && (
           <p className="tn-onboarding__sub">
-            Home Essential & Tools Portal is reviewing your application. Selling will be enabled once all requirements are verified.
+            HET Portal is reviewing your application. Selling will be enabled once all requirements are verified.
           </p>
         )}
         {normalizedStatus === 'NEEDS_RESUBMISSION' && (

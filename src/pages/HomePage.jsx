@@ -127,7 +127,7 @@ export default function HomePage() {
 
       <HeroShowcase heroProduct={heroProduct} />
 
-      <div className="tn-home__trust-strip" aria-label="Home Essential & Tools Portal shopping protections">
+      <div className="tn-home__trust-strip" aria-label="HET Portal shopping protections">
         <span><ShieldCheck aria-hidden="true" /><b>Escrow protection</b><small>Funds held until delivery</small></span>
         <span><VerifiedIcon aria-hidden="true" /><b>Verified sellers</b><small>Approved local shops</small></span>
         <span><MessageCircle aria-hidden="true" /><b>QR delivery handover</b><small>Confirm on arrival</small></span>
@@ -199,7 +199,7 @@ function HeroShowcase({ heroProduct }) {
         <p className="tn-home-hero__caption"><BadgeCheck aria-hidden="true" /> Protection first. People you trust. Products that fit.</p>
       </div>
       <div className="tn-home-hero__visual" aria-label="Featured home collection">
-        {imageSource ? <img src={imageSource} alt={heroProduct?.name || 'Featured Home Essential & Tools Portal product'} loading="eager" fetchPriority="high" /> : <div className="tn-home-hero__fallback" aria-label="Production catalog image unavailable" />}
+        {imageSource ? <img src={imageSource} alt={heroProduct?.name || 'Featured HET Portal product'} loading="eager" fetchPriority="high" /> : <div className="tn-home-hero__fallback" aria-label="Production catalog image unavailable" />}
         <div className="tn-home-hero__product-note">
           <span>Featured home find</span>
           <strong>{heroProduct?.name || 'Make yourself at home'}</strong>

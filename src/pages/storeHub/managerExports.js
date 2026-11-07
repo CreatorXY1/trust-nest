@@ -83,7 +83,7 @@ export function downloadOverviewPdf({ businessName, verificationStatus, workforc
   const destination = payoutOverview?.activeDestination;
   const generatedAt = new Date().toLocaleString();
   const lines = [
-    'Home Essential & Tools Portal Hub Manager - Overview Summary',
+    'HET Portal Hub Manager - Overview Summary',
     `Business: ${businessName || 'Store Hub business'}`,
     `Generated: ${generatedAt}`,
     '',

@@ -104,7 +104,7 @@ export default function SellerFeedbackPage() {
             <div>
                 <h1 className="seller-portal-page-title">Feedback</h1>
                 <p style={{ fontSize: 14, color: 'var(--sv-muted)', marginTop: 4 }}>
-                    Share bugs, suggestions, or comments with the Home Essential & Tools Portal team.
+                    Share bugs, suggestions, or comments with the HET Portal team.
                 </p>
             </div>
 

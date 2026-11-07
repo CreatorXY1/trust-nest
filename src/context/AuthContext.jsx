@@ -237,7 +237,7 @@ export function AuthProvider({ children }) {
   const handleGoogleCallback = useCallback(async (token) => {
     setError(null);
 
-    // Store the TrustNest session token for authenticated API calls.
+    // Store the HET Portal session token for authenticated API calls.
     setAuthToken(token);
 
     // Fetch user data using the token
