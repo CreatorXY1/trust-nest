@@ -50,7 +50,7 @@
   border-right: 1px solid var(--dp-border);
 }
 .delivery-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; color: var(--dp-ink); text-decoration: none; }
-.delivery-brand__mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; color: #fff; background: linear-gradient(145deg, #11b9ed, #0769ed); font-size: 18px; font-weight: 850; box-shadow: 0 5px 12px #0875f833; }
+.delivery-brand__mark { width: 34px; height: 34px; flex: 0 0 34px; display: block; padding: 3px; border: 1px solid #e3e6e6; border-radius: 11px; object-fit: contain; background: #fff7ed; box-shadow: 0 2px 8px rgba(0, 0, 0, .06); }
 .delivery-brand strong, .delivery-brand small { display: block; }
 .delivery-brand strong { font-size: 15px; letter-spacing: -.025em; }
 .delivery-brand small { margin-top: 3px; color: var(--dp-muted); font-size: 8px; font-weight: 800; letter-spacing: .12em; }

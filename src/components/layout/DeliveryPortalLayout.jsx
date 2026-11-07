@@ -2,7 +2,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-d
 import { useAuth } from '../../context/AuthContext';
 import { DeliveryThemeProvider, useDeliveryTheme } from '../../context/DeliveryThemeContext';
 import { PageLoader } from '../ui/Spinner';
-import BrandLogo from './BrandLogo';
+import BrandLogo, { TRUSTNEST_LOGO_PATH } from './BrandLogo';
 import { LayoutDashboard, ListTodo, LogOut, Moon, Settings, Sun } from 'lucide-react';
 import NotificationBell from '../notifications/NotificationBell';
 import '../../pages/delivery/delivery-portal.css';
@@ -39,7 +39,7 @@ export function DeliveryPortalShell({ children }) {
     <div className="delivery-portal-shell" data-theme={theme}>
       <aside className="delivery-sidebar" aria-label="Delivery portal navigation">
         <Link to={paths.home} className="delivery-brand" aria-label="HET Portal Delivery Portal home">
-          <span className="delivery-brand__mark">T</span>
+          <img className="delivery-brand__mark" src={TRUSTNEST_LOGO_PATH} alt="TrustNest logo" />
           <span><strong>HET Portal</strong><small>DELIVERY PORTAL</small></span>
         </Link>
         <nav className="delivery-sidebar__nav" aria-label="Main navigation">

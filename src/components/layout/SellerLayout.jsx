@@ -122,6 +122,7 @@ const SELLER_SHELL_STYLES = `
 .md-header__brand-logo { height: 30px; width: auto; }
 .md-header__brand-text { display: flex; flex-direction: column; line-height: 1.1; }
 .md-header__brand-name { font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--ink); letter-spacing: -0.01em; }
+.md-shell .md-header__brand-name .gradient-green { background: none; color: var(--ink); -webkit-text-fill-color: currentColor; }
 .md-header__brand-subtitle { font-size: 11px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; }
 .tn-header__status, .seller-auth-card__eyebrow { color: var(--ink-soft); }
 .md-resume-registration { border-color: var(--sv-btn-danger-border); background: var(--sv-btn-danger-bg); color: var(--sv-danger); }
