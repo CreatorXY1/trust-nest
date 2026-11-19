@@ -1,8 +1,10 @@
-# TrustNest — Project Overview
+# HET Portal — Project Overview
 
-> **Document Version:** 1.7.0
+> **Brand identity:** HET Portal is the current product brand. TrustNest is the former brand and remains in repository, domain, package, database, email, and compatibility identifiers unless a separate migration explicitly changes them.
+
+> **Document Version:** 1.9.0
 > **Created:** 2025-06-12
-> **Last Updated:** 2026-10-15
+> **Last Updated:** 2026-11-19
 > **Status:** Active Development
 
 ---
@@ -28,9 +30,9 @@
 
 ## 1. Project Summary
 
-**Current order and delivery ownership (2026-10-15):** Sellers manage order confirmation and initiate delivery handoff from the existing Seller Orders module, then assign delivery workers using its embedded assignment panel. The Fulfillment & Logistics admin team, Admin Orders and Logistics screens, and associated admin order/delivery evidence endpoints have been retired in the current source. Delivery worker execution and evidence remain in the seller/delivery-worker workflow. Delivery initiation is limited to a single-business order and eligible confirmed/processing states; multi-business task creation remains unsupported. Runtime readiness gates remain fail-closed. The retirement migration was applied to the local `trustnest_test` database after a verified preflight and backup; hosted database state is not verified by this local operation.
+**Current order and delivery ownership (2026-11-19):** Sellers manage order confirmation and initiate delivery handoff from the existing Seller Orders module, then assign delivery workers using its embedded assignment panel. The Fulfillment & Logistics admin team, Admin Orders and Logistics screens, and associated admin order/delivery evidence endpoints have been retired in the current source. Delivery task assignment, worker execution, retry, evidence, completion, and governed disposition are implemented and locally verified through the Job 2.12–2.19 chain, while all five Delivery runtime gates remain fail-closed in the verified local runtime. Delivery initiation remains limited to a single-business order and eligible confirmed/processing states; multi-business task creation, external-provider execution, capability mutation, and retention disposition remain unavailable or unverified. The retirement migration and Delivery verification evidence are local only; hosted/production state is not established by them.
 
-**TrustNest** is a full-stack, escrow-protected buy-and-sell marketplace platform focused on home essentials and tools, designed primarily for the Philippine market. It provides a secure transactional environment for buyers and business sellers — backed by an escrow payment system, real-time messaging, and dispute resolution.
+**HET Portal (formerly TrustNest)** is a full-stack, escrow-protected buy-and-sell marketplace platform focused on home essentials and tools, designed primarily for the Philippine market. It provides a secure transactional environment for buyers and business sellers — backed by an escrow payment system, real-time messaging, and dispute resolution.
 
 The platform is composed of:
 
@@ -76,7 +78,7 @@ The reusable `BuyerSellerTransitionGuard` protects seller authentication and act
 ### 3.1 Buyer
 
 - Browses and searches products across categories
-- Adds items to cart and checks out via Stripe escrow
+- Adds items to cart and checks out through Xendit's hosted card/e-wallet payment flows; legacy Stripe PaymentIntents remain supported only for reconciliation
 - Tracks order status with real-time updates and GPS map
 - Views "Protected by TrustNest Escrow" status on each order — funds secured, awaiting delivery, or released *(Phase 3)*
 - Files disputes and submits evidence
@@ -103,13 +105,12 @@ Admin accounts operate under **Governed Model A (Assignment-Governed Unified Adm
 **Admin Authorization Architecture:**
 - **Unified Identity (`users.role = 'admin'`):** Coarse platform authentication boundary. All administrative accounts share `role = 'admin'`, eliminating fragmented login gates.
 - **Operational Assignment Layer (`admin_assignments`):** Operating authority is not granted by `users.role = 'admin'` alone. Administrative capability requires an active record in `admin_assignments` binding the administrator to a functional team and role. Admins without an active assignment enter `ASSIGNMENT_REQUIRED` and are blocked from invoking operational endpoints or rendering module screens.
-- **Six Functional Teams (current canonical structure):**
-  1. `FULFILLMENT_AND_LOGISTICS` — Orders, tracking, and courier logistics.
-  2. `TRUST_SAFETY_AND_RESOLUTION` — Customer disputes, buyer support, investigations, and Manager-recovery adjudication.
-  3. `MARKETPLACE_AND_CATALOG` — Legacy Seller approval and marketplace Products.
-  4. `STORE_HUB_AND_ACCOUNT_OPERATIONS` — Store Hub business verification, Manager provisioning, and Buyer/Manager account administration.
-  5. `FINANCE_AND_ESCROW` — Fiduciary operations, Store Hub payout-destination review, escrow release, refund, and adjustments.
-  6. `PLATFORM_GOVERNANCE` — Internal Admin governance, assignments, and policy oversight.
+- **Five active Functional Teams (current canonical structure):** `FULFILLMENT_AND_LOGISTICS` is retained only as a historical team identity; its operational modules and case access are retired in the current source.
+  1. `TRUST_SAFETY_AND_RESOLUTION` — Customer disputes, buyer support, investigations, and Manager-recovery adjudication.
+  2. `MARKETPLACE_AND_CATALOG` — Legacy Seller approval and marketplace Products.
+  3. `STORE_HUB_AND_ACCOUNT_OPERATIONS` — Store Hub business verification, Manager provisioning, Buyer/Manager account administration, and its governed case participation.
+  4. `FINANCE_AND_ESCROW` — Fiduciary operations, Store Hub payout-destination review, escrow release, refund, and adjustments.
+  5. `PLATFORM_GOVERNANCE` — Internal Admin governance, assignments, and policy oversight; it does not receive the operational cases module.
 - **Three Functional Roles:**
   - `TEAM_MEMBER` — Operational viewing and task execution within assigned canonical modules. Cannot generate invitations or manage assignments.
   - `TEAM_LEADER` — Operational authority plus own-team roster visibility (`admin_team.view`) and invitation generation (`admin.invite.generate`) strictly scoped to `TEAM_MEMBER` invites on their own active team.
@@ -191,7 +192,7 @@ A fully auditable financial ledger sits alongside the order/payment lifecycle ab
 - **Seller Wallets** — one wallet per business seller (`available_balance`, `held_balance`, `released_balance`, `refunded_balance`), updated atomically with every order/escrow event.
 - **Escrow Ledger** — an immutable, append-only record of every fund movement (`PAYMENT_HELD`, `RELEASE`, `REFUND`, `PARTIAL_REFUND`, `ADJUSTMENT`, `REVERSAL`), each entry capturing before/after balances, the performing user, IP address, and user agent.
 - **Settlement Tracking** — every release of escrowed funds creates a `settlement_releases` record (`AUTO` / `MANUAL` / `ADMIN_OVERRIDE`), preventing duplicate releases via a database-level partial unique index constraint.
-- **Automatic Fund Release** — a scheduled hourly job (`releaseEscrowFundsJob`) releases escrow for orders that have sat in `DELIVERED`/`HANDOVER_VERIFIED` for longer than a configurable grace period (default 72 hours), so sellers are paid even if the buyer never explicitly confirms receipt.
+- **Finance-controlled release** — buyer confirmation and QR handover move eligible non-COD orders to `HANDOVER_VERIFIED` without releasing funds. The 72-hour job moves eligible delivered non-COD orders to the Finance review queue; only authorized Finance & Escrow release moves the order to `COMPLETED` after all escrow payments are released. COD follows buyer receipt confirmation without escrow settlement.
 - **Refund Accounting** — full and partial refunds reduce a seller's held balance and increase their refunded balance, with `escrow_payments.financial_state` tracking `REFUNDED` vs `PARTIALLY_REFUNDED` independently of the order status.
 - **Escrow Freeze & Adjustment** — admins can freeze escrow tied to an order under dispute/investigation (blocking release until resolved) and issue CREDIT/DEBIT adjustments with a documented reason.
 - **Seller Escrow Dashboard** (`/seller/escrow`) — wallet balance cards, a filterable escrow activity ledger, and a pending-settlements list with expected release dates.
@@ -318,7 +319,7 @@ The buyer-facing marketplace homepage is composed from reusable React sections i
 | File Uploads | Multer (memory storage) |
 | Cloud Storage | AWS S3 (via `aws-sdk`) |
 | Caching / Sessions | Redis (ioredis) with in-memory fallback |
-| Payment Processing | Stripe v17 |
+| Payment Processing | Xendit for new card/e-wallet checkout; legacy Stripe reconciliation |
 | PDF Generation | PDFKit |
 | File Upload Protocol | tus-js-client (resumable uploads) |
 | Validation | express-validator |
@@ -535,7 +536,7 @@ SENSITIVE_EVIDENCE_S3_BUCKET=...
 SENSITIVE_DATA_ENCRYPTION_KEY=...          # dedicated encryption secret; do not reuse JWT_SECRET in production
 EMAIL_VERIFICATION_TTL_SECONDS=86400
 
-# Stripe (optional — falls back to mock mode)
+# Legacy Stripe reconciliation (optional; new checkout uses Xendit)
 STRIPE_SECRET_KEY=sk_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 
@@ -555,8 +556,8 @@ GOOGLE_API_KEY=...
 CHATBOT_PORT=5000
 
 # Escrow Settlement & Financial Management (optional — sensible defaults provided)
-ESCROW_AUTO_RELEASE_HOURS=72                   # Hours after DELIVERED/HANDOVER_VERIFIED before auto-release
-ESCROW_RELEASE_JOB_INTERVAL_MS=3600000         # How often releaseEscrowFundsJob runs (default: 1 hour)
+ESCROW_AUTO_RELEASE_HOURS=72                   # Review-window hours after DELIVERED before Finance review
+ESCROW_RELEASE_JOB_INTERVAL_MS=300000          # How often releaseEscrowFundsJob checks for Finance review (default: 5 minutes)
 ESCROW_LARGE_TRANSACTION_THRESHOLD=50000       # Ledger amount (PHP) flagged in Admin Escrow Center monitoring
 
 # Server
@@ -698,7 +699,7 @@ admin_electron/
 │   │       ├── OrdersView.tsx    # Order list & operational status progression
 │   │       ├── DisputesView.tsx  # Dispute investigation & evidence review
 │   │       ├── UsersView.tsx     # User directory & verification management
-│       ├── AdminTeamView.tsx # Six-team assignment, invitation, enrollment, and lifecycle controls
+│       ├── AdminTeamView.tsx # Canonical-team assignment, invitation, enrollment, and lifecycle controls
 │       ├── StoreHubRegistrationsView.tsx # Registration queue, verified/all filters, evidence, Manager setup
 │       ├── StoreHubPayoutsView.tsx # Finance review of masked Store Hub destinations
 │       ├── StoreHubManagerRecoveryView.tsx # Trust & Safety recovery decisions
@@ -802,17 +803,22 @@ Based on internal `TODO.md` and project files:
 - [ ] *(Phase 0C remaining)* Bearer JWT is still accessible to JavaScript; future phase should evaluate httpOnly SameSite cookies plus CSRF protection.
 - [ ] *(Phase 0C remaining)* Rate-limit state is in-memory; configure persistent Redis in production for multi-instance correctness.
 - [ ] *(Phase 0C remaining)* Security logs are console-only; forward to a centralized log drain or SIEM.
-- [ ] *(Update 86)* Stripe Elements requires `VITE_STRIPE_PUBLISHABLE_KEY` in the frontend/build environment; hosted payment configuration still requires direct deployment verification.
+- [ ] *(Historical Update 86 / legacy Stripe path)* Stripe Elements requires `VITE_STRIPE_PUBLISHABLE_KEY` only for the retained legacy Stripe checkout/reconciliation path; new card checkout uses Xendit and hosted payment configuration still requires direct deployment verification.
 - [x] *(2026-08-25 homepage redesign)* Removed the placeholder social-icon row from `Footer.jsx`; public footer links now point to supported marketplace, seller, support, and account routes.
 - [x] *(2026-08-27 seller portal UX remediation)* Added the public `/seller/register-guide`, distinct seller footer destinations, buyer-to-seller logout confirmation using the existing logout flow, accessible dialog semantics, and TrustNest-consistent seller authentication/registration surfaces. Existing seller membership, company-email Google OAuth, onboarding, verification, and buyer authentication contracts remain unchanged.
 - [x] *(Job 2.8, 2026-09-21)* Added Governed Case Dockets & RFIs: four qualified case types, six `cases.*` permissions, 18 explicitly guarded backend routes, read-only minimized docket projections, time-bounded/revocable contextual grants, participant-scoped RFI lifecycle, private attachment validation/storage, and typed Electron IPC/UI integration. Local disposable verification passed all 46 frozen assertions; hosted provider behavior remains unverified.
-- [x] *(2026-10-17 collaboration scope)* Restricted Case Dockets & RFIs to Trust, Safety & Resolution, Marketplace & Catalog, and Finance & Escrow. Store Hub & Account Operations and Platform Governance no longer receive the `cases` module, backend case permissions, docket access, RFI participation, or contextual-grant authority. Historical grant/RFI rows are retained, but excluded teams cannot use them for access.
+- [x] *(2026-10-17, superseded by 2026-10-18 local coordination update)* Case Dockets & RFIs were first narrowed to Trust, Safety & Resolution, Marketplace & Catalog, and Finance & Escrow. The later local coordination change restored Store Hub & Account Operations participation for governed dispute referrals; Platform Governance remains excluded. The current source and the 2026-10-18 record are authoritative for this local scope; hosted behavior remains unverified.
 
 ---
 
-## Current As-Built Record — Admin Electron and Store Hub (2026-10-14)
+## Current As-Built Record — Admin Electron, Store Hub, and Delivery (2026-11-19)
 
-This record summarizes implemented repository behavior and migrations, not every recommendation in the architecture plans. Hosted evidence cited in prior release work is historical and does not establish that every later deployment or account action was independently rechecked on this date. Source plans and reconciliation references include [`Delivery/Store_Hub_Revised_Technical_Implementation_Plan.md`](Delivery/Store_Hub_Revised_Technical_Implementation_Plan.md), [`Delivery/Store_Hub_and_Workforce_Architecture_Revision.md`](Delivery/Store_Hub_and_Workforce_Architecture_Revision.md), [`docs/TrustNest_Admin_Module_Role_Architecture.md`](docs/TrustNest_Admin_Module_Role_Architecture.md), [`docs/Job_2.6_Admin_Assignment_and_Module_Access_Enforcement_Implementation_Plan.md`](docs/Job_2.6_Admin_Assignment_and_Module_Access_Enforcement_Implementation_Plan.md), and [`docs/Job_2.7_Admin_Team_and_Administrative_Governance_Implementation_Report.md`](docs/Job_2.7_Admin_Team_and_Administrative_Governance_Implementation_Report.md).
+This record summarizes implemented repository behavior and local verification evidence, not every recommendation in the architecture plans. Hosted evidence cited in prior release work is historical and does not establish current deployment, hosted schema, account, provider, or gate state. Source plans and reconciliation references include [`Delivery/Store_Hub_Revised_Technical_Implementation_Plan.md`](Delivery/Store_Hub_Revised_Technical_Implementation_Plan.md), [`Delivery/Store_Hub_Account_Migration_and_Release_Plan.md`](Delivery/Store_Hub_Account_Migration_and_Release_Plan.md), [`Delivery/Store_Hub_and_Workforce_Architecture_Revision.md`](Delivery/Store_Hub_and_Workforce_Architecture_Revision.md), [`docs/TrustNest_Admin_Module_Role_Architecture.md`](docs/TrustNest_Admin_Module_Role_Architecture.md), [`docs/Job_2.6_Admin_Assignment_and_Module_Access_Enforcement_Implementation_Plan.md`](docs/Job_2.6_Admin_Assignment_and_Module_Access_Enforcement_Implementation_Plan.md), [`docs/Job_2.7_Admin_Team_and_Administrative_Governance_Implementation_Report.md`](docs/Job_2.7_Admin_Team_and_Administrative_Governance_Implementation_Report.md), and the Job 2.10/2.16–2.19 Delivery records.
+
+### HET Portal brand rename
+
+- The active user-facing product brand is **HET Portal**, renamed from **TrustNest**. This is evidenced by the SPA document title, footer, chatbot copy, authentication shells, delivery portal, and Admin Electron surfaces.
+- TrustNest remains the historical/repository identity and is intentionally retained in technical identifiers such as `trustnest.me`, `trustnest.com`, `trustnest-admin`, `trustnest_test`, package/app IDs, asset names, and compatibility text. This record does not claim a full namespace, domain, database, or hosted-configuration migration.
 
 ### Store Hub changes
 
@@ -825,10 +831,29 @@ This record summarizes implemented repository behavior and migrations, not every
 
 ### Admin Electron changes
 
-- Expanded governed administrative workforce policy from five to six teams: `FULFILLMENT_AND_LOGISTICS`, `TRUST_SAFETY_AND_RESOLUTION`, `MARKETPLACE_AND_CATALOG`, `STORE_HUB_AND_ACCOUNT_OPERATIONS`, `FINANCE_AND_ESCROW`, and `PLATFORM_GOVERNANCE`.
+- Expanded governed administrative workforce policy with the `STORE_HUB_AND_ACCOUNT_OPERATIONS` team and the `MARKETPLACE_AND_CATALOG` label; the historical `FULFILLMENT_AND_LOGISTICS` operational team is now retired, leaving five active canonical teams in the current policy.
 - Replaced the canonical `MERCHANT_AND_CATALOG` team label with `MARKETPLACE_AND_CATALOG` and added `STORE_HUB_AND_ACCOUNT_OPERATIONS`. The team-structure migration relabels assignment/enrollment/case metadata; it does not delete the assigned staff accounts. Store Hub registration and workforce administration moved to its own team. Trust & Safety owns Manager recovery, while Finance owns payout destination review.
 - Added Admin Team assignment/invitation/enrollment/lifecycle views, Store Hub registration queue and detail views, verified/all registration filters, evidence and document actions, designated-Manager provisioning, payout review, Manager recovery, and account-transition case views. Typed Electron IPC and main-process API handlers mediate these views; the renderer does not hold backend tokens.
 - Backend authorization remains authoritative: active assignment, canonical team/module policy, explicit permission, and business/record scope are checked server-side. Navigation visibility is not an authorization grant.
+
+### Delivery changes and local verification
+
+- Implemented the Delivery foundation and domain boundaries: immutable order-item business identity, Delivery task/assignment/attempt/evidence persistence, the Application Transition Boundary, Order State ownership, separate execution versus seller-management authorization, reservation-first idempotency with fencing, and guards for the legacy `DELIVERED` writers.
+- Implemented seller-owned handoff from Seller Orders, single-business task creation, assignment response/start/outcome/retry behavior, assigned-actor completion at `POST /api/delivery/tasks/:taskId/complete`, bounded evidence and retention metadata, idempotent replay, and owner/governed-admin disposition controls.
+- Jobs 2.12–2.19 passed within the local repository/disposable-PostgreSQL boundary, including integration/security and final recovered-delivery verification. The completion success path was exercised only in a disposable database with the gate temporarily opened and then reset; the configured local runtime remains `CLOSED` for all five gates.
+- The current Delivery role direction is Store Hub `MANAGER` workforce provisioning, `SELLER` task assignment/reassignment, and `DELIVERY_WORKER` execution. Historical Job 2.10 Seller Employee wording remains a superseded architecture record for the affected Delivery design and is not evidence of a separate implemented Seller Employee system.
+
+### Later local policy and coordination changes
+
+- The Store Hub Delivery Worker eligibility reconciliation removed the redundant legacy `delivery_capabilities` prerequisite for Store Hub assignment/execution while retaining active same-business `DELIVERY_WORKER` membership, live identity, verified business state, assignment state, and action checks. The legacy capability service and `CAPABILITY_MANAGEMENT` gate remain unchanged and closed.
+- Non-COD buyer confirmation/QR handover no longer releases escrow. The 72-hour job escalates eligible delivered orders to Finance review; Finance is the release authority. COD completion remains outside escrow settlement.
+- Local Case Dockets/RFIs coordination now includes Trust, Safety & Resolution, Marketplace & Catalog, Store Hub & Account Operations, and Finance & Escrow; Platform Governance remains outside the cases module. The local additions for SHAO referrals, dispute-linked product flags, escrow-review timer pause/resume, and business-status coordination are not hosted-verified.
+- Business map-coordinate editing was removed from registration, seller onboarding, Store Hub settings, directory, and Admin registration detail. The rollback migration is repository history and has not been applied to production.
+
+### Planning records that remain non-implementation
+
+- `Job_2.6.2_Admin_Registration_Implementation_Plan_Corrected(5).md` is the corrected implementation plan for future Admin enrollment/Employee-ID architecture. Its `READY FOR IMPLEMENTATION AUTHORIZATION` conclusion does not mean `admin_enrollments`, the target registration flow, or legacy retirement has been implemented.
+- Store Hub Stage 4 and Stage 5 are local PASS records; Stage 6 account migration/legacy retirement remains blocked by recovery, identity-reconciliation, cohort, authorization-comparison, approval, and hosted-evidence requirements. No local preflight SQL or plan authorizes a hosted migration.
 
 ### Database and migration record
 
@@ -843,6 +868,37 @@ The implementation is represented by `schema.sql` and the Store Hub migration ch
 - A verified business may disappear from the default review queue because the queue is state-filtered; the verified/all-registration views provide discovery. Manager provisioning remains a distinct action and must be confirmed from its resulting invitation/account record; verification alone is not proof that the Manager redeemed setup or can sign in.
 
 ## 13. Changelog / Development History
+
+### HET Portal brand rename (2026-11-19)
+
+- Recorded HET Portal as the current product brand and TrustNest as the former brand.
+- Preserved TrustNest technical namespaces, domains, package identifiers, database names, and legacy compatibility paths as implementation identifiers rather than silently rewriting them.
+- Source evidence includes `src/App.jsx`, `src/components/layout/Footer.jsx`, `src/components/Chatbot.jsx`, `src/components/auth/AuthExperienceShell.jsx`, `src/components/layout/DeliveryPortalLayout.jsx`, and the Admin Electron auth/shell views.
+
+### Delivery implementation and local closure (Jobs 2.12–2.19, 2026-09-25)
+
+- Added the Delivery persistence and transaction foundation: immutable order-item `business_id`, Delivery task/assignment/attempt/evidence/audit structures, migration-history/checksum controls, shared order locking, and fail-closed protections for the existing `DELIVERED` writers.
+- Added the Application Transition Boundary, Order State Service ownership, separate assigned-actor versus seller-management predicates, provider isolation, reservation-first idempotency/fencing, assignment/task lifecycle, retries on the same task, bounded evidence, and the sole successful completion route.
+- Added local verification for task creation, assignment acceptance/start/outcomes, retries, completion, evidence rollback, idempotent replay, legacy/financial regressions, business isolation, concurrency, and all five runtime gates. Jobs 2.17, 2.18, and 2.19 closed within the local/disposable-PostgreSQL boundary; hosted infrastructure, provider authentication, retention execution, and production gate state remain UNKNOWN or unavailable, and all five gates remain CLOSED in the verified local runtime.
+
+### Delivery and escrow policy reconciliation (2026-10-16 to 2026-10-17)
+
+- Store Hub Delivery Worker eligibility now relies on an active same-business `DELIVERY_WORKER` relationship, live identity, active/verified business, and assignment/action state; the redundant legacy `delivery_capabilities` prerequisite was removed from Store Hub worker eligibility and execution. The legacy capability service and `CAPABILITY_MANAGEMENT` gate remain unchanged and CLOSED.
+- Buyer confirmation and QR handover now verify delivery without releasing non-COD escrow. The 72-hour job moves eligible delivered non-COD orders into Finance review; only Finance & Escrow releases funds and completes the order after all escrow payments are released. COD completion remains outside escrow settlement. These are local source/reconciliation records, not hosted deployment proof.
+
+### Dispute coordination and business-map rollback (2026-10-18)
+
+- Added local dispute coordination across TSR, MC, SHAO, and FE: governed SHAO participation through referrals, dispute-linked Marketplace product flags, persisted escrow-review timer pause/resume, and reasoned SHAO business-status coordination with audit outcomes. Platform Governance remains outside the cases module; the additive migrations are not hosted-verified.
+- Removed business map pins and coordinate editing from registration, seller onboarding, Store Hub settings, public directory, and Admin registration detail. Business address/barangay remain text fields; the rollback migration is not claimed as applied to production.
+
+### Notification schema release-control preflight (2026-10-25)
+
+- Added an exact-candidate release preflight for the notification type constraint that preserves the observed five Delivery gate IDs and their state/version pairs before and after the additive schema repair. This is a release-control safeguard, not a gate transition, deployment authorization, or feature-readiness claim.
+
+### Xendit checkout provider migration (current payment boundary)
+
+- Xendit is the replacement provider for new card checkout through hosted Payment Sessions restricted to `CARDS`, and it also handles the supported GCash/Maya flows.
+- Stripe remains only as a legacy reconciliation path for previously created PaymentIntents and webhook events. This record does not claim Stripe has been fully removed or that hosted provider configuration has been verified.
 
 ### Cross-Portal Authentication & Store Hub Buyer Isolation Fix (2026-10-06)
 
@@ -1067,7 +1123,7 @@ The implementation is represented by `schema.sql` and the Store Hub migration ch
 - **Settlement Releases** (`settlement_releases`) — `AUTO`/`MANUAL`/`ADMIN_OVERRIDE` release records with a unique-completed constraint preventing double release
 - **Escrow Refunds, Freezes, and Adjustments** (`escrow_refunds`, `escrow_freezes`, `escrow_adjustments`) — full/partial refund accounting, admin freeze/unfreeze, and CREDIT/DEBIT corrections, each with full ledger + audit trail entries
 - **Audit Trail** (`audit_trail`) — platform-wide action log (`PAYMENT_HELD`, `FUND_RELEASED`, `REFUND_ISSUED`, `ESCROW_FROZEN`, `ESCROW_ADJUSTED`) with user, action, order, amount, timestamp, IP, and metadata
-- **Automatic Fund Release Job** (`releaseEscrowFundsJob`) — hourly job auto-releases `HELD`, `PENDING_RELEASE`, and `PARTIALLY_REFUNDED` escrow for orders past `ESCROW_AUTO_RELEASE_HOURS` (default 72h) in `DELIVERED`/`HANDOVER_VERIFIED` status
+- **Historical Automatic Fund Release Job** (`releaseEscrowFundsJob`, pre-2026-10-17 behavior) — the then-current job auto-released `HELD`, `PENDING_RELEASE`, and `PARTIALLY_REFUNDED` escrow for orders past `ESCROW_AUTO_RELEASE_HOURS` (default 72h) in `DELIVERED`/`HANDOVER_VERIFIED` status; the current policy is the Finance-controlled review flow recorded above.
 - **Seller Escrow Dashboard** (`/seller/escrow`, `SellerEscrowPage.jsx`) — wallet summary cards, filterable escrow activity ledger, pending settlements list
 - **Admin Escrow Center** (`/admin/escrow`, `AdminEscrowCenterPage.jsx`) — Overview / Ledger / Settlements / Monitoring / Audit tabs with Force Release, Freeze, Issue Refund, and Create Adjustment actions, RBAC-gated per `admin_role`
 - **Buyer Escrow Transparency** — `GET /api/orders/:id/escrow` + "Protected by TrustNest Escrow" panel on the Order Detail page
@@ -1347,6 +1403,11 @@ Canonical organizational, operational, and business architecture lives in `docs/
 | [`docs/Job_2.6_Admin_Assignment_and_Module_Access_Enforcement_Implementation_Plan.md`](docs/Job_2.6_Admin_Assignment_and_Module_Access_Enforcement_Implementation_Plan.md) | Implementation blueprint for `admin_assignments`, backend middleware, and Electron module access enforcement |
 | [`docs/TrustNest_Admin_Auth_Registration_Assignment_Review.md`](docs/TrustNest_Admin_Auth_Registration_Assignment_Review.md) | Job 2.5.1 architecture review: identification of vulnerabilities C-01/C-02 and assignment layer necessity |
 | [`docs/TrustNest_Admin_Module_Role_Architecture.md`](docs/TrustNest_Admin_Module_Role_Architecture.md) | Job 2.5 core module architecture, functional team model, and Order-Team Safety Rule |
+| [`docs/Job_2.7_Admin_Team_and_Administrative_Governance_Implementation_Report.md`](docs/Job_2.7_Admin_Team_and_Administrative_Governance_Implementation_Report.md) | Admin Team directory, invitation, assignment lifecycle, Electron IPC/UI, and local verification boundaries |
+| [`Delivery/Job_2.10_Delivery_Actor_Architecture_Completion_Verification.md`](Delivery/Job_2.10_Delivery_Actor_Architecture_Completion_Verification.md) | Closed Delivery Actor architecture baseline; historical architecture verification, not implementation evidence |
+| [`Delivery/Job_2.16_Delivery_Completion_Governed_Management_Report.md`](Delivery/Job_2.16_Delivery_Completion_Governed_Management_Report.md) | Assigned-actor completion, evidence, idempotency, Order State boundary, and governed disposition implementation evidence |
+| [`Delivery/Store_Hub_Revised_Technical_Implementation_Plan.md`](Delivery/Store_Hub_Revised_Technical_Implementation_Plan.md) | Store Hub workforce/catalog/delivery implementation stages and local-versus-hosted rollout boundaries |
+| [`Delivery/Store_Hub_Account_Migration_and_Release_Plan.md`](Delivery/Store_Hub_Account_Migration_and_Release_Plan.md) | Review-only legacy account transition and controlled release sequence; not a migration authorization |
 | [`docs/admin-system.md`](docs/admin-system.md) | Historical Python desktop admin app — preserved for reference |
 | [`docs/department-structure.md`](docs/department-structure.md) | Historical Phase 1 department structure (consolidated into Model A and Governed Model A) |
 | [`docs/department-roles-and-responsibilities.md`](docs/department-roles-and-responsibilities.md) | Historical Phase 1 roles and responsibilities (superseded by Governed Model A functional teams) |
@@ -1425,7 +1486,7 @@ Also see §10 (Admin System) and `TECHNICAL_ARCHITECTURE.md` §13 (Admin System 
 - The real Stripe test-mode matrix passed for successful payment, declined payment safety, signed webhook acceptance, invalid signature rejection, duplicate webhook idempotency, and unrelated-order isolation. This is test-mode/local-fixture evidence only; it is not production-provider or live webhook delivery evidence.
 - Alpha storage is restricted pending direct verification. The AWS/S3 target, bucket policy, and credential environment were not verified; the no-AWS fallback writes to publicly mounted `public_uploads`, so dispute evidence must use a dedicated private non-production S3 target or uploads must fail closed. External email delivery was not exercised; Alpha must use console-only or an allowlisted sandbox destination.
 - JWT logout revocation, Socket.IO rejection, and Redis fail-closed behavior were exercised. Revocation durability across a full backend/Redis restart remains `NOT VERIFIED`; this is current-token revocation, not refresh-token/session management.
-- Escrow auto-release and duplicate-job idempotence remain covered by the financial suite. Maintenance job execution/restart behavior, centralized alerting, and automatic commerce-lifecycle notifications are not claimed. Notifications are explicitly outside the current Alpha scope; order/dispute operation relies on the in-product pages and messaging paths.
+- Historical escrow auto-release and duplicate-job idempotence remain covered by the financial suite. Current Finance-review job execution/restart behavior, centralized alerting, and automatic commerce-lifecycle notifications are not claimed. Notifications are explicitly outside the current Alpha scope; order/dispute operation relies on the in-product pages and messaging paths.
 - Final remediation evidence and the exact remaining restrictions are recorded in [`docs/p1511-alpha-gate-closure-remediation-report.md`](docs/p1511-alpha-gate-closure-remediation-report.md). Current status is **READY FOR FINAL P1.5 RERUN**, not Controlled Alpha readiness.
 
 ## P1.5.2 Alpha Safety Boundary Remediation (2026-08-21)
