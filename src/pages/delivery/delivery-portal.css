@@ -314,3 +314,81 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Keep shared Seller Portal styles and the notification component inside the
+   Delivery Portal's own light/dark palette. */
+.delivery-portal-shell {
+  --sv-bg-card: var(--dp-surface);
+  --sv-border: var(--dp-border);
+  --sv-border-dim: var(--dp-border);
+  --sv-text: var(--dp-ink);
+  --sv-muted: var(--dp-muted);
+  --sv-dim: var(--dp-muted);
+  --sv-warn-text: var(--dp-blue);
+  --sv-warn-bg: color-mix(in srgb, var(--dp-blue) 10%, var(--dp-surface));
+  --md-shadow-section: var(--dp-shadow);
+}
+
+.delivery-portal-shell h1,
+.delivery-portal-shell h2,
+.delivery-portal-shell h3,
+.delivery-portal-shell h4,
+.delivery-portal-shell h5,
+.delivery-portal-shell h6 {
+  color: var(--dp-ink);
+}
+
+.delivery-portal-shell .delivery-hero h2 {
+  color: #fff;
+}
+
+/* delivery-workspace.css is shared with the Seller Portal and contains
+   cool-light fallback colors. Reassert the Delivery Portal tokens here. */
+.delivery-portal-shell .delivery-task-list,
+.delivery-portal-shell .delivery-detail,
+.delivery-portal-shell .delivery-panel {
+  color: var(--dp-ink);
+  background: var(--dp-surface);
+  border-color: var(--dp-border);
+  box-shadow: var(--dp-shadow);
+}
+
+.delivery-portal-shell .delivery-task-row {
+  color: var(--dp-ink);
+  background: transparent;
+  border-color: var(--dp-border);
+}
+
+.delivery-portal-shell .delivery-task-row:hover,
+.delivery-portal-shell .delivery-task-row.is-selected {
+  background: var(--dp-surface-soft);
+}
+
+.delivery-portal-shell .delivery-state {
+  color: var(--dp-muted-strong);
+  background: var(--dp-surface-soft);
+  border-color: var(--dp-border);
+}
+
+.delivery-portal-shell .delivery-state--accepted,
+.delivery-portal-shell .delivery-state--in_progress {
+  color: var(--dp-blue);
+  border-color: color-mix(in srgb, var(--dp-blue) 30%, var(--dp-border));
+  background: color-mix(in srgb, var(--dp-blue) 10%, var(--dp-surface));
+}
+
+.delivery-portal-shell .delivery-state--completed,
+.delivery-portal-shell .delivery-state--delivered {
+  color: var(--dp-green);
+  border-color: color-mix(in srgb, var(--dp-green) 34%, var(--dp-border));
+  background: color-mix(in srgb, var(--dp-green) 11%, var(--dp-surface));
+}
+
+.delivery-portal-shell .delivery-state--failed,
+.delivery-portal-shell .delivery-state--cancelled,
+.delivery-portal-shell .delivery-state--returned,
+.delivery-portal-shell .delivery-state--declined {
+  color: var(--dp-red);
+  border-color: color-mix(in srgb, var(--dp-red) 34%, var(--dp-border));
+  background: color-mix(in srgb, var(--dp-red) 11%, var(--dp-surface));
+}
